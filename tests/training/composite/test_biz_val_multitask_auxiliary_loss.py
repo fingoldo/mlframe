@@ -1,13 +1,11 @@
 """biz_value test for ``training.composite.MultiTaskAuxiliaryLossRegressor``.
 
-The win: a primary target has a sharp local "spike" near a boundary region (x near 0), the exact "weird
-spikes near event boundaries" failure mode the LANL Earthquake Prediction 1st place's auxiliary losses were
-built to fix. A single-task network trained only on the primary MSE loss has no extra signal steering its
-shared representation toward the boundary region specifically. Adding an auxiliary binary "near boundary"
-classification head and an auxiliary "distance to boundary" regression head, trained JOINTLY (shared trunk,
-weighted-sum backpropagated loss), should recover the spike region's true values materially better -- even
-if it's not necessarily better everywhere (the technique is a targeted fix for the boundary failure mode,
-not a universal accuracy improvement, which is exactly what's tested here).
+The win: a primary target has a sharp local "spike" near a boundary region (x near 0), the exact "weird spikes near event boundaries" failure mode the LANL
+Earthquake Prediction 1st place's auxiliary losses were built to fix. A single-task network trained only on the primary MSE loss has no extra signal steering
+its shared representation toward the boundary region specifically. Adding an auxiliary binary "near boundary" classification head and an auxiliary "distance to
+boundary" regression head, trained JOINTLY (shared trunk, weighted-sum backpropagated loss), should recover the spike region's true values materially better --
+even if it's not necessarily better everywhere (the technique is a targeted fix for the boundary failure mode, not a universal accuracy improvement, which is
+exactly what's tested here).
 """
 
 from __future__ import annotations
@@ -55,14 +53,11 @@ def _boundary_improvement(seed: int) -> float:
 def test_biz_val_multitask_auxiliary_loss_beats_single_task_near_boundary():
     """Biz val multitask auxiliary loss beats single task near boundary.
 
-    Averaged over 3 seeds, not single-shot: NN training isn't bit-reproducible across CI's variable
-    per-run thread count (BLAS/torch reduction order shifts with available cores under -n auto xdist)
-    despite a fixed random_state, and the per-seed improvement swung far more than expected between CI
-    runs (measured 0.0961 on one run, 0.0299 on another, single random_state=0 both times) -- a single
-    draw straddled any reasonable fixed floor. Averaging 3 independent seeds (0, 1, 2) reduces that
-    variance via the same logic as this file's other multi-seed biz_val locks; the floor (0.05) sits
-    below every individual seed measured so far while still ruling out "multi-task gives no boundary
-    benefit on average".
+    Averaged over 3 seeds, not single-shot: NN training isn't bit-reproducible across CI's variable per-run thread count (BLAS/torch reduction order shifts with
+    available cores under -n auto xdist) despite a fixed random_state, and the per-seed improvement swung far more than expected between CI runs (measured 0.0961 on
+    one run, 0.0299 on another, single random_state=0 both times) -- a single draw straddled any reasonable fixed floor. Averaging 3 independent seeds (0, 1, 2)
+    reduces that variance via the same logic as this file's other multi-seed biz_val locks; the floor (0.05) sits below every individual seed measured so far while
+    still ruling out "multi-task gives no boundary benefit on average".
     """
     improvements = [_boundary_improvement(seed) for seed in (0, 1, 2)]
     mean_improvement = float(np.mean(improvements))

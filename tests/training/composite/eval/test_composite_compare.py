@@ -54,8 +54,7 @@ def test_identical_models_delta_zero_p_high():
 
 
 def test_bootstrap_ci_brackets_true_delta():
-    # Challenger strictly better -> true RMSE delta is positive & the CI
-    # (loss-difference scale) should sit above zero.
+    # Challenger strictly better -> true RMSE delta is positive & the CI (loss-difference scale) should sit above zero.
     """Bootstrap ci brackets true delta."""
     X, y = _reg_data()
     champ = _NoisyTruth(y, 1.0, seed=2)
@@ -123,14 +122,11 @@ def test_custom_callable_metric():
 
 
 def test_biz_val_compare_models_flags_genuine_winner_not_equivalent():
-    """A genuinely-better challenger must be flagged challenger_wins=True
-    with p<0.05; two statistically-equivalent models must give p>0.05 and
-    challenger_wins=False. Catches a broken significance gate that either
-    rubber-stamps every challenger or never promotes a real winner."""
+    """A genuinely-better challenger must be flagged challenger_wins=True with p<0.05; two statistically-equivalent models must give p>0.05 and challenger_wins=False.
+    Catches a broken significance gate that either rubber-stamps every challenger or never promotes a real winner."""
     X, y = _reg_data(n=2000, seed=11)
 
-    # Equivalent: symmetric noise (+eps vs -eps) -> identical per-row
-    # squared loss in expectation, so the true delta is ~0.
+    # Equivalent: symmetric noise (+eps vs -eps) -> identical per-row squared loss in expectation, so the true delta is ~0.
     rng_eq = np.random.default_rng(20)
     noise = rng_eq.normal(0, 0.6, size=y.shape[0])
     champ_eq = _NoisyTruth.__new__(_NoisyTruth)

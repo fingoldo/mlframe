@@ -1,8 +1,7 @@
 """Regression: orphan binary plotters log via logging, not print to stdout (INV-41).
 
-INV-41: plot_pr_curve previously print()'d a classification_report to stdout (cp1251-unsafe,
-bypasses log handlers). It now routes through logger.info. The canonical suite binary curves
-live in reporting/charts/binary.py; these helpers remain as test-only / notebook shims.
+INV-41: plot_pr_curve previously print()'d a classification_report to stdout (cp1251-unsafe, bypasses log handlers). It now routes through logger.info. The
+canonical suite binary curves live in reporting/charts/binary.py; these helpers remain as test-only / notebook shims.
 """
 
 from __future__ import annotations

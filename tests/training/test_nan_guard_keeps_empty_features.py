@@ -1,9 +1,8 @@
 """Regression: the predict-time NaN guard must keep all-NaN columns (not drop them).
 
-A frame can carry a fully-NaN feature (e.g. MRMR emits a NaN column for a recipe whose engineered source was
-pruned at fit). sklearn SimpleImputer drops all-NaN columns by default (keep_empty_features=False), so the guard's
-``imputer.transform`` returned one fewer column than ``X.columns`` -> ``pd.DataFrame(values_(k-1), columns=k_names)``
-raised "Shape of passed values is (N, k-1), indices imply (N, k)". The guard now uses keep_empty_features=True.
+A frame can carry a fully-NaN feature (e.g. MRMR emits a NaN column for a recipe whose engineered source was pruned at fit). sklearn SimpleImputer drops all-NaN
+columns by default (keep_empty_features=False), so the guard's ``imputer.transform`` returned one fewer column than ``X.columns`` ->
+``pd.DataFrame(values_(k-1), columns=k_names)`` raised "Shape of passed values is (N, k-1), indices imply (N, k)". The guard now uses keep_empty_features=True.
 """
 
 from __future__ import annotations

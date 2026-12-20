@@ -1,63 +1,43 @@
-"""Layer 67: Distance correlation (dCor) ranking for hybrid
-orth-poly FE.
+"""Layer 67: Distance correlation (dCor) ranking for hybrid orth-poly FE.
 
 Why this layer
 --------------
 
-Layer 21's plug-in MI estimator, Layer 65 (KSG k-NN), and Layer 66 (copula
-MI) all share one weakness: they are MI estimators - they all attempt to
-estimate the same quantity (continuous mutual information), differ only in
-HOW they estimate it. Distance correlation (Szekely-Rizzo 2007) is a
-genuinely DIFFERENT dependence measure: it is constructed from the U-
-centred distance matrices of ``x`` and ``y`` and equals zero if and only
-if the two variables are INDEPENDENT - the universal independence
-guarantee that Pearson lacks (Pearson can be zero on non-monotone signals
-like ``y = x ^ 2``).
+Layer 21's plug-in MI estimator, Layer 65 (KSG k-NN), and Layer 66 (copula MI) all share one weakness: they are MI estimators - they all attempt to estimate the
+same quantity (continuous mutual information), differ only in HOW they estimate it. Distance correlation (Szekely-Rizzo 2007) is a genuinely DIFFERENT
+dependence measure: it is constructed from the U-centred distance matrices of ``x`` and ``y`` and equals zero if and only if the two variables are INDEPENDENT -
+the universal independence guarantee that Pearson lacks (Pearson can be zero on non-monotone signals like ``y = x ^ 2``).
 
-For an orth-poly engineered column ``He_2(x) = x ^ 2 - 1``, dCor against
-a target ``y = sign(x ^ 2 > 1)`` materialises a large dependence value
-while Pearson collapses to zero (the engineered column is a symmetric
-function of x; positive and negative tails contribute equally to ``y``).
-The plug-in MI estimator on the same pair has the heavy-tail / binning
-weakness Layer 66 was built to address. dCor is binning-FREE: every pair
-of observations contributes to the centred distance matrices, so sub-bin
-structure is preserved.
+For an orth-poly engineered column ``He_2(x) = x ^ 2 - 1``, dCor against a target ``y = sign(x ^ 2 > 1)`` materialises a large dependence value while Pearson
+collapses to zero (the engineered column is a symmetric function of x; positive and negative tails contribute equally to ``y``). The plug-in MI estimator on the
+same pair has the heavy-tail / binning weakness Layer 66 was built to address. dCor is binning-FREE: every pair of observations contributes to the centred
+distance matrices, so sub-bin structure is preserved.
 
 Cost / sample-size constraint
 -----------------------------
 
-dCor is constructed from the FULL ``n x n`` distance matrices. Naive
-implementation is ``O(n^2)`` time and memory; ``n = 500`` fits in 2 MB
-per matrix and runs in under 50 ms on a modern laptop. Beyond ``n = 500``
-the per-feature cost starts to dominate; this module caps the working
-sample at ``n_sample = 500`` via deterministic random subsampling - the
-dCor estimator is asymptotically consistent and 500 samples are enough
-for the dependence test to discriminate signal from noise at the typical
-SNR seen by Layer 21's downstream gates.
+dCor is constructed from the FULL ``n x n`` distance matrices. Naive implementation is ``O(n^2)`` time and memory; ``n = 500`` fits in 2 MB per matrix and runs
+in under 50 ms on a modern laptop. Beyond ``n = 500`` the per-feature cost starts to dominate; this module caps the working sample at ``n_sample = 500`` via
+deterministic random subsampling - the dCor estimator is asymptotically consistent and 500 samples are enough for the dependence test to discriminate signal
+from noise at the typical SNR seen by Layer 21's downstream gates.
 
 Layer 67 vs Layers 65 / 66
 --------------------------
 
 * Layer 65 (KSG): MI estimator, distance-based, good on smooth signals.
-* Layer 66 (copula MI): MI estimator, rank-based, good on heavy-tailed
-  marginals.
-* Layer 67 (this, dCor): NON-MI dependence measure. Zero iff independent
-  on ANY relationship (monotone, non-monotone, non-functional). Excels
-  on non-monotone, non-functional, oscillatory dependencies where MI
-  estimators converge slowly (sample-complexity gap).
+* Layer 66 (copula MI): MI estimator, rank-based, good on heavy-tailed marginals.
+* Layer 67 (this, dCor): NON-MI dependence measure. Zero iff independent on ANY relationship (monotone, non-monotone, non-functional). Excels on non-monotone,
+  non-functional, oscillatory dependencies where MI estimators converge slowly (sample-complexity gap).
 
-The three are COMPLEMENTARY - a user can opt into all three and take
-the union of winners as a robust shortlist.
+The three are COMPLEMENTARY - a user can opt into all three and take the union of winners as a robust shortlist.
 
 Recipe replay
 -------------
 
-Each emitted column is backed by an ``orth_univariate`` recipe - the
-SAME kind Layer 21 uses - because the engineered VALUES are bit-equal to
-Layer 21; only the SCORING (and therefore the selection) changes.
+Each emitted column is backed by an ``orth_univariate`` recipe - the SAME kind Layer 21 uses - because the engineered VALUES are bit-equal to Layer 21; only the
+SCORING (and therefore the selection) changes.
 
-NOT wired into ``MRMR.fit`` by default - opt-in via
-``fe_hybrid_orth_dcor_enable=True``.
+NOT wired into ``MRMR.fit`` by default - opt-in via ``fe_hybrid_orth_dcor_enable=True``.
 """
 from __future__ import annotations
 
@@ -90,14 +70,12 @@ __all__ = [
 ]
 
 def _u_centered_distance_matrix(z: np.ndarray) -> np.ndarray:
-    """Build the double-centred Euclidean distance matrix used by the
-    Szekely-Rizzo dCor estimator.
+    """Build the V-centred (double-centred, biased V-statistic) Euclidean distance matrix used by the Szekely-Rizzo dCor estimator.
 
-    Given a 1-D array ``z`` of length ``n``, returns the ``n x n`` matrix
-    ``A`` with entries ``a_ij - a_i. - a_.j + a_..`` where
+    Given a 1-D array ``z`` of length ``n``, returns the ``n x n`` matrix ``A`` with entries ``a_ij - a_i. - a_.j + a_..`` where
     ``a_ij = |z_i - z_j|``. The double centring is what makes ``mean(A * B)``
-    a valid covariance-like measure: independent ``z`` and ``w`` give
-    ``mean(A * B) = 0``.
+    a covariance-like measure: for independent ``z`` and ``w``
+    ``mean(A * B)`` tends to 0 as n grows but is not exactly 0 at finite n (V-statistic bias; no U-centring).
     """
     # Intentional float64: the double-centred m x m sums lose precision in float32 (the batch kernel builds its x side in double too); a float32 matrix here made the
     # per-column dCor differ from the batched one in the 5th-6th digit (test_auto_scorer_bootstrap_batch_equivalence)
@@ -144,9 +122,8 @@ def _subsample_indices(
 ) -> np.ndarray:
     """Deterministic random subsample of ``min(n, n_sample)`` indices.
 
-    Returns ``np.arange(n)`` when ``n <= n_sample`` (no work needed); else
-    a sorted random permutation of ``n_sample`` indices to keep the
-    relative ordering of the subsample consistent across paired calls.
+    Returns ``np.arange(n)`` when ``n <= n_sample`` (no work needed); else a sorted random permutation of ``n_sample`` indices to keep the relative ordering of the
+    subsample consistent across paired calls.
     """
     if n_sample <= 0 or n <= int(n_sample):
         return np.arange(n)
@@ -161,34 +138,27 @@ def distance_correlation(
 ) -> float:
     """Szekely-Rizzo distance correlation between two 1-D arrays.
 
-    ``dCor(X, Y) = sqrt( dCov^2(X, Y) / sqrt(dVar^2(X) * dVar^2(Y)) )``
-    where ``dCov^2 = mean(A * B)``, ``dVar^2(X) = mean(A * A)``,
-    ``dVar^2(Y) = mean(B * B)``, and ``A`` / ``B`` are the U-centred
-    Euclidean distance matrices of ``x`` / ``y``.
+    ``dCor(X, Y) = sqrt( dCov^2(X, Y) / sqrt(dVar^2(X) * dVar^2(Y)) )`` where ``dCov^2 = mean(A * B)``, ``dVar^2(X) = mean(A * A)``, ``dVar^2(Y) = mean(B * B)``,
+    and ``A`` / ``B`` are the V-centred (biased, ``a_ij - a_i. - a_.j + a_..``) Euclidean distance matrices of ``x`` / ``y``.
 
     Key properties (Szekely-Rizzo 2007):
 
-    * ``dCor(X, Y) == 0`` iff ``X`` and ``Y`` are INDEPENDENT (this is the
-      headline property - Pearson lacks this iff guarantee).
+    * Population ``dCor(X, Y) == 0`` iff ``X`` and ``Y`` are INDEPENDENT (this is the headline property - Pearson lacks this iff guarantee). The finite-sample
+      V-statistic value is NOT exactly 0 under independence, so do not use 0 as a null.
     * ``0 <= dCor(X, Y) <= 1``.
     * Symmetric: ``dCor(X, Y) == dCor(Y, X)``.
-    * Detects ANY relationship (monotone, non-monotone, non-functional),
-      not just linear / monotone like Pearson / Spearman.
+    * Detects ANY relationship (monotone, non-monotone, non-functional), not just linear / monotone like Pearson / Spearman.
 
     Parameters
     ----------
     x, y : array-like (n,)
         Any numeric arrays of identical length.
     n_sample : int
-        Cap on the working sample size. Naive dCor is ``O(n^2)`` memory;
-        ``n_sample = 500`` keeps the per-pair distance matrices at 2 MB
-        each (double precision). When ``n > n_sample`` a deterministic random
-        subsample is drawn; the dCor estimator is asymptotically
-        consistent and 500 samples are sufficient at the typical SNR
+        Cap on the working sample size. Naive dCor is ``O(n^2)`` memory; ``n_sample = 500`` keeps the per-pair distance matrices at 2 MB each (double precision). When
+        ``n > n_sample`` a deterministic random subsample is drawn; the dCor estimator is asymptotically consistent and 500 samples are sufficient at the typical SNR
         seen by Layer 21's downstream gates.
     random_state : int
-        Seed for the deterministic subsample. Ignored when
-        ``n <= n_sample``.
+        Seed for the deterministic subsample. Ignored when ``n <= n_sample``.
     """
     # Intentional float64: both sides are read in double, as the distance matrices are built: rounding only x to float32 made dCor(x, y) != dCor(y, x)
     x_arr = np.asarray(x, dtype=np.float64).ravel()
@@ -196,10 +166,8 @@ def distance_correlation(
     y_arr = np.asarray(y, dtype=np.float64).ravel()
     if x_arr.shape[0] != y_arr.shape[0]:
         raise ValueError(f"distance_correlation: x has {x_arr.shape[0]} rows, " f"y has {y_arr.shape[0]}; row alignment required.")
-    # Mask non-finite pairwise BEFORE subsampling/distance computation. A NaN
-    # left in produces NaN distances that poison every row/col mean and the
-    # grand mean of the U-centred matrix, yielding a NaN (or, worse, a finite
-    # but meaningless) dCor. Drop non-finite rows so the estimate is honest.
+    # Mask non-finite pairwise BEFORE subsampling/distance computation. A NaN left in produces NaN distances that poison every row/col mean and the grand mean of the
+    # U-centred matrix, yielding a NaN (or, worse, a finite but meaningless) dCor. Drop non-finite rows so the estimate is honest.
     finite = np.isfinite(x_arr) & np.isfinite(y_arr)
     if not finite.all():
         x_arr = x_arr[finite]
@@ -222,19 +190,16 @@ def distance_correlation(
         return 0.0
     if not np.isfinite(dcov2):
         return 0.0
-    # Numerical floor: tiny negative dcov2 can arise from float roundoff
-    # on very-near-independent pairs (the U-centring leaves a tail of
-    # cancelling terms). Clamp before the sqrt to keep the output real.
+    # Numerical floor: tiny negative dcov2 can arise from float roundoff on very-near-independent pairs (the U-centring leaves a tail of cancelling terms). Clamp
+    # before the sqrt to keep the output real.
     if dcov2 < 0.0:
         dcov2 = 0.0
     return float(np.sqrt(dcov2 / np.sqrt(denom)))
 
 def _dcor_y_side_prep(y: np.ndarray, n_total: int, *, n_sample: int, random_state: int) -> tuple:
-    """Compute the y-ONLY dependence primitive :func:`_dcor_batch` needs (subsample index set + the
-    y-side U-centered distance matrix + its variance), factored out so a caller scoring BOTH a
-    raw-baseline batch and an engineered-matrix batch against the SAME ``(y, n_sample, random_state)`` can
-    build it once and thread it into both ``_dcor_batch`` calls via the ``y_side`` param, instead of each
-    call rebuilding the identical y-side distance matrix.
+    """Compute the y-ONLY dependence primitive :func:`_dcor_batch` needs (subsample index set + the y-side U-centered distance matrix + its variance), factored out so
+    a caller scoring BOTH a raw-baseline batch and an engineered-matrix batch against the SAME ``(y, n_sample, random_state)`` can build it once and thread it into
+    both ``_dcor_batch`` calls via the ``y_side`` param, instead of each call rebuilding the identical y-side distance matrix.
     """
     # Intentional float64: target labels kept f64 (exact binning / comparison contract)
     y_arr = np.asarray(y, dtype=np.float64).ravel()
@@ -248,20 +213,25 @@ def _dcor_batch(
     X: np.ndarray, y: np.ndarray, *,
     n_sample: int = 500, random_state: int = 0,
     y_side: Optional[tuple] = None,
+    device_block: "object | None" = None,
 ) -> np.ndarray:
     """Per-column dCor(X[:, j]; y).
 
-    Returns shape ``(n_features,)``. Uses the SAME subsample index set
-    for every column so that ``dCor`` values are comparable across
-    features (independent subsamples would inject variance from the
-    sampling itself into the cross-column ranking).
+    Returns shape ``(n_features,)``. Uses the SAME subsample index set for every column so that ``dCor`` values are comparable across features (independent
+    subsamples would inject variance from the sampling itself into the cross-column ranking).
 
     ``y_side``: an optional precomputed ``(idx, B, dvar2_y)`` tuple from
     :func:`_dcor_y_side_prep` - pass it to skip rebuilding the y-side U-centered distance matrix when the
-    caller already built it for an identical ``(y, n_sample, random_state)``. ``None`` (default) preserves
-    the exact self-contained behavior.
+    caller already built it for an identical ``(y, n_sample, random_state)``. ``None`` (default) preserves the exact self-contained behavior.
+
+    ``device_block``: the same columns resident on the device as a ``(n_features, n_rows)`` block (the bootstrap resample of the auto scorer). With the device kernel the
+    subsample rows are cut from it on the device and widened to double there (the values of the host gather, exactly), so the host gather and its upload are skipped.
     """
-    X_arr = np.asarray(X, dtype=np.float64)  # Intentional float64: a float32 cast quantises columns with a large offset before the distances are taken
+    # the cast to double runs on the ``n_sample`` gathered rows below, not here: a whole-matrix cast was 458 MB at 30000 x 2000 for the 500 rows it read (and ran out of host RAM in the fit);
+    # an element casts to the same double before or after the gather
+    X_arr = np.asarray(X)
+    if X_arr.dtype.kind not in "fiub":
+        X_arr = X_arr.astype(np.float64)  # Intentional float64: an object/other array is converted as before
     if X_arr.ndim == 1:
         X_arr = X_arr.reshape(-1, 1)
     n = X_arr.shape[0]
@@ -271,12 +241,19 @@ def _dcor_batch(
         idx, B, dvar2_y = _dcor_y_side_prep(y, n, n_sample=n_sample, random_state=random_state)
     # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
     out = np.empty(X_arr.shape[1], dtype=np.float64)
-    xs_all = np.ascontiguousarray(X_arr[idx].T, dtype=np.float64)  # Intentional float64: the kernel accumulates m x m sums
     dcov2_all = np.empty(X_arr.shape[1], dtype=np.float64)  # Intentional float64: accumulator vector
     dvar2_all = np.empty(X_arr.shape[1], dtype=np.float64)  # Intentional float64: accumulator vector
-    from ._dcor_gpu import dcor_backend, dcor_columns_gpu
+    from ._dcor_gpu import dcor_backend, dcor_columns_gpu, subsample_rows_device
 
-    _dev = dcor_columns_gpu(xs_all, B) if dcor_backend(int(xs_all.shape[1]), int(xs_all.shape[0])) == "device" else None
+    on_device = dcor_backend(len(idx), int(X_arr.shape[1])) == "device"
+    _dev = None
+    if on_device and device_block is not None:
+        xs_d = subsample_rows_device(device_block, idx, np.float64)  # Intentional float64: the kernel accumulates m x m sums
+        _dev = dcor_columns_gpu(xs_d, B) if xs_d is not None else None
+    xs_all = None
+    if _dev is None:
+        xs_all = np.ascontiguousarray(X_arr[idx].T, dtype=np.float64)  # Intentional float64: the kernel accumulates m x m sums; a float32 cast quantises columns with a large offset before the distances are taken
+        _dev = dcor_columns_gpu(xs_all, B) if on_device else None
     if _dev is not None:
         dcov2_all, dvar2_all = _dev
     else:
@@ -307,32 +284,23 @@ def score_features_by_dcor_uplift(
     Parameters
     ----------
     raw_X : DataFrame
-        Original source columns (used to compute the per-source baseline
-        ``dCor(source; y)``). Positionally aligned with ``y``.
+        Original source columns (used to compute the per-source baseline ``dCor(source; y)``). Positionally aligned with ``y``.
     engineered_X : DataFrame
-        Output of :func:`generate_univariate_basis_features`. Column names
-        must carry the ``"{source}__{basis_code}{degree}"`` suffix so the
-        baseline can be looked up by source.
+        Output of :func:`generate_univariate_basis_features`. Column names must carry the ``"{source}__{basis_code}{degree}"`` suffix so the baseline can be looked up
+        by source.
     y : array-like (n,)
-        Target. dCor handles continuous and discrete y uniformly - the
-        distance matrix on a discrete y collapses to the class-indicator
+        Target. dCor handles continuous and discrete y uniformly - the distance matrix on a discrete y collapses to the class-indicator
         block structure (``|y_i - y_j| == 0`` within a class, ``> 0``
-        across classes), which is the correct dependence-test
-        construction.
+        across classes), which is the correct dependence-test construction.
     n_sample : int
         Cap on the working sample. See :func:`distance_correlation`.
     random_state : int
-        Subsample seed; held constant across the per-source baseline and
-        the per-engineered-col scoring so the uplift ratio is computed
-        on the same rows.
+        Subsample seed; held constant across the per-source baseline and the per-engineered-col scoring so the uplift ratio is computed on the same rows.
 
     Returns
     -------
-    DataFrame with columns ``[engineered_col, source_col, baseline_mi,
-    engineered_mi, uplift]`` sorted by ``uplift`` descending. Column names
-    use ``baseline_mi`` / ``engineered_mi`` for downstream consistency
-    with Layers 21 / 65 / 66; the VALUES are dCor (not MI) but the
-    ranking semantics are identical (higher = better).
+    DataFrame with columns ``[engineered_col, source_col, baseline_mi, engineered_mi, uplift]`` sorted by ``uplift`` descending. Column names use ``baseline_mi`` /
+    ``engineered_mi`` for downstream consistency with Layers 21 / 65 / 66; the VALUES are dCor (not MI) but the ranking semantics are identical (higher = better).
     """
     if len(raw_X) != len(engineered_X):
         raise ValueError(
@@ -347,10 +315,9 @@ def score_features_by_dcor_uplift(
             "engineered_col", "source_col", "baseline_mi",
             "engineered_mi", "uplift",
         ])
-    # f64 kept: distance/kernel-Gram stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype.
-    # y-side dependence primitive (U-centered distance matrix + its variance) depends only on
-    # (y, n_sample, random_state) - IDENTICAL for the raw-baseline batch below and the engineered-matrix
-    # batch right after it. Build it ONCE and thread it into both _dcor_batch calls.
+    # f64 kept: distance/kernel-Gram stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype. y-side dependence primitive (U-centered distance
+    # matrix + its variance) depends only on (y, n_sample, random_state) - IDENTICAL for the raw-baseline batch below and the engineered-matrix batch right after it.
+    # Build it ONCE and thread it into both _dcor_batch calls.
     _y_side = _dcor_y_side_prep(y_arr, len(raw_X), n_sample=int(n_sample), random_state=int(random_state))
     from ._orthogonal_univariate_fe._orth_scoring_memo import cached_column_values
 
@@ -397,16 +364,11 @@ def hybrid_orth_mi_dcor_fe(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """dCor variant of :func:`hybrid_orth_mi_fe`.
 
-    Replaces the plug-in quantile-binned MI estimator with the Szekely-
-    Rizzo distance correlation and applies the same two-gate selection
-    as Layer 21: (1) uplift >= ``min_uplift``, (2) engineered_mi >=
-    ``min_abs_mi_frac * max(raw_baseline_mi)``, then top-K by uplift.
+    Replaces the plug-in quantile-binned MI estimator with the Szekely-Rizzo distance correlation and applies the same two-gate selection as Layer 21: (1) uplift >=
+    ``min_uplift``, (2) engineered_mi >= ``min_abs_mi_frac * max(raw_baseline_mi)``, then top-K by uplift.
 
-    The non-monotone win: dCor scores a HE_2(x) = x^2 - 1 column against
-    a ``y = sign(x^2 > 1)`` target as a strongly-dependent pair, while
-    Pearson and even the plug-in MI on a coarse binning can miss it.
-    Distance correlation's universal iff-independence guarantee is what
-    makes this rank reliably.
+    The non-monotone win: dCor scores a HE_2(x) = x^2 - 1 column against a ``y = sign(x^2 > 1)`` target as a strongly-dependent pair, while Pearson and even the
+    plug-in MI on a coarse binning can miss it. Distance correlation's universal iff-independence guarantee is what makes this rank reliably.
 
     Returns
     -------
@@ -470,14 +432,10 @@ def hybrid_orth_mi_dcor_fe_with_recipes(
     n_sample: int = 500,
     random_state: int = 0,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_dcor_fe` plus a list of
-    ``orth_univariate`` recipes - one per appended column - so that
-    ``MRMR.transform`` can recompute each engineered column on test data
-    without re-running the dCor ranking.
+    """Same as :func:`hybrid_orth_mi_dcor_fe` plus a list of ``orth_univariate`` recipes - one per appended column - so that ``MRMR.transform`` can recompute each
+    engineered column on test data without re-running the dCor ranking.
 
-    Recipes are byte-identical to Layer 21 because the engineered VALUES
-    are byte-identical - only the SCORING (and therefore the selection)
-    differs.
+    Recipes are byte-identical to Layer 21 because the engineered VALUES are byte-identical - only the SCORING (and therefore the selection) differs.
     """
     from .engineered_recipes import build_orth_univariate_recipe
     from ._orthogonal_univariate_fe import _evaluate_basis_column
@@ -514,17 +472,15 @@ def hybrid_orth_mi_dcor_fe_with_recipes(
                 name,
             )
             continue
-        # freeze the fit-time basis-preprocess params (mirrors the
-        # canonical Layer-21 hybrid_orth_mi_fe_with_recipes fix); recomputing on the FULL fit-time
-        # source column is safe/exact - it reproduces, not refits, the fit-time params.
+        # freeze the fit-time basis-preprocess params (mirrors the canonical Layer-21 hybrid_orth_mi_fe_with_recipes fix); recomputing on the FULL fit-time source column
+        # is safe/exact - it reproduces, not refits, the fit-time params.
         _pp = None
         try:
             _col_full = np.asarray(X[src].to_numpy(), dtype=np.float64)  # Intentional float64: the params the replay applies must be the ones the fit-time values used (float64 basis axis)
             _, _pp = _evaluate_basis_column(_col_full, chosen_basis, int(chosen_degree), return_params=True)
         except Exception as exc:
-            # Was a bare except with zero logging,
-            # silently reverting this column to the pre-B-17 refit-at-replay behaviour on any
-            # exception (including a genuine programming bug), with no diagnostic trace.
+            # Was a bare except with zero logging, silently reverting this column to the pre-B-17 refit-at-replay behaviour on any exception (including a genuine programming
+            # bug), with no diagnostic trace.
             log_throttle(logger, "orthogonal_dcor_fe.hot_loop_warning", logging.WARNING, "failed to freeze fit-time basis preprocess_params (falling back to refit-at-replay): %r", exc)
             _pp = None
         recipes.append(build_orth_univariate_recipe(

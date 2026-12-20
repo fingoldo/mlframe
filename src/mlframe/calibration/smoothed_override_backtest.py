@@ -1,18 +1,14 @@
-"""``backtest_override``: validate a confident-override source on history BEFORE wiring it into
-``apply_smoothed_override`` in production.
+"""``backtest_override``: validate a confident-override source on history BEFORE wiring it into ``apply_smoothed_override`` in production.
 
-``apply_smoothed_override`` blends a rule/lookup-derived label into a model's prediction wherever
-``override_mask`` fires, at a single caller-supplied blend strength ``a``. That mask is usually built
-from some per-row confidence score (e.g. lookup match quality, rule specificity) thresholded by the
-caller - but nothing in the module previously helped the caller pick that threshold, or told them
-whether the override source is trustworthy at all. An override that's excellent at high confidence but
-noisy/wrong at low confidence (the common real-world shape: a fuzzy match degrades gracefully) would
-silently hurt accuracy in the low-confidence tail if the caller thresholds too low.
+``apply_smoothed_override`` blends a rule/lookup-derived label into a model's prediction wherever ``override_mask`` fires, at a single caller-supplied blend
+strength ``a``. That mask is usually built from some per-row confidence score (e.g. lookup match quality, rule specificity) thresholded by the caller - but
+nothing in the module previously helped the caller pick that threshold, or told them whether the override source is trustworthy at all. An override that's
+excellent at high confidence but noisy/wrong at low confidence (the common real-world shape: a fuzzy match degrades gracefully) would silently hurt accuracy in
+the low-confidence tail if the caller thresholds too low.
 
-``backtest_override`` takes historical ``(y_true, model_pred, override_pred, confidence)`` tuples,
-buckets rows by confidence, and reports blended-vs-model-only error per bucket - so a caller can see
-exactly where the override source stops paying for itself, and read off a safe confidence threshold to
-feed into ``override_mask = confidence >= safe_threshold`` before calling ``apply_smoothed_override``.
+``backtest_override`` takes historical ``(y_true, model_pred, override_pred, confidence)`` tuples, buckets rows by confidence, and reports blended-vs-model-only
+error per bucket - so a caller can see exactly where the override source stops paying for itself, and read off a safe confidence threshold to feed into
+``override_mask = confidence >= safe_threshold`` before calling ``apply_smoothed_override``.
 """
 from __future__ import annotations
 
@@ -105,11 +101,10 @@ def _heldout_safe_mae(
 ) -> float:
     """K-fold honest version of ``mae_blend_safe``: pick the threshold on K-1 folds, score on the held-out one.
 
-    ``mae_blend_safe`` is computed on the SAME rows the threshold was scanned from, so it is optimistically
-    biased by selection. With an override source that is pure noise every bucket's improvement is positive by
-    luck about half the time, and the top-down scan stops at the first non-positive bucket -- so it selects a
-    region whose in-sample improvement is positive BECAUSE it was selected. The bias grows with the bucket
-    count and shrinks with bucket population; on a rare-event target it easily exceeds the real effect.
+    ``mae_blend_safe`` is computed on the SAME rows the threshold was scanned from, so it is optimistically biased by selection. With an override source that is
+    pure noise every bucket's improvement is positive by luck about half the time, and the top-down scan stops at the first non-positive bucket -- so it selects a
+    region whose in-sample improvement is positive BECAUSE it was selected. The bias grows with the bucket count and shrinks with bucket population; on a rare-event
+    target it easily exceeds the real effect.
 
     Returns NaN when the input cannot be split into at least two usable folds.
     """
@@ -160,15 +155,13 @@ def backtest_override(
     Returns
     -------
     OverrideBacktestResult
-        Per-bucket MAE comparison (model-only vs blended) plus ``safe_threshold``: the lowest
-        confidence value above which blending measurably beats the model alone in every bucket at or
-        above it, scanning from the highest-confidence bucket downward. ``mae_blend_safe`` applies the
-        blend only to rows at/above ``safe_threshold``.
+        Per-bucket MAE comparison (model-only vs blended) plus ``safe_threshold``: the lowest confidence value above which blending measurably beats the model alone in
+        every bucket at or above it, scanning from the highest-confidence bucket downward. ``mae_blend_safe`` applies the blend only to rows at/above
+        ``safe_threshold``.
 
-        ``mae_blend_safe`` IS IN-SAMPLE: the threshold was chosen by scanning bucket improvements on these
-        same rows, so the number is biased by that selection and is not what a caller who thresholds on
-        ``safe_threshold`` gets in production. Read ``mae_blend_safe_heldout`` for that -- it picks the
-        threshold on K-1 folds and scores the blend on the held-out fold, averaged over folds.
+        ``mae_blend_safe`` IS IN-SAMPLE: the threshold was chosen by scanning bucket improvements on these same rows, so the number is biased by that selection and is
+        not what a caller who thresholds on ``safe_threshold`` gets in production. Read ``mae_blend_safe_heldout`` for that -- it picks the threshold on K-1 folds and
+        scores the blend on the held-out fold, averaged over folds.
     """
     if n_buckets < 1:
         raise ValueError(f"backtest_override: n_buckets must be >= 1, got {n_buckets}")

@@ -1,8 +1,7 @@
 """Business-value tests for composite-mechanism improvements.
 
-Includes Pack H quantile-loss biz_val: training a real LightGBM with the
-``quantile`` objective + alpha=0.7 produces a lower 0.7-pinball loss than the
-same model trained with the default ``regression`` (MSE) objective.
+Includes Pack H quantile-loss biz_val: training a real LightGBM with the ``quantile`` objective + alpha=0.7 produces a lower 0.7-pinball loss than the same
+model trained with the default ``regression`` (MSE) objective.
 
 For every new feature shipped in this wave we verify that the feature actually IMPROVES the metric of interest on a controlled synthetic dataset vs the baseline path. Tests are deterministic (fixed seeds) and run in seconds.
 
@@ -51,8 +50,7 @@ class TestBizValRobustLinres:
         abs(ols["beta"] - beta_true) / abs(beta_true)
         rob_beta_err = abs(rob["beta"] - beta_true) / abs(beta_true)
 
-        # Hard biz_val gate: robust alpha must be ≥ 5x more accurate than OLS,
-        # AND robust beta error ≤ 10%. Outlier-immunity is the whole point.
+        # Hard biz_val gate: robust alpha must be ≥ 5x more accurate than OLS, AND robust beta error ≤ 10%. Outlier-immunity is the whole point.
         assert rob_alpha_err < 0.05, f"robust alpha err {rob_alpha_err * 100:.2f}% > 5%"
         assert rob_beta_err < 0.10, f"robust beta err {rob_beta_err * 100:.2f}% > 10%"
         assert (
@@ -118,8 +116,7 @@ class TestBizVal3StageChain:
         params = chain_3.fit(y, base)
         t = chain_3.forward(y, base, params)
         y_back = chain_3.inverse(t, base, params)
-        # Quantile-normal stage is lossy on the absolute tails (CDF clipped at
-        # the eps band) so we compare RANKS rather than absolute values.
+        # Quantile-normal stage is lossy on the absolute tails (CDF clipped at the eps band) so we compare RANKS rather than absolute values.
         order_y = np.argsort(np.argsort(y))
         order_back = np.argsort(np.argsort(y_back))
         # Rank correlation must be ~1.0 (chain preserves order monotonically).
@@ -166,9 +163,8 @@ class TestBizValTimeAwareOOF:
             random_state=0,
             time_aware=True,
         )
-        # Time-aware MUST give a higher (more honest) error on random-walk data
-        # since the random K-fold leaks future drift into the train side. Hard
-        # threshold: time-aware >= random_kfold * 1.05 (5% honest pessimism).
+        # Time-aware MUST give a higher (more honest) error on random-walk data since the random K-fold leaks future drift into the train side. Hard threshold: time-aware
+        # >= random_kfold * 1.05 (5% honest pessimism).
         assert (
             rmse_time > rmse_random * 1.05
         ), f"time-aware did not exceed random by >= 5%: random={rmse_random:.4f}, time={rmse_time:.4f} (ratio {rmse_time / max(rmse_random, 1e-9):.3f}x)"
@@ -284,9 +280,8 @@ class TestBizValStackedDiscovery:
     def test_stacked_finds_more_specs_than_plain_on_2level_residual(self) -> None:
         """y = f(x_a) + g(x_b) + small_noise. Plain discovery absorbs f(x_a) via linres-x_a. Stacked discovery's pass 2 sees the OOF prediction of pass 1 as a new feature and should find g(x_b) on the leftover residual.
 
-        @no_xdist: same heavy in-process ``fit_stacked`` chain of Ridge fits as
-        the holdout-MAE sibling; passes cleanly in isolation but native-crashes
-        / starves the xdist worker under heavy parallel load. Run sequentially.
+        @no_xdist: same heavy in-process ``fit_stacked`` chain of Ridge fits as the holdout-MAE sibling; passes cleanly in isolation but native-crashes / starves the
+        xdist worker under heavy parallel load. Run sequentially.
         """
         if running_under_xdist():
             pytest.skip("heavy in-process fit_stacked native-crashes under -n parallel load; run sequentially")
@@ -332,28 +327,22 @@ class TestBizValStackedDiscovery:
         )
         stacked_n = len(stacked.specs_)
 
-        # Stacked must NOT yield fewer specs than plain (it includes pass1 as
-        # a subset; if pass2 finds nothing the union is at least the same
-        # size). Hard biz_val: stacked >= plain.
+        # Stacked must NOT yield fewer specs than plain (it includes pass1 as a subset; if pass2 finds nothing the union is at least the same size). Hard biz_val: stacked
+        # >= plain.
         assert stacked_n >= plain_n, f"stacked yielded fewer specs ({stacked_n}) than plain ({plain_n}) -- bug"
 
     @pytest.mark.no_xdist
     def test_stacked_improves_holdout_mae_on_2level_synthetic(self) -> None:
-        """The real biz_val claim for stacked discovery: when the target has
-        two distinct signal sources, the BEST stacked spec must achieve a
-        lower y-scale holdout MAE than the BEST plain spec.
+        """The real biz_val claim for stacked discovery: when the target has two distinct signal sources, the BEST stacked spec must achieve a lower y-scale holdout MAE
+        than the BEST plain spec.
 
-        @no_xdist: the stacked-discovery body runs a chain of in-process
-        Ridge fits against a 6000-row frame; passes cleanly in isolation
-        (~15s) but native-crashes the xdist worker under heavy parallel
-        load (observed 2026-05-20 on S: with 14 parallel workers). Skip
-        when xdist is active; run sequentially or with -n0 for coverage.
+        @no_xdist: the stacked-discovery body runs a chain of in-process Ridge fits against a 6000-row frame; passes cleanly in isolation (~15s) but native-crashes the
+        xdist worker under heavy parallel load (observed 2026-05-20 on S: with 14 parallel workers). Skip when xdist is active; run sequentially or with -n0 for
+        coverage.
 
         Synthetic: y = 1.5 * x_a + cube(x_b) + small_noise. Plain discovery
-        absorbs the linear signal via linres-x_a but leaves the cube(x_b)
-        unmodelled. Stacked pass 2 sees the OOF prediction of pass-1
-        linres-x_a, recognises that x_b still correlates with the residual,
-        and finds a chain composite that captures cube(x_b) on top.
+        absorbs the linear signal via linres-x_a but leaves the cube(x_b) unmodelled. Stacked pass 2 sees the OOF prediction of pass-1 linres-x_a, recognises that x_b
+        still correlates with the residual, and finds a chain composite that captures cube(x_b) on top.
         """
         if running_under_xdist():
             pytest.skip("heavy in-process fit_stacked native-crashes under -n parallel load; run sequentially")
@@ -414,10 +403,8 @@ class TestBizValStackedDiscovery:
             n_oof_folds=3,
             max_pass1_specs_to_stack=2,
         )
-        # ``df`` does not have the OOF cols pass2 used; rebuild them so the
-        # holdout scorer can evaluate pass-2 specs that reference _oof_ bases.
-        # We compute OOF over the ENTIRE df here (not just train) so the val
-        # rows have a usable column too.
+        # ``df`` does not have the OOF cols pass2 used; rebuild them so the holdout scorer can evaluate pass-2 specs that reference _oof_ bases. We compute OOF over the
+        # ENTIRE df here (not just train) so the val rows have a usable column too.
         from mlframe.training.composite.ensemble.feature_stacking import composite_oof_predictions
 
         pass1_specs = [s for s in stacked.specs_ if not s.base_column.startswith("_oof_")]
@@ -435,20 +422,13 @@ class TestBizValStackedDiscovery:
             df_aug[f"_oof_{spec.name}"] = composite_oof_predictions(_factory, df, y, n_splits=3, random_state=0)
         stacked_mae = _best_holdout_mae(stacked, df_aug)
 
-        # biz_val (no-regression contract): stacked holdout MAE must NOT be
-        # worse than plain by more than 2%. The discovery's raw-y baseline
-        # gate is intentionally conservative -- on synthetics with cleanly-
-        # absorbed pass-1 signals (alpha=1.5 fits perfectly), pass 2 sees
-        # noisy OOF preds whose downstream specs cannot beat raw-y; gate
-        # correctly rejects them. The real biz_val WIN appears on data with
-        # richer residual structure where pass-2 candidates clear the gate
-        # (see #3 wiring docstring + production TVT smoke).
+        # biz_val (no-regression contract): stacked holdout MAE must NOT be worse than plain by more than 2%. The discovery's raw-y baseline gate is intentionally
+        # conservative -- on synthetics with cleanly-absorbed pass-1 signals (alpha=1.5 fits perfectly), pass 2 sees noisy OOF preds whose downstream specs cannot beat
+        # raw-y; gate correctly rejects them. The real biz_val WIN appears on data with richer residual structure where pass-2 candidates clear the gate (see #3 wiring
+        # docstring + production TVT smoke).
         #
-        # Absolute-floor guard: this synthetic DGP (alpha=1.5 polynomial)
-        # is fit-able to numerical-noise MAE (~1e-7); the relative 2%
-        # threshold blows up on float-noise diffs (74% delta between
-        # 6e-8 and 1e-7 has no signal). Skip the relative check when both
-        # MAEs are below the f32-precision noise floor.
+        # Absolute-floor guard: this synthetic DGP (alpha=1.5 polynomial) is fit-able to numerical-noise MAE (~1e-7); the relative 2% threshold blows up on float-noise
+        # diffs (74% delta between 6e-8 and 1e-7 has no signal). Skip the relative check when both MAEs are below the f32-precision noise floor.
         _NOISE_FLOOR = 1e-5
         assert np.isfinite(plain_mae) and np.isfinite(stacked_mae), (plain_mae, stacked_mae)
         assert (

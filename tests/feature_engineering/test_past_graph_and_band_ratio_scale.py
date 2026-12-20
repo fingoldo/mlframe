@@ -1,13 +1,11 @@
 """Three defects in the feature_engineering families, all of which produced a plausible number silently.
 
-  * ``shared_attribute_edges(..., timestamp=...)`` documents "links only to EARLIER same-group rows (directed
-    past graph) -> leakage-safe", but selected partners by POSITION in a stable time-sort. Rows sharing an
-    identical timestamp were therefore linked as if one were in the other's past -- and day-granularity
-    timestamps are the ordinary case for a transactions or affiliation table, so a group observed on one day
-    aggregated its own contemporaries through a feature the module sells as past-only.
-  * ``band_energy_ratio`` guarded its division with ``+ 1e-6`` on UNNORMALISED squared FFT magnitudes, whose
-    units are the square of the input's. On log-returns at amplitude ~1e-3 the band energies land near 1e-8, so
-    the epsilon dominated the denominator and the feature became a function of the input's SCALE.
+  * ``shared_attribute_edges(..., timestamp=...)`` documents "links only to EARLIER same-group rows (directed past graph) -> leakage-safe", but selected partners
+    by POSITION in a stable time-sort. Rows sharing an identical timestamp were therefore linked as if one were in the other's past -- and day-granularity
+    timestamps are the ordinary case for a transactions or affiliation table, so a group observed on one day aggregated its own contemporaries through a feature the
+    module sells as past-only.
+  * ``band_energy_ratio`` guarded its division with ``+ 1e-6`` on UNNORMALISED squared FFT magnitudes, whose units are the square of the input's. On log-returns
+    at amplitude ~1e-3 the band energies land near 1e-8, so the epsilon dominated the denominator and the feature became a function of the input's SCALE.
   * ``remediate_drifting_features(auto_tune_drop_threshold=True)`` chose the threshold that best de-drifted the
     very rows its importances came from, and copied both whole frames once per candidate to do it.
 """

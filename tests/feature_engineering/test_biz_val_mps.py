@@ -1,10 +1,8 @@
-"""biz_val tests for ``mlframe.feature_engineering.mps`` --
-``find_maximum_profit_system``, ``compute_area_profits``,
-``backfill_zeros``, ``generate_market_price``.
+"""biz_val tests for ``mlframe.feature_engineering.mps`` -- ``find_maximum_profit_system``, ``compute_area_profits``, ``backfill_zeros``,
+``generate_market_price``.
 
-The Maximum Profit System (MPS) computes the OPTIMAL long/short
-position sequence on a known-future-prices series, given a per-trade
-transaction cost. It's a target-generation utility for sequence
+The Maximum Profit System (MPS) computes the OPTIMAL long/short position sequence on a known-future-prices series, given a per-trade transaction cost. It's a
+target-generation utility for sequence
 models: the labels are "what would a perfect-foresight trader do?"
 
 Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN.
@@ -26,9 +24,7 @@ warnings.filterwarnings("ignore")
 
 
 def test_biz_val_mps_find_max_profit_monotone_uptrend_all_long():
-    """On a strictly monotone uptrend with negligible TC, optimal
-    positions must be all-long (1). Catches regressions in the
-    DP recursion."""
+    """On a strictly monotone uptrend with negligible TC, optimal positions must be all-long (1). Catches regressions in the DP recursion."""
     from mlframe.feature_engineering.mps import find_maximum_profit_system
 
     prices = np.linspace(100.0, 200.0, 20, dtype=np.float64)
@@ -41,8 +37,7 @@ def test_biz_val_mps_find_max_profit_monotone_uptrend_all_long():
 
 
 def test_biz_val_mps_find_max_profit_monotone_downtrend_all_short():
-    """On a strictly monotone downtrend, optimal positions must be
-    dominated by short (-1)."""
+    """On a strictly monotone downtrend, optimal positions must be dominated by short (-1)."""
     from mlframe.feature_engineering.mps import find_maximum_profit_system
 
     prices = np.linspace(200.0, 100.0, 20, dtype=np.float64)
@@ -54,8 +49,7 @@ def test_biz_val_mps_find_max_profit_monotone_downtrend_all_short():
 
 
 def test_biz_val_mps_find_max_profit_returns_correct_position_length():
-    """Output positions must have length ``len(prices) - 1`` (one
-    position per inter-bar transition). Catches off-by-one regressions."""
+    """Output positions must have length ``len(prices) - 1`` (one position per inter-bar transition). Catches off-by-one regressions."""
     from mlframe.feature_engineering.mps import find_maximum_profit_system
 
     prices = np.array([1.0, 2, 3, 2, 1, 2, 3], dtype=np.float64)
@@ -65,9 +59,7 @@ def test_biz_val_mps_find_max_profit_returns_correct_position_length():
 
 
 def test_biz_val_mps_find_max_profit_high_tc_reduces_trade_frequency():
-    """High transaction cost must reduce trade frequency (fewer
-    position flips) -- the optimizer doesn't pay round-trip cost
-    on small price changes."""
+    """High transaction cost must reduce trade frequency (fewer position flips) -- the optimizer doesn't pay round-trip cost on small price changes."""
     from mlframe.feature_engineering.mps import find_maximum_profit_system
 
     rng = np.random.default_rng(42)
@@ -113,8 +105,7 @@ def test_biz_val_mps_positions_are_signed_int8():
 
 
 def test_biz_val_mps_compute_area_profits_returns_per_position_profit():
-    """``compute_area_profits(prices, positions)`` must return one
-    profit per position transition."""
+    """``compute_area_profits(prices, positions)`` must return one profit per position transition."""
     from mlframe.feature_engineering.mps import compute_area_profits
 
     prices = np.array([10.0, 12, 14], dtype=np.float64)
@@ -130,8 +121,7 @@ def test_biz_val_mps_compute_area_profits_returns_per_position_profit():
 
 @pytest.mark.parametrize("direction", ["right", "left"])
 def test_biz_val_mps_backfill_zeros_propagates_nonzero(direction):
-    """``backfill_zeros`` must propagate non-zero values into
-    surrounding zero positions in the configured direction."""
+    """``backfill_zeros`` must propagate non-zero values into surrounding zero positions in the configured direction."""
     from mlframe.feature_engineering.mps import backfill_zeros
 
     arr = np.array([0, 0, 5, 0, 0, 7, 0], dtype=np.float64)

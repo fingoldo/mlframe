@@ -55,11 +55,9 @@ def compute_jackknife_endpoint_stability_features(
             if task == "binary":
                 y_sub_int = y_sub.astype(np.int32)
                 if y_sub_int.sum() == 0 or y_sub_int.sum() == y_sub_int.shape[0]:
-                    # Degenerate subsample (dropping subsample_drop of a rare-positive fold can
-                    # plausibly lose every positive row -- sibling multi_threshold_ordinal.py guards
-                    # the identical single-class case the same way): a constant classifier isn't
-                    # fittable, fall back to the constant rate instead of letting LGBMClassifier.fit
-                    # raise on a single-class y.
+                    # Degenerate subsample (dropping subsample_drop of a rare-positive fold can plausibly lose every positive row -- sibling multi_threshold_ordinal.py guards the
+                    # identical single-class case the same way): a constant classifier isn't fittable, fall back to the constant rate instead of letting LGBMClassifier.fit raise on a
+                    # single-class y.
                     const_pred = float(y_sub_int.mean())
                     upper_preds[k] = const_pred
                     lower_preds[k] = const_pred

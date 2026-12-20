@@ -1,7 +1,6 @@
 """Benchmark: FCBF-style ordered-relevance pruning in ``_discover_clusters`` (06_docs_backlog_drift.md
-"good, still-unimplemented idea" #1) -- does rejecting chain-transitivity artifacts (A-B-C merged via a
-bridge member B even though A/C don't directly correlate) improve cluster-aggregate selection quality
-on a fixture designed to trigger that failure mode?
+"good, still-unimplemented idea" #1) -- does rejecting chain-transitivity artifacts (A-B-C merged via a bridge member B even though A/C don't directly
+correlate) improve cluster-aggregate selection quality on a fixture designed to trigger that failure mode?
 
 Run: PYTHONPATH=src python -m mlframe.feature_selection._benchmarks.bench_cluster_aggregate_fcbf_pruning
 """
@@ -14,10 +13,9 @@ from mlframe.feature_selection.filters._cluster_aggregate import _discover_clust
 
 
 def _chain_fixture(seed: int, n: int = 2000):
-    """Two DISTINCT latent factors z1/z2 (uncorrelated), each with 3 noisy reflections. A bridge column
-    'bridge' correlates moderately with BOTH the z1-cluster and z2-cluster reps (simulating a spurious
-    connector), which a naive single-linkage connected-components pass could chain z1's and z2's
-    reflections into one bogus cluster through."""
+    """Two DISTINCT latent factors z1/z2 (uncorrelated), each with 3 noisy reflections. A bridge column 'bridge' correlates moderately with BOTH the z1-cluster and
+    z2-cluster reps (simulating a spurious connector), which a naive single-linkage connected-components pass could chain z1's and z2's reflections into one bogus
+    cluster through."""
     rng = np.random.default_rng(seed)
     z1 = rng.standard_normal(n)
     z2 = rng.standard_normal(n)  # independent of z1
@@ -39,10 +37,9 @@ def _chain_fixture(seed: int, n: int = 2000):
 
 
 def _run(seed: int):
-    """Call ``_discover_clusters`` directly rather than the full ``MRMR.fit`` pipeline: the
-    downstream aggregate-acceptance MI gate in ``run_cluster_aggregate_step`` independently rejects
-    aggregates that don't beat their best member's own relevance, which would hide the pruning's
-    effect on cluster COMPOSITION behind an unrelated accept/reject decision."""
+    """Call ``_discover_clusters`` directly rather than the full ``MRMR.fit`` pipeline: the downstream aggregate-acceptance MI gate in ``run_cluster_aggregate_step``
+    independently rejects aggregates that don't beat their best member's own relevance, which would hide the pruning's effect on cluster COMPOSITION behind an
+    unrelated accept/reject decision."""
     Xdf, y = _chain_fixture(seed)
     cols = [*list(Xdf.columns), "y"]
     frame = Xdf.copy()
@@ -64,10 +61,9 @@ def _run(seed: int):
 
 
 def main():
-    """Run the chain-transitivity fixture across seeds and report cluster count/size (post-FCBF-pruning
-    behavior; this bench documents the CURRENT (post-fix) behavior since the fix is unconditional, not
-    a toggle -- a future re-run against a reverted copy of _cluster_aggregate.py would show the pre-fix
-    numbers for comparison)."""
+    """Run the chain-transitivity fixture across seeds and report cluster count/size (post-FCBF-pruning behavior; this bench documents the CURRENT (post-fix) behavior
+    since the fix is unconditional, not a toggle -- a future re-run against a reverted copy of _cluster_aggregate.py would show the pre-fix numbers for
+    comparison)."""
     results = [_run(s) for s in range(8)]
     n_clusters = [r[0] for r in results]
     max_sizes = [r[1] for r in results]

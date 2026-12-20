@@ -4,11 +4,9 @@ Source: bestpractice_automated-feature-engineering-featuretools.md -- "DFS can a
 features for each training example at the specific time associated with the example via 'cutoff times,'
 which is critical for avoiding target leakage in relational/temporal datasets."
 
-Builds on ``as_of_aggregate.leakage_safe_aggregate`` (the existing single-table, per-row-cutoff aggregation
-primitive) as the leakage-safety building block, adding the genuinely-missing piece: MULTI-TABLE join +
-aggregation across a parent/child relationship, and STACKING (depth-2: aggregating an already-aggregated
-child-of-child feature up one more relationship level -- e.g. Featuretools' own "outlet.SUM(bigmart's
-grandchild.MEAN(...))" pattern).
+Builds on ``as_of_aggregate.leakage_safe_aggregate`` (the existing single-table, per-row-cutoff aggregation primitive) as the leakage-safety building block,
+adding the genuinely-missing piece: MULTI-TABLE join + aggregation across a parent/child relationship, and STACKING (depth-2: aggregating an already-aggregated
+child-of-child feature up one more relationship level -- e.g. Featuretools' own "outlet.SUM(bigmart's grandchild.MEAN(...))" pattern).
 """
 from __future__ import annotations
 
@@ -31,8 +29,7 @@ class ChildTableSpec:
     foreign_key_col
         Column in ``child_df`` identifying which parent row it belongs to (matches the parent's id column).
     time_col
-        Column in ``child_df`` used for the cutoff comparison (row must be strictly before the parent's
-        cutoff to be eligible).
+        Column in ``child_df`` used for the cutoff comparison (row must be strictly before the parent's cutoff to be eligible).
     value_cols
         ``{child_column: [agg_name, ...]}`` -- same shape as ``leakage_safe_aggregate``'s ``agg_funcs``.
     prefix
@@ -64,8 +61,7 @@ def compute_relational_features(
         Per-parent-row cutoff timestamp; only child rows strictly before this are aggregated (leakage-safe
         by construction -- delegates the actual filtering to ``leakage_safe_aggregate``).
     child_specs
-        One ``ChildTableSpec`` per related child table; results from every spec are joined onto
-        ``parent_df`` by ``parent_id_col``.
+        One ``ChildTableSpec`` per related child table; results from every spec are joined onto ``parent_df`` by ``parent_id_col``.
 
     Returns
     -------
@@ -76,15 +72,12 @@ def compute_relational_features(
     as_of = parent_df[[parent_id_col, cutoff_col]].rename(columns={parent_id_col: "__entity__", cutoff_col: "__as_of__"})
 
     if not child_specs:
-        # Only this early-return path needs a defensive copy -- it's the only case where the
-        # caller could otherwise receive a live alias to their own frame. When child_specs is
-        # non-empty, the loop's first pd.concat always allocates a fresh object anyway, making
-        # an upfront copy here redundant.
+        # Only this early-return path needs a defensive copy -- it's the only case where the caller could otherwise receive a live alias to their own frame. When
+        # child_specs is non-empty, the loop's first pd.concat always allocates a fresh object anyway, making an upfront copy here redundant.
         return parent_df.copy()
 
-    # One concat at the end, not one per spec: rebuilding the whole frame inside the loop costs O(len(child_specs)^2)
-    # in the parent's width. Measured on a 200000x60 parent with six 8-column aggregate blocks: 0.040s incremental
-    # against 0.000s for the single concat.
+    # One concat at the end, not one per spec: rebuilding the whole frame inside the loop costs O(len(child_specs)^2) in the parent's width. Measured on a 200000x60
+    # parent with six 8-column aggregate blocks: 0.040s incremental against 0.000s for the single concat.
     aggs = []
     for spec in child_specs:
         agg = leakage_safe_aggregate(
@@ -115,11 +108,9 @@ def stack_relational_features(
     child_value_cols: Dict[str, Sequence[str]],
     prefix: str = "l2",
 ) -> pd.DataFrame:
-    """Depth-2 stacking: aggregate grandchild table(s) onto ``child_df`` (using each child row's OWN
-    timestamp as its cutoff), then aggregate the now-enriched ``child_df`` onto ``parent_df`` -- the DFS
-    "aggregate of an aggregate" pattern, staying leakage-safe at BOTH hops (a child row can only see
-    grandchild rows before itself, and a parent row can only see child rows -- and their derived
-    grandchild-aggregate features -- before its own cutoff).
+    """Depth-2 stacking: aggregate grandchild table(s) onto ``child_df`` (using each child row's OWN timestamp as its cutoff), then aggregate the now-enriched
+    ``child_df`` onto ``parent_df`` -- the DFS "aggregate of an aggregate" pattern, staying leakage-safe at BOTH hops (a child row can only see grandchild rows
+    before itself, and a parent row can only see child rows -- and their derived grandchild-aggregate features -- before its own cutoff).
 
     Parameters
     ----------
@@ -128,14 +119,12 @@ def stack_relational_features(
         cutoff target), ``child_time_col`` is the child's own timestamp (used as the grandchild aggregation
         cutoff), ``child_foreign_key_col`` links each child row to its parent.
     grandchild_specs
-        Aggregated onto ``child_df`` first (depth-1 hop), using ``child_id_col``/``child_time_col`` as the
-        entity/cutoff pair.
+        Aggregated onto ``child_df`` first (depth-1 hop), using ``child_id_col``/``child_time_col`` as the entity/cutoff pair.
     child_value_cols
         Aggregation spec (``{column: [agg_name, ...]}``) applied to the ENRICHED child table (original
         columns plus the newly-computed grandchild-aggregate columns) when rolling it up to the parent.
     prefix
-        Prefix for the final parent-level features (the grandchild-level features already carry their own
-        spec-level prefixes from the depth-1 hop).
+        Prefix for the final parent-level features (the grandchild-level features already carry their own spec-level prefixes from the depth-1 hop).
 
     This is exactly the depth-2 (one hop) case of ``stack_relational_chain`` -- delegates to it so the two
     code paths are provably identical rather than merely similar.
@@ -162,21 +151,18 @@ def stack_relational_features(
 class RelationalHop:
     """One intermediate table in a depth-N relational chain (see ``stack_relational_chain``).
 
-    Generalizes the ``child_df``/``child_id_col``/``child_time_col``/``child_foreign_key_col`` quadruple
-    from ``stack_relational_features`` so it can be chained at arbitrary depth: a sequence of ``RelationalHop``
-    ordered from the table closest to ``parent_df`` (index 0) to the table closest to the leaf level.
+    Generalizes the ``child_df``/``child_id_col``/``child_time_col``/``child_foreign_key_col`` quadruple from ``stack_relational_features`` so it can be chained at
+    arbitrary depth: a sequence of ``RelationalHop`` ordered from the table closest to ``parent_df`` (index 0) to the table closest to the leaf level.
 
     Attributes
     ----------
     df
         This hop's own table -- one row per entity at this relational level.
     id_col
-        Column in ``df`` identifying each row of this hop (the cutoff target for the NEXT hop in, i.e. the
-        hop/leaf level one step deeper in the chain).
+        Column in ``df`` identifying each row of this hop (the cutoff target for the NEXT hop in, i.e. the hop/leaf level one step deeper in the chain).
     time_col
-        This hop's own timestamp column -- used both as its cutoff when receiving aggregates from the next
-        hop in, AND as the cutoff comparison when this hop itself is aggregated onto the hop/parent one step
-        out.
+        This hop's own timestamp column -- used both as its cutoff when receiving aggregates from the next hop in, AND as the cutoff comparison when this hop itself is
+        aggregated onto the hop/parent one step out.
     foreign_key_col
         Column in ``df`` linking each row of this hop to the hop/parent one step OUT in the chain (matches
         that outer level's ``id_col``, or ``parent_id_col`` for the outermost hop).
@@ -204,12 +190,10 @@ def stack_relational_chain(
     leaf_specs: Sequence[ChildTableSpec],
     prefix: str = "l2",
 ) -> pd.DataFrame:
-    """Generic depth-N stacking: recursively aggregate a chain of ``len(hops) + 1`` relational levels
-    (parent -> hops[0] -> hops[1] -> ... -> hops[-1] -> leaf_specs) up to ``parent_df`` in one call, staying
-    leakage-safe at EVERY hop -- each level can only see rows of the level one step deeper that are strictly
-    before its OWN cutoff/timestamp, exactly like ``stack_relational_features`` but generalized from a fixed
-    depth-2 chain to an arbitrary-length one, without the caller manually chaining ``compute_relational_features``
-    calls hop by hop.
+    """Generic depth-N stacking: recursively aggregate a chain of ``len(hops) + 1`` relational levels (parent -> hops[0] -> hops[1] -> ... -> hops[-1] -> leaf_specs)
+    up to ``parent_df`` in one call, staying leakage-safe at EVERY hop -- each level can only see rows of the level one step deeper that are strictly before its OWN
+    cutoff/timestamp, exactly like ``stack_relational_features`` but generalized from a fixed depth-2 chain to an arbitrary-length one, without the caller manually
+    chaining ``compute_relational_features`` calls hop by hop.
 
     Parameters
     ----------

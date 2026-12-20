@@ -4,10 +4,9 @@ Bug: the fuzz suite's ``MODELS`` axis only ever emitted the "linear" model name,
 ridge/lasso/elasticnet/huber/ransac/sgd (6 of ``VALID_LINEAR_MODEL_TYPES``'s 7 values) had zero fuzz
 lever -- ``LinearModelConfig.model_type`` itself has NO effect on which estimator the suite builds
 (``_trainer_configure_helpers.py`` explicitly excludes it from the merged config:
-``linear_model_config.model_dump(exclude={"model_type"})``); the real dispatch lever is the model NAME
-string in the ``models``/``mlframe_models`` allowlist (``LINEAR_MODEL_TYPES & models_set`` in
-``_trainer_configure.py``). Fixed by adding a ``linear_model_type_cfg`` combo axis and substituting the
-"linear" entry in the models list actually sent to the suite with the resolved variant name.
+``linear_model_config.model_dump(exclude={"model_type"})``); the real dispatch lever is the model NAME string in the ``models``/``mlframe_models`` allowlist
+(``LINEAR_MODEL_TYPES & models_set`` in ``_trainer_configure.py``). Fixed by adding a ``linear_model_type_cfg`` combo axis and substituting the "linear" entry
+in the models list actually sent to the suite with the resolved variant name.
 """
 from __future__ import annotations
 

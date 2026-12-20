@@ -1,14 +1,11 @@
 """Regression test: PipelineCache key must include (cat, text, embedding) feature lists.
 
-Without folding the feature lists into the key, a cache HIT could serve a tier frame
-prepared for a different (cat/text/embedding) split between sessions, returning stale
-results. The fix sorts each list and folds the resulting tuples through blake2b into a
-digest suffix so the key invalidates on any membership change, stays stable across list
-ordering, and (unlike a raw frozenset.__repr__) stays stable across PYTHONHASHSEED.
+Without folding the feature lists into the key, a cache HIT could serve a tier frame prepared for a different (cat/text/embedding) split between sessions,
+returning stale results. The fix sorts each list and folds the resulting tuples through blake2b into a digest suffix so the key invalidates on any membership
+change, stays stable across list ordering, and (unlike a raw frozenset.__repr__) stays stable across PYTHONHASHSEED.
 
-Imports the production helper ``_compute_pipeline_cache_key`` so any future regression
-that drops the feature-digest will fail this test rather than passing against a stale
-re-implementation in the test file.
+Imports the production helper ``_compute_pipeline_cache_key`` so any future regression that drops the feature-digest will fail this test rather than passing
+against a stale re-implementation in the test file.
 """
 
 from __future__ import annotations
@@ -75,8 +72,7 @@ def test_embedding_features_order_invariant():
 
 
 def test_none_and_empty_list_equivalent():
-    # The production guard uses ``cat_features or ()`` so None and [] must produce the same key,
-    # which matches how callers historically swap between sentinels.
+    # The production guard uses ``cat_features or ()`` so None and [] must produce the same key, which matches how callers historically swap between sentinels.
     """None and empty list equivalent."""
     k_none = _compute_pipeline_cache_key(**_BASE_KW, cat_features=None, text_features=None, embedding_features=None)
     k_empty = _compute_pipeline_cache_key(**_BASE_KW, cat_features=[], text_features=[], embedding_features=[])

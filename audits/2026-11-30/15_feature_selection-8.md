@@ -40,3 +40,19 @@ Scope: all 65 files of manifest `15_feature_selection-8.txt` under `src/mlframe/
 - 15-F4: FIXED. _composite_full_matrix_bytes multiplies by the number of key sets and the caller no longer gates the block-budget path on _key_cache. Tests: test_15_f4
 
 - 15-F5: FIXED. ColumnArena readers (__contains__, __len__, names, column, blocks, as_frame, extend) wait on the pending write event of the column(s). Tests: test_15_f5
+
+- 15-F6: FIXED. Module header and the line-887 comment now say the gate defaults ON; the nonexistent nested_tau_null doc was dropped from cheap_row_argmax_scan; the hybrid docstring now says the sweep still runs above max_cols and only logs. Tests: none (doc)
+
+- 15-F7: FIXED. Removed the duplicate _MIN_MARGIN, _MIN_NULL_MARGIN, _GATE_BUILD_NJIT_MIN_N, prefixes, GATE_MODES and the second _TAU_QUANTILES from _conditional_gate_fe_helpers.py, and the margin/njit duplicates (plus the unused env_int import) from _conditional_gate_hybrid.py. The live copies stay in _conditional_gate_fe and _conditional_gate_naming; nothing imported the removed names. Tests: none (dead code)
+
+- 15-F8: FIXED. The _dcd_swap_null docstring and the comments in _dcd_swap.py and _dcd_swap_stages.py now say the parallel path gives the same null distribution but different draws; only the B<8 serial path keeps the legacy draws. Tests: none (doc)
+
+- 15-F9: FIXED. pair_su docstring now gives the log(K_a*K_b) normalisation and says sotoca_pla returns unsupervised SU; the _select_swap_method_auto docstring refers to _AUTO_METHOD_CANDIDATES. Tests: none (doc)
+
+- 15-F10: FIXED. run_cluster_aggregate_step docstring now lists the 8-tuple; _cluster_hierarchy docstring says the super-anchor is the SU medoid; the comment on failed pairs now says they are left out, not SU=0. Tests: none (doc)
+
+
+
+- 15-F11: DOCUMENTED. No code changed. A held-out fold in fit_basis_mi would change the semantics of a module that is EXPERIMENTAL and unwired. Owner decision: wire the module in or retire it first.
+
+- 15-F12: DOCUMENTED. No code changed. The public evaluate_candidates still accepts best_gain and ignores it. Removing the parameter is a public signature change. Owner decision: remove it or deprecate it.

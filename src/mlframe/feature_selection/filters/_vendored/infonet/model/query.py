@@ -179,8 +179,7 @@ class MultiHeadAttention(nn.Module):
         values = values.reshape(batch, value_len, self.heads, self.v_head_dim)
 
         energy = torch.einsum("nqhd,nkhd->nhqk", [queries, keys])
-        # queries shape: (N, query_len, heads, heads_dim),
-        # keys shape: (N, key_len, heads, heads_dim)
+        # queries shape: (N, query_len, heads, heads_dim), keys shape: (N, key_len, heads, heads_dim)
         # energy: (N, heads, query_len, key_len)
 
         if attention_mask is not None:
@@ -191,8 +190,7 @@ class MultiHeadAttention(nn.Module):
         attention = self.dropout(attention)
 
         out = torch.einsum("nhql,nlhd->nqhd", [attention, values]).reshape(batch, query_len, self.heads * self.v_head_dim)
-        # attention shape: (N, heads, query_len, key_len)
-        # values shape: (N, value_len, heads, heads_dim)
+        # attention shape: (N, heads, query_len, key_len) values shape: (N, value_len, heads, heads_dim)
 
         out = self.projection(out)
         # (N, query_len, embed_size)

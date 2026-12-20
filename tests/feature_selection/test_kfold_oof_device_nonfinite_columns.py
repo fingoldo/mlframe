@@ -111,3 +111,66 @@ def test_matrix_too_big_for_the_pool_goes_up_once_in_column_blocks(monkeypatch):
         np.testing.assert_allclose(a[0], b[0], atol=1e-9)
         np.testing.assert_allclose(a[1], b[1], atol=1e-9)
     assert sum(uploaded) == (raw.shape[1] + eng.shape[1]) * column, (sum(uploaded), uploaded)
+
+
+def test_a_block_without_room_is_cut_in_halves_on_the_device(monkeypatch):
+    """A card without room for the whole block (the sizing probe refuses past a byte figure) scores halves of it on the device, never the host, and the values equal the whole-block run's."""
+    pytest.importorskip("cupy")
+    if _cuda_device_count() == 0:
+        pytest.skip("no CUDA device")
+    from mlframe.feature_selection.filters import _fe_gpu_vram as V
+    from mlframe.feature_selection.filters import _kfold_oof_mi_gpu as K
+    from mlframe.feature_selection.filters import _orthogonal_three_gate_mi_fe as M
+
+    monkeypatch.setattr(K, "kfold_oof_mi_device_enabled", lambda n, c: True)
+    rng = np.random.default_rng(8)
+    n = 6000
+    raw = rng.standard_normal((n, 40)).astype(np.float32)
+    eng = rng.standard_normal((n, 24)).astype(np.float32)
+    y = (raw[:, 0] + 0.5 * rng.standard_normal(n) > 0).astype(np.int64)
+    folds = M._stratified_fold_indices(y, 3, 0)
+    whole = M._folds_on_device(raw, eng, y, folds, n, 10)
+    real = V.fe_gpu_has_vram_cushion
+    limit = 2 * 4 * 12 * n  # room for the two row slices of 12 columns
+    monkeypatch.setattr(V, "fe_gpu_has_vram_cushion", lambda b=0, **k: b <= limit if k.get("sizing") else real(b, **k))
+    widths: list = []
+    real_fold = K.fold_mi_device
+    monkeypatch.setattr(K, "fold_mi_device", lambda arr, *a: (widths.append(int(arr.shape[1])), real_fold(arr, *a))[1])
+    monkeypatch.setattr(M, "_fold_test_bins", lambda *a, **k: pytest.fail("a block the device can score went to the host"))
+    cut = M._folds_on_device(raw, eng, y, folds, n, 10)
+    assert widths and max(widths) <= 12, widths
+    for a, b in zip(whole, cut):
+        np.testing.assert_allclose(a[0], b[0], atol=1e-9)
+        np.testing.assert_allclose(a[1], b[1], atol=1e-9)
+
+
+def test_a_fold_the_device_fails_is_scored_on_the_host_alone(monkeypatch):
+    """One device fold that fails goes to the host binner for that block and fold only; the other folds stay on the device and every value equals the host fold's."""
+    pytest.importorskip("cupy")
+    if _cuda_device_count() == 0:
+        pytest.skip("no CUDA device")
+    from mlframe.feature_selection.filters import _kfold_oof_mi_gpu as K
+    from mlframe.feature_selection.filters import _orthogonal_three_gate_mi_fe as M
+
+    monkeypatch.setattr(K, "kfold_oof_mi_device_enabled", lambda n, c: True)
+    rng = np.random.default_rng(9)
+    n = 6000
+    raw = rng.standard_normal((n, 6)).astype(np.float32)
+    eng = rng.standard_normal((n, 5)).astype(np.float32)
+    y = (raw[:, 0] + 0.5 * rng.standard_normal(n) > 0).astype(np.int64)
+    folds = M._stratified_fold_indices(y, 3, 0)
+    calls: list = []
+    real_fold = K.fold_mi_device
+
+    def flaky(arr, train_idx, *a):
+        """The second device call fails, the rest run."""
+        calls.append(1)
+        return None if len(calls) == 2 else real_fold(arr, train_idx, *a)
+
+    monkeypatch.setattr(K, "fold_mi_device", flaky)
+    dev = M._folds_on_device(raw, eng, y, folds, n, 10)
+    assert dev is not None and len(calls) == 2 * len(folds)
+    for test_idx, got in zip(folds, dev):
+        want = M._kfold_one_fold(test_idx, n, y, raw, eng, raw.shape[1], eng.shape[1], 10)
+        np.testing.assert_allclose(got[0], want[0], atol=1e-6)
+        np.testing.assert_allclose(got[1], want[1], atol=1e-6)

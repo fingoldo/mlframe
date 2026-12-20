@@ -1,18 +1,15 @@
 """Regression test for MRMR audit finding #22 (2026-07-09).
 
-Finding #22 flagged that ``fe_min_pair_mi``'s near-zero default (0.001 nats) barely prunes the O(p^2)
-candidate space before ``compute_pairs_mis`` pays the expensive per-pair ``mi_direct`` permutation test.
-That concern is now MOOT for the common case as a direct side effect of the finding-#21 fix (removing
-``_MRMR_BATCH_PRECOMPUTE_MAX_K``): ``dispatch_batch_pair_mi_chunked`` unconditionally pre-fills
-``cached_MIs`` for EVERY C(k,2) pair via a fast batched kernel before the legacy sweep ever runs, and
-``compute_pairs_mis`` skips its expensive ``mi_direct`` call whenever the pair is already in
-``cached_MIs`` (or ``cached_confident_MIs``) -- so the legacy per-pair permutation-test path, which is
-what ``fe_min_pair_mi`` gates, is starved of work regardless of how weak the floor is.
+Finding #22 flagged that ``fe_min_pair_mi``'s near-zero default (0.001 nats) barely prunes the O(p^2) candidate space before ``compute_pairs_mis`` pays the
+expensive per-pair ``mi_direct`` permutation test. That concern is now MOOT for the common case as a direct side effect of the finding-#21 fix (removing
+``_MRMR_BATCH_PRECOMPUTE_MAX_K``): ``dispatch_batch_pair_mi_chunked`` unconditionally pre-fills ``cached_MIs`` for EVERY C(k,2) pair via a fast batched kernel
+before the legacy sweep ever runs, and ``compute_pairs_mis`` skips its expensive ``mi_direct`` call whenever the pair is already in ``cached_MIs`` (or
+``cached_confident_MIs``) -- so the legacy per-pair permutation-test path, which is what ``fe_min_pair_mi`` gates, is starved of work regardless of how weak the
+floor is.
 
-This test pins that starvation mechanism directly: with ``cached_MIs`` pre-populated for every pair (as
-the batch precompute now always does at n_pairs>=8), ``compute_pairs_mis`` must not invoke the
-underlying ``mi_direct`` kernel at all -- proving the O(p^2) *expensive-compute* cost, not just the
-O(p^2) *iteration* cost, is eliminated.
+This test pins that starvation mechanism directly: with ``cached_MIs`` pre-populated for every pair (as the batch precompute now always does at n_pairs>=8),
+``compute_pairs_mis`` must not invoke the underlying ``mi_direct`` kernel at all -- proving the O(p^2) *expensive-compute* cost, not just the O(p^2) *iteration*
+cost, is eliminated.
 """
 
 from __future__ import annotations

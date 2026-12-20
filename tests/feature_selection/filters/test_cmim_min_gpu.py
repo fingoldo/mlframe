@@ -114,3 +114,28 @@ def test_a_candidate_with_no_reference_of_another_source_gets_its_marginal_mi(mo
     assert list(got["engineered_col"]) == list(want["engineered_col"])
     np.testing.assert_allclose(got["engineered_mi"].to_numpy(), want["engineered_mi"].to_numpy(), rtol=1e-9, atol=1e-12)
     assert (want["engineered_mi"] > 0).any()
+
+
+def test_a_block_that_runs_out_of_device_memory_is_scored_in_halves(monkeypatch):
+    """An out-of-memory first launch is retried as two half blocks on the device, with the scores of the whole block."""
+    require_device()
+    import cupy as cp
+
+    from mlframe.feature_selection.filters import _device_blocks as DB
+
+    x, y, zs, allowed, nb = _case()
+    want = C._scores_device(x, y, zs, allowed, nb)
+    real = DB.upload_codes_widened
+    calls = []
+
+    def flaky(cpx, arr, dtype):
+        """The real upload, but the first one hits the pool limit."""
+        calls.append(1)
+        if len(calls) == 1:
+            raise cp.cuda.memory.OutOfMemoryError(1, 1)
+        return real(cpx, arr, dtype)
+
+    monkeypatch.setattr(DB, "upload_codes_widened", flaky)
+    got = C._scores_device(x, y, zs, allowed, nb)
+    assert got is not None and len(calls) > 2
+    assert np.array_equal(got, want)

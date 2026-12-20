@@ -1,14 +1,10 @@
-"""biz_value test for ``training.composite.feature_subset_bagging`` (``FeatureSubsetBaggingEnsemble``,
-``correlation_cluster_feature_subsets``).
+"""biz_value test for ``training.composite.feature_subset_bagging`` (``FeatureSubsetBaggingEnsemble``, ``correlation_cluster_feature_subsets``).
 
-The source (4th_home-credit-default-risk.md) explicitly reports that PLAIN RANDOM feature-subset bagging
-gave NO gain -- this test validates that finding directly (a naive random-subset baseline is included and
-must underperform) before confirming correlation-cluster-aware subsetting is the genuinely different,
-working variant: on a small-n, many-correlated-feature-cluster dataset (weak per-feature ridge
-regularization, prone to overfitting the redundant within-cluster noise), cluster-aware bagging should beat
-BOTH the full-feature model (variance reduction from diverse subsets) and naive random bagging (which
-either duplicates the same dominant cluster's signal across subsets or splits it too thin, per the source's
-own diagnosis).
+The source (4th_home-credit-default-risk.md) explicitly reports that PLAIN RANDOM feature-subset bagging gave NO gain -- this test validates that finding
+directly (a naive random-subset baseline is included and must underperform) before confirming correlation-cluster-aware subsetting is the genuinely different,
+working variant: on a small-n, many-correlated-feature-cluster dataset (weak per-feature ridge regularization, prone to overfitting the redundant within-cluster
+noise), cluster-aware bagging should beat BOTH the full-feature model (variance reduction from diverse subsets) and naive random bagging (which either
+duplicates the same dominant cluster's signal across subsets or splits it too thin, per the source's own diagnosis).
 """
 
 from __future__ import annotations
@@ -86,17 +82,15 @@ def test_correlation_cluster_feature_subsets_covers_multiple_clusters():
     assert len(subsets) == 3
     for subset in subsets:
         assert len(subset) == 6
-        # each subset should draw from multiple distinct clusters -- proxy check: not all 6 features share
-        # the same 2-character prefix pattern of a single cluster's feature-index range (weak check, but
-        # the real cluster-membership check is exercised end-to-end in the biz_value test above).
+        # each subset should draw from multiple distinct clusters -- proxy check: not all 6 features share the same 2-character prefix pattern of a single cluster's
+        # feature-index range (weak check, but the real cluster-membership check is exercised end-to-end in the biz_value test above).
         assert len(set(subset)) == len(subset)
 
 
 def test_correlation_cluster_feature_subsets_vary_which_clusters_are_drawn():
-    """Regression test: when subset_size < n_clusters, correlation_cluster_feature_subsets used to visit
-    clusters in a fixed order every time, so every subset deterministically drew from the SAME first-N
-    clusters (only the specific in-cluster feature varied) -- defeating cross-subset diversity. Fixed by
-    reshuffling cluster visitation order per subset."""
+    """Regression test: when subset_size < n_clusters, correlation_cluster_feature_subsets used to visit clusters in a fixed order every time, so every subset
+    deterministically drew from the SAME first-N clusters (only the specific in-cluster feature varied) -- defeating cross-subset diversity. Fixed by reshuffling
+    cluster visitation order per subset."""
     df, _ = _make_clustered_dataset(n=200, n_clusters=12, features_per_cluster=4, seed=1)
     subsets = correlation_cluster_feature_subsets(df, n_subsets=12, subset_size=4, n_clusters=12, random_state=0)
     cluster_of = {col: i // 4 for i, col in enumerate(df.columns)}
@@ -105,9 +99,8 @@ def test_correlation_cluster_feature_subsets_vary_which_clusters_are_drawn():
 
 
 def _make_mixed_quality_dataset(n: int, n_informative_clusters: int, n_noise_clusters: int, features_per_cluster: int, seed: int):
-    """Some clusters carry real signal, others are pure noise -- sub-models drawing mostly-noise subsets
-    should genuinely underperform sub-models drawing mostly-signal subsets, so a weighting scheme keyed on
-    each sub-model's own OOF quality has something real to exploit."""
+    """Some clusters carry real signal, others are pure noise -- sub-models drawing mostly-noise subsets should genuinely underperform sub-models drawing mostly-signal
+    subsets, so a weighting scheme keyed on each sub-model's own OOF quality has something real to exploit."""
     rng = np.random.default_rng(seed)
     n_clusters = n_informative_clusters + n_noise_clusters
     n_features = n_clusters * features_per_cluster

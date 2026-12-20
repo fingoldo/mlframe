@@ -15,3 +15,5 @@ Scope: composite/discovery slice (61 files). Time-limited pass: risk-pattern swe
 - _stacked.py:160 swallowed exception is a benign frozen-attribute set.
 
 - 44-F1: FIXED. A domain_check_fitted failure now logs at WARNING and skips the spec (honest-holdout leaves honest_holdout_gain unset; incremental returns NaN) in _honest_holdout.py and _incremental.py, instead of scoring on the wider row set. Tests: test_w1201_p2_batch_12.py::test_44_f1_incremental_*, test_44_f1_honest_holdout_*
+
+- 44-F2: FIXED. mi_y memo key in _honest_holdout.py and prediction_key in _honest_oof_select.py now use rows_digest (blake2b) of the packed mask instead of hash(); prediction_key returns bytes. Tests: tests/training/composite/discovery/test_honest_prediction_key_digest.py

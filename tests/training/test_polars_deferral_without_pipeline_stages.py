@@ -1,9 +1,8 @@
 """``prefer_polarsds=False`` alone must not force a polars->pandas conversion.
 
-The deferral gate treated "the polars-ds pipeline was not applied" as "the fitted pipeline state lives in
-pandas". Those coincide only when a transform was actually REQUESTED. A CatBoost-only run asking for no
-encoder, no scaler and no imputer has no fitted state at all, so there is nothing for pandas to carry -- yet a
-production run converted a 2.2M x 113 frame and reported the reason as ``prefer_polarsds=False``.
+The deferral gate treated "the polars-ds pipeline was not applied" as "the fitted pipeline state lives in pandas". Those coincide only when a transform was
+actually REQUESTED. A CatBoost-only run asking for no encoder, no scaler and no imputer has no fitted state at all, so there is nothing for pandas to carry --
+yet a production run converted a 2.2M x 113 frame and reported the reason as ``prefer_polarsds=False``.
 
 CatBoost consumes polars natively, so that conversion bought nothing and cost RAM and wall time.
 """

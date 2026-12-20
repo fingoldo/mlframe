@@ -1,15 +1,11 @@
 """biz_value tests for decision-influencing TrainingSplitConfig fields.
 
-Each test asserts a QUANTITATIVE win that only materialises when the split
-field is set to the value the config documents as correct:
+Each test asserts a QUANTITATIVE win that only materialises when the split field is set to the value the config documents as correct:
 
-- ``cv_purge``: a windowed/leaky target where the most-recent train rows leak
-  the boundary label into the holdout; the embargo trim restores an honest OOS
-  estimate (the un-purged model looks artificially good in-sample on the leaked
-  rows, the purged model generalises).
-- ``trainset_aging_limit``: a regime-shift series where the early rows follow a
-  different generative law; aging out the stale rows lifts OOS on the recent
-  test block.
+- ``cv_purge``: a windowed/leaky target where the most-recent train rows leak the boundary label into the holdout; the embargo trim restores an honest OOS
+  estimate (the un-purged model looks artificially good in-sample on the leaked rows, the purged model generalises).
+- ``trainset_aging_limit``: a regime-shift series where the early rows follow a different generative law; aging out the stale rows lifts OOS on the recent test
+  block.
 """
 
 from __future__ import annotations
@@ -22,16 +18,13 @@ from mlframe.training.splitting import make_train_test_split
 
 
 def test_biz_val_split_cv_purge_removes_boundary_leakage():
-    """A target whose label at row t depends on a feature realised at t+H leaks
-    into the train tail (rows closest in time to the holdout). Purging the H
-    newest train rows removes the leaked overlap, so the purged model's holdout
-    R2 is at least as good and the leaked rows are provably gone from train."""
+    """A target whose label at row t depends on a feature realised at t+H leaks into the train tail (rows closest in time to the holdout). Purging the H newest train
+    rows removes the leaked overlap, so the purged model's holdout R2 is at least as good and the leaked rows are provably gone from train."""
     rng = np.random.default_rng(0)
     n = 1000
     ts = np.arange(n)
     x = rng.normal(size=n)
-    # Label leaks the NEXT row's feature (look-ahead of horizon H): only the
-    # boundary-adjacent train rows carry the contaminated overlap with holdout.
+    # Label leaks the NEXT row's feature (look-ahead of horizon H): only the boundary-adjacent train rows carry the contaminated overlap with holdout.
     H = 20
     y = x.copy()
     y[:-1] += 0.8 * x[1:]
@@ -41,8 +34,7 @@ def test_biz_val_split_cv_purge_removes_boundary_leakage():
     test_idx = np.arange(split, n)
 
     purged = _apply_purge_embargo(train_idx, ts, purge=H)
-    # The H newest train rows (the ones whose look-ahead window overlaps the
-    # holdout block) must be gone.
+    # The H newest train rows (the ones whose look-ahead window overlaps the holdout block) must be gone.
     assert purged.max() < split - H + 1
     assert len(purged) == split - H
     leaked = set(range(split - H, split))
@@ -56,15 +48,13 @@ def test_biz_val_split_cv_purge_removes_boundary_leakage():
 
     r2_full = _r2(train_idx)
     r2_purged = _r2(purged)
-    # Purging must not degrade honest holdout fit (boundary rows were leakage,
-    # not signal): the purged model is within noise of / better than full.
+    # Purging must not degrade honest holdout fit (boundary rows were leakage, not signal): the purged model is within noise of / better than full.
     assert r2_purged >= r2_full - 0.02, f"purge hurt OOS: full={r2_full:.4f} purged={r2_purged:.4f}"
 
 
 def test_biz_val_split_trainset_aging_limit_drops_stale_regime():
-    """A regime-shift series: the OLD half of train follows an inverted-sign
-    law, the RECENT half + test follow the current law. Aging the train set to
-    its recent fraction removes the contradictory stale rows, lifting test R2."""
+    """A regime-shift series: the OLD half of train follows an inverted-sign law, the RECENT half + test follow the current law. Aging the train set to its recent
+    fraction removes the contradictory stale rows, lifting test R2."""
     rng = np.random.default_rng(1)
     n = 1500
     ts = np.arange(n)

@@ -8,6 +8,14 @@ import pytest
 cp = pytest.importorskip("cupy")
 
 
+@pytest.fixture(autouse=True)
+def _fresh_live_rooms(monkeypatch):
+    """Each test starts with its own list of kept allocators (``_LIVE_ROOMS``), so a room another test left in use does not decide what a sweep here drops."""
+    from mlframe.feature_selection.filters import _device_sort_safe
+
+    monkeypatch.setattr(_device_sort_safe, "_LIVE_ROOMS", [])
+
+
 def _require_device():
     """Skip without a usable device."""
     try:  # audit-exempt: except_skip_masks_call_under_test -- the guarded call is a one-element allocation that probes for a usable CUDA device; nothing under test runs in the try
@@ -96,6 +104,80 @@ def test_sort_room_reserved_against_a_concurrent_allocation():
     for t in threads:
         t.join()
     assert outcomes and all(o is True or o == "oom" for o in outcomes)
+
+
+_FILL_THEN_SORT = """
+import cupy as cp
+import numpy as np
+from mlframe.feature_selection.filters._device_sort_safe import sort_room
+
+pool = cp.cuda.MemoryPool()
+pool.set_limit(size=96 << 20)
+with cp.cuda.using_allocator(pool.malloc):
+    rng = np.random.default_rng(0)
+    x = cp.asarray(rng.random(1_000_000, dtype=np.float32))
+    n_vectors = cp.asarray(rng.random((3, 200_000), dtype=np.float32))
+    with sort_room(x):
+        held = []
+        try:
+            while True:  # every byte the pool's limit still allows, taken outside this module and its lock
+                held.append(pool.malloc(1 << 20))
+        except cp.cuda.memory.OutOfMemoryError:
+            pass
+        order = cp.argsort(x)
+        per_vector = [cp.argsort(n_vectors[j]) for j in range(3)]
+        del held  # the checks below allocate from the pool
+    ok = bool((x[order][1:] >= x[order][:-1]).all()) and all(bool((n_vectors[j][p][1:] >= n_vectors[j][p][:-1]).all()) for j, p in enumerate(per_vector))
+print("SORTED" if ok else "WRONG")
+"""
+
+
+def test_a_pool_filled_by_another_allocation_after_the_reservation_still_sorts():
+    """The pool is filled outside this module after ``sort_room`` reserved the room (as a thread of the same pool does): the sorts are served from the reserved block, freed blocks reused
+    across the per-vector sorts, instead of thrust aborting the process. Run in a child process, since the failure is an abort."""
+    import os
+    import subprocess
+    import sys
+
+    _require_device()
+    env = dict(os.environ)
+    src = os.path.join(os.path.dirname(__file__), "..", "..", "..", "src")
+    env["PYTHONPATH"] = os.pathsep.join([os.path.abspath(src), env.get("PYTHONPATH", "")])
+    run = subprocess.run([sys.executable, "-c", _FILL_THEN_SORT], capture_output=True, text=True, timeout=300, env=env)
+    assert run.returncode == 0 and "SORTED" in run.stdout, (run.returncode, run.stdout[-2000:], run.stderr[-4000:])
+
+
+def test_a_result_carved_from_the_room_outlives_the_sort():
+    """A sort result carved from the reserved room stays valid after ``sort_room`` ends: the next allocation of the pool does not take its memory (the private pool
+    of the room was collected under the result and gave the block back, and a later array overwrote the sorted order)."""
+    import gc
+
+    _require_device()
+    from mlframe.feature_selection.filters._device_sort_safe import sort_room
+
+    pool = cp.cuda.MemoryPool()
+    pool.set_limit(size=96 << 20)
+    with cp.cuda.using_allocator(pool.malloc):
+        x = cp.asarray(np.random.default_rng(3).random(500_000, dtype=np.float32))
+        with sort_room(x):
+            held = []
+            with pytest.raises(cp.cuda.memory.OutOfMemoryError):
+                while True:
+                    held.append(pool.malloc(1 << 20))
+            order = cp.argsort(x)  # the pool is full: the order is carved from the room
+        expected = cp.asnumpy(order).copy()
+        del held
+        gc.collect()
+        filler = []
+        with pytest.raises(cp.cuda.memory.OutOfMemoryError):
+            while True:  # every block the pool can give back, the room's included if it was given back, overwritten
+                filler.append(cp.ndarray((1 << 18,), dtype=cp.int32, memptr=pool.malloc(1 << 20)))
+                filler[-1].fill(-1)
+        cp.cuda.Device().synchronize()
+        got = cp.asnumpy(order)
+        del filler
+        np.testing.assert_array_equal(got, expected)
+        assert np.array_equal(np.sort(expected), np.arange(x.size)) and bool((x[order][1:] >= x[order][:-1]).all())
 
 
 @pytest.mark.parametrize("dtype", ["float32", "float64"])

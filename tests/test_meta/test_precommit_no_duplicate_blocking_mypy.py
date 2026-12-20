@@ -1,10 +1,8 @@
 """X_CICD_DEPENDENCIES-7 regression test: mypy-full-manual must not also run blocking on every commit.
 
-mypy-full (whole-project) already runs blocking on every pre-commit/pre-merge-commit and is a strict
-superset of mypy-full-manual's changed-files check. Having both hooks in the blocking stages doubled
-mypy wall time paid per commit for zero extra coverage. This is a source-inspection test (a YAML config
-constant, not something a Python test can invoke and assert on behaviorally) -- pinned so a future edit
-accidentally re-adding the blocking stages override is caught.
+mypy-full (whole-project) already runs blocking on every pre-commit/pre-merge-commit and is a strict superset of mypy-full-manual's changed-files check. Having
+both hooks in the blocking stages doubled mypy wall time paid per commit for zero extra coverage. This is a source-inspection test (a YAML config constant, not
+something a Python test can invoke and assert on behaviorally) -- pinned so a future edit accidentally re-adding the blocking stages override is caught.
 """
 
 from __future__ import annotations

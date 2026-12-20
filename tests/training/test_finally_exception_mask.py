@@ -1,46 +1,33 @@
 """Wave 52 (2026-05-20): finally-block masking in-flight exception.
 
-Audit class: finally block calls a function that can raise (cleanup, release,
-psutil.memory_info, GPU free_device, context-manager __exit__) -- if it
-raises, the in-flight exception from the try body is silently masked.
+Audit class: finally block calls a function that can raise (cleanup, release, psutil.memory_info, GPU free_device, context-manager __exit__) -- if it raises,
+the in-flight exception from the try body is silently masked.
 Subset: __exit__(None, None, None) passes lying-clean state to inner CM,
 breaking exception-aware suppression.
 
 4 P1 + 2 P2 fixes applied:
 
   P1:
-    1. training/feature_handling/locking.py:175 (PIDAwareFileLock.release)
-       Wrap self._lock.release() in try/except WARN; only self._held=False
-       belongs in finally.
+    1. training/feature_handling/locking.py:175 (PIDAwareFileLock.release) Wrap self._lock.release() in try/except WARN; only self._held=False belongs in finally.
 
-    2. training/composite_cache.py:708 (DiscoveryCache._evict_to_caps)
-       Capture sys.exc_info() and forward to _lock_ctx.__exit__; wrap
-       __exit__ itself in try/except. (CM contract + cleanup-mask fix.)
+    2. training/composite_cache.py:708 (DiscoveryCache._evict_to_caps) Capture sys.exc_info() and forward to _lock_ctx.__exit__; wrap __exit__ itself in try/except.
+       (CM contract + cleanup-mask fix.)
 
-    3. training/feature_handling/cache_backend.py:188 (DiskBackend LRU filelock)
-       Same pattern as #2.
+    3. training/feature_handling/cache_backend.py:188 (DiskBackend LRU filelock) Same pattern as #2.
 
-    4. feature_engineering/transformer/row_attention.py:151 (GPU cleanup)
-       Wrap bank.free_device() in try/except. CUDA OOM in attend() often
-       breaks the context; free_device on broken context raises again,
-       masking the original OOM.
+    4. feature_engineering/transformer/row_attention.py:151 (GPU cleanup) Wrap bank.free_device() in try/except. CUDA OOM in attend() often breaks the context;
+       free_device on broken context raises again, masking the original OOM.
 
   P2:
-    5. training/logging_transformers.py:62 (timing decorator)
-       Wrap proc.memory_info().rss read in try/except defaulting 0.0;
-       psutil.NoSuchProcess on zombie pool worker would have masked the
-       func() exception.
+    5. training/logging_transformers.py:62 (timing decorator) Wrap proc.memory_info().rss read in try/except defaulting 0.0; psutil.NoSuchProcess on zombie pool
+       worker would have masked the func() exception.
 
-    6. training/pipeline.py:417 (PySR temp column cleanup)
-       Wrap train_df.drop in try/except so corrupted-MultiIndex KeyError
-       doesn't mask the in-flight exception.
+    6. training/pipeline.py:417 (PySR temp column cleanup) Wrap train_df.drop in try/except so corrupted-MultiIndex KeyError doesn't mask the in-flight exception.
 
-Verified safe (do not refactor): all other 13 finally sites already use
-inner try/except (screen.py:116, mrmr.py:1151, registry.py:230, io.py:561)
-or only do attribute writes / pre-captured timing / profiler.disable().
+Verified safe (do not refactor): all other 13 finally sites already use inner try/except (screen.py:116, mrmr.py:1151, registry.py:230, io.py:561) or only do
+attribute writes / pre-captured timing / profiler.disable().
 
-NO `return`-in-finally or `raise`-in-finally silent-discard patterns
-found across the codebase -- that subclass is absent.
+NO `return`-in-finally or `raise`-in-finally silent-discard patterns found across the codebase -- that subclass is absent.
 """
 
 from __future__ import annotations
@@ -204,13 +191,11 @@ def test_row_attention_free_device_wrapped(monkeypatch, caplog) -> None:
 
 
 def test_logging_transformers_psutil_wrapped() -> None:
-    """``log_resources``'s post-call RSS re-measurement is wrapped in try/except defaulting to 0.0
-    (P2 fix #5 above): a ``psutil.NoSuchProcess`` on a zombie pool worker must not mask the wrapped
-    call's own exception, and the emitted log record must still carry a usable (zeroed) ``rss_mb`` /
-    ``d_rss_mb`` rather than propagating. Behavioural sensor (not a source-text pin): patches
-    ``psutil.Process.memory_info`` to raise only on its SECOND call (the post-call re-measurement;
-    the pre-call baseline read must still succeed) and asserts the decorated function's own exception
-    is what actually propagates, plus the log record's rss_mb defaults to 0.0."""
+    """``log_resources``'s post-call RSS re-measurement is wrapped in try/except defaulting to 0.0 (P2 fix #5 above): a ``psutil.NoSuchProcess`` on a zombie pool
+    worker must not mask the wrapped call's own exception, and the emitted log record must still carry an unknown (``None``) ``rss_mb`` / ``d_rss_mb`` rather than
+    propagating. Behavioural sensor (not a source-text pin): patches ``psutil.Process.memory_info`` to raise only on its SECOND call (the post-call re-measurement;
+    the pre-call baseline read must still succeed) and asserts the decorated function's own exception is what actually propagates, plus the log record's rss_mb
+    defaults to 0.0."""
     import logging
 
     import psutil
@@ -261,15 +246,13 @@ def test_logging_transformers_psutil_wrapped() -> None:
         logger.removeHandler(handler)
 
     assert records, "log_resources must still emit a record when post-call RSS read fails"
-    # The failed re-measurement first emits a throttled WARNING on the same logger, which carries no
-    # rss fields; the stage record that does is the INFO one, so select it by its stage label.
-    # rss1 (the post-call re-measurement) defaults to 0.0 on failure; rss0 (the pre-call baseline)
-    # still succeeded (a real, positive process RSS), so d_rss_mb = rss1 - rss0 = -rss0 is negative,
-    # not necessarily 0.0 -- only rss1 itself is pinned to the 0.0 default.
+    # The failed re-measurement first emits a throttled WARNING on the same logger, which carries no rss fields; the stage record that does is the INFO one, so select
+    # it by its stage label. A failed post-call re-measurement is UNKNOWN, not zero (audit 28-F39): a 0 made the delta a large negative number. Both rss_mb and
+    # d_rss_mb are therefore None on the record.
     stage_records = [r for r in records if getattr(r, "stage", None) == "probe"]
     assert stage_records, "the stage record carrying rss_mb must still be emitted"
-    assert stage_records[0].rss_mb == 0.0
-    assert stage_records[0].d_rss_mb < 0.0
+    assert stage_records[0].rss_mb is None
+    assert stage_records[0].d_rss_mb is None
 
 
 def test_pipeline_temp_target_drop_wrapped(monkeypatch, caplog) -> None:

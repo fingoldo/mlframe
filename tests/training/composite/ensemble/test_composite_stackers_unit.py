@@ -99,9 +99,8 @@ def test_default_path_bit_identical_when_no_meta_model():
 
 
 def test_meta_fit_uses_only_passed_oof_matrix():
-    """The meta-model is fit on the OOF matrix argument ONLY -- it never re-reads the component models or any holdout. We
-    prove this by fitting on a DELIBERATELY swapped OOF matrix: the meta-model's coefficients must reflect the swapped
-    columns, not the models' natural column order."""
+    """The meta-model is fit on the OOF matrix argument ONLY -- it never re-reads the component models or any holdout. We prove this by fitting on a DELIBERATELY
+    swapped OOF matrix: the meta-model's coefficients must reflect the swapped columns, not the models' natural column order."""
     from mlframe.training.composite.ensemble import (
         CompositeCrossTargetEnsemble as E,
         build_meta_stack_ensemble,

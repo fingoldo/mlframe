@@ -1,9 +1,7 @@
 """Tests for matplotlib + plotly renderers.
 
-Each renderer must build a native figure handle from a FigureSpec and
-preserve the structural content (panel count, axis labels, titles,
-data values). Pixel equivalence between backends is NOT asserted (font
-metrics differ); structural correctness is.
+Each renderer must build a native figure handle from a FigureSpec and preserve the structural content (panel count, axis labels, titles, data values). Pixel
+equivalence between backends is NOT asserted (font metrics differ); structural correctness is.
 """
 
 from __future__ import annotations
@@ -251,9 +249,8 @@ class TestPlotlyRenderer:
         out = str(tmp_path / "scatter.json")
         renderer.save(fig, out, "json")
         assert os.path.exists(out)
-        # Valid JSON with data + layout. mlframe rule: orjson over json,
-        # so use orjson.loads on the file bytes. orjson has no streaming
-        # load() so we read the whole file (~few KB for this test) first.
+        # Valid JSON with data + layout. mlframe rule: orjson over json, so use orjson.loads on the file bytes. orjson has no streaming load() so we read the whole file
+        # (~few KB for this test) first.
         import orjson
 
         with open(out, "rb") as f:
@@ -315,10 +312,9 @@ def _one_panel_spec(figsize):
 def test_plotly_panel_title_fills_a_wide_panel_instead_of_a_narrow_column():
     """A wide panel must pack its title to the panel's real width.
 
-    The wrap budget was a flat 46 chars/line calibrated for a ~6-inch panel but applied at any width, so
-    a wide single-panel figure folded a long metric title into a tall ragged column using a fraction of
-    the space. Asserting the LINE COUNT drops as the panel widens: a width-agnostic implementation
-    produces the same number of lines for both figure sizes.
+    The wrap budget was a flat 46 chars/line calibrated for a ~6-inch panel but applied at any width, so a wide single-panel figure folded a long metric title into
+    a tall ragged column using a fraction of the space. Asserting the LINE COUNT drops as the panel widens: a width-agnostic implementation produces the same number
+    of lines for both figure sizes.
     """
     from mlframe.reporting.renderers._shared_helpers import panel_title_wrap_chars
 
@@ -359,10 +355,9 @@ def test_matplotlib_wide_panel_title_uses_fewer_lines_than_a_narrow_one():
 def test_plotly_figure_size_matches_the_matplotlib_twin():
     """The same FigureSpec must yield the same figure size in both backends.
 
-    ``figsize`` is in matplotlib inches and matplotlib renders at 100 dpi, so plotly's former 80 px/inch
-    made every plotly figure 20% smaller than its matplotlib counterpart built from the identical spec --
-    the "the plotly version looks cramped" difference. Plot-area width is compared directly; plotly's
-    height additionally carries the reserved title band, so the check is >= the matplotlib height.
+    ``figsize`` is in matplotlib inches and matplotlib renders at 100 dpi, so plotly's former 80 px/inch made every plotly figure 20% smaller than its matplotlib
+    counterpart built from the identical spec -- the "the plotly version looks cramped" difference. Plot-area width is compared directly; plotly's height
+    additionally carries the reserved title band, so the check is >= the matplotlib height.
     """
     pytest.importorskip("plotly")
     spec = FigureSpec(panels=((LinePanelSpec(x=np.arange(5), y=np.arange(5), title="t"),),), figsize=(12, 6))
@@ -378,9 +373,8 @@ def test_plotly_figure_size_matches_the_matplotlib_twin():
 def test_plotly_top_margin_reserves_room_for_row1_panel_titles():
     """A multi-line panel title must not land on the suptitle.
 
-    plotly stamps each subplot title as an annotation just ABOVE its subplot domain -- i.e. inside the top
-    margin. Sizing that margin from the suptitle alone let the two collide, which is what produced the
-    overlapping title text on every wide multi-panel diagnostic figure.
+    plotly stamps each subplot title as an annotation just ABOVE its subplot domain -- i.e. inside the top margin. Sizing that margin from the suptitle alone let
+    the two collide, which is what produced the overlapping title text on every wide multi-panel diagnostic figure.
     """
     pytest.importorskip("plotly")
     long_panel_title = "Adversarial validation: train-vs-test AUC=1.000 (shift => CV may NOT transfer)"
@@ -423,9 +417,8 @@ def _time_axis_spec():
 def test_time_axis_renders_dates_not_epoch_nanoseconds_plotly():
     """``x_is_time`` must format the axis as dates, not merely rotate the labels.
 
-    Spec builders pass epoch NANOSECONDS as a numeric x (so vspans/regime shading share one coordinate
-    space) and set ``x_is_time`` to mean "these are timestamps". That flag only rotated the labels, so a
-    five-year metric-over-time chart rendered its axis as ``1.62e18 ... 1.78e18`` -- no usable information.
+    Spec builders pass epoch NANOSECONDS as a numeric x (so vspans/regime shading share one coordinate space) and set ``x_is_time`` to mean "these are timestamps".
+    That flag only rotated the labels, so a five-year metric-over-time chart rendered its axis as ``1.62e18 ... 1.78e18`` -- no usable information.
     """
     pytest.importorskip("plotly")
     fig = get_renderer("plotly").render(_time_axis_spec())
@@ -461,14 +454,11 @@ def test_epoch_ns_ticks_is_safe_on_degenerate_input():
 def test_epoch_ns_ticks_rejects_a_real_datetime64_array():
     """A genuine numpy datetime64[ns] array must return (None, None), not silently-wrong tickvals.
 
-    Unlike a python ``datetime`` object (which raises on a direct float() cast, already covered by
-    test_epoch_ns_ticks_is_safe_on_degenerate_input's degenerate-input path), numpy reinterprets
-    datetime64[ns]'s underlying int64 as a float64 nanosecond count with NO exception -- so a naive
-    try/except around the float cast silently "succeeds" and computes tickvals in epoch-NANOSECOND units
-    (~1e18) for data whose real plotted range (matplotlib's native days-since-epoch unit, ~2e4) is 14
-    orders of magnitude smaller. ax.set_xticks(tickvals) then force-expands the axis to include those
-    huge positions, squashing 100% of the real data into a hairline sliver at one edge -- observed live on
-    the temporal-audit chart (23 weekly bins spanning 5 months rendered as a single crushed column).
+    Unlike a python ``datetime`` object (which raises on a direct float() cast, already covered by test_epoch_ns_ticks_is_safe_on_degenerate_input's
+    degenerate-input path), numpy reinterprets datetime64[ns]'s underlying int64 as a float64 nanosecond count with NO exception -- so a naive try/except around the
+    float cast silently "succeeds" and computes tickvals in epoch-NANOSECOND units (~1e18) for data whose real plotted range (matplotlib's native days-since-epoch
+    unit, ~2e4) is 14 orders of magnitude smaller. ax.set_xticks(tickvals) then force-expands the axis to include those huge positions, squashing 100% of the real
+    data into a hairline sliver at one edge -- observed live on the temporal-audit chart (23 weekly bins spanning 5 months rendered as a single crushed column).
     """
     import pandas as pd
 
@@ -480,9 +470,8 @@ def test_epoch_ns_ticks_rejects_a_real_datetime64_array():
 
 
 def test_temporal_audit_chart_xlim_matches_the_real_data_range():
-    """End-to-end regression for the exact crushed-column bug: build_temporal_audit_spec's LinePanelSpec,
-    rendered by MatplotlibRenderer, must end with an x-axis range that actually bounds the plotted dates
-    -- not one stretched across ~1e18 by a wrongly-classified epoch-nanosecond tick set."""
+    """End-to-end regression for the exact crushed-column bug: build_temporal_audit_spec's LinePanelSpec, rendered by MatplotlibRenderer, must end with an x-axis range
+    that actually bounds the plotted dates -- not one stretched across ~1e18 by a wrongly-classified epoch-nanosecond tick set."""
     from types import SimpleNamespace
 
     import pandas as pd
@@ -517,10 +506,9 @@ def test_temporal_audit_chart_xlim_matches_the_real_data_range():
 def test_plotly_single_labelled_panel_keeps_its_legend():
     """A one-panel figure whose series are named must show a legend even in interactive HTML.
 
-    The legend was suppressed for every non-static export to avoid multi-panel legend soup (all panels'
-    series pooled into one list). With a single panel there is no soup, and without the legend a chart like
-    the decision curve renders three unlabelled lines a reader cannot tell apart -- the model, "treat all"
-    and "treat none" look identical at a glance.
+    The legend was suppressed for every non-static export to avoid multi-panel legend soup (all panels' series pooled into one list). With a single panel there is
+    no soup, and without the legend a chart like the decision curve renders three unlabelled lines a reader cannot tell apart -- the model, "treat all" and "treat
+    none" look identical at a glance.
     """
     pytest.importorskip("plotly")
     x = np.linspace(0, 0.6, 40)

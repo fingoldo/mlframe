@@ -1,8 +1,8 @@
-"""Fit a CatBoost regressor on the null-MI table and report which fingerprint fields drive the threshold.
+"""Fit a regressor (ridge by default, CatBoost with ``--model catboost``) on the null-MI table and report which fingerprint fields drive the threshold.
 
 The table maps (n rows, bins, target entropy, candidates N) to the 95th percentile of the best-of-N null MI. This script fits a
-gradient-boosted model on those rows, reports CatBoost's feature importance, and checks how well the model reproduces the table on
-rows it did not see (grouped by n, so an unseen row count is a real test of extrapolation). The printed importance says which
+model on those rows, reports its feature importance (CatBoost importance or standardised ridge coefficients), and checks how well the model reproduces the table on
+rows it did not see (the largest n is held out, so an unseen row count is a real test of extrapolation). The printed importance says which
 fields the oracle must carry; if the model is accurate enough it can replace the nearest-neighbour lookup in
 ``filters/_null_mi_threshold.py``. Usage::
 
@@ -59,6 +59,8 @@ def fit(table_path: Path, out_path: Path | None, seed: int = 0, kind: str = "rid
     X, y, names = _features(entries)
     n_values = np.array([e["n"] for e in entries])
     held = n_values == n_values.max()
+    if bool(held.all()):
+        raise ValueError(f"the table holds a single distinct n ({int(n_values.max())}); a held-out-n check needs at least two row counts")
     model = _make_model(kind, seed)
     model.fit(X[~held], y[~held])
     pred_held = model.predict(X[held])

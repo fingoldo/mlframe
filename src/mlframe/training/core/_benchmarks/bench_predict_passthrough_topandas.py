@@ -1,7 +1,6 @@
 """TC05 microbench: predict passthrough polars -> pandas column extraction.
 
-Compares two ways of pulling a set of passthrough columns out of a polars
-frame into pandas during the predict path:
+Compares two ways of pulling a set of passthrough columns out of a polars frame into pandas during the predict path:
 
   * BATCHED  -- ``df.select(cols).to_pandas()`` (one Arrow table, one
     materialise). This is the path the predict code uses.
@@ -10,13 +9,9 @@ frame into pandas during the predict path:
     pandas concat to reassemble). The intuitive "just grab each column"
     alternative.
 
-Verdict (committed as reproducible negative result per CLAUDE.md
-REJECTED != DELETED): per-column is REJECTED -- it is ~1.6x slower because
-each column pays its own Arrow->numpy dispatch + the pandas frame has to be
-reassembled column-by-column, whereas the batched select materialises the
-whole sub-table in one threaded pyarrow pass. The batched path is already
-what predict uses; this bench is the evidence it is optimal, nothing to
-change.
+Verdict (committed as reproducible negative result per CLAUDE.md REJECTED != DELETED): per-column is REJECTED -- it is ~1.6x slower because each column pays its
+own Arrow->numpy dispatch + the pandas frame has to be reassembled column-by-column, whereas the batched select materialises the whole sub-table in one threaded
+pyarrow pass. The batched path is already what predict uses; this bench is the evidence it is optimal, nothing to change.
 
 Run: CUDA_VISIBLE_DEVICES="" python bench_predict_passthrough_topandas.py
 Output JSON -> _results/predict_passthrough_topandas.json

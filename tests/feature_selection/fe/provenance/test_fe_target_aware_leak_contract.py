@@ -1,56 +1,43 @@
 """Single parametrized permuted-y OOF-leak gate over the target-aware FE families (param_axes-09).
 
-The OOF-leak contract for MRMR's target-aware feature-engineering families was, before this file,
-verified only ad hoc per layer (each ``test_biz_value_mrmr_layerNN`` checks its own mechanism in
-isolation). There was no SINGLE parametrized gate that drives a permuted-y null through EVERY
-target-aware FE family with the same harness, so a future regression that re-introduced an in-fold
-target leak in one family (e.g. a K-fold target encoder that accidentally uses the WHOLE train fold's
-per-category mean at fit and re-derives it at transform) would slip past the per-layer tests if that
-layer's own assertion happened not to cover the permuted-y case.
+The OOF-leak contract for MRMR's target-aware feature-engineering families was, before this file, verified only ad hoc per layer (each
+``test_biz_value_mrmr_layerNN`` checks its own mechanism in isolation). There was no SINGLE parametrized gate that drives a permuted-y null through EVERY
+target-aware FE family with the same harness, so a future regression that re-introduced an in-fold target leak in one family (e.g. a K-fold target encoder that
+accidentally uses the WHOLE train fold's per-category mean at fit and re-derives it at transform) would slip past the per-layer tests if that layer's own
+assertion happened not to cover the permuted-y case.
 
 The contract this file pins -- for each target-aware FE family:
 
-  Build a kitchen-sink fixture (numeric + categorical + group + entity/time + rare-category columns,
-  each carrying a distinct slice of the real-y signal). Split into a train fold and a forward holdout.
-  PERMUTE y on the train fold (destroying any X->y relationship). Fit ``MRMR(**flags)`` on
-  ``(X_train, y_perm_train)``. Transform the UNSEEN holdout. Isolate the ENGINEERED-only columns of
-  the transformed output (the columns ``get_feature_names_out`` reports that are not raw inputs). Train
-  a downstream ``LogisticRegression`` on those engineered columns and score it against an (independently
-  permuted) holdout label ``y_perm_holdout``.
+  Build a kitchen-sink fixture (numeric + categorical + group + entity/time + rare-category columns, each carrying a distinct slice of the real-y signal). Split
+  into a train fold and a forward holdout. PERMUTE y on the train fold (destroying any X->y relationship). Fit ``MRMR(**flags)`` on ``(X_train, y_perm_train)``.
+  Transform the UNSEEN holdout. Isolate the ENGINEERED-only columns of the transformed output (the columns ``get_feature_names_out`` reports that are not raw
+  inputs). Train a downstream ``LogisticRegression`` on those engineered columns and score it against an (independently permuted) holdout label
+  ``y_perm_holdout``.
 
-  A LEAK-FREE target-aware family produces engineered columns that are pure functions of X (the
-  category-mean / group-stat / lag stored at fit replays deterministically with NO y reference at
-  transform), so on a permuted-y fit they carry NO information about ANY label -> downstream AUC ~ 0.5
-  (chance + finite-holdout noise). A genuine in-fold leak (the encoder bleeding the train fold's own
-  target into the encoded column) drives this AUC to 0.7+ even under a permuted y, because the encoded
-  column memorised the (permuted) train labels and the holdout rows inherit the leaked per-category
-  values.
+  A LEAK-FREE target-aware family produces engineered columns that are pure functions of X (the category-mean / group-stat / lag stored at fit replays
+  deterministically with NO y reference at transform), so on a permuted-y fit they carry NO information about ANY label -> downstream AUC ~ 0.5 (chance +
+  finite-holdout noise). A genuine in-fold leak (the encoder bleeding the train fold's own target into the encoded column) drives this AUC to 0.7+ even under a
+  permuted y, because the encoded column memorised the (permuted) train labels and the holdout rows inherit the leaked per-category values.
 
   Threshold: permuted-y engineered-only holdout AUC <= 0.56 (chance plus n=800-holdout sampling noise;
-  measured max across all families x 3 seeds was 0.532, so 0.56 is ~5% headroom over the worst
-  observed null and far below the 0.7+ a real leak produces). If a family emits ZERO engineered columns
-  on a permuted y (its fit-time MI gate correctly drops candidates that have no MI with the permuted
-  target), that is the CORRECT no-leak outcome and the cell passes cleanly.
+  measured max across all families x 3 seeds was 0.532, so 0.56 is ~5% headroom over the worst observed null and far below the 0.7+ a real leak produces). If a
+  family emits ZERO engineered columns on a permuted y (its fit-time MI gate correctly drops candidates that have no MI with the permuted target), that is the
+  CORRECT no-leak outcome and the cell passes cleanly.
 
-A family whose permuted-y engineered AUC EXCEEDS 0.56 has an OOF leak; that cell is written to the
-correct (<= 0.56) contract and marked ``xfail(strict=False)`` with the measured AUC so the leak is
-surfaced, never weakened.
+A family whose permuted-y engineered AUC EXCEEDS 0.56 has an OOF leak; that cell is written to the correct (<= 0.56) contract and marked ``xfail(strict=False)``
+with the measured AUC so the leak is surfaced, never weakened.
 
 Two companion (non-vacuous) guards keep the gate honest:
-  * ``test_leak_gate_is_live_real_y_fires`` -- on REAL (un-permuted) y, a representative target-aware
-    family emits engineered columns that DO carry signal (downstream holdout AUC clears a quantitative
-    floor), proving the FE pipeline + engineered-column extraction are live, so the permuted-y null is
-    a real discriminator rather than a path that never produces engineered columns.
-  * ``test_temporal_agg_pure_x_columns_are_nonempty_and_leak_safe`` -- MRMR's relevance selection gates
-    EVERY engineered family to zero columns under a permuted y (a candidate with no signal is correctly
-    dropped), so non-vacuity cannot be shown through the fitted MRMR's transform output. Instead this guard
-    exercises temporal_agg's real contract at the FE-transform level: its lag/expanding generators are PURE
-    functions of X (no y), so they emit columns regardless of the target (non-vacuity), and replaying the
-    train-derived recipes on an unseen holdout predicts a PERMUTED holdout y only at chance (leak-safety).
+  * ``test_leak_gate_is_live_real_y_fires`` -- on REAL (un-permuted) y, a representative target-aware family emits engineered columns that DO carry signal
+    (downstream holdout AUC clears a quantitative floor), proving the FE pipeline + engineered-column extraction are live, so the permuted-y null is a real
+    discriminator rather than a path that never produces engineered columns.
+  * ``test_temporal_agg_pure_x_columns_are_nonempty_and_leak_safe`` -- MRMR's relevance selection gates EVERY engineered family to zero columns under a permuted y
+    (a candidate with no signal is correctly dropped), so non-vacuity cannot be shown through the fitted MRMR's transform output. Instead this guard exercises
+    temporal_agg's real contract at the FE-transform level: its lag/expanding generators are PURE functions of X (no y), so they emit columns regardless of the
+    target (non-vacuity), and replaying the train-derived recipes on an unseen holdout predicts a PERMUTED holdout y only at chance (leak-safety).
 
-Per CLAUDE.md "Every new ML trick gets a biz_value synthetic test": the quantitative floors here are
-pinned 5-15% below MEASURED values; ``@pytest.mark.slow`` carries the full sweep, a fast representative
-subset runs under ``MLFRAME_FAST=1`` via the repo ``fast_subset`` helper.
+Per CLAUDE.md "Every new ML trick gets a biz_value synthetic test": the quantitative floors here are pinned 5-15% below MEASURED values; ``@pytest.mark.slow``
+carries the full sweep, a fast representative subset runs under ``MLFRAME_FAST=1`` via the repo ``fast_subset`` helper.
 """
 
 from __future__ import annotations
@@ -74,9 +61,8 @@ _HOLDOUT_N = 800
 _TOTAL_N = 2000
 _PERM_SEED = 123
 
-# Default-ON pair / univariate / dispersion / wavelet FE families are leak-safe basis expansions
-# unrelated to the target-aware-encoder leak question; disabling them isolates each cell on the
-# TARGET-AWARE mechanism under test and keeps the per-cell runtime well under the 55s budget.
+# Default-ON pair / univariate / dispersion / wavelet FE families are leak-safe basis expansions unrelated to the target-aware-encoder leak question; disabling
+# them isolates each cell on the TARGET-AWARE mechanism under test and keeps the per-cell runtime well under the 55s budget.
 _BASE_FLAGS = dict(
     cv=2,
     full_npermutations=1,
@@ -98,14 +84,12 @@ _BASE_FLAGS = dict(
     dcd_enable=False,
 )
 
-# The real, verified target-aware FE-flag dicts (every key below is a real MRMR ctor parameter,
-# confirmed against ``mrmr/_mrmr_class.py``). ``grouped_quantile_target_aware`` rides the
-# ``fe_grouped_quantile_enable`` master switch with its ``..._target_aware=True`` sub-knob (the
-# supervised OOF-MDLP per-group bin -- the one grouped-quantile path that consults y).
+# The real, verified target-aware FE-flag dicts (every key below is a real MRMR ctor parameter, confirmed against ``mrmr/_mrmr_class.py``).
+# ``grouped_quantile_target_aware`` rides the ``fe_grouped_quantile_enable`` master switch with its ``..._target_aware=True`` sub-knob (the supervised OOF-MDLP
+# per-group bin -- the one grouped-quantile path that consults y).
 _TARGET_AWARE_FLAG_SETS: dict[str, dict] = {
-    # temporal_agg first as the MLFRAME_FAST fast-subset representative. Under a permuted-y MRMR fit its
-    # engineered columns are relevance-gated away like every family (n_eng==0 -> the documented clean-no-leak
-    # early-return); its non-vacuous leak-safety is covered separately at the pure-X FE-transform level by
+    # temporal_agg first as the MLFRAME_FAST fast-subset representative. Under a permuted-y MRMR fit its engineered columns are relevance-gated away like every family
+    # (n_eng==0 -> the documented clean-no-leak early-return); its non-vacuous leak-safety is covered separately at the pure-X FE-transform level by
     # test_temporal_agg_pure_x_columns_are_nonempty_and_leak_safe.
     "temporal_agg": dict(
         fe_temporal_agg_enable=True,
@@ -145,10 +129,9 @@ _TARGET_AWARE_FLAG_SETS: dict[str, dict] = {
     "rankgauss": dict(fe_rankgauss_enable=True, fe_rankgauss_cols=("x0", "x1", "x2")),
 }
 
-# Families whose permuted-y engineered AUC EXCEEDS the ceiling (a real OOF leak). Empty today: the
-# measured permuted-y AUC for every family stayed <= 0.532 (3 seeds), so none is xfail-ed. Add a
-# ``"family_key"`` entry here (mapped to the measured leaking AUC, for the reason string) if a future
-# regression re-introduces an in-fold leak -- the cell then xfails(strict=False) instead of weakening.
+# Families whose permuted-y engineered AUC EXCEEDS the ceiling (a real OOF leak). Empty today: the measured permuted-y AUC for every family stayed <= 0.532 (3
+# seeds), so none is xfail-ed. Add a ``"family_key"`` entry here (mapped to the measured leaking AUC, for the reason string) if a future regression re-introduces
+# an in-fold leak -- the cell then xfails(strict=False) instead of weakening.
 _KNOWN_LEAK_FAMILIES: dict[str, float] = {}
 
 
@@ -211,9 +194,8 @@ def _permute(y: pd.Series, seed: int) -> pd.Series:
 
 
 def _engineered_only(mrmr, X_ho, names_in):
-    """Return (engineered-only ndarray, engineered names). Engineered columns are exactly the
-    ``get_feature_names_out`` entries that are not raw input names; transform() lays raw-then-engineered
-    in the same order, so the name mask aligns with the transformed columns positionally."""
+    """Return (engineered-only ndarray, engineered names). Engineered columns are exactly the ``get_feature_names_out`` entries that are not raw input names;
+    transform() lays raw-then-engineered in the same order, so the name mask aligns with the transformed columns positionally."""
     names_out = [str(nm) for nm in mrmr.get_feature_names_out()]
     arr = np.asarray(mrmr.transform(X_ho))
     if arr.shape[1] != len(names_out):
@@ -259,9 +241,8 @@ _FLAG_PARAMS = list(_TARGET_AWARE_FLAG_SETS.items())
     fast_subset([k for k, _ in _FLAG_PARAMS], n=1),
 )
 def test_permuted_y_engineered_auc_is_chance(family):
-    """For each target-aware FE family: a permuted-y fit must produce engineered columns that carry
-    NO information about ANY label on the unseen holdout (AUC <= 0.56), or emit no engineered columns
-    at all (its MI gate dropped the candidates -- the correct no-leak outcome)."""
+    """For each target-aware FE family: a permuted-y fit must produce engineered columns that carry NO information about ANY label on the unseen holdout (AUC <= 0.56),
+    or emit no engineered columns at all (its MI gate dropped the candidates -- the correct no-leak outcome)."""
     flags = _TARGET_AWARE_FLAG_SETS[family]
     n_eng, auc = _fit_permuted_and_measure(flags, seed=42)
 
@@ -286,9 +267,8 @@ def test_permuted_y_engineered_auc_is_chance(family):
 
 @pytest.mark.slow
 def test_all_families_pass_leak_gate_full_sweep():
-    """Full-sweep companion to the fast-subset parametrize: every target-aware family clears the leak
-    gate in ONE test, so a regression in a family that is NOT the fast-subset representative still trips
-    CI under the normal (non-fast) suite run."""
+    """Full-sweep companion to the fast-subset parametrize: every target-aware family clears the leak gate in ONE test, so a regression in a family that is NOT the
+    fast-subset representative still trips CI under the normal (non-fast) suite run."""
     failures = []
     for family, flags in _TARGET_AWARE_FLAG_SETS.items():
         n_eng, auc = _fit_permuted_and_measure(flags, seed=42)
@@ -307,13 +287,11 @@ def test_all_families_pass_leak_gate_full_sweep():
 def test_temporal_agg_pure_x_columns_are_nonempty_and_leak_safe():
     """Non-vacuity + leak-safety for temporal_agg at the FE-transform level.
 
-    A full MRMR fit gates EVERY engineered family to zero columns under a permuted y -- relevance selection
-    correctly drops candidates that carry no signal -- so a non-vacuity guard cannot be satisfied through the
-    fitted MRMR's transform output (that is the documented empty = clean-no-leak path). Test temporal_agg's real
-    contract directly: its lag/expanding generators are PURE functions of X (they never see y), so they emit
-    columns regardless of the target (non-vacuity), and replaying the train-derived recipes on an unseen holdout
-    predicts a PERMUTED holdout y only at chance -- a recipe that carries no y cannot bleed the train target into
-    the engineered column (leak-safety). Measured (seed 42): 5 pure-X columns, permuted-holdout AUC ~0.555."""
+    A full MRMR fit gates EVERY engineered family to zero columns under a permuted y -- relevance selection correctly drops candidates that carry no signal -- so a
+    non-vacuity guard cannot be satisfied through the fitted MRMR's transform output (that is the documented empty = clean-no-leak path). Test temporal_agg's real
+    contract directly: its lag/expanding generators are PURE functions of X (they never see y), so they emit columns regardless of the target (non-vacuity), and
+    replaying the train-derived recipes on an unseen holdout predicts a PERMUTED holdout y only at chance -- a recipe that carries no y cannot bleed the train
+    target into the engineered column (leak-safety). Measured (seed 42): 5 pure-X columns, permuted-holdout AUC ~0.555."""
     from mlframe.feature_selection.filters._temporal_agg_fe import (
         generate_lag_features,
         generate_expanding_agg_features,
@@ -353,11 +331,9 @@ def test_temporal_agg_pure_x_columns_are_nonempty_and_leak_safe():
 
 @pytest.mark.slow
 def test_leak_gate_is_live_real_y_fires():
-    """Liveness / biz_value floor: on REAL (un-permuted) y the supervised grouped-quantile family emits
-    engineered columns that DO carry signal -- downstream holdout AUC clears a quantitative floor. This
-    proves the FE pipeline + engineered-column extraction are live, so the permuted-y null is a true
-    discriminator (not a path that never produces engineered columns). Floor 0.72 is ~16% below the
-    measured 0.861 (seed 42), leaving headroom for the supervised-bin seed jitter."""
+    """Liveness / biz_value floor: on REAL (un-permuted) y the supervised grouped-quantile family emits engineered columns that DO carry signal -- downstream holdout
+    AUC clears a quantitative floor. This proves the FE pipeline + engineered-column extraction are live, so the permuted-y null is a true discriminator (not a path
+    that never produces engineered columns). Floor 0.72 is ~16% below the measured 0.861 (seed 42), leaving headroom for the supervised-bin seed jitter."""
     flags = _TARGET_AWARE_FLAG_SETS["grouped_quantile_target_aware"]
     df, y = make_kitchen_sink(seed=42)
     names_in = list(df.columns)
@@ -377,9 +353,8 @@ def test_leak_gate_is_live_real_y_fires():
 
 
 def test_conditional_residual_real_y_biz_value_floor():
-    """biz_value floor on a SECOND family so the fast (non-slow) suite still asserts a real-signal
-    engineered column carries signal: conditional_residual on REAL y reaches downstream holdout AUC >=
-    0.85 (measured 0.973 on the signal_plus_noise fixture; floor ~13% below)."""
+    """biz_value floor on a SECOND family so the fast (non-slow) suite still asserts a real-signal engineered column carries signal: conditional_residual on REAL y
+    reaches downstream holdout AUC >= 0.85 (measured 0.973 on the signal_plus_noise fixture; floor ~13% below)."""
     df, y = make_signal_only_fixture(seed=42)
     names_in = list(df.columns)
     X_tr, X_ho, y_tr, y_ho = _split(df, y, n_holdout=600)

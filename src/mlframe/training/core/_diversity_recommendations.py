@@ -1,16 +1,14 @@
 """Wires ``mlframe.votenrank.correlation_diversity_ablation.recommend_diversity_additions`` into the
 suite's per-target ensembling step as a default-ON, observational diagnostic.
 
-``recommend_diversity_additions`` needs a genuine POOL of already-fitted candidates (OOF predictions +
-individual scores) to rank -- it does not need an external model zoo. ``ens_models`` (the members
-``_finalize_per_target_ensembling`` just blended via ``score_ensemble``) already IS that pool, so this
-reuses it directly: no candidate models outside the suite's own fitted set are required or fetched.
+``recommend_diversity_additions`` needs a genuine POOL of already-fitted candidates (OOF predictions + individual scores) to rank -- it does not need an
+external model zoo. ``ens_models`` (the members ``_finalize_per_target_ensembling`` just blended via ``score_ensemble``) already IS that pool, so this reuses it
+directly: no candidate models outside the suite's own fitted set are required or fetched.
 
-Fires only when every member exposes ``.oof_preds``/``.oof_probs`` + ``.oof_target`` (the same
-OOF-preferred convention ``score_gate.select_gate_source_split`` uses for the quality gate) -- OOF is the
-only honest surface for a diversity-vs-accuracy tradeoff read, so this silently no-ops (not a WARN; OOF
-availability is a caller config choice via ``oof_n_splits``) rather than falling back to val, which the
-gate itself only does for the coarse catastrophic-outlier check, not for a reported recommendation.
+Fires only when every member exposes ``.oof_preds``/``.oof_probs`` + ``.oof_target`` (the same OOF-preferred convention ``score_gate.select_gate_source_split``
+uses for the quality gate) -- OOF is the only honest surface for a diversity-vs-accuracy tradeoff read, so this silently no-ops (not a WARN; OOF availability is
+a caller config choice via ``oof_n_splits``) rather than falling back to val, which the gate itself only does for the coarse catastrophic-outlier check, not for
+a reported recommendation.
 """
 from __future__ import annotations
 
@@ -41,12 +39,10 @@ def _member_oof_array(member: Any, is_classification: bool) -> Optional[np.ndarr
 def _member_individual_score(member: Any, is_classification: bool, *, oof_fallback: Optional[tuple] = None, use_val: bool = True) -> Optional[float]:
     """Pull a comparable single-model score from ``member.metrics['val']`` (case-insensitive key match).
 
-    ``oof_fallback``, when given as ``(y_true, oof_pred)``, is used to derive a score from the member's
-    own OOF surface instead of returning ``None`` (which kills the WHOLE diagnostic, not just this one
-    member) when val metrics are unavailable -- e.g. a suite run with ``compute_valset_metrics=False``.
-    The fallback keeps the SAME "higher is better" direction the val-derived score already uses: raw RMSE
-    for regression (already lower-is-better, matching ``rmse``/``mae``), negated log-loss for
-    classification (so it still points higher-is-better, matching ``roc_auc``/``pr_auc``).
+    ``oof_fallback``, when given as ``(y_true, oof_pred)``, is used to derive a score from the member's own OOF surface instead of returning ``None`` (which kills
+    the WHOLE diagnostic, not just this one member) when val metrics are unavailable -- e.g. a suite run with ``compute_valset_metrics=False``. The fallback keeps
+    the SAME "higher is better" direction the val-derived score already uses: raw RMSE for regression (already lower-is-better, matching ``rmse``/``mae``), negated
+    log-loss for classification (so it still points higher-is-better, matching ``roc_auc``/``pr_auc``).
     """
     from ._ensemble_chooser import _lookup_metric_ci
 
@@ -110,9 +106,8 @@ def compute_diversity_recommendations(
 
     _is_classification = target_type in (TargetTypes.BINARY_CLASSIFICATION, TargetTypes.MULTICLASS_CLASSIFICATION)
     if target_type == TargetTypes.MULTICLASS_CLASSIFICATION:
-        # oof_probs is (n, C>=3) for multiclass; the single-column proxy used elsewhere in this module
-        # (and by compute_high_correlation_pairs for the binary/regression case) is not a meaningful
-        # diversity signal across classes -- skip rather than silently mis-measure.
+        # oof_probs is (n, C>=3) for multiclass; the single-column proxy used elsewhere in this module (and by compute_high_correlation_pairs for the binary/regression
+        # case) is not a meaningful diversity signal across classes -- skip rather than silently mis-measure.
         return None
 
     from .._format import short_model_tag
@@ -136,8 +131,7 @@ def compute_diversity_recommendations(
         if _score is None:
             return None
         _tag = short_model_tag(getattr(_m, "model", _m))
-        # De-dupe repeated tags (same family, different pre_pipeline) by appending an index -- keys must
-        # be unique for oof_preds/individual_scores dicts.
+        # De-dupe repeated tags (same family, different pre_pipeline) by appending an index -- keys must be unique for oof_preds/individual_scores dicts.
         _name = _tag
         _dupe_i = 1
         while _name in _oof_preds:

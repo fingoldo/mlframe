@@ -85,3 +85,53 @@ def test_resident_codes_upload_only_the_requested_columns():
     assert view.dev.shape == (30, 3)
     np.testing.assert_array_equal(cp.asnumpy(view[:, [5, 2]]), data[::2][:, [5, 2]])
     np.testing.assert_array_equal(cp.asnumpy(view[:, 7]), data[::2][:, 7])
+
+
+def _reference_groups(pairs, synergy_added_idx):
+    """The per-pair loop ``_asymmetric_groups`` replaced."""
+    groups: dict = {}
+    for pair in pairs:
+        i0, i1 = pair[0], pair[1]
+        b0, b1 = i0 in synergy_added_idx, i1 in synergy_added_idx
+        if b0 == b1:
+            continue
+        boot, partner = (i0, i1) if b0 else (i1, i0)
+        groups.setdefault(int(partner), []).append((pair, int(boot)))
+    return groups
+
+
+def test_asymmetric_groups_equal_the_per_pair_loop_in_order():
+    """Same partners in the same first-seen order, each with the same (pair, boot) members in pair order; both operand orders of a pair, a bootstrap id above every pair operand, no asymmetric pair."""
+    import numpy as np
+
+    from mlframe.feature_selection.filters._mrmr_fe_step._pair_admission_batch import _asymmetric_groups
+
+    rng = np.random.default_rng(3)
+    a, b = rng.integers(0, 300, 5000), rng.integers(0, 300, 5000)
+    pairs = [(int(x), int(y)) for x, y in zip(a, b) if x != y]
+    syn = {int(v) for v in rng.choice(300, 40, replace=False)} | {10_000}
+    got = _asymmetric_groups(pairs, syn)
+    want = _reference_groups(pairs, syn)
+    assert want and list(got) == list(want) and got == want
+    assert _asymmetric_groups([(1, 2), (3, 4)], {1, 2, 3, 4}) == {} == _reference_groups([(1, 2), (3, 4)], {1, 2, 3, 4})
+    assert _asymmetric_groups([], {1}) == {}
+
+
+def test_checked_pair_codes_equal_tuple_membership():
+    """``_in_checked_pairs`` equals ``k in checked_pairs`` per candidate: plain and numpy integer pairs, reversed pairs (not a match), 3-tuples (ignored), and float / bool elements that equal an
+    integer pair (the membership test decides them)."""
+    import itertools
+
+    import numpy as np
+
+    from mlframe.feature_selection.filters._mrmr_fe_step._step_pairs_rank import _in_checked_pairs
+
+    rng = np.random.default_rng(4)
+    keys = list(dict.fromkeys((int(a), int(b)) for a, b in zip(rng.integers(0, 50, 3000), rng.integers(0, 50, 3000))))
+    arr = np.fromiter(itertools.chain.from_iterable(keys), dtype=np.int64, count=2 * len(keys)).reshape(-1, 2)
+    base = set(keys[::7]) | {(np.int64(a), np.int64(b)) for a, b in keys[1::11]} | {(b, a) for a, b in keys[2::13]} | {(1, 2, 3), (500, 600)}
+    for checked in (base, base | {(1.0, float(keys[3][1]))}, base | {(True, keys[4][1])}, {(1, 2, 3)}, {(10**12, 1)}):
+        want = np.fromiter((k in checked for k in keys), dtype=bool, count=len(keys))
+        got = _in_checked_pairs(arr, keys, checked)
+        assert want.any() or checked in ({(1, 2, 3)}, {(10**12, 1)})
+        np.testing.assert_array_equal(got, want)

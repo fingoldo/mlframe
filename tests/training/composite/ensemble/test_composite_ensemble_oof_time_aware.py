@@ -1,12 +1,8 @@
 """Regression: ``compute_oof_holdout_predictions`` must use a time-aware
-split (past train / future holdout) when row ordering is monotone in time,
-instead of a random shuffle that leaks the future into the past.
+split (past train / future holdout) when row ordering is monotone in time, instead of a random shuffle that leaks the future into the past.
 
-Pre-fix: always ``rng.permutation`` regardless of ordering.
-Post-fix: if ``time_ordering`` is monotone (or the base column is), the
-holdout slice is the trailing rows; train_idx + holdout_idx are
-contiguous, non-overlapping, and the holdout's min index strictly
-exceeds the train's max index.
+Pre-fix: always ``rng.permutation`` regardless of ordering. Post-fix: if ``time_ordering`` is monotone (or the base column is), the holdout slice is the
+trailing rows; train_idx + holdout_idx are contiguous, non-overlapping, and the holdout's min index strictly exceeds the train's max index.
 """
 
 from __future__ import annotations
@@ -42,8 +38,7 @@ class TestMonotoneDetection:
 
 
 class _DummyRegressor:
-    """Always predicts the mean of y_train; honours fit/predict so the OOF
-    helper's clone path works."""
+    """Always predicts the mean of y_train; honours fit/predict so the OOF helper's clone path works."""
 
     def __init__(self) -> None:
         self._mean: float | None = None
@@ -135,8 +130,7 @@ def test_monotone_base_column_no_longer_auto_switches() -> None:
 
 
 def test_random_split_fallback_when_not_monotone() -> None:
-    """Non-monotone base + no explicit time_ordering -> legacy random
-    shuffle behaviour (holdout y is NOT just the tail slice)."""
+    """Non-monotone base + no explicit time_ordering -> legacy random shuffle behaviour (holdout y is NOT just the tail slice)."""
     rng = np.random.default_rng(2)
     n = 400
     base = rng.normal(size=n)  # NOT monotone
@@ -155,7 +149,6 @@ def test_random_split_fallback_when_not_monotone() -> None:
         time_ordering=None,
     )
     expected = round(n * 0.25)
-    # With overwhelming probability, the random shuffle does NOT pick the
-    # contiguous tail; assert at least one tail row was NOT chosen.
+    # With overwhelming probability, the random shuffle does NOT pick the contiguous tail; assert at least one tail row was NOT chosen.
     tail = y[-expected:]
     assert not np.array_equal(np.sort(y_holdout), np.sort(tail))

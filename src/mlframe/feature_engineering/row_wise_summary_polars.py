@@ -30,36 +30,29 @@ materialise: 3.43x / 4.70x / 6.01x on the full stat set at 50k / 400k / 2M rows,
 without order statistics. Three findings drive the shape of the module, all reproducible from
 ``_benchmarks/bench_row_wise_polars.py``:
 
-1. The engine matters far more than the expression. Eagerly, any per-row array kernel over 400k x 85 costs
-   ~2.0-2.6s on a 16-core box -- ``.arr.median()``, ``.arr.sort().arr.get(i)``, all of them -- while the numba
-   reference does the same work in 0.26s purely by running ``prange`` across rows. ``collect(engine="streaming")``
-   splits the frame into morsels and runs the pipeline on all cores, and the same expressions drop to ~0.23-0.30s.
-   That ~9x is the entire reason polars can win here at all.
-2. Under the streaming engine, materialising ``pl.concat_arr`` and its sorted twin ONCE into (per-morsel) helper
-   columns beats letting each expression rebuild them: 0.385s vs 0.640s at 400k, because the six ``.arr.get()``
-   calls a three-quantile request makes would otherwise each pay their own partial selection over the row. This
-   is the opposite of the eager result, where forcing the same intermediate is catastrophic (13.8s just to
-   materialise the sorted column) -- the morsel-sized materialisation is what makes it cheap, so the two-stage
-   plan below is only a good plan as a *streaming* plan.
+1. The engine matters far more than the expression. Eagerly, any per-row array kernel over 400k x 85 costs ~2.0-2.6s on a 16-core box -- ``.arr.median()``,
+   ``.arr.sort().arr.get(i)``, all of them -- while the numba reference does the same work in 0.26s purely by running ``prange`` across rows.
+   ``collect(engine="streaming")`` splits the frame into morsels and runs the pipeline on all cores, and the same expressions drop to ~0.23-0.30s. That ~9x is the
+   entire reason polars can win here at all.
+2. Under the streaming engine, materialising ``pl.concat_arr`` and its sorted twin ONCE into (per-morsel) helper columns beats letting each expression rebuild
+   them: 0.385s vs 0.640s at 400k, because the six ``.arr.get()`` calls a three-quantile request makes would otherwise each pay their own partial selection over
+   the row. This is the opposite of the eager result, where forcing the same intermediate is catastrophic (13.8s just to materialise the sorted column) -- the
+   morsel-sized materialisation is what makes it cheap, so the two-stage plan below is only a good plan as a *streaming* plan.
 3. Median is read off that shared sorted array as the q=0.5 quantile rather than through ``.arr.median()``:
    0.52s vs 0.75s at 400k for the full stat set. The two agree to 2.8e-17, so this is purely about not paying a
    second per-row pass when a sorted array is already on hand for q10/q90.
 
-A measurement trap worth knowing before re-deriving any of this: an eager ``select`` holding exactly ONE
-expression takes a ~10x slower path than the same expression alongside any second one -- a lone
-``.arr.median()`` measures 20.1s, and 2.0s the moment a trivial ``pl.mean_horizontal`` is selected next to it.
-Microbenchmarking a single per-row array kernel on its own therefore reports a number that never occurs in a
-real multi-stat call.
+A measurement trap worth knowing before re-deriving any of this: an eager ``select`` holding exactly ONE expression takes a ~10x slower path than the same
+expression alongside any second one -- a lone ``.arr.median()`` measures 20.1s, and 2.0s the moment a trivial ``pl.mean_horizontal`` is selected next to it.
+Microbenchmarking a single per-row array kernel on its own therefore reports a number that never occurs in a real multi-stat call.
 
-Exactness against the numpy reference is a requirement, not a hope. Measured at 400k x 85: every order statistic
-(min/max/median/q10/q90) is bit-identical, ``mean`` differs by at most 3.9e-16 and ``std`` by 8.9e-16 (float
-summation order only). ``std`` is the unbiased sample std (``ddof=1``), matching ``np.nanstd(..., ddof=1)`` (audit 24-F55), and quantiles need the same
-linear interpolation ``np.nanquantile`` uses -- ``.arr.get()`` accepts a per-row expression index, so the
-interpolation position varies with each row's own count of non-null values.
+Exactness against the numpy reference is a requirement, not a hope. Measured at 400k x 85: every order statistic (min/max/median/q10/q90) is bit-identical,
+``mean`` differs by at most 3.9e-16 and ``std`` by 8.9e-16 (float summation order only). ``std`` is the unbiased sample std (``ddof=1``), matching
+``np.nanstd(..., ddof=1)`` (audit 24-F55), and quantiles need the same linear interpolation ``np.nanquantile`` uses -- ``.arr.get()`` accepts a per-row
+expression index, so the interpolation position varies with each row's own count of non-null values.
 
-``std`` deliberately goes through ``.arr.std()`` (a centred two-pass reduction) rather than the horizontal
-``(s2 - s1^2/k)/k`` identity: that identity is catastrophically cancellation-prone on large-offset columns and
-has already produced three live correctness bugs in this repo.
+``std`` deliberately goes through ``.arr.std()`` (a centred two-pass reduction) rather than the horizontal ``(s2 - s1^2/k)/k`` identity: that identity is
+catastrophically cancellation-prone on large-offset columns and has already produced three live correctness bugs in this repo.
 """
 
 from __future__ import annotations
@@ -153,14 +146,12 @@ def row_wise_summary_stats_polars(
 ) -> pl.DataFrame:
     """Per-row summary statistics ACROSS a block of columns, without leaving polars.
 
-    Same contract as :func:`mlframe.feature_engineering.row_wise_summary.row_wise_summary_stats`: one output
-    column per stat (or per ``group x stat``), same row count and order as ``X``, NaN ignored rather than
-    propagated. NaN is converted to null up front because polars treats NaN as an ordinary float value while
-    the numpy reference skips it -- without that the two implementations answer different questions.
+    Same contract as :func:`mlframe.feature_engineering.row_wise_summary.row_wise_summary_stats`: one output column per stat (or per ``group x stat``), same row
+    count and order as ``X``, NaN ignored rather than propagated. NaN is converted to null up front because polars treats NaN as an ordinary float value while the
+    numpy reference skips it -- without that the two implementations answer different questions.
 
-    The whole thing is planned lazily and collected through the streaming engine: the per-row array kernels are
-    single-threaded per expression, so morsel parallelism is what makes this beat the numpy path rather than
-    lose to it by 2x (see the module docstring for the measurements).
+    The whole thing is planned lazily and collected through the streaming engine: the per-row array kernels are single-threaded per expression, so morsel
+    parallelism is what makes this beat the numpy path rather than lose to it by 2x (see the module docstring for the measurements).
     """
     kinds = [_stat_kind(stat) for stat in stats]
 

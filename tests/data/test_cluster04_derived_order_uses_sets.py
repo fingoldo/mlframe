@@ -1,7 +1,6 @@
 """Cluster 04 regression: derived-column ordering is unchanged by the set-based rewrite (audit 2026-11-20, finding 04-F27).
 
-The ordering loop now tests membership against a per-round set and drops ready names through a set. These controls pin
-that a chain orders parents first.
+The ordering loop now tests membership against a per-round set and drops ready names through a set. These controls pin that a chain orders parents first.
 """
 
 from mlframe.data.datasets._derived import derived_order

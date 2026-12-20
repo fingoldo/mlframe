@@ -18,8 +18,7 @@ from sklearn.model_selection import KFold
 
 from tests.training.synthetic import make_sklearn_classification_df
 
-# Lazy import — RFECV pulls in heavy training modules that OOM
-# during collection when loaded alongside filters/* tests.
+# Lazy import — RFECV pulls in heavy training modules that OOM during collection when loaded alongside filters/* tests.
 # from mlframe.feature_selection.wrappers import RFECV
 
 
@@ -71,10 +70,8 @@ class TestSklearnTags:
 class TestCvAutoDetect:
     """Groups tests covering TestCvAutoDetect."""
     def test_datetime_index_triggers_timeseries_split(self, caplog):
-        """X with monotonic DatetimeIndex should auto-select TimeSeriesSplit.
-        Uses a regression target so class-imbalance on the first temporal
-        fold isn't an issue (TSS gives an early fold that may have zero
-        instances of one class on shuffle=False classification data)."""
+        """X with monotonic DatetimeIndex should auto-select TimeSeriesSplit. Uses a regression target so class-imbalance on the first temporal fold isn't an issue (TSS
+        gives an early fold that may have zero instances of one class on shuffle=False classification data)."""
         import logging
 
         n = 200
@@ -209,9 +206,8 @@ class TestCvResultsDataFrame:
             random_state=0,
         ).fit(Xdf, y)
         df = rfecv.cv_results_df_
-        # Each column must round-trip with the dict version. Use NaN-aware
-        # comparison because the per-split keys (split{k}_test_score) carry NaN
-        # for the N=0 dummy slot (no per-fold scores stored for the baseline).
+        # Each column must round-trip with the dict version. Use NaN-aware comparison because the per-split keys (split{k}_test_score) carry NaN for the N=0 dummy slot
+        # (no per-fold scores stored for the baseline).
         for col in df.columns:
             a = np.asarray(df[col].tolist())
             b = np.asarray(list(rfecv.cv_results_[col]))
@@ -281,9 +277,8 @@ class TestSffsSwap:
         assert rfecv.n_features_ >= 1
 
     def test_swap_top_k_triggers_pass_without_crash(self, caplog):
-        """swap_top_k > 0 must run the swap pass and complete.
-        Uses a synthetic where the model actually beats the dummy
-        baseline so the early-stop path doesn't bypass the swap pass.
+        """swap_top_k > 0 must run the swap pass and complete. Uses a synthetic where the model actually beats the dummy baseline so the early-stop path doesn't bypass the
+        swap pass.
         """
         import logging
 
@@ -311,9 +306,7 @@ class TestSffsSwap:
         assert rfecv.n_features_ >= 1
 
     def test_swap_score_monotone_better_or_equal(self):
-        """The swap pass should never make the best CV score worse than
-        what the main loop found - swaps are accepted only on strict
-        improvement."""
+        """The swap pass should never make the best CV score worse than what the main loop found - swaps are accepted only on strict improvement."""
         Xdf, y, _ = make_sklearn_classification_df(
             n_samples=400,
             n_features=8,
@@ -372,11 +365,8 @@ class TestSffsSwap:
 class TestAdaptiveOptimizerSurrogate:
     """Groups tests covering TestAdaptiveOptimizerSurrogate."""
     def test_small_budget_picks_fast_surrogate(self):
-        """When max_refits / search-space budget <=30, the ETR surrogate
-        is selected automatically (CatBoost has a 500ms FFI fixed cost
-        that dominates wall-clock on tiny problems). Verified by
-        behavioural parity: fit completes and produces a valid
-        support_."""
+        """When max_refits / search-space budget <=30, the ETR surrogate is selected automatically (CatBoost has a 500ms FFI fixed cost that dominates wall-clock on tiny
+        problems). Verified by behavioural parity: fit completes and produces a valid support_."""
         X, y = make_regression(
             n_samples=200,
             n_features=10,
@@ -393,16 +383,13 @@ class TestAdaptiveOptimizerSurrogate:
             random_state=0,
             # optimizer_config left as None -> auto-tune kicks in
         ).fit(Xdf, y)
-        # If budget <=30 and user didn't override, the surrogate must be GP.
-        # We can't read Optimizer back from the fitted RFECV (it's not a
-        # public attribute), so we instead verify behavioural parity: the
-        # fit completed and produced a valid support_.
+        # If budget <=30 and user didn't override, the surrogate must be GP. We can't read Optimizer back from the fitted RFECV (it's not a public attribute), so we
+        # instead verify behavioural parity: the fit completed and produced a valid support_.
         assert rfecv.n_features_ >= 1
         assert len(rfecv.cv_results_["nfeatures"]) >= 1
 
     def test_optimizer_config_explicit_override(self):
-        """Pass optimizer_config explicitly; RFECV must honour the user's
-        choice instead of the auto-tune default."""
+        """Pass optimizer_config explicitly; RFECV must honour the user's choice instead of the auto-tune default."""
         X, y = make_regression(
             n_samples=200,
             n_features=10,
@@ -423,8 +410,7 @@ class TestAdaptiveOptimizerSurrogate:
         assert rfecv.n_features_ >= 1
 
     def test_explicit_iterations_not_overridden_for_catboost(self):
-        """When the user passes model_name='CBQ' with explicit
-        iterations, RFECV must NOT auto-fill the iterations field."""
+        """When the user passes model_name='CBQ' with explicit iterations, RFECV must NOT auto-fill the iterations field."""
         # This is a lightweight white-box check via the constructor only.
         rfecv = _rfecv(
             estimator=Ridge(random_state=0),
@@ -437,15 +423,12 @@ class TestAdaptiveOptimizerSurrogate:
 
     @pytest.mark.perf
     def test_auto_tune_speedup_smoke(self):
-        """Smoke + structural-direction check: the GP auto-default fits a tiny problem FASTER than the
-        legacy 150-tree CatBoost surrogate (legacy CB runs ~150 tree-iterations while GP closes after
-        ~50). The wall-clock here is 100ms-1s, so a fixed percentage margin is fragile -- CatBoost's
-        FFI + thread-pool init noise dominates and the previously-pinned 30% margin tripped both under
-        -n parallel load AND uncontended (observed best-of-1 ratios 0.77-0.78x, i.e. auto ~22% faster,
-        just short of the 0.70x bound; the structural win is real but the absolute timings are noise).
-        We dampen the variance with best-of-3 and assert only the structural DIRECTION (auto faster
-        than legacy with a small noise-robust margin) -- a regression that makes GP slower than CB
-        still fails. The quantitative 30% win is pinned in the dedicated benchmark output, not here."""
+        """Smoke + structural-direction check: the GP auto-default fits a tiny problem FASTER than the legacy 150-tree CatBoost surrogate (legacy CB runs ~150
+        tree-iterations while GP closes after ~50). The wall-clock here is 100ms-1s, so a fixed percentage margin is fragile -- CatBoost's FFI + thread-pool init noise
+        dominates and the previously-pinned 30% margin tripped both under -n parallel load AND uncontended (observed best-of-1 ratios 0.77-0.78x, i.e. auto ~22% faster,
+        just short of the 0.70x bound; the structural win is real but the absolute timings are noise). We dampen the variance with best-of-3 and assert only the
+        structural DIRECTION (auto faster than legacy with a small noise-robust margin) -- a regression that makes GP slower than CB still fails. The quantitative 30%
+        win is pinned in the dedicated benchmark output, not here."""
         import os
         import time
 
@@ -491,10 +474,9 @@ class TestAdaptiveOptimizerSurrogate:
         # Smoke: both code paths completed (positive, finite timings).
         assert t_auto > 0 and t_legacy > 0
 
-        # Structural direction: auto (GP) must be faster than legacy (CB iter=150). A 3% margin absorbs
-        # the residual best-of-3 timer noise on a sub-second wall without losing detection of a real
-        # regression that flips GP slower than CB. On CI / heavily-contended hosts where even best-of-3
-        # can't separate the two from the noise floor, fall back to a smoke-only pass rather than flake.
+        # Structural direction: auto (GP) must be faster than legacy (CB iter=150). A 3% margin absorbs the residual best-of-3 timer noise on a sub-second wall without
+        # losing detection of a real regression that flips GP slower than CB. On CI / heavily-contended hosts where even best-of-3 can't separate the two from the noise
+        # floor, fall back to a smoke-only pass rather than flake.
         from tests.conftest import running_under_xdist
 
         # Smoke-only on CI / under the full-suite ``-n`` parallel run, where even best-of-3 can't separate the two

@@ -1,6 +1,7 @@
 """``MRMR.transform`` of a plain ndarray is POSITIONAL: the columns are read in the order of ``feature_names_in_`` of the fit, and nothing can check the order of an array that has no names (tracker AUD23-10).
 
-The contract the tests pin: an array with the fit-time column order gives the frame's result; a wrong width is an error; a permuted array is NOT detected (the same positions are selected, so the output differs from the frame's), which is why the docstring tells the caller to keep the order."""
+The contract the tests pin: an array with the fit-time column order gives the frame's result; a wrong width is an error; a permuted array is NOT detected (the same positions are selected, so the output differs from the frame's), which is why the docstring tells the caller to keep the order.
+"""
 
 from __future__ import annotations
 

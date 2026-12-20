@@ -1,16 +1,11 @@
 """Regression: FE per-group / per-category keys must survive int<->float drift.
 
-The engineered-recipe FE families key their per-group / per-category lookup
-dicts by a STRING form of the group value, built at fit and replayed at
-transform. A bare ``str`` made the integer ``1`` (``'1'``) and the float ``1.0``
-(``'1.0'``) DIFFERENT keys, so fitting on integer-coded group labels then
-transforming the SAME groups arriving as float (a routine polars int->float
-promotion / pandas join upcast) missed every key and silently routed every row
-to the global fallback -- the engineered column was computed from the wrong
-(global) statistic with no error or warning.
+The engineered-recipe FE families key their per-group / per-category lookup dicts by a STRING form of the group value, built at fit and replayed at transform. A
+bare ``str`` made the integer ``1`` (``'1'``) and the float ``1.0`` (``'1.0'``) DIFFERENT keys, so fitting on integer-coded group labels then transforming the
+SAME groups arriving as float (a routine polars int->float promotion / pandas join upcast) missed every key and silently routed every row to the global fallback
+-- the engineered column was computed from the wrong (global) statistic with no error or warning.
 
-These tests FAIL on the pre-fix bare-``str`` keying (every group collapses to
-the global value) and PASS once the shared canonical token collapses
+These tests FAIL on the pre-fix bare-``str`` keying (every group collapses to the global value) and PASS once the shared canonical token collapses
 integral-valued int and float labels to the same key.
 """
 
@@ -84,8 +79,7 @@ def test_build_composite_keys_int_float_agree() -> None:
 def test_grouped_agg_broadcast_recovers_groups_on_float_drift() -> None:
     """Fit grouped-agg on int groups, replay on the SAME groups as float.
 
-    Pre-fix the float-dtype replay produced ONE distinct value (the global
-    fallback) for every row; post-fix all per-group broadcasts are recovered.
+    Pre-fix the float-dtype replay produced ONE distinct value (the global fallback) for every row; post-fix all per-group broadcasts are recovered.
     """
     rng = np.random.default_rng(0)
     n = 600
@@ -107,10 +101,8 @@ def test_grouped_agg_broadcast_recovers_groups_on_float_drift() -> None:
 
 
 def test_frequency_encoding_recovers_levels_on_float_drift() -> None:
-    """Fit frequency encoding on int categories, transform the SAME categories
-    as float. Pre-fix every test row missed its '1' key (transform produced
-    '1.0') and fell back to default 0.0; post-fix the per-category frequencies
-    are recovered."""
+    """Fit frequency encoding on int categories, transform the SAME categories as float. Pre-fix every test row missed its '1' key (transform produced '1.0') and fell
+    back to default 0.0; post-fix the per-category frequencies are recovered."""
     rng = np.random.default_rng(1)
     n = 800
     cats = rng.integers(0, 5, n)
@@ -123,8 +115,7 @@ def test_frequency_encoding_recovers_levels_on_float_drift() -> None:
     enc_float = apply_frequency_encoding(X_float, "c", recipe)
 
     assert np.allclose(enc_int, enc_float)
-    # Per-category frequencies recovered (>1 level), NOT all the default 0.0
-    # (the pre-fix failure where every '1.0' key missed the stored '1' key).
+    # Per-category frequencies recovered (>1 level), NOT all the default 0.0 (the pre-fix failure where every '1.0' key missed the stored '1' key).
     assert len(np.unique(np.round(enc_float, 8))) > 1
     assert float(recipe["default"]) == 0.0
     assert np.all(enc_float > 0.0)

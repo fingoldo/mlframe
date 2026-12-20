@@ -1,19 +1,16 @@
-"""Deep coverage for HybridSelector's tree-member subsystem, degraded-member paths, driver/use_mrmr/prescreen
-branches, and FE-mode pickle replay -- the corners of mlframe.feature_selection.hybrid_selector that the collected
-suite (testpaths=["tests"]) does not otherwise exercise.
+"""Deep coverage for HybridSelector's tree-member subsystem, degraded-member paths, driver/use_mrmr/prescreen branches, and FE-mode pickle replay -- the corners of
+mlframe.feature_selection.hybrid_selector that the collected suite (testpaths=["tests"]) does not otherwise exercise.
 
 What this pins that nothing else in tests/ does:
   - _admit_tree_products gate logic (synergy / relevant_median / raw_median) as a pure injected-state function, with
     FI fixtures designed so the three rules admit genuinely different subsets.
-  - the e2e tree-member contract: products are engineered + replayed leakage-free; tree_rich_ops=("mul",) restricts to
-    tmul_*; the fit-time gate-then-prune invariant leaves only replayable surviving products; use_tree_member=False is
-    a dormant-member no-op (no t*_ columns, no "tree" key in member_selections_).
+  - the e2e tree-member contract: products are engineered + replayed leakage-free; tree_rich_ops=("mul",) restricts to tmul_*; the fit-time gate-then-prune
+    invariant leaves only replayable surviving products; use_tree_member=False is a dormant-member no-op (no t*_ columns, no "tree" key in member_selections_).
   - the degraded-member guards: a member runner that raises degrades to [] with a UserWarning, the fit still completes,
     and the surviving members still recover the informative block.
   - the under-covered driver/flag branches: boruta_driver="permutation", use_mrmr=False, prescreen=False.
-  - the FE-mode pickle replay contract: a fit that actually engineered columns round-trips through pickle and the
-    eng_N columns reproduce value-for-value (the __getstate__ keeps the fitted MRMR member), and get_support excludes
-    engineered names while get_feature_names_out keeps them.
+  - the FE-mode pickle replay contract: a fit that actually engineered columns round-trips through pickle and the eng_N columns reproduce value-for-value (the
+    __getstate__ keeps the fitted MRMR member), and get_support excludes engineered names while get_feature_names_out keeps them.
   - biz_value: the default-ON tree member lifts a linear downstream's AUC on a wide pure-interaction pool (the regime
     where MRMR's synergy bootstrap is skipped, so only the tree member can supply the product).
 
@@ -39,9 +36,8 @@ pytest.importorskip("shap")  # the shap member fits a ShapProxiedFS; skip the wh
 def _interaction_frame(n=900, seed=0, p_noise=8):
     """y driven by a strong pure-interaction product z0*z1 (zero-marginal operands) amid p_noise noise columns.
 
-    With few noise columns this is a cheap structural frame for the e2e tree-member checks (the GBM reliably branches
-    on z0,z1 together). The biz_value test uses a much WIDER frame so MRMR's synergy bootstrap is skipped and the tree
-    member is the only source of the product."""
+    With few noise columns this is a cheap structural frame for the e2e tree-member checks (the GBM reliably branches on z0,z1 together). The biz_value test uses a
+    much WIDER frame so MRMR's synergy bootstrap is skipped and the tree member is the only source of the product."""
     rng = np.random.default_rng(seed)
     z0, z1 = rng.normal(size=n), rng.normal(size=n)
     noise = rng.normal(size=(n, p_noise))
@@ -88,9 +84,8 @@ def test_gate_three_rules_admit_distinct_subsets():
     syn = _admit("synergy", fi, pairs, names, rel, raw)
     rel_med = _admit("relevant_median", fi, pairs, names, rel, raw)
     rawm = _admit("raw_median", fi, pairs, names, rel, raw)
-    # synergy keeps only the super-additive product; relevant_median's 0.25 bar admits P0 (0.9) AND P1 (0.30);
-    # raw_median's ~0 bar admits both too -- but relevant_median and raw_median differ from synergy, and we also
-    # show a case (below) where relevant_median is strictly stricter than raw_median.
+    # synergy keeps only the super-additive product; relevant_median's 0.25 bar admits P0 (0.9) AND P1 (0.30); raw_median's ~0 bar admits both too -- but
+    # relevant_median and raw_median differ from synergy, and we also show a case (below) where relevant_median is strictly stricter than raw_median.
     assert syn == {"P0"}, syn
     assert rel_med == {"P0", "P1"}, rel_med
     assert rawm == {"P0", "P1"}, rawm
@@ -331,15 +326,13 @@ def test_get_support_excludes_engineered_names():
     assert all(c in gfno for c in eng_survivors)
 
 
-# =========================================================================== biz_value: the tree member supplies the
-# interaction PRODUCT a linear downstream needs and the raw operands alone cannot provide. On a pure-interaction target
-# y ~ sign(z0*z1) the default-ON tree member engineers, gates-in, and selects a z0*z1 product whose single-column
-# linear AUC recovers the signal while a linear model on the raw operands stays at chance. This is the member's whole
-# reason to exist (a signal the MI-filter members structurally miss), and it is robust: across seeds 1/2/3 the product
-# AUC measured 0.967/0.963/0.978 and the raw-operand AUC 0.498/0.457/0.507 (delta ~0.47-0.51 every seed). Floors are
-# set well below those measured values (product>=0.88, operands<=0.60, delta>=0.30) so a real regression -- the gate
-# rejecting the true product, the op replay breaking, the member silently disabled -- trips the test while seed noise
-# does not. A single representative seed keeps the test to one fit; the win is majority-confirmed above.
+# =========================================================================== biz_value: the tree member supplies the interaction PRODUCT a linear downstream
+# needs and the raw operands alone cannot provide. On a pure-interaction target y ~ sign(z0*z1) the default-ON tree member engineers, gates-in, and selects a
+# z0*z1 product whose single-column linear AUC recovers the signal while a linear model on the raw operands stays at chance. This is the member's whole reason to
+# exist (a signal the MI-filter members structurally miss), and it is robust: across seeds 1/2/3 the product AUC measured 0.967/0.963/0.978 and the raw-operand
+# AUC 0.498/0.457/0.507 (delta ~0.47-0.51 every seed). Floors are set well below those measured values (product>=0.88, operands<=0.60, delta>=0.30) so a real
+# regression -- the gate rejecting the true product, the op replay breaking, the member silently disabled -- trips the test while seed noise does not. A single
+# representative seed keeps the test to one fit; the win is majority-confirmed above.
 
 
 @pytest.mark.slow

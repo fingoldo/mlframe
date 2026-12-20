@@ -377,7 +377,8 @@ def test_parallel_pool_returns_three_tuple(xor_factors):
 
 def test_worker_segments_build_no_joblib_pool_for_any_worker_count(xor_factors):
     """The multi-worker route splits the permutation budget into segments and runs them in the calling thread: the module has no joblib ``Parallel`` at all, and one, three and eight
-    segments all confirm the XOR target with high confidence (the stop at ``max_failed`` is per segment, so the counts differ by worker count only when failures occur)."""
+    segments all confirm the XOR target with high confidence (the stop at ``max_failed`` is per segment, so the counts differ by worker count only when failures occur).
+    """
     import mlframe.feature_selection.filters.fleuret as _fleuret_mod
 
     assert not hasattr(_fleuret_mod, "Parallel") and not hasattr(_fleuret_mod, "delayed"), "the Fleuret route must not import joblib"

@@ -1,15 +1,13 @@
 """A/B bench for the ``_CMI_PARALLEL_MIN_CANDS`` crossover (serial vs prange CPU CMI loop).
 
 Context (2026-07, wellbore full-fit investigation): ``_cpu_cmi_loop`` routes to the serial hoisted loop
-when the candidate count ``p < _CMI_PARALLEL_MIN_CANDS`` (was 32), else to the prange loop. Once the Q1
-screen SUBSAMPLE engages, every candidate's exact ``conditional_mi`` runs on ~30k rows -- work that dwarfs
-the ~50us thread spawn -- so prange wins even for small pools. This bench sweeps ``p`` at several ``n`` to
-locate the crossover.
+when the candidate count ``p < _CMI_PARALLEL_MIN_CANDS`` (was 32), else to the prange loop. Once the Q1 screen SUBSAMPLE engages, every candidate's exact
+``conditional_mi`` runs on ~30k rows -- work that dwarfs the ~50us thread spawn -- so prange wins even for small pools. This bench sweeps ``p`` at several ``n``
+to locate the crossover.
 
 Measured (best-of-7, this host, nbins=20):
-  n=30000: prange wins ALL p>=4 (2.4x-7.8x).
-  n=5000 : prange wins ALL p>=4 (2.5x-3.9x).
-  n=1000 : prange wins p>=6 (1.4x-8.7x); p=4 marginal serial win (0.85x, ~0.06ms).
+  n=30000: prange wins ALL p>=4 (2.4x-7.8x). n=5000 : prange wins ALL p>=4 (2.5x-3.9x). n=1000 : prange wins p>=6 (1.4x-8.7x); p=4 marginal serial win (0.85x,
+  ~0.06ms).
 => threshold lowered 32 -> 8 (universal win at p>=8; captures the bulk at the 30k screen size). Env override
    MLFRAME_CMI_PARALLEL_MIN_CANDS. Both branches are exact CMI -> selection-equivalent (numeric-order only).
 

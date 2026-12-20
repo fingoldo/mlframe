@@ -1,11 +1,9 @@
 """Regression for the GPU-strict Gram-matrix dispatch in ``audit_degenerate_columns``.
 
-cProfile on the wellbore-100k GPU-strict fit attributed 43.0s tottime to a SINGLE call of
-``audit_degenerate_columns`` (p~518 raw columns) -- entirely the collinearity-pass ``M @ M.T`` GEMM, which
-was hardcoded to CPU numpy regardless of STRICT mode (this diagnostic scan never had a GPU twin, unlike the
-selection-critical kernels). ``_gram_matrix`` now routes through the same ``fe_gpu_strict_enabled`` work-
-floor gate as the rest of the FE pipeline. These tests pin: (1) the CPU default path is unchanged for small
-frames, (2) the cupy-forced path produces the SAME collinear/duplicate verdict as CPU on data that puts
+cProfile on the wellbore-100k GPU-strict fit attributed 43.0s tottime to a SINGLE call of ``audit_degenerate_columns`` (p~518 raw columns) -- entirely the
+collinearity-pass ``M @ M.T`` GEMM, which was hardcoded to CPU numpy regardless of STRICT mode (this diagnostic scan never had a GPU twin, unlike the
+selection-critical kernels). ``_gram_matrix`` now routes through the same ``fe_gpu_strict_enabled`` work-floor gate as the rest of the FE pipeline. These tests
+pin: (1) the CPU default path is unchanged for small frames, (2) the cupy-forced path produces the SAME collinear/duplicate verdict as CPU on data that puts
 |corr| exactly at the 1e-9 tolerance boundary (an exact linear duplicate), and (3) the diagnostic result is
 selection-transparent either way (module contract: this scan never changes what MRMR selects).
 """
@@ -42,9 +40,8 @@ def test_gram_matrix_cpu_default_small_frame_unchanged():
 
 @pytest.mark.parametrize("seed", [0, 1])
 def test_gram_matrix_gpu_forced_matches_cpu(seed, monkeypatch):
-    """Forcing STRICT GPU mode on a frame that clears the work floor must route through cupy and produce
-    a Gram matrix numerically equivalent to the CPU GEMM (both are the same float64 contraction, order
-    differences are within the 1e-9 collinearity tolerance the caller applies)."""
+    """Forcing STRICT GPU mode on a frame that clears the work floor must route through cupy and produce a Gram matrix numerically equivalent to the CPU GEMM (both are
+    the same float64 contraction, order differences are within the 1e-9 collinearity tolerance the caller applies)."""
     pytest.importorskip("cupy")
     rng = np.random.default_rng(seed)
     p, n = 80, 20000  # p*n = 1.6M >= the 1M strict work floor
@@ -121,8 +118,7 @@ def test_device_gram_from_the_frame_store_equals_the_host_matrix(monkeypatch):
     got = deg._gram_on_device(X, names, n)
     assert got is not None, "the device path declined"
     monkeypatch.setenv("MLFRAME_FE_FRAME_STORE", "0")
-    monkeypatch.setattr(deg, "_gram_on_device", lambda *a, **k: None)
-    corr_host, good_host = deg._gram_and_good(X, names, n)
+    corr_host, good_host = deg._gram_and_good_host(X, names, n)
     np.testing.assert_array_equal(got[1], good_host)
     np.testing.assert_allclose(got[0], corr_host, atol=2e-6)
     assert abs(abs(got[0][0, 1]) - 1.0) < 1e-5

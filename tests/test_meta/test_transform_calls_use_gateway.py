@@ -1,9 +1,8 @@
 """Registry-transform ``fit`` / ``forward`` / ``inverse`` calls go through ``call_transform``, which forwards what the transform takes.
 
-A bare ``transform.fit(y, base)`` drops ``groups`` and ``sample_weight`` silently: a grouped transform refit without its
-groups raised mid-discovery, per-fold refits fell back to global parameters, and chain fits ignored the weights.
-``call_transform`` passes each optional argument exactly when the transform declares it and fails loudly when a required
-one is missing. Every call in composite/ and core/ goes through it; there is no baseline of exceptions.
+A bare ``transform.fit(y, base)`` drops ``groups`` and ``sample_weight`` silently: a grouped transform refit without its groups raised mid-discovery, per-fold
+refits fell back to global parameters, and chain fits ignored the weights. ``call_transform`` passes each optional argument exactly when the transform declares
+it and fails loudly when a required one is missing. Every call in composite/ and core/ goes through it; there is no baseline of exceptions.
 """
 
 from __future__ import annotations

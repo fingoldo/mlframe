@@ -12,14 +12,12 @@ from .graph_spectral_features import (
     _dense_adjacency as dense_adjacency,
 )
 from .numerical import (
-    _astropy_histogram as astropy_histogram,
     _resolve_astropy_histogram as resolve_astropy_histogram,
 )
 
 __all__ = [
     "DEFAULT_CYCLICAL_PERIODS",
     "DEFAULT_DATE_METHODS",
-    "astropy_histogram",
     "dense_adjacency",
     "resolve_astropy_histogram",
 ]

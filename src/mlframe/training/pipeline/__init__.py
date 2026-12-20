@@ -28,12 +28,10 @@ logger = logging.getLogger(__name__)
 def _maybe_set_pysr_thread_env() -> None:
     """Set PYTHON_JULIACALL_THREADS=auto + JULIA_NUM_THREADS=<num> if unset.
 
-    PYTHON_JULIACALL_THREADS gets the literal string ``"auto"`` (not a number): PySR's
-    juliacall bridge auto-detects core count when this is "auto", and emits a
-    ``UserWarning: PYTHON_JULIACALL_THREADS environment variable is set to something other than
-    'auto', so PySR was not able to set it`` when a numeric value blocks PySR's own auto-setup
-    (pysr/julia_import.py:27). JULIA_NUM_THREADS still gets a numeric value for the legacy
-    manually-launched-Julia path that doesn't read the juliacall var.
+    PYTHON_JULIACALL_THREADS gets the literal string ``"auto"`` (not a number): PySR's juliacall bridge auto-detects core count when this is "auto", and emits a
+    ``UserWarning: PYTHON_JULIACALL_THREADS environment variable is set to something other than 'auto', so PySR was not able to set it`` when a numeric value blocks
+    PySR's own auto-setup (pysr/julia_import.py:27). JULIA_NUM_THREADS still gets a numeric value for the legacy manually-launched-Julia path that doesn't read the
+    juliacall var.
 
     Caller may pin either var before this is called -- pre-set values are preserved.
     """
@@ -75,32 +73,22 @@ _SCALER_FACTORIES = {
     "QuantileTransformer_uniform": lambda: __import__("sklearn.preprocessing", fromlist=["QuantileTransformer"]).QuantileTransformer(output_distribution="uniform"),
     "QuantileTransformer_normal": lambda: __import__("sklearn.preprocessing", fromlist=["QuantileTransformer"]).QuantileTransformer(output_distribution="normal"),
 }
-# Row-wise normalizers (Normalizer with norm=l2/l1/max) were previously listed
-# here under "scaler". They are NOT column scalers: they project each *sample*
-# onto a unit hypersphere, which silently breaks tree-based models that rely
-# on absolute feature magnitudes. They are excluded here; row-wise transforms will
-# get a dedicated `row_transform` slot (see README.md "Roadmap").
+# Row-wise normalizers (Normalizer with norm=l2/l1/max) were previously listed here under "scaler". They are NOT column scalers: they project each *sample* onto a
+# unit hypersphere, which silently breaks tree-based models that rely on absolute feature magnitudes. They are excluded here; row-wise transforms will get a
+# dedicated `row_transform` slot (see README.md "Roadmap").
 
 
 def _build_extension_steps(config: PreprocessingExtensionsConfig, n_features: int, random_state: int = 42) -> list:
     """Assemble the ordered list of (name, transformer) pairs for the extensions config.
 
-    Raises ImportError for missing optional deps (UMAP) with an install hint.
-    Raises ValueError when PolynomialFeatures would exceed memory_safety_max_features.
+    Raises ImportError for missing optional deps (UMAP) with an install hint. Raises ValueError when PolynomialFeatures would exceed memory_safety_max_features.
     """
     from sklearn.preprocessing import Binarizer, KBinsDiscretizer, PolynomialFeatures
     steps = []
-    # NaN-imputation guard: KBinsDiscretizer,
-    # PolynomialFeatures, RBFSampler, Nystroem, and most sklearn
-    # decompositions (PCA, TruncatedSVD, FastICA, ...) reject NaN at
-    # fit time with ``ValueError: Input X contains NaN``. The
-    # mlframe upstream preprocessing handles NaN for the GBDT
-    # backends (CB / HGB / XGB) which tolerate NaN natively, so
-    # numeric NaN can survive into ``apply_preprocessing_extensions``
-    # untouched. Prepend a SimpleImputer so
-    # any active extension step sees finite values; on clean data
-    # the imputer is a near-zero-cost no-op (one statistic per
-    # column).
+    # NaN-imputation guard: KBinsDiscretizer, PolynomialFeatures, RBFSampler, Nystroem, and most sklearn decompositions (PCA, TruncatedSVD, FastICA, ...) reject NaN
+    # at fit time with ``ValueError: Input X contains NaN``. The mlframe upstream preprocessing handles NaN for the GBDT backends (CB / HGB / XGB) which tolerate NaN
+    # natively, so numeric NaN can survive into ``apply_preprocessing_extensions`` untouched. Prepend a SimpleImputer so any active extension step sees finite values;
+    # on clean data the imputer is a near-zero-cost no-op (one statistic per column).
     if (
         config.scaler is not None
         or config.binarization_threshold is not None
@@ -110,15 +98,10 @@ def _build_extension_steps(config: PreprocessingExtensionsConfig, n_features: in
         or config.dim_reducer is not None
     ):
         from sklearn.impute import SimpleImputer
-        # NOTE: non-numeric columns must be filtered out UPSTREAM (in
-        # ``apply_preprocessing_extensions`` before pipeline construction)
-        # because the downstream sklearn steps (scaler / kbins / poly /
-        # nonlinear / dim_reducer) all reject object dtypes. The previous
-        # attempt to wrap this imputer in a ColumnTransformer + passthrough
-        # left non-numeric columns leaking into the next step, which then
-        # raised ``ValueError: The truth value of an array with more than
-        # one element is ambiguous`` (surfaced by 1M-harness seed=11
-        # where cat_mid='M03' reached the polynomial step). Simpler:
+        # NOTE: non-numeric columns must be filtered out UPSTREAM (in ``apply_preprocessing_extensions`` before pipeline construction) because the downstream sklearn
+        # steps (scaler / kbins / poly / nonlinear / dim_reducer) all reject object dtypes. The previous attempt to wrap this imputer in a ColumnTransformer + passthrough
+        # left non-numeric columns leaking into the next step, which then raised ``ValueError: The truth value of an array with more than one element is ambiguous``
+        # (surfaced by 1M-harness seed=11 where cat_mid='M03' reached the polynomial step). Simpler:
         # let the apply_preprocessing_extensions front gate handle it.
         steps.append(("imputer", SimpleImputer(strategy="median")))
     if config.scaler is not None:
@@ -126,19 +109,16 @@ def _build_extension_steps(config: PreprocessingExtensionsConfig, n_features: in
     if config.binarization_threshold is not None:
         steps.append(("binarizer", Binarizer(threshold=config.binarization_threshold)))
     if config.kbins is not None:
-        # quantile_method was added to KBinsDiscretizer in sklearn 1.7 (absent on the 1.6.x floor the
-        # dedicated sklearn-matrix CI still exercises); on <1.7 sklearn's own default quantile algorithm
-        # is used instead of the explicit averaged_inverted_cdf request.
+        # quantile_method was added to KBinsDiscretizer in sklearn 1.7 (absent on the 1.6.x floor the dedicated sklearn-matrix CI still exercises); on <1.7 sklearn's own
+        # default quantile algorithm is used instead of the explicit averaged_inverted_cdf request.
         kbins_kwargs = {}
         if "quantile_method" in inspect.signature(KBinsDiscretizer.__init__).parameters:
             kbins_kwargs["quantile_method"] = "averaged_inverted_cdf"
         steps.append(("kbins", KBinsDiscretizer(n_bins=config.kbins, encode=config.kbins_encode, strategy="quantile", **kbins_kwargs)))
     if config.polynomial_degree is not None:
-        # Two-tier projection: ``n ** degree`` is a worst-case upper bound (sufficient for the
-        # legacy regression-test contract that callers can rely on a conservative trip wire). When
-        # the upper bound is OK we additionally evaluate the exact combinatorial count to surface a
-        # better diagnostic when the user is right at the boundary; both stay below the guard,
-        # both pass.
+        # Two-tier projection: ``n ** degree`` is a worst-case upper bound (sufficient for the legacy regression-test contract that callers can rely on a conservative
+        # trip wire). When the upper bound is OK we additionally evaluate the exact combinatorial count to surface a better diagnostic when the user is right at the
+        # boundary; both stay below the guard, both pass.
         projected_upper = n_features**config.polynomial_degree
         if projected_upper > config.memory_safety_max_features:
             # Exact count for the diagnostic only (no behavioural change vs legacy formula).
@@ -182,7 +162,11 @@ def _build_dim_reducer(name: str, n_components: int, random_state: int):
     if name == "UMAP":
         if not module_available("umap"):
             raise ImportError("UMAP requires `pip install umap-learn`")
+        from mlframe._numba_parallel_guard import pin_requested_threading_layer
+
+        pin_requested_threading_layer()
         import umap
+
         return umap.UMAP(n_components=n_components, random_state=random_state)
     from sklearn.decomposition import PCA, KernelPCA, NMF, TruncatedSVD, FastICA
     from sklearn.manifold import Isomap
@@ -200,8 +184,7 @@ def _build_dim_reducer(name: str, n_components: int, random_state: int):
         "Isomap": lambda: Isomap(n_components=n_components),
         "GaussianRandomProjection": lambda: GaussianRandomProjection(n_components=n_components, random_state=random_state),
         "SparseRandomProjection": lambda: SparseRandomProjection(n_components=n_components, random_state=random_state),
-        # RandomTreesEmbedding exposes `n_estimators` (trees), not `n_components` -- the
-        # output dim is controlled by tree leaves. Map our `n_components` knob to
+        # RandomTreesEmbedding exposes `n_estimators` (trees), not `n_components` -- the output dim is controlled by tree leaves. Map our `n_components` knob to
         # `n_estimators` for consistency with other dim_reducer factories.
         "RandomTreesEmbedding": lambda: RandomTreesEmbedding(n_estimators=n_components, random_state=random_state),
         "BernoulliRBM": lambda: BernoulliRBM(n_components=n_components, random_state=random_state),
@@ -212,10 +195,9 @@ def _build_dim_reducer(name: str, n_components: int, random_state: int):
 def pysr_predict_column(model, df, index: int):
     """One PySR equation evaluated on ``df``, as float32 - the ONE evaluation fit time and predict time share.
 
-    The equation sees only the columns the model was fitted on, in float64: at fit time the frame could carry other
-    dtypes (and the columns earlier equations added) than the float32 frame a caller replays on, and evaluating the same
-    equation on float32 vs float64 inputs differed in the last bit of the float32 result, so a reloaded model did not
-    reproduce its own training features.
+    The equation sees only the columns the model was fitted on, in float64: at fit time the frame could carry other dtypes (and the columns earlier equations added)
+    than the float32 frame a caller replays on, and evaluating the same equation on float32 vs float64 inputs differed in the last bit of the float32 result, so a
+    reloaded model did not reproduce its own training features.
     """
     import numpy as _np
 
@@ -226,14 +208,11 @@ def pysr_predict_column(model, df, index: int):
 
 
 class PySRTransformer:
-    """Persisted PySR symbolic-FE step. Holds the fitted ``PySRRegressor`` plus
-    the (column_name -> equation_index) map selected at train time, and
-    reproduces the same numeric columns on predict frames.
+    """Persisted PySR symbolic-FE step. Holds the fitted ``PySRRegressor`` plus the (column_name -> equation_index) map selected at train time, and reproduces the same
+    numeric columns on predict frames.
 
-    Kept as a plain class (not sklearn ``BaseEstimator``) because joblib
-    pickling of the underlying ``PySRRegressor`` handles Julia-side state via
-    PySR's own ``__getstate__``; subclassing BaseEstimator would force a
-    get_params/set_params contract we don't need here.
+    Kept as a plain class (not sklearn ``BaseEstimator``) because joblib pickling of the underlying ``PySRRegressor`` handles Julia-side state via PySR's own
+    ``__getstate__``; subclassing BaseEstimator would force a get_params/set_params contract we don't need here.
 
     Store the fitted PySR model, its column->equation-index map, and optional equation strings.
     """
@@ -256,22 +235,18 @@ class PySRTransformer:
             df[_col] = pysr_predict_column(self.model, df, int(_idx))
         return df
 
-    # Mirror sklearn-pipeline-ish access so ``get_feature_names_out`` callers
-    # downstream see the added column names.
+    # Mirror sklearn-pipeline-ish access so ``get_feature_names_out`` callers downstream see the added column names.
     def get_feature_names_out(self):
         """Names of the PySR-derived columns this transformer adds."""
         return list(self.col_to_index.keys())
 
 
 class PreprocessingExtensionsBundle:
-    """Composite extensions object: PySR transformer + TFIDF dict + sklearn
-    pipeline, applied in that order. Mirrors the contract that
-    ``apply_preprocessing_extensions`` runs (PySR -> TF-IDF -> sklearn) so the
-    persisted object is enough to replay every step.
+    """Composite extensions object: PySR transformer + TFIDF dict + sklearn pipeline, applied in that order. Mirrors the contract that
+    ``apply_preprocessing_extensions`` runs (PySR -> TF-IDF -> sklearn) so the persisted object is enough to replay every step.
 
-    Attributes are optional; absent stages are ``None``. ``_apply_extensions_pipeline``
-    detects this type and dispatches per-stage; legacy persisted shapes
-    (raw dict / raw sklearn Pipeline) are unchanged for backward compatibility.
+    Attributes are optional; absent stages are ``None``. ``_apply_extensions_pipeline`` detects this type and dispatches per-stage; legacy persisted shapes (raw
+    dict / raw sklearn Pipeline) are unchanged for backward compatibility.
 
     Store the optional per-stage extensions (PySR / TF-IDF / sklearn Pipeline).
     """
@@ -296,28 +271,19 @@ def prepare_df_for_catboost(df: pd.DataFrame, cat_features: List[str]) -> None:
         cat_features: List of categorical feature names
 
     Notes:
-        CatBoost's Pool rejects NaN in cat_features with "Invalid type for
-        cat_feature[object_idx=X,feature_idx=Y]=NaN : cat_features must be
-        integer or string, real number values and NaN values should be
-        converted to string." Fuzz c0036/c0038 hit this when
-        ``skip_categorical_encoding=True`` + pandas input + 10-30% null_frac
-        in cat columns. Fill NaN with a sentinel "__MISSING__" BEFORE the
-        category cast so the sentinel lands as a valid category level.
+        CatBoost's Pool rejects NaN in cat_features with "Invalid type for cat_feature[object_idx=X,feature_idx=Y]=NaN : cat_features must be integer or string, real
+        number values and NaN values should be converted to string." Fuzz c0036/c0038 hit this when ``skip_categorical_encoding=True`` + pandas input + 10-30% null_frac
+        in cat columns. Fill NaN with a sentinel "__MISSING__" BEFORE the category cast so the sentinel lands as a valid category level.
 
-        Single-frame variant: each call builds an independent Categorical
-        dtype from the frame's own visible values, so codes can drift
-        between train/val/test splits ("A" -> code 0 in train but code 1
-        in val if val's first row is "B"). When preparing all three splits
-        of one training run, prefer ``prepare_dfs_for_catboost_joint`` which
-        builds the dtype once from train+val and reuses it.
+        Single-frame variant: each call builds an independent Categorical dtype from the frame's own visible values, so codes can drift between train/val/test splits
+        ("A" -> code 0 in train but code 1 in val if val's first row is "B"). When preparing all three splits of one training run, prefer
+        ``prepare_dfs_for_catboost_joint`` which builds the dtype once from train+val and reuses it.
     """
     for col in cat_features:
         if col in df.columns:
             s = df[col]
             if s.isna().any():
-                # Cast to string first so fillna can insert the sentinel
-                # (fillna on Categorical rejects unknown values); the
-                # round-trip is cheap relative to Pool construction.
+                # Cast to string first so fillna can insert the sentinel (fillna on Categorical rejects unknown values); the round-trip is cheap relative to Pool construction.
                 s = s.astype("string").fillna("__MISSING__")
                 df[col] = s.astype("category")
             elif s.dtype.name != "category":
@@ -331,16 +297,11 @@ def prepare_dfs_for_catboost_joint(
     test_df: Optional[pd.DataFrame],
     cat_features: List[str],
 ) -> None:
-    """Cast cat_features to a Categorical dtype whose category set is the
-    JOINT union of train + val. Held-out test must not contribute to the
-    union (it has to look "truly unseen" to the model); test values absent
-    from the train+val union land as null codes via ``strict=False`` semantics
-    of ``pd.Categorical``.
+    """Cast cat_features to a Categorical dtype whose category set is the JOINT union of train + val. Held-out test must not contribute to the union (it has to look
+    "truly unseen" to the model); test values absent from the train+val union land as null codes via ``strict=False`` semantics of ``pd.Categorical``.
 
-    Pre-fix path used ``prepare_df_for_catboost`` separately per frame so the
-    same string value could receive different codes in train vs val vs test -
-    e.g. train ``{A,B} -> [0,1]`` and val ``{A,C} -> [0,1]`` mapped "B" and
-    "C" to the same code 1 - silently corrupting CatBoost's split decisions.
+    Pre-fix path used ``prepare_df_for_catboost`` separately per frame so the same string value could receive different codes in train vs val vs test - e.g. train
+    ``{A,B} -> [0,1]`` and val ``{A,C} -> [0,1]`` mapped "B" and "C" to the same code 1 - silently corrupting CatBoost's split decisions.
 
     All three frames are mutated in place.
     """
@@ -350,14 +311,11 @@ def prepare_dfs_for_catboost_joint(
     for col in cat_features:
         if col not in train_df.columns:
             continue
-        # Skip embedding-like columns: object-dtype Series whose first
-        # non-null cell is an ndarray / list. Calling .astype("string") on
-        # such columns calls repr() on every ndarray (~30s on 1M rows) and
+        # Skip embedding-like columns: object-dtype Series whose first non-null cell is an ndarray / list. Calling .astype("string") on such columns calls repr() on every
+        # ndarray (~30s on 1M rows) and
         # then crashes with ``TypeError: unhashable type: 'numpy.ndarray'``
-        # inside the downstream set()/sorted(). The auto-detect path should
-        # already route List(Float32) / pl.Array via embedding_features and
-        # exclude them from cat_features, but pandas object-dtype list-of-
-        # arrays slipped through (iter#42 fuzz finding: 191s wall + crash).
+        # inside the downstream set()/sorted(). The auto-detect path should already route List(Float32) / pl.Array via embedding_features and exclude them from
+        # cat_features, but pandas object-dtype list-of-arrays slipped through (iter#42 fuzz finding: 191s wall + crash).
         _col_series = train_df[col]
         if _col_series.dtype == object:
             try:
@@ -377,9 +335,8 @@ def prepare_dfs_for_catboost_joint(
                     col, type(_first).__name__,
                 )
                 continue
-        # Collect every value seen in train + val. Apply the same NaN->sentinel
-        # rewrite the per-frame variant did, otherwise the union would
-        # silently drop null-bearing rows from the category set.
+        # Collect every value seen in train + val. Apply the same NaN->sentinel rewrite the per-frame variant did, otherwise the union would silently drop null-bearing
+        # rows from the category set.
         def _stringify(series):
             """Coerce ``series`` to nullable string dtype, mapping NaN to ``nullable_sentinel``."""
             if series.isna().any():
@@ -396,11 +353,10 @@ def prepare_dfs_for_catboost_joint(
         else:
             val_s = None
 
-        # Sorted for stable code assignment across reruns; CategoricalDtype uses the supplied order for code positions.
-        # Sentinel "__MISSING__" must land at the LAST code (max+1), not code 0: tree libs that pre-pass CTR/one-hot
-        # under "low integer codes ~ frequent" heuristics get distorted when the synthetic null bucket sits at 0, and
-        # plain alphabetical sort places "__" before letters/digits in ASCII. Split it out and append at the tail so
-        # code position is shuffle-stable against the real-category set.
+        # Sorted for stable code assignment across reruns; CategoricalDtype uses the supplied order for code positions. Sentinel "__MISSING__" must land at the LAST code
+        # (max+1), not code 0: tree libs that pre-pass CTR/one-hot under "low integer codes ~ frequent" heuristics get distorted when the synthetic null bucket sits at 0,
+        # and plain alphabetical sort places "__" before letters/digits in ASCII. Split it out and append at the tail so code position is shuffle-stable against the
+        # real-category set.
         real_categories = sorted(v for v in union_values if v != nullable_sentinel)
         categories = real_categories + ([nullable_sentinel] if nullable_sentinel in union_values else [])
         joint_dtype = pd.api.types.CategoricalDtype(categories=categories, ordered=False)
@@ -412,10 +368,8 @@ def prepare_dfs_for_catboost_joint(
             if val_df is not None and col in val_df.columns:
                 val_df[col] = val_s.astype(joint_dtype)
             if test_df is not None and col in test_df.columns:
-                # Test must NOT enlarge the union (see docstring). Use the same
-                # dtype; pd.Categorical's astype maps OOV strings to NaN, which
-                # matches the polars ``cast(enum_dt, strict=False)`` semantics in
-                # apply_polars_categorical_fixes.
+                # Test must NOT enlarge the union (see docstring). Use the same dtype; pd.Categorical's astype maps OOV strings to NaN, which matches the polars ``cast(enum_dt,
+                # strict=False)`` semantics in apply_polars_categorical_fixes.
                 test_s = _stringify(test_df[col])
                 test_df[col] = test_s.astype(joint_dtype)
 
@@ -477,33 +431,22 @@ def _select_scalable_numeric_columns(
     q_high: float = 0.75,
     verbose: int = 0,
 ) -> List[str]:
-    """Return the subset of numeric columns that are safe to feed to a
-    polars-ds scaler (``robust`` / ``standard`` / ``min_max``).
+    """Return the subset of numeric columns that are safe to feed to a polars-ds scaler (``robust`` / ``standard`` / ``min_max``).
 
-    Skips columns that would cause divide-by-zero / divide-by-NaN inside
-    the scaler's C++ kernel:
+    Skips columns that would cause divide-by-zero / divide-by-NaN inside the scaler's C++ kernel:
 
-      * All-null columns (the scaler's quantile / mean / min returns
-        ``None`` and the subsequent division panics).
-      * Constant-value columns (``q_high - q_low == 0`` for ``robust``,
-        ``std == 0`` for ``standard``, ``max - min == 0`` for ``min_max``).
-      * Columns whose finite range collapses to zero after dropping
-        ``inf`` / ``-inf`` / ``nan`` (e.g. ``[+inf, -inf, nan]`` is
-        finite-empty).
+      * All-null columns (the scaler's quantile / mean / min returns ``None`` and the subsequent division panics).
+      * Constant-value columns (``q_high - q_low == 0`` for ``robust``, ``std == 0`` for ``standard``, ``max - min == 0`` for ``min_max``).
+      * Columns whose finite range collapses to zero after dropping ``inf`` / ``-inf`` / ``nan`` (e.g. ``[+inf, -inf, nan]`` is finite-empty).
 
-    The historical workaround forced ``remove_constant_columns=True``
-    upstream from the fuzz harness, which masked the bug. The proper
-    fix is to filter at the scaler boundary so production users with
-    a single zero-spread column don't blow up the whole pipeline
-    (fuzz seeds c0008 / c0116).
+    The historical workaround forced ``remove_constant_columns=True`` upstream from the fuzz harness, which masked the bug. The proper fix is to filter at the
+    scaler boundary so production users with a single zero-spread column don't blow up the whole pipeline (fuzz seeds c0008 / c0116).
     """
     scalable: List[str] = []
     skipped_reasons: dict = {}
 
-    # validate method at entry rather than silently producing
-    # zero stats for an unknown method (previously each per-col elif chain skipped
-    # the zero-spread check entirely, and the bogus method propagated to
-    # polars_ds.scale where it crashed with a cryptic message).
+    # validate method at entry rather than silently producing zero stats for an unknown method (previously each per-col elif chain skipped the zero-spread check
+    # entirely, and the bogus method propagated to polars_ds.scale where it crashed with a cryptic message).
     if method not in ("robust", "standard", "min_max", "abs_max"):
         raise ValueError(f"_select_scalable_numeric_columns: unknown method={method!r}; " "expected one of 'robust', 'standard', 'min_max', 'abs_max'.")
 
@@ -511,21 +454,15 @@ def _select_scalable_numeric_columns(
     if not numeric_cols:
         return scalable
 
-    # Batch all per-col stats into ONE collect via lazy select. The
-    # naive per-col path would do 3 collects per col (n_non_null check +
-    # 2 stat computations for the chosen ``method``); on ~15 numeric
-    # cols with method=robust that's ~45 PyLazyFrame.collect calls (~0.4s
-    # wasted). Batched -> 1 collect total.
+    # Batch all per-col stats into ONE collect via lazy select. The naive per-col path would do 3 collects per col (n_non_null check + 2 stat computations for the
+    # chosen ``method``); on ~15 numeric cols with method=robust that's ~45 PyLazyFrame.collect calls (~0.4s wasted). Batched -> 1 collect total.
     has_drop_nans = all(hasattr(train_df[c], "drop_nans") for c in numeric_cols)
     select_exprs = []
     for c in numeric_cols:
         if has_drop_nans:
-            # ``is_finite().sum()`` is bit-identical to the prior
-            # drop_nulls/drop_nans + finite-filter + len chain: is_finite
-            # yields null on null (excluded from sum), False on NaN/inf, so
-            # the sum counts exactly the finite, non-null values. Avoids
-            # recomputing drop_nulls().drop_nans() twice per column
-            # (~4.8x on the n-count select at 50col x 200k).
+            # ``is_finite().sum()`` is bit-identical to the prior drop_nulls/drop_nans + finite-filter + len chain: is_finite yields null on null (excluded from sum), False
+            # on NaN/inf, so the sum counts exactly the finite, non-null values. Avoids recomputing drop_nulls().drop_nans() twice per column (~4.8x on the n-count select at
+            # 50col x 200k).
             n_expr = pl.col(c).is_finite().sum().alias(f"__n__{c}")
         else:
             n_expr = pl.col(c).drop_nulls().len().alias(f"__n__{c}")
@@ -582,18 +519,13 @@ def _apply_safe_scaler(
     requested_cols: Optional[List[str]] = None,
     verbose: int = 0,
 ):
-    """Append a polars-ds scaling step to ``bp`` with the zero-IQR/zero-spread
-    guard applied UNCONDITIONALLY.
+    """Append a polars-ds scaling step to ``bp`` with the zero-IQR/zero-spread guard applied UNCONDITIONALLY.
 
-    polars-ds ``robust_scale`` divides by ``q_high - q_low`` (``scale`` divides
-    by std / range), which yields NaN/inf for any zero-spread (constant /
-    all-null / finite-empty) column -- silently corrupting every downstream
-    row. This helper recomputes the safe column subset here so the guard holds
-    even when a caller passes an explicit ``requested_cols`` that includes a
-    zero-IQR column; the safety does not depend on the caller pre-filtering.
+    polars-ds ``robust_scale`` divides by ``q_high - q_low`` (``scale`` divides by std / range), which yields NaN/inf for any zero-spread (constant / all-null /
+    finite-empty) column -- silently corrupting every downstream row. This helper recomputes the safe column subset here so the guard holds even when a caller
+    passes an explicit ``requested_cols`` that includes a zero-IQR column; the safety does not depend on the caller pre-filtering.
 
-    Returns the (possibly unchanged) blueprint. When no column survives the
-    filter the scaler step is skipped entirely.
+    Returns the (possibly unchanged) blueprint. When no column survives the filter the scaler step is skipped entirely.
     """
     method = "robust" if scaler_name == "robust" else scaler_name
     safe = _select_scalable_numeric_columns(train_df, method=method, q_low=q_low, q_high=q_high, verbose=verbose)
@@ -611,11 +543,8 @@ def _apply_safe_scaler(
 
 def _add_categorical_encoding_step(config, train_df, bp, excluded, verbose):
     """Append the configured categorical encoder (ordinal / onehot) to the pipeline builder; returns the extended builder."""
-    # Pre-compute the list of cat-like columns that SHOULD be encoded
-    # (text/embedding features excluded). We pass this list explicitly
-    # when ``excluded`` is non-empty so polars-ds never touches the
-    # reserved columns. When ``excluded`` is empty, keep the historical
-    # ``cols=None`` (auto-detect) behaviour for byte-for-byte
+    # Pre-compute the list of cat-like columns that SHOULD be encoded (text/embedding features excluded). We pass this list explicitly when ``excluded`` is non-empty
+    # so polars-ds never touches the reserved columns. When ``excluded`` is empty, keep the historical ``cols=None`` (auto-detect) behaviour for byte-for-byte
     # compatibility with the legacy fastpath behaviour.
     def _encodable_cols() -> List[str]:
         """Categorical-like column names eligible for encoding, excluding text/embedding features."""
@@ -633,18 +562,15 @@ def _add_categorical_encoding_step(config, train_df, bp, excluded, verbose):
         if verbose:
             logger.info("  Skipping categorical encoding (downstream models handle categoricals natively)")
     elif config.categorical_encoding in ("ordinal", "onehot"):
-        # Pre-check: polars-ds raises "Provided columns either do not exist or are not
-        # string/categorical/enum types" when no cat-like columns exist. Skip the
-        # encoding step in that case rather than letting polars-ds crash.
+        # Pre-check: polars-ds raises "Provided columns either do not exist or are not string/categorical/enum types" when no cat-like columns exist. Skip the encoding
+        # step in that case rather than letting polars-ds crash.
         candidate_cols = _encodable_cols()
         if not candidate_cols:
             if verbose:
                 logger.info("  No string/categorical/enum columns to encode; skipping categorical encoding step")
         else:
-            # polars-ds's ordinal_encode / one_hot_encode reject ``pl.Enum`` columns
-            # ("not string/categorical types") -- it recognises only String / Categorical.
-            # Cast any Enum candidate to Categorical first so Enum-typed inputs
-            # (input_type='polars_enum') encode instead of crashing the pipeline build.
+            # polars-ds's ordinal_encode / one_hot_encode reject ``pl.Enum`` columns ("not string/categorical types") -- it recognises only String / Categorical. Cast any
+            # Enum candidate to Categorical first so Enum-typed inputs (input_type='polars_enum') encode instead of crashing the pipeline build.
             _enum_cls = getattr(pl, "Enum", None)
             _enum_to_cast = [name for name in candidate_cols if _enum_cls is not None and isinstance(train_df.schema.get(name), _enum_cls)]
             if _enum_to_cast:
@@ -660,12 +586,9 @@ def _add_categorical_encoding_step(config, train_df, bp, excluded, verbose):
 
 def _add_int_to_float_step(train_df, bp):
     """Append the narrow-int-aware int to float32 cast to the pipeline builder; returns the extended builder."""
-    # Convert int to float32 for better compatibility.
-    # Skip already-narrow Int8/Int16 columns (typically datetime decomposition
-    # outputs: day/weekday/month/hour all fit Int8); widening them to float32
-    # quadruples memory for zero downstream benefit since tree models accept
-    # int8 directly. We cast only Int32/Int64/UInt32/UInt64 to f32. fix audit
-    # row FE-L-3.
+    # Convert int to float32 for better compatibility. Skip already-narrow Int8/Int16 columns (typically datetime decomposition outputs: day/weekday/month/hour all
+    # fit Int8); widening them to float32 quadruples memory for zero downstream benefit since tree models accept int8 directly. We cast only Int32/Int64/UInt32/UInt64
+    # to f32. fix audit row FE-L-3.
     try:
         _narrow_int_dtypes = {pl.Int8, pl.Int16, pl.UInt8, pl.UInt16}
         _wide_int_cols = [name for name, dtype in train_df.schema.items() if dtype.is_integer() and dtype not in _narrow_int_dtypes]
@@ -674,10 +597,8 @@ def _add_int_to_float_step(train_df, bp):
             # polars-ds Blueprint.with_columns is ``*exprs`` style; unpack.
             bp = bp.with_columns(*_cast_exprs)
     except Exception as _exc:  # pragma: no cover - polars-ds API drift fallback
-        # If the per-column path errors (older polars-ds without with_columns,
-        # schema dtype detection failure, ...) fall back to the legacy
-        # whole-frame cast so we never silently emit raw int to consumers that
-        # historically expected float.
+        # If the per-column path errors (older polars-ds without with_columns, schema dtype detection failure, ...) fall back to the legacy whole-frame cast so we never
+        # silently emit raw int to consumers that historically expected float.
         logger.debug(
             "Narrow-int-aware int_to_float gating failed (%s); falling back to legacy int_to_float(f32=True).",
             _exc,
@@ -702,14 +623,10 @@ def create_polarsds_pipeline(
         pipeline_name: Name for the pipeline
         verbose: Verbosity level
         exclude_from_encoding: Column names (e.g. text / embedding features) that
-            must NOT be ordinal/onehot-encoded. polars-ds's ``ordinal_encode(cols=None)``
-            encodes ALL string-like columns it finds, which includes user-declared
-            text_features like ``skills_text`` or synthetic fuzz ``text_0``
-            (discovered on fuzz seeds c0085/c0049 -> CB Pool build failed with
-            ``Invalid type for text_feature ... =187.0 : text_features must have
-            string type`` because the text column arrived as float32 ordinal
-            codes). When this set is non-empty, pass an explicit ``cols=`` list
-            to the encoder that excludes those columns.
+            must NOT be ordinal/onehot-encoded. polars-ds's ``ordinal_encode(cols=None)`` encodes ALL string-like columns it finds, which includes user-declared
+            text_features like ``skills_text`` or synthetic fuzz ``text_0`` (discovered on fuzz seeds c0085/c0049 -> CB Pool build failed with ``Invalid type for
+            text_feature ... =187.0 : text_features must have string type`` because the text column arrived as float32 ordinal codes). When this set is non-empty, pass an
+            explicit ``cols=`` list to the encoder that excludes those columns.
 
     Returns:
         Materialized PdsPipeline or None if polars-ds not available
@@ -730,25 +647,16 @@ def create_polarsds_pipeline(
     # Build blueprint
     bp = PdsBlueprint(train_df, name=pipeline_name)
 
-    # Imputation -- runs BEFORE scaling so the scaler never sees NaN
-    # (NaN * x = NaN propagates through scaling and would leave NaN in
-    # the output). Phase M wiring of ``imputer_strategy``: the field was
-    # declared since 2026-04 but never connected, so NaN in numeric
-    # columns survived the pipeline and crashed downstream models.
+    # Imputation -- runs BEFORE scaling so the scaler never sees NaN (NaN * x = NaN propagates through scaling and would leave NaN in the output). Phase M wiring of
+    # ``imputer_strategy``: the field was declared since 2026-04 but never connected, so NaN in numeric columns survived the pipeline and crashed downstream models.
     # Sensor tests in ``tests/training/test_imputer_wiring.py``.
     bp = _add_imputer_step(config, train_df, bp, verbose)
 
-    # Add scaling. polars-ds's ``robust_scale`` divides by ``q_high - q_low``
-    # which collapses to zero (or NaN) for all-constant or all-null
-    # columns, producing ``ComputeError: division by zero`` /
-    # ``quantile(None)`` deep inside the polars-ds C++ kernel
-    # (observed in fuzz seeds). The historical workaround
-    # forced ``remove_constant_columns=True`` from the fuzz harness,
-    # which masked the bug; the proper fix is to compute the
-    # scalable-column subset in Python and pass it explicitly so
-    # polars-ds never sees a zero-IQR column. The same risk applies
-    # to ``standard`` / ``min_max`` scalers (zero variance / zero
-    # range), so the filter is universal.
+    # Add scaling. polars-ds's ``robust_scale`` divides by ``q_high - q_low`` which collapses to zero (or NaN) for all-constant or all-null columns, producing
+    # ``ComputeError: division by zero`` / ``quantile(None)`` deep inside the polars-ds C++ kernel (observed in fuzz seeds). The historical workaround forced
+    # ``remove_constant_columns=True`` from the fuzz harness, which masked the bug; the proper fix is to compute the scalable-column subset in Python and pass it
+    # explicitly so polars-ds never sees a zero-IQR column. The same risk applies to ``standard`` / ``min_max`` scalers (zero variance / zero range), so the filter is
+    # universal.
     if config.scaler_name:
         bp = _apply_safe_scaler(
             bp,
@@ -778,33 +686,23 @@ def create_polarsds_pipeline(
 def _add_imputer_step(config, train_df, bp, verbose):
     """Append the configured imputer for the numeric columns to the pipeline builder; returns the extended builder."""
     if config.imputer_strategy is not None:
-        # Numeric-only target: text/string/categorical columns are
-        # handled by the categorical encoder, not here. Reuse the same
-        # column filter as the scaler so the two stay aligned.
+        # Numeric-only target: text/string/categorical columns are handled by the categorical encoder, not here. Reuse the same column filter as the scaler so the two
+        # stay aligned.
         _imputable_cols = [name for name, dtype in train_df.schema.items() if dtype.is_numeric() and not dtype == pl.Boolean]
         if _imputable_cols:
-            # polars-ds ``Blueprint.impute`` (and our mode path's ``fill_null``)
-            # only fill polars NULL -- they leave float ``NaN`` untouched. Real
-            # frames carry NaN from numpy/pandas origin and FE ratios (0/0, log
-            # of non-positive), so NaN would survive the imputer and reach the
-            # scaler / downstream model despite this step. Convert NaN -> NULL on
-            # the float imputable columns first so every missing marker is filled.
+            # polars-ds ``Blueprint.impute`` (and our mode path's ``fill_null``) only fill polars NULL -- they leave float ``NaN`` untouched. Real frames carry NaN from
+            # numpy/pandas origin and FE ratios (0/0, log of non-positive), so NaN would survive the imputer and reach the scaler / downstream model despite this step.
+            # Convert NaN -> NULL on the float imputable columns first so every missing marker is filled.
             _float_imputable = [c for c in _imputable_cols if train_df.schema[c].is_float()]
             if _float_imputable:
                 bp = bp.with_columns(*[pl.when(pl.col(_c).is_nan()).then(None).otherwise(pl.col(_c)).alias(_c) for _c in _float_imputable])
 
-            # ``config.imputer_strategy`` has been canonicalised by the
-            # validator to one of {mean, median, mode}. mean / median map
-            # directly to polars-ds's ``Blueprint.impute``; ``mode`` does NOT
-            # -- polars-ds's mode-impute does ``pl.col(...).mode().list.first()``
-            # which raises ``expected List data type ... got Float32`` on polars
-            # versions where ``Series.mode()`` returns a flat (non-List) result.
-            # Compute the per-column mode natively and fill_null with the scalar
-            # so the broken polars-ds code path is bypassed (version-safe).
-            # A column with NO finite value (all-NULL / all-NaN degenerate column, e.g. the fuzz axis'
-            # ``num_null``) has no statistic to impute from -- polars-ds computes ``median``/``mean`` as
-            # None and ``fill_null(None)`` raises "must specify either a fill value or strategy". Exclude
-            # such columns from the strategy-based impute step below.
+            # ``config.imputer_strategy`` has been canonicalised by the validator to one of {mean, median, mode}. mean / median map directly to polars-ds's
+            # ``Blueprint.impute``; ``mode`` does NOT -- polars-ds's mode-impute does ``pl.col(...).mode().list.first()`` which raises ``expected List data type ... got
+            # Float32`` on polars versions where ``Series.mode()`` returns a flat (non-List) result. Compute the per-column mode natively and fill_null with the scalar so the
+            # broken polars-ds code path is bypassed (version-safe). A column with NO finite value (all-NULL / all-NaN degenerate column, e.g. the fuzz axis' ``num_null``)
+            # has no statistic to impute from -- polars-ds computes ``median``/``mean`` as None and ``fill_null(None)`` raises "must specify either a fill value or strategy".
+            # Exclude such columns from the strategy-based impute step below.
             def _has_finite_value(_name: str) -> bool:
                 """True iff column ``_name`` has at least one non-null (and, for floats, non-NaN) value."""
                 _s = train_df.get_column(_name)
@@ -812,17 +710,12 @@ def _add_imputer_step(config, train_df, bp, verbose):
                     return bool(_s.drop_nulls().drop_nans().len() > 0)
                 return bool(_s.drop_nulls().len() > 0)
             _impute_targets = [c for c in _imputable_cols if _has_finite_value(c)]
-            # An excluded (all-NULL/all-NaN) column must NOT be left null on the assumption that a
-            # downstream "constant-column dropper" removes it -- that dropper is the user-controlled
-            # ``remove_constant_columns_cfg`` flag (default True, but a real user CAN set it False to
-            # keep a fixed column layout across train/val/test), so a null column previously survived
-            # all the way to strict NaN-intolerant models (PytorchLightningEstimator's own guard
-            # correctly refuses NaN input rather than silently producing all-NaN predictions -- fuzz
-            # surfaced this on models=[linear,mlp] + recurrent_model=lstm + remove_constant_columns=False,
-            # ). Fill with 0.0, mirroring the ``SimpleImputer(keep_empty_features=True)``
-            # convention already used for the sklearn imputer path (``_setup_helpers.py`` /
-            # ``_predict_guards.py``): the column stays FINITE (uninformative, not missing) regardless
-            # of whether the constant-column dropper is enabled.
+            # An excluded (all-NULL/all-NaN) column must NOT be left null on the assumption that a downstream "constant-column dropper" removes it -- that dropper is the
+            # user-controlled ``remove_constant_columns_cfg`` flag (default True, but a real user CAN set it False to keep a fixed column layout across train/val/test), so a
+            # null column previously survived all the way to strict NaN-intolerant models (PytorchLightningEstimator's own guard correctly refuses NaN input rather than
+            # silently producing all-NaN predictions -- fuzz surfaced this on models=[linear,mlp] + recurrent_model=lstm + remove_constant_columns=False, ). Fill with 0.0,
+            # mirroring the ``SimpleImputer(keep_empty_features=True)`` convention already used for the sklearn imputer path (``_setup_helpers.py`` / ``_predict_guards.py``):
+            # the column stays FINITE (uninformative, not missing) regardless of whether the constant-column dropper is enabled.
             _all_null_targets = [c for c in _imputable_cols if c not in _impute_targets]
             if _all_null_targets:
                 bp = bp.with_columns(*[pl.col(c).fill_null(0.0) for c in _all_null_targets])
@@ -856,21 +749,14 @@ def _warn_on_schema_drift(
 ) -> None:
     """Warn when a non-train split (val / test) schema differs from train.
 
-    Before this check landed: ``pipeline.transform()`` was called on
-    val/test with no schema validation. Three failure
-    modes silently propagated:
-      - Missing column: polars-ds pipeline errored deep inside with an
-        opaque traceback (column lookup failure).
-      - Extra column: silently kept or dropped depending on pipeline
-        internals; downstream shape mismatch at model.fit/predict.
+    Before this check landed: ``pipeline.transform()`` was called on val/test with no schema validation. Three failure modes silently propagated:
+      - Missing column: polars-ds pipeline errored deep inside with an opaque traceback (column lookup failure).
+      - Extra column: silently kept or dropped depending on pipeline internals; downstream shape mismatch at model.fit/predict.
       - Dtype change (e.g. train had pl.Int32, val has pl.Int64):
-        silent coercion that may introduce NaN on bounds overflow
-        or downcast truncation.
+        silent coercion that may introduce NaN on bounds overflow or downcast truncation.
 
-    This helper emits one WARN per failing category with the column
-    names and diff. Does NOT raise -- some callers intentionally drop
-    derived columns that the pipeline reconstructs. The WARN lets
-    operators trace opaque downstream errors back here.
+    This helper emits one WARN per failing category with the column names and diff. Does NOT raise -- some callers intentionally drop derived columns that the
+    pipeline reconstructs. The WARN lets operators trace opaque downstream errors back here.
     """
     try:
         other_schema = dict(other_df.schema)
@@ -902,17 +788,10 @@ def _warn_on_schema_drift(
             split_name, len(extra_in_other), sorted(extra_in_other),
         )
 
-    # Compare dtypes via str() instead of native ``!=``. The native
-    # ``!=`` was triggering Series.equals via pandas Index.__eq__
-    # machinery (some dtype values had pandas-like __ne__) costing
-    # ~270ms per call x 6 calls = 1.6s wasted on the observed prod
-    # frame. str() forces a plain Python string compare (microseconds)
-    # and matches
-    # the existing ``str(train_schema[col]), str(other_schema[col])``
-    # used for the WARN message anyway. Semantic difference: two
-    # otherwise-equal Enum dtypes with the SAME underlying category
-    # set (but different memory layout) now compare equal via str
-    # representation, which is what the user-visible warn was already
+    # Compare dtypes via str() instead of native ``!=``. The native ``!=`` was triggering Series.equals via pandas Index.__eq__ machinery (some dtype values had
+    # pandas-like __ne__) costing ~270ms per call x 6 calls = 1.6s wasted on the observed prod frame. str() forces a plain Python string compare (microseconds) and
+    # matches the existing ``str(train_schema[col]), str(other_schema[col])`` used for the WARN message anyway. Semantic difference: two otherwise-equal Enum dtypes
+    # with the SAME underlying category set (but different memory layout) now compare equal via str representation, which is what the user-visible warn was already
     # asserting.
     dtype_mismatches = []
     for col in train_cols & other_cols:
@@ -941,9 +820,8 @@ __all__ = [
 
 
 # ----------------------------------------------------------------------
-# Sibling-module re-exports. Big functions live in
-# ``_pipeline_extensions.py`` and ``_pipeline_fit_transform.py`` so this
-# file stays below the 1k-LOC monolith threshold.
+# Sibling-module re-exports. Big functions live in ``_pipeline_extensions.py`` and ``_pipeline_fit_transform.py`` so this file stays below the 1k-LOC monolith
+# threshold.
 # ----------------------------------------------------------------------
 from ._pipeline_extensions import (
     _apply_pysr_fe, apply_preprocessing_extensions, sparse_df_from_spmatrix,

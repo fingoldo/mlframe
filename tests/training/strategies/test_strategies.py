@@ -363,9 +363,8 @@ class TestGetStrategy:
             assert "Unknown model" in str(w[0].message)
 
 
-# CACHE-P1-2: TestGetCacheKey class removed alongside the deleted helper. The
-# underlying behaviour is still exercised by TestTreeModelStrategy etc. which
-# assert ``get_strategy(model_name).cache_key`` directly.
+# CACHE-P1-2: TestGetCacheKey class removed alongside the deleted helper. The underlying behaviour is still exercised by TestTreeModelStrategy etc. which assert
+# ``get_strategy(model_name).cache_key`` directly.
 
 
 # =============================================================================
@@ -402,9 +401,13 @@ class TestPipelineCache:
         assert cache.has("neural")
         assert not cache.has("tree")
 
-    def test_multiple_keys(self):
+    def test_multiple_keys(self, monkeypatch):
         """Test cache with multiple keys."""
-        cache = PipelineCache()
+        import mlframe.training.strategies.pipeline_cache as pipeline_cache
+
+        # the cache re-reads free RAM on every set and caps even an explicit limit at it; a host with under 16 GiB free (a macOS CI runner) would keep only the newest key
+        monkeypatch.setattr(pipeline_cache, "_resolve_pipeline_cache_budget", lambda fraction=None: 1 << 30)
+        cache = PipelineCache(bytes_limit=1 << 30)
 
         train1, val1, test1 = MagicMock(), MagicMock(), MagicMock()
         train2, val2, test2 = MagicMock(), MagicMock(), MagicMock()
@@ -486,10 +489,9 @@ class TestBuildPipelineIntegration:
 
         assert isinstance(result, Pipeline)
         step_names = [name for name, _ in result.steps]
-        # Order: ce (cat-encode), pre (selector), [inf_to_nan,] imp, scaler, [optional to_float32 tail]. The encoder runs
-        # BEFORE the feature selector for a requires_encoding strategy so the selector's numeric estimator never sees raw
-        # string cats ("could not convert string to float: 'C'"). The ``inf_to_nan`` step sits before the imputer so inf
-        # -> NaN gets filled (SimpleImputer only handles NaN). The trailing 'to_float32' keeps linear inputs float32.
+        # Order: ce (cat-encode), pre (selector), [inf_to_nan,] imp, scaler, [optional to_float32 tail]. The encoder runs BEFORE the feature selector for a
+        # requires_encoding strategy so the selector's numeric estimator never sees raw string cats ("could not convert string to float: 'C'"). The ``inf_to_nan`` step
+        # sits before the imputer so inf -> NaN gets filled (SimpleImputer only handles NaN). The trailing 'to_float32' keeps linear inputs float32.
         assert step_names[:3] == ["ce", "pre", "inf_to_nan"] or step_names[:3] == ["ce", "pre", "imp"]
         if "inf_to_nan" in step_names:
             assert step_names[:5] == ["ce", "pre", "inf_to_nan", "imp", "scaler"]

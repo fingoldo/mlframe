@@ -1,14 +1,10 @@
 """Regression: LeakageSafeEncoder must survive int<->float category dtype drift.
 
-``_categorical_to_string_array`` produces the per-category key used at BOTH fit
-and transform. A bare ``str`` made the integer ``1`` (``'1'``) and the float
-``1.0`` (``'1.0'``) DIFFERENT keys, so fitting on an integer-coded categorical
-then transforming the SAME column arriving as float (a routine polars int->float
-promotion / pandas join upcast) missed every per-category entry and returned the
-prior for every row -- a silently wrong target encoding.
+``_categorical_to_string_array`` produces the per-category key used at BOTH fit and transform. A bare ``str`` made the integer ``1`` (``'1'``) and the float
+``1.0`` (``'1.0'``) DIFFERENT keys, so fitting on an integer-coded categorical then transforming the SAME column arriving as float (a routine polars int->float
+promotion / pandas join upcast) missed every per-category entry and returned the prior for every row -- a silently wrong target encoding.
 
-These tests FAIL on the pre-fix bare-``str`` coercion (every transform row hits
-the global prior) and PASS once integral int/float values collapse to one key.
+These tests FAIL on the pre-fix bare-``str`` coercion (every transform row hits the global prior) and PASS once integral int/float values collapse to one key.
 """
 
 from __future__ import annotations
@@ -28,11 +24,9 @@ from mlframe.training.feature_handling.target_encoders import (
 def test_polars_float_nan_maps_to_null_sentinel() -> None:
     """Polars float NaN must map to the null sentinel, like pandas/numpy.
 
-    Pre-fix the polars float branch keyed NaN as ``repr(nan) == 'nan'`` (the
-    ``is_null()`` mask does not flag NaN and the ``"NaN"`` string-rebrand never
-    matched the lowercase token), so a polars float categorical with NaN cells
-    produced a spurious ``'nan'`` category instead of the unified NULL bucket --
-    diverging from the pandas / numpy backends on the same data.
+    Pre-fix the polars float branch keyed NaN as ``repr(nan) == 'nan'`` (the ``is_null()`` mask does not flag NaN and the ``"NaN"`` string-rebrand never matched the
+    lowercase token), so a polars float categorical with NaN cells produced a spurious ``'nan'`` category instead of the unified NULL bucket -- diverging from the
+    pandas / numpy backends on the same data.
     """
     pl = pytest.importorskip("polars")
     ps = pl.Series("a", [1.0, float("nan"), None, 2.0], dtype=pl.Float64)
@@ -49,10 +43,9 @@ def test_polars_float_nan_maps_to_null_sentinel() -> None:
 def test_polars_bool_token_matches_pandas_numpy() -> None:
     """Polars bool must yield canonical ``"True"``/``"False"`` tokens, like pandas/numpy/list.
 
-    Pre-fix the polars Boolean branch went through ``cast(pl.Utf8)``, which emits lowercase
-    ``"true"``/``"false"`` -- diverging from every other backend's ``_canonical_cat_token`` form. A bool
-    categorical fit as polars then transformed as pandas (strategy-layer frame swap) missed every key and
-    returned the prior for every row.
+    Pre-fix the polars Boolean branch went through ``cast(pl.Utf8)``, which emits lowercase ``"true"``/``"false"`` -- diverging from every other backend's
+    ``_canonical_cat_token`` form. A bool categorical fit as polars then transformed as pandas (strategy-layer frame swap) missed every key and returned the prior
+    for every row.
     """
     pl = pytest.importorskip("polars")
     pl_out = _categorical_to_string_array(pl.Series("b", [True, False, True, None], dtype=pl.Boolean))
@@ -101,9 +94,8 @@ def test_categorical_to_string_array_int_float_agree() -> None:
 def test_leakage_safe_encoder_transform_robust_to_int_float_drift() -> None:
     """Fit on int categories, transform the SAME categories as float.
 
-    Pre-fix: every float row missed its '1'-style key (transform produced
-    '1.0') and got the global prior -> a SINGLE distinct encoded value.
-    Post-fix: the per-category means are recovered (5 distinct levels).
+    Pre-fix: every float row missed its '1'-style key (transform produced '1.0') and got the global prior -> a SINGLE distinct encoded value. Post-fix: the
+    per-category means are recovered (5 distinct levels).
     """
     rng = np.random.default_rng(3)
     n = 1000
@@ -125,11 +117,9 @@ def test_leakage_safe_encoder_transform_robust_to_int_float_drift() -> None:
 def test_datetime_token_agrees_across_backends() -> None:
     """A datetime category must yield the SAME flavour-neutral token on every backend.
 
-    Pre-fix the string-cast diverged: pandas dropped the sub-second part
-    (``"2020-01-01 13:30:00"``), polars kept microseconds (``"...:00.000000"``), numpy used a
-    ``T`` separator + nanoseconds, and python ``date`` objects went through ``str``. A datetime
-    categorical fit one flavour then transformed another missed every key. Post-fix all paths emit
-    ``"dt:<epoch_ns>"``.
+    Pre-fix the string-cast diverged: pandas dropped the sub-second part (``"2020-01-01 13:30:00"``), polars kept microseconds (``"...:00.000000"``), numpy used a
+    ``T`` separator + nanoseconds, and python ``date`` objects went through ``str``. A datetime categorical fit one flavour then transformed another missed every
+    key. Post-fix all paths emit ``"dt:<epoch_ns>"``.
     """
     pl = pytest.importorskip("polars")
     import datetime as dt

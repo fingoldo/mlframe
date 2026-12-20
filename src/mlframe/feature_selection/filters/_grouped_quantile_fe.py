@@ -1,56 +1,51 @@
 """Per-group histogram + quantile FE with target-aware edges (Layer 88, 2026-06-01).
 
-NVIDIA cuDF Kaggle-Grandmaster blog technique #2 (companion to the Layer 87
-grouped multi-stat aggregator). Where Layer 87 broadcasts a per-group scalar
-statistic (mean / std / ...), Layer 88 captures the *distributional* position
-of a row WITHIN its group:
+NVIDIA cuDF Kaggle-Grandmaster blog technique #2 (companion to the Layer 87 grouped multi-stat aggregator). Where Layer 87 broadcasts a per-group scalar
+statistic (mean / std / ...), Layer 88 captures the *distributional* position of a row WITHIN its group:
 
 * ``percentile-rank-within-group`` - the empirical CDF position of a row's
   value among the values of its own group, i.e. ``P(X <= x | group)``. A row
-  sitting at the group's median maps to ~0.5 regardless of the group's
-  absolute location / scale. This recovers signals where ``y`` depends on
-  whether ``x`` is low / high *relative to its group's distribution*, not on
-  ``x`` itself nor on any single group moment (Layer 87 mean / std miss it
-  whenever the discriminating structure is bimodal-within-group).
-* ``group quantile spread`` - per-group IQR (``q75 - q25``) and
-  ``p90 - p10`` broadcast back to rows. A dispersion feature: the WIDTH of a
-  group's distribution, orthogonal to the group's centre.
+  sitting at the group's median maps to ~0.5 regardless of the group's absolute location / scale. This recovers signals where ``y`` depends on whether ``x`` is
+  low / high *relative to its group's distribution*, not on ``x`` itself nor on any single group moment (Layer 87 mean / std miss it whenever the discriminating
+  structure is bimodal-within-group).
+* ``group quantile spread`` - per-group IQR (``q75 - q25``) and ``p90 - p10`` broadcast back to rows. A dispersion feature: the WIDTH of a group's distribution,
+  orthogonal to the group's centre.
 
 Target-aware group bins (the IT enhancement)
 ---------------------------------------------
 
-Instead of fixed quantile edges, :func:`generate_target_aware_group_bins`
-finds, *per group*, the bin edges that MAXIMISE ``I(bin; y)`` via the
-Fayyad-Irani MDLP supervised binner (reused from ``_adaptive_nbins``). To stay
-leak-safe the supervised edges are fit on K-fold OOF splits (the same
-round-robin fold assignment Layer 33 uses for K-fold target encoding): a row's
-bin index is assigned from edges fit on the OTHER folds, so the bin a row lands
-in never saw that row's own ``y``. The fitted per-group edges (refit on all
-folds) are stored in the recipe for leak-free test-time replay.
+Instead of fixed quantile edges, :func:`generate_target_aware_group_bins` finds, *per group*, the bin edges that MAXIMISE ``I(bin; y)`` via the Fayyad-Irani
+MDLP supervised binner (reused from ``_adaptive_nbins``). To stay leak-safe the supervised edges are fit on K-fold OOF splits (the same round-robin fold
+assignment Layer 33 uses for K-fold target encoding): a row's bin index is assigned from edges fit on the OTHER folds, so the bin a row lands in never saw that
+row's own ``y``. The fitted per-group edges (refit on all folds) are stored in the recipe for leak-free test-time replay.
 
 Leakage safety (CRITICAL)
 -------------------------
 
-* ``grouped_quantile`` recipes store ONLY the per-group sorted-value arrays (or
-  fixed quantile breakpoints) computed on TRAIN; replay reads only X. Unseen
+* ``grouped_quantile`` recipes store ONLY the per-group sorted-value arrays (or fixed quantile breakpoints) computed on TRAIN; replay reads only X. Unseen
   groups fall back to the global (pooled) quantiles fit at train time.
-* ``target_aware_group_bin`` recipes store the per-group MDLP edges refit on
-  ALL train rows after the OOF scoring pass; the OOF assignment is used ONLY to
-  compute the leak-safe MI uplift score, never persisted. Replay maps a row's
-  value through ``searchsorted`` on its group's stored edges - a pure function
-  of X. No ``y`` reference is captured in either recipe kind.
+* ``target_aware_group_bin`` recipes store the per-group MDLP edges refit on ALL train rows after the OOF scoring pass; the OOF assignment is used ONLY to
+  compute the leak-safe MI uplift score, never persisted. Replay maps a row's value through ``searchsorted`` on its group's stored edges - a pure function of X.
+  No ``y`` reference is captured in either recipe kind.
 """
+
 from __future__ import annotations
 
 from mlframe.system import host_memory
 from mlframe.feature_selection.filters._fe_frame_ops import fe_column_values
-from ._grouped_coerce_shared import auto_detect_group_cols, coerce_X_for_grouped, auto_detect_num_cols_skip_grp as _auto_detect_num_cols, broadcast_lookup as _broadcast_lookup
+from ._grouped_coerce_shared import (
+    auto_detect_group_cols,
+    coerce_X_for_grouped,
+    auto_detect_num_cols_skip_grp as _auto_detect_num_cols,
+    broadcast_lookup as _broadcast_lookup,
+)
 
 import functools
 import logging
 from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._numba_utils_shared import radix_order_f64
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -58,11 +53,22 @@ import pandas as pd
 
 from ._internals import group_key_strings
 from ._fe_gain_stats import has_few_distinct
-from ._y_encoding import encode_y_for_classif_mi
+
+from ._grouped_quantile_helpers import _bin_columns_pooled, _pct_rank_scrubbed
+from ._grouped_quantile_target_aware import (  # noqa: F401  (carved sibling; re-exported here)
+    _MIN_GROUP_SIZE,
+    _fit_group_edges,
+    apply_target_aware_group_bin,
+    engineered_name_target_aware_bin,
+    generate_target_aware_group_bins,
+)
+
 from ._added_information_gate import passes_added_information
 from typing import TYPE_CHECKING
 from mlframe.utils.log_throttle import log_throttle
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+from ._oom_retry import oom_resilient, reraise_oom
+
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
 
@@ -84,25 +90,21 @@ __all__ = [
 
 DEFAULT_QUANTILES = (0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95)
 
-# Minimum per-group sample size to fit a trustworthy within-group quantile /
-# supervised bin; smaller groups fall back to the pooled global edges.
-_MIN_GROUP_SIZE = 8
 
 def engineered_name_grouped_pctrank(num_col: str, group_col: str) -> str:
     """Column name for the percentile-rank-within-group feature of ``num_col`` grouped by ``group_col``."""
     return f"grppct({num_col}|{group_col})"
 
+
 def engineered_name_grouped_iqr(num_col: str, group_col: str) -> str:
     """Column name for the per-group IQR (q75-q25) spread broadcast of ``num_col`` grouped by ``group_col``."""
     return f"grpiqr({num_col}|{group_col})"
+
 
 def engineered_name_grouped_p90p10(num_col: str, group_col: str) -> str:
     """Column name for the per-group p90-p10 spread broadcast of ``num_col`` grouped by ``group_col``."""
     return f"grpp90p10({num_col}|{group_col})"
 
-def engineered_name_target_aware_bin(num_col: str, group_col: str) -> str:
-    """Column name for the target-aware (MDLP-supervised) per-group bin index of ``num_col`` grouped by ``group_col``."""
-    return f"grptabin({num_col}|{group_col})"
 
 # ---------------------------------------------------------------------------
 # Percentile-rank-within-group + spread
@@ -117,8 +119,19 @@ from ._grouped_quantile_ranks import (  # noqa: F401  -- carved: percentile rank
 )
 from ._grouped_quantile_ranks_ktc import pct_rank_in_sorted_auto
 
-def _quantile_recipe(group_col: str, num_col: str, op: str, group_sorted: Any, global_sorted: Any, iqr_lookup: dict, p90p10_lookup: dict, global_iqr: float,
-                     global_p90p10: float, quantiles: Any) -> dict:
+
+def _quantile_recipe(
+    group_col: str,
+    num_col: str,
+    op: str,
+    group_sorted: Any,
+    global_sorted: Any,
+    iqr_lookup: dict,
+    p90p10_lookup: dict,
+    global_iqr: float,
+    global_p90p10: float,
+    quantiles: Any,
+) -> dict:
     """The replay recipe of one grouped-quantile column (``op``: ``pct_rank``, ``iqr`` or ``p90p10``) for :func:`apply_grouped_quantile`."""
     return {
         "group_col": group_col,
@@ -161,13 +174,14 @@ def _groups_on_host(x: np.ndarray, group_rows: dict, global_sorted: np.ndarray, 
             sv = global_sorted
             group_iqr = global_iqr
             group_p90p10 = global_p90p10
-        group_sorted[str(gv)] = sv  # an array: only the winners' recipes convert it (build_grouped_quantile_recipe); a list per group of every candidate held the GIL
+        group_sorted[str(gv)] = (
+            sv  # an array: only the winners' recipes convert it (build_grouped_quantile_recipe); a list per group of every candidate held the GIL
+        )
         iqr_lookup[str(gv)] = group_iqr
         p90p10_lookup[str(gv)] = group_p90p10
-        # Fit ranks each train value within a sorted set that INCLUDES itself, whereas replay ranks a test
-        # value against the stored train-only sorted array: a small systematic ~1/m per-group distributional
-        # offset (not a y-leak). Acceptable and unchanged by design; documented so a future reader does not
-        # mistake it for a fit/serve skew (mrmr_critique FE-F6).
+        # Fit ranks each train value within a sorted set that INCLUDES itself, whereas replay ranks a test value against the stored train-only sorted array: a small
+        # systematic ~1/m per-group distributional offset (not a y-leak). Acceptable and unchanged by design; documented so a future reader does not mistake it for a
+        # fit/serve skew (mrmr_critique FE-F6).
         pct_out[rows] = pct_vals if pct_vals is not None else pct_rank_in_sorted_auto(sv, vals)
 
     return group_sorted, iqr_lookup, p90p10_lookup, pct_out
@@ -196,7 +210,8 @@ def _groups_from_device(c: int, stats: dict, x: np.ndarray, group_rows: dict, gl
 
 def _device_group_stats(X: "pd.DataFrame", cols: list, g_keys: np.ndarray, group_rows: dict) -> dict:
     """``{numeric column: (block stats, row of the column in the block)}`` for the all-finite float32 columns of ``cols`` over the groups of ``g_keys``, from the batched forms of
-    :mod:`._grouped_quantile_gpu` (the device or the numba form per the kernel-tuning cache), or ``{}`` when they do not apply (another criterion dtype, the group order differs from the host's)."""
+    :mod:`._grouped_quantile_gpu` (the device or the numba form per the kernel-tuning cache), or ``{}`` when they do not apply (another criterion dtype, the group order differs from the host's).
+    """
     if _crit_np_dtype() != np.float32 or not cols:
         return {}
     try:
@@ -206,20 +221,21 @@ def _device_group_stats(X: "pd.DataFrame", cols: list, g_keys: np.ndarray, group
         if [str(u) for u in uniques] != [str(k) for k in group_rows]:
             return {}
         columns = [(c, np.ascontiguousarray(X[c].to_numpy(), dtype=np.float32)) for c in cols]
-        columns = [(c, x) for c, x in columns if np.isfinite(x).all()]
+        columns = [(c, x) for c, x in columns if all_finite(x)]
         if not columns:
             return {}
         stats = grouped_stats_block(np.stack([x for _c, x in columns]), codes.astype(np.int64), len(uniques))
         return {} if stats is None else {c: (stats, i) for i, (c, _x) in enumerate(columns)}
     except Exception as exc:
-        log_throttle(logger, "grouped_quantile_device_stats", logging.WARNING, "grouped-quantile batched statistics not used (%s: %s); the per-group host loop", type(exc).__name__, exc)
+        log_throttle(
+            logger,
+            "grouped_quantile_device_stats",
+            logging.WARNING,
+            "grouped-quantile batched statistics not used (%s: %s); the per-group host loop",
+            type(exc).__name__,
+            exc,
+        )
         return {}
-
-
-def _pct_rank_scrubbed(pct: np.ndarray) -> np.ndarray:
-    """A within-group percentile-rank column with NaN -> 0.5, +inf -> 1 and -inf -> 0. An all-finite column (the usual case) is returned as it is after one test pass:
-    ``nan_to_num`` took 5.6 ms a column at 100000 rows whether or not anything needed replacing."""
-    return pct if bool(np.isfinite(pct).all()) else np.nan_to_num(pct, nan=0.5, posinf=1.0, neginf=0.0)
 
 
 @fe_timed("grouped_quantile")
@@ -229,16 +245,12 @@ def generate_grouped_quantile_features(
     num_cols: Sequence[str],
     quantiles: Sequence[float] = DEFAULT_QUANTILES,
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
-    """Compute per-(group_col, num_col) percentile-rank-within-group plus the
-    group IQR / p90-p10 spread broadcasts.
+    """Compute per-(group_col, num_col) percentile-rank-within-group plus the group IQR / p90-p10 spread broadcasts.
 
-    Returns ``(enc_df, raw_recipes)`` where ``raw_recipes[name]`` is the kwargs
-    dict for :func:`engineered_recipes.build_grouped_quantile_recipe`.
+    Returns ``(enc_df, raw_recipes)`` where ``raw_recipes[name]`` is the kwargs dict for :func:`engineered_recipes.build_grouped_quantile_recipe`.
 
-    Each recipe stores the per-group SORTED value array (for the percentile
-    variant) or the per-group spread scalar (for IQR / p90-p10), plus the
-    pooled-global fallback used for groups unseen at replay. Replay reads only
-    X - no ``y`` reference is captured, so transform() is leakage-free.
+    Each recipe stores the per-group SORTED value array (for the percentile variant) or the per-group spread scalar (for IQR / p90-p10), plus the pooled-global
+    fallback used for groups unseen at replay. Replay reads only X - no ``y`` reference is captured, so transform() is leakage-free.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"generate_grouped_quantile_features: X must be a pandas DataFrame; " f"got {type(X).__name__}")
@@ -264,7 +276,9 @@ def generate_grouped_quantile_features(
             """The three engineered columns and recipes of one numeric column within this group column; reads only its own data, so columns may run on the pool."""
             encoded: dict[str, np.ndarray] = {}
             raw_recipes: dict[str, dict] = {}
-            x = np.ascontiguousarray(X[num_col].to_numpy(), dtype=_crit_np_dtype())  # contiguous: the per-group gathers below read a strided frame column otherwise
+            x = np.ascontiguousarray(
+                X[num_col].to_numpy(), dtype=_crit_np_dtype()
+            )  # contiguous: the per-group gathers below read a strided frame column otherwise
             # The pooled sorted column and its spreads do not depend on the group column: computed once per numeric column and shared by every group column (a race between two pool threads only repeats the same computation).
             cached = global_stats.get(num_col)
             if cached is None:
@@ -289,7 +303,9 @@ def generate_grouped_quantile_features(
 
             pct_name = engineered_name_grouped_pctrank(num_col, group_col)
             encoded[pct_name] = pct_out
-            raw_recipes[pct_name] = _quantile_recipe(group_col, num_col, "pct_rank", group_sorted, global_sorted, iqr_lookup, p90p10_lookup, global_iqr, global_p90p10, quantiles)
+            raw_recipes[pct_name] = _quantile_recipe(
+                group_col, num_col, "pct_rank", group_sorted, global_sorted, iqr_lookup, p90p10_lookup, global_iqr, global_p90p10, quantiles
+            )
 
             # IQR spread broadcast.
             iqr_out = _broadcast_lookup(g_keys, iqr_lookup, global_iqr)
@@ -325,11 +341,10 @@ def generate_grouped_quantile_features(
     enc_df = pd.DataFrame(encoded, index=X.index, copy=False)
     return enc_df, raw_recipes
 
+
 def apply_grouped_quantile(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
-    """Replay one grouped-quantile column from the stored recipe, reading only
-    ``X_test``. ``op`` selects the variant: ``pct_rank`` (CDF position of x in
-    its group's stored sorted values), ``iqr`` / ``p90p10`` (per-group spread
-    broadcast). Unseen groups fall back to the pooled global edges.
+    """Replay one grouped-quantile column from the stored recipe, reading only ``X_test``. ``op`` selects the variant: ``pct_rank`` (CDF position of x in its group's
+    stored sorted values), ``iqr`` / ``p90p10`` (per-group spread broadcast). Unseen groups fall back to the pooled global edges.
     """
     if not isinstance(X_test, pd.DataFrame):
         raise TypeError(f"apply_grouped_quantile: X_test must be a DataFrame; got " f"{type(X_test).__name__}")
@@ -369,187 +384,11 @@ def apply_grouped_quantile(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
         return _pct_rank_scrubbed(out)
     raise ValueError(f"apply_grouped_quantile: unknown op {op!r}")
 
-# ---------------------------------------------------------------------------
-# Target-aware per-group supervised bins (IT enhancement, OOF leak-safe)
-# ---------------------------------------------------------------------------
-
-def _fit_group_edges(vals: np.ndarray, yv: np.ndarray, n_bins: int) -> np.ndarray:
-    """Supervised MDLP edges for one group's ``(vals, yv)``; falls back to
-    fixed quantile edges when MDLP returns no split (degenerate / weak signal).
-    Returns INNER edges (no -inf / +inf sentinels).
-    """
-    from ._adaptive_nbins import edges_fayyad_irani
-
-    fin = np.isfinite(vals)
-    vals = vals[fin]
-    yv = yv[fin]
-    if vals.size < _MIN_GROUP_SIZE or np.unique(vals).size < 2:
-        return np.array([], dtype=_crit_np_dtype())
-    try:
-        edges = edges_fayyad_irani(vals, yv.astype(np.int64))
-    except Exception as e:
-        logger.warning("edges_fayyad_irani failed: %s", e)
-        edges = np.array([], dtype=_crit_np_dtype())
-    if edges.size == 0:
-        # Fallback: fixed quantile edges capped at n_bins.
-        nb = max(2, int(n_bins))
-        qs = np.linspace(0.0, 1.0, nb + 1)[1:-1]
-        edges = np.unique(np.quantile(vals, qs))
-    return np.asarray(edges, dtype=_crit_np_dtype())
-
-@fe_timed("target_aware_group_bins")
-def generate_target_aware_group_bins(
-    X: pd.DataFrame,
-    y: np.ndarray,
-    group_cols: Sequence[str],
-    num_cols: Sequence[str],
-    n_bins: int = 5,
-    n_folds: int = 5,
-    random_state: int = 0,
-) -> tuple[pd.DataFrame, dict[str, dict]]:
-    """Per-group supervised bin index that maximises ``I(bin; y)`` within each
-    group, assigned OOF (K-fold) to be leak-safe.
-
-    For each (group, num) pair:
-
-    1. Round-robin K-fold assignment over a shuffled index (Layer 33 pattern).
-    2. For each fold ``f``: fit per-group MDLP edges on rows in folds ``!= f``;
-       assign the bin index for fold-``f`` rows via ``searchsorted`` on their
-       group's edges. The bin a row lands in never saw its own ``y``.
-    3. Refit per-group edges on ALL rows for the persisted recipe (test-time
-       replay), storing one inner-edge array per group + a pooled global
-       fallback for unseen groups.
-
-    Returns ``(enc_df, raw_recipes)``. The OOF bin index is the engineered
-    column (leak-safe for in-fold MI scoring); the recipe carries the all-rows
-    refit edges so test replay is a pure function of X.
-    """
-    if not isinstance(X, pd.DataFrame):
-        raise TypeError(f"generate_target_aware_group_bins: X must be a pandas DataFrame; " f"got {type(X).__name__}")
-    group_cols = [c for c in group_cols if c in X.columns]
-    y_arr = np.asarray(y)
-    y_arr = encode_y_for_classif_mi(y_arr)
-
-    encoded: dict[str, np.ndarray] = {}
-    raw_recipes: dict[str, dict] = {}
-    if not group_cols:
-        return pd.DataFrame(index=X.index), raw_recipes
-
-    n = len(X)
-    n_folds = max(2, int(n_folds))
-    rng = np.random.default_rng(int(random_state))
-    perm = rng.permutation(n)
-    fold_ids = np.empty(n, dtype=np.int64)
-    fold_ids[perm] = np.arange(n) % n_folds
-    # train_mask/test_mask depend only on (f, fold_ids), not on group_col/num_col; precompute once
-    # instead of recomputing inside the group_col x num_col x fold triple loop below.
-    _fold_masks = [(fold_ids != f) for f in range(n_folds)]
-    _fold_test_masks = [~m for m in _fold_masks]
-
-    for group_col in group_cols:
-        g_keys = group_key_strings(X[group_col])
-        cur_num_cols = [c for c in num_cols if c in X.columns and c != group_col and pd.api.types.is_numeric_dtype(X[c])]
-        # Precompute the row indices per group key once.
-        group_rows: dict[str, np.ndarray] = {str(gv): idx.to_numpy() for gv, idx in pd.Series(np.arange(n)).groupby(g_keys, sort=False)}
-        for num_col in cur_num_cols:
-            x = np.asarray(X[num_col].to_numpy(), dtype=_crit_np_dtype())
-            finite_all = x[np.isfinite(x)]
-            global_edges = _fit_group_edges(finite_all, y_arr[np.isfinite(x)], n_bins) if finite_all.size else np.array([], dtype=_crit_np_dtype())
-
-            # ---- OOF bin assignment for leak-safe MI scoring ----
-            # bench-attempt-FUTURE: capping the n_folds x n_groups MDLP refits below
-            # (e.g. refit only groups above a higher min-count, route the rest to global_edges)
-            # changes OOF bin edges => NOT identity-safe and NOT selection-equivalent. _benchmarks/
-            # bench_grouped_quantile_fe.py measured 100% of qualifying groups (n=100k, n_groups
-            # 50/100/200) having per-group MDLP edges that DIFFER from the pooled global edges, so
-            # any group rerouted to the global fallback gets a different searchsorted bin index for
-            # every one of its rows => different oof_bin values => different MI(bin;y) => possibly
-            # different downstream feature selection. Per-group divergence from global IS the whole
-            # point of target-aware bins (within-group signal global edges miss), so the cap cannot
-            # be made identity-preserving. Uncapped cost is bounded (0.36-0.48s @ n=100k here); revisit
-            # only for pathologically high group counts, and then with a SIZE/COUNT gate, never a blanket cap.
-            oof_bin = np.zeros(n, dtype=_crit_np_dtype())
-            for f in range(n_folds):
-                train_mask = _fold_masks[f]
-                test_mask = _fold_test_masks[f]
-                if not train_mask.any() or not test_mask.any():
-                    continue
-                # Small-group fallback edges must be fit on this fold's TRAIN rows only. Using the all-rows
-                # ``global_edges`` (fit on every row INCLUDING the scored fold) let the fold's own y shape the cut
-                # points that then bin it - a y-leak into the OOF MI score that can float a pure-noise tiny-group bin
-                # above the gate. The persisted recipe below still uses all-rows edges (serving is out-of-sample).
-                _tr_finite = train_mask & np.isfinite(x)
-                fold_global_edges = _fit_group_edges(x[_tr_finite], y_arr[_tr_finite], n_bins) if _tr_finite.any() else global_edges
-                for rows in group_rows.values():
-                    tr = rows[train_mask[rows]]
-                    te = rows[test_mask[rows]]
-                    if te.size == 0:
-                        continue
-                    if tr.size >= _MIN_GROUP_SIZE:
-                        edges = _fit_group_edges(x[tr], y_arr[tr], n_bins)
-                    else:
-                        edges = fold_global_edges
-                    # Position inside the group's own cells (0..1), not the raw cell index: MDLP cuts a different number of times in different groups (extra cuts inside a mode
-                    # on noisy labels), so index k means "high mode" in a one-cut group and "middle of the low mode" in a four-cut one.
-                    oof_bin[te] = np.searchsorted(edges, x[te], side="right") / max(1, int(edges.size))
-
-            # ---- All-rows refit edges for the persisted recipe ----
-            group_edges: dict[str, list] = {}
-            for key, rows in group_rows.items():
-                if rows.size >= _MIN_GROUP_SIZE:
-                    edges = _fit_group_edges(x[rows], y_arr[rows], n_bins)
-                else:
-                    edges = global_edges
-                group_edges[key] = np.asarray(edges, dtype=_crit_np_dtype()).tolist()
-
-            name = engineered_name_target_aware_bin(num_col, group_col)
-            encoded[name] = np.nan_to_num(oof_bin, nan=0.0)
-            raw_recipes[name] = {
-                "group_col": group_col,
-                "num_col": num_col,
-                "op": "target_aware_bin",
-                "group_edges": group_edges,
-                "global_edges": np.asarray(global_edges, dtype=_crit_np_dtype()).tolist(),
-                "n_bins": int(n_bins),
-            }
-
-    enc_df = pd.DataFrame(encoded, index=X.index, copy=False)
-    return enc_df, raw_recipes
-
-def apply_target_aware_group_bin(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
-    """Replay a target-aware group bin position from the stored per-group edges,
-    reading only ``X_test``. Each row maps its value through ``searchsorted`` on
-    its group's stored edges, divided by the number of edges (position 0..1 inside the
-    group's own cells); unseen groups use the pooled global edges.
-    """
-    if not isinstance(X_test, pd.DataFrame):
-        raise TypeError(f"apply_target_aware_group_bin: X_test must be a DataFrame; got " f"{type(X_test).__name__}")
-    group_col = recipe["group_col"]
-    num_col = recipe["num_col"]
-    if group_col not in X_test.columns or num_col not in X_test.columns:
-        raise KeyError(f"apply_target_aware_group_bin: missing column(s) {group_col!r}/" f"{num_col!r} from X_test")
-    g_keys = group_key_strings(X_test[group_col])
-    x = np.asarray(X_test[num_col].to_numpy(), dtype=_crit_np_dtype())
-    group_edges = recipe["group_edges"]
-    global_edges = np.asarray(recipe["global_edges"], dtype=_crit_np_dtype())
-    out = np.zeros(x.shape, dtype=_crit_np_dtype())
-    cache: dict[str, np.ndarray] = {}
-    for gv, idx in pd.Series(np.arange(len(x))).groupby(g_keys, sort=False):
-        rows = idx.to_numpy()
-        key = str(gv)
-        edges = cache.get(key)
-        if edges is None:
-            if key in group_edges:
-                edges = np.asarray(group_edges[key], dtype=_crit_np_dtype())
-            else:
-                edges = global_edges
-            cache[key] = edges
-        out[rows] = np.searchsorted(edges, x[rows], side="right") / max(1, int(edges.size))
-    return np.nan_to_num(out, nan=0.0)
 
 # ---------------------------------------------------------------------------
 # Recipe adapters consumed by engineered_recipes.apply_recipe
 # ---------------------------------------------------------------------------
+
 
 def _apply_grouped_quantile_recipe(recipe, X) -> np.ndarray:
     """Adapter: pulls the stored payload from ``recipe.extra`` and replays via
@@ -572,6 +411,7 @@ def _apply_grouped_quantile_recipe(recipe, X) -> np.ndarray:
         },
     )
 
+
 def _apply_target_aware_group_bin_recipe(recipe, X) -> np.ndarray:
     """Adapter: pulls the stored payload from ``recipe.extra`` and replays via
     :func:`apply_target_aware_group_bin`."""
@@ -589,21 +429,10 @@ def _apply_target_aware_group_bin_recipe(recipe, X) -> np.ndarray:
         },
     )
 
+
 # ---------------------------------------------------------------------------
 # MI-uplift scorer / gate
 # ---------------------------------------------------------------------------
-
-def _bin_columns_pooled(bin_one: "Callable[[str], Any]", cols: list) -> list:
-    """``bin_one`` of every column, in order; the columns are independent and np.quantile / sort release the GIL, so they run on the edge-jobs pool."""
-    from concurrent.futures import ThreadPoolExecutor
-
-    from ._adaptive_nbins import _resolve_edge_jobs
-
-    jobs = _resolve_edge_jobs(None, len(cols))
-    if jobs > 1 and len(cols) > 1:
-        with ThreadPoolExecutor(max_workers=jobs) as pool:
-            return list(pool.map(bin_one, cols))
-    return [bin_one(c) for c in cols]
 
 
 def _sweep_grouped_quantile() -> list:
@@ -613,6 +442,7 @@ def _sweep_grouped_quantile() -> list:
     return sweep_scorer(lambda inp: score_grouped_quantile_by_mi_uplift(*inp)["mi"].to_numpy(), synthetic_scorer_frame)
 
 
+@oom_resilient
 def _grouped_quantile_mi_device(eng_X: pd.DataFrame, eng_cols: list, y_bin: np.ndarray, n_bins: int) -> dict:
     """``{column: MI}`` of the candidates the device batch scores exactly as the host binner: finite columns that are not low-cardinality integers. The host
     path cuts at the deduplicated linear quantiles of the column (np.quantile + np.unique) and the device at the same order statistics without the dedup, so a
@@ -639,7 +469,7 @@ def _grouped_quantile_mi_device(eng_X: pd.DataFrame, eng_cols: list, y_bin: np.n
         cols = []
         for c in eng_cols:
             a = np.asarray(fe_column_values(eng_X, c), dtype=_crit_np_dtype())
-            if not np.isfinite(a).all():
+            if not all_finite(a):
                 continue
             # at most n_bins distinct values (integer or not): the host cuts at float32 quantiles, where an edge interpolated between two adjacent values can
             # round onto the upper one and merge them; the device's double interpolation keeps them apart (a 6-valued group broadcast: MI 1.6e-5 vs 3.7e-5),
@@ -665,7 +495,10 @@ def _grouped_quantile_mi_device(eng_X: pd.DataFrame, eng_cols: list, y_bin: np.n
         out = dict(zip(cols, np.concatenate(run_column_blocks(cp, len(cols), block, score_block)).tolist()))
         return out
     except Exception as exc:
-        log_throttle(logger, "_grouped_quantile_fe.except_646", logging.WARNING, "grouped-quantile device MI not used (%s: %s); host binner", type(exc).__name__, exc)
+        reraise_oom(exc)
+        log_throttle(
+            logger, "_grouped_quantile_fe.except_646", logging.WARNING, "grouped-quantile device MI not used (%s: %s); host binner", type(exc).__name__, exc
+        )
         return {}
 
 
@@ -682,7 +515,7 @@ def _prebinned_codes(frame: pd.DataFrame, cols: list, n_bins: int) -> dict:
     for c in cols:
         a = np.asarray(fe_column_values(frame, c), dtype=np.float32)
         # a column with at most n_bins distinct values stays on the host binner: its float32 quantile edges can merge two adjacent levels, which the kernel's exact level codes do not
-        if a.size and np.isfinite(a).all() and not has_few_distinct(a, n_bins):
+        if a.size and all_finite(a) and not has_few_distinct(a, n_bins):
             keep.append(c)
             arrs.append(a)
     out: dict = {}
@@ -696,7 +529,9 @@ def _prebinned_codes(frame: pd.DataFrame, cols: list, n_bins: int) -> dict:
     return out
 
 
-def _p_added_by_column(eng_X: pd.DataFrame, raw_X: pd.DataFrame, y_bin: np.ndarray, eng_to_source: dict, bin_one: Callable[[np.ndarray], np.ndarray], n_bins: int = 10) -> dict:
+def _p_added_by_column(
+    eng_X: pd.DataFrame, raw_X: pd.DataFrame, y_bin: np.ndarray, eng_to_source: dict, bin_one: Callable[[np.ndarray], np.ndarray], n_bins: int = 10
+) -> dict:
     """``{column: p-value}`` that the column carries information about y beyond its own source column (G-test of ``CMI(column; y | source)``, see ``_added_information_gate``).
 
     NaN for a column whose source is not in ``raw_X`` or whose table is too sparse to test."""
@@ -731,7 +566,9 @@ def _p_added_by_column(eng_X: pd.DataFrame, raw_X: pd.DataFrame, y_bin: np.ndarr
 
     sources = list(by_source.items())
     # the candidates of every source go to the device together (one launch per block, one read); each source keeps its own table dimension
-    p_by_source = added_information_p_multi([([coded[c] for c in members], source_codes[src], source_dense[src]) for src, members in sources], y_bin, y_dense=y_dense)
+    p_by_source = added_information_p_multi(
+        [([coded[c] for c in members], source_codes[src], source_dense[src]) for src, members in sources], y_bin, y_dense=y_dense
+    )
     for (_src, members), ps in zip(sources, p_by_source):
         result.update(zip(members, ps))
     return result
@@ -745,13 +582,10 @@ def score_grouped_quantile_by_mi_uplift(
     n_bins: int = 10,
     eng_to_source: Optional[dict] = None,
 ) -> pd.DataFrame:
-    """Rank engineered distributional columns by ``MI(col; y)`` and gate by
-    uplift over the source num_col's own marginal ``MI(num_col; y)``.
+    """Rank engineered distributional columns by ``MI(col; y)`` and gate by uplift over the source num_col's own marginal ``MI(num_col; y)``.
 
-    Reuses the Layer 19 plug-in MI estimator (``_plug_in_mi``) with
-    quantile-binning of continuous engineered columns. Returns a frame sorted
-    by ``mi`` descending with ``[engineered_col, source_col, mi, source_mi,
-    uplift]``.
+    Reuses the Layer 19 plug-in MI estimator (``_plug_in_mi``) with quantile-binning of continuous engineered columns. Returns a frame sorted by ``mi`` descending
+    with ``[engineered_col, source_col, mi, source_mi, uplift]``.
     """
     from ._adaptive_nbins import _plug_in_mi
 
@@ -767,16 +601,15 @@ def score_grouped_quantile_by_mi_uplift(
     def _bin(arr: np.ndarray) -> np.ndarray:
         """Quantile-bin (or pass through as-is if already low-cardinality integer-valued) a column into ``n_bins`` int codes for the plug-in MI estimator."""
         a = np.asarray(arr, dtype=_crit_np_dtype())
-        # Compute the finite mask + finite subset ONCE (the original recomputed
-        # np.isfinite(a) 4x and a[np.isfinite(a)] 3x). All-finite columns skip
-        # the gather entirely. Bit-identical; ~1.18x at the L88 call volume.
+        # Compute the finite mask + finite subset ONCE (the original recomputed np.isfinite(a) 4x and a[np.isfinite(a)] 3x). All-finite columns skip the gather entirely.
+        # Bit-identical; ~1.18x at the L88 call volume.
         fin = np.isfinite(a)
-        all_finite = fin.all()
-        a_fin = a if all_finite else a[fin]
+        every_finite = fin.all()
+        a_fin = a if every_finite else a[fin]
         # Integer-valued bin index columns (target_aware_bin) are used as-is.
         # The integer-valued test is one pass and fails at once on a continuous column; the sort inside np.unique ran for every column first and only then the cheap test
         if a_fin.size and np.all(a_fin == np.round(a_fin)) and np.unique(a_fin).size <= n_bins:
-            if all_finite:
+            if every_finite:
                 out = a
             else:
                 out = a.copy()
@@ -788,7 +621,7 @@ def score_grouped_quantile_by_mi_uplift(
         if q.size < 2:
             return np.zeros(a.shape, dtype=np.int64)
         codes = np.searchsorted(q[1:-1], a, side="right")
-        if not all_finite:
+        if not every_finite:
             codes[~fin] = 0
         return codes.astype(np.int64)
 
@@ -821,16 +654,19 @@ def score_grouped_quantile_by_mi_uplift(
     for col, mi in zip(eng_cols, eng_mis):
         src = eng_to_source.get(col)
         smi = _source_mi(src)
-        rows.append({
-            "engineered_col": col,
-            "source_col": src,
-            "mi": mi,
-            "source_mi": smi,
-            "uplift": mi - smi,
-            "p_added": p_added.get(col, float("nan")),
-        })
+        rows.append(
+            {
+                "engineered_col": col,
+                "source_col": src,
+                "mi": mi,
+                "source_mi": smi,
+                "uplift": mi - smi,
+                "p_added": p_added.get(col, float("nan")),
+            }
+        )
     out = pd.DataFrame(rows)
     return out.sort_values("mi", ascending=False, kind="mergesort").reset_index(drop=True)
+
 
 # ---------------------------------------------------------------------------
 # Auto-detection helpers (shared shape with Layer 87)
@@ -839,6 +675,7 @@ def score_grouped_quantile_by_mi_uplift(
 # ---------------------------------------------------------------------------
 # End-to-end pipeline with MI uplift gate
 # ---------------------------------------------------------------------------
+
 
 def _grouped_quantile_block_cols(X: pd.DataFrame, group_cols, num_cols) -> "int | None":
     """Numeric columns per block when the full grouped-quantile candidate frame (3 per group and numeric column) would take more than a quarter of the
@@ -921,15 +758,12 @@ def hybrid_grouped_quantile_fe(
     """End-to-end per-group quantile / histogram FE pipeline.
 
     1. Auto-detect ``group_cols`` / ``num_cols`` when not supplied.
-    2. Materialise per-group percentile-rank + IQR / p90-p10 spread; when
-       ``target_aware`` also the OOF supervised per-group bin index.
-    3. Score by ``MI(col; y)`` and gate by uplift over the source num_col
-       marginal MI; keep the top ``top_k`` survivors.
+    2. Materialise per-group percentile-rank + IQR / p90-p10 spread; when ``target_aware`` also the OOF supervised per-group bin index.
+    3. Score by ``MI(col; y)`` and gate by uplift over the source num_col marginal MI; keep the top ``top_k`` survivors.
     4. Append survivors to X; return ``(X_aug, appended, recipes, scores)``.
 
-    ``y`` is consumed only by the MI gate and (when ``target_aware``) by the
-    OOF bin fit; the persisted recipes carry no ``y`` reference, so transform()
-    replay is leakage-free.
+    ``y`` is consumed only by the MI gate and (when ``target_aware``) by the OOF bin fit; the persisted recipes carry no ``y`` reference, so transform() replay is
+    leakage-free.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"hybrid_grouped_quantile_fe: X must be a pandas DataFrame; got " f"{type(X).__name__}")
@@ -954,12 +788,20 @@ def hybrid_grouped_quantile_fe(
         )
         return blocked
     enc_df, raw_recipes = generate_grouped_quantile_features(
-        X, group_cols, num_cols, quantiles=quantiles,
+        X,
+        group_cols,
+        num_cols,
+        quantiles=quantiles,
     )
     if target_aware:
         tab_df, tab_recipes = generate_target_aware_group_bins(
-            X, y, group_cols, num_cols, n_bins=n_bins,
-            n_folds=n_folds, random_state=random_state,
+            X,
+            y,
+            group_cols,
+            num_cols,
+            n_bins=n_bins,
+            n_folds=n_folds,
+            random_state=random_state,
         )
         if not tab_df.empty:
             enc_df = pd.concat([enc_df, tab_df], axis=1)
@@ -969,7 +811,11 @@ def hybrid_grouped_quantile_fe(
 
     eng_to_source = {name: raw_recipes[name]["num_col"] for name in enc_df.columns}
     scores = score_grouped_quantile_by_mi_uplift(
-        X, enc_df, y, n_bins=n_bins_mi, eng_to_source=eng_to_source,
+        X,
+        enc_df,
+        y,
+        n_bins=n_bins_mi,
+        eng_to_source=eng_to_source,
     )
     keep = scores[(scores["mi"] >= float(min_mi)) & (scores["uplift"] >= float(min_uplift)) & passes_added_information(scores, alpha)]
     winners = list(keep["engineered_col"].head(int(top_k)))

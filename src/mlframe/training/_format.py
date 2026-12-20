@@ -1,21 +1,14 @@
-"""Small utilities for consistent metric / model-name formatting across
-the suite. Centralised so log lines, chart titles, and ensemble headers
-all use the same shape.
+"""Small utilities for consistent metric / model-name formatting across the suite. Centralised so log lines, chart titles, and ensemble headers all use the same
+shape.
 
 Two responsibilities:
 
-1. ``format_metric(value, ndigits=2)`` -- adaptive decimal formatter.
-   Default 2 d.p. for values >= 1; widens automatically for values < 1
-   to preserve ~2 significant digits. Avoids ``f"{11497.4655:.4f}"``
-   showing useless precision while still rendering ``f"{0.0034:.4f}"``
-   readably (it would otherwise become ``"0.0034"`` -- correct -- vs
-   the 2-d.p. default showing ``"0.00"`` which loses the value).
+1. ``format_metric(value, ndigits=2)`` -- adaptive decimal formatter. Default 2 d.p. for values >= 1; widens automatically for values < 1 to preserve ~2
+   significant digits. Avoids ``f"{11497.4655:.4f}"`` showing useless precision while still rendering ``f"{0.0034:.4f}"`` readably (it would otherwise become
+   ``"0.0034"`` -- correct -- vs the 2-d.p. default showing ``"0.00"`` which loses the value).
 
-2. ``strip_shim_suffix(name)`` -- drops the ``WithDMatrixReuse`` /
-   ``WithDatasetReuse`` suffixes from XGB / LGBM shim class names so
-   log lines, ensemble labels and chart titles read
-   ``XGBRegressor`` / ``LGBMRegressor`` instead of the implementation
-   detail.
+2. ``strip_shim_suffix(name)`` -- drops the ``WithDMatrixReuse`` / ``WithDatasetReuse`` suffixes from XGB / LGBM shim class names so log lines, ensemble labels
+   and chart titles read ``XGBRegressor`` / ``LGBMRegressor`` instead of the implementation detail.
 
 3. :func:`short_model_tag` -- composes the two above with the
    ``CatBoost*``/``XGB*``/``LGBM*`` collapsing. The single entry point
@@ -77,18 +70,14 @@ def unwrap_target_wrapper(obj: Any) -> Any:
 
 
 def short_model_tag(name_or_obj: Any) -> str:
-    """Map a model name (or instance / class) to the short tag used in
-    ensemble headers: ``cb`` / ``xgb`` / ``lgb`` / ``hgb``. Falls back
-    to ``strip_shim_suffix(class_name)`` for everything else (so
-    ``LinearRegression`` stays as ``LinearRegression``, not collapsed
-    further).
+    """Map a model name (or instance / class) to the short tag used in ensemble headers: ``cb`` / ``xgb`` / ``lgb`` / ``hgb``. Falls back to
+    ``strip_shim_suffix(class_name)`` for everything else (so ``LinearRegression`` stays as ``LinearRegression``, not collapsed further).
     """
     if isinstance(name_or_obj, str):
         cls_name = strip_shim_suffix(name_or_obj)
     else:
-        # Object: tag the fitted inner model, not a target wrapper around it. Composite-target entries are wrapped in
-        # CompositeTargetEstimator before ensembling, so every member tagged as the wrapper class and an ensemble of
-        # cb/xgb/lgb was named "CompositeTargetEstimatorCompositeTargetEstimator..." instead of "cbxgblgb".
+        # Object: tag the fitted inner model, not a target wrapper around it. Composite-target entries are wrapped in CompositeTargetEstimator before ensembling, so every
+        # member tagged as the wrapper class and an ensemble of cb/xgb/lgb was named "CompositeTargetEstimatorCompositeTargetEstimator..." instead of "cbxgblgb".
         cls_name = strip_shim_suffix(type(unwrap_target_wrapper(name_or_obj)).__name__)
     if cls_name.startswith("CatBoost"):
         return "cb"
@@ -107,9 +96,8 @@ def format_metric(value: Any, ndigits: int = 2) -> str:
     Contract:
     - non-finite (NaN / inf) values are stringified directly.
     - ``abs(value) >= 1`` or ``value == 0`` -> ``f"{value:.{ndigits}f}"``.
-    - ``0 < abs(value) < 1`` -> widen by the count of leading zeros
-      after the decimal point so the formatted string carries at least
-      ``ndigits`` significant figures.
+    - ``0 < abs(value) < 1`` -> widen by the count of leading zeros after the decimal point so the formatted string carries at least ``ndigits`` significant
+      figures.
 
     Examples (ndigits=2, the default):
     - 11497.4655      -> "11497.47"
@@ -120,8 +108,7 @@ def format_metric(value: Any, ndigits: int = 2) -> str:
     - 0.0             -> "0.00"
     - float('nan')    -> "nan"
 
-    For ``ndigits=3`` you get one extra decimal in every case
-    (11497.466 / 13.930 / 0.466 / 0.00340 / ...).
+    For ``ndigits=3`` you get one extra decimal in every case (11497.466 / 13.930 / 0.466 / 0.00340 / ...).
     """
     if value is None:
         return "None"
@@ -135,8 +122,7 @@ def format_metric(value: Any, ndigits: int = 2) -> str:
     abs_v = abs(v)
     if abs_v >= 1 or abs_v == 0:
         return f"{v:.{ndigits}f}"
-    # 0 < abs_v < 1 -- count leading zeros after the decimal point.
-    # log10(0.5) = -0.30 -> floor = -1 -> 0 leading zeros (just ".5")
+    # 0 < abs_v < 1 -- count leading zeros after the decimal point. log10(0.5) = -0.30 -> floor = -1 -> 0 leading zeros (just ".5")
     # log10(0.05) = -1.30 -> floor = -2 -> 1 leading zero  ("0.05")
     # log10(0.005) = -2.30 -> floor = -3 -> 2 leading zeros ("0.005")
     try:

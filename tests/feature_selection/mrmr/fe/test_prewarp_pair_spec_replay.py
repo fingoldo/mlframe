@@ -1,10 +1,9 @@
 """Regression: a ``prewarp`` engineered column must replay at transform() time with the SAME warp it was scored/selected with.
 
-A var's joint ALS pre-warp is fit per prospective pair; the pairs run in several chunks, each fitting its own spec for a shared
-var, and the per-var spec dicts were merged with ``update``. Recipes looked specs up by var alone, so a feature got whichever
-chunk's spec merged last. On california_housing ``sub(prewarp(MedInc),reciproc(AveOccup))`` was selected with fit-time values
-~-1.5 on high-MedInc rows but replayed as -4.8 on the SAME rows (and -11.7 on a holdout row), dropping the showdown holdout R^2
-from ~0.67 to 0.13-0.38. The pair-scoped spec key pins the warp each pair actually used.
+A var's joint ALS pre-warp is fit per prospective pair; the pairs run in several chunks, each fitting its own spec for a shared var, and the per-var spec dicts
+were merged with ``update``. Recipes looked specs up by var alone, so a feature got whichever chunk's spec merged last. On california_housing
+``sub(prewarp(MedInc),reciproc(AveOccup))`` was selected with fit-time values ~-1.5 on high-MedInc rows but replayed as -4.8 on the SAME rows (and -11.7 on a
+holdout row), dropping the showdown holdout R^2 from ~0.67 to 0.13-0.38. The pair-scoped spec key pins the warp each pair actually used.
 """
 
 from __future__ import annotations

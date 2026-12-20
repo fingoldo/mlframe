@@ -1,10 +1,8 @@
 """biz_value test for ``preprocessing.apply_outlier_policy`` / ``is_tree_based_model``.
 
-The win: when the true label depends on the MAGNITUDE of an outlier value (a realistic fraud/finance
-scenario -- only sufficiently extreme values are positive), naive quantile-capping ahead of a tree model
-collapses that magnitude distinction and destroys most of the signal, while the tree-aware policy (leave raw
-values untouched, add only an outlier-score flag) preserves it -- letting a LightGBM model split directly on
-the raw magnitude.
+The win: when the true label depends on the MAGNITUDE of an outlier value (a realistic fraud/finance scenario -- only sufficiently extreme values are positive),
+naive quantile-capping ahead of a tree model collapses that magnitude distinction and destroys most of the signal, while the tree-aware policy (leave raw values
+untouched, add only an outlier-score flag) preserves it -- letting a LightGBM model split directly on the raw magnitude.
 """
 
 from __future__ import annotations
@@ -99,9 +97,8 @@ def test_unwrap_pipeline_default_off_matches_prior_exact_behavior():
 
 
 def test_is_tree_based_model_unwrap_pipeline_detects_wrapped_tree_estimators():
-    """Coverage test: unwrap_pipeline=True must correctly classify several real (not fake) sklearn/xgboost/
-    lightgbm estimators, including several hidden behind common meta-estimator wrappers, and must NOT
-    misclassify a wrapped non-tree estimator as tree-based."""
+    """Coverage test: unwrap_pipeline=True must correctly classify several real (not fake) sklearn/xgboost/ lightgbm estimators, including several hidden behind common
+    meta-estimator wrappers, and must NOT misclassify a wrapped non-tree estimator as tree-based."""
     import lightgbm as lgb
     import xgboost as xgb
     from sklearn.calibration import CalibratedClassifierCV
@@ -124,17 +121,15 @@ def test_is_tree_based_model_unwrap_pipeline_detects_wrapped_tree_estimators():
 
     for model, expected, label in cases:
         assert is_tree_based_model(model, unwrap_pipeline=True) is expected, f"{label}: expected is_tree_based_model(..., unwrap_pipeline=True)={expected}"
-        # without the opt-in, wrapped estimators are never detected (only bare ones are, since the wrapper
-        # itself carries no tree-family marker in its own MRO)
+        # without the opt-in, wrapped estimators are never detected (only bare ones are, since the wrapper itself carries no tree-family marker in its own MRO)
         is_bare = "inside" not in label
         assert is_tree_based_model(model, unwrap_pipeline=False) is (expected if is_bare else False)
 
 
 def test_apply_outlier_policy_unwrap_pipeline_routes_wrapped_tree_model_correctly():
-    """biz_value-style coverage test: without unwrap_pipeline, a tree model hidden in a Pipeline is
-    misrouted to the capping policy and loses outlier-magnitude signal (same failure mode as the original
-    biz_value test, but triggered by a wrapper instead of a bare wrong-family model); unwrap_pipeline=True
-    fixes the routing and recovers the signal."""
+    """biz_value-style coverage test: without unwrap_pipeline, a tree model hidden in a Pipeline is misrouted to the capping policy and loses outlier-magnitude signal
+    (same failure mode as the original biz_value test, but triggered by a wrapper instead of a bare wrong-family model); unwrap_pipeline=True fixes the routing and
+    recovers the signal."""
     import lightgbm as lgb
     from sklearn.pipeline import Pipeline
     from sklearn.preprocessing import FunctionTransformer
@@ -170,9 +165,8 @@ def test_apply_outlier_policy_unwrap_pipeline_routes_wrapped_tree_model_correctl
 
 
 def test_docstring_documents_leakage_caveat():
-    """PREPROCESSING-7: apply_outlier_policy's docstring must warn that it recomputes bounds from
-    whatever X it is called on, with no fit/apply split -- calling it independently on train and test
-    silently diverges the bounds applied to each."""
+    """PREPROCESSING-7: apply_outlier_policy's docstring must warn that it recomputes bounds from whatever X it is called on, with no fit/apply split -- calling it
+    independently on train and test silently diverges the bounds applied to each."""
     doc = apply_outlier_policy.__doc__
     assert doc is not None
     assert "LEAKAGE CAVEAT" in doc

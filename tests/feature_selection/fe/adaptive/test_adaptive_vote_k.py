@@ -1,9 +1,8 @@
 """Guarded-hybrid resolution of fe_stability_vote_k (hardcoded-threshold conversion).
 
-See MRMR_HARDCODED_THRESHOLDS_BENCH.md. An explicit int K is honoured verbatim (default 5 ->
-byte-identical to pre-2026-06-13); the opt-in "auto" sentinel adapts ONLY downward for tiny n that
-cannot sustain 5 reliable folds, and equals 5 for n >= 500 (so it can never inject the noise the
-bench saw when K was lowered on data that could sustain 5 folds).
+See MRMR_HARDCODED_THRESHOLDS_BENCH.md. An explicit int K is honoured verbatim (default 5 -> byte-identical to pre-2026-06-13); the opt-in "auto" sentinel
+adapts ONLY downward for tiny n that cannot sustain 5 reliable folds, and equals 5 for n >= 500 (so it can never inject the noise the bench saw when K was
+lowered on data that could sustain 5 folds).
 """
 
 from __future__ import annotations

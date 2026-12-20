@@ -5,14 +5,11 @@ Coverage map
 - :meth:`from_uniform_weights` produces equal weights and predict
   averages.
 - :meth:`from_train_metrics` produces gain-weighted weights, SUM=1.
-- Validation gate: every component worse than baseline -> single best
-  returned (NOT an ensemble); ensemble RMSE estimate above
-  best-single+5% -> single best returned.
-- ``predict``: handles a failing component gracefully (skip + re-
-  normalise).
+- Validation gate: every component worse than baseline -> single best returned (NOT an ensemble); ensemble RMSE estimate above best-single+5% -> single best
+  returned.
+- ``predict``: handles a failing component gracefully (skip + re-normalise).
 - ``export_metadata`` shape contract.
-- Constructor input validation: empty list, length mismatch,
-  zero-sum weights.
+- Constructor input validation: empty list, length mismatch, zero-sum weights.
 """
 
 from __future__ import annotations
@@ -171,10 +168,9 @@ class TestTrainMetricsWeights:
         assert len(ens.weights) == 1
 
     def test_baseline_default_uses_max_rmse(self) -> None:
-        # MEDIAN-BASELINE fix: default baseline = max(rmses) (not median). Previously the median
-        # fallback silently zeroed half of the candidates -- a hidden contract surprise. With max
-        # as the baseline every component except the worst gets a positive weight; the best one
-        # still dominates because gain (baseline - rmse) is largest for it.
+        # MEDIAN-BASELINE fix: default baseline = max(rmses) (not median). Previously the median fallback silently zeroed half of the candidates -- a hidden contract
+        # surprise. With max as the baseline every component except the worst gets a positive weight; the best one still dominates because gain (baseline - rmse) is
+        # largest for it.
         """Baseline default uses max rmse."""
         ens = CompositeCrossTargetEnsemble.from_train_metrics(
             component_models=[_StubModel(0), _StubModel(1), _StubModel(2)],
@@ -202,12 +198,10 @@ class TestTrainMetricsWeights:
     def test_oof_rmses_with_train_scale_baseline_does_not_spuriously_fall_back(self) -> None:
         """N17 regression: ranking on OOF rmses while only a TRAIN-scale baseline is supplied.
 
-        Train RMSE is systematically lower than OOF RMSE (rows seen at fit). Pre-fix the method
-        used ``baseline_train_rmse`` *as the baseline against the OOF rmses* -- an apples-to-oranges
-        comparison. With a train baseline below every OOF rmse, ``gains = max(0, baseline - oof_rmse)``
-        collapses to all-zero and the method spuriously returns the single best model instead of an
-        ensemble. The fix IGNORES the off-scale train baseline and uses the self-normalising
-        ``max(oof_rmses)`` fallback, so the multi-component ensemble is built.
+        Train RMSE is systematically lower than OOF RMSE (rows seen at fit). Pre-fix the method used ``baseline_train_rmse`` *as the baseline against the OOF rmses* --
+        an apples-to-oranges comparison. With a train baseline below every OOF rmse, ``gains = max(0, baseline - oof_rmse)`` collapses to all-zero and the method
+        spuriously returns the single best model instead of an ensemble. The fix IGNORES the off-scale train baseline and uses the self-normalising ``max(oof_rmses)``
+        fallback, so the multi-component ensemble is built.
 
         Pre-fix this returns a bare ``_StubModel`` (gains all <= 0); post-fix an ensemble.
         """
@@ -278,8 +272,7 @@ class TestPredictRobustness:
             weights=np.array([0.5, 0.5]),
             strategy="custom",
         )
-        # broken component's failure must not poison the prediction;
-        # weight gets re-normalised over the surviving component.
+        # broken component's failure must not poison the prediction; weight gets re-normalised over the surviving component.
         pred = ens.predict(np.zeros((5, 1)))
         np.testing.assert_allclose(pred, np.full(5, 2.0))
 
@@ -350,8 +343,7 @@ class TestLinearStack:
             component_predictions=preds,
             y_train=y,
         )
-        # Stubs return 0.0; with non-zero intercept the prediction
-        # should be close to mean(y) ~= 5.0.
+        # Stubs return 0.0; with non-zero intercept the prediction should be close to mean(y) ~= 5.0.
         if ens.strategy == "linear_stack":
             preds_out = ens.predict(np.zeros((10, 1)))
             np.testing.assert_allclose(preds_out, np.full(10, ens._linear_stack_intercept))
@@ -379,8 +371,7 @@ class TestNnlsStack:
         assert ens.strategy == "nnls_stack"
         # All weights non-negative (NNLS constraint).
         assert np.all(ens.weights >= 0)
-        # F7: weights are the RAW NNLS output -- no post-fit renormalisation to sum=1.
-        # The deployed predictor must match the one NNLS solved for. Sum can be anything;
+        # F7: weights are the RAW NNLS output -- no post-fit renormalisation to sum=1. The deployed predictor must match the one NNLS solved for. Sum can be anything;
         # mark as non-convex via the new flag.
         assert ens.is_convex is False
 

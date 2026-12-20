@@ -1,15 +1,12 @@
 """Composite-discovery skip gates: config wiring smoke + default assertions.
 
-Two skip gates short-circuit ``CompositeTargetDiscovery.fit`` to "no kept
-specs" when the raw model already dominates:
+Two skip gates short-circuit ``CompositeTargetDiscovery.fit`` to "no kept specs" when the raw model already dominates:
   - ``composite_skip_when_raw_dominates_ratio``: raw_baseline / y_std
   - ``composite_skip_when_ablation_delta_pct``: BD ablation delta% of top hint
 
-Both default to 0.0 (always run discovery). Setting them >0 re-enables
-the heuristic that an Identity-MLP or other mis-configured downstream
-model wouldn't benefit from a residual composite -- an assumption that
-holds for the Ridge/CB/XGB/LGB baseline but breaks for model-mix
-suites that include neural / pathological configs.
+Both default to 0.0 (always run discovery). Setting them >0 re-enables the heuristic that an Identity-MLP or other mis-configured downstream model wouldn't
+benefit from a residual composite -- an assumption that holds for the Ridge/CB/XGB/LGB baseline but breaks for model-mix suites that include neural /
+pathological configs.
 """
 
 from __future__ import annotations

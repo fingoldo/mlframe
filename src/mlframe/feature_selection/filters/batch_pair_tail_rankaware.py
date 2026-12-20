@@ -19,13 +19,12 @@ from .batch_pair_usability_corr_gpu import (
 )
 
 def _eval_pair_form_numpy(form_id: int, x0: np.ndarray, x1: np.ndarray) -> np.ndarray:
-    """Vectorised (numpy, not numba) evaluation of ONE of the 5 ``ALL_PAIR_FORM_IDS`` forms across a whole
-    array - mirrors ``_eval_form``'s per-row logic and ``_fe_usability_signal.usability_form_corrs``'s own
-    pair-form construction (the eps-floored ratio denominator -> NaN on a near-zero divisor) EXACTLY, so a
+    """Vectorised (numpy, not numba) evaluation of ONE of the 5 ``ALL_PAIR_FORM_IDS`` forms across a whole array - mirrors ``_eval_form``'s per-row logic and
+    ``_fe_usability_signal.usability_form_corrs``'s own pair-form construction (the eps-floored ratio denominator -> NaN on a near-zero divisor) EXACTLY, so a
     caller reconstructing the winning form's VALUES (needed for the rank-correlation leg - a |corr| alone
-    is not enough) gets bit-identical values to what the serial reference would have used. Only called on
-    the small subset of pairs that clear :func:`batch_pair_tail_concentration_rankaware`'s cheap min_corr/
-    pairness gate - never on the full candidate pool (the whole point of the two-stage split)."""
+    is not enough) gets bit-identical values to what the serial reference would have used. Only called on the small subset of pairs that clear
+    :func:`batch_pair_tail_concentration_rankaware`'s cheap min_corr/ pairness gate - never on the full candidate pool (the whole point of the two-stage split).
+    """
     _eps = _EPS_DENOM_FLOOR
     if form_id == FORM_X0_DIV_X1:
         x1f = np.where(np.abs(x1) < _eps, np.nan, x1)
@@ -54,25 +53,22 @@ def batch_pair_tail_concentration_rankaware(
     max_rank_frac: float = 0.7,
     single_corr: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Batched equivalent of calling ``_fe_usability_signal.pair_is_tail_concentrated_rankaware`` once per
-    pair in ``(pair_a, pair_b)`` - returns a bool array, one verdict per pair. ``y``/``operand_matrix`` must
-    already be subsampled + cast to the SAME dtype the serial reference uses internally (``_crit_np_dtype()``)
+    """Batched equivalent of calling ``_fe_usability_signal.pair_is_tail_concentrated_rankaware`` once per pair in ``(pair_a, pair_b)`` - returns a bool array, one
+    verdict per pair. ``y``/``operand_matrix`` must already be subsampled + cast to the SAME dtype the serial reference uses internally (``_crit_np_dtype()``)
     - this function does not re-subsample; the caller applies ``_corr_stride``/``_crit_np_dtype()`` ONCE for
     the whole pool (mirrors the existing dominant-pair prescan's pattern) instead of once per pair.
 
     ``single_corr``: optional array of each OPERAND-MATRIX ROW's own single-form |corr| (from
-    ``_fe_usability_signal._single_operand_usability_corr``, aligned to ``operand_matrix`` rows via the
-    caller's own row-index mapping) - when given, pair i's ``_cs`` is ``max(single_corr[pair_a[i]],
-    single_corr[pair_b[i]])`` (bit-identical to the serial per-pair ``precomputed_single_corr`` path); when
-    omitted, computed via this same batched kernel over the 4 single forms.
+    ``_fe_usability_signal._single_operand_usability_corr``, aligned to ``operand_matrix`` rows via the caller's own row-index mapping) - when given, pair i's
+    ``_cs`` is ``max(single_corr[pair_a[i]], single_corr[pair_b[i]])`` (bit-identical to the serial per-pair ``precomputed_single_corr`` path); when omitted,
+    computed via this same batched kernel over the 4 single forms.
 
     TWO-STAGE, avoiding materializing all 5 pair-forms for every pair (the whole point of batching - most
     candidate pairs reaching this gate are noise and fail the cheap gate immediately): stage 1 batches ONLY
     the |corr| reduction (streamed on-core, no full form array ever stored) for every pair to get the best
-    pair-form's value AND which form won; stage 2 rebuilds the actual winning-form VALUES (a plain numpy
-    elementwise op, via :func:`_eval_pair_form_numpy`) only for the SUBSET that clears stage 1's min_corr/
-    pairness gate, to run the rank-correlation leg - mirrors the serial reference's own control flow
-    (``_cp >= min_corr and _cp >= margin*_cs`` gates BEFORE the rank transform is ever computed)."""
+    pair-form's value AND which form won; stage 2 rebuilds the actual winning-form VALUES (a plain numpy elementwise op, via :func:`_eval_pair_form_numpy`) only for
+    the SUBSET that clears stage 1's min_corr/ pairness gate, to run the rank-correlation leg - mirrors the serial reference's own control flow (``_cp >= min_corr
+    and _cp >= margin*_cs`` gates BEFORE the rank transform is ever computed)."""
     from ._fe_usability_signal import _rank_transform
     from ._fe_usability_signal_ktc import abs_pearson_auto as abs_pearson
 

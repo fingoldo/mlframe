@@ -1,12 +1,10 @@
 """biz_value test for ``feature_engineering.magnitude_sample_weight.magnitude_sample_weight``.
 
-The win: when a binary label is a sign-binarization of an underlying continuous signal, rows with a
-near-zero true signal are close to a coin flip (the binarization label is nearly arbitrary noise there),
-while high-magnitude rows carry a genuinely learnable, high-conviction signal. Weighting training rows by
-the magnitude of the (available-at-train-time) underlying continuous target(s) should shift the classifier
-toward getting the high-conviction rows right, giving materially better AUC specifically ON THE HIGH-
-MAGNITUDE SUBSET (the rows that actually matter) than unweighted training, which spends equal effort fitting
-the near-arbitrary near-zero rows.
+The win: when a binary label is a sign-binarization of an underlying continuous signal, rows with a near-zero true signal are close to a coin flip (the
+binarization label is nearly arbitrary noise there), while high-magnitude rows carry a genuinely learnable, high-conviction signal. Weighting training rows by
+the magnitude of the (available-at-train-time) underlying continuous target(s) should shift the classifier toward getting the high-conviction rows right, giving
+materially better AUC specifically ON THE HIGH-MAGNITUDE SUBSET (the rows that actually matter) than unweighted training, which spends equal effort fitting the
+near-arbitrary near-zero rows.
 """
 
 from __future__ import annotations
@@ -54,9 +52,8 @@ def test_biz_val_magnitude_sample_weight_improves_auc_on_high_conviction_subset(
 
 
 def test_biz_val_magnitude_sample_weight_robust_reduces_outlier_weight_mass():
-    # A handful of rows have a data-glitch-scale magnitude (e.g. a bad tick / fat-tail event) that would
-    # otherwise dominate the total weight mass under a plain unbounded norm, starving the genuinely
-    # high-conviction (but merely large, not glitched) rows of training emphasis.
+    # A handful of rows have a data-glitch-scale magnitude (e.g. a bad tick / fat-tail event) that would otherwise dominate the total weight mass under a plain
+    # unbounded norm, starving the genuinely high-conviction (but merely large, not glitched) rows of training emphasis.
     """Biz val magnitude sample weight robust reduces outlier weight mass."""
     rng = np.random.default_rng(1)
     n = 2000

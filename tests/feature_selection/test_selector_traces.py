@@ -1,13 +1,11 @@
 """Three selectors computed a ranking on every round and returned a bare set.
 
-Each of these wrappers evaluates candidates, picks the best, and throws the comparison away. The set it
-returns carries no order, so every ranking metric -- average precision, recovery at a matched budget,
-anything that reads more than membership -- has to skip the selector entirely. The information was there;
+Each of these wrappers evaluates candidates, picks the best, and throws the comparison away. The set it returns carries no order, so every ranking metric --
+average precision, recovery at a matched budget, anything that reads more than membership -- has to skip the selector entirely. The information was there;
 nothing kept it.
 
-The traces are opt-in (`return_trace=True`) so no existing caller changes shape, and each test below pins
-both halves of that: the trace says what the rounds did, and the plain call still returns exactly what it
-returned before.
+The traces are opt-in (`return_trace=True`) so no existing caller changes shape, and each test below pins both halves of that: the trace says what the rounds
+did, and the plain call still returns exactly what it returned before.
 """
 
 from __future__ import annotations

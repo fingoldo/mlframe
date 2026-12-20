@@ -1,21 +1,21 @@
 """Numba specification of the honest supervised null for the plain 'mdlp' binning strategy.
 
-Built once per fit from the same frame and target the production categorisation uses. Columns with 1 < distinct values <= 32 are binned
-midpoint-wise without the target (their observed codes are exact under permutation); the rest are supervised and are re-binned by the njit
-chain on every permuted target. The target is encoded with the production ``_encode_mdlp_target`` (permutation-invariant), and the
-target-free collapse fallbacks are precomputed per column.
+Built once per fit from the same frame and target the production categorisation uses. Columns with 1 < distinct values <= 32 are binned midpoint-wise without
+the target (their observed codes are exact under permutation); the rest are supervised and are re-binned by the njit chain on every permuted target. The target
+is encoded with the production ``_encode_mdlp_target`` (permutation-invariant), and the target-free collapse fallbacks are precomputed per column.
 """
 
 from __future__ import annotations
 
-from mlframe.feature_selection.filters._fe_frame_ops import fe_column_is_numeric, fe_column_values
+from mlframe.feature_selection.filters._fe_frame_ops import fe_column_dtype, fe_column_is_numeric, fe_column_values
 from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
-from mlframe.feature_selection.filters.discretization import quantiles_of_sorted, radix_sorted_f32
+from mlframe.feature_selection.filters.discretization import edge_quantiles_f32, quantiles_of_sorted, radix_sorted_f32
 
 _LOW_CARD_CAP = 32  # compute_col_edges default (kwargs 'low_card_cap')
 _FALLBACK_NBINS = 5  # collapsed_fallback_nbins default
@@ -39,7 +39,7 @@ class _FrameColumns:
 
     def __init__(self, X: pd.DataFrame, cols: Sequence[str], n: int, dtype: Any, filled: "dict[int, np.ndarray]"):
         self._X = X
-        self._cols = [c if (c in X.columns and pd.api.types.is_numeric_dtype(X[c])) else None for c in cols]
+        self._cols = [c if fe_column_is_numeric(X, c) else None for c in cols]
         self._filled = filled
         self.dtype = np.dtype(dtype)
         self.shape = (int(n), len(self._cols))
@@ -85,21 +85,25 @@ def _float32_exact_flags(X: pd.DataFrame, cols: Sequence[str], nan_by_col: "dict
     its dtype is float32 in value and it has no NaN to fill."""
     flags = np.ones(len(cols), dtype=np.bool_)
     for j, c in enumerate(cols):
-        if c not in X.columns or not pd.api.types.is_numeric_dtype(X[c]):
+        if c not in X.columns:
             continue
-        flags[j] = _exact_in_float32(X[c].dtype) and j not in nan_by_col
+        dt = fe_column_dtype(X, c)  # read from the backing array: ``X[c]`` built two Series per column
+        if not pd.api.types.is_numeric_dtype(dt):
+            continue
+        flags[j] = _exact_in_float32(dt) and j not in nan_by_col
     return flags
 
 
 def _scan_column(X: pd.DataFrame, c: str) -> tuple:
     """How the spec reads column ``c`` of ``X``: ``("absent",)`` (not in the frame), ``("categorical",)`` (not numeric), ``("clean",)`` (float32 in value and finite: served from the frame as it is),
-    ``("filled", values, nan mask)`` (NaN or double precision: the median-filled double column) or ``("unusable",)`` (an infinity, or only NaN: the spec cannot be built)."""
+    ``("filled", values, nan mask)`` (NaN or double precision: the median-filled double column) or ``("unusable",)`` (an infinity, or only NaN: the spec cannot be built).
+    """
     if c not in X.columns:
         return ("absent",)
     col = X[c]
     if not pd.api.types.is_numeric_dtype(col):
         return ("categorical",)
-    if _exact_in_float32(col.dtype) and bool(np.isfinite(np.asarray(col.to_numpy(), dtype=np.float32)).all()):
+    if _exact_in_float32(col.dtype) and all_finite(np.asarray(col.to_numpy(), dtype=np.float32)):
         return ("clean",)
     prepared = _median_filled_column(col)
     if prepared is None:
@@ -126,18 +130,48 @@ def _median_filled_column(col: pd.Series) -> "tuple[np.ndarray, np.ndarray] | No
 def _scan_columns(X: pd.DataFrame, cols: Sequence[str]) -> "list[tuple] | None":
     """The scan of every column of ``cols`` (see :func:`_scan_column`), in column order; ``None`` when a column is unusable.
 
-    Each column is read, checked and (when it has NaN) filled on its own, so the columns are scanned on the edge-jobs pool (a lazy engineered column is replayed there too)."""
+    Each column is read, checked and (when it has NaN) filled on its own, so the columns are scanned on the edge-jobs pool (a lazy engineered column is replayed there too).
+    """
     from concurrent.futures import ThreadPoolExecutor
 
     from ._adaptive_nbins import _resolve_edge_jobs
 
-    jobs = _resolve_edge_jobs(None, len(cols))
-    if jobs > 1 and len(cols) > 1:
+    clean = _clean_float32_columns(X, cols)
+
+    # a float32 column the finite pass already cleared is clean without a second read; only the others go to the pool (a task per cleared column was 10000 submits of about 60 us each
+    # at 100000 x 10000, for no work)
+    scans: list = [("clean",) if j in clean else None for j in range(len(cols))]
+    todo = [j for j in range(len(cols)) if j not in clean]
+    jobs = _resolve_edge_jobs(None, len(todo))
+    if jobs > 1 and len(todo) > 1:
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            scans = list(pool.map(lambda c: _scan_column(X, c), cols))
+            for j, scan in zip(todo, pool.map(lambda j: _scan_column(X, cols[j]), todo)):
+                scans[j] = scan
     else:
-        scans = [_scan_column(X, c) for c in cols]
+        for j in todo:
+            scans[j] = _scan_column(X, cols[j])
     return None if any(scan[0] == "unusable" for scan in scans) else scans
+
+
+def _clean_float32_columns(X: pd.DataFrame, cols: Sequence[str]) -> "set[int]":
+    """Positions in ``cols`` of the numpy float32 columns of ``X`` without a NaN or an infinity (``_scan_column`` calls them clean), found by one finite pass over the frame matrix they are views of
+    (``columns_all_finite``): read one at a time, each column of a frame built from a row-major matrix strides the whole matrix."""
+    from ._fast_host_ops import columns_all_finite
+    from ._fe_frame_ops import _pandas_column_array
+
+    picked: list = []
+    arrays: list = []
+    for j, c in enumerate(cols):
+        if c not in X.columns:
+            continue
+        arr = _pandas_column_array(X, c)
+        if type(arr) is np.ndarray and arr.dtype == np.float32 and arr.ndim == 1:
+            picked.append(j)
+            arrays.append(arr)
+    if not arrays:
+        return set()
+    ok = columns_all_finite(arrays)
+    return {j for j, f in zip(picked, ok.tolist()) if f}
 
 
 def _fold_scans(scans: "list[tuple]") -> "tuple[dict[int, np.ndarray], dict[int, np.ndarray], list[int]]":
@@ -168,15 +202,36 @@ def _column_edge_sets(raw: Any, f32_exact: np.ndarray, numeric_js: "list[int]") 
         # One sort serves the distinct count and both quantile edge sets (all three are order-invariant, and the percentile selection and the unique pass are cheap on sorted input). A column that is float32 in
         # value is sorted by the radix sort in float32 (4.4 ms against numpy's 36 ms for 500000 values) and widened after: the edges are the same numbers.
         if f32_exact[j]:
-            v = radix_sorted_f32(raw.column(j, np.float32)).astype(np.float64, copy=False)  # Intentional float64: the edges are computed in double precision from the (exactly widened) sorted column
-        else:
-            v = np.sort(raw[:, j]).astype(np.float64, copy=False)  # Intentional float64: the edges are computed in double precision from the (exactly widened) sorted column
+            return _edges_of_f32(raw.column(j, np.float32))
+        v = np.sort(raw[:, j]).astype(np.float64, copy=False)  # Intentional float64: the edges are computed in double precision from the (exactly widened) sorted column
+        return _edges_of_sorted(v)
+
+    fractions = np.linspace(0.0, 100.0, _FALLBACK_NBINS + 1) / 100.0
+
+    def _edges_of_f32(col: np.ndarray) -> "tuple[bool, np.ndarray, np.ndarray]":
+        """:func:`_edges_of` of a column that is float32 in value, given as float32: the distinct-count test and the quantiles by selection (``edge_quantiles_f32``, the same numbers as from the
+        sorted column, 0.29 ms against 1.0 ms of the radix sort a column of 100000 rows), the sorted column for a short one."""
+        got = edge_quantiles_f32(col, fractions, _LOW_CARD_CAP)
+        if got is None:
+            return _edges_of_sorted(radix_sorted_f32(col).astype(np.float64, copy=False))  # Intentional float64: the edges are computed in double precision from the (exactly widened) sorted column
+        low, full = got
+        return _no_edges() if low else _edges_of_quantiles(full)
+
+    def _no_edges() -> "tuple[bool, np.ndarray, np.ndarray]":
+        """The edge sets of a low-cardinality column: none (its observed values are its codes)."""
+        return False, np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)  # Intentional float64: MDLP cut search at the production binning width
+
+    def _edges_of_sorted(v: np.ndarray) -> "tuple[bool, np.ndarray, np.ndarray]":
+        """The edge sets of a column from its sorted values."""
         if 1 + int(np.count_nonzero(v[1:] != v[:-1])) <= _LOW_CARD_CAP:
-            return False, np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)  # Intentional float64: MDLP cut search at the production binning width
-        # Both edge sets are the inner values of the same quantiles of the finite sorted column; they differ only in where the duplicates are removed (``_edges_from_quantiles`` takes the distinct values of
-        # all the quantiles and drops the two ends, ``_fallback_edges`` drops the ends and takes the distinct values). The quantiles are read off the sorted vector once, with numpy's own interpolation
-        # (``quantiles_of_sorted``; ``np.percentile`` twice was two partitions of the column, 7 ms of 500000 values, the second most expensive step of the scan).
-        full = quantiles_of_sorted(v, np.linspace(0.0, 100.0, _FALLBACK_NBINS + 1) / 100.0)
+            return _no_edges()
+        # The quantiles are read off the sorted vector once, with numpy's own interpolation (``quantiles_of_sorted``; ``np.percentile`` twice was two partitions of the column, 7 ms of 500000
+        # values, the second most expensive step of the scan).
+        return _edges_of_quantiles(quantiles_of_sorted(v, fractions))
+
+    def _edges_of_quantiles(full: np.ndarray) -> "tuple[bool, np.ndarray, np.ndarray]":
+        """The edge sets of a continuous column from its quantiles. Both are the inner values of the same quantiles of the finite column; they differ only in where the duplicates are removed
+        (``_edges_from_quantiles`` takes the distinct values of all the quantiles and drops the two ends, ``_fallback_edges`` drops the ends and takes the distinct values)."""
         distinct = np.unique(full)
         # Intentional float64: MDLP cut search at the production binning width (cut points must match supervised_binning)
         ranked = np.asarray(distinct[1:-1], dtype=np.float64) if distinct.size > 2 else np.empty(0, dtype=np.float64)
@@ -185,8 +240,45 @@ def _column_edge_sets(raw: Any, f32_exact: np.ndarray, numeric_js: "list[int]") 
     jobs = _resolve_edge_jobs(None, len(numeric_js))
     if jobs > 1 and len(numeric_js) > 1:
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            return list(pool.map(_edges_of, numeric_js))
+            return _pooled_edge_sets(pool, raw, f32_exact, numeric_js, _edges_of, _edges_of_f32)
     return [_edges_of(j) for j in numeric_js]
+
+
+# bench-attempt-rejected (2026-12-19): the float32 columns' edge sets from the device quantile order statistics (``quantile_order_stats_device``
+# on runs of frame-matrix columns; bit-identical edge sets, row- and column-major frames). 100000 rows x 1000 columns: host pool 0.59 s, device
+# alone 0.66 s, and a device share on a side thread next to the host pool slower still (share 0.3: 0.74 s, 0.5: 1.05 s): the device route's own
+# host work, the parallel column copy and the upload, takes the cores the host sort needs. The host radix path stays.
+#: Float32 columns per task of the pooled edge search: a run of adjacent frame-matrix columns is copied as rows by the task itself (16 float32 columns are one cache line of a row).
+_EDGE_TASK_COLUMNS = 16
+
+
+def _pooled_edge_sets(pool: Any, raw: Any, f32_exact: np.ndarray, numeric_js: "list[int]", edges_of: Any, edges_of_f32: Any) -> list:
+    """:func:`_column_edge_sets` on ``pool``. The float32 columns go in tasks of ``_EDGE_TASK_COLUMNS``: a task copies its run of adjacent columns of the frame matrix as rows on its own thread
+    (``column_run_rows``; a column of a frame built from a row-major matrix strides the whole matrix, and the radix sort read it strided twice as slowly) and searches each row. The main thread copied
+    the blocks (``rows_of_columns``, 64 MB at a time) while the pool searched the previous one, and with the search by selection the copy was most of the stage (0.26 of 0.35 s at 100000 x 1000).
+    Other columns are searched one task each, from the frame."""
+    from ._fast_host_ops import column_run_rows
+
+    f32_js = [j for j in numeric_js if f32_exact[j]]
+    other = [j for j in numeric_js if not f32_exact[j]]
+
+    def _run(chunk: "list[int]") -> list:
+        """The edge sets of the float32 columns ``chunk``."""
+        cols = [raw.column(j, np.float32) for j in chunk]
+        rows = column_run_rows(cols)
+        if rows is None:
+            return [edges_of_f32(np.ascontiguousarray(c)) for c in cols]
+        return [edges_of_f32(rows[r]) for r in range(len(chunk))]
+
+    chunks = [f32_js[b0 : b0 + _EDGE_TASK_COLUMNS] for b0 in range(0, len(f32_js), _EDGE_TASK_COLUMNS)]
+    f32_futures = [pool.submit(_run, chunk) for chunk in chunks]
+    futures = {j: pool.submit(edges_of, j) for j in other}
+    done: dict = {}
+    for chunk, f in zip(chunks, f32_futures):
+        done.update(zip(chunk, f.result()))
+    for j, f in futures.items():
+        done[j] = f.result()
+    return [done[j] for j in numeric_js]
 
 
 def _encode_labels(y_raw: np.ndarray, max_depth: int, method: str) -> "tuple[np.ndarray, int]":
@@ -217,7 +309,7 @@ def build_honest_spec(X: pd.DataFrame, cols: Sequence[str], y_raw: np.ndarray, m
     # The dtype test alone decides here: the target and the lazy engineered columns the frame carries are float32 in value although their dtype is not float32, and a test that read ``dtype == float32`` turned
     # the matrix to float64 in every fit that has one of them (the sort of the honest null then ran on 8-byte keys). The NaN test comes with the column scan below.
     _numeric = [c for c in cols if fe_column_is_numeric(X, c)]
-    _f32_dtypes = bool(_numeric) and all(_exact_in_float32(X[c].dtype) for c in _numeric)
+    _f32_dtypes = bool(_numeric) and all(_exact_in_float32(fe_column_dtype(X, c)) for c in _numeric)
     scans = _scan_columns(X, cols)
     if scans is None:
         return None

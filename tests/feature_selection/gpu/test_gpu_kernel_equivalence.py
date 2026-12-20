@@ -1,19 +1,12 @@
 """Numerical-equivalence tests for the new GPU kernel variants:
 
-* ``compute_joint_hist_batched_shared_cuda`` (shared-mem atomic) vs
-  ``compute_joint_hist_batched_cuda`` (global atomic). The two are
-  drop-in replacements; their ``joint_counts_batch`` output must be
-  bit-identical on identical input.
-* ``compute_joint_hist_multi_pair_shared_cuda`` vs
-  ``compute_joint_hist_multi_pair_cuda``. Same contract for the multi-
-  pair grid.
-* ``mi_direct_gpu_batched_streamed`` vs ``mi_direct_gpu_batched``. The
-  streamed variant must produce the same ``(original_mi, confidence)``
-  tuple to numerical tolerance (1e-9 on MI, exact match on the
-  confidence sign).
+* ``compute_joint_hist_batched_shared_cuda`` (shared-mem atomic) vs ``compute_joint_hist_batched_cuda`` (global atomic). The two are drop-in replacements; their
+  ``joint_counts_batch`` output must be bit-identical on identical input.
+* ``compute_joint_hist_multi_pair_shared_cuda`` vs ``compute_joint_hist_multi_pair_cuda``. Same contract for the multi-pair grid.
+* ``mi_direct_gpu_batched_streamed`` vs ``mi_direct_gpu_batched``. The streamed variant must produce the same ``(original_mi, confidence)`` tuple to numerical
+  tolerance (1e-9 on MI, exact match on the confidence sign).
 
-All tests auto-skip on CUDA-unavailable hosts via the existing
-``pytest.importorskip("cupy")``.
+All tests auto-skip on CUDA-unavailable hosts via the existing ``pytest.importorskip("cupy")``.
 """
 
 from __future__ import annotations
@@ -46,8 +39,7 @@ pytestmark = [pytest.mark.gpu, pytest.mark.skipif(not _need_cuda(), reason="no C
     ],
 )
 def test_joint_hist_batched_shared_matches_global(n, nbins_x, nbins_y, b):
-    """The shared-mem and global-atomic batched joint-hist kernels must
-    produce bit-identical ``joint_counts_batch`` outputs."""
+    """The shared-mem and global-atomic batched joint-hist kernels must produce bit-identical ``joint_counts_batch`` outputs."""
     from mlframe.feature_selection.filters import gpu as g
 
     g._ensure_kernels_inited()
@@ -136,9 +128,8 @@ def test_joint_hist_multi_pair_shared_matches_global(n_rows, n_pairs, nbins, nbi
 
 @pytest.mark.parametrize("n,npermutations", [(5000, 64), (20000, 128)])
 def test_mi_direct_gpu_batched_streamed_matches_serial(n, npermutations):
-    """The streamed variant must return ``(mi, confidence)`` numerically
-    equivalent to the serial baseline for the same ``factors_data``,
-    permutation count, and batch size."""
+    """The streamed variant must return ``(mi, confidence)`` numerically equivalent to the serial baseline for the same ``factors_data``, permutation count, and batch
+    size."""
     from mlframe.feature_selection.filters.gpu import (
         mi_direct_gpu_batched,
         mi_direct_gpu_batched_streamed,
@@ -152,10 +143,8 @@ def test_mi_direct_gpu_batched_streamed_matches_serial(n, npermutations):
         ]
     )
     nbins = np.array([4, 4], dtype=np.int32)
-    # Same permutation count + batch -> same number of perms applied.
-    # Different RNG seeds across runs mean confidences won't be bit-
-    # identical, but the original_mi (before perms) MUST match exactly
-    # and the confidence must be in the same regime.
+    # Same permutation count + batch -> same number of perms applied. Different RNG seeds across runs mean confidences won't be bit-identical, but the original_mi
+    # (before perms) MUST match exactly and the confidence must be in the same regime.
     mi_serial, conf_serial = mi_direct_gpu_batched(
         data,
         (0,),
@@ -172,12 +161,9 @@ def test_mi_direct_gpu_batched_streamed_matches_serial(n, npermutations):
         npermutations=npermutations,
         batch_size=64,
     )
-    # original_mi is deterministic from inputs (not RNG-dependent): identical.
-    # The confidence is RNG-dependent; both implementations sample the same
-    # number of perms so confidences agree in expectation but not exactly.
-    # If serial returned mi == 0 (failed permutation test) the streamed must
-    # also be near zero. If serial returned mi > 0, streamed must also be
-    # in the same regime (within fp noise of the same MI value).
+    # original_mi is deterministic from inputs (not RNG-dependent): identical. The confidence is RNG-dependent; both implementations sample the same number of perms
+    # so confidences agree in expectation but not exactly. If serial returned mi == 0 (failed permutation test) the streamed must also be near zero. If serial
+    # returned mi > 0, streamed must also be in the same regime (within fp noise of the same MI value).
     if mi_serial == 0.0:
         assert mi_streamed == 0.0, f"serial zeroed mi (failed perm test) but streamed did not: serial={mi_serial}, streamed={mi_streamed}"
     else:
@@ -197,9 +183,8 @@ def test_mi_direct_gpu_batched_streamed_matches_serial(n, npermutations):
     ],
 )
 def test_joint_hist_shared_block_size_invariant(n, nbins_x, nbins_y):
-    """block_size only changes grid decomposition; the int32 atomic-add joint histogram is
-    order-independent, so bs=256 and bs=512 MUST be bit-identical. This pins the iter141
-    KTC block_size re-calibration (joint_size=400 -> bs512) as a pure-perf, zero-numeric change."""
+    """block_size only changes grid decomposition; the int32 atomic-add joint histogram is order-independent, so bs=256 and bs=512 MUST be bit-identical. This pins the
+    iter141 KTC block_size re-calibration (joint_size=400 -> bs512) as a pure-perf, zero-numeric change."""
     from mlframe.feature_selection.filters import gpu as g
 
     g._ensure_kernels_inited()
@@ -222,10 +207,9 @@ def test_joint_hist_shared_block_size_invariant(n, nbins_x, nbins_y):
 
 
 def test_joint_hist_lookup_routes_shared_variant():
-    """The per-host KTC dispatch must select the ``shared`` kernel variant across the MI-realistic
-    size range on this GPU (global-atomic is 1.5-4x slower everywhere on cc 8.x measured iter141).
-    The block_size is host-tuned (256 for small joint, 512 for joint>=400 / large-n) and not pinned
-    here since it is bit-identical and may legitimately vary per host."""
+    """The per-host KTC dispatch must select the ``shared`` kernel variant across the MI-realistic size range on this GPU (global-atomic is 1.5-4x slower everywhere on
+    cc 8.x measured iter141). The block_size is host-tuned (256 for small joint, 512 for joint>=400 / large-n) and not pinned here since it is bit-identical and may
+    legitimately vary per host."""
     from mlframe.feature_selection._benchmarks.kernel_tuning_cache.dispatch import lookup_joint_hist
 
     for n in (10_000, 100_000, 1_000_000):

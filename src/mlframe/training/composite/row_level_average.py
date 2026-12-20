@@ -1,28 +1,22 @@
 """``compute_row_level_then_average_predictions``: skip child-table aggregation, average predictions instead.
 
 Source: Home Credit Default Risk 3rd place -- "Models for bureau and prev application were built... without
-aggregation by sk_id_curr, using target from main application (same target for all rows of one client)...
-predicts were averaged by sk_id_curr after. This approach performed better than aggregating first." For
-one-to-many panel/relational data (transactions-to-customer, statements-to-account), the standard pattern is
-to hand-aggregate child rows into per-entity summary stats BEFORE modeling; this instead trains directly on
-the raw child rows (broadcasting the parent entity's label to every child row) and averages the fitted
-model's per-row predictions back to the entity level -- letting the model itself learn a nonlinear
+aggregation by sk_id_curr, using target from main application (same target for all rows of one client)... predicts were averaged by sk_id_curr after. This
+approach performed better than aggregating first." For one-to-many panel/relational data (transactions-to-customer, statements-to-account), the standard pattern
+is to hand-aggregate child rows into per-entity summary stats BEFORE modeling; this instead trains directly on the raw child rows (broadcasting the parent
+entity's label to every child row) and averages the fitted model's per-row predictions back to the entity level -- letting the model itself learn a nonlinear
 "aggregation" rather than committing to hand-picked summary statistics upfront.
 
-Leakage discipline: entity-broadcast labels mean every row of one entity shares the same target, so a
-row-level K-fold CV that splits rows independently of entity would leak (some of an entity's rows in train,
-others in val, both carrying the identical label). This reuses :func:`composite_oof_predictions`'s existing
-``groups`` support (``GroupKFold``) to guarantee an entity's rows are NEVER split across folds.
+Leakage discipline: entity-broadcast labels mean every row of one entity shares the same target, so a row-level K-fold CV that splits rows independently of
+entity would leak (some of an entity's rows in train, others in val, both carrying the identical label). This reuses :func:`composite_oof_predictions`'s
+existing ``groups`` support (``GroupKFold``) to guarantee an entity's rows are NEVER split across folds.
 
-Also covers the Home Credit Default Risk 5th place's "per-sub-table nested row-level model -> multi-stat OOF
-aggregation" pattern: propagate an entity's target down to its child/transaction rows (one sub-table at a
-time -- installments, bureau, pos_cash, ...), train a CV'd row-level model, and aggregate the OOF row scores
-(min/max/mean/std/median) back to entity level as new features. That thread's own reported failure mode --
-"AUC boost on CV but not on the leaderboard" when child rows sharing a key got split across folds -- is
-exactly the entity-level ``GroupKFold`` leakage discipline documented above; this function already enforces
-it structurally (a leak of that kind is not possible to construct through this API), so no separate
-``NestedRowLevelOOFEncoder`` class is needed -- ``agg_stats`` below is the one genuinely missing piece
-(the original single-stat mean-only signature) that pattern needs.
+Also covers the Home Credit Default Risk 5th place's "per-sub-table nested row-level model -> multi-stat OOF aggregation" pattern: propagate an entity's target
+down to its child/transaction rows (one sub-table at a time -- installments, bureau, pos_cash, ...), train a CV'd row-level model, and aggregate the OOF row
+scores (min/max/mean/std/median) back to entity level as new features. That thread's own reported failure mode -- "AUC boost on CV but not on the leaderboard"
+when child rows sharing a key got split across folds -- is exactly the entity-level ``GroupKFold`` leakage discipline documented above; this function already
+enforces it structurally (a leak of that kind is not possible to construct through this API), so no separate ``NestedRowLevelOOFEncoder`` class is needed --
+``agg_stats`` below is the one genuinely missing piece (the original single-stat mean-only signature) that pattern needs.
 """
 from __future__ import annotations
 
@@ -54,19 +48,16 @@ def compute_row_level_then_average_predictions(
     flag_low_confidence_quantile: Optional[float] = None,
     return_row_feature_importance: bool = False,
 ) -> pl.DataFrame | tuple[pl.DataFrame, pl.DataFrame]:
-    """Fit a model on raw (unaggregated) child rows with an entity-broadcast label, then aggregate its
-    per-row predictions back to one row per entity.
+    """Fit a model on raw (unaggregated) child rows with an entity-broadcast label, then aggregate its per-row predictions back to one row per entity.
 
     Parameters
     ----------
     X_rows
         Child-row feature frame (pandas/polars), ``n_rows`` rows -- NOT pre-aggregated by entity.
     y_row_broadcast
-        ``(n_rows,)`` target, the SAME value repeated for every row belonging to one entity (the parent
-        label broadcast down to its children).
+        ``(n_rows,)`` target, the SAME value repeated for every row belonging to one entity (the parent label broadcast down to its children).
     entity_ids
-        ``(n_rows,)`` parent-entity id per child row. Rows sharing an id are guaranteed to stay together in
-        the same CV fold (see module docstring).
+        ``(n_rows,)`` parent-entity id per child row. Rows sharing an id are guaranteed to stay together in the same CV fold (see module docstring).
     model_factory
         Zero-arg callable returning a fresh unfitted row-level estimator.
     X_query_rows, query_entity_ids
@@ -76,28 +67,22 @@ def compute_row_level_then_average_predictions(
     n_splits, random_state
         Passed to the underlying group-aware OOF CV (Mode A only; Mode B fits once on the full ``X_rows``).
     agg_stats
-        None (default) preserves the original single-column mean-only contract (``column_name``). Pass e.g.
-        ``("mean", "min", "max", "std", "median")`` for the Home Credit 5th place's multi-stat nested
-        row-level pattern -- returns one column per stat, named ``{column_name}_{stat}``.
+        None (default) preserves the original single-column mean-only contract (``column_name``). Pass e.g. ``("mean", "min", "max", "std", "median")`` for the Home
+        Credit 5th place's multi-stat nested row-level pattern -- returns one column per stat, named ``{column_name}_{stat}``.
     flag_low_confidence_quantile
-        None (default) adds nothing -- bit-identical to the original contract. When set to a quantile in
-        ``(0, 1)`` (e.g. ``0.75``), an entity's row-level predictions are dispersed (agreement signal): rows
-        of one entity that predict very differently from each other mean the group-level average is less
-        trustworthy than one where all rows agree, EVEN THOUGH both entities may average to the same mean
-        prediction. Adds a boolean ``{column_name}_low_confidence`` column flagging entities whose
-        within-group prediction std is above the given quantile of all entities' stds in this call (the top
-        ``1 - flag_low_confidence_quantile`` fraction by disagreement). Independent of ``agg_stats`` -- the
-        std used for flagging is always computed internally and is not affected by whether ``"std"`` is
-        also requested via ``agg_stats``.
+        None (default) adds nothing -- bit-identical to the original contract. When set to a quantile in ``(0, 1)`` (e.g. ``0.75``), an entity's row-level predictions
+        are dispersed (agreement signal): rows of one entity that predict very differently from each other mean the group-level average is less trustworthy than one
+        where all rows agree, EVEN THOUGH both entities may average to the same mean prediction. Adds a boolean ``{column_name}_low_confidence`` column flagging
+        entities whose within-group prediction std is above the given quantile of all entities' stds in this call (the top ``1 - flag_low_confidence_quantile`` fraction
+        by disagreement). Independent of ``agg_stats`` -- the std used for flagging is always computed internally and is not affected by whether ``"std"`` is also
+        requested via ``agg_stats``.
     return_row_feature_importance
-        ``False`` (default) -- bit-identical to the original contract, returns a single ``pl.DataFrame``. When
-        ``True``, additionally fits/extracts the row-level model's feature importance (``feature_importances_``
-        or ``abs(coef_)``) and returns ``(entity_df, importance_df)``, surfacing WHICH child-row features drove
-        the row-level predictions before they were aggregated -- the aggregate OOF score alone can't tell a
-        caller that. Mode B (external query) reuses the single model already fit for prediction at zero extra
-        cost; Mode A (OOF) reruns the identical ``GroupKFold`` split used internally to average per-fold
-        importances, which duplicates the row-level fit cost -- opt in only when the diagnostic is needed.
-        Raises ``AttributeError`` if ``model_factory()`` produces a model exposing neither attribute.
+        ``False`` (default) -- bit-identical to the original contract, returns a single ``pl.DataFrame``. When ``True``, additionally fits/extracts the row-level
+        model's feature importance (``feature_importances_`` or ``abs(coef_)``) and returns ``(entity_df, importance_df)``, surfacing WHICH child-row features drove the
+        row-level predictions before they were aggregated -- the aggregate OOF score alone can't tell a caller that. Mode B (external query) reuses the single model
+        already fit for prediction at zero extra cost; Mode A (OOF) reruns the identical ``GroupKFold`` split used internally to average per-fold importances, which
+        duplicates the row-level fit cost -- opt in only when the diagnostic is needed. Raises ``AttributeError`` if ``model_factory()`` produces a model exposing
+        neither attribute.
 
     Returns
     -------

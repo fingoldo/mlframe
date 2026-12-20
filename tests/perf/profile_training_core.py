@@ -1,8 +1,7 @@
 """cProfile harness for ``mlframe.training.core.train_mlframe_models_suite``.
 
-Runs a tiny single-target regression suite end-to-end and writes a ``.prof``
-artefact under ``tests/perf/results/`` so the training-core hotspots become
-visible to ``snakeviz`` / ``pyprof2calltree`` / ``gprof2dot``.
+Runs a tiny single-target regression suite end-to-end and writes a ``.prof`` artefact under ``tests/perf/results/`` so the training-core hotspots become visible
+to ``snakeviz`` / ``pyprof2calltree`` / ``gprof2dot``.
 
 Usage::
 
@@ -10,12 +9,10 @@ Usage::
     python -m tests.perf.profile_training_core --n-rows 5000
     python -m tests.perf.profile_training_core --output custom.prof
 
-The .prof artefact is regenerated on every run; consumers should commit only
-the harness, not its outputs.
+The .prof artefact is regenerated on every run; consumers should commit only the harness, not its outputs.
 
-cProfile attribution inflates pandas-internal call timings; treat the dump as
-a relative-ranking tool, not an absolute cost report (see the matching note
-in ``_profile_dummy_baselines`` for the same caveat).
+cProfile attribution inflates pandas-internal call timings; treat the dump as a relative-ranking tool, not an absolute cost report (see the matching note in
+``_profile_dummy_baselines`` for the same caveat).
 """
 
 from __future__ import annotations
@@ -40,8 +37,7 @@ if str(SRC_ROOT) not in sys.path:
 from mlframe.training import OutputConfig
 from mlframe.training.core import train_mlframe_models_suite
 
-# Pull the test-side mock FTE so the harness mirrors the smoke-test path
-# rather than constructing a separate ad-hoc extractor that could drift.
+# Pull the test-side mock FTE so the harness mirrors the smoke-test path rather than constructing a separate ad-hoc extractor that could drift.
 sys.path.insert(0, str(REPO_ROOT / "tests"))
 from training.shared import SimpleFeaturesAndTargetsExtractor
 

@@ -1,9 +1,8 @@
 """biz_value test for ``preprocessing.sibling_group_cold_start_fill.sibling_group_cold_start_fill``.
 
 Source: dd_2nd_power-laws-forecasting.md, Future Steps -- "when a ForecastId has entirely missing values,
-fall back to the last available value from the previous ForecastId rather than simple mean imputation." When
-sibling groups (ordered by some sequence key) share a slowly drifting level, an entirely-missing group's true
-value is much closer to its immediate neighbor than to the dataset-wide mean.
+fall back to the last available value from the previous ForecastId rather than simple mean imputation." When sibling groups (ordered by some sequence key) share
+a slowly drifting level, an entirely-missing group's true value is much closer to its immediate neighbor than to the dataset-wide mean.
 """
 
 from __future__ import annotations
@@ -124,12 +123,10 @@ def test_sibling_group_cold_start_fill_interpolate_tail_falls_back_to_ffill():
 
 
 def test_sibling_group_cold_start_fill_interpolate_uses_order_col_value_not_positional_rank():
-    """PREPROCESSING-3 (2026-08-05 audit): interpolate=True interpolated over the POSITIONAL rank of
-    groups (via reset_index(drop=True)) instead of the actual order_col value distance the docstring
-    promises. Groups at order=(0, 1, 100) with values=(10, NaN, 50): the missing middle group sits at
-    order=1, essentially right next to the order=0 group -- true linear interpolation by order_col value
-    gives 10 + (50-10)*(1-0)/(100-0) = 10.4, not the positional midpoint 30.0 a rank-based interpolation
-    would (wrongly) produce."""
+    """PREPROCESSING-3 (2026-08-05 audit): interpolate=True interpolated over the POSITIONAL rank of groups (via reset_index(drop=True)) instead of the actual
+    order_col value distance the docstring promises. Groups at order=(0, 1, 100) with values=(10, NaN, 50): the missing middle group sits at order=1, essentially
+    right next to the order=0 group -- true linear interpolation by order_col value gives 10 + (50-10)*(1-0)/(100-0) = 10.4, not the positional midpoint 30.0 a
+    rank-based interpolation would (wrongly) produce."""
     df = pd.DataFrame(
         {
             "group": [0, 0, 1, 1, 2, 2],
@@ -143,17 +140,15 @@ def test_sibling_group_cold_start_fill_interpolate_uses_order_col_value_not_posi
 
 
 def test_biz_val_sibling_interpolate_order_value_weighting_beats_positional_on_uneven_spacing():
-    """The order-value-weighted fix must materially beat a naive positional-rank interpolation when
-    sibling groups are UNEVENLY spaced in order_col -- the realistic case the fixed docstring promises
-    to handle correctly."""
+    """The order-value-weighted fix must materially beat a naive positional-rank interpolation when sibling groups are UNEVENLY spaced in order_col -- the realistic
+    case the fixed docstring promises to handle correctly."""
     rng = np.random.default_rng(3)
     n_groups = 60
     # Unevenly-spaced order values (increasing gaps), so positional rank and order-col value diverge sharply.
     gaps = rng.uniform(1.0, 20.0, size=n_groups)
     order_vals_per_group = np.cumsum(gaps)
-    # True level is a smooth function of the actual order_col VALUE (not group rank/index) -- the realistic
-    # generating process the fixed docstring's "distance in the ordering" promise is about. A rank-based
-    # interpolation has no way to recover this since it never sees the real spacing.
+    # True level is a smooth function of the actual order_col VALUE (not group rank/index) -- the realistic generating process the fixed docstring's "distance in the
+    # ordering" promise is about. A rank-based interpolation has no way to recover this since it never sees the real spacing.
     levels = 50 + 0.4 * order_vals_per_group + 3.0 * np.sin(order_vals_per_group / 15.0)
     rows_per_group = 3
 

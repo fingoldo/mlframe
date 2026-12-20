@@ -132,8 +132,7 @@ def test_F7_baselines_off_x_diagnostics_on_combo_reachable():
 
 
 # ---------------------------------------------------------------------------
-# 2026-07-25 audit: 9 previously-unfuzzed axes (6 MRMR fe_*_enable toggles,
-# gt_07 fe_budget_learning, gt_03 shap_proxied_prescreen_ranking, gt_05
+# 2026-07-25 audit: 9 previously-unfuzzed axes (6 MRMR fe_*_enable toggles, gt_07 fe_budget_learning, gt_03 shap_proxied_prescreen_ranking, gt_05
 # composite_gate_kind) -- present in AXES + build kwargs correctly.
 # ---------------------------------------------------------------------------
 
@@ -149,8 +148,7 @@ _NEW_MRMR_TOGGLE_AXES = (
 
 @pytest.mark.parametrize("axis_name", _NEW_MRMR_TOGGLE_AXES)
 def test_new_mrmr_fe_toggle_axis_present_and_wired(axis_name):
-    """AXES must declare the axis with both False/True, and build_mrmr_kwargs must forward it under its
-    bare (non-``_cfg``) MRMR.__init__ name."""
+    """AXES must declare the axis with both False/True, and build_mrmr_kwargs must forward it under its bare (non-``_cfg``) MRMR.__init__ name."""
     assert axis_name in AXES, f"missing axis entry: {axis_name}"
     values = AXES[axis_name]
     assert False in values and True in values, f"axis must cover both False/True, got {values!r}"
@@ -259,9 +257,8 @@ def test_new_mrmr_fe_additive_fusion_enable_axis_present_and_wired():
 
 
 def test_new_composite_gate_kind_axis_present_and_wired():
-    """composite_gate_kind_cfg forwards to CompositeTargetDiscoveryConfig.gate_kind, gated on
-    composite_discovery_enabled_cfg AND a regression target (the same gate the sibling composite_*_cfg
-    axes use)."""
+    """composite_gate_kind_cfg forwards to CompositeTargetDiscoveryConfig.gate_kind, gated on composite_discovery_enabled_cfg AND a regression target (the same gate
+    the sibling composite_*_cfg axes use)."""
     assert "composite_gate_kind_cfg" in AXES
     values = AXES["composite_gate_kind_cfg"]
     assert "nnls" in values and "shapley" in values

@@ -1,17 +1,11 @@
-"""Regression test for iter193: polars-ds Pipeline.from_json roundtrip
-validation must be cached per-process.
+"""Regression test for iter193: polars-ds Pipeline.from_json roundtrip validation must be cached per-process.
 
-c0141 iter193 profile (binary cb+hgb+linear + Boruta, 200k) attributed
-5.413s wall to a single ``Pipeline.from_json(_js)`` call inside
-``_finalize_and_save_metadata``. The call is a deterministic roundtrip
-validation -- same JSON input always produces the same parse result -- so
-the second / third / Nth fit in the same process can reuse the result.
+c0141 iter193 profile (binary cb+hgb+linear + Boruta, 200k) attributed 5.413s wall to a single ``Pipeline.from_json(_js)`` call inside
+``_finalize_and_save_metadata``. The call is a deterministic roundtrip validation -- same JSON input always produces the same parse result -- so the second /
+third / Nth fit in the same process can reuse the result.
 
-The cache lives at
-``mlframe.training.core._setup_helpers._PIPELINE_JSON_ROUNDTRIP_CACHE``
-and is keyed by ``hash(_js)``. Mirrors the _PROBE_PRECISION_CACHE
-(mlp_runtime_defaults iter181), _CB_GPU_USABLE_CACHE (_cb_pool), and
-_mlframe_callback_cache_installed (neural/base iter189) patterns.
+The cache lives at ``mlframe.training.core._setup_helpers._PIPELINE_JSON_ROUNDTRIP_CACHE`` and is keyed by ``hash(_js)``. Mirrors the _PROBE_PRECISION_CACHE
+(mlp_runtime_defaults iter181), _CB_GPU_USABLE_CACHE (_cb_pool), and _mlframe_callback_cache_installed (neural/base iter189) patterns.
 """
 
 
@@ -122,8 +116,7 @@ def test_pipeline_json_roundtrip_cache_remembers_failures(tmp_path, monkeypatch)
 
 
 def test_pipeline_json_cache_keyed_by_content_not_object_identity():
-    """Two distinct JSON strings with different content must NOT share a
-    cache entry, but the SAME content built twice MUST hit."""
+    """Two distinct JSON strings with different content must NOT share a cache entry, but the SAME content built twice MUST hit."""
     from mlframe.training.core import _setup_helpers as sh
 
     sh._PIPELINE_JSON_ROUNDTRIP_CACHE.clear()
@@ -140,30 +133,24 @@ def test_pipeline_json_cache_keyed_by_content_not_object_identity():
 
 
 def test_pipeline_json_disk_cache_roundtrip(tmp_path, monkeypatch):
-    """iter275 cross-process file cache: persist verdict to disk so a
-    fresh process inherits the validation result."""
+    """iter275 cross-process file cache: persist verdict to disk so a fresh process inherits the validation result."""
     from mlframe.training.core import _setup_helpers as sh
 
     # Redirect cache to a per-test tmpdir to keep prod cache untouched. Via the
     # MLFRAME_PIPELINE_DISK_CACHE_PATH env var, not monkeypatch.setattr(sh, "_PIPELINE_JSON_DISK_CACHE_PATH", ...):
-    # this test reproducibly failed on CI (Linux) with _persist_pipeline_disk_cache resolving the
-    # DEFAULT path instead of the monkeypatched one -- unreproducible locally, and the
-    # _parent_attr/_parent_set facade-monkeypatch bridge reads correctly by inspection, so the exact
-    # mechanism is still unconfirmed. The env var is a strictly simpler, unambiguous override with no
-    # cross-module attribute-bridge indirection to go wrong.
+    # this test reproducibly failed on CI (Linux) with _persist_pipeline_disk_cache resolving the DEFAULT path instead of the monkeypatched one -- unreproducible
+    # locally, and the _parent_attr/_parent_set facade-monkeypatch bridge reads correctly by inspection, so the exact mechanism is still unconfirmed. The env var is a
+    # strictly simpler, unambiguous override with no cross-module attribute-bridge indirection to go wrong.
     cache_file = str(tmp_path / "polars_ds_pipeline_roundtrip.json")
     monkeypatch.setenv("MLFRAME_PIPELINE_DISK_CACHE_PATH", cache_file)
     # MLFRAME_PIPELINE_CACHE_FORCE_RELOAD, not monkeypatch.setattr(sh, "_PIPELINE_JSON_DISK_CACHE_LOADED", ...):
-    # the identical facade-monkeypatch mystery that affected the path override above also hit this
-    # flag -- CI showed the rehydrate step silently no-op'ing (this guard saw the flag as already
-    # True) despite the monkeypatch setting it False moments earlier. Same env-var-bypass fix.
+    # the identical facade-monkeypatch mystery that affected the path override above also hit this flag -- CI showed the rehydrate step silently no-op'ing (this guard
+    # saw the flag as already True) despite the monkeypatch setting it False moments earlier. Same env-var-bypass fix.
     monkeypatch.setenv("MLFRAME_PIPELINE_CACHE_FORCE_RELOAD", "1")
     sh._PIPELINE_JSON_ROUNDTRIP_CACHE.clear()
 
-    # Seed the in-memory cache + persist to disk. Keys are the production cache-key
-    # form -- a content-only blake2b hexdigest string (PYTHONHASHSEED-stable), NOT a
-    # builtin hash() int; the disk layer canonicalises keys to str, so seeding with an
-    # int would not survive the round-trip (and prod never uses int keys).
+    # Seed the in-memory cache + persist to disk. Keys are the production cache-key form -- a content-only blake2b hexdigest string (PYTHONHASHSEED-stable), NOT a
+    # builtin hash() int; the disk layer canonicalises keys to str, so seeding with an int would not survive the round-trip (and prod never uses int keys).
     from mlframe.training.core._setup_helpers_pipeline_cache import pipeline_json_cache_key
 
     cache_key = pipeline_json_cache_key('{"steps": [{"type": "test_disk_cache"}]}')
@@ -183,9 +170,7 @@ def test_pipeline_json_disk_cache_roundtrip(tmp_path, monkeypatch):
 
 
 def test_pipeline_json_disk_cache_version_invalidation(tmp_path, monkeypatch):
-    """A polars-ds version change invalidates the on-disk cache so a
-    wheel that newly fails roundtrip can't silently inherit a stale
-    'safe' verdict."""
+    """A polars-ds version change invalidates the on-disk cache so a wheel that newly fails roundtrip can't silently inherit a stale 'safe' verdict."""
     from mlframe.training.core import _setup_helpers as sh
     import orjson as _orjson
 
@@ -211,8 +196,7 @@ def test_pipeline_json_disk_cache_version_invalidation(tmp_path, monkeypatch):
 
 
 def test_pipeline_json_disk_cache_corrupt_file_does_not_crash(tmp_path, monkeypatch):
-    """A corrupted cache file (truncated JSON, garbage bytes) must not
-    crash the training pipeline; load is best-effort."""
+    """A corrupted cache file (truncated JSON, garbage bytes) must not crash the training pipeline; load is best-effort."""
     from mlframe.training.core import _setup_helpers as sh
 
     cache_file = str(tmp_path / "polars_ds_pipeline_roundtrip.json")

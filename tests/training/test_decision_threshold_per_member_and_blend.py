@@ -1,9 +1,8 @@
 """Decision thresholds must be tuned on the probabilities they are applied to.
 
-ENS-05: one threshold per target was tuned on the FIRST member that exposed val probabilities and then applied to the
-blend and to every other member, so a flat linear member's threshold was used on the sharper blend.
-ENS-06: tuning sat after the "fewer than two members" early return, so a lone model on an imbalanced target was never
-tuned and kept 0.5.
+ENS-05: one threshold per target was tuned on the FIRST member that exposed val probabilities and then applied to the blend and to every other member, so a flat
+linear member's threshold was used on the sharper blend. ENS-06: tuning sat after the "fewer than two members" early return, so a lone model on an imbalanced
+target was never tuned and kept 0.5.
 """
 
 from __future__ import annotations

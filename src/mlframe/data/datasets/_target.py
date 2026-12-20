@@ -2,23 +2,18 @@
 
 Two things happen here that decide whether a scenario measures what it claims.
 
-**Prevalence is set by moving the intercept, not by resampling rows.** Dropping majority rows to reach a 1%
-positive rate changes the number of rows AND the class balance at once, so a method that degrades with
-sample size looks like a method that degrades with imbalance. Shifting the intercept until the mean
+**Prevalence is set by moving the intercept, not by resampling rows.** Dropping majority rows to reach a 1% positive rate changes the number of rows AND the
+class balance at once, so a method that degrades with sample size looks like a method that degrades with imbalance. Shifting the intercept until the mean
 probability hits the target leaves every row and every feature untouched.
 
-**Difficulty is set by calibrating to an achievable ceiling, not by choosing coefficients.** A coefficient
-of 0.8 means something entirely different under a logistic link than under a parity gate, so a suite that
-pins coefficients is comparing links rather than methods. The link scale is bisected until the Bayes AUC
-hits a declared target, which is what makes a recovery-versus-ceiling CURVE possible -- and the point where
-two methods cross on that curve is a finding, whereas their ranking at one hand-picked signal level is a
-choice made by whoever picked it.
+**Difficulty is set by calibrating to an achievable ceiling, not by choosing coefficients.** A coefficient of 0.8 means something entirely different under a
+logistic link than under a parity gate, so a suite that pins coefficients is comparing links rather than methods. The link scale is bisected until the Bayes AUC
+hits a declared target, which is what makes a recovery-versus-ceiling CURVE possible -- and the point where two methods cross on that curve is a finding,
+whereas their ranking at one hand-picked signal level is a choice made by whoever picked it.
 
-The Bayes AUC itself is computed exactly from the realised probabilities rather than simulated. For the
-Bayes-optimal score the ranking IS the probability, so the AUC is the probability that a random positive
-outranks a random negative, and both are known per row: the numerator is a sum over ordered pairs weighted
-by ``p_i (1 - p_j)``, which a sort turns into a linear pass. No sampling noise, no seed dependence, no
-convergence question.
+The Bayes AUC itself is computed exactly from the realised probabilities rather than simulated. For the Bayes-optimal score the ranking IS the probability, so
+the AUC is the probability that a random positive outranks a random negative, and both are known per row: the numerator is a sum over ordered pairs weighted by
+``p_i (1 - p_j)``, which a sort turns into a linear pass. No sampling noise, no seed dependence, no convergence question.
 """
 
 from __future__ import annotations
@@ -56,9 +51,8 @@ def sigmoid(values: np.ndarray) -> np.ndarray:
 def probability_from_score(score: np.ndarray, kind: str = "logistic") -> np.ndarray:
     """Map a latent score to a probability.
 
-    ``threshold`` is deliberately not fully deterministic: probabilities of exactly zero and one make the
-    sample log-loss ceiling zero and attainable only in the limit, and a scenario that wants that must ask
-    for it explicitly rather than getting it as a side effect of choosing a link.
+    ``threshold`` is deliberately not fully deterministic: probabilities of exactly zero and one make the sample log-loss ceiling zero and attainable only in the
+    limit, and a scenario that wants that must ask for it explicitly rather than getting it as a side effect of choosing a link.
     """
     if kind == "threshold":
         return np.asarray(np.clip(0.5 + 0.45 * np.sign(score), 0.01, 0.99), dtype=np.float64)
@@ -92,9 +86,8 @@ def bayes_auc(probability: np.ndarray) -> float:
 
         AUC = sum_{i,j} p_i (1 - p_j) [p_i > p_j] + 0.5 * [p_i == p_j], normalised by sum_{i,j} p_i (1 - p_j)
 
-    Sorting once turns the double sum into cumulative sums, so this is exact and O(n log n) rather than
-    estimated by simulation -- which matters because the ceiling is what every regret figure is measured
-    against, and a noisy denominator would propagate into all of them.
+    Sorting once turns the double sum into cumulative sums, so this is exact and O(n log n) rather than estimated by simulation -- which matters because the ceiling
+    is what every regret figure is measured against, and a noisy denominator would propagate into all of them.
     """
     p = np.asarray(probability, dtype=np.float64).ravel()
     if p.size < 2:
@@ -104,11 +97,10 @@ def bayes_auc(probability: np.ndarray) -> float:
     q_sorted = 1.0 - p_sorted
     cumulative_q = np.concatenate(([0.0], np.cumsum(q_sorted)))
 
-    # Strictly-smaller mass is measured to the start of a row's OWN tie group, not to its own position: a
-    # prefix sum would count earlier members of the same group as smaller, which turns a bed where every
-    # probability is identical -- every pair a tie, ceiling one half -- into a reported ceiling of one.
-    # Vectorised over the tie groups (audit 04-F14): a group starts where the sorted value changes, and each row takes its group's
-    # start and end from those boundaries, so the per-row Python loop becomes a few array gathers over the same cumulative sums.
+    # Strictly-smaller mass is measured to the start of a row's OWN tie group, not to its own position: a prefix sum would count earlier members of the same group as
+    # smaller, which turns a bed where every probability is identical -- every pair a tie, ceiling one half -- into a reported ceiling of one. Vectorised over the tie
+    # groups (audit 04-F14): a group starts where the sorted value changes, and each row takes its group's start and end from those boundaries, so the per-row Python
+    # loop becomes a few array gathers over the same cumulative sums.
     starts_flag = np.empty(p_sorted.size, dtype=bool)
     starts_flag[0] = True
     starts_flag[1:] = p_sorted[1:] != p_sorted[:-1]
@@ -131,8 +123,7 @@ def bayes_auc(probability: np.ndarray) -> float:
 def bayes_brier(probability: np.ndarray) -> float:
     """Return the Brier score of the Bayes-optimal predictor: the mean of ``p (1 - p)``.
 
-    Exact in expectation over the labels given the realised probabilities, which is the honest comparator
-    for an arm scored on those same rows.
+    Exact in expectation over the labels given the realised probabilities, which is the honest comparator for an arm scored on those same rows.
     """
     p = np.asarray(probability, dtype=np.float64)
     return float(np.mean(p * (1.0 - p)))
@@ -150,17 +141,14 @@ def _finite_bracket(
 ) -> Tuple[float, Optional[float], float, Optional[float]]:
     """Move each bracket end inward until its AUC is finite, returning ``(low, lo_auc, high, hi_auc)``.
 
-    A bracket end that saturates is common and is not a reason to abandon calibration. A link whose raw
-    score spans tens of units -- every published reference bed does, because their coefficients are stated
-    in the units of their own inputs -- drives the logistic to exactly zero and one at the wide end of the
-    scale bracket, and the resulting degenerate probability vector has no finite AUC. Treating that as "the
-    bed cannot be calibrated" ships the bed at unit scale with whatever difficulty that happens to give:
-    Friedman-1 came out at an achievable AUC of 0.966 while its spec declared 0.85, and nothing downstream
-    said so.
+    A bracket end that saturates is common and is not a reason to abandon calibration. A link whose raw score spans tens of units -- every published reference bed
+    does, because their coefficients are stated in the units of their own inputs -- drives the logistic to exactly zero and one at the wide end of the scale
+    bracket, and the resulting degenerate probability vector has no finite AUC. Treating that as "the bed cannot be calibrated" ships the bed at unit scale with
+    whatever difficulty that happens to give:
+    Friedman-1 came out at an achievable AUC of 0.966 while its spec declared 0.85, and nothing downstream said so.
 
-    Halving inward finds a finite end in a handful of steps, and the returned bracket is then a genuine one
-    for the bisection that follows. ``None`` for an end means no finite value exists anywhere along it,
-    which is a real failure and is reported as one.
+    Halving inward finds a finite end in a handful of steps, and the returned bracket is then a genuine one for the bisection that follows. ``None`` for an end
+    means no finite value exists anywhere along it, which is a real failure and is reported as one.
     """
     lo_auc: Optional[float] = None
     hi_auc: Optional[float] = None
@@ -219,8 +207,7 @@ def calibrate_scale(
     if target_auc <= lo_auc:
         return low, lo_auc
     if target_auc >= hi_auc:
-        # The declared difficulty is beyond what this structure can reach: report the miss instead of
-        # silently returning the widest scale as though it had been achieved.
+        # The declared difficulty is beyond what this structure can reach: report the miss instead of silently returning the widest scale as though it had been achieved.
         logger.warning("target AUC %.3f exceeds the reachable %.3f at scale %.3g", target_auc, hi_auc, high)
         return high, hi_auc
 

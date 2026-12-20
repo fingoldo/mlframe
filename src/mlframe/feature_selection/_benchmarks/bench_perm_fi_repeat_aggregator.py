@@ -1,10 +1,9 @@
 """Cross-repeat aggregator for sklearn permutation importance: mean vs median vs trimmed-mean.
 
-Production default path: ``get_feature_importances`` (feature_selection/wrappers/_helpers_importance.py)
-resolves importance_getter='auto' -> 'permutation' below the cost cap, then aggregates the (p x n_repeats)
-``permutation_importance(...).importances`` matrix across repeats with ``importances_mean`` (the sklearn mean).
-The lever: would a robust cross-repeat aggregator (median / 20%-trimmed-mean) recover the true feature
-relevance better when an unlucky permutation produces an outlier loss?
+Production default path: ``get_feature_importances`` (feature_selection/wrappers/_helpers_importance.py) resolves importance_getter='auto' -> 'permutation'
+below the cost cap, then aggregates the (p x n_repeats) ``permutation_importance(...).importances`` matrix across repeats with ``importances_mean`` (the sklearn
+mean). The lever: would a robust cross-repeat aggregator (median / 20%-trimmed-mean) recover the true feature relevance better when an unlucky permutation
+produces an outlier loss?
 
 Honest metric: spearman(importance_vector, |true_weight| relevance) over 5 synthetic scenarios x 4 seeds,
 at the two realistic small n_repeats (3, 5).
@@ -12,11 +11,10 @@ at the two realistic small n_repeats (3, 5).
 VERDICT (KEEP mean; median/trim REJECTED as default):
   n_repeats=3:  mean=0.4450  median=0.4416 (9 win / 11 lose)  trim20=0.4450 (all tie -- 20% of 3 trims nothing)
   n_repeats=5:  mean=0.4639  median=0.4619 (12 win /  8 lose) trim20=0.4606 (12 win / 8 lose)
-Neither alternative beats the mean on the metric mean: median's cell-wins are tiny while its losses are
-larger (net negative mean-of-means at both repeat counts), and at n_repeats=3 it loses the cell vote too.
-With only 3-5 repeats the median throws away the very averaging that suppresses per-permutation noise, so
-the arithmetic mean stays the most accurate default. Re-run on a host that affords more repeats (n_repeats
->= 15, where a trimmed mean could plausibly win) before reconsidering.
+Neither alternative beats the mean on the metric mean: median's cell-wins are tiny while its losses are larger (net negative mean-of-means at both repeat
+counts), and at n_repeats=3 it loses the cell vote too. With only 3-5 repeats the median throws away the very averaging that suppresses per-permutation noise,
+so the arithmetic mean stays the most accurate default. Re-run on a host that affords more repeats (n_repeats >= 15, where a trimmed mean could plausibly win)
+before reconsidering.
 
 Run: python -m mlframe.feature_selection._benchmarks.bench_perm_fi_repeat_aggregator
 """

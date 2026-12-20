@@ -2,13 +2,10 @@
 real speedup vs the current num_workers=0 default?
 
 Context: the current default of num_workers=0 was set as a safety measure
-because TorchDataset holds the entire frame in its closure (pickled per worker
-on Windows / CoW-broken on Linux). On HUGE frames (10+ GB) any value > 0 is a
-memory landmine. But on SMALL frames (< 2 GB) the data loading single-thread
-becomes the bottleneck.
+because TorchDataset holds the entire frame in its closure (pickled per worker on Windows / CoW-broken on Linux). On HUGE frames (10+ GB) any value > 0 is a
+memory landmine. But on SMALL frames (< 2 GB) the data loading single-thread becomes the bottleneck.
 
-This bench varies (n_rows, n_features, num_workers) and reports
-batches-per-second + wall time for one epoch.
+This bench varies (n_rows, n_features, num_workers) and reports batches-per-second + wall time for one epoch.
 
 Usage:
     python -m mlframe.training._benchmarks.bench_dataloader_workers
@@ -42,8 +39,7 @@ def _make_dataset(n_rows: int, n_features: int) -> "TensorDataset":
 
 
 def _bench_one(n_rows: int, n_features: int, batch_size: int, num_workers: int) -> Tuple[float, float]:
-    """Return (wall_seconds, batches_per_sec) for one full pass through the
-    dataset at the given num_workers setting."""
+    """Return (wall_seconds, batches_per_sec) for one full pass through the dataset at the given num_workers setting."""
     ds = _make_dataset(n_rows, n_features)
     dl = DataLoader(
         ds,

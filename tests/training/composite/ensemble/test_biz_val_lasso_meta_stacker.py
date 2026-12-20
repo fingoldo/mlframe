@@ -1,10 +1,9 @@
 """biz_value: Lasso meta-stacker auto-zeroes weak/redundant ensemble members.
 
 Synthetic: two informative components (``a``, ``b``, weighted 0.7/0.3 into ``y``) plus several REDUNDANT copies
-of ``a`` with tiny added noise (near-duplicates a Ridge stacker keeps small-but-nonzero weight on, spreading its
-L2 budget) and several pure-noise components with zero true relationship to ``y``. A Lasso stacker's L1 penalty
-should drive the redundant/noise components' coefficients to exactly zero, keeping only the genuinely
-informative ones -- a sparse, self-selecting ensemble in one fit, unlike Ridge's dense shrinkage.
+of ``a`` with tiny added noise (near-duplicates a Ridge stacker keeps small-but-nonzero weight on, spreading its L2 budget) and several pure-noise components
+with zero true relationship to ``y``. A Lasso stacker's L1 penalty should drive the redundant/noise components' coefficients to exactly zero, keeping only the
+genuinely informative ones -- a sparse, self-selecting ensemble in one fit, unlike Ridge's dense shrinkage.
 """
 
 from __future__ import annotations
@@ -41,9 +40,8 @@ def test_biz_val_lasso_meta_stacker_zeroes_redundant_and_noise_components():
     lasso_n_zero = int(np.sum(np.asarray(lasso.coef_) == 0.0))
     ridge_n_zero = int(np.sum(np.asarray(ridge.coef_) == 0.0))
 
-    # 6 of 10 components (4 redundant + 4 pure-noise, indices 2..9) carry no genuinely new information beyond
-    # ``a``/``b`` (indices 0, 1) -- Lasso should zero out a real share of them (measured 3/6); Ridge's dense L2
-    # shrinkage should not.
+    # 6 of 10 components (4 redundant + 4 pure-noise, indices 2..9) carry no genuinely new information beyond ``a``/``b`` (indices 0, 1) -- Lasso should zero out a
+    # real share of them (measured 3/6); Ridge's dense L2 shrinkage should not.
     assert lasso_n_zero >= 3, f"expected Lasso to zero out a real share of the 6 redundant/noise components, got {lasso_n_zero} zeroed (coef_={lasso.coef_})"
     assert ridge_n_zero <= 1, f"expected Ridge's dense shrinkage to keep coefficients nonzero (sanity check on the synthetic), got {ridge_n_zero} zeroed"
     assert lasso_n_zero > ridge_n_zero, f"expected Lasso to zero out strictly more components than Ridge, got lasso={lasso_n_zero} ridge={ridge_n_zero}"

@@ -1,9 +1,8 @@
 """Registry-driven property legs every transform must satisfy; a new registry entry is covered automatically.
 
-The max-error round trip across scale, offset and size lives in ``test_composite_transforms_registry_contract.py``. This
-module adds the legs that contract does not reach: degenerate inputs (a constant base, a constant y, missing group
-labels), an over-restrictive y domain, params that grow with the training rows, and two names sharing one function
-triple.
+The max-error round trip across scale, offset and size lives in ``test_composite_transforms_registry_contract.py``. This module adds the legs that contract does
+not reach: degenerate inputs (a constant base, a constant y, missing group labels), an over-restrictive y domain, params that grow with the training rows, and
+two names sharing one function triple.
 """
 
 from __future__ import annotations

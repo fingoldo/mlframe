@@ -1,6 +1,5 @@
-"""Helpers for composite-target discovery: winning-spec diagnostics render, per-target discovery-frame
-construction (no caller mutation), and the config+library-version signature used for cache invalidation.
-Carved from _phase_composite_discovery.py; the parent re-imports these names."""
+"""Helpers for composite-target discovery: winning-spec diagnostics render, per-target discovery-frame construction (no caller mutation), and the
+config+library-version signature used for cache invalidation. Carved from _phase_composite_discovery.py; the parent re-imports these names."""
 from __future__ import annotations
 
 import logging
@@ -25,21 +24,18 @@ def _render_composite_discovery_diagnostics(
 ) -> List[str]:
     """Render the winning-spec target-distribution + MI-gain diagnostics into the run's chart tree.
 
-    The y-vs-T chart is a train-time selection diagnostic, so it plots the ``train_idx`` rows only, and only those with a
-    finite T: a domain-violating row has no T (drawing it at an imputed constant made a spurious spike), and val / test
-    rows must not shape it. The number of rows left out is in the title.
+    The y-vs-T chart is a train-time selection diagnostic, so it plots the ``train_idx`` rows only, and only those with a finite T: a domain-violating row has no T
+    (drawing it at an imputed constant made a spurious spike), and val / test rows must not shape it. The number of rows left out is in the title.
 
-    One ``plot_mi_gain_with_jitter`` per raw target (ranks the accepted specs), plus one
-    ``plot_target_distribution`` per accepted spec (y-vs-T shape sanity-check). Both are small
-    per-spec diagnostics; the helpers already subsample huge inputs internally. Returns the saved
-    paths so the caller can stamp them into ``metadata`` for the chart-summary log.
+    One ``plot_mi_gain_with_jitter`` per raw target (ranks the accepted specs), plus one ``plot_target_distribution`` per accepted spec (y-vs-T shape sanity-check).
+    Both are small per-spec diagnostics; the helpers already subsample huge inputs internally. Returns the saved paths so the caller can stamp them into
+    ``metadata`` for the chart-summary log.
 
     Layout: ``<data_dir>/charts/<target>/composite_discovery/``, matching the ``<data_dir>/charts/<target>/...``
-    convention every other chart type follows via ``_setup_model_directories``. These used to land flat in
-    ``data_dir`` as ``composite_<target>_<suffix>.png``, so a multi-target run dumped every composite chart
-    into the run root alongside the data artifacts instead of grouping them per target under ``charts/``.
-    Discovery runs before any model exists, hence a ``composite_discovery`` leaf rather than the per-model
-    ``<model>/<target_type>/<cur_target>`` tail the trained-model charts use.
+    convention every other chart type follows via ``_setup_model_directories``. These used to land flat in ``data_dir`` as ``composite_<target>_<suffix>.png``, so a
+    multi-target run dumped every composite chart into the run root alongside the data artifacts instead of grouping them per target under ``charts/``. Discovery
+    runs before any model exists, hence a ``composite_discovery`` leaf rather than the per-model ``<model>/<target_type>/<cur_target>`` tail the trained-model
+    charts use.
     """
     from mlframe.training.composite.shared import note_rows
 
@@ -99,10 +95,9 @@ def _render_composite_discovery_diagnostics(
 def _build_disc_df_for_target(filtered_train_df, target_name: str, y_train_aligned):
     """Build a per-target discovery frame that injects ``target_name`` WITHOUT mutating the caller's ``filtered_train_df``.
 
-    A shallow ``copy(deep=False)`` + setitem can promote and mutate the SHARED block depending on the dtype layout, so the
-    injected target intermittently appeared on the caller's frame and leaked into the next target's iteration as a feature.
-    ``append_column`` builds a new frame whose existing columns are the source's buffers: the caller is untouched and the
-    loop pays no per-target frame copy (this runs once per regression target).
+    A shallow ``copy(deep=False)`` + setitem can promote and mutate the SHARED block depending on the dtype layout, so the injected target intermittently appeared
+    on the caller's frame and leaked into the next target's iteration as a feature. ``append_column`` builds a new frame whose existing columns are the source's
+    buffers: the caller is untouched and the loop pays no per-target frame copy (this runs once per regression target).
     """
     return append_column(filtered_train_df, target_name, np.asarray(y_train_aligned))
 
@@ -110,24 +105,18 @@ def _build_disc_df_for_target(filtered_train_df, target_name: str, y_train_align
 def _discovery_config_signature(config: Any) -> ConfigSignatureV1:
     """Stable JSON-derived signature of a CompositeTargetDiscoveryConfig.
 
-    Combined with library versions so a dependency bump invalidates
-    cached specs - this is the cache-poisoning protection: a CatBoost
-    upgrade changes MI bin boundaries, a polars 1->2 bump changes
-    categorical codes, a numpy 2.x bump changes RNG semantics, so we
-    MUST refit. The version tuple covers every library whose semantics
-    can shift the discovered specs:
+    Combined with library versions so a dependency bump invalidates cached specs - this is the cache-poisoning protection: a CatBoost upgrade changes MI bin
+    boundaries, a polars 1->2 bump changes categorical codes, a numpy 2.x bump changes RNG semantics, so we MUST refit. The version tuple covers every library whose
+    semantics can shift the discovered specs:
 
       * ``mlframe`` - our own version (any change is a refit signal)
       * ``sklearn`` - shared transformers; MI estimator lives here
-      * ``lightgbm`` / ``catboost`` / ``xgboost`` - inner models for
-        the tiny-model rerank phase
-      * ``polars`` - categorical/string dtype codes that feed into
-        domain checks + signatures
+      * ``lightgbm`` / ``catboost`` / ``xgboost`` - inner models for the tiny-model rerank phase
+      * ``polars`` - categorical/string dtype codes that feed into domain checks + signatures
       * ``numpy`` - dtype promotions + RNG defaults changed in 2.x
       * ``scipy`` - Wilcoxon implementation
       * ``pandas`` - dtype dispatch on the fallback path
-      * ``python`` - major.minor (3.11 -> 3.12 changes pickle proto +
-        dict ordering side-effects in some serialisers)
+      * ``python`` - major.minor (3.11 -> 3.12 changes pickle proto + dict ordering side-effects in some serialisers)
     """
     import sys
 
@@ -158,8 +147,7 @@ def _discovery_config_signature(config: Any) -> ConfigSignatureV1:
         if _ver_str is None:
             versions[_name] = "absent"
             continue
-        # Major.minor only -- patch bumps invalidate every cached spec even though MI /
-        # Wilcoxon / boosting math is unchanged. Strip patch + any dev / rc tags.
+        # Major.minor only -- patch bumps invalidate every cached spec even though MI / Wilcoxon / boosting math is unchanged. Strip patch + any dev / rc tags.
         _parts = _ver_str.split(".")
         if len(_parts) >= 2 and _parts[0].isdigit():
             _ver_str = f"{_parts[0]}.{_parts[1].split('+')[0].split('rc')[0].split('dev')[0]}"

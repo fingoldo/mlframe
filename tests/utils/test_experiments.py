@@ -1,10 +1,8 @@
 """Tests for ``mlframe.utils.experiments`` -- A/B experiment/route DB lookups.
 
-``_validate_and_join_fields`` is the security-relevant piece: every DB-calling function routes its
-caller-supplied ``fields`` through it before f-string-interpolating the result into a SQL SELECT, so an
-unknown/unsafe field name must never reach the query string. DB calls (``safe_execute`` /
-``safe_execute_values``) are monkeypatched -- no real database is needed to test the allowlisting,
-row-unpacking, or query-shape logic.
+``_validate_and_join_fields`` is the security-relevant piece: every DB-calling function routes its caller-supplied ``fields`` through it before
+f-string-interpolating the result into a SQL SELECT, so an unknown/unsafe field name must never reach the query string. DB calls (``safe_execute`` /
+``safe_execute_values``) are monkeypatched -- no real database is needed to test the allowlisting, row-unpacking, or query-shape logic.
 """
 
 from __future__ import annotations
@@ -61,8 +59,7 @@ class TestValidateAndJoinFields:
             _validate_and_join_fields("id,secret_column", frozenset({"id", "name"}))
 
     def test_sql_injection_attempt_raises(self):
-        """A field crafted to break out of the allowlisted column list (e.g. a subquery or comment
-        injection) must be rejected outright, not partially sanitized."""
+        """A field crafted to break out of the allowlisted column list (e.g. a subquery or comment injection) must be rejected outright, not partially sanitized."""
         with pytest.raises(ValueError, match="Unknown or unsafe field"):
             _validate_and_join_fields("id; drop table experiments;--", frozenset({"id", "name"}))
 

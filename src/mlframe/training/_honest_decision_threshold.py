@@ -1,9 +1,8 @@
 """Report the decision threshold the classification metrics were computed at, and the one the data actually supports.
 
-Every crisp metric the suite prints -- accuracy, precision, recall, F1, the confusion matrix -- describes a
-decision rule at 0.5. Nobody chose 0.5; it is the default of the function that produced the predictions. On the
-production run that motivated this block the base rate was 2.6%, where 0.5 is close to "predict nobody", and the
-printed precision/recall pair therefore described a rule no operator would deploy.
+Every crisp metric the suite prints -- accuracy, precision, recall, F1, the confusion matrix -- describes a decision rule at 0.5. Nobody chose 0.5; it is the
+default of the function that produced the predictions. On the production run that motivated this block the base rate was 2.6%, where 0.5 is close to "predict
+nobody", and the printed precision/recall pair therefore described a rule no operator would deploy.
 
 Two deliberate limits:
 
@@ -77,10 +76,9 @@ def decision_threshold_block(
     result is a recommendation; absent, the objective is F1 and the result is explicitly informational.
     """
     if oof_probs is None or oof_target is None:
-        # Name the knob. OOF predictions are off by default (``oof_n_splits=0``), so on a stock run this block
-        # reports "skipped" every time and reads like a defect rather than a setting -- a production log showed
-        # exactly that. Tuning on val or test instead is not an option: val already drove early stopping, and
-        # selecting on test converts the one honest estimate into a fitted one.
+        # Name the knob. OOF predictions are off by default (``oof_n_splits=0``), so on a stock run this block reports "skipped" every time and reads like a defect rather
+        # than a setting -- a production log showed exactly that. Tuning on val or test instead is not an option: val already drove early stopping, and selecting on test
+        # converts the one honest estimate into a fitted one.
         return {
             "status": "skipped",
             "reason": "no OOF probabilities / target -- set oof_n_splits>=2 to compute them; the threshold must "

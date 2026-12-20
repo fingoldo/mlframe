@@ -1,7 +1,6 @@
-"""Shared helpers for the per-domain ``_ktc_dispatch.py`` modules (calibration, inference,
-votenrank, training/composite/discovery): small utilities independently duplicated across those
-modules, consolidated here so a fix can't silently drift out of sync across copies. Each module
-keeps its own ``_ENV_KEY``/``_VALID_BACKENDS``/``_KERNEL_NAME`` domain config and dispatch table.
+"""Shared helpers for the per-domain ``_ktc_dispatch.py`` modules (calibration, inference, votenrank, training/composite/discovery): small utilities independently
+duplicated across those modules, consolidated here so a fix can't silently drift out of sync across copies. Each module keeps its own
+``_ENV_KEY``/``_VALID_BACKENDS``/``_KERNEL_NAME`` domain config and dispatch table.
 """
 from __future__ import annotations
 
@@ -68,9 +67,8 @@ def measure_backend(fn: Callable[[], object], n_iters: int = 3, setup: Optional[
     """Warm ``fn`` once then return its best wall-clock time in milliseconds over ``n_iters`` runs.
 
     ``setup`` runs before every call and is NOT timed. It exists for kernels that mutate their input buffer:
-    re-running such a kernel on its own output measures an already-converged no-op, while giving each
-    iteration a fresh copy inside the timed region charges the backend for an allocation its production call
-    site never makes. Restoring the buffer in ``setup`` is the only form that measures the production shape.
+    re-running such a kernel on its own output measures an already-converged no-op, while giving each iteration a fresh copy inside the timed region charges the
+    backend for an allocation its production call site never makes. Restoring the buffer in ``setup`` is the only form that measures the production shape.
     """
     if setup is not None:
         setup()

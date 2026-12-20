@@ -1,9 +1,8 @@
 """Label-distribution drift report is auto-wired and runs unconditionally before training (A7-12).
 
-SELECTION_BIAS.md claims ``compute_label_distribution_drift`` is wired into the suite automatically and fires before
-training. The per-target diagnostics entrypoint takes no ``verbose`` flag and always computes + stamps the drift report
-into metadata, so the diagnostic does not depend on verbose. This pins that contract so a future refactor cannot make
-the drift computation/metadata conditional on verbose.
+SELECTION_BIAS.md claims ``compute_label_distribution_drift`` is wired into the suite automatically and fires before training. The per-target diagnostics
+entrypoint takes no ``verbose`` flag and always computes + stamps the drift report into metadata, so the diagnostic does not depend on verbose. This pins that
+contract so a future refactor cannot make the drift computation/metadata conditional on verbose.
 """
 
 from __future__ import annotations

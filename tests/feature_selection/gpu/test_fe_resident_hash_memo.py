@@ -1,8 +1,7 @@
 """Regression tests for the id()-keyed content-hash memo (mrmr_audit_2026-07-20 gpu_residency.md #6):
-``_fe_resident_operands._content_hash_memoized`` skips the O(n) recompute when the SAME host array
-object (by identity) is hashed repeatedly -- the common case of a fit-constant y/z handed unchanged
-to every one of the ~9 documented resident-operand roles each round -- while staying exact: a
-recycled id() with different content, or a genuinely different array, still gets a full recompute.
+``_fe_resident_operands._content_hash_memoized`` skips the O(n) recompute when the SAME host array object (by identity) is hashed repeatedly -- the common case
+of a fit-constant y/z handed unchanged to every one of the ~9 documented resident-operand roles each round -- while staying exact: a recycled id() with
+different content, or a genuinely different array, still gets a full recompute.
 """
 
 from __future__ import annotations
@@ -30,8 +29,7 @@ class TestContentHashMemo:
     """Direct unit coverage of the memoization contract."""
 
     def test_memoized_hash_matches_direct_hash(self):
-        """The memoized hash must equal a direct (unmemoized) recompute -- the memo is a caching
-        layer, never a different hash function."""
+        """The memoized hash must equal a direct (unmemoized) recompute -- the memo is a caching layer, never a different hash function."""
         from mlframe.feature_selection.filters._fe_resident_operands import _content_hash, _content_hash_memoized, clear_hash_memo
 
         clear_hash_memo()
@@ -40,8 +38,7 @@ class TestContentHashMemo:
         clear_hash_memo()
 
     def test_repeated_same_object_hits_the_memo(self):
-        """Calling the memoized hash repeatedly on the SAME array object must return the identical
-        value every time (the memo-hit path), matching a fresh recompute."""
+        """Calling the memoized hash repeatedly on the SAME array object must return the identical value every time (the memo-hit path), matching a fresh recompute."""
         from mlframe.feature_selection.filters._fe_resident_operands import _content_hash, _content_hash_memoized, clear_hash_memo
 
         clear_hash_memo()
@@ -53,11 +50,9 @@ class TestContentHashMemo:
         clear_hash_memo()
 
     def test_different_content_at_the_same_object_is_detected(self):
-        """Mutating the SAME array object in place (same id, different content) must invalidate the
-        memo -- the shape/dtype check alone cannot catch an in-place content mutation, so this pins
-        the documented behavior: the memo trusts identity for a READ-ONLY fit-constant operand; a
-        caller that mutates an array in place between calls is outside the documented contract, but
-        the resulting hash must still reflect the array's CURRENT content, never a stale cached one."""
+        """Mutating the SAME array object in place (same id, different content) must invalidate the memo -- the shape/dtype check alone cannot catch an in-place content
+        mutation, so this pins the documented behavior: the memo trusts identity for a READ-ONLY fit-constant operand; a caller that mutates an array in place between
+        calls is outside the documented contract, but the resulting hash must still reflect the array's CURRENT content, never a stale cached one."""
         from mlframe.feature_selection.filters._fe_resident_operands import _content_hash, _content_hash_memoized, clear_hash_memo
 
         clear_hash_memo()
@@ -97,9 +92,8 @@ class TestResidentOperandDedupUnaffected:
     """The memo must not change resident_operand's own correctness/dedup contract."""
 
     def test_resident_operand_still_dedups_same_content_across_roles(self):
-        """resident_operand must still return the SAME cached device array when the same content is
-        requested under different role labels -- the memo only speeds up the hash, it must not
-        change resident_operand's cross-role content-dedup behavior."""
+        """resident_operand must still return the SAME cached device array when the same content is requested under different role labels -- the memo only speeds up the
+        hash, it must not change resident_operand's cross-role content-dedup behavior."""
         from mlframe.feature_selection.filters._fe_resident_operands import clear_fe_resident_operands, resident_operand
 
         clear_fe_resident_operands()
@@ -110,9 +104,8 @@ class TestResidentOperandDedupUnaffected:
         clear_fe_resident_operands()
 
     def test_resident_operand_still_detects_different_content(self):
-        """resident_operand must still upload a FRESH device buffer when the content genuinely
-        differs, even when the memo is warm from a prior call on a different (or the same, mutated)
-        object."""
+        """resident_operand must still upload a FRESH device buffer when the content genuinely differs, even when the memo is warm from a prior call on a different (or the
+        same, mutated) object."""
         from mlframe.feature_selection.filters._fe_resident_operands import clear_fe_resident_operands, resident_operand
 
         clear_fe_resident_operands()

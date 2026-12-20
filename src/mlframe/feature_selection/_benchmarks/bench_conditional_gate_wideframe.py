@@ -122,10 +122,9 @@ def _fp_at_scale(op: str) -> dict:
 
 
 def _additive_fp_gate() -> dict:
-    """ADDITIVE specificity gate: a purely additive y = sum(x0..x{nd-1}) (NO regime structure) must inject ZERO gate features on
-    binary AND 10-bin-regression targets over 3 seeds x {3,4}-driver. The broadened best-existing-op baseline (a+b/a+c/b+c/a+b+c)
-    captures the additive signal a piecewise gate used to partially reconstruct -- without it the binned-regression / 4-driver
-    cases injected 1 spurious gate feature."""
+    """ADDITIVE specificity gate: a purely additive y = sum(x0..x{nd-1}) (NO regime structure) must inject ZERO gate features on binary AND 10-bin-regression targets
+    over 3 seeds x {3,4}-driver. The broadened best-existing-op baseline (a+b/a+c/b+c/a+b+c) captures the additive signal a piecewise gate used to partially
+    reconstruct -- without it the binned-regression / 4-driver cases injected 1 spurious gate feature."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     results = []

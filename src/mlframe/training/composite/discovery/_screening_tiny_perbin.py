@@ -1,8 +1,7 @@
 """Tiny-model RMSE / CV helpers for composite-target screening.
 
-Every moved symbol is re-exported from ``composite_screening`` so existing
-``from mlframe.training.composite_screening import _build_tiny_model`` (and the
-other six moved names) imports continue to work.
+Every moved symbol is re-exported from ``composite_screening`` so existing ``from mlframe.training.composite_screening import _build_tiny_model`` (and the other
+six moved names) imports continue to work.
 
 What lives here:
   - ``_silence_tiny_model_output`` (CB / LGB log-silencer context)
@@ -26,13 +25,12 @@ if TYPE_CHECKING:
     from ..transforms import Transform
 
 import numpy as np
+from mlframe._finite import all_finite
 
 # Hoisted from a lazy import inside ``_one_fold``. The lazy form raced under joblib threading + n_jobs > 1:
-# two folds simultaneously executing ``from ..estimator import _y_train_clip_bounds`` could see a
-# partially-loaded composite.estimator module on Python's import dance, leaving the local name unbound for
-# the second thread -- the lazy import silently raised NameError, the outer ``except Exception`` swallowed
-# it, and the fold returned NaN. Sibling ``composite_screening.py`` already imports at module level so there
-# is no circular-dep concern.
+# two folds simultaneously executing ``from ..estimator import _y_train_clip_bounds`` could see a partially-loaded composite.estimator module on Python's import
+# dance, leaving the local name unbound for the second thread -- the lazy import silently raised NameError, the outer ``except Exception`` swallowed it, and the
+# fold returned NaN. Sibling ``composite_screening.py`` already imports at module level so there is no circular-dep concern.
 from mlframe.training.composite.estimator.shared import smeared_prediction
 from mlframe.training.composite.estimator.shared import y_train_clip_bounds as _y_train_clip_bounds
 
@@ -46,6 +44,7 @@ from ._screening_tiny_shared import (
 )
 from ._fold_refit import refit_transform_on_fold
 from ._lgb_shared_fold import fit_on_rows, fit_on_shared_fold, lgb_params
+from ._row_gather_cache import gathered_rows
 from ._ridge_shared_fold import fit_ridge_on_shared_fold
 from mlframe.training.composite.transforms.shared import call_transform
 from mlframe.utils.array_shape import shape_of
@@ -57,13 +56,10 @@ def _per_bin_rmse(
     bin_var: np.ndarray,
     n_bins: int = 5,
 ) -> np.ndarray:
-    """RMSE within each quantile-bin of ``bin_var``. Returns
-    array of shape ``(n_bins,)``; bins with too few rows return NaN.
+    """RMSE within each quantile-bin of ``bin_var``. Returns array of shape ``(n_bins,)``; bins with too few rows return NaN.
 
-    Used by the regime-aware gate to detect specs that beat raw on
-    average but underperform within a particular slice of the data
-    (e.g. logratio is correct on multiplicative-regime rows but
-    actively wrong on additive-regime rows; mean RMSE hides this).
+    Used by the regime-aware gate to detect specs that beat raw on average but underperform within a particular slice of the data (e.g. logratio is correct on
+    multiplicative-regime rows but actively wrong on additive-regime rows; mean RMSE hides this).
     """
     finite = np.isfinite(y_true) & np.isfinite(y_hat) & np.isfinite(bin_var)
     if finite.sum() < n_bins * 5:
@@ -94,15 +90,12 @@ def _per_bin_from_fold_preds(
 
     ``fold_preds`` is the ``(val_y_true, val_y_hat, val_idx)`` list returned by
     :func:`_tiny_cv_rmse_raw_y` with ``return_fold_preds=True``; ``val_idx``
-    indexes into the SAME finite-y-masked space as ``bin_var_clean`` (the caller
-    masks ``bin_var`` with ``isfinite(y_train)`` exactly as the function does).
+    indexes into the SAME finite-y-masked space as ``bin_var_clean`` (the caller masks ``bin_var`` with ``isfinite(y_train)`` exactly as the function does).
 
     Reproduces the in-function per-bin path bit-for-bit: per fold call
     :func:`_per_bin_rmse` on ``bin_var_clean[val_idx]`` then ``np.nanmean`` the
-    surviving per-fold arrays. Because the raw-y model is independent of
-    ``bin_var``, this yields the identical array a fresh ``_tiny_cv_rmse_raw_y``
-    call with ``bin_var=`` would -- with no refit, so K specs over distinct
-    bases share one fit.
+    surviving per-fold arrays. Because the raw-y model is independent of ``bin_var``, this yields the identical array a fresh ``_tiny_cv_rmse_raw_y`` call with
+    ``bin_var=`` would -- with no refit, so K specs over distinct bases share one fit.
     """
     per_bin_arrays = []
     for y_true, y_hat, val_idx in fold_preds:
@@ -127,10 +120,9 @@ def _fold_fit_inputs(transform, fitted_params, y_clean, base_clean, t_clean, gro
     scoring the fold with them credits the spec for structure its own parameters absorbed. A degenerate refit keeps
     the global params, so a spec that scored before still scores.
     """
-    # Per-fold transform refit. The global ``fitted_params`` were fit on every screening row, so they already saw
-    # this fold's held-out rows: scoring that fold with them credits the spec for structure its own parameters
-    # absorbed (linear_residual's alpha/beta, a spline's knots), and the flexible residuals win the rerank on it.
-    # A degenerate fold returns None and keeps the global params, so a spec that scored before still scores.
+    # Per-fold transform refit. The global ``fitted_params`` were fit on every screening row, so they already saw this fold's held-out rows: scoring that fold with
+    # them credits the spec for structure its own parameters absorbed (linear_residual's alpha/beta, a spline's knots), and the flexible residuals win the rerank on
+    # it. A degenerate fold returns None and keeps the global params, so a spec that scored before still scores.
     fold_params = fitted_params
     t_fit = t_clean[fit_rows]
     _refit = refit_transform_on_fold(
@@ -154,7 +146,7 @@ def _fold_fit_inputs(transform, fitted_params, y_clean, base_clean, t_clean, gro
                 ),
                 dtype=np.float64,
             )
-            if np.all(np.isfinite(_t_try)):
+            if all_finite(_t_try):
                 fold_params, fit_rows, t_fit = _p_fold, _rows_fold, _t_try
     return fold_params, fit_rows, t_fit
 
@@ -228,9 +220,8 @@ def _fit_fold_model(
 def _fitted_domain_mask(transform: Any, y_train: np.ndarray, base_train: np.ndarray, fitted_params: Any) -> np.ndarray:
     """Rows on the transform's domain, refined by its fitted-params-aware check when it has one.
 
-    The fitted check knows things the pre-fit one cannot (log_y's offset, centered_ratio's c+eps). Without it, rows valid
-    pre-fit but outside the TRUE fitted domain produce a NaN T, and the non-finite guard then discards the WHOLE spec's
-    rerank score -- silently dropping a spec that is perfectly valid on its real domain.
+    The fitted check knows things the pre-fit one cannot (log_y's offset, centered_ratio's c+eps). Without it, rows valid pre-fit but outside the TRUE fitted domain
+    produce a NaN T, and the non-finite guard then discards the WHOLE spec's rerank score -- silently dropping a spec that is perfectly valid on its real domain.
     """
     valid = np.asarray(transform.domain_check(y_train, base_train), dtype=bool)
     dcf = getattr(transform, "domain_check_fitted", None)
@@ -269,7 +260,8 @@ def _build_yscale_population(
         pop_mask = finite_y
         y_pop = np.asarray(y_train, dtype=np.float64)[pop_mask]
         base_pop = np.asarray(base_train, dtype=np.float64)[pop_mask]
-        x_pop = x_train_matrix[pop_mask]
+        # One shared gather per (matrix, mask): specs on the same base with the same finite-y rows then reuse each other's masked-fold datasets.
+        x_pop = gathered_rows(x_train_matrix, pop_mask) if isinstance(x_train_matrix, np.ndarray) else x_train_matrix[pop_mask]
         valid_pop = np.asarray(valid, dtype=bool)[pop_mask]
         if int(valid_pop.sum()) < cv_folds * 10:
             return None
@@ -284,7 +276,7 @@ def _build_yscale_population(
             fitted_params,
             groups=_transform_groups[valid_pop] if _transform_groups is not None else None,
         )
-        if not np.all(np.isfinite(t_pop[valid_pop])):
+        if not all_finite(t_pop[valid_pop]):
             return None
         y_clean = y_pop
         base_clean = base_pop
@@ -293,16 +285,14 @@ def _build_yscale_population(
         _split_valid_mask = valid_pop
         _group_mask = pop_mask
     else:
-        # Skip the full-matrix fancy-index copy of the wide feature matrix when
-        # every row is valid (mirror the raw-y no-copy gate at the top of
-        # _tiny_cv_rmse_raw_y). Downstream reads x_clean[train_fold]/x_clean[val_fold]
-        # (which fancy-index a copy regardless), so passing the view is bit-identical.
+        # Skip the full-matrix fancy-index copy of the wide feature matrix when every row is valid (mirror the raw-y no-copy gate at the top of _tiny_cv_rmse_raw_y).
+        # Downstream reads x_clean[train_fold]/x_clean[val_fold] (which fancy-index a copy regardless), so passing the view is bit-identical.
         y_clean = y_train.astype(np.float64) if _all_valid else y_train[valid].astype(np.float64)
         base_clean = base_train.astype(np.float64) if _all_valid else base_train[valid].astype(np.float64)
         x_clean = x_train_matrix if _all_valid else x_train_matrix[valid]
         _transform_groups = _g_in if (_g_in is None or _all_valid) else _g_in[valid]
         t_clean = call_transform(transform, "forward", y_clean, base_clean, fitted_params, groups=_transform_groups)
-        if not np.all(np.isfinite(t_clean)):
+        if not all_finite(t_clean):
             return None
         _split_valid_mask = None  # every split row is trainable
         _group_mask = valid if not _all_valid else None
@@ -385,14 +375,10 @@ def _yscale_one_fold(
                 transform, "inverse", t, _base_for_inverse, _fold_params, groups=transform_groups[val_fold] if transform_groups is not None else None
             ),
         )
-        # Wrapper-aware clipping. The
-        # production CompositeTargetEstimator.predict applies
-        # the same y-clip on inverse output to keep predictions
-        # inside a physically plausible range. Mirror that here
-        # so screening RMSE matches deployed RMSE (otherwise
-        # heavy-tail transforms like logratio look better in
-        # screening than they actually deliver).
-        # _y_train_clip_bounds is imported at module level above (race-safe across joblib threading folds). The y-clip envelope is fit on the domain-valid train rows (the rows the production estimator's clip bounds were learned from).
+        # Wrapper-aware clipping. The production CompositeTargetEstimator.predict applies the same y-clip on inverse output to keep predictions inside a physically
+        # plausible range. Mirror that here so screening RMSE matches deployed RMSE (otherwise heavy-tail transforms like logratio look better in screening than they
+        # actually deliver). _y_train_clip_bounds is imported at module level above (race-safe across joblib threading folds). The y-clip envelope is fit on the
+        # domain-valid train rows (the rows the production estimator's clip bounds were learned from).
         y_clip_low, y_clip_high = _y_train_clip_bounds(y_clean[_fit_rows])
         y_hat = np.clip(
             y_hat.astype(np.float64),
@@ -428,11 +414,8 @@ def _yscale_one_fold(
             )
         return rmse, per_bin
     except Exception as _e:
-        # Failed fold reported as NaN -> np.nanmean over surviving folds
-        # silently shifts the screening RMSE toward well-behaved folds
-        # (K_eff < K with no signal). At least WARN-log per failure so
-        # operators see why the effective fold count dropped. The NaN
-        # return semantics are preserved (caller knows to use nanmean).
+        # Failed fold reported as NaN -> np.nanmean over surviving folds silently shifts the screening RMSE toward well-behaved folds (K_eff < K with no signal). At least
+        # WARN-log per failure so operators see why the effective fold count dropped. The NaN return semantics are preserved (caller knows to use nanmean).
         import logging as _logging
 
         _logging.getLogger(__name__).warning(
@@ -474,29 +457,19 @@ def _tiny_cv_rmse_y_scale(
     """Compute CV-RMSE of a tiny model on the y-scale (after inverse).
 
     1. Apply ``transform.forward`` to (y_train, base_train) -> T.
-    2. K-fold split on the train rows. With ``time_aware=True`` the split
-       is a sklearn ``TimeSeriesSplit`` -- past-only train / future
-       holdout for each fold -- which matches the production ordering
-       for autoregressive bases (lag features). Random
-       K-fold on a lag base leaks future->past and over-rates the spec.
-    3. For each fold: fit tiny model on T_train_fold, predict T_hat
-       on the held-out fold, apply transform.inverse to recover
-       y_hat in the original scale, score against y_held.
+    2. K-fold split on the train rows. With ``time_aware=True`` the split is a sklearn ``TimeSeriesSplit`` -- past-only train / future holdout for each fold --
+       which matches the production ordering for autoregressive bases (lag features). Random K-fold on a lag base leaks future->past and over-rates the spec.
+    3. For each fold: fit tiny model on T_train_fold, predict T_hat on the held-out fold, apply transform.inverse to recover y_hat in the original scale, score
+       against y_held.
     4. Return mean across folds.
 
-    Folds run in parallel when ``n_jobs > 1`` via joblib. Each fold
-    fit gets ``n_jobs_per_fit = max(1, total_cpus // n_jobs)`` cores
-    so the inner LightGBM doesn't oversubscribe. NaN if anything
-    degenerates so callers can deprioritise.
+    Folds run in parallel when ``n_jobs > 1`` via joblib. Each fold fit gets ``n_jobs_per_fit = max(1, total_cpus // n_jobs)`` cores so the inner LightGBM doesn't
+    oversubscribe. NaN if anything degenerates so callers can deprioritise.
 
-    When the transform's fitted domain excludes some finite-y rows, the val
-    population is the full finite-y set (raw-y baseline parity); the model trains
-    only on the domain but each fold scores its full val rows with a y_train_median
-    fallback on the off-domain ones (mirrors CompositeTargetEstimator.predict).
-    The all-valid common case is bit-identical and keeps the no-copy fast path.
-    cProfile note: the emulation adds one ``np.isfinite(y_train)`` + one ``.any()``
-    on the common (all-valid) path -- <0.1 ms at n=20k vs the ~26 ms fold fits, far
-    under the actionable threshold; no further optimization needed.
+    When the transform's fitted domain excludes some finite-y rows, the val population is the full finite-y set (raw-y baseline parity); the model trains only on
+    the domain but each fold scores its full val rows with a y_train_median fallback on the off-domain ones (mirrors CompositeTargetEstimator.predict). The
+    all-valid common case is bit-identical and keeps the no-copy fast path. cProfile note: the emulation adds one ``np.isfinite(y_train)`` + one ``.any()`` on the
+    common (all-valid) path -- <0.1 ms at n=20k vs the ~26 ms fold fits, far under the actionable threshold; no further optimization needed.
     """
     x_clean: Any = None
     n = len(y_train)
@@ -536,8 +509,7 @@ def _tiny_cv_rmse_y_scale(
         n_bins=n_bins,
     )
 
-    # ``splits`` was built above (GroupKFold path inserted before this
-    # function body so groups-aware tiny-CV uses the same fold contract).
+    # ``splits`` was built above (GroupKFold path inserted before this function body so groups-aware tiny-CV uses the same fold contract).
     # Outer silence wrap: the lightgbm-logger level bump (and its whole-tree _clear_cache) happens ONCE here instead of once per fold via the reentrancy guard in _silence_tiny_model_output.
     with _silence_tiny_model_output(family):
         if n_jobs > 1 and len(splits) > 1:
@@ -551,12 +523,9 @@ def _tiny_cv_rmse_y_scale(
             except ImportError:
                 fold_results = [_one_fold(tr, va) for tr, va in splits]
         else:
-            # Serial early-stop: track partial-sum and break when
-            # the final mean is GUARANTEED to exceed early_stop_threshold,
-            # i.e. ``sum_so_far > early_stop_threshold * cv_folds``. Even if
-            # all remaining folds return 0, the mean = sum / cv_folds > thr.
-            # Saves 30-66% of fold-fit compute on candidates that the gate
-            # will reject anyway.
+            # Serial early-stop: track partial-sum and break when the final mean is GUARANTEED to exceed early_stop_threshold, i.e. ``sum_so_far > early_stop_threshold *
+            # cv_folds``. Even if all remaining folds return 0, the mean = sum / cv_folds > thr. Saves 30-66% of fold-fit compute on candidates that the gate will reject
+            # anyway.
             fold_results = []
             _sum_so_far = 0.0
             _n_finite_so_far = 0
@@ -645,15 +614,12 @@ def _resolve_perbin_cv_groups(groups, y_train, _group_mask, cv_folds, cv_splitte
     if groups is not None:
         _g_arr = np.asarray(groups)
         if _g_arr.shape[0] == len(y_train):
-            # Align groups to whichever population the split runs on -- the
-            # finite-y superset under fallback emulation, else the valid subset.
+            # Align groups to whichever population the split runs on -- the finite-y superset under fallback emulation, else the valid subset.
             groups_clean = _g_arr[_group_mask] if _group_mask is not None else _g_arr
             _n_groups = int(np.unique(groups_clean).size)
             if _n_groups < cv_folds:
-                # Groups requested but too few distinct groups survive the
-                # domain mask -> silent downgrade to KFold (different fold
-                # population, no group separation). WARN so the operator sees
-                # why the group split did not apply.
+                # Groups requested but too few distinct groups survive the domain mask -> silent downgrade to KFold (different fold population, no group separation). WARN so the
+                # operator sees why the group split did not apply.
                 _fallback_desc = "the caller-supplied cv_splitter" if cv_splitter is not None else ("TimeSeriesSplit" if time_aware else "shuffled KFold")
                 logger.warning(
                     "_tiny_cv_rmse_y_scale: groups supplied but only %d distinct "
@@ -674,17 +640,13 @@ def _resolve_perbin_cv_splitter(cv_splitter, groups_clean, x_clean, time_aware, 
     from sklearn.model_selection import GroupKFold, TimeSeriesSplit
 
     if cv_splitter is not None:
-        # Escape hatch (parity with _tiny_cv_rmse_raw_y): a caller-supplied
-        # splitter wins over the groups/time_aware/KFold auto-pick.
+        # Escape hatch (parity with _tiny_cv_rmse_raw_y): a caller-supplied splitter wins over the groups/time_aware/KFold auto-pick.
         kf = cv_splitter
         splits = list(kf.split(x_clean, groups=groups_clean)) if groups_clean is not None else list(kf.split(x_clean))
     elif groups_clean is not None:
         if time_aware:
-            # Both group- and time-awareness were requested but the splitter
-            # can honour only one; GroupKFold wins and the temporal ordering is
-            # dropped (future->past leak risk on autoregressive bases). WARN once
-            # per call so the operator can supply a grouped forward-chaining
-            # cv_splitter if both must hold.
+            # Both group- and time-awareness were requested but the splitter can honour only one; GroupKFold wins and the temporal ordering is dropped (future->past leak risk
+            # on autoregressive bases). WARN once per call so the operator can supply a grouped forward-chaining cv_splitter if both must hold.
             logger.warning(
                 "_tiny_cv_rmse_y_scale: both groups and time_aware were "
                 "requested; GroupKFold takes precedence and the temporal order "

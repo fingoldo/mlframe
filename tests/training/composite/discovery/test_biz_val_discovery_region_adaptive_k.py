@@ -1,13 +1,11 @@
 """Biz-value: ``region_adaptive_k`` captures a regime-varying ``(y, base)`` relationship.
 
-``fit_region_adaptive`` cuts ``base`` into ``k`` quantile regions and fits the best per-region transform, frozen on
-train. On a target whose ``y -> base`` map genuinely changes shape across the base range (different additive offset /
-slope per region), too few regions (``k=2``) cannot represent the regime structure, so the region-adaptive
-reconstruction of ``y`` carries large residuals; matching the true regime count (``k=4``) collapses them.
+``fit_region_adaptive`` cuts ``base`` into ``k`` quantile regions and fits the best per-region transform, frozen on train. On a target whose ``y -> base`` map
+genuinely changes shape across the base range (different additive offset / slope per region), too few regions (``k=2``) cannot represent the regime structure,
+so the region-adaptive reconstruction of ``y`` carries large residuals; matching the true regime count (``k=4``) collapses them.
 
-The win is the round-trip reconstruction error ``inverse(forward(y))`` per region count: ``k=4`` must beat ``k=2`` on a
-4-regime synthetic. A regression that ignores ``region_adaptive_k`` (hardcodes a single region count) flattens the gap
-and FAILS the test.
+The win is the round-trip reconstruction error ``inverse(forward(y))`` per region count: ``k=4`` must beat ``k=2`` on a 4-regime synthetic. A regression that
+ignores ``region_adaptive_k`` (hardcodes a single region count) flattens the gap and FAILS the test.
 """
 
 from __future__ import annotations

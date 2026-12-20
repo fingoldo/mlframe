@@ -73,9 +73,8 @@ def _run_pydoclint() -> dict[str, str]:
     Keyed on the function/class the message names, not the line: a line number goes stale on any edit above the
     docstring, which reported every moved finding as new. A symbol with the same code twice in one file gets ``#2``.
 
-    pydoclint prints every scanned file's path unconditionally (even with zero findings) followed by an
-    indented ``LINE: CODE: message`` line per violation, so only the indented lines are findings; the most
-    recent unindented, non-"Skipping" line is the file the following findings belong to.
+    pydoclint prints every scanned file's path unconditionally (even with zero findings) followed by an indented ``LINE: CODE: message`` line per violation, so only
+    the indented lines are findings; the most recent unindented, non-"Skipping" line is the file the following findings belong to.
     """
     import shutil
 

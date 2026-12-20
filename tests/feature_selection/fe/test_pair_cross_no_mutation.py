@@ -1,8 +1,7 @@
 """Regression: generate_pair_cross_basis_features must NOT mutate the caller's DataFrame.
 
-Found by the hidden-flaw audit (2026-06-22): the NaN mean-fill used
-``np.asarray(X[col].to_numpy(), float64)`` (an alias of the DataFrame's float64 block) + ``np.copyto``,
-which overwrote the caller's NaNs in place -- corrupting any downstream missingness-FE. Fixed by copying.
+Found by the hidden-flaw audit (2026-06-22): the NaN mean-fill used ``np.asarray(X[col].to_numpy(), float64)`` (an alias of the DataFrame's float64 block) +
+``np.copyto``, which overwrote the caller's NaNs in place -- corrupting any downstream missingness-FE. Fixed by copying.
 """
 
 from __future__ import annotations

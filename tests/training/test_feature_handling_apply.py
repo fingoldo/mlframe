@@ -1,21 +1,13 @@
 """
-End-to-end integration tests for the phase-Q
-``feature_handling_apply()`` bridge.
+End-to-end integration tests for the phase-Q ``feature_handling_apply()`` bridge.
 
 Coverage (round-3 T22 e2e gold path):
-  * Sparse-aware models (XGB / CB / LGB / linear) get two-track
-    output; trained model fits without crash.
-  * Dense-only models (HGB / MLP-like) get single-track dense
-    output; trained model fits.
-  * Multi-handler chain (TF-IDF + custom) concatenated correctly
-    with disambiguated names.
-  * Target encoder via FHC -> uses LeakageSafeEncoder OOF; no
-    train-AUC inflation.
-  * FeatureCache reuses fitted handlers across multiple model
-    fits (call_count == 1 across N models).
-  * ``feature_handling_config`` kwarg accepted by
-    ``train_mlframe_models_suite`` and validated against active
-    model list.
+  * Sparse-aware models (XGB / CB / LGB / linear) get two-track output; trained model fits without crash.
+  * Dense-only models (HGB / MLP-like) get single-track dense output; trained model fits.
+  * Multi-handler chain (TF-IDF + custom) concatenated correctly with disambiguated names.
+  * Target encoder via FHC -> uses LeakageSafeEncoder OOF; no train-AUC inflation.
+  * FeatureCache reuses fitted handlers across multiple model fits (call_count == 1 across N models).
+  * ``feature_handling_config`` kwarg accepted by ``train_mlframe_models_suite`` and validated against active model list.
 """
 
 from __future__ import annotations
@@ -211,9 +203,8 @@ class TestCacheReuse:
         fhc = tfidf_only(max_features=20)
         cache = FeatureCache(CacheConfig(persistence="off"))
 
-        # Manual fit-call counter via monkeypatch (mock.patch.autospec
-        # breaks self-binding through the wraps= path on bound methods).
-        # The wrapper calls through so the encoder still fits properly.
+        # Manual fit-call counter via monkeypatch (mock.patch.autospec breaks self-binding through the wraps= path on bound methods). The wrapper calls through so the
+        # encoder still fits properly.
         original_fit = TextColumnEncoder.fit
         call_count = [0]
 
@@ -232,13 +223,11 @@ class TestCacheReuse:
                 cache=cache,
                 candidate_text_columns=["review"],
             )
-        # All three should hit the cache after the first fit -- exactly
-        # one TextColumnEncoder.fit call for the entire run.
+        # All three should hit the cache after the first fit -- exactly one TextColumnEncoder.fit call for the entire run.
         assert call_count[0] == 1, f"TextColumnEncoder.fit called {call_count[0]} times across 3 models; expected 1 (cache miss only on first model)"
 
     def test_cache_hit_yields_identical_matrix(self, synthetic_train_df):
-        """Round-3 T4: cache HIT must return same data, not a stale
-        reference."""
+        """Round-3 T4: cache HIT must return same data, not a stale reference."""
         fhc = tfidf_only(max_features=15)
         cache = FeatureCache(CacheConfig(persistence="off"))
 
@@ -256,8 +245,7 @@ class TestCacheReuse:
             cache=cache,
             candidate_text_columns=["review"],
         )
-        # Both should have same vocab fitted on train -> same sparse
-        # matrix shape AND content for the review column.
+        # Both should have same vocab fitted on train -> same sparse matrix shape AND content for the review column.
         m1 = res1.train.sparse_block
         m2 = res2.train.sparse_block
         np.testing.assert_array_equal(m1.toarray(), m2.toarray())
@@ -378,8 +366,7 @@ class TestAutoDetect:
 class TestSuiteKwarg:
     """Groups tests covering suite kwarg."""
     def test_train_mlframe_models_suite_accepts_fhc_kwarg(self):
-        """The kwarg must be present in the suite signature and
-        accept a FeatureHandlingConfig instance without raising."""
+        """The kwarg must be present in the suite signature and accept a FeatureHandlingConfig instance without raising."""
         import inspect
         from mlframe.training.core import train_mlframe_models_suite
 
@@ -387,8 +374,7 @@ class TestSuiteKwarg:
         assert "feature_handling_config" in sig.parameters
 
     def test_invalid_fhc_for_active_models_raises(self):
-        """If the resolved plan has model-axis-method mismatches, the
-        suite raises at start with a combined error message."""
+        """If the resolved plan has model-axis-method mismatches, the suite raises at start with a combined error message."""
         from mlframe.training.feature_handling import (
             LearnableEmbeddingParams,
         )

@@ -1,17 +1,13 @@
 """Regression: the FE noise-gate dispatcher honours the GPU opt-out BEFORE the KTC lookup.
 
-Under ``CUDA_VISIBLE_DEVICES=""`` (the documented mlframe "no GPU on this run" convention)
-cupy still enumerates the device on some builds, so a cached GPU ``backend_choice`` routed
-the noise-gate to the cupy path whose device->host copy hangs indefinitely -- not an
-exception, so the GPU try/except never caught it. The dispatcher must force the CPU kernel
-when the user opted out of CUDA.
+Under ``CUDA_VISIBLE_DEVICES=""`` (the documented mlframe "no GPU on this run" convention) cupy still enumerates the device on some builds, so a cached GPU
+``backend_choice`` routed the noise-gate to the cupy path whose device->host copy hangs indefinitely -- not an exception, so the GPU try/except never caught it.
+The dispatcher must force the CPU kernel when the user opted out of CUDA.
 
-Contract probe: under opt-out the dispatcher returns a valid ``fe_mi[K]`` WITHOUT ever
-entering the GPU twin (``_batch_mi_with_noise_gate_gpu``). We spy on the GPU twin and assert
-it is never called (it is the device path the opt-out must skip), rather than relying on the
-caller-passed CPU kernel being invoked verbatim -- the dispatcher legitimately swaps in the
-per-host KTC-selected njit kernel via ``select_batch_mi_kernel``, so a sentinel passed as
-``batch_mi_kernel`` is not the right liveness probe.
+Contract probe: under opt-out the dispatcher returns a valid ``fe_mi[K]`` WITHOUT ever entering the GPU twin (``_batch_mi_with_noise_gate_gpu``). We spy on the
+GPU twin and assert it is never called (it is the device path the opt-out must skip), rather than relying on the caller-passed CPU kernel being invoked verbatim
+-- the dispatcher legitimately swaps in the per-host KTC-selected njit kernel via ``select_batch_mi_kernel``, so a sentinel passed as ``batch_mi_kernel`` is not
+the right liveness probe.
 """
 
 from __future__ import annotations

@@ -1,9 +1,8 @@
 """Threading proof: the binning-free smoothed isotonic reliability overlay is default-ON in suite reliability diagrams.
 
-The overlay is composed inside ``build_calibration_spec`` from the raw per-row ``(raw_probs, raw_labels)`` pairs. These
-tests prove the SUITE call chain (``report_probabilistic_model_perf`` -> ``fast_calibration_report`` ->
-``show_calibration_plot`` -> ``build_calibration_spec``) threads those raw arrays down end-to-end via the DSL render
-path, so the overlay actually reaches the figure spec -- not just when ``build_calibration_spec`` is called directly.
+The overlay is composed inside ``build_calibration_spec`` from the raw per-row ``(raw_probs, raw_labels)`` pairs. These tests prove the SUITE call chain
+(``report_probabilistic_model_perf`` -> ``fast_calibration_report`` -> ``show_calibration_plot`` -> ``build_calibration_spec``) threads those raw arrays down
+end-to-end via the DSL render path, so the overlay actually reaches the figure spec -- not just when ``build_calibration_spec`` is called directly.
 """
 
 from __future__ import annotations

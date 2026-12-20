@@ -1,8 +1,7 @@
 """Regression tests for the mrmr audit fix wave (see audits/mrmr_audit_2026-07-25/).
 
-Fast, unit-level pins for the bug fixes whose inputs can be constructed directly (no full MRMR fit); the
-fit-level and GPU-parity pins live alongside the existing group-aware / FE tests. Each test fails on the
-pre-fix code and passes post-fix.
+Fast, unit-level pins for the bug fixes whose inputs can be constructed directly (no full MRMR fit); the fit-level and GPU-parity pins live alongside the
+existing group-aware / FE tests. Each test fails on the pre-fix code and passes post-fix.
 """
 
 from __future__ import annotations
@@ -180,8 +179,7 @@ def test_group_aware_polars_bridge_matches_pandas_clustering():
 
 
 def test_validate_inputs_catches_non_builtin_float_inf_in_object_column():
-    """MRMR-1: the object-dtype +/-inf guard must catch np.float32/np.float16 infinities too, not
-    only Python float / np.float64 (which subclasses float)."""
+    """MRMR-1: the object-dtype +/-inf guard must catch np.float32/np.float16 infinities too, not only Python float / np.float64 (which subclasses float)."""
     import pandas as pd
 
     from mlframe.feature_selection.filters.mrmr import MRMR
@@ -198,9 +196,8 @@ def test_validate_inputs_catches_non_builtin_float_inf_in_object_column():
 
 
 def test_to_series_rejects_multicolumn_ndarray_y_instead_of_silently_raveling():
-    """MRMR-2: partial_fit's ``_to_series`` must reject a 2-D multi-column ndarray ``y_new``
-    (multilabel/multi-target), matching the DataFrame path's explicit rejection, instead of
-    silently ``.ravel()``-flattening it into ``n*k`` bogus single-target rows."""
+    """MRMR-2: partial_fit's ``_to_series`` must reject a 2-D multi-column ndarray ``y_new`` (multilabel/multi-target), matching the DataFrame path's explicit
+    rejection, instead of silently ``.ravel()``-flattening it into ``n*k`` bogus single-target rows."""
     from mlframe.feature_selection.filters._mrmr_partial_fit import _to_series
 
     y_multi = np.zeros((10, 3))
@@ -216,9 +213,8 @@ def test_to_series_rejects_multicolumn_ndarray_y_instead_of_silently_raveling():
 
 
 def test_validate_string_params_rejects_none_for_params_without_none_sentinel():
-    """MRMR-6: quantization_method=None must raise a clear ValueError from _validate_string_params
-    (the allow-list doesn't include None as a sentinel), not silently pass through to become the
-    literal string "None" deep inside the fit-impl discretisation dispatch."""
+    """MRMR-6: quantization_method=None must raise a clear ValueError from _validate_string_params (the allow-list doesn't include None as a sentinel), not silently
+    pass through to become the literal string "None" deep inside the fit-impl discretisation dispatch."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     est = MRMR(quantization_method=None, random_state=0, n_workers=1, verbose=0)

@@ -1,10 +1,9 @@
 """Biz-value tests for the two FE shortlist transformers without focused biz_value coverage prior to this wave --
 ``compute_class_distance_features`` (cdist) and ``compute_local_lift_features`` (local_lift).
 
-Per memory ``project_mlframe_fe_transformer_shortlist`` only 5 of 103 transformers ship into
-``train_mlframe_models_suite``: cdist / local_lift / BGM / RFF / RSD-kNN. Of these, only RFF had a focused synthetic
-biz_value test; the others were exercised only at the suite level in ``test_biz_val_real_datasets.py``, so a silent
-regression in either kernel would surface only as a global metric drop, not a focused test failure.
+Per memory ``project_mlframe_fe_transformer_shortlist`` only 5 of 103 transformers ship into ``train_mlframe_models_suite``: cdist / local_lift / BGM / RFF /
+RSD-kNN. Of these, only RFF had a focused synthetic biz_value test; the others were exercised only at the suite level in ``test_biz_val_real_datasets.py``, so a
+silent regression in either kernel would surface only as a global metric drop, not a focused test failure.
 
 These tests assert a QUANTITATIVE win on a synthetic where each transformer's mechanism is the clear advantage:
 
@@ -12,8 +11,7 @@ cdist (binary): rare-positive Gaussian mixture. cdist produces per-row distances
 log-gap; a linear model on cdist features lifts ROC-AUC over the same linear model on raw inputs by >=0.05.
 
 local_lift (regression): smooth local-mean target. local_lift computes per-row residual lift vs global mean using
-kNN-aggregated y_train; this is a non-linear feature that Ridge cannot derive from raw inputs but recovers
-substantial R^2 once exposed.
+kNN-aggregated y_train; this is a non-linear feature that Ridge cannot derive from raw inputs but recovers substantial R^2 once exposed.
 """
 
 from __future__ import annotations
@@ -26,11 +24,9 @@ pytestmark = [pytest.mark.fast]
 
 
 def _binary_rare_positive_mixture(n: int = 1000, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    """RING-shaped binary problem: positives sit on a thin annulus around a fixed center; negatives fill the
-    surrounding hyper-ball uniformly. Pure linear models cannot find the radial boundary because the optimal
-    discriminator is the L2 distance from the center -- a non-linear function of all input axes. cdist's
-    distance-to-nearest-positive feature collapses that non-linearity into one column, which a linear model
-    consumes directly.
+    """RING-shaped binary problem: positives sit on a thin annulus around a fixed center; negatives fill the surrounding hyper-ball uniformly. Pure linear models
+    cannot find the radial boundary because the optimal discriminator is the L2 distance from the center -- a non-linear function of all input axes. cdist's
+    distance-to-nearest-positive feature collapses that non-linearity into one column, which a linear model consumes directly.
 
     8 dimensions with a 6-dim noise tail; positives lie on a thin annulus of radius ~3 in the first 2 axes."""
     rng = np.random.default_rng(seed)
@@ -57,8 +53,7 @@ def _binary_rare_positive_mixture(n: int = 1000, seed: int = 0) -> tuple[np.ndar
 
 
 def _smooth_local_target(n: int = 1500, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    """y = sin(pi * X0) * cos(pi * X1) + 0.3 * N(0,1). Local-average kNN of y_train captures the smooth structure
-    that Ridge on raw features cannot."""
+    """y = sin(pi * X0) * cos(pi * X1) + 0.3 * N(0,1). Local-average kNN of y_train captures the smooth structure that Ridge on raw features cannot."""
     rng = np.random.default_rng(seed)
     X = rng.uniform(-1.0, 1.0, size=(n, 4)).astype(np.float32)
     y = (np.sin(np.pi * X[:, 0]) * np.cos(np.pi * X[:, 1]) + 0.3 * rng.standard_normal(n)).astype(np.float32)
@@ -108,9 +103,8 @@ def _ridge():
 
 
 def test_biz_val_class_distance_lifts_linear_auc_on_rare_positive_mixture():
-    """cdist features, when concatenated with raw inputs, must lift logistic-regression CV AUC by >=0.05 absolute on
-    the rare-positive Gaussian-mixture target. Without cdist a linear boundary cannot capture the radial
-    distance-to-positive-cluster geometry.
+    """cdist features, when concatenated with raw inputs, must lift logistic-regression CV AUC by >=0.05 absolute on the rare-positive Gaussian-mixture target. Without
+    cdist a linear boundary cannot capture the radial distance-to-positive-cluster geometry.
 
     Floor 0.05; measured win on the synthetic is typically >=0.10 (raw linear scores ~0.85, cdist-augmented ~0.95
     on the same fixture). A 5% drop in this delta sneaking past would surface a real cdist regression."""
@@ -140,12 +134,10 @@ def test_biz_val_class_distance_lifts_linear_auc_on_rare_positive_mixture():
 
 
 def test_biz_val_local_lift_lifts_ridge_r2_on_smooth_target():
-    """local_lift features, when concatenated with raw inputs, must lift Ridge CV R^2 by >=0.10 absolute on the
-    smooth sin*cos target. Ridge cannot recover non-axis-aligned non-linearity from raw inputs; local_lift's
-    kNN-aggregated y_train residuals expose it directly.
+    """local_lift features, when concatenated with raw inputs, must lift Ridge CV R^2 by >=0.10 absolute on the smooth sin*cos target. Ridge cannot recover
+    non-axis-aligned non-linearity from raw inputs; local_lift's kNN-aggregated y_train residuals expose it directly.
 
-    Floor 0.10; measured win is typically >=0.20 (raw Ridge R^2 near 0 on a purely non-linear target, local_lift
-    -augmented Ridge near 0.30-0.50)."""
+    Floor 0.10; measured win is typically >=0.20 (raw Ridge R^2 near 0 on a purely non-linear target, local_lift -augmented Ridge near 0.30-0.50)."""
     from mlframe.feature_engineering.transformer.local_lift import compute_local_lift_features
 
     X, y = _smooth_local_target(n=1500, seed=0)

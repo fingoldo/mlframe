@@ -1,52 +1,36 @@
 """Layer 61 biz_value: PER-CLUSTER SHARED-BASIS FE.
 
-Validates the new ``hybrid_orth_mi_cluster_basis_fe`` introduced 2026-05-31
-(sibling module ``_orthogonal_cluster_basis_fe``): for each detected
-cluster of correlated source columns, reduce to one aggregate column via
-the chosen aggregator (mean_z / median_z / pc1), then evaluate
-``basis_d(preprocess(aggregate))`` and rank by MI uplift.
+Validates the new ``hybrid_orth_mi_cluster_basis_fe`` introduced 2026-05-31 (sibling module ``_orthogonal_cluster_basis_fe``): for each detected cluster of
+correlated source columns, reduce to one aggregate column via the chosen aggregator (mean_z / median_z / pc1), then evaluate ``basis_d(preprocess(aggregate))``
+and rank by MI uplift.
 
 Why this layer matters
 ----------------------
 
-The cluster scenario ``s_i = z + epsilon_i`` (noisy reflections of a
-latent ``z``) is dominant in real instrument / sensor / multi-source
-data. Layer 21 emits ``basis_n(s_i)`` per individual member, but the
-per-member non-linear signal is degraded by epsilon_i. Layer 7
-``cluster_aggregate`` swaps the cluster down to its PC1/mean_z aggregate
-as a NEW raw feature -- a denoising win on its own -- but it does NOT
-run a basis expansion ON the aggregate. Layer 61 fills that gap: the
-``He_n(mean_z(s_0, s_1, s_2))`` column carries the non-linear signal in
-the latent ``z`` at materially higher SNR than any individual
-``He_n(s_i)``.
+The cluster scenario ``s_i = z + epsilon_i`` (noisy reflections of a latent ``z``) is dominant in real instrument / sensor / multi-source data. Layer 21 emits
+``basis_n(s_i)`` per individual member, but the per-member non-linear signal is degraded by epsilon_i. Layer 7 ``cluster_aggregate`` swaps the cluster down to
+its PC1/mean_z aggregate as a NEW raw feature -- a denoising win on its own -- but it does NOT run a basis expansion ON the aggregate. Layer 61 fills that gap:
+the ``He_n(mean_z(s_0, s_1, s_2))`` column carries the non-linear signal in the latent ``z`` at materially higher SNR than any individual ``He_n(s_i)``.
 
 Contracts pinned
 ----------------
 
-* ``TestSensorMesh``: 5 latents x 3 sensors. The detector finds 5
-  clusters; cluster-basis emits one He_2 aggregate per cluster.
+* ``TestSensorMesh``: 5 latents x 3 sensors. The detector finds 5 clusters; cluster-basis emits one He_2 aggregate per cluster.
 
-* ``TestClusterAggregateSignal``: y depends on ``He_2(mean(cluster1))``
-  with the cluster members carrying heavy iid noise. Cluster-basis
-  emits the He_2(aggregate) column AND its engineered_mi materially
-  beats every member's individual baseline_mi.
+* ``TestClusterAggregateSignal``: y depends on ``He_2(mean(cluster1))`` with the cluster members carrying heavy iid noise. Cluster-basis emits the
+  He_2(aggregate) column AND its engineered_mi materially beats every member's individual baseline_mi.
 
-* ``TestDefaultDisabledByteIdentical``: default
-  ``fe_hybrid_orth_cluster_basis_enable=False`` leaves
-  ``hybrid_orth_features_`` empty (legacy behaviour preserved).
+* ``TestDefaultDisabledByteIdentical``: default ``fe_hybrid_orth_cluster_basis_enable=False`` leaves ``hybrid_orth_features_`` empty (legacy behaviour
+  preserved).
 
-* ``TestPickleAndClone``: sklearn ``clone`` preserves the 4 ctor params;
-  ``pickle`` preserves the ``orth_cluster_basis`` recipes (members,
-  basis, degree, aggregator round-trip).
+* ``TestPickleAndClone``: sklearn ``clone`` preserves the 4 ctor params; ``pickle`` preserves the ``orth_cluster_basis`` recipes (members, basis, degree,
+  aggregator round-trip).
 
-* ``TestRecipeReplay``: ``apply_recipe`` at transform time reproduces
-  the fit-time engineered column bit-equivalently (no y reference, pure
-  function of the member columns).
+* ``TestRecipeReplay``: ``apply_recipe`` at transform time reproduces the fit-time engineered column bit-equivalently (no y reference, pure function of the
+  member columns).
 
-* ``TestAggregateDenoising``: when y depends on the LATENT's He_2
-  and members carry heavy iid noise, the cluster-basis aggregate He_2
-  column has materially higher engineered_mi than the best individual
-  per-member He_2 (the actual claim of the layer).
+* ``TestAggregateDenoising``: when y depends on the LATENT's He_2 and members carry heavy iid noise, the cluster-basis aggregate He_2 column has materially
+  higher engineered_mi than the best individual per-member He_2 (the actual claim of the layer).
 
 NEVER xfail. NEVER mask bugs via runtime workarounds.
 
@@ -95,13 +79,9 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 
 
 def _build_sensor_mesh(seed: int, n: int = 1500, n_latents: int = 5, n_sensors: int = 3, noise_sd: float = 0.1, n_noise: int = 5):
-    """``n_latents`` latents, each loading on ``n_sensors`` sensors with
-    small noise, plus ``n_noise`` pure-noise fillers. y depends on the
-    QUADRATIC of a weighted combination of latents so the He_2 aggregate
-    basis columns lift -- the cluster-basis layer targets non-linear
-    latent signal hidden behind iid member noise. A purely linear
-    additive y would have zero MI uplift over the raw members for any
-    He_n with n >= 2 and the layer wouldn't fire (correctly so).
+    """``n_latents`` latents, each loading on ``n_sensors`` sensors with small noise, plus ``n_noise`` pure-noise fillers. y depends on the QUADRATIC of a weighted
+    combination of latents so the He_2 aggregate basis columns lift -- the cluster-basis layer targets non-linear latent signal hidden behind iid member noise. A
+    purely linear additive y would have zero MI uplift over the raw members for any He_n with n >= 2 and the layer wouldn't fire (correctly so).
     """
     rng = np.random.default_rng(int(seed))
     cols: dict = {}
@@ -115,28 +95,29 @@ def _build_sensor_mesh(seed: int, n: int = 1500, n_latents: int = 5, n_sensors: 
         cols[f"noise_{ki}"] = rng.standard_normal(n)
     X = pd.DataFrame(cols)
     weights = np.linspace(1.0, 0.2, n_latents)
-    # Quadratic latent signal: y triggers on extreme weighted-z magnitude.
-    # ``He_2(weighted z)`` recovers this; the per-cluster aggregate is the
-    # primary signal carrier so the cluster-basis He_2 columns lift.
+    # Quadratic latent signal: y triggers on extreme weighted-z magnitude. ``He_2(weighted z)`` recovers this; the per-cluster aggregate is the primary signal carrier
+    # so the cluster-basis He_2 columns lift.
     score = sum(w * (z * z - 1.0) for w, z in zip(weights, latents))
     y = pd.Series((score + 0.3 * rng.standard_normal(n) > 0).astype(int))
     return X, y, latents
 
 
-def _build_aggregate_signal_frame(seed: int, n: int = 4000, member_noise: float = 0.55):
-    """y = sign(He_2(z) - median) where ``z`` is a single latent and
-    ``s_0, s_1, s_2`` are noisy reflections (``s_i = z + member_noise *
-    epsilon_i``). The aggregate ``mean(s_0, s_1, s_2)`` averages out the
-    noise (variance 1/3 of per-member) so ``He_2(mean)`` recovers the
-    signal far better than ``He_2(s_i)``.
+def _replay_matches(replayed: np.ndarray, fit_time: np.ndarray) -> bool:
+    """The replayed column equals the fit-time column at the coarser of their two precisions: replay returns the criterion type (float32 by default) while the fit
+    column of this direct call is double, so both are rounded to float32 and compared to a few units in the last place; two double columns to 1e-9."""
+    if np.float32 in (np.asarray(replayed).dtype, np.asarray(fit_time).dtype):
+        a32, b32 = np.asarray(replayed, dtype=np.float32), np.asarray(fit_time, dtype=np.float32)
+        return bool(np.allclose(a32, b32, rtol=4 * np.finfo(np.float32).eps, atol=4 * np.finfo(np.float32).tiny))
+    return bool(np.allclose(replayed, fit_time, rtol=1e-9, atol=1e-12))
 
-    Default ``member_noise=0.55`` is calibrated so the per-pair Pearson
-    correlation ``1 / (1 + member_noise^2)`` is ~0.76 -- above the
-    detector's default 0.7 threshold -- AND the aggregate-He_2 vs
-    per-member-He_2 MI ratio is ~1.67x on n=4000 (well above the 1.3x
-    denoising contract floor). Increasing member_noise raises the ratio
-    but drops the correlation below the auto-detect threshold; lowering
-    it does the reverse.
+
+def _build_aggregate_signal_frame(seed: int, n: int = 4000, member_noise: float = 0.55):
+    """y = sign(He_2(z) - median) where ``z`` is a single latent and ``s_0, s_1, s_2`` are noisy reflections (``s_i = z + member_noise * epsilon_i``). The aggregate
+    ``mean(s_0, s_1, s_2)`` averages out the noise (variance 1/3 of per-member) so ``He_2(mean)`` recovers the signal far better than ``He_2(s_i)``.
+
+    Default ``member_noise=0.55`` is calibrated so the per-pair Pearson correlation ``1 / (1 + member_noise^2)`` is ~0.76 -- above the detector's default 0.7
+    threshold -- AND the aggregate-He_2 vs per-member-He_2 MI ratio is ~1.67x on n=4000 (well above the 1.3x denoising contract floor). Increasing member_noise
+    raises the ratio but drops the correlation below the auto-detect threshold; lowering it does the reverse.
     """
     rng = np.random.default_rng(int(seed))
     z = rng.standard_normal(n)
@@ -146,8 +127,7 @@ def _build_aggregate_signal_frame(seed: int, n: int = 4000, member_noise: float 
     cluster_members = [f"s_{i}" for i in range(3)]
     for name in cluster_members:
         cols[name] = z + member_noise * rng.standard_normal(n)
-    # Pad with pure-noise columns so the MI baseline distribution has a
-    # non-trivial reference for the MAD floor.
+    # Pad with pure-noise columns so the MI baseline distribution has a non-trivial reference for the MAD floor.
     for ki in range(4):
         cols[f"noise_{ki}"] = rng.standard_normal(n)
     X = pd.DataFrame(cols)
@@ -169,8 +149,7 @@ class TestSensorMesh:
         detect, _, _, _, _ = _import_cluster_basis_fe()
         X, _, _ = _build_sensor_mesh(seed, n_latents=5, n_sensors=3, noise_sd=0.1)
         clusters = detect(X, corr_threshold=0.7, min_cluster_size=2)
-        # Each latent's 3 sensors are strongly correlated (corr > 0.99 with
-        # noise_sd=0.1); the detector must return exactly 5 clusters.
+        # Each latent's 3 sensors are strongly correlated (corr > 0.99 with noise_sd=0.1); the detector must return exactly 5 clusters.
         assert len(clusters) == 5, f"seed={seed}: detector found {len(clusters)} clusters; expected 5 (one per latent). Detected: {dict(clusters)}"
         # Every cluster has exactly 3 members.
         for anchor, members in clusters.items():
@@ -206,8 +185,7 @@ class TestSensorMesh:
 
 
 # ---------------------------------------------------------------------------
-# Contract 2: aggregate denoises -> He_2(aggregate) has materially higher MI
-# than the best per-member He_2.
+# Contract 2: aggregate denoises -> He_2(aggregate) has materially higher MI than the best per-member He_2.
 # ---------------------------------------------------------------------------
 
 
@@ -216,9 +194,8 @@ class TestAggregateDenoising:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_aggregate_he2_beats_per_member_he2(self, seed):
-        """The headline biz_value claim: when y depends on ``He_2(z)`` and
-        cluster members carry heavy iid noise, the aggregate-He_2 column
-        has materially higher MI(col; y) than the best per-member He_2.
+        """The headline biz_value claim: when y depends on ``He_2(z)`` and cluster members carry heavy iid noise, the aggregate-He_2 column has materially higher MI(col;
+        y) than the best per-member He_2.
         """
         from mlframe.feature_selection.filters._orthogonal_cluster_basis_fe import (
             compute_cluster_aggregate,
@@ -242,9 +219,8 @@ class TestAggregateDenoising:
         agg = compute_cluster_aggregate(X, members, aggregator="mean_z")
         agg_vals = _evaluate_basis_column(agg, "hermite", 2).reshape(-1, 1)
         agg_mi = float(_mi_classif_batch(agg_vals, y_arr, nbins=10)[0])
-        # The aggregate must win by a non-trivial margin. The theoretical
-        # lift is ~3x (variance reduction by N=3 noise members under iid).
-        # We require 1.3x as a finite-n contract floor.
+        # The aggregate must win by a non-trivial margin. The theoretical lift is ~3x (variance reduction by N=3 noise members under iid). We require 1.3x as a finite-n
+        # contract floor.
         assert agg_mi > 1.3 * best_member_mi, (
             f"seed={seed}: aggregate He_2 MI {agg_mi:.4f} does not "
             f"materially beat per-member best {best_member_mi:.4f} "
@@ -257,9 +233,8 @@ class TestClusterAggregateSignal:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_cluster_basis_recovers_aggregate_he2(self, seed):
-        """End-to-end: the cluster-basis path must emit at least one He_2
-        column referencing the cluster's aggregate, and the engineered_mi
-        must beat the best per-member baseline.
+        """End-to-end: the cluster-basis path must emit at least one He_2 column referencing the cluster's aggregate, and the engineered_mi must beat the best per-member
+        baseline.
         """
         _, _, gen_cb, _, _ = _import_cluster_basis_fe()
         X, y, members = _build_aggregate_signal_frame(seed, n=4000, member_noise=0.7)
@@ -307,10 +282,8 @@ class TestDefaultDisabledByteIdentical:
     @pytest.mark.parametrize("seed", SEEDS)
     def test_enable_cluster_basis_appends_engineered(self, seed):
         """Enabling the flag on an auto-detectable cluster fixture appends a cluster_-prefixed engineered column."""
-        # member_noise=0.55 keeps the per-pair correlation ~0.76 (above the
-        # auto-detect default 0.7) so the MRMR-fit auto-detection path
-        # actually fires; the aggregate-denoising tests above use 0.7
-        # because they pass cluster_members explicitly.
+        # member_noise=0.55 keeps the per-pair correlation ~0.76 (above the auto-detect default 0.7) so the MRMR-fit auto-detection path actually fires; the
+        # aggregate-denoising tests above use 0.7 because they pass cluster_members explicitly.
         X, y, _ = _build_aggregate_signal_frame(seed, n=2500, member_noise=0.55)
         m = _make_mrmr(
             fe_hybrid_orth_cluster_basis_enable=True,
@@ -320,8 +293,7 @@ class TestDefaultDisabledByteIdentical:
         ).fit(X, y)
         added = list(getattr(m, "hybrid_orth_features_", []) or [])
         assert added, f"seed={seed}: cluster-basis flag ON should append at least one engineered column to hybrid_orth_features_; got {added}"
-        # At least one appended column must be a cluster-basis name
-        # (prefix ``cluster_``).
+        # At least one appended column must be a cluster-basis name (prefix ``cluster_``).
         assert any(
             c.startswith("cluster_") for c in added
         ), f"seed={seed}: cluster-basis flag ON should append at least one ``cluster_`` engineered column; got {added}"
@@ -417,9 +389,7 @@ class TestRecipeReplay:
             assert r.kind == "orth_cluster_basis", f"seed={seed}: recipe {r.name!r} kind={r.kind!r}, expected 'orth_cluster_basis'."
             replayed = apply_recipe(r, X)
             fit_time = X_aug[r.name].to_numpy()
-            assert np.allclose(
-                replayed, fit_time, rtol=1e-9, atol=1e-12
-            ), f"seed={seed}: recipe {r.name!r} replay drift: max|replayed - fit| = {float(np.max(np.abs(replayed - fit_time)))}; extra={dict(r.extra)}"
+            assert _replay_matches(replayed, fit_time), f"seed={seed}: recipe {r.name!r} replay drift: max|replayed - fit| = {float(np.max(np.abs(replayed - fit_time)))}; extra={dict(r.extra)}"
 
 
 # ---------------------------------------------------------------------------
@@ -457,7 +427,7 @@ class TestAggregatorVariants:
         for r in recipes:
             replayed = apply_recipe(r, X)
             fit_time = X_aug[r.name].to_numpy()
-            assert np.allclose(replayed, fit_time, rtol=1e-9, atol=1e-12), (
+            assert _replay_matches(replayed, fit_time), (
                 f"aggregator={aggregator}: recipe {r.name!r} replay drift: "
                 f"max|replayed - fit| = "
                 f"{float(np.max(np.abs(replayed - fit_time)))}; "

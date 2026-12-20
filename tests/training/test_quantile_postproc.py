@@ -46,9 +46,8 @@ class TestFixCrossing:
         assert np.allclose(once, twice)
 
     def test_isotonic_matches_sklearn_isotonic_regression(self):
-        # The njit PAVA must reproduce sklearn's equal-weight L2 isotonic
-        # projection to FP pooling round-off across many crossing patterns,
-        # varied K, and rows that are already monotone (mono-shortcut path).
+        # The njit PAVA must reproduce sklearn's equal-weight L2 isotonic projection to FP pooling round-off across many crossing patterns, varied K, and rows that are
+        # already monotone (mono-shortcut path).
         """Isotonic matches sklearn isotonic regression."""
         isotonic_regression = pytest.importorskip("sklearn.isotonic").isotonic_regression
         rng = np.random.default_rng(12345)
@@ -60,9 +59,8 @@ class TestFixCrossing:
             for i in range(P.shape[0]):
                 ref[i] = isotonic_regression(P[i].astype(np.float64), increasing=True)
             assert np.max(np.abs(got - ref)) < 1e-12, f"K={K} PAVA != sklearn"
-            # Output must never leak past column K into the next row (the
-            # block-expand bound bug): row sums of the projection equal the
-            # row sums of the input (PAVA preserves total mass).
+            # Output must never leak past column K into the next row (the block-expand bound bug): row sums of the projection equal the row sums of the input (PAVA preserves
+            # total mass).
             assert np.allclose(got.sum(1), P.sum(1))
 
     def test_none_no_op(self):

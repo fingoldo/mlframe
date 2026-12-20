@@ -1,8 +1,7 @@
 """biz_value + regression tests for ``feature_engineering.transformer.swap_noise.swap_noise_augment``.
 
-Covers the opt-in per-column swap-probability mode (``column_swap_probs``): callers corrupt noisy/
-low-signal columns more aggressively than clean/informative ones when generating swap-noise-corrupted input
-for DAE pretraining, instead of the original uniform ``swap_prob`` applied identically to every column.
+Covers the opt-in per-column swap-probability mode (``column_swap_probs``): callers corrupt noisy/ low-signal columns more aggressively than clean/informative
+ones when generating swap-noise-corrupted input for DAE pretraining, instead of the original uniform ``swap_prob`` applied identically to every column.
 """
 
 from __future__ import annotations
@@ -60,11 +59,9 @@ def _fit_dae_variant(X: np.ndarray, *, hidden_size: int, bottleneck_dim: int, ma
 
 
 def test_biz_val_swap_noise_augment_per_column_probs_beat_uniform_for_dae_pretraining():
-    """A DAE pretrained with per-column swap rates (heavy corruption on pure-noise columns, light corruption
-    on informative columns) should yield a bottleneck more predictive of the downstream target than one
-    pretrained with a single uniform rate across all columns -- uniform corruption wastes reconstruction
-    capacity on noise columns while under-corrupting (and so under-forcing robust structure learning on) the
-    columns that actually carry signal."""
+    """A DAE pretrained with per-column swap rates (heavy corruption on pure-noise columns, light corruption on informative columns) should yield a bottleneck more
+    predictive of the downstream target than one pretrained with a single uniform rate across all columns -- uniform corruption wastes reconstruction capacity on
+    noise columns while under-corrupting (and so under-forcing robust structure learning on) the columns that actually carry signal."""
     from sklearn.linear_model import Ridge
     from sklearn.model_selection import train_test_split
 
@@ -75,8 +72,7 @@ def test_biz_val_swap_noise_augment_per_column_probs_beat_uniform_for_dae_pretra
 
     bottleneck_dim = 4
     uniform_rate = 0.2
-    # Same average corruption budget as uniform (0.05*5 + 0.55*5 = 0.6*5 == 0.2*10*3 roughly matched),
-    # concentrated on the noise columns.
+    # Same average corruption budget as uniform (0.05*5 + 0.55*5 = 0.6*5 == 0.2*10*3 roughly matched), concentrated on the noise columns.
     per_col = np.array([0.05] * d_info + [0.55] * d_noise)
 
     dae_uniform, scaler_uniform = _fit_dae_variant(X_train, hidden_size=24, bottleneck_dim=bottleneck_dim, max_iter=500, seed=seed, swap_prob=uniform_rate)
@@ -132,16 +128,13 @@ def test_swap_noise_augment_column_swap_probs_wrong_length_raises():
 
 
 def test_swap_noise_augment_default_behavior_matches_self_exclusion_reference():
-    """Regression guard: not passing ``column_swap_probs`` must reproduce the uniform-rate code path
-    bit-for-bit against an independent reference implementation of the SAME (self-exclusion-corrected)
-    algorithm.
+    """Regression guard: not passing ``column_swap_probs`` must reproduce the uniform-rate code path bit-for-bit against an independent reference implementation of the
+    SAME (self-exclusion-corrected) algorithm.
 
-    fe_transformer_b.md F25: the docstring's contract is "drawn from a genuinely different row of the
-    SAME column" -- the pre-fix algorithm's unrestricted `rng.permutation(n)[:n_swap]` could, by
-    chance, draw a swapped cell's own row index as its own replacement source (a silent no-op
-    corruption, probability ~n_swap/n per cell). This test previously pinned THAT bug as "the correct
-    bit-identical reference"; re-framed to pin the corrected, self-exclusion-respecting algorithm
-    instead -- reverting F25 would fail this test just as surely as it would have failed the old one."""
+    fe_transformer_b.md F25: the docstring's contract is "drawn from a genuinely different row of the SAME column" -- the pre-fix algorithm's unrestricted
+    `rng.permutation(n)[:n_swap]` could, by chance, draw a swapped cell's own row index as its own replacement source (a silent no-op corruption, probability
+    ~n_swap/n per cell). This test previously pinned THAT bug as "the correct bit-identical reference"; re-framed to pin the corrected, self-exclusion-respecting
+    algorithm instead -- reverting F25 would fail this test just as surely as it would have failed the old one."""
     X = np.random.default_rng(42).normal(size=(500, 6))
     out_new = swap_noise_augment(X, swap_prob=0.2, rng=np.random.default_rng(11))
 

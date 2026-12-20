@@ -1,6 +1,5 @@
-"""FE_ROOT_B-10: _frac_diff_single zero-filled any NaN in the input before convolving, so a NaN past
-the first K rows silently corrupted every downstream window that touched it (substituting 0, not
-propagating NaN)."""
+"""FE_ROOT_B-10: _frac_diff_single zero-filled any NaN in the input before convolving, so a NaN past the first K rows silently corrupted every downstream window
+that touched it (substituting 0, not propagating NaN)."""
 
 from __future__ import annotations
 
@@ -10,8 +9,7 @@ from mlframe.feature_engineering.stationarity import frac_diff
 
 
 def test_mid_series_nan_propagates_through_the_next_k_minus_1_rows():
-    """A single NaN at position p (p >= K) must NaN out rows [p, p+K-1] of the output, not silently
-    substitute 0.0 for that value in every window that touches it."""
+    """A single NaN at position p (p >= K) must NaN out rows [p, p+K-1] of the output, not silently substitute 0.0 for that value in every window that touches it."""
     rng = np.random.default_rng(0)
     n, K, p = 200, 20, 100
     values = np.cumsum(rng.normal(size=n))

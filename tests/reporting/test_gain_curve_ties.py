@@ -1,10 +1,8 @@
 """The cumulative-gain curve asserted a ranking the model never made.
 
-Read off every rank, the curve steps through a tied run in whatever order the sort happened to produce --
-but a model cannot rank rows it scored identically. On a 20k-row column of 2-dp tree scores 19,899 of the
-20,000 curve points sat inside a tied run, and merely reshuffling the ties moved the drawn curve by up to
-0.25% of all positives captured. Sampling at distinct scores (run ends) is the honest reading, and the two
-orderings agree exactly there.
+Read off every rank, the curve steps through a tied run in whatever order the sort happened to produce -- but a model cannot rank rows it scored identically. On
+a 20k-row column of 2-dp tree scores 19,899 of the 20,000 curve points sat inside a tied run, and merely reshuffling the ties moved the drawn curve by up to
+0.25% of all positives captured. Sampling at distinct scores (run ends) is the honest reading, and the two orderings agree exactly there.
 """
 
 from __future__ import annotations

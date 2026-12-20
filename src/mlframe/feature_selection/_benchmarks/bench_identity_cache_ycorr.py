@@ -1,13 +1,11 @@
 """Bench: cross-target identity-cache y-correlation gate threshold (A1-06).
 
-The cross-target identity cache short-circuits the FE pipeline when a prior fit on the SAME X-fingerprint
-returned an identity result (all columns kept, nothing engineered). Without a y-correlation gate, a
-genuinely-DIFFERENT target on the same X also hits the cache and gets the (possibly wrong) identity result.
+The cross-target identity cache short-circuits the FE pipeline when a prior fit on the SAME X-fingerprint returned an identity result (all columns kept, nothing
+engineered). Without a y-correlation gate, a genuinely-DIFFERENT target on the same X also hits the cache and gets the (possibly wrong) identity result.
 The gate (mrmr_identity_cache_ycorr_threshold) refuses the short-circuit when |corr(new_y, prior_y)| is below
 the threshold, forcing a correct full fit for the distinct target.
 
-This bench sweeps the threshold and measures, on a fixed X with TWO targets (one highly correlated with the
-caching target, one independent):
+This bench sweeps the threshold and measures, on a fixed X with TWO targets (one highly correlated with the caching target, one independent):
   - correlated target  : should still HIT the cache (perf preserved)
   - independent target : should be REFUSED below the threshold (correctness preserved)
 

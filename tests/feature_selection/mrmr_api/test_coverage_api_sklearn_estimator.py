@@ -1,15 +1,12 @@
 """sklearn-estimator compliance coverage for MRMR.
 
-Gap addressed: the sibling ``test_coverage_core_selection_*`` files cover support/names
-consistency and reproducibility, but NOT the BaseEstimator contract itself --
-``get_params``/``set_params`` round-trip over the constructor, ``clone`` reproducing
-behaviour, ``fit`` returning ``self``, and the fitted-attribute conventions
-(``feature_names_in_`` / ``n_features_in_``).
+Gap addressed: the sibling ``test_coverage_core_selection_*`` files cover support/names consistency and reproducibility, but NOT the BaseEstimator contract
+itself -- ``get_params``/``set_params`` round-trip over the constructor, ``clone`` reproducing behaviour, ``fit`` returning ``self``, and the fitted-attribute
+conventions (``feature_names_in_`` / ``n_features_in_``).
 
-``n_jobs == -1`` and a ``None`` ``parallel_kwargs`` are stored UNMODIFIED by ``__init__``
-(sklearn contract: ctor args must round-trip through ``get_params`` verbatim) and resolved
-lazily at fit time via ``_effective_n_jobs()`` / ``_effective_parallel_kwargs()``
-(``_mrmr_class_config.py``, 08_sklearn_joblib_compat.md finding #1).
+``n_jobs == -1`` and a ``None`` ``parallel_kwargs`` are stored UNMODIFIED by ``__init__`` (sklearn contract: ctor args must round-trip through ``get_params``
+verbatim) and resolved lazily at fit time via ``_effective_n_jobs()`` / ``_effective_parallel_kwargs()`` (``_mrmr_class_config.py``, 08_sklearn_joblib_compat.md
+finding #1).
 """
 
 from __future__ import annotations
@@ -69,8 +66,7 @@ def test_set_params_mutates_in_place_and_returns_self():
 
 @pytest.mark.fast
 def test_n_jobs_minus_one_passes_through_ctor_unresolved():
-    """n_jobs=-1 survives __init__ unmodified (sklearn contract); resolution to a concrete
-    core count happens lazily at fit time via ``_effective_n_jobs()``."""
+    """n_jobs=-1 survives __init__ unmodified (sklearn contract); resolution to a concrete core count happens lazily at fit time via ``_effective_n_jobs()``."""
     m = MRMR(n_jobs=-1)
     assert m.get_params()["n_jobs"] == -1
     assert m._effective_n_jobs() >= 1
@@ -124,8 +120,7 @@ def test_ndarray_fit_synthesizes_feature_names():
 
 
 def test_clone_reproduces_selection_behaviour():
-    """clone(MRMR(...)) produces an unfitted estimator that, fit on the same data+seed,
-    yields the same support_ as the original."""
+    """clone(MRMR(...)) produces an unfitted estimator that, fit on the same data+seed, yields the same support_ as the original."""
     X, y = _data(seed=4)
     MRMR._FIT_CACHE.clear()
     orig = _fast(random_seed=42)

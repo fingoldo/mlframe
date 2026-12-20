@@ -1,10 +1,9 @@
 """Features named like the targets: a post-outcome column the correlation-based leakage check cannot see.
 
 ``analyze_feature_distribution`` flags leakage by |corr(feature, y)| >= 0.99. A column that is only KNOWN after the
-outcome need not correlate with it at all: a production run fed ``target_end_date`` (decomposed into
-``target_end_date_month`` / ``_sin`` / ...) to models whose targets were ``target_total_hours`` / ``target_total_charge``,
-and BaselineDiagnostics ranked ``target_end_date_month`` in their top-3 features. The contract end date is known only
-after the job is done, so those metrics are optimistic.
+outcome need not correlate with it at all: a production run fed ``target_end_date`` (decomposed into ``target_end_date_month`` / ``_sin`` / ...) to models whose
+targets were ``target_total_hours`` / ``target_total_charge``, and BaselineDiagnostics ranked ``target_end_date_month`` in their top-3 features. The contract
+end date is known only after the job is done, so those metrics are optimistic.
 
 Naming is the available signal: the targets of a run share a prefix (``target_`` here), and a FEATURE carrying that same
 prefix was named by the same convention, so it is at least worth a warning. Flagging is deliberate, never an auto-drop:
@@ -32,7 +31,9 @@ def _common_prefix(names: Sequence[str]) -> str:
         if not prefix:
             return ""
     cut = max((prefix.rfind(sep) for sep in _SEPARATORS), default=-1)
-    prefix = prefix[: cut + 1] if cut >= 0 else prefix
+    if cut < 0:
+        return ""
+    prefix = prefix[: cut + 1]
     return prefix if len(prefix) >= _MIN_PREFIX_LEN else ""
 
 

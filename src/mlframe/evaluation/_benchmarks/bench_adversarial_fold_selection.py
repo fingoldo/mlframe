@@ -2,10 +2,9 @@
 
 Run: ``python -m mlframe.evaluation._benchmarks.bench_adversarial_fold_selection``
 
-Cost is dominated by the ``n_splits``-fold LightGBM cross_val_predict fit, inherent to the OOF-probability
-requirement (a self-fulfilling selection without holding out folds during the classifier fit). The iterative
-peel-back path (``n_iterations`` > 1) pays this cost once per iteration, plus one extra full-data importance
-fit per non-final iteration -- profiled separately below to show that extra cost against the one-shot default.
+Cost is dominated by the ``n_splits``-fold LightGBM cross_val_predict fit, inherent to the OOF-probability requirement (a self-fulfilling selection without
+holding out folds during the classifier fit). The iterative peel-back path (``n_iterations`` > 1) pays this cost once per iteration, plus one extra full-data
+importance fit per non-final iteration -- profiled separately below to show that extra cost against the one-shot default.
 """
 from __future__ import annotations
 

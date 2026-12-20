@@ -8,10 +8,8 @@ from typing import Any, Optional
 
 def fi_weighted_drift_score(per_feature: dict[str, Any], feature_importance: Optional[dict[str, float]]) -> Optional[float]:
     """Return ``sum(|z_i| * |fi_i|) / sum(|fi_i|)`` over features with non-zero importance, or ``None`` without importance / weight."""
-    # Compute the FI-weighted aggregate when feature_importance is provided.
-    # Without FI this is None -- the per-feature z-scores alone aren't strong
-    # enough to be a grounded harm signal (drift on a fi=0 feature is
-    # harmless; drift on a dominant feature is potentially catastrophic).
+    # Compute the FI-weighted aggregate when feature_importance is provided. Without FI this is None -- the per-feature z-scores alone aren't strong enough to be a
+    # grounded harm signal (drift on a fi=0 feature is harmless; drift on a dominant feature is potentially catastrophic).
     weighted_score: Optional[float] = None
     if feature_importance is not None:
         _num = 0.0

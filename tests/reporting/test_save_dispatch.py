@@ -14,9 +14,8 @@ from mlframe.reporting.spec import FigureSpec, ScatterPanelSpec
 
 
 def _saved(base: str, backend: str, fmt: str, *, disambiguate: bool = False) -> str:
-    """Where render_and_save writes this (backend, format). The backend name is stamped into the
-    filename ONLY when another backend in the SAME call also writes ``fmt`` (the one case the
-    extension alone can't disambiguate) -- pass ``disambiguate=True`` for that colliding case."""
+    """Where render_and_save writes this (backend, format). The backend name is stamped into the filename ONLY when another backend in the SAME call also writes
+    ``fmt`` (the one case the extension alone can't disambiguate) -- pass ``disambiguate=True`` for that colliding case."""
     return resolve_output_path(base, backend, fmt, disambiguate_backend=disambiguate)
 
 
@@ -43,8 +42,7 @@ def trivial_spec():
 class TestNamingPolicy:
     """Groups tests for: TestNamingPolicy."""
     def test_single_backend_single_format_uses_short_path(self, trivial_spec, tmp_path):
-        """``base_path.fmt`` (no backend in filename) when only one
-        backend × one format requested."""
+        """``base_path.fmt`` (no backend in filename) when only one backend × one format requested."""
         out = parse_plot_output_dsl("matplotlib[png]")
         base = str(tmp_path / "plot")
         render_and_save(trivial_spec, out, base)
@@ -98,25 +96,20 @@ class TestKeepHandles:
         assert isinstance(result, dict) and set(result.keys()) == {"plotly", "matplotlib"}, (
             f"expected exactly {{plotly, matplotlib}} keys; got {set(result.keys()) if isinstance(result, dict) else type(result).__name__}"
         )
-        # Native handles -- each must be the real backend object so callers can chain
-        # .to_html() / .savefig().
+        # Native handles -- each must be the real backend object so callers can chain .to_html() / .savefig().
         assert hasattr(result["plotly"], "to_html")
         assert hasattr(result["matplotlib"], "savefig")
 
 
 class TestInteractiveDisplay:
-    """``interactive=True`` calls ``renderer.show(fig)`` per backend so
-    figures render inline in the notebook cell IN ADDITION to the on-
-    disk save. Auto-detected via ``__IPYTHON__``/``sys.ps1`` when
-    ``interactive=None``; explicit override skips detection."""
+    """``interactive=True`` calls ``renderer.show(fig)`` per backend so figures render inline in the notebook cell IN ADDITION to the on-disk save. Auto-detected via
+    ``__IPYTHON__``/``sys.ps1`` when ``interactive=None``; explicit override skips detection."""
 
     def test_interactive_false_save_only(self, trivial_spec, tmp_path, monkeypatch):
-        """interactive=False: file saved, renderer.show NOT called.
-        Pre-2026-05-10 default behaviour for non-jupyter."""
+        """interactive=False: file saved, renderer.show NOT called. Pre-2026-05-10 default behaviour for non-jupyter."""
         out = parse_plot_output_dsl("matplotlib[png]")
         base = str(tmp_path / "p")
-        # Patch the class method so any instance get_renderer() returns
-        # honors the spy (get_renderer returns a fresh instance per call).
+        # Patch the class method so any instance get_renderer() returns honors the spy (get_renderer returns a fresh instance per call).
         from mlframe.reporting.renderers.matplotlib import MatplotlibRenderer
 
         show_calls = []
@@ -133,9 +126,8 @@ class TestInteractiveDisplay:
     def test_interactive_true_does_not_show_matplotlib_inline(self, trivial_spec, tmp_path, monkeypatch):
         """matplotlib is SAVE-ONLY: even with interactive=True it writes the file and is never shown inline.
 
-        In a notebook both backends used to render, so every chart appeared twice -- once as a static matplotlib
-        image and again as the interactive plotly twin. matplotlib is now save-only; plotly remains the inline
-        backend, and ``test_interactive_true_calls_show_for_plotly`` below pins that half.
+        In a notebook both backends used to render, so every chart appeared twice -- once as a static matplotlib image and again as the interactive plotly twin.
+        matplotlib is now save-only; plotly remains the inline backend, and ``test_interactive_true_calls_show_for_plotly`` below pins that half.
         """
         out = parse_plot_output_dsl("matplotlib[png]")
         base = str(tmp_path / "p")
@@ -161,8 +153,7 @@ class TestInteractiveDisplay:
         assert len(shown) == 1
 
     def test_interactive_none_auto_detects_non_ipython(self, trivial_spec, tmp_path, monkeypatch):
-        """interactive=None in a non-IPython context (no __IPYTHON__, no
-        sys.ps1) auto-detects to False → save-only."""
+        """interactive=None in a non-IPython context (no __IPYTHON__, no sys.ps1) auto-detects to False → save-only."""
         out = parse_plot_output_dsl("matplotlib[png]")
         base = str(tmp_path / "p")
         import builtins
@@ -187,8 +178,7 @@ class TestInteractiveDisplay:
         assert os.path.exists(_saved(base, "matplotlib", "png"))
 
     def test_interactive_show_failure_does_not_break_save(self, trivial_spec, tmp_path, monkeypatch):
-        """If renderer.show raises, the on-disk save still completes
-        and render_and_save doesn't propagate the exception."""
+        """If renderer.show raises, the on-disk save still completes and render_and_save doesn't propagate the exception."""
         out = parse_plot_output_dsl("matplotlib[png]")
         base = str(tmp_path / "p")
         from mlframe.reporting.renderers.matplotlib import MatplotlibRenderer
@@ -204,9 +194,9 @@ class TestInteractiveDisplay:
 
 
 class TestInlineDisplayOptOut:
-    """Inline-display opt-out via the ``MLFRAME_PLOT_INLINE_DISPLAY`` env var (external, process-wide) or a
-    per-thread override set through ``set_inline_display_mode``. Lets batch jupyter runs (papermill /
-    nbconvert / scheduled notebooks) skip the inline render even when ``__IPYTHON__`` is set."""
+    """Inline-display opt-out via the ``MLFRAME_PLOT_INLINE_DISPLAY`` env var (external, process-wide) or a per-thread override set through
+    ``set_inline_display_mode``. Lets batch jupyter runs (papermill / nbconvert / scheduled notebooks) skip the inline render even when ``__IPYTHON__`` is set.
+    """
 
     @pytest.fixture(autouse=True)
     def _clear_thread_override(self):
@@ -244,9 +234,8 @@ class TestInlineDisplayOptOut:
     def test_env_var_force_true_overrides_non_ipython(self, trivial_spec, tmp_path, monkeypatch):
         """Even outside a kernel, env var=1 turns the inline-display DECISION on.
 
-        The env var controls whether an inline session is claimed, not which backends may display in one.
-        matplotlib is save-only regardless, so the figure is still written and never shown -- what the override
-        buys is that the inline backend (plotly) would display.
+        The env var controls whether an inline session is claimed, not which backends may display in one. matplotlib is save-only regardless, so the figure is still
+        written and never shown -- what the override buys is that the inline backend (plotly) would display.
         """
         import builtins
         import sys
@@ -276,9 +265,8 @@ class TestInlineDisplayOptOut:
         assert len(shown) == 1
 
     def test_setter_helper_controls_display_decision(self, monkeypatch):
-        """``set_inline_display_mode`` drives the display decision (via a per-thread override) without
-        callers manipulating ``os.environ``. The contract is the resulting ``detect_interactive_session``
-        verdict, not the storage mechanism."""
+        """``set_inline_display_mode`` drives the display decision (via a per-thread override) without callers manipulating ``os.environ``. The contract is the resulting
+        ``detect_interactive_session`` verdict, not the storage mechanism."""
         from mlframe.reporting.renderers.save import (
             set_inline_display_mode,
             get_inline_display_mode,
@@ -337,8 +325,7 @@ class TestInlineDisplayOptOut:
         other_seen = {}
 
         def worker():
-            # This thread set nothing -> must see None (no cross-thread contamination), not the main
-            # thread's forced True. Then it forces False for itself.
+            # This thread set nothing -> must see None (no cross-thread contamination), not the main thread's forced True. Then it forces False for itself.
             """Worker."""
             other_seen["before"] = get_inline_display_mode()
             set_inline_display_mode(False)
@@ -365,8 +352,7 @@ class TestInlineDisplayOptOut:
         assert detect_interactive_session() is False
 
     def test_unrecognized_env_value_falls_through_to_auto_detect(self, monkeypatch):
-        """A typo in the env var (``MLFRAME_PLOT_INLINE_DISPLAY=maybe``)
-        must not silently flip behavior — falls through to auto-detect."""
+        """A typo in the env var (``MLFRAME_PLOT_INLINE_DISPLAY=maybe``) must not silently flip behavior — falls through to auto-detect."""
         from mlframe.reporting.renderers.save import detect_interactive_session
         import builtins
         import sys

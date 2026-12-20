@@ -1,11 +1,9 @@
-"""Regression test for the site-2 joblib audit fix (2026-07-19): the FE order-2 pair-MI loky PROCESS pool
-(``compute_pair_mis_and_floor``'s ``_run_loky_pair_mi_pool``) is now skipped when ``fe_npermutations`` is
-below ``_LOKY_POOL_MIN_FE_NPERMUTATIONS`` (20), regardless of ``n_jobs``/``n_pairs``.
+"""Regression test for the site-2 joblib audit fix (2026-07-19): the FE order-2 pair-MI loky PROCESS pool (``compute_pair_mis_and_floor``'s
+``_run_loky_pair_mi_pool``) is now skipped when ``fe_npermutations`` is below ``_LOKY_POOL_MIN_FE_NPERMUTATIONS`` (20), regardless of ``n_jobs``/``n_pairs``.
 
 Measured (isolated/warmed, realistic ``fe_npermutations=3`` production regime): the loky pool LOSES to
-serial at every pair count tested -- n_pairs=190 -> 0.03x, n_pairs=4950 -> 0.22-0.38x, n_pairs=20000 -> 0.21x
--- with no crossover found. 20 is a conservative floor extrapolated above the tested regime (not itself
-measured to win).
+serial at every pair count tested -- n_pairs=190 -> 0.03x, n_pairs=4950 -> 0.22-0.38x, n_pairs=20000 -> 0.21x -- with no crossover found. 20 is a conservative
+floor extrapolated above the tested regime (not itself measured to win).
 """
 
 from __future__ import annotations
@@ -39,9 +37,8 @@ class _Fake:
 
 
 def _run(monkeypatch, fe_npermutations, k=12, n_jobs=8, boom=True):
-    """Invoke ``compute_pair_mis_and_floor`` with the batch precompute disabled (so the loky-pool gate is
-    the only thing deciding whether pairs get computed) and either a raising or a recording ``LokyBackend``
-    stub, returning the recorded calls list."""
+    """Invoke ``compute_pair_mis_and_floor`` with the batch precompute disabled (so the loky-pool gate is the only thing deciding whether pairs get computed) and
+    either a raising or a recording ``LokyBackend`` stub, returning the recorded calls list."""
     monkeypatch.setenv("MLFRAME_MRMR_BATCH_PAIR_MI", "0")
     data, nbins, target_indices, classes_y, freqs_y, numeric_vars_to_consider, cols = _make_inputs(k=k)
     _Fake.feature_names_in_ = cols[:-1]
@@ -92,11 +89,10 @@ def test_loky_pool_never_constructed_below_permutation_floor(monkeypatch):
 
 
 def test_loky_pool_constructed_above_permutation_floor(monkeypatch):
-    """Above the floor (``fe_npermutations=20``), the pool branch IS still reachable -- the gate only
-    changes behaviour BELOW the floor, it does not remove the pool code path entirely. ``boom=False``: the
-    stub records the construction but does not raise, since the subsequent ``Parallel(backend=<stub>)`` call
-    would otherwise fail in a way this test does not care about (retried internally, logged, and swallowed
-    by the function's own failure-recovery path) -- only reachability of ``LokyBackend`` itself is asserted.
+    """Above the floor (``fe_npermutations=20``), the pool branch IS still reachable -- the gate only changes behaviour BELOW the floor, it does not remove the pool
+    code path entirely. ``boom=False``: the stub records the construction but does not raise, since the subsequent ``Parallel(backend=<stub>)`` call would otherwise
+    fail in a way this test does not care about (retried internally, logged, and swallowed by the function's own failure-recovery path) -- only reachability of
+    ``LokyBackend`` itself is asserted.
     """
     calls = _run(monkeypatch, fe_npermutations=20, boom=False)
     assert len(calls) == 1, "LokyBackend must be constructed once at/above the measured floor"

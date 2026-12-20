@@ -1,12 +1,9 @@
 """Benchmark: CRPS-from-quantiles per-alpha pinball loop vs fused matrix kernel.
 
-FINDING #1 (metrics/quantile.py crps_from_quantiles): the per-alpha mean pinball
-vector was built by a Python loop that calls ``pinball_loss(y, p[:, k], a[k])`` K
-times -- each call copies a strided column of the C-contiguous (N, K) matrix and
-crosses a fresh JIT boundary. The fused ``_fast_pinball_per_alpha(y, P, alphas)``
-kernel already exists (used by ``pinball_loss_per_alpha``) and scores every alpha
-in one row-major pass. This times BEFORE (loop) vs AFTER (fused) and asserts
-bit-identity of the resulting CRPS scalar on representative (N, K).
+FINDING #1 (metrics/quantile.py crps_from_quantiles): the per-alpha mean pinball vector was built by a Python loop that calls ``pinball_loss(y, p[:, k], a[k])``
+K times -- each call copies a strided column of the C-contiguous (N, K) matrix and crosses a fresh JIT boundary. The fused ``_fast_pinball_per_alpha(y, P,
+alphas)`` kernel already exists (used by ``pinball_loss_per_alpha``) and scores every alpha in one row-major pass. This times BEFORE (loop) vs AFTER (fused) and
+asserts bit-identity of the resulting CRPS scalar on representative (N, K).
 """
 
 from __future__ import annotations
@@ -79,8 +76,7 @@ def main():
         t_before = _time(_crps_loop, y, p, a) * 1e3
         t_after = _time(_crps_fused, y, p, a) * 1e3
         print(f"{n:>10} {k:>4} {t_before:>12.3f} {t_after:>12.3f} {t_before / t_after:>8.2f}x {identical!s:>14}")
-        # also verify shipped function equals loop
-        # Compute once and compare once; with rtol=0 and atol=0 isclose is plain equality (17-F29).
+        # also verify shipped function equals loop Compute once and compare once; with rtol=0 and atol=0 isclose is plain equality (17-F29).
         shipped = crps_from_quantiles(y, p, a.tolist())
         if shipped != r_before:
             raise AssertionError("shipped != loop")

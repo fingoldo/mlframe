@@ -1,10 +1,8 @@
-"""Regression test for the site-4 joblib audit fix (2026-07-19): ``_multi_col_factorize_native``'s
-joblib(threads) pool for non-Categorical columns must stay serial through 8 columns (raised from the
-previous ``<= 1`` threshold), and only build the pool above that.
+"""Regression test for the site-4 joblib audit fix (2026-07-19): ``_multi_col_factorize_native``'s joblib(threads) pool for non-Categorical columns must stay
+serial through 8 columns (raised from the previous ``<= 1`` threshold), and only build the pool above that.
 
-Isolated/warmed/best-of-3+ measurement: 2 cols -> 1.29x (but that case was already serial pre-fix, since the
-old threshold was ``<= 1``), 8 cols -> 0.52x (loses to serial), 40 cols -> 0.93x (roughly even). No clean win
-was found across the realistic 2-8 non-Categorical-column range, so it now stays serial end-to-end.
+Isolated/warmed/best-of-3+ measurement: 2 cols -> 1.29x (but that case was already serial pre-fix, since the old threshold was ``<= 1``), 8 cols -> 0.52x (loses
+to serial), 40 cols -> 0.93x (roughly even). No clean win was found across the realistic 2-8 non-Categorical-column range, so it now stays serial end-to-end.
 """
 
 from __future__ import annotations
@@ -17,8 +15,7 @@ from mlframe.feature_selection.filters.discretization import _multi_col_factoriz
 
 
 def _object_df(n_cols: int, n_rows: int = 200, seed: int = 0) -> pd.DataFrame:
-    """A DataFrame of plain-object (non-Categorical) string columns, forcing every column into the
-    ``needs_factorize`` list."""
+    """A DataFrame of plain-object (non-Categorical) string columns, forcing every column into the ``needs_factorize`` list."""
     rng = np.random.default_rng(seed)
     data = {f"c{j}": rng.choice(["a", "b", "c", "d"], size=n_rows) for j in range(n_cols)}
     return pd.DataFrame(data)

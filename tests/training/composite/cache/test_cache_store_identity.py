@@ -1,10 +1,9 @@
 """CPX28 identity + restart regression tests for DiscoveryCache.
 
-The CPX28 optimization batches the ``.lru`` flush (in-memory ledger, flushed on eviction + close)
-and keeps an incremental byte accumulator instead of globbing + getsize-ing every ``*.pkl`` on each
-``set``. These tests pin that the optimization is behaviourally identical to the disk-scan / flush-
-every-op baseline (same get results, same surviving keys after eviction, same final on-disk size) and
-that the in-memory state survives a process-style reopen of the same directory.
+The CPX28 optimization batches the ``.lru`` flush (in-memory ledger, flushed on eviction + close) and keeps an incremental byte accumulator instead of
+globbing + getsize-ing every ``*.pkl`` on each ``set``. These tests pin that the optimization is behaviourally identical to the disk-scan / flush-every-op
+baseline (same get results, same surviving keys after eviction, same final on-disk size) and that the in-memory state survives a process-style reopen of the
+same directory.
 
 The OLD baseline lives in ``mlframe.training.composite._old_cache_store_cpx28_baseline`` (a committed
 ``git show HEAD:`` snapshot) so the A/B compares two real artifacts, not a from-memory rewrite.
@@ -132,10 +131,9 @@ def test_cpx28_eviction_survives_reopen(tmp_path):
 
 
 def test_discovery_cache_survives_pickle_roundtrip(tmp_path):
-    """The instance-level ``threading.Lock`` guarding the lazy-init race (_ensure_lru/_ensure_sizes)
-    is not picklable by default; __getstate__/__setstate__ must drop and rebuild it so the cache
-    itself stays picklable (a real regression: adding the lock without this broke a plain
-    pickle.dumps(instance) with 'cannot pickle _thread.lock object')."""
+    """The instance-level ``threading.Lock`` guarding the lazy-init race (_ensure_lru/_ensure_sizes) is not picklable by default; __getstate__/__setstate__ must drop
+    and rebuild it so the cache itself stays picklable (a real regression: adding the lock without this broke a plain pickle.dumps(instance) with 'cannot pickle
+    _thread.lock object')."""
     import pickle
     import threading
 

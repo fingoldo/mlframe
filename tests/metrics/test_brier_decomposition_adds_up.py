@@ -1,8 +1,7 @@
 """The debiased Brier decomposition must add up to the Brier it is printed beside.
 
-REL was clamped at 0 per bin while RES was debiased independently and not clamped, so whenever a bin clamped,
-`REL - RES + UNC` rose above the plug-in binned Brier: on a well-calibrated model with small bins nearly every bin
-clamps, and the report's `RL..+U..-RS..` token visibly failed to sum to the `BR` next to it.
+REL was clamped at 0 per bin while RES was debiased independently and not clamped, so whenever a bin clamped, `REL - RES + UNC` rose above the plug-in binned
+Brier: on a well-calibrated model with small bins nearly every bin clamps, and the report's `RL..+U..-RS..` token visibly failed to sum to the `BR` next to it.
 """
 
 from __future__ import annotations

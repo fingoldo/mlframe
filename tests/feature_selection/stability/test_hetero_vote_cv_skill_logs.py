@@ -1,8 +1,7 @@
 """Regression: hetero_vote._cv_skill must LOG when CV scoring fails, not silently return 0.0.
 
-Pre-fix the broad ``except Exception: return 0.0`` swallowed any inner failure (a real
-shape/dtype/wiring bug, or a degenerate single-class fold) with no trace, silently mis-weighting
-the panel vote. The legitimate fallback (zero above-chance skill) is kept, but now logged."""
+Pre-fix the broad ``except Exception: return 0.0`` swallowed any inner failure (a real shape/dtype/wiring bug, or a degenerate single-class fold) with no trace,
+silently mis-weighting the panel vote. The legitimate fallback (zero above-chance skill) is kept, but now logged."""
 
 import logging
 

@@ -1,11 +1,9 @@
 """FE candidates must be ROW-WISE PURE so recipe replay is slice-consistent (audit, 2026-06-13).
 
-grad1/grad2 (np.gradient -- value depends on neighbouring ROWS) and logn (x - np.min(x) -- a
-whole-column statistic recomputed at apply time) are NOT row-wise pure: a recipe built on them emits
-DIFFERENT values on a row-slice / test frame (slice-replay corruption). They live only in the
-non-default "maximal" preset; the fix excludes them from FE pair candidates so they are never
-selected. This pins (a) no selected engineered feature uses them, and (b) every engineered column
-replays byte-consistently full-vs-slice on a maximal-preset fit.
+grad1/grad2 (np.gradient -- value depends on neighbouring ROWS) and logn (x - np.min(x) -- a whole-column statistic recomputed at apply time) are NOT row-wise
+pure: a recipe built on them emits DIFFERENT values on a row-slice / test frame (slice-replay corruption). They live only in the non-default "maximal" preset;
+the fix excludes them from FE pair candidates so they are never selected. This pins (a) no selected engineered feature uses them, and (b) every engineered
+column replays byte-consistently full-vs-slice on a maximal-preset fit.
 """
 
 from __future__ import annotations

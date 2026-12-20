@@ -1,8 +1,7 @@
 """``predict_quantile`` returns ordered quantiles on every row, and a real interval on rows the model cannot serve.
 
-Fallback rows (base out of domain, deep OOD) got the train median in every quantile column, a zero-width interval where the
-uncertainty is highest; an inverse that multiplies T by a base factor that turns negative (``centered_ratio`` below ``-c``)
-reversed the column order with no warning.
+Fallback rows (base out of domain, deep OOD) got the train median in every quantile column, a zero-width interval where the uncertainty is highest; an inverse
+that multiplies T by a base factor that turns negative (``centered_ratio`` below ``-c``) reversed the column order with no warning.
 """
 
 from __future__ import annotations

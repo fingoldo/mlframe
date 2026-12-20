@@ -1,16 +1,13 @@
 """Sample-weighted twin of the batched per-class ICE kernel.
 
-A weighted fit (fairness / inverse-frequency / recency weights) early-stopped on an ICE that counted every row once, so the
-metric deciding when to stop described a different sample from the loss being minimised. This kernel takes a per-row
-weight vector and weights every component the same way: Brier is the weighted mean squared error, a calibration bin's
-mass, mean prediction and observed frequency are weight sums, and ROC / PR AUC accumulate weighted true and false
-positives (the trapezoid and step sums of sklearn's ``sample_weight`` form). Coverage still counts bins that hold at least
-one row.
+A weighted fit (fairness / inverse-frequency / recency weights) early-stopped on an ICE that counted every row once, so the metric deciding when to stop
+described a different sample from the loss being minimised. This kernel takes a per-row weight vector and weights every component the same way: Brier is the
+weighted mean squared error, a calibration bin's mass, mean prediction and observed frequency are weight sums, and ROC / PR AUC accumulate weighted true and
+false positives (the trapezoid and step sums of sklearn's ``sample_weight`` form). Coverage still counts bins that hold at least one row.
 
-The caller supplies each row's bin (``bin_index``), so the uniform and the equal-mass strategies share one kernel.
-With every weight equal to 1 and uniform bins it returns exactly what ``_batch_per_class_ice_kernel_serial`` returns (pinned by
-``tests/metrics/test_ice_weighted_kernel.py``); the unweighted kernels stay as they are and remain the path for
-unweighted calls.
+The caller supplies each row's bin (``bin_index``), so the uniform and the equal-mass strategies share one kernel. With every weight equal to 1 and uniform bins
+it returns exactly what ``_batch_per_class_ice_kernel_serial`` returns (pinned by ``tests/metrics/test_ice_weighted_kernel.py``); the unweighted kernels stay as
+they are and remain the path for unweighted calls.
 """
 
 from __future__ import annotations
@@ -44,23 +41,17 @@ def _bin_calibration_errors(counts, mass, true_mass, pred_mass, nbins, use_weigh
     if n_scored == 0:
         return 1.0, 1.0, n_nonempty
     if use_weights:
-        bw = np.empty(n_scored, dtype=np.float64)
-        bw_sum = 0.0
-        for b in range(n_scored):
-            bw[b] = hits[b] ** 0.8
-            bw_sum += bw[b]
+        # Same array expressions as calibration_metrics_from_freqs (the unweighted reference), so the reductions run in the same
+        # order: with NUMBA_DISABLE_JIT=1 np.sum is numpy's pairwise sum, and a scalar loop differs from it in the last ulp.
+        diffs = np.abs(freqs_pred - freqs_true)
+        bw = hits**0.8
+        bw_sum = bw.sum()
         if bw_sum > 0:
-            for b in range(n_scored):
-                bw[b] /= bw_sum
-        cal_mae = 0.0
-        for b in range(n_scored):
-            cal_mae += abs(freqs_pred[b] - freqs_true[b]) * bw[b]
-        cal_var = 0.0
-        for b in range(n_scored):
-            d = abs(freqs_pred[b] - freqs_true[b]) - cal_mae
-            cal_var += d * d * bw[b]
-        return cal_mae, np.sqrt(cal_var), n_nonempty
-    cal_mae = 0.0
+            bw /= bw_sum
+        cal_mae = np.sum(diffs * bw)
+        cal_std = np.sqrt(np.sum(((diffs - cal_mae) ** 2) * bw))
+        return cal_mae, cal_std, n_nonempty
+    cal_mae = np.float64(0.0)
     for b in range(n_scored):
         cal_mae += abs(freqs_pred[b] - freqs_true[b])
     cal_mae /= n_scored
@@ -209,8 +200,20 @@ def batch_per_class_ice_weighted(
     out = np.empty(K, dtype=np.float64)
     for k in range(K):
         out[k] = _weighted_class_ice(
-            np.ascontiguousarray(y_true_NK[:, k]), np.ascontiguousarray(y_pred_NK[:, k]), sample_weight,
-            np.ascontiguousarray(desc_idx_NK[:, k]), np.ascontiguousarray(bin_idx_NK[:, k]), nbins, use_weights, mae_weight, std_weight, brier_loss_weight,
-            roc_auc_weight, pr_auc_weight, min_roc_auc, roc_auc_penalty, coverage_weight,
+            np.ascontiguousarray(y_true_NK[:, k]),
+            np.ascontiguousarray(y_pred_NK[:, k]),
+            sample_weight,
+            np.ascontiguousarray(desc_idx_NK[:, k]),
+            np.ascontiguousarray(bin_idx_NK[:, k]),
+            nbins,
+            use_weights,
+            mae_weight,
+            std_weight,
+            brier_loss_weight,
+            roc_auc_weight,
+            pr_auc_weight,
+            min_roc_auc,
+            roc_auc_penalty,
+            coverage_weight,
         )
     return out

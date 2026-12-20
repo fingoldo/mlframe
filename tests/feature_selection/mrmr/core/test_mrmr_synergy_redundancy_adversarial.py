@@ -1,5 +1,4 @@
-"""Adversarial probes of the 2026-06 algorithmic patches (synergy seeding, pseudo-remix
-protection, count-floor / min_features_fallback, global-RNG leak seal).
+"""Adversarial probes of the 2026-06 algorithmic patches (synergy seeding, pseudo-remix protection, count-floor / min_features_fallback, global-RNG leak seal).
 
 Each test ASSERTS correct/sound behavior: it PASSES if the patch is sound and FAILS if it
 has a hole. Fast: n<=3000, fixed seeds, mostly unit-level calls into the patched helpers.
@@ -80,8 +79,7 @@ def test_synergy_recovers_3way_xor_and_rejects_noise_triple():
 
 
 def test_synergy_high_cardinality_hits_max_cells_cap():
-    """A high-cardinality combo whose dense joint blows past _MAX_CELLS must be SKIPPED
-    (not crash, not falsely admitted)."""
+    """A high-cardinality combo whose dense joint blows past _MAX_CELLS must be SKIPPED (not crash, not falsely admitted)."""
     rng = np.random.default_rng(3)
     n = 2000
     # two columns each with ~1500 distinct codes -> 1500*1500 >> 1<<20 cells
@@ -103,19 +101,16 @@ def test_synergy_many_distinct_codes_noise_not_admitted():
     yt = rng.integers(0, 2, n).astype(np.int64)
     jmi = joint_synergy_mi(a, b, yt)
     out = detect_synergy_combos([a, b], yt, [0, 1], max_order=2, min_order=2, synergy_ratio=1.5, min_joint_mi=0.05)
-    # HOLE: the Miller-Madow occupancy debit does NOT keep a *high-cardinality* noise
-    # grid's joint MI near zero. At 30x30 cells over n=3000 (~0.6 rows/cell) the
-    # finite-sample joint MI is ~0.29 nats and the ratio gate (1.5 * ~0.004 marginals)
-    # is trivially cleared -> a PURE-NOISE pair is admitted as "synergy". The module's
-    # noise-resistance was validated only at nbins in {6,8} (<=64 cells); it does not
-    # generalise to high-cardinality operands under the _MAX_CELLS=1<<20 ceiling.
+    # HOLE: the Miller-Madow occupancy debit does NOT keep a *high-cardinality* noise grid's joint MI near zero. At 30x30 cells over n=3000 (~0.6 rows/cell) the
+    # finite-sample joint MI is ~0.29 nats and the ratio gate (1.5 * ~0.004 marginals) is trivially cleared -> a PURE-NOISE pair is admitted as "synergy". The
+    # module's noise-resistance was validated only at nbins in {6,8} (<=64 cells); it does not generalise to high-cardinality operands under the _MAX_CELLS=1<<20
+    # ceiling.
     assert jmi < 0.05, f"MM-corrected joint MI of high-card noise pair too high: {jmi} (detect_synergy_combos admitted: {out})"
     assert out == [], f"high-card noise pair admitted as synergy: {out}"
 
 
 def test_synergy_ratio_gate_vs_marginal_signal():
-    """A pair where ONE operand already carries strong marginal MI (so joint barely
-    exceeds the marginal) must NOT be flagged as *synergy* under the ratio gate."""
+    """A pair where ONE operand already carries strong marginal MI (so joint barely exceeds the marginal) must NOT be flagged as *synergy* under the ratio gate."""
     rng = np.random.default_rng(5)
     n = 3000
     a = rng.integers(0, 2, n)
@@ -143,8 +138,7 @@ def test_pseudo_remix_detector_prefixes():
 
 
 def test_pseudo_src_split_tokenization_short_names():
-    """Tokenization edge cases: single-char and substring-y raw names.
-    Splitting gate_mask__a__b must yield 'a' and 'b' as exact tokens, NOT 'a1'/'ab'."""
+    """Tokenization edge cases: single-char and substring-y raw names. Splitting gate_mask__a__b must yield 'a' and 'b' as exact tokens, NOT 'a1'/'ab'."""
     toks = set(_PSEUDO_SRC_SPLIT.split("gate_mask__a1__b"))
     assert "a1" in toks and "b" in toks
     assert "a" not in toks, "raw 'a' should NOT be a token of gate_mask__a1__b"
@@ -154,11 +148,9 @@ def test_pseudo_src_split_tokenization_short_names():
 
 
 def test_redundancy_drop_genuinely_redundant_raw_still_drops():
-    """A raw FULLY subsumed by a GENUINE (non-pseudo) ratio child must still DROP --
-    the pseudo-remix protection must not over-protect genuine composites.
+    """A raw FULLY subsumed by a GENUINE (non-pseudo) ratio child must still DROP -- the pseudo-remix protection must not over-protect genuine composites.
 
-    Adversarial against direction-(2) hole: ensure protection is keyed on pseudo prefix,
-    not merely on name-token overlap."""
+    Adversarial against direction-(2) hole: ensure protection is keyed on pseudo prefix, not merely on name-token overlap."""
     rng = np.random.default_rng(6)
     n = 2000
     a = rng.uniform(0.5, 3.0, n)
@@ -227,9 +219,8 @@ def _noise_frame(n=1500, p=6, seed=0):
 
 
 def test_min_features_fallback_on_pure_noise_forces_features():
-    """With min_features_fallback>=1 on a pure-noise frame, the documented behaviour is a
-    count-floor that force-adds the best-MI columns. Assert it adds AT MOST the requested
-    floor (does not balloon) and is deterministic."""
+    """With min_features_fallback>=1 on a pure-noise frame, the documented behaviour is a count-floor that force-adds the best-MI columns. Assert it adds AT MOST the
+    requested floor (does not balloon) and is deterministic."""
     X, y = _noise_frame(seed=10)
     from mlframe.feature_selection.filters import MRMR
 
@@ -252,8 +243,7 @@ def test_min_features_fallback_on_pure_noise_forces_features():
 
 
 def test_min_features_fallback_zero_can_select_nothing_on_noise():
-    """min_features_fallback==0 opts out of the floor -> a pure-noise frame may legitimately
-    select zero raw features (no forced noise)."""
+    """min_features_fallback==0 opts out of the floor -> a pure-noise frame may legitimately select zero raw features (no forced noise)."""
     X, y = _noise_frame(seed=11)
     from mlframe.feature_selection.filters import MRMR
 
@@ -270,8 +260,7 @@ def test_min_features_fallback_zero_can_select_nothing_on_noise():
     m.fit(X.copy(), y)
     support = list(getattr(m, "support_", []))
     nsel = int(np.sum(support)) if len(support) and isinstance(support[0], (bool, np.bool_)) else len(support)
-    # No hard assertion that it MUST be zero (a spurious col can sneak past at small n),
-    # but with fallback off it must not exceed a small handful.
+    # No hard assertion that it MUST be zero (a spurious col can sneak past at small n), but with fallback off it must not exceed a small handful.
     assert nsel <= X.shape[1], f"nsel={nsel}"
 
 

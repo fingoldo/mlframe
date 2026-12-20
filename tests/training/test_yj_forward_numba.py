@@ -1,17 +1,13 @@
 """Regression: ``_yj_forward`` / ``_yj_inverse`` size-dispatch to a
-numba parallel kernel for n>=10k, falling back to numpy for tiny inputs.
-The kernel output must be bit-identical to the numpy reference across
-the full lambda range.
+numba parallel kernel for n>=10k, falling back to numpy for tiny inputs. The kernel output must be bit-identical to the numpy reference across the full lambda
+range.
 
 Pre-fix path (iter-47 500k seed=99 cb-only profile):
-- ``composite_unary_transforms._yj_forward`` was 5.80s tottime / 72
-  calls during the Brent neg-loglik scan inside ``yeo_johnson_y_fit``.
-- The numpy implementation uses fancy indexing (``y[y>=0]``,
-  ``y[y<0]``) with two np.power calls + mask-based assigns; each call
-  allocates 5+ intermediate arrays on n=405k.
+- ``composite_unary_transforms._yj_forward`` was 5.80s tottime / 72 calls during the Brent neg-loglik scan inside ``yeo_johnson_y_fit``.
+- The numpy implementation uses fancy indexing (``y[y>=0]``, ``y[y<0]``) with two np.power calls + mask-based assigns; each call allocates 5+ intermediate
+  arrays on n=405k.
 
-Post-fix: a numba @njit(parallel=True, fastmath=True, cache=True)
-kernel computes the YJ branches per-element in parallel. Bench at
+Post-fix: a numba @njit(parallel=True, fastmath=True, cache=True) kernel computes the YJ branches per-element in parallel. Bench at
 tests/perf/bench_yj_forward.py:
   n=50k:  cur=32ms  numba_par=6ms   (5.3x)
   n=200k: cur=197ms numba_par=22ms  (8.8x)
@@ -19,16 +15,12 @@ tests/perf/bench_yj_forward.py:
   n=1M:   cur=913ms numba_par=122ms (7.5x)
 
 Sensors:
-1. Bit-exact match between numpy reference and numba kernel across the
-   standard YJ lambda range (lam ∈ {-1.5, -0.5, 0, 0.5, 1, 1.5, 2,
-   2.5, 3.5}) -- locks the dispatcher contract.
-2. Forward o inverse round-trip is identity to machine precision on
-   real-valued inputs (rtol=1e-9).
-3. Tiny-input path (n=100) falls back to the numpy path -- proven via
-   monkeypatch that asserts the numba kernel is NOT called.
-4. Soft speedup gate at n=100k: dispatcher >= 2x faster than the pure
-   numpy reference. A future change that disables numba (e.g. by
-   raising _YJ_NUMBA_MIN_N too high) trips this sensor.
+1. Bit-exact match between numpy reference and numba kernel across the standard YJ lambda range (lam ∈ {-1.5, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3.5}) -- locks the
+   dispatcher contract.
+2. Forward o inverse round-trip is identity to machine precision on real-valued inputs (rtol=1e-9).
+3. Tiny-input path (n=100) falls back to the numpy path -- proven via monkeypatch that asserts the numba kernel is NOT called.
+4. Soft speedup gate at n=100k: dispatcher >= 2x faster than the pure numpy reference. A future change that disables numba (e.g. by raising _YJ_NUMBA_MIN_N too
+   high) trips this sensor.
 """
 
 from __future__ import annotations
@@ -53,8 +45,7 @@ LAMS = [-1.5, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.5]
 
 @pytest.mark.parametrize("lam", LAMS)
 def test_yj_forward_numba_bit_exact_vs_numpy(lam: float) -> None:
-    """Bit-exact match between the dispatcher's numba path and the
-    numpy reference at n=50k (above the dispatch threshold)."""
+    """Bit-exact match between the dispatcher's numba path and the numpy reference at n=50k (above the dispatch threshold)."""
     rng = np.random.default_rng(int(abs(lam) * 100))
     y = rng.standard_normal(50_000).astype(np.float64)
     ref = _yj_forward_numpy(y, lam)
@@ -83,8 +74,7 @@ def test_yj_forward_inverse_round_trip(lam: float) -> None:
 
 
 def test_tiny_input_falls_back_to_numpy(monkeypatch) -> None:
-    """n < _YJ_NUMBA_MIN_N: the numba kernel must NOT be called; the
-    numpy reference path handles it."""
+    """n < _YJ_NUMBA_MIN_N: the numba kernel must NOT be called; the numpy reference path handles it."""
     calls: list[int] = []
 
     def _spy(y, lam):  # type: ignore[no-untyped-def]
@@ -117,11 +107,8 @@ def test_yj_forward_dispatches_to_numba_kernel_at_100k(monkeypatch) -> None:
 
 
 def test_yj_forward_speedup_gate() -> None:
-    """At n=100k the dispatcher (numba path) must be >= 2x faster than
-    the pure numpy reference across a 12-step Brent-like sweep. Soft
-    gate -- production speedup is 5-10x at n>=50k (see docstring).
-    A future change that accidentally raises _YJ_NUMBA_MIN_N too high
-    or disables the kernel trips this sensor."""
+    """At n=100k the dispatcher (numba path) must be >= 2x faster than the pure numpy reference across a 12-step Brent-like sweep. Soft gate -- production speedup is
+    5-10x at n>=50k (see docstring). A future change that accidentally raises _YJ_NUMBA_MIN_N too high or disables the kernel trips this sensor."""
     rng = np.random.default_rng(0)
     y = rng.standard_normal(100_000).astype(np.float64)
     lams = np.linspace(-1.8, 3.8, 12).tolist()

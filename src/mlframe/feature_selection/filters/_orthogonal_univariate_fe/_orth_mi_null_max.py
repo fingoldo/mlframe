@@ -16,6 +16,7 @@ import os
 from typing import Any, Callable
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 from numba import njit, prange
@@ -91,6 +92,43 @@ def _mi_from_codes_rows_njit(codes: np.ndarray, y: np.ndarray, n_bins: int) -> n
     return out
 
 
+def _mi_from_codes_rows_numpy(codes: np.ndarray, y: np.ndarray, n_bins: int) -> np.ndarray:
+    """NumPy twin of :func:`_mi_from_codes_rows_njit`: one ``bincount`` builds every row's joint histogram, the MI formula is the njit one."""
+    k, n = codes.shape
+    out = np.zeros(k, dtype=np.float64)  # Intentional float64: MI statistic vector, output contract kept f64
+    if n == 0 or k == 0:
+        return out
+    y_arr = np.asarray(y, dtype=np.int64)
+    y_min = int(y_arr.min())
+    n_classes = int(y_arr.max()) - y_min + 1
+    yc = y_arr - y_min
+    # Intentional float64: histogram counts accumulate in double precision
+    hist_y = np.bincount(yc, minlength=n_classes).astype(np.float64)
+    nb = int(n_bins)
+    rows = np.arange(k, dtype=np.int64)[:, None]
+    flat = ((rows * nb + codes.astype(np.int64)) * n_classes + yc[None, :]).ravel()
+    # Intentional float64: histogram counts accumulate in double precision
+    hist_xy = np.bincount(flat, minlength=k * nb * n_classes).reshape(k, nb, n_classes).astype(np.float64)
+    hist_x = hist_xy.sum(axis=2)
+    log_n = math.log(n)
+    mask = (hist_xy > 0) & (hist_x[:, :, None] > 0) & (hist_y[None, None, :] > 0)
+    hxy = np.where(mask, hist_xy, 1.0)
+    hx = np.where(hist_x > 0, hist_x, 1.0)
+    hy = np.where(hist_y > 0, hist_y, 1.0)
+    terms = (hxy / n) * (np.log(hxy) + log_n - np.log(hx)[:, :, None] - np.log(hy)[None, None, :])
+    mi = np.where(mask, terms, 0.0).sum(axis=(1, 2))
+    return np.where(mi < 0.0, 0.0, mi)
+
+
+def _mi_from_codes_rows(codes: np.ndarray, y: np.ndarray, n_bins: int) -> np.ndarray:
+    """The njit rows MI, or its numpy twin when numba JIT is disabled (``numba.config.DISABLE_JIT``)."""
+    import numba
+
+    if numba.config.DISABLE_JIT:
+        return _mi_from_codes_rows_numpy(codes, y, n_bins)
+    return np.asarray(_mi_from_codes_rows_njit(codes, y, n_bins))
+
+
 def _imbalance_weighting_on() -> bool:
     """Whether the opt-in class-balanced MI would replace the plain MI (``_mi_classif_batch`` takes it before any backend)."""
     return os.environ.get("MLFRAME_FE_IMBALANCE_MI", "").strip().lower() in ("on", "1", "true", "yes", "auto")
@@ -120,7 +158,7 @@ def _takes_cpu_rank_path(X: np.ndarray, nbins: int) -> bool:
     from . import _orth_mi_backends as be
     from .._fe_usability_signal import _crit_np_dtype
 
-    return _cpu_rank_path_applies(X, nbins) and be._mi_path_for(int(X.shape[0]), int(X.shape[1]), _crit_np_dtype(), False) == "resident" and bool(np.isfinite(X).all())
+    return _cpu_rank_path_applies(X, nbins) and be._mi_path_for(int(X.shape[0]), int(X.shape[1]), _crit_np_dtype(), False) == "resident" and all_finite(X)
 
 
 def _strict_null_max_batched(
@@ -128,7 +166,8 @@ def _strict_null_max_batched(
 ) -> "np.ndarray | None":
     """The per-permutation maxima of :func:`_null_max_strict_gpu` from one launch per block of permutations (``_null_max_perm_gpu``, the kernel of the binned
     numeric-aggregate null): the candidates are binned once with the edges the per-permutation calls cache, and every permutation is counted from them. Same edges,
-    counts and MI; ``keep_dtype`` goes to the binning as the per-permutation calls pass it (the streamed path keeps float32). ``None`` when that path does not apply (``MLFRAME_STRICT_NULL_BATCHED=0``, too many classes, a device fault): the caller loops."""
+    counts and MI; ``keep_dtype`` goes to the binning as the per-permutation calls pass it (the streamed path keeps float32). ``None`` when that path does not apply (``MLFRAME_STRICT_NULL_BATCHED=0``, too many classes, a device fault): the caller loops.
+    """
     import os
 
     if os.environ.get("MLFRAME_STRICT_NULL_BATCHED", "1").strip() == "0" or not permutations:
@@ -156,7 +195,8 @@ def _strict_null_max_batched(
 
 def _null_max_strict_gpu(X: np.ndarray, y: np.ndarray, permutations: "list[np.ndarray]", nbins: int) -> "np.ndarray | None":
     """The STRICT-residency twin of ``_mi_classif_batch``: the candidate matrix is uploaded once and its bin edges are computed once (``candidate_cache``), every permutation then only
-    re-bins nothing and counts. ``None`` when STRICT is off for this shape, cupy is absent or a device fault occurs, so the caller runs the repeated per-permutation calls."""
+    re-bins nothing and counts. ``None`` when STRICT is off for this shape, cupy is absent or a device fault occurs, so the caller runs the repeated per-permutation calls.
+    """
     from . import _orth_mi_backends as be
     from .._fe_gpu_strict import fe_gpu_strict_enabled
 
@@ -195,7 +235,7 @@ def _null_max_streamed_path(X: np.ndarray, y: np.ndarray, permutations: "list[np
     upload and bin edges. ``None`` when that route does not apply or fails, so the caller runs the repeated per-permutation calls."""
     from . import _orth_mi_backends as be
 
-    if X.ndim != 2 or X.shape[1] == 0 or be._MI_BACKEND != "numba" or not bool(np.isfinite(X).all()):
+    if X.ndim != 2 or X.shape[1] == 0 or be._MI_BACKEND != "numba" or not all_finite(X):
         return None
     from .._fe_usability_signal import _crit_np_dtype
 
@@ -222,7 +262,8 @@ def _null_max_rank_mixed(X: np.ndarray, y: np.ndarray, permutations: "list[np.nd
 
     ``_mi_classif_batch`` scores the finite columns of each block in one batch and every column with a missing value on its own, on the finite rows of that column. Here each block's finite columns are
     rank-binned once and each permutation only counts; the columns with a missing value are scored through ``fallback`` (the genuine batch MI) on their own, so each value is the one the repeated calls give.
-    The maximum over a permutation is the maximum over the blocks and both groups. Only one block's codes are held at a time, the memory bound that routed the matrix to column blocks."""
+    The maximum over a permutation is the maximum over the blocks and both groups. Only one block's codes are held at a time, the memory bound that routed the matrix to column blocks.
+    """
     from mlframe._numba_parallel_guard import parallel_kernel_entry
     from . import _orth_mi_backends as be
     from .._fe_usability_signal import _crit_np_dtype
@@ -243,7 +284,7 @@ def _null_max_rank_mixed(X: np.ndarray, y: np.ndarray, permutations: "list[np.nd
             block_partial = np.ascontiguousarray(block[:, partial]) if partial.size else None
             for b, perm in enumerate(permutations):
                 if codes is not None:
-                    out[b] = np.fmax(out[b], np.nanmax(_mi_from_codes_rows_njit(codes, np.ascontiguousarray(y_i64[perm]), int(nbins))))
+                    out[b] = np.fmax(out[b], np.nanmax(_mi_from_codes_rows(codes, np.ascontiguousarray(y_i64[perm]), int(nbins))))
                 if block_partial is not None:
                     part = np.asarray(fallback(block_partial, y_arr[perm], nbins=nbins), dtype=np.float64)  # Intentional float64: statistic vector (MI), exact permutation ties
                     out[b] = np.fmax(out[b], np.nanmax(part))
@@ -274,7 +315,7 @@ def null_max_mi(X: np.ndarray, y: np.ndarray, permutations: "list[np.ndarray]", 
             with parallel_kernel_entry():
                 codes = _rank_codes_rows_njit(np.ascontiguousarray(X), int(nbins))
                 for b, perm in enumerate(permutations):
-                    out[b] = float(np.nanmax(_mi_from_codes_rows_njit(codes, np.ascontiguousarray(y_i64[perm]), int(nbins))))
+                    out[b] = float(np.nanmax(_mi_from_codes_rows(codes, np.ascontiguousarray(y_i64[perm]), int(nbins))))
             return out
         if _cpu_rank_path_applies(X, nbins):
             return _null_max_rank_mixed(X, y, permutations, nbins, fallback)

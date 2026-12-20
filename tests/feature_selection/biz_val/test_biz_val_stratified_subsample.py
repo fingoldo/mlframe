@@ -1,12 +1,10 @@
 """Stratified FE row-subsampling -- UNIT + BIZ_VALUE contracts (R2, 2026-06-18).
 
-The FE pair-MI sweep / pure-form-retention / polynom-pair subsamplers lower the row count before
-the (expensive) screen. The LEGACY uniform ``rng.choice`` ignores the target distribution: at a
-small ``size`` it can drop ALL rows of a rare class (self-check: uniform dropped a 1% class
-134/200 at size=50 on n=2000) or under-represent a heavy regression tail -- exactly the structure
-the engineered feature is meant to expose. ``stratified_subsample_idx`` (now numba-accelerated,
-default ON via ``fe_subsample_stratify=True``) does a per-class proportional draw (>=min(2,count)
-per class) / a y-quantile-bin proportional draw (tails preserved).
+The FE pair-MI sweep / pure-form-retention / polynom-pair subsamplers lower the row count before the (expensive) screen. The LEGACY uniform ``rng.choice``
+ignores the target distribution: at a small ``size`` it can drop ALL rows of a rare class (self-check: uniform dropped a 1% class 134/200 at size=50 on n=2000)
+or under-represent a heavy regression tail -- exactly the structure the engineered feature is meant to expose. ``stratified_subsample_idx`` (now
+numba-accelerated, default ON via ``fe_subsample_stratify=True``) does a per-class proportional draw (>=min(2,count) per class) / a y-quantile-bin proportional
+draw (tails preserved).
 
 UNIT pins (njit path)
   * rare-1% class kept (>=2) at small size where uniform frequently drops it,
@@ -153,41 +151,34 @@ def test_biz_value_rare_class_screen_recovers_signal_uniform_blind():
     """(a) Rare-class classification, quantitative win at the lever the knob CONTROLS -- the FE-screen
     SUBSAMPLE that feeds the (expensive) MI / linear-usability screen.
 
-    HONESTY NOTE (R3, 2026-06-18 -- end-to-end AUC re-attempted at length, still no stable margin).
-    A purely-interactive rare-class construction was benched directly (single process, NO segfault --
-    the prior "segfault" was a kernel_tuning_cache lock-contention flake under concurrent agents; in
-    isolation the FE-pairs path on a rare/near-constant target runs cleanly, exit 0). The construction:
-    n in {20k, 30k}, a purely-interactive rare positive (~1-3%) triggered ONLY by a two-raw interaction
-    (``a>qa & b>qb`` AND the sign-aware product ``a*b > thr``), an aggressive
-    ``fe_check_pairs_subsample_n`` (60-150) so a UNIFORM subsample rarely holds the rare positives, a
-    fixed 75/25 train/test split, ``LogisticRegression(class_weight='balanced')`` downstream, multi-seed.
+    HONESTY NOTE (R3, 2026-06-18 -- end-to-end AUC re-attempted at length, still no stable margin). A purely-interactive rare-class construction was benched
+    directly (single process, NO segfault -- the prior "segfault" was a kernel_tuning_cache lock-contention flake under concurrent agents; in isolation the FE-pairs
+    path on a rare/near-constant target runs cleanly, exit 0). The construction:
+    n in {20k, 30k}, a purely-interactive rare positive (~1-3%) triggered ONLY by a two-raw interaction (``a>qa & b>qb`` AND the sign-aware product ``a*b > thr``),
+    an aggressive ``fe_check_pairs_subsample_n`` (60-150) so a UNIFORM subsample rarely holds the rare positives, a fixed 75/25 train/test split,
+    ``LogisticRegression(class_weight='balanced')`` downstream, multi-seed.
 
     Measured held-out-AUC margins (stratified default minus uniform opt-out), per seed:
       * AND-cell, q=0.90 (~1%), n=30000, ss=150:  {-0.0004, -0.0008, +0.0000, +0.0008}  mean -0.0001
       * signed-product, q=0.99, n=30000, ss=120:  {-0.0057, -0.0000, +0.0166, +0.0000}  mean +0.0027, MIN -0.0057
     No stable, sign-consistent margin -- the per-seed sign FLIPS and the mean is within noise of zero.
 
-    Root cause (confirmed by inspecting the selected columns each arm produced, not hypothesised): the
-    MRMR FE pool ALSO emits the single-variable POLYNOMIAL BASIS (Hermite/Legendre degree-2 ~= x^2,
-    ``a__He2`` / ``b__He2``) and per-variable RELU THRESHOLD splits, and these are built INDEPENDENTLY of
-    the pair-MI subsample. For ANY magnitude- or axis-aligned rare trigger they let the downstream linear
-    model RECONSTRUCT the interaction region from the raws regardless of whether the explicit cross
-    product (``mul(a,b)``) -- the ONLY feature the pairs subsample gates -- was built. So the pairs
-    subsample is not the deciding lever end-to-end, and the uniform arm reaches ~0.99 AUC on its own;
-    additionally the uniform draw occasionally DOES retain >=2 positives and builds the product too. (The
-    aggressive/large-n regime also makes the pair grid-sweep run 8-12+ min per seed-arm -- impractical to
-    pin a flaky assertion on.) Per repo policy we DO NOT force/overfit a flaky end-to-end margin.
+    Root cause (confirmed by inspecting the selected columns each arm produced, not hypothesised): the MRMR FE pool ALSO emits the single-variable POLYNOMIAL BASIS
+    (Hermite/Legendre degree-2 ~= x^2, ``a__He2`` / ``b__He2``) and per-variable RELU THRESHOLD splits, and these are built INDEPENDENTLY of the pair-MI subsample.
+    For ANY magnitude- or axis-aligned rare trigger they let the downstream linear model RECONSTRUCT the interaction region from the raws regardless of whether the
+    explicit cross product (``mul(a,b)``) -- the ONLY feature the pairs subsample gates -- was built. So the pairs subsample is not the deciding lever end-to-end,
+    and the uniform arm reaches ~0.99 AUC on its own; additionally the uniform draw occasionally DOES retain >=2 positives and builds the product too. (The
+    aggressive/large-n regime also makes the pair grid-sweep run 8-12+ min per seed-arm -- impractical to pin a flaky assertion on.) Per repo policy we DO NOT
+    force/overfit a flaky end-to-end margin.
 
-    So we pin the win where it is REAL, quantitative, stable and crash-free: at the FE-screen SUBSAMPLE
-    that feeds the (expensive) MI / linear-usability screen -- the lever the ``fe_subsample_stratify``
-    knob actually controls. The rare-class-driven feature's signal SURVIVES into the screen sample under
-    the stratified default and is DESTROYED under uniform. This is the mechanism that, on data where the
-    FE screen IS the deciding lever, lets stratified recover what uniform cannot.
+    So we pin the win where it is REAL, quantitative, stable and crash-free: at the FE-screen SUBSAMPLE that feeds the (expensive) MI / linear-usability screen --
+    the lever the ``fe_subsample_stratify`` knob actually controls. The rare-class-driven feature's signal SURVIVES into the screen sample under the stratified
+    default and is DESTROYED under uniform. This is the mechanism that, on data where the FE screen IS the deciding lever, lets stratified recover what uniform
+    cannot.
 
-    Multi-seed, fixed data. The screen here is the mutual information sklearn's estimator would see on
-    the SUBSAMPLE that ``stratified_subsample_idx`` (default) vs the legacy uniform draw produce for an
-    aggressive ``size``. Pin: stratified keeps the rare-class separation (MI > 0) on (near) every seed;
-    uniform loses it (MI == 0, rare class dropped) a large fraction of the time."""
+    Multi-seed, fixed data. The screen here is the mutual information sklearn's estimator would see on the SUBSAMPLE that ``stratified_subsample_idx`` (default) vs
+    the legacy uniform draw produce for an aggressive ``size``. Pin: stratified keeps the rare-class separation (MI > 0) on (near) every seed; uniform loses it (MI
+    == 0, rare class dropped) a large fraction of the time."""
     from sklearn.feature_selection import mutual_info_classif
 
     n, size = 2000, 50  # aggressive: matches the self-check regime (uniform blind ~2/3 of the time)
@@ -249,12 +240,10 @@ def test_biz_value_heavy_tail_regression_stratified_beats_uniform():
         return X, pd.Series(y, name="t")
 
     margins = []
-    # 5 seeds (was 3): at 3 seeds a single pathological Ridge fit (unregularized-relative-to-scale
-    # extrapolation on the unstandardized heavy-tailed "b" feature swinging held-out R2 to ~-1.2 on
-    # one seed, observed 2026-07-17) can flip the mean sign on its own -- the per-seed margin
-    # variance is inherent to an unscaled Ridge on a lognormal-tailed regressor, not something a
-    # fixed seed count can paper over. More seeds without changing the model is the honest fix;
-    # capped at 5 (not 8+) to keep the 10 MRMR.fit calls this loop makes within a few minutes.
+    # 5 seeds (was 3): at 3 seeds a single pathological Ridge fit (unregularized-relative-to-scale extrapolation on the unstandardized heavy-tailed "b" feature
+    # swinging held-out R2 to ~-1.2 on one seed, observed 2026-07-17) can flip the mean sign on its own -- the per-seed margin variance is inherent to an unscaled
+    # Ridge on a lognormal-tailed regressor, not something a fixed seed count can paper over. More seeds without changing the model is the honest fix; capped at 5
+    # (not 8+) to keep the 10 MRMR.fit calls this loop makes within a few minutes.
     for seed in range(5):
         X, y = make(seed)
         ntr = 6000
@@ -271,10 +260,9 @@ def test_biz_value_heavy_tail_regression_stratified_beats_uniform():
             r2s[label] = r2_score(yte.values, mdl.predict(Zte.values))
         margins.append(r2s["strat"] - r2s["uniform"])
 
-    # Median, not mean: a single pathological-extrapolation seed (see the 8-seed comment above) can
-    # otherwise swing the AGGREGATE sign even though the majority of seeds agree; the median is the
-    # robust central-tendency statistic for this deliberately-unbounded-tail metric (R2 has no lower
-    # bound), matching how the rest of this file already treats per-seed outliers as expected noise.
+    # Median, not mean: a single pathological-extrapolation seed (see the 8-seed comment above) can otherwise swing the AGGREGATE sign even though the majority of
+    # seeds agree; the median is the robust central-tendency statistic for this deliberately-unbounded-tail metric (R2 has no lower bound), matching how the rest of
+    # this file already treats per-seed outliers as expected noise.
     median_margin = float(np.median(margins))
     assert median_margin >= 0.0, f"stratified regressed vs uniform on heavy-tail R2: per-seed margins {margins} (median {median_margin:.4f})"
 
@@ -282,10 +270,9 @@ def test_biz_value_heavy_tail_regression_stratified_beats_uniform():
 def test_why_no_end_to_end_clf_margin_single_var_basis_reconstructs():
     """Pins (behaviorally) the root cause that DEFEATS an end-to-end clf AUC margin for the pairs
     subsample: the single-variable SQUARED basis (the FE pool's Hermite/Legendre degree-2 terms,
-    ~= a^2, b^2) alone reconstructs a magnitude-based rare interaction, WITHOUT the explicit cross
-    product the pairs subsample gates. So the downstream model recovers the signal from raws+basis on
-    ANY sample -> stratified vs uniform pairs draw cannot move held-out AUC. This is exactly why the
-    biz_value (a) win is pinned at the FE-SCREEN lever, not end-to-end (see that test's honesty note)."""
+    ~= a^2, b^2) alone reconstructs a magnitude-based rare interaction, WITHOUT the explicit cross product the pairs subsample gates. So the downstream model
+    recovers the signal from raws+basis on ANY sample -> stratified vs uniform pairs draw cannot move held-out AUC. This is exactly why the biz_value (a) win is
+    pinned at the FE-SCREEN lever, not end-to-end (see that test's honesty note)."""
     from sklearn.linear_model import LogisticRegression
 
     rng = np.random.default_rng(0)
@@ -307,32 +294,25 @@ def test_why_no_end_to_end_clf_margin_single_var_basis_reconstructs():
         mdl = LogisticRegression(max_iter=1000, class_weight="balanced").fit(F[:ntr], y[:ntr])
         return _auc(y[ntr:], mdl.predict_proba(F[ntr:])[:, 1])
 
-    # The floor arm: raw features only, no squared basis and no cross term. Without it there is no span to
-    # measure recovery against -- see the assertion below.
+    # The floor arm: raw features only, no squared basis and no cross term. Without it there is no span to measure recovery against -- see the assertion below.
     feats_raw = np.column_stack([a, b])
 
     auc_raw = _auc_split(feats_raw)
     auc_no_cross = _auc_split(feats_no_cross)
     auc_with_cross = _auc_split(feats_with_cross)
 
-    # The single-var squared basis ALONE already separates the rare interaction near-perfectly, so
-    # adding the explicit cross term buys almost nothing -> the pairs subsample is not the end-to-end
-    # lever. (Both well above chance; the gap the cross product adds is negligible.)
+    # The single-var squared basis ALONE already separates the rare interaction near-perfectly, so adding the explicit cross term buys almost nothing -> the pairs
+    # subsample is not the end-to-end lever. (Both well above chance; the gap the cross product adds is negligible.)
     assert auc_no_cross >= 0.95, f"squared basis unexpectedly weak ({auc_no_cross:.4f})"
-    # Measured against the HEADROOM rather than as an absolute delta. With auc_no_cross already >= 0.95
-    # there is under 0.05 of range left, so a 0.02 absolute bound covers most of what is even reachable and
-    # is close to unfalsifiable -- while in the other direction a change to LogisticRegression's solver or
-    # max_iter convergence on the 4-feature arm could spend 0.02 of it for reasons unrelated to the cross
-    # term. The fraction of the AVAILABLE gap the cross term closes normalises the base arm's fit quality
-    # out, and that is the part that does not travel.
-    # Measured against the span the cross term actually spans, not against the ceiling and not as an absolute
-    # delta. Both of those framings are degenerate here: with auc_no_cross ~0.983 the absolute gap is 0.017,
-    # so a `<= 0.02` bound passes for nearly any behaviour, while as a FRACTION of the 0.017 headroom the
-    # cross term closes 99.8% -- it reaches a perfect 1.0 -- so a headroom-fraction bound fails on correct
-    # code. What actually travels is how much of the cross term's benefit the squared basis alone already
-    # recovers, starting from the raw features: measured auc_raw ~0.5, no_cross ~0.983, with_cross 1.000, so
-    # the basis recovers ~97% of the span on its own. THAT is "the pairs subsample is not the end-to-end
-    # lever" stated as something that can fail.
+    # Measured against the HEADROOM rather than as an absolute delta. With auc_no_cross already >= 0.95 there is under 0.05 of range left, so a 0.02 absolute bound
+    # covers most of what is even reachable and is close to unfalsifiable -- while in the other direction a change to LogisticRegression's solver or max_iter
+    # convergence on the 4-feature arm could spend 0.02 of it for reasons unrelated to the cross term. The fraction of the AVAILABLE gap the cross term closes
+    # normalises the base arm's fit quality out, and that is the part that does not travel. Measured against the span the cross term actually spans, not against the
+    # ceiling and not as an absolute delta. Both of those framings are degenerate here: with auc_no_cross ~0.983 the absolute gap is 0.017, so a `<= 0.02` bound
+    # passes for nearly any behaviour, while as a FRACTION of the 0.017 headroom the cross term closes 99.8% -- it reaches a perfect 1.0 -- so a headroom-fraction
+    # bound fails on correct code. What actually travels is how much of the cross term's benefit the squared basis alone already recovers, starting from the raw
+    # features: measured auc_raw ~0.5, no_cross ~0.983, with_cross 1.000, so the basis recovers ~97% of the span on its own. THAT is "the pairs subsample is not the
+    # end-to-end lever" stated as something that can fail.
     span = auc_with_cross - auc_raw
     assert span > 0.05, f"the cross term buys only {span:.4f} AUC over raw features; the fixture no longer poses the problem this test is about"
     recovered = (auc_no_cross - auc_raw) / span

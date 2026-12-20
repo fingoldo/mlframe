@@ -1,8 +1,6 @@
-"""Regression tests for the feature_engineering findings fixed from the 2026-07-21
-full-repo audit (see audits/full_audit_2026-07-21/fe_top_b.md).
+"""Regression tests for the feature_engineering findings fixed from the 2026-07-21 full-repo audit (see audits/full_audit_2026-07-21/fe_top_b.md).
 
-One narrowly-scoped test per finding ID (F1-F12; F13 is covered separately in
-test_pysr_operators.py).
+One narrowly-scoped test per finding ID (F1-F12; F13 is covered separately in test_pysr_operators.py).
 """
 
 from __future__ import annotations
@@ -96,9 +94,8 @@ def test_per_group_apply_throttles_per_group_failure_logs(caplog):
     group_ids = np.repeat(np.arange(n_groups), 3)
     values = group_ids.astype(np.float64)
 
-    # log_throttle's per-key counters are module-level global state, shared across every test in the
-    # session -- another test hitting the SAME "per_group_apply_fn_raised" key first would leave this
-    # test seeing fewer than max_count fresh detailed logs. Reset the key so this test is order-independent.
+    # log_throttle's per-key counters are module-level global state, shared across every test in the session -- another test hitting the SAME
+    # "per_group_apply_fn_raised" key first would leave this test seeing fewer than max_count fresh detailed logs. Reset the key so this test is order-independent.
     reset_throttle_counts("per_group_apply_fn_raised")
     with caplog.at_level(logging.WARNING, logger="mlframe.feature_engineering.grouped"):
         per_group_apply(values, group_ids, _fails_on_odd_groups, fill_value=-1.0)
@@ -128,10 +125,8 @@ def test_f4_anchor_features_bit_identical_to_baseline_with_cached_slope():
 
 
 def test_f5_f6_f7_init_all_matches_public_symbols():
-    """F5/F6/F7: every previously-orphaned symbol (grouped/anchor/spatial/hurst per-op
-    variants, relational_dfs' stack_relational_chain/RelationalHop, categorical_group_concat's
-    discover_categorical_groups/auto_concat_categorical_groups) must now be both importable
-    AND present in __all__."""
+    """F5/F6/F7: every previously-orphaned symbol (grouped/anchor/spatial/hurst per-op variants, relational_dfs' stack_relational_chain/RelationalHop,
+    categorical_group_concat's discover_categorical_groups/auto_concat_categorical_groups) must now be both importable AND present in __all__."""
     import mlframe.feature_engineering as fe
 
     previously_orphaned = [
@@ -152,9 +147,8 @@ def test_f5_f6_f7_init_all_matches_public_symbols():
 
 def test_f8_entity_diff_features_shallow_copy_does_not_mutate_source_columns():
     """F8: switching to copy(deep=False) must not let the new diff columns' assignment
-    leak back into the caller's original df (pandas' copy-on-write semantics for new
-    column assignment protect this, but pin it explicitly since it's the whole safety
-    argument for using a shallow copy here)."""
+    leak back into the caller's original df (pandas' copy-on-write semantics for new column assignment protect this, but pin it explicitly since it's the whole
+    safety argument for using a shallow copy here)."""
     from mlframe.feature_engineering.entity_diff_features import entity_diff_features
 
     df = pd.DataFrame({"entity": [1, 1, 1, 2, 2], "v": [1.0, 2.0, 4.0, 10.0, 20.0]})

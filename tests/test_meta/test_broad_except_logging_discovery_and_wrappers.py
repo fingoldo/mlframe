@@ -1,12 +1,8 @@
-"""Baseline-debt wave 12: representative logging regression tests for the 17 genuine
-broad_except_swallow sites fixed across training/composite/discovery/{screening,_auto_chain,
-_filter,_fit_ram,_ktc_dispatch,_tiny_rerank}.py, training/composite/transforms/{extended,
-_grouped_extra}.py, reporting/charts/{pdp_ice,quantile}.py, reporting/renderers/_plotly_color.py,
-models/ensembling/{per_member_tuning,__init__}.py, and
-feature_selection/wrappers/{_helpers,_helpers_importance,rfecv/_fit_init}.py -- one spot-check
-per file rather than one test per site, since these are uniform additive debug-log-on-failure
-changes with no behavior change on the success path (already covered by each module's existing
-test suite).
+"""Baseline-debt wave 12: representative logging regression tests for the 17 genuine broad_except_swallow sites fixed across
+training/composite/discovery/{screening,_auto_chain, _filter,_fit_ram,_ktc_dispatch,_tiny_rerank}.py, training/composite/transforms/{extended,
+_grouped_extra}.py, reporting/charts/{pdp_ice,quantile}.py, reporting/renderers/_plotly_color.py, models/ensembling/{per_member_tuning,__init__}.py, and
+feature_selection/wrappers/{_helpers,_helpers_importance,rfecv/_fit_init}.py -- one spot-check per file rather than one test per site, since these are uniform
+additive debug-log-on-failure changes with no behavior change on the success path (already covered by each module's existing test suite).
 """
 
 from __future__ import annotations
@@ -59,8 +55,7 @@ def test_auto_chain_transform_gain_logs_on_failure(caplog):
 
 
 def test_filter_leak_corr_sizing_logs_on_psutil_failure(caplog):
-    """The leak-corr matrix sizing guard must log when the psutil probe fails -- forced via
-    `sys.modules` poisoning (psutil is imported lazily inside the function)."""
+    """The leak-corr matrix sizing guard must log when the psutil probe fails -- forced via `sys.modules` poisoning (psutil is imported lazily inside the function)."""
     import sys
     import numpy as np
     import mlframe.training.composite.discovery._filter as filt
@@ -94,8 +89,7 @@ def test_fit_ram_phase_log_logs_on_memory_probe_failure(caplog, monkeypatch):
 
 
 def test_discovery_ktc_dispatch_get_cache_logs_on_import_failure(caplog):
-    """``get_ktc_cache`` (shared helper, imported into the discovery dispatch module) must log
-    when the pyutilz import fails."""
+    """``get_ktc_cache`` (shared helper, imported into the discovery dispatch module) must log when the pyutilz import fails."""
     import sys
     import mlframe.training.composite.discovery._ktc_dispatch as kd
 
@@ -129,10 +123,9 @@ def test_tiny_rerank_ram_log_logs_on_memory_probe_failure(caplog, monkeypatch):
 
 
 def test_transforms_extended_smoothing_spline_logs_on_fit_failure(caplog):
-    """The smoothing-spline forward transform must log and fall back to y_mean on a fit failure.
-    ``UnivariateSpline`` requires a strictly increasing x -- constant (non-increasing) knots_b
-    with >=4 points reaches the try block but fails construction, which the builder reports before the caller
-    substitutes the y-mean."""
+    """The smoothing-spline forward transform must log and fall back to y_mean on a fit failure. ``UnivariateSpline`` requires a strictly increasing x -- constant
+    (non-increasing) knots_b with >=4 points reaches the try block but fails construction, which the builder reports before the caller substitutes the y-mean.
+    """
     import numpy as np
 
     from mlframe.training.composite.transforms.extended import _smoothing_spline_g
@@ -145,9 +138,8 @@ def test_transforms_extended_smoothing_spline_logs_on_fit_failure(caplog):
 
 
 def test_grouped_extra_per_group_fit_logs_on_failure(caplog):
-    """`_grouped_np_fit`'s per-group fit must log and fall back to global on a per-group fit
-    failure. `fit_fn` is caller-supplied, so a stub that succeeds on the first (global) call and
-    raises on every later (per-group) call exercises the except directly."""
+    """`_grouped_np_fit`'s per-group fit must log and fall back to global on a per-group fit failure. `fit_fn` is caller-supplied, so a stub that succeeds on the first
+    (global) call and raises on every later (per-group) call exercises the except directly."""
     import numpy as np
 
     from mlframe.training.composite.transforms._grouped_extra import _grouped_np_fit
@@ -220,9 +212,8 @@ def test_per_member_tuning_code_version_returns_str_or_none():
 
 
 def test_ensembling_leaderboard_build_logs_on_failure(caplog, monkeypatch):
-    """`_build_votenrank_leaderboard_from_results` (a plain module function, not actually a
-    closure despite the old docstring's claim) must log on failure. `Leaderboard` is imported
-    lazily inside the try -- monkeypatch it on mlframe.votenrank to raise."""
+    """`_build_votenrank_leaderboard_from_results` (a plain module function, not actually a closure despite the old docstring's claim) must log on failure.
+    `Leaderboard` is imported lazily inside the try -- monkeypatch it on mlframe.votenrank to raise."""
     import mlframe.votenrank
     from mlframe.models.ensembling import _build_votenrank_leaderboard_from_results
 

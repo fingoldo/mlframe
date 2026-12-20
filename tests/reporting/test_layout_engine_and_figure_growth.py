@@ -1,13 +1,11 @@
 """Two ways a figure's own geometry worked against the labels it has to carry.
 
-Many builders pass ``suptitle=""`` deliberately, and the layout engine was switched on by the presence of a
-suptitle or caption alone -- so those figures got NO engine, and nothing reserved space for 45-degree tick
-labels, a long category axis or a colorbar. ``savefig(bbox_inches="tight")`` rescued the saved file by
-growing the canvas, which silently produces a figure that is not the requested figsize, and the interactive
-``display(fig)`` path has no tight bbox at all: in a notebook those labels were simply clipped.
+Many builders pass ``suptitle=""`` deliberately, and the layout engine was switched on by the presence of a suptitle or caption alone -- so those figures got NO
+engine, and nothing reserved space for 45-degree tick labels, a long category axis or a colorbar. ``savefig(bbox_inches="tight")`` rescued the saved file by
+growing the canvas, which silently produces a figure that is not the requested figsize, and the interactive ``display(fig)`` path has no tight bbox at all: in a
+notebook those labels were simply clipped.
 
-Separately, ``segments_bar`` grew only its WIDTH with the group count, leaving a fixed 5-inch height to
-absorb rotated labels of arbitrary length.
+Separately, ``segments_bar`` grew only its WIDTH with the group count, leaving a fixed 5-inch height to absorb rotated labels of arbitrary length.
 """
 
 from __future__ import annotations
@@ -107,8 +105,7 @@ def test_the_extra_height_is_roughly_what_the_labels_project():
 def test_a_lone_trailing_panel_spans_its_row():
     """An odd panel count left the last row as one half-width panel beside blank space.
 
-    The walkthrough reported it as a ragged grid. The panel now spans the row, so no cell is empty. Two full rows
-    are unaffected: their panels keep equal width.
+    The walkthrough reported it as a ragged grid. The panel now spans the row, so no cell is empty. Two full rows are unaffected: their panels keep equal width.
     """
     import matplotlib
 

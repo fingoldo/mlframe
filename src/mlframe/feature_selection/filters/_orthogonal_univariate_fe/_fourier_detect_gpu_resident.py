@@ -1,35 +1,21 @@
-"""GPU-RESIDENT twin of the multi-frequency Fourier detector
-(:func:`_orth_extra_basis_fe._detect_fourier_freqs_for_col`).
+"""GPU-RESIDENT twin of the multi-frequency Fourier detector (:func:`_orth_extra_basis_fe._detect_fourier_freqs_for_col`).
 
-RESIDENCY CONTRACT (not a wall win). Gated on the resident flag
-(``MLFRAME_FE_GPU_STRICT`` + ``MLFRAME_FE_GPU_STRICT_RESIDENT``); default OFF.
-On this GTX 1050 Ti the detector's operand is small (<=66k subsampled train
-slice) and the body is a sequential deflation loop, so the GPU twin is EXPECTED
-to be slower than the fused njit CPU path - and that is a PASS by the residency
-contract. The bench-note in the CPU detector documents why it stays CPU for the
-WALL; this twin exists for RESIDENCY COMPLETENESS so that, under the resident
-flag, the column operand + target stay resident on the device and the per-stage
-vector math (coarse periodogram plane, refine scans, held-out confirm,
-least-squares deflation, polynomial detrend) runs on cupy with NO per-iteration
-bulk (n-scaled) H2D/D2H.
+RESIDENCY CONTRACT (not a wall win). Gated on the resident flag (``MLFRAME_FE_GPU_STRICT`` + ``MLFRAME_FE_GPU_STRICT_RESIDENT``); default OFF. On this GTX 1050
+Ti the detector's operand is small (<=66k subsampled train slice) and the body is a sequential deflation loop, so the GPU twin is EXPECTED to be slower than the
+fused njit CPU path - and that is a PASS by the residency contract. The bench-note in the CPU detector documents why it stays CPU for the WALL; this twin exists
+for RESIDENCY COMPLETENESS so that, under the resident flag, the column operand + target stay resident on the device and the per-stage vector math (coarse
+periodogram plane, refine scans, held-out confirm, least-squares deflation, polynomial detrend) runs on cupy with NO per-iteration bulk (n-scaled) H2D/D2H.
 
 What is resident vs host control-flow (allowed by the contract):
-  * RESIDENT: z_tr/z_va/y_tr/y_va columns, the (nf, n) coarse sin/cos plane, all
-    centered dot products, the refine-scan power vectors, the 3-column lstsq
-    deflation, the cubic detrend - one bulk H2D of the 4 columns at entry, then
-    no n-scaled transfer until return.
-  * HOST scalar D2H (bounded, O(max_freqs + grid + refine_steps)): the coarse
-    argmax index, the refined-freq value, the held-out gate compare, the
-    std/stop scalars. These are tiny (< BULK_BYTES) and the residency audit
-    classifies them as scalar, not bulk.
+  * RESIDENT: z_tr/z_va/y_tr/y_va columns, the (nf, n) coarse sin/cos plane, all centered dot products, the refine-scan power vectors, the 3-column lstsq
+    deflation, the cubic detrend - one bulk H2D of the 4 columns at entry, then no n-scaled transfer until return.
+  * HOST scalar D2H (bounded, O(max_freqs + grid + refine_steps)): the coarse argmax index, the refined-freq value, the held-out gate compare, the std/stop
+    scalars. These are tiny (< BULK_BYTES) and the residency audit classifies them as scalar, not bulk.
 
-Selection-equivalence: the returned frequency list matches the CPU detector
-within the coarse-grid tolerance (the downstream skip/lock test uses a 0.25
-window and ``_refine_peak_freq`` re-localises the coarse argmax, so single-ULP
-reduction-order shifts between cupy and the njit kernels do not move the result).
+Selection-equivalence: the returned frequency list matches the CPU detector within the coarse-grid tolerance (the downstream skip/lock test uses a 0.25 window
+and ``_refine_peak_freq`` re-localises the coarse argmax, so single-ULP reduction-order shifts between cupy and the njit kernels do not move the result).
 
-Any cupy / device error falls back to the CPU njit detector, so the default
-(flag-off) path stays byte-identical and a GPU fault never breaks a fit.
+Any cupy / device error falls back to the CPU njit detector, so the default (flag-off) path stays byte-identical and a GPU fault never breaks a fit.
 """
 from __future__ import annotations
 
@@ -38,6 +24,7 @@ import threading
 from typing import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from .._cupy_solve_checked import cupy_solve_checked
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._fe_gpu_batch._devices import crit_float_dtype
@@ -52,22 +39,17 @@ logger = logging.getLogger(__name__)
 _TWO_PI = 2.0 * np.pi
 
 
-# HOST-preamble memoisation. The seeded held-out split and the seeded row-subsample indices are a
-# pure deterministic function of ``n`` (seed 0) / ``(size, cap)`` (seed 0xF0F0_1234) - IDENTICAL for every column
-# the detector scans in a fit (same 1M n, same train/val sizes). Recomputing ``default_rng(0).permutation(n)`` +
-# the ``rng.choice`` subsample on every column was ~30 full 1M-row shuffles per fit (F2 host hotspot: this preamble
-# is 0.285s tottime / 34 calls). Cache them so the shuffle/choice runs ONCE per distinct shape. The cached arrays
-# are used read-only (boolean-mask indexing / fancy-index gather - never mutated), so returning the shared object
-# is byte-identical to a fresh recompute. Bounded: keyed by scalar shape, a handful of entries per process.
+# HOST-preamble memoisation. The seeded held-out split and the seeded row-subsample indices are a pure deterministic function of ``n`` (seed 0) / ``(size, cap)``
+# (seed 0xF0F0_1234) - IDENTICAL for every column the detector scans in a fit (same 1M n, same train/val sizes). Recomputing ``default_rng(0).permutation(n)`` +
+# the ``rng.choice`` subsample on every column was ~30 full 1M-row shuffles per fit (F2 host hotspot: this preamble is 0.285s tottime / 34 calls). Cache them so
+# the shuffle/choice runs ONCE per distinct shape. The cached arrays are used read-only (boolean-mask indexing / fancy-index gather - never mutated), so returning
+# the shared object is byte-identical to a fresh recompute. Bounded: keyed by scalar shape, a handful of entries per process.
 _SPLIT_MASK_CACHE: dict = {}
 _SUBSAMPLE_IDX_CACHE: dict = {}
-# Both caches performed an unlocked read-then-write
-# (.get() then [key]=), the same hand-rolled unlocked module-level cache pattern the cross-cutting audit
-# reproduced a crash for elsewhere ("dictionary changed size during iteration"/KeyError under concurrent
-# access). Low-reachability today (gated behind default-OFF MLFRAME_FE_GPU_STRICT_RESIDENT; joblib workers
-# each get their own dict), but any future in-process thread-parallel FE fan-out over this resident path
-# would hit the same race. Values are read-only after insertion, so this lock only needs to guard the
-# get-or-insert sequence, not any later read.
+# Both caches performed an unlocked read-then-write (.get() then [key]=), the same hand-rolled unlocked module-level cache pattern the cross-cutting audit
+# reproduced a crash for elsewhere ("dictionary changed size during iteration"/KeyError under concurrent access). Low-reachability today (gated behind default-OFF
+# MLFRAME_FE_GPU_STRICT_RESIDENT; joblib workers each get their own dict), but any future in-process thread-parallel FE fan-out over this resident path would hit
+# the same race. Values are read-only after insertion, so this lock only needs to guard the get-or-insert sequence, not any later read.
 _CACHE_LOCK = threading.Lock()
 
 
@@ -87,10 +69,9 @@ def _seeded_split_masks(n: int):
 def _seeded_subsample_idx(tr_size: int, cap: int, va_size: int, va_cap: int):
     """(sub_tr, sub_va) row-subsample gather indices for the seed-0xF0F0_1234 cap - memoised by the shape tuple.
 
-    Reproduces the ORIGINAL single-generator sequence EXACTLY: one ``default_rng(0xF0F0_1234)`` draws ``sub_tr``
-    first and then (only when ``va_size > va_cap``) ``sub_va`` from the SAME advanced state - NOT two fresh seeds
-    (which would give a different ``sub_va``). ``sub_va`` is None when the val slice is not subsampled. Byte-identical
-    to recomputing per call, read-only gather indices for the caller."""
+    Reproduces the ORIGINAL single-generator sequence EXACTLY: one ``default_rng(0xF0F0_1234)`` draws ``sub_tr`` first and then (only when ``va_size > va_cap``)
+    ``sub_va`` from the SAME advanced state - NOT two fresh seeds (which would give a different ``sub_va``). ``sub_va`` is None when the val slice is not
+    subsampled. Byte-identical to recomputing per call, read-only gather indices for the caller."""
     key = (tr_size, cap, va_size, va_cap)
     with _CACHE_LOCK:
         cached = _SUBSAMPLE_IDX_CACHE.get(key)
@@ -108,11 +89,9 @@ _FUSED_ENV = "MLFRAME_FE_FOURIER_FUSED"
 
 
 def _corr_sq_centered_gpu(cp, v, yc, y_ss: float) -> float:
-    """Squared Pearson correlation of resident ``v`` with a pre-centered resident
-    ``yc`` (sum-of-squares ``y_ss``), mirroring the CPU ``_corr_sq_centered``
-    raw-moment form ``v_ss = v@v - sum(v)^2/n``; ``num = v@yc`` (identity-equal to
-    centered because yc sums to zero). Returns a host float (bounded scalar D2H).
-    Same relative degeneracy guard as the CPU path."""
+    """Squared Pearson correlation of resident ``v`` with a pre-centered resident ``yc`` (sum-of-squares ``y_ss``), mirroring the CPU ``_corr_sq_centered`` raw-moment
+    form ``v_ss = v@v - sum(v)^2/n``; ``num = v@yc`` (identity-equal to centered because yc sums to zero). Returns a host float (bounded scalar D2H). Same relative
+    degeneracy guard as the CPU path."""
     n = v.shape[0]
     # Stack the three independent reductions and read them back in ONE D2H (was three separate float() syncs).
     sv, vv, vy = (float(_x) for _x in cp.asnumpy(cp.stack([cp.sum(v), cp.dot(v, v), cp.dot(v, yc)])))
@@ -123,9 +102,8 @@ def _corr_sq_centered_gpu(cp, v, yc, y_ss: float) -> float:
 
 
 def _power_centered_gpu(cp, z, yc, y_ss: float, freq: float) -> float:
-    """Periodogram power at ``freq`` against pre-centered resident ``yc`` - GPU
-    twin of ``_power_centered`` / ``_power_centered_fused_par_njit``. sin/cos
-    planes are resident; only the final scalar power comes back."""
+    """Periodogram power at ``freq`` against pre-centered resident ``yc`` - GPU twin of ``_power_centered`` / ``_power_centered_fused_par_njit``. sin/cos planes are
+    resident; only the final scalar power comes back."""
     if fused_switch_enabled(_FUSED_ENV):
         from ._fourier_fused_gpu import power_sincos
 
@@ -137,12 +115,9 @@ def _power_centered_gpu(cp, z, yc, y_ss: float, freq: float) -> float:
 
 
 def _power_grid_centered_gpu(cp, z, yc, y_ss: float, freqs_dev):
-    """Periodogram power against pre-centered resident ``yc`` for EVERY frequency in
-    resident ``freqs_dev`` (F,) in ONE batched pass - the (F, n) sin/cos planes and
-    all centered dots run as matmuls, returning a resident (F,) power vector (no
-    per-frequency scalar D2H). Selection-equivalent to calling ``_power_centered_gpu``
-    per frequency: same raw-moment v_ss = v@v - sum(v)^2/n, same num = v@yc, same
-    relative degeneracy guard, summed over the sin + cos planes."""
+    """Periodogram power against pre-centered resident ``yc`` for EVERY frequency in resident ``freqs_dev`` (F,) in ONE batched pass - the (F, n) sin/cos planes and
+    all centered dots run as matmuls, returning a resident (F,) power vector (no per-frequency scalar D2H). Selection-equivalent to calling ``_power_centered_gpu``
+    per frequency: same raw-moment v_ss = v@v - sum(v)^2/n, same num = v@yc, same relative degeneracy guard, summed over the sin + cos planes."""
     if fused_switch_enabled(_FUSED_ENV):
         from ._fourier_fused_gpu import power_sincos
 
@@ -167,19 +142,15 @@ def _power_grid_centered_gpu(cp, z, yc, y_ss: float, freqs_dev):
 
 
 def _refine_peak_freq_gpu(cp, z_tr, yc, y_ss: float, coarse_f: float) -> float:
-    """GPU twin of ``_refine_peak_freq``: two-stage local scan (+-0.25 @ 0.05,
-    then +-0.05 @ 0.0125) maximising resident periodogram power. Each scan's
-    candidate frequencies (the center + the swept grid) are powered in ONE batched
-    matmul pass and the argmax is a single scalar D2H - selection-equivalent to the
-    per-frequency scan (same powers, ``cp.argmax`` first-max ties matching the
-    original strictly-greater earliest-wins order)."""
+    """GPU twin of ``_refine_peak_freq``: two-stage local scan (+-0.25 @ 0.05, then +-0.05 @ 0.0125) maximising resident periodogram power. Each scan's candidate
+    frequencies (the center + the swept grid) are powered in ONE batched matmul pass and the argmax is a single scalar D2H - selection-equivalent to the
+    per-frequency scan (same powers, ``cp.argmax`` first-max ties matching the original strictly-greater earliest-wins order)."""
     def _scan(center: float, half_width: float, step: float):
         """One local refinement scan around ``center``: builds the [center, swept-grid] candidate frequencies, powers them all in one batched GPU pass, and returns the argmax frequency (first-max on ties, matching the original strictly-greater earliest-wins order)."""
         lo_r = max(0.05, center - half_width)
         hi_r = center + half_width
         n_steps = round((hi_r - lo_r) / step) + 1
-        # freq order = [center, lo_r+0*step, ..., lo_r+(n_steps-1)*step]: the center is
-        # the initial best, then strictly-greater earliest-wins -> argmax first-max.
+        # freq order = [center, lo_r+0*step, ..., lo_r+(n_steps-1)*step]: the center is the initial best, then strictly-greater earliest-wins -> argmax first-max.
         freqs_host = np.empty(n_steps + 1, dtype=_crit_np_dtype())
         freqs_host[0] = center
         freqs_host[1:] = lo_r + step * np.arange(n_steps, dtype=_crit_np_dtype())
@@ -193,10 +164,8 @@ def _refine_peak_freq_gpu(cp, z_tr, yc, y_ss: float, coarse_f: float) -> float:
 
 
 def _deflate_sincos_gpu(cp, z, y, freq: float):
-    """Residual of resident ``y`` after least-squares projection onto resident
-    ``[1, sin, cos]`` - GPU twin of ``_deflate_sincos``. Normal-equations solve
-    on the 3-col design (lstsq fallback on singular A^T A). Stays resident: the
-    returned residual is a device array, no D2H of y."""
+    """Residual of resident ``y`` after least-squares projection onto resident ``[1, sin, cos]`` - GPU twin of ``_deflate_sincos``. Normal-equations solve on the 3-col
+    design (lstsq fallback on singular A^T A). Stays resident: the returned residual is a device array, no D2H of y."""
     if fused_switch_enabled(_FUSED_ENV):
         from ._fourier_fused_gpu import deflate_sincos
 
@@ -214,9 +183,8 @@ def _deflate_sincos_gpu(cp, z, y, freq: float):
             coef = cp.linalg.lstsq(A, y, rcond=None)[0]
         return y - A @ coef
     except np.linalg.LinAlgError as _exc:
-        # Degenerate [1,sin,cos] design (singular even for lstsq) -> no deflation this freq (graceful).
-        # Narrowed from bare Exception: a device fault now propagates to the dispatch-site CPU fallback and a
-        # logic bug surfaces, instead of silently returning an UN-DEFLATED y (which would diverge from CPU).
+        # Degenerate [1,sin,cos] design (singular even for lstsq) -> no deflation this freq (graceful). Narrowed from bare Exception: a device fault now propagates to the
+        # dispatch-site CPU fallback and a logic bug surfaces, instead of silently returning an UN-DEFLATED y (which would diverge from CPU).
         log_throttle(logger, "_fourier_detect_gpu_resident._deflate_sincos_gpu", logging.WARNING, "_deflate_sincos_gpu fell back to its default after %s", type(_exc).__name__)
         return y
 
@@ -245,7 +213,8 @@ def _target_side_of_split(y_in: np.ndarray, n: int, cap: int) -> "tuple[np.ndarr
     value, no spread before or after the split).
 
     The checks, the split and the cap of the target do not depend on the column, so they are done once per target object and reused by the columns that follow (per column they were
-    two finiteness passes, three standard deviations and two gathers of the target: 800 standard deviations in a 100000 x 100 fit). The arrays are shared and read-only."""
+    two finiteness passes, three standard deviations and two gathers of the target: 800 standard deviations in a 100000 x 100 fit). The arrays are shared and read-only.
+    """
     import weakref
 
     key = (id(y_in), int(n), int(cap))
@@ -255,7 +224,7 @@ def _target_side_of_split(y_in: np.ndarray, n: int, cap: int) -> "tuple[np.ndarr
             return _TARGET_SIDE["value"]  # type: ignore[no-any-return]
     value: "tuple[np.ndarray, np.ndarray] | None" = None
     y = np.asarray(y_in, dtype=_crit_np_dtype()).ravel()
-    if y.size == n and bool(np.all(np.isfinite(y))) and float(np.std(y)) >= 1e-12:
+    if y.size == n and all_finite(y) and float(np.std(y)) >= 1e-12:
         train_mask, val_mask = _seeded_split_masks(n)
         y_tr_h, y_va_h = y[train_mask].copy(), y[val_mask].copy()
         if cap > 0 and y_tr_h.size > cap:
@@ -286,7 +255,7 @@ def _host_split_for_detect(z01: np.ndarray, y: np.ndarray, f_grid: Sequence[floa
     n = z01.size
     if n != int(np.size(y)) or n < int(min_rows):
         return None
-    if not np.all(np.isfinite(z01)) or fe_std_below(z01):
+    if not all_finite(z01) or fe_std_below(z01):
         return None
     _fdet_cap = int(fourier_detect_max_n)
     target = _target_side_of_split(y, n, _fdet_cap)
@@ -321,17 +290,12 @@ def detect_fourier_freqs_for_col_gpu(
     max_freqs: int = 4,
     fourier_detect_max_n: int = 0,
 ) -> list:
-    """GPU-resident multi-frequency Fourier detector. Returns the SAME list of
-    detected z-space frequencies as the CPU :func:`_detect_fourier_freqs_for_col`
-    (within the coarse-grid tolerance). Raises on any cupy/device error so the
-    caller falls back to the CPU njit path.
+    """GPU-resident multi-frequency Fourier detector. Returns the SAME list of detected z-space frequencies as the CPU :func:`_detect_fourier_freqs_for_col` (within
+    the coarse-grid tolerance). Raises on any cupy/device error so the caller falls back to the CPU njit path.
 
-    The host-side preamble (finite/std guards, the SEEDED held-out split, the
-    optional row-subsample cap) mirrors the CPU detector EXACTLY using numpy +
-    the identical RNG seeds, so the resident path operates on the byte-identical
-    (z_tr, z_va, y_tr, y_va) the CPU path would. Only AFTER that split are the
-    four columns uploaded ONCE to the device; the deflation loop is then fully
-    resident."""
+    The host-side preamble (finite/std guards, the SEEDED held-out split, the optional row-subsample cap) mirrors the CPU detector EXACTLY using numpy + the
+    identical RNG seeds, so the resident path operates on the byte-identical (z_tr, z_va, y_tr, y_va) the CPU path would. Only AFTER that split are the four columns
+    uploaded ONCE to the device; the deflation loop is then fully resident."""
     import cupy as cp
 
     z01 = np.asarray(z01, dtype=_crit_np_dtype()).ravel()
@@ -340,18 +304,15 @@ def detect_fourier_freqs_for_col_gpu(
         return []
     grid, z_tr_h, z_va_h, y_tr_h, y_va_h = prepared
 
-    # ---- ONE bulk H2D of the 4 columns; everything below stays resident -------------------------------
-    # z_tr/z_va are the per-column z split -> distinct, a genuine upload each. y_tr/y_va are the FIXED held-out
-    # target split (the seed-0 val mask + seed-0xF0F0 row-subsample above are identical for EVERY column the
-    # detector scans), so they re-uploaded once per column (H2D audit: 34x). Route them through the content-keyed
-    # resident cache so the target split uploads ONCE; read-only here (line below reassigns y_tr/y_va to fresh
-    # detrended arrays rather than mutating the cached buffer) -> selection-equivalent.
+    # ---- ONE bulk H2D of the 4 columns; everything below stays resident ------------------------------- z_tr/z_va are the per-column z split -> distinct, a genuine
+    # upload each. y_tr/y_va are the FIXED held-out target split (the seed-0 val mask + seed-0xF0F0 row-subsample above are identical for EVERY column the detector
+    # scans), so they re-uploaded once per column (H2D audit: 34x). Route them through the content-keyed resident cache so the target split uploads ONCE; read-only
+    # here (line below reassigns y_tr/y_va to fresh detrended arrays rather than mutating the cached buffer) -> selection-equivalent.
     from .._fe_resident_operands import resident_operand
-    # Under MLFRAME_CRIT_DTYPE_RELAXED (default ON) the whole per-column fourier detect runs in FLOAT32: the two
-    # z splits + the held-out target splits upload as f32 (half the H2D) and the polynomial detrend + periodogram
-    # peak-pick compute in f32 (faster, no widening). The f32 rounding (~1e-6) is far below the FE decision
-    # margin so the detected frequencies + the downstream FE selection are unchanged (validated on F2 across all
-    # distributions + the extra-basis / robust-basis biz suites). MLFRAME_CRIT_DTYPE_RELAXED=0 restores strict f64.
+    # Under MLFRAME_CRIT_DTYPE_RELAXED (default ON) the whole per-column fourier detect runs in FLOAT32: the two z splits + the held-out target splits upload as f32
+    # (half the H2D) and the polynomial detrend + periodogram peak-pick compute in f32 (faster, no widening). The f32 rounding (~1e-6) is far below the FE decision
+    # margin so the detected frequencies + the downstream FE selection are unchanged (validated on F2 across all distributions + the extra-basis / robust-basis biz
+    # suites). MLFRAME_CRIT_DTYPE_RELAXED=0 restores strict f64.
     _zdt = _resolve_detect_dtype(cp)
     z_tr = cp.asarray(np.ascontiguousarray(np.asarray(z_tr_h, dtype=_zdt)))
     z_va = cp.asarray(np.ascontiguousarray(np.asarray(z_va_h, dtype=_zdt)))
@@ -368,9 +329,8 @@ def detect_fourier_freqs_for_col_gpu(
         y_tr = y_tr - _V_tr @ _poly_coef
         y_va = y_va - _vander4_gpu(cp, z_va) @ _poly_coef
     except np.linalg.LinAlgError:
-        # Singular cubic Vandermonde (constant/degenerate z) -> skip detrend, run detection on raw y (graceful).
-        # Narrowed from bare Exception so a device fault propagates to the dispatch CPU fallback and a logic bug
-        # surfaces instead of silently skipping the detrend (which would diverge from the CPU detector).
+        # Singular cubic Vandermonde (constant/degenerate z) -> skip detrend, run detection on raw y (graceful). Narrowed from bare Exception so a device fault propagates
+        # to the dispatch CPU fallback and a logic bug surfaces instead of silently skipping the detrend (which would diverge from the CPU detector).
         pass
     _std_tr, _std_va = cp.asnumpy(cp.stack([cp.std(y_tr), cp.std(y_va)]))  # one D2H for the pair
     if _std_tr < 1e-9 or _std_va < 1e-9:
@@ -433,9 +393,8 @@ def detect_fourier_freqs_for_col_gpu(
         if yv_ss < VARIANCE_FLOOR:
             break
         val_power = _power_centered_gpu(cp, z_va, yvc, yv_ss, refined_f)
-        # Held-out admission razor (not grid-snapped): the cupy-vs-numpy reduction-order delta (~1e-12) is far
-        # below the >=0.30 _eff_min_val_corr margin, so it cannot flip this gate in practice; F2 + the fourier
-        # parity suite confirm the resident detector returns the same frequency list as CPU. Accept-and-documented.
+        # Held-out admission razor (not grid-snapped): the cupy-vs-numpy reduction-order delta (~1e-12) is far below the >=0.30 _eff_min_val_corr margin, so it cannot
+        # flip this gate in practice; F2 + the fourier parity suite confirm the resident detector returns the same frequency list as CPU. Accept-and-documented.
         if val_power <= 0.0 or np.sqrt(val_power) < _eff_min_val_corr:
             break
         out.append(float(refined_f))

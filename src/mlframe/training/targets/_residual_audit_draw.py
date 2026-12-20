@@ -13,12 +13,9 @@ def _draw_residual_axes(ax_hist, plot_resid, audit, ax_resid_vs_pred, plot_pred)
     if ax_hist is not None:
         n_bins = max(20, min(80, int(math.sqrt(plot_resid.size))))
         ax_hist.hist(plot_resid, bins=n_bins, alpha=0.6, color="steelblue", edgecolor="white", linewidth=0.4, density=True)
-        # Overlay fitted Normal density (the baseline assumption). Guard
-        # against constant-residual inputs: when min == max, linspace
-        # collapses to a single point and the normal PDF is meaningless.
-        # The audit.std > 0 check covered most cases but ``residuals.std``
-        # uses ddof=1 on a SAMPLED subset, so the plot-time residual array
-        # can still be all-identical even when the population std is nonzero.
+        # Overlay fitted Normal density (the baseline assumption). Guard against constant-residual inputs: when min == max, linspace collapses to a single point and the
+        # normal PDF is meaningless. The audit.std > 0 check covered most cases but ``residuals.std`` uses ddof=1 on a SAMPLED subset, so the plot-time residual array can
+        # still be all-identical even when the population std is nonzero.
         _r_min = float(plot_resid.min())
         _r_max = float(plot_resid.max())
         if audit.std > 0 and _r_max > _r_min:
@@ -29,11 +26,8 @@ def _draw_residual_axes(ax_hist, plot_resid, audit, ax_resid_vs_pred, plot_pred)
         ax_hist.axvline(0, color="green", linestyle=":", linewidth=1.0, alpha=0.7)
         ax_hist.set_xlabel("Residual (y_true - y_pred)")
         ax_hist.set_ylabel("Density")
-        # Residual hypothesis + suggested loss now live on the
-        # histogram title (was previously appended to the scatter title,
-        # crowding it). Self-contained: skew/kurt -> hypothesis -> suggested
-        # loss reads top-to-bottom on the same panel that visualises the
-        # residual distribution.
+        # Residual hypothesis + suggested loss now live on the histogram title (was previously appended to the scatter title, crowding it). Self-contained: skew/kurt ->
+        # hypothesis -> suggested loss reads top-to-bottom on the same panel that visualises the residual distribution.
         _suggested = audit.suggested_loss.split("(")[0].strip() if audit.suggested_loss else ""
         _hyp_line = f"hypothesis: {audit.hypothesis}"
         if _suggested:

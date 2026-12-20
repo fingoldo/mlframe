@@ -1,7 +1,6 @@
 """When the library-version check on a model's sidecar raises, the load goes ahead and the failure is logged as a warning.
 
-The version check is what warns about library drift. If it raises, that warning never runs, so a debug-level line hid a drift risk from every
-normal run.
+The version check is what warns about library drift. If it raises, that warning never runs, so a debug-level line hid a drift risk from every normal run.
 """
 
 from __future__ import annotations

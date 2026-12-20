@@ -1,11 +1,9 @@
 """Regression tests for audits/full_audit_2026-07-21/training_misc_small.md findings F1-F8.
 
-Also covers a bug DISCOVERED while fixing F3/F4 (not in the audit report): the id-reuse-safe
-content-hash helpers ``_full_x_content_hash``/``_full_target_content_hash`` in
-``mlframe.training.pipeline._pipeline_cache`` had their OWN (id, shape)-keyed memo return a STALE
-digest when CPython reuses a just-freed array's memory address for a new, differently-content
-array of matching shape -- the exact bug class F3/F4 fix, one layer down. Fixed with a
-weakref-validated cache entry.
+Also covers a bug DISCOVERED while fixing F3/F4 (not in the audit report): the id-reuse-safe content-hash helpers
+``_full_x_content_hash``/``_full_target_content_hash`` in ``mlframe.training.pipeline._pipeline_cache`` had their OWN (id, shape)-keyed memo return a STALE
+digest when CPython reuses a just-freed array's memory address for a new, differently-content array of matching shape -- the exact bug class F3/F4 fix, one
+layer down. Fixed with a weakref-validated cache entry.
 """
 
 from __future__ import annotations
@@ -21,13 +19,10 @@ import pytest
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own
-    handler/level setup -- see the identical fix + incident writeup in
-    test_x_ml_correctness_meta_fixes.py.
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own handler/level setup -- see
+    the identical fix + incident writeup in test_x_ml_correctness_meta_fixes.py.
     """
     logging.disable(logging.CRITICAL)
     yield
@@ -155,19 +150,14 @@ def test_f3_f4_cb_pool_attrs_use_content_sig_not_id():
 
 
 def test_f3_f4_cb_pool_reuse_hit_with_label_swap_does_not_crash(caplog, monkeypatch):
-    """Discovered while re-verifying F3/F4: the content-sig rename left the cache-hit log line's
-    ternary still reading the pre-rename local ``last_target_id`` name (distinct from the
-    ``_mlframe_last_target_id`` attribute the source-inspection test above checks for), which raised
-    ``NameError`` on every reused-Pool hit that swapped the label. Two calls with the SAME train_df
-    but DIFFERENT train_target content force the cache-hit + label-swap branch.
+    """Discovered while re-verifying F3/F4: the content-sig rename left the cache-hit log line's ternary still reading the pre-rename local ``last_target_id`` name
+    (distinct from the ``_mlframe_last_target_id`` attribute the source-inspection test above checks for), which raised ``NameError`` on every reused-Pool hit that
+    swapped the label. Two calls with the SAME train_df but DIFFERENT train_target content force the cache-hit + label-swap branch.
 
-    The installed catboost==1.2.10 in this environment has no ``Pool.set_label`` (only
-    ``set_weight``/``get_label``), so ``_cb_reuse_capable()`` is False here and the whole
-    reuse fast-path normally no-ops (by design -- see ``_phase_config_setup.py``'s
-    "Pool.set_label/set_weight not available" log line). The crash this test guards against only
-    manifests on a catboost build that DOES expose ``set_label``, so the capability gate and the
-    method itself are monkeypatched to exercise that code path deterministically regardless of the
-    catboost version actually installed."""
+    The installed catboost==1.2.10 in this environment has no ``Pool.set_label`` (only ``set_weight``/``get_label``), so ``_cb_reuse_capable()`` is False here and
+    the whole reuse fast-path normally no-ops (by design -- see ``_phase_config_setup.py``'s "Pool.set_label/set_weight not available" log line). The crash this
+    test guards against only manifests on a catboost build that DOES expose ``set_label``, so the capability gate and the method itself are monkeypatched to
+    exercise that code path deterministically regardless of the catboost version actually installed."""
     pytest.importorskip("catboost")
     from catboost import Pool as _Pool
 
@@ -282,8 +272,7 @@ def test_f5_learning_curve_default_parallel_backend_is_threads(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# F6 (P2): CatBoostRanker null-fill guard only handled object-dtype cat columns, not pandas
-# CategoricalDtype columns with nulls
+# F6 (P2): CatBoostRanker null-fill guard only handled object-dtype cat columns, not pandas CategoricalDtype columns with nulls
 # ---------------------------------------------------------------------------
 
 

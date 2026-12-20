@@ -1,9 +1,7 @@
 """Capability-gate tests for `lgb_dataset_reuse_capable`.
 
-The shim's `lgb_dataset_reuse_capable()` is a runtime probe that decides
-whether the in-process LightGBM build exposes the `Dataset.set_label` and
-`Dataset.set_weight` mutators required for cross-fit Dataset reuse. The
-public API is one bool predicate, but its contract has three behaviours:
+The shim's `lgb_dataset_reuse_capable()` is a runtime probe that decides whether the in-process LightGBM build exposes the `Dataset.set_label` and
+`Dataset.set_weight` mutators required for cross-fit Dataset reuse. The public API is one bool predicate, but its contract has three behaviours:
 (a) lgb installed and both mutators present -> True,
 (b) lgb missing -> False,
 (c) lgb installed but mutators removed/renamed -> False.
@@ -20,24 +18,21 @@ from mlframe.training import lgb_shim
 
 
 def test_lgb_dataset_reuse_capable_returns_true_on_supported_build():
-    # LightGBM 3.x and later carry both mutators. The shim ships only
-    # with lgb >= 3 supported, so a False here is a real regression.
+    # LightGBM 3.x and later carry both mutators. The shim ships only with lgb >= 3 supported, so a False here is a real regression.
     """Lgb dataset reuse capable returns true on supported build."""
     assert lgb_shim.lgb_dataset_reuse_capable() is True
 
 
 def test_lgb_dataset_reuse_capable_false_when_lgb_unavailable(monkeypatch):
-    # Flip the module-level availability flag the shim consults; the
-    # function must short-circuit to False without touching `lgb`.
+    # Flip the module-level availability flag the shim consults; the function must short-circuit to False without touching `lgb`.
     """Lgb dataset reuse capable false when lgb unavailable."""
     monkeypatch.setattr(lgb_shim, "_LGB_AVAILABLE", False)
     assert lgb_shim.lgb_dataset_reuse_capable() is False
 
 
 def test_lgb_dataset_reuse_capable_false_when_set_label_missing(monkeypatch):
-    # Simulate a future build that removed set_label. The probe should
-    # return False, not raise. We swap in a stand-in Dataset class with
-    # only set_weight so hasattr finds one mutator but not both.
+    # Simulate a future build that removed set_label. The probe should return False, not raise. We swap in a stand-in Dataset class with only set_weight so hasattr
+    # finds one mutator but not both.
     """Lgb dataset reuse capable false when set label missing."""
     class _NoSetLabelDataset:
         """Groups tests covering no set label dataset."""

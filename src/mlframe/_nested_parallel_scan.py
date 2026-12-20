@@ -3,24 +3,19 @@
     python -m mlframe._nested_parallel_scan            # every thread fan-out in the package
     python -m mlframe._nested_parallel_scan --from check_prospective_fe_pairs   # one entry point
 
-numba's default threading layer is not safe to enter concurrently from several Python threads. Linux
-mostly tolerates it; macOS aborts the process. mlframe's first three-OS CI run crashed 92 xdist workers
-with ``Fatal Python error: Aborted``, every faulthandler dump showing several pool threads stopped at the
-same prange call site.
+numba's default threading layer is not safe to enter concurrently from several Python threads. Linux mostly tolerates it; macOS aborts the process. mlframe's
+first three-OS CI run crashed 92 xdist workers with ``Fatal Python error: Aborted``, every faulthandler dump showing several pool threads stopped at the same
+prange call site.
 
-``tests/test_meta/test_no_unguarded_nested_parallel.py`` is the gate that fails a build when a new such
-path appears. This module is the investigation tool behind it, and exists separately because the two jobs
-are different: a gate answers "is anything unguarded", while fixing a site needs the actual paths, the
-kernels at the end of them, and what is left after each guard lands. Guarding the pair sweep took four
-rounds, and after each one this printed what remained.
+``tests/test_meta/test_no_unguarded_nested_parallel.py`` is the gate that fails a build when a new such path appears. This module is the investigation tool
+behind it, and exists separately because the two jobs are different: a gate answers "is anything unguarded", while fixing a site needs the actual paths, the
+kernels at the end of them, and what is left after each guard lands. Guarding the pair sweep took four rounds, and after each one this printed what remained.
 
-Both share the same rule for what counts as guarded: a path stops being a finding as soon as it passes
-through a module importing ``mlframe._numba_parallel_guard``, because guarding at a shared dispatcher
-covers every caller and is better than making each caller guard separately.
+Both share the same rule for what counts as guarded: a path stops being a finding as soon as it passes through a module importing
+``mlframe._numba_parallel_guard``, because guarding at a shared dispatcher covers every caller and is better than making each caller guard separately.
 
-One deliberate difference: this prints RAW paths, while the gate additionally honours its allowlist of
-sites judged unable to race (today: a single-worker watchdog pool whose caller blocks on the future, so
-only one thread is ever running). So a path here that the gate does not fail on is expected -- read the
+One deliberate difference: this prints RAW paths, while the gate additionally honours its allowlist of sites judged unable to race (today: a single-worker
+watchdog pool whose caller blocks on the future, so only one thread is ever running). So a path here that the gate does not fail on is expected -- read the
 allowlist entry before assuming it is a miss.
 """
 
@@ -98,11 +93,9 @@ def _function_facts(node: ast.AST, tables: Dict[str, Set[str]]) -> Tuple[Set[str
 def _dispatch_tables(tree: ast.AST) -> Dict[str, Set[str]]:
     """``{dict name: the function names it holds}`` for module-level ``{"a": fn_a, ...}`` literals.
 
-    A kernel reached through a lookup table is invisible to a plain call-graph walk: the call site reads
-    ``builder(x)``, and ``builder`` came out of a dict. That is not a corner case here --
-    ``_BASIS_BUILDERS`` maps four basis names to four ``parallel=True`` builders, and
-    ``build_basis_matrix`` calls whichever one it looked up. The first version of this scan missed it, and
-    CI found the crash instead.
+    A kernel reached through a lookup table is invisible to a plain call-graph walk: the call site reads ``builder(x)``, and ``builder`` came out of a dict. That is
+    not a corner case here -- ``_BASIS_BUILDERS`` maps four basis names to four ``parallel=True`` builders, and ``build_basis_matrix`` calls whichever one it looked
+    up. The first version of this scan missed it, and CI found the crash instead.
     """
     tables: Dict[str, Set[str]] = {}
     for node in ast.walk(tree):
@@ -200,8 +193,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     pkg = Package(Path(args.root))
     starts = [(p, f) for p, f in pkg.pools if args.entry is None or f == args.entry]
     if args.entry and not starts:
-        # A named entry point that starts no pool is worth reporting: it is usually a typo, and silently
-        # printing "0 findings" for it would read as "this one is clean".
+        # A named entry point that starts no pool is worth reporting: it is usually a typo, and silently printing "0 findings" for it would read as "this one is clean".
         print(f"{args.entry!r} does not start a thread pool anywhere under {args.root}")
         return 2
 

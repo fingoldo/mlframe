@@ -62,10 +62,8 @@ automl_models = train_automl_models_suite(
 
 from __future__ import annotations
 
-# joblib / loky shell out to wmic on Windows to count physical cores. The
-# wmic subprocess costs ~1s per fresh process and fires inside sklearn
-# StratifiedShuffleSplit, LightGBM training params, and any other joblib
-# consumer that lets ``n_jobs`` default to None.
+# joblib / loky shell out to wmic on Windows to count physical cores. The wmic subprocess costs ~1s per fresh process and fires inside sklearn
+# StratifiedShuffleSplit, LightGBM training params, and any other joblib consumer that lets ``n_jobs`` default to None.
 #
 # Two-pronged mitigation:
 #   1. LOKY_MAX_CPU_COUNT env var short-circuits the logical-cores probe
@@ -82,19 +80,13 @@ import os as _os
 
 _logger = _logging.getLogger(__name__)
 
-# the loky physical-core count override
-# was originally applied at import time as a global side effect, which
-# affected any joblib consumer in the same Python process even when the
-# user only imported mlframe for a single helper. We now expose it as an
-# opt-in idempotent function ``apply_loky_cpu_count_override()`` and the
-# suite entrypoint (``train_mlframe_models_suite``) calls it once on the
-# first invocation. ``LOKY_MAX_CPU_COUNT`` env var is still set at
-# import time -- it's a single env-var write, easy to reverse, and the
-# wmic-spawn-on-Windows perf hit only triggers when something actually
-# probes physical cores.
+# the loky physical-core count override was originally applied at import time as a global side effect, which affected any joblib consumer in the same Python
+# process even when the user only imported mlframe for a single helper. We now expose it as an opt-in idempotent function ``apply_loky_cpu_count_override()`` and
+# the suite entrypoint (``train_mlframe_models_suite``) calls it once on the first invocation. ``LOKY_MAX_CPU_COUNT`` env var is still set at import time -- it's
+# a single env-var write, easy to reverse, and the wmic-spawn-on-Windows perf hit only triggers when something actually probes physical cores.
 #
 # Import-time side effects of this package, stated in one place (26-F34): (1) that ``LOKY_MAX_CPU_COUNT`` write, and (2) the
-# ``catboost.Pool.__init__`` patch installed at the bottom of this module by ``install_catboost_polars2_shim()`` (idempotent). Both are kept at
+# ``catboost.Pool.__init__`` patch, armed at the bottom of this module and applied when catboost is first imported (idempotent). Both are kept at
 # import on purpose: callers outside the suite entry point (predict-only services, notebooks) build CatBoost Pools from polars frames and rely on
 # the patch without ever calling ``train_mlframe_models_suite``. Everything else here is resolved lazily.
 if not _os.environ.get("LOKY_MAX_CPU_COUNT"):
@@ -104,12 +96,10 @@ _loky_override_applied = False
 
 
 def apply_loky_cpu_count_override() -> None:
-    """Patch ``loky.backend.context._count_physical_cores`` to return
-    the result of ``os.cpu_count()`` (logical = physical approximation).
+    """Patch ``loky.backend.context._count_physical_cores`` to return the result of ``os.cpu_count()`` (logical = physical approximation).
 
-    Idempotent. Originally applied at import time -- per the 2026-05-17
-    audit we made this opt-in: the suite entrypoint invokes it, but
-    bare ``import mlframe.training`` no longer mutates joblib state.
+    Idempotent. Originally applied at import time -- per the 2026-05-17 audit we made this opt-in: the suite entrypoint invokes it, but bare ``import
+    mlframe.training`` no longer mutates joblib state.
     """
     global _loky_override_applied
     if _loky_override_applied:
@@ -124,8 +114,7 @@ def apply_loky_cpu_count_override() -> None:
         _logger.debug("loky physical-core-count monkeypatch failed: %s", e)
 
 
-# Lazy imports via __getattr__ — deferred until actually accessed (kept for
-# fast-import / optional-dep isolation; no longer guarding a training_old cycle).
+# Lazy imports via __getattr__ — deferred until actually accessed (kept for fast-import / optional-dep isolation; no longer guarding a training_old cycle).
 
 _LAZY_IMPORTS = {
     "list_registered": (".metrics_registry", "list_registered"),
@@ -174,9 +163,8 @@ _LAZY_IMPORTS = {
     "fit_ranker": (".ranking", "fit_ranker"),
     "predict_ranker_scores": (".ranking", "predict_ranker_scores"),
     "ensemble_ranker_scores": (".ranking", "ensemble_ranker_scores"),
-    # Probability-surface helpers — re-exported without underscore prefix.
-    # Users writing custom estimators need these to canonicalise predict_proba
-    # output and apply the standard decision rule per target_type.
+    # Probability-surface helpers — re-exported without underscore prefix. Users writing custom estimators need these to canonicalise predict_proba output and apply
+    # the standard decision rule per target_type.
     "canonical_predict_proba_shape": (".helpers", "_canonical_predict_proba_shape"),
     "predict_from_probs": (".helpers", "_predict_from_probs"),
     # Selection-bias / drift tools (Session 7)
@@ -235,9 +223,8 @@ _LAZY_IMPORTS = {
     "load_mlframe_model": (".io", "load_mlframe_model"),
     # Splitting utilities
     "make_train_test_split": (".splitting", "make_train_test_split"),
-    # Index-level stratified split kernels — public names over the private ``_split_helpers`` module so
-    # cross-package consumers (benchmarking's honest outer holdout) do not import the underscore module.
-    # Lazy like everything else here: this package's whole surface is deferred via ``_LAZY_IMPORTS``.
+    # Index-level stratified split kernels — public names over the private ``_split_helpers`` module so cross-package consumers (benchmarking's honest outer holdout)
+    # do not import the underscore module. Lazy like everything else here: this package's whole surface is deferred via ``_LAZY_IMPORTS``.
     "stratified_split": ("._split_helpers", "_stratified_split"),
     "stratified_split_3way": ("._split_helpers", "_stratified_split_3way"),
     # Evaluation utilities
@@ -276,19 +263,14 @@ _LAZY_IMPORTS = {
     # Model-tag formatting helpers (public surface; underscore source remains the implementation).
     "short_model_tag": ("._format", "short_model_tag"),
     "strip_shim_suffix": ("._format", "strip_shim_suffix"),
-    # LightGBM feature-name setter shim — re-exported (lazily) so cross-package
-    # consumers (feature_selection.hybrid_selector) don't reach into the private
-    # ``_model_factories`` module directly. Lazy to avoid eagerly importing the
-    # heavy model-factory module (which pulls in feature_selection) at package import.
+    # LightGBM feature-name setter shim — re-exported (lazily) so cross-package consumers (feature_selection.hybrid_selector) don't reach into the private
+    # ``_model_factories`` module directly. Lazy to avoid eagerly importing the heavy model-factory module (which pulls in feature_selection) at package import.
     "_patch_lgb_feature_names_in_setter": ("._model_factories", "_patch_lgb_feature_names_in_setter"),
     # Early stopping helpers
     "PartialFitESWrapper": ("._partial_fit_es_wrapper", "PartialFitESWrapper"),
-    # Public uncertainty / calibration / conformal utilities (predict-time helpers callable
-    # directly). Lazy like everything else above -- these used to be eager `from X import Y`
-    # statements at the bottom of this file, contradicting the module's own stated
-    # "bare `import mlframe.training` no longer mutates lightgbm internals" lazy-import design
-    # (a bare import paid for all of these submodules' transitive costs regardless of whether
-    # the caller ever touches them).
+    # Public uncertainty / calibration / conformal utilities (predict-time helpers callable directly). Lazy like everything else above -- these used to be eager `from
+    # X import Y` statements at the bottom of this file, contradicting the module's own stated "bare `import mlframe.training` no longer mutates lightgbm internals"
+    # lazy-import design (a bare import paid for all of these submodules' transitive costs regardless of whether the caller ever touches them).
     "conformal_classification_report": ("._conformal_finalize", "conformal_classification_report"),
     "conformal_regression_report": ("._conformal_finalize", "conformal_regression_report"),
     "infer_split_structure": ("._conformal_finalize", "infer_split_structure"),
@@ -511,6 +493,6 @@ __all__ += ["compute_signature"]
 
 __version__ = "2.0.0"  # Major refactoring version
 
-from ._catboost_polars2_shim import install_catboost_polars2_shim as _install_catboost_polars2_shim
+from ._catboost_polars2_shim import install_catboost_polars2_shim_on_import as _install_catboost_polars2_shim_on_import
 
-_install_catboost_polars2_shim()
+_install_catboost_polars2_shim_on_import()

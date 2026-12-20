@@ -12,9 +12,8 @@ import pytest
 
 
 def test_f1_stability_selection_does_not_count_zero_fi_noise():
-    """A bootstrap whose summed FI is positive but concentrated on a couple of features must NOT pad its
-    top-K with zero-FI noise columns. Pre-fix, lexsort took exactly top_k indices including zero-FI ones,
-    so noise features accrued counts every bootstrap and could cross the threshold."""
+    """A bootstrap whose summed FI is positive but concentrated on a couple of features must NOT pad its top-K with zero-FI noise columns. Pre-fix, lexsort took
+    exactly top_k indices including zero-FI ones, so noise features accrued counts every bootstrap and could cross the threshold."""
     pytest.importorskip("sklearn")
     from mlframe.feature_selection.wrappers.rfecv._stability_select import _fit_stability_selection
     import mlframe.feature_selection.wrappers.rfecv._stability_select as ss
@@ -45,12 +44,12 @@ def test_f1_stability_selection_does_not_count_zero_fi_noise():
     y = (X["f0"] + X["f1"] + X["f2"] > 0).astype(int).to_numpy()
 
     # Monkeypatch the FI getter + estimator clone so every bootstrap returns FI on exactly f0/f1/f2.
-    def _fake_get_fi(model, current_features, data, target, importance_getter, n_repeats, random_state=0):
+    def _fake_get_fi(model, current_features, data, target, importance_getter, n_repeats, random_state=0, train_data=None, train_target=None):
         """Fake get fi.
 
         W3: real get_feature_importances() is now called with an explicit random_state= (a
-        per-bootstrap seed) from _fit_stability_selection, so this stub must accept the same kwarg
-        (ignored here -- output is deterministic regardless).
+        per-bootstrap seed) from _fit_stability_selection, so this stub must accept the same kwarg (ignored here -- output is deterministic regardless). Audit 15-F7:
+        the caller also passes the fitted rows as train_data / train_target (coefficient scale), accepted and ignored here too.
         """
         return {"f0": 1.0, "f1": 0.9, "f2": 0.8}
 
@@ -78,8 +77,7 @@ def test_f1_stability_selection_does_not_count_zero_fi_noise():
 
 
 def test_f3_bootstrap_ci_is_well_ordered():
-    """n_features_bootstrap_ci_ must always return low <= mid <= high even when n_features_ falls outside
-    the bootstrap percentile band."""
+    """n_features_bootstrap_ci_ must always return low <= mid <= high even when n_features_ falls outside the bootstrap percentile band."""
     from mlframe.feature_selection.wrappers.rfecv._diagnostics import n_features_bootstrap_ci_
 
     class _Stub:

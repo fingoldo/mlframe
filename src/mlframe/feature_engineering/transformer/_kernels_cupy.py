@@ -23,6 +23,7 @@ from typing import Any
 
 import numpy as np
 
+from mlframe.utils.cupy_pinned import alloc_pinned
 from mlframe.utils.cublas_probe import cublas_matmul_ok
 
 from ._utils import gpu_available_bytes, is_gpu_available
@@ -34,11 +35,8 @@ _MAX_STAGE4_K = 1024  # threads per block on every supported GPU
 # Module-level RawKernel placeholder. ``_ensure_kernels_inited`` populates it on first use.
 row_attention_stage4_raw_kernel: Any = None
 
-# intra-process lock. Pre-fix claimed
-# "Cross-process safe lock (Windows spawn workers)" -- that's FALSE on
-# spawn since each child re-imports the module and constructs a fresh
-# Lock(). The parent + children don't share the underlying SemLock.
-# Acceptable HERE because the lock body is idempotent (NVRTC compile);
+# intra-process lock. Pre-fix claimed "Cross-process safe lock (Windows spawn workers)" -- that's FALSE on spawn since each child re-imports the module and
+# constructs a fresh Lock(). The parent + children don't share the underlying SemLock. Acceptable HERE because the lock body is idempotent (NVRTC compile);
 # documented honestly to avoid misleading future contributors.
 _KERNEL_INIT_LOCK = multiprocessing.Lock()
 _KERNELS_INITED = False
@@ -123,7 +121,7 @@ void row_attention_stage4_fused(
     s_y[t] = (double)y_train[nid];
     __syncthreads();
 
-    // Stage 2: max-subtract softmax. Sequential reduction is fine for K<=128; warp-shuffle reduction is overkill.
+    // Stage 2: max-subtract softmax. Thread 0 reduces serially (O(K), K up to _MAX_STAGE4_K=1024); a warp-shuffle reduction would be faster for large K but is not needed at typical K<=128.
     if (t == 0) {
         double m = s_logits[0];
         for (int i = 1; i < K; ++i) {
@@ -150,7 +148,7 @@ void row_attention_stage4_fused(
     }
     __syncthreads();
 
-    // Stage 3: weighted mean of y_train neighbours. Thread 0 does the sequential reduction (K<=128 so single-thread is fine,
+    // Stage 3: weighted mean of y_train neighbours. Thread 0 does the sequential reduction (O(K) serial work, acceptable at typical K<=128 and still correct up to 1024;
     // saves the headache of a warp-shuffle reduction that needs careful boundary handling).
     if (t == 0) {
         double mean = 0.0;
@@ -184,14 +182,13 @@ def _get_pinned_buffer(name: str, shape: tuple[int, ...], dtype: np.dtype):
     so we keep one buffer per ``(name, shape, dtype)`` triple and reuse across calls. The pool grows but never shrinks - that matches the existing
     ``_GpuBufferPool`` pattern in ``feature_selection.filters.gpu``.
     """
-    import cupy as cp
     key = (threading.get_ident(), name, tuple(shape), np.dtype(dtype))
     with _PINNED_BUFFERS_LOCK:
         cached = _PINNED_BUFFERS.get(key)
         if cached is not None and cached.shape == tuple(shape) and cached.dtype == np.dtype(dtype):
             _PINNED_BUFFERS.move_to_end(key)
             return cached
-        mem = cp.cuda.alloc_pinned_memory(int(np.prod(shape)) * np.dtype(dtype).itemsize)
+        mem = alloc_pinned(int(np.prod(shape)) * np.dtype(dtype).itemsize)  # the policy-free pinned pool: cp.cuda.alloc_pinned_memory is capped by the staging policy
         arr = np.frombuffer(mem, dtype=np.dtype(dtype), count=int(np.prod(shape))).reshape(shape)
         _PINNED_BUFFERS[key] = arr
         _PINNED_BUFFERS.move_to_end(key)
@@ -232,8 +229,7 @@ def rff_matmul_cupy(
         ``W``     - (d, m)        host; uploaded once before the loop and pinned on device
         ``b``     - (m,)          host; uploaded once
         ``out``   - (N, 2*m)      host; filled in-place
-        ``scale`` - float
-        ``batch_rows`` - chunk size for the H2D / compute / D2H pipeline
+        ``scale`` - float ``batch_rows`` - chunk size for the H2D / compute / D2H pipeline
 
     Algorithm: alternate between two cuda streams. Stream A copies batch ``i``, computes its RFF, then copies the result back. Stream B does batch ``i+1`` in
     parallel. The two host-pinned staging buffers and two device buffers rotate. Effective H2D throughput approaches PCIe-4 peak (~12 GB/s) and compute hides
@@ -334,6 +330,9 @@ def row_attention_stage4_cupy(
     if topk_ids.shape[1] > _MAX_STAGE4_K:
         # One block of K threads per query: a launch above the hardware block limit fails, so refuse it up front with the cause.
         raise ValueError(f"row_attention_stage4_cupy: K={topk_ids.shape[1]} exceeds the {_MAX_STAGE4_K}-thread block limit; use the njit path or a smaller top-k.")
+    if topk_ids.size and (int(topk_ids.min()) < 0 or int(topk_ids.max()) >= k_proj.shape[0]):
+        # An ANN backend may return -1 for a missing neighbour; the kernel would read k_proj out of bounds on the device.
+        raise ValueError(f"row_attention_stage4_cupy: topk_ids must lie in [0, {k_proj.shape[0]}); got range [{int(topk_ids.min())}, {int(topk_ids.max())}]")
     if not is_gpu_available():
         raise RuntimeError("row_attention_stage4_cupy called but GPU is not available; caller must dispatch via is_gpu_available().")
     _ensure_kernels_inited()

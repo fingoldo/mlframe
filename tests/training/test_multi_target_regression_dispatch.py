@@ -1,17 +1,11 @@
 """F-34: suite-side dispatch for MULTI_TARGET_REGRESSION target type.
 
 Tests:
-  * Strategy native-support flags (CatBoost, XGBoost, MLP, Linear = True;
-    HGB / LightGBM = False -> wrapper).
-  * ``get_multi_target_objective_kwargs`` per strategy returns the
-    canonical native kwargs (MultiRMSE for CB, multi_output_tree+hist
-    for XGB).
-  * ``wrap_multi_target`` returns estimator unchanged for native, wraps
-    in ``sklearn.multioutput.MultiOutputRegressor`` for non-native.
-  * Auto-route helper: ``multilabel_strategy="multi_target_regression"``
-    moves (N, K>=2) regression targets to
-    ``target_by_type[TargetTypes.MULTI_TARGET_REGRESSION]`` instead of
-    expanding to K independent 1-D targets.
+  * Strategy native-support flags (CatBoost, XGBoost, MLP, Linear = True; HGB / LightGBM = False -> wrapper).
+  * ``get_multi_target_objective_kwargs`` per strategy returns the canonical native kwargs (MultiRMSE for CB, multi_output_tree+hist for XGB).
+  * ``wrap_multi_target`` returns estimator unchanged for native, wraps in ``sklearn.multioutput.MultiOutputRegressor`` for non-native.
+  * Auto-route helper: ``multilabel_strategy="multi_target_regression"`` moves (N, K>=2) regression targets to
+    ``target_by_type[TargetTypes.MULTI_TARGET_REGRESSION]`` instead of expanding to K independent 1-D targets.
 """
 
 from __future__ import annotations
@@ -37,10 +31,8 @@ from mlframe.training.strategies import XGBoostStrategy
 
 
 def test_native_multi_target_flags():
-    """Native MTR strategies: CatBoost, XGBoost, NeuralNet, LinearModel.
-    Non-native: TreeModel base (LightGBM), HGB.
-    ModelPipelineStrategy itself is abstract; the default-False contract
-    is verified by inspecting the property descriptor."""
+    """Native MTR strategies: CatBoost, XGBoost, NeuralNet, LinearModel. Non-native: TreeModel base (LightGBM), HGB. ModelPipelineStrategy itself is abstract; the
+    default-False contract is verified by inspecting the property descriptor."""
     assert CatBoostStrategy().supports_native_multi_target is True
     assert XGBoostStrategy().supports_native_multi_target is True
     assert NeuralNetStrategy().supports_native_multi_target is True
@@ -59,12 +51,10 @@ def test_catboost_returns_multirmse():
     """CatBoost MultiRMSE for joint K-target regression."""
     cb = CatBoostStrategy()
     kwargs = cb.get_multi_target_objective_kwargs()
-    # `eval_metric` moves WITH the loss. The clone these kwargs are applied to has already been through
-    # `_cb_sklearn_clone`, which stamps a single-output `eval_metric="RMSE"` on it, and CatBoost refuses
-    # that pair outright at fit time -- "metric [RMSE] and loss [MultiRMSE] are incompatible" -- so every
-    # multi-target fit raised until the metric was paired with the loss here.
-    # custom_metric is stamped alongside the loss: the regressor default ("RMSE", "MAPE") is refused beside MultiRMSE
-    # with the same incompatibility error (see strategies/tree_cb.py get_multi_target_objective_kwargs).
+    # `eval_metric` moves WITH the loss. The clone these kwargs are applied to has already been through `_cb_sklearn_clone`, which stamps a single-output
+    # `eval_metric="RMSE"` on it, and CatBoost refuses that pair outright at fit time -- "metric [RMSE] and loss [MultiRMSE] are incompatible" -- so every
+    # multi-target fit raised until the metric was paired with the loss here. custom_metric is stamped alongside the loss: the regressor default ("RMSE", "MAPE") is
+    # refused beside MultiRMSE with the same incompatibility error (see strategies/tree_cb.py get_multi_target_objective_kwargs).
     assert kwargs == {"loss_function": "MultiRMSE", "eval_metric": "MultiRMSE", "custom_metric": ("MultiRMSE",)}
 
 
@@ -79,8 +69,7 @@ def test_xgboost_returns_multi_output_tree():
 
 
 def test_non_native_returns_empty_kwargs():
-    """Non-native strategies return {} -- the wrap_multi_target path
-    is used instead to add MultiOutputRegressor."""
+    """Non-native strategies return {} -- the wrap_multi_target path is used instead to add MultiOutputRegressor."""
     for cls in (HGBStrategy, TreeModelStrategy):
         assert cls().get_multi_target_objective_kwargs() == {}
 
@@ -89,8 +78,7 @@ def test_non_native_returns_empty_kwargs():
 
 
 def test_wrap_native_returns_unchanged():
-    """Native strategies pass the estimator through unchanged
-    (the native loss_function handles K targets)."""
+    """Native strategies pass the estimator through unchanged (the native loss_function handles K targets)."""
     est = LinearRegression()
     wrapped = CatBoostStrategy().wrap_multi_target(est)
     assert wrapped is est
@@ -105,8 +93,7 @@ def test_wrap_non_native_uses_multioutputregressor():
 
 
 def test_wrap_non_native_actually_fits_predicts_n_k():
-    """End-to-end sanity on the wrapper: fit a single-target regressor
-    wrapped via MultiOutputRegressor on (N, K) y, predict (N, K)."""
+    """End-to-end sanity on the wrapper: fit a single-target regressor wrapped via MultiOutputRegressor on (N, K) y, predict (N, K)."""
     rng = np.random.default_rng(0)
     X = rng.normal(size=(100, 4)).astype(np.float32)
     coefs = rng.normal(size=(4, 3))
@@ -122,9 +109,8 @@ def test_wrap_non_native_actually_fits_predicts_n_k():
 
 
 def test_auto_route_multi_target_regression():
-    """multilabel_strategy='multi_target_regression' moves (N, K>=2)
-    regression targets to TargetTypes.MULTI_TARGET_REGRESSION; the
-    1-D regression targets in the same bucket are untouched."""
+    """multilabel_strategy='multi_target_regression' moves (N, K>=2) regression targets to TargetTypes.MULTI_TARGET_REGRESSION; the 1-D regression targets in the same
+    bucket are untouched."""
     from types import SimpleNamespace
 
     from mlframe.training.core._phase_helpers import (

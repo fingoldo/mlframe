@@ -2,18 +2,12 @@
 
 Coverage:
 - Round-trip ``y -> T -> y'`` with groups (rtol=1e-7).
-- Recovery: per-group alphas approximate the true per-group DGP
-  coefficients when n_per_group is large.
-- James-Stein shrinkage: returns c=0 with <4 groups; returns c>0
-  when alphas are tightly clustered.
-- Small-group fallback: groups with n < min_group_size use global
-  alpha (no per-group OLS).
-- Unseen group at predict: predict on a row with a group label not
-  seen at fit must fall back to global alpha + beta.
-- Biz_value: per-well TVT-style DGP where the autoregressive
-  coefficient differs across wells -- grouped fit produces a residual
-  with strictly lower variance AND lower per-group residual MSE than
-  the single-alpha-across-wells linear_residual fit.
+- Recovery: per-group alphas approximate the true per-group DGP coefficients when n_per_group is large.
+- James-Stein shrinkage: returns c=0 with <4 groups; returns c>0 when alphas are tightly clustered.
+- Small-group fallback: groups with n < min_group_size use global alpha (no per-group OLS).
+- Unseen group at predict: predict on a row with a group label not seen at fit must fall back to global alpha + beta.
+- Biz_value: per-well TVT-style DGP where the autoregressive coefficient differs across wells -- grouped fit produces a residual with strictly lower variance
+  AND lower per-group residual MSE than the single-alpha-across-wells linear_residual fit.
 """
 
 from __future__ import annotations
@@ -40,8 +34,7 @@ class TestFit:
             _linear_residual_grouped_fit(y, base, groups=None)
 
     def test_recovers_per_group_alpha_on_large_n(self) -> None:
-        """When each group has plenty of rows, per-group OLS should
-        recover the true per-group coefficients (within ~0.02)."""
+        """When each group has plenty of rows, per-group OLS should recover the true per-group coefficients (within ~0.02)."""
         rng = np.random.default_rng(42)
         n_per_group = 500
         true_alphas = [0.85, 0.55, 1.10]
@@ -63,9 +56,8 @@ class TestFit:
             assert abs(fitted - a) < 0.05, f"group g{i}: expected alpha ~{a:.2f}, got {fitted:.3f}"
 
     def test_small_group_falls_back_to_global(self) -> None:
-        """Group with n < min_group_size MUST use global alpha rather
-        than its own (under-determined) OLS. Lock with a 5-row group
-        that would otherwise produce wild estimates."""
+        """Group with n < min_group_size MUST use global alpha rather than its own (under-determined) OLS. Lock with a 5-row group that would otherwise produce wild
+        estimates."""
         rng = np.random.default_rng(7)
         n_big = 300
         b_big = rng.normal(loc=10.0, scale=2.0, size=n_big)
@@ -77,8 +69,7 @@ class TestFit:
         base = np.concatenate([b_big, b_tiny])
         groups = np.asarray(["big"] * n_big + ["tiny"] * n_tiny)
         params = _linear_residual_grouped_fit(y, base, groups=groups)
-        # 'tiny' group must inherit global alpha (close to 0.9 since big
-        # dominates), not its own -2.0 estimate.
+        # 'tiny' group must inherit global alpha (close to 0.9 since big dominates), not its own -2.0 estimate.
         assert abs(params["per_group_alphas"]["tiny"] - params["alpha_global"]) < 1e-9
         assert params["group_sizes"]["tiny"] == n_tiny
 
@@ -104,8 +95,7 @@ class TestFit:
         np.testing.assert_allclose(y, y_back, rtol=1e-7, atol=1e-7)
 
     def test_unseen_group_falls_back_to_global_at_predict(self) -> None:
-        """A row with a group label NOT seen during fit must use the
-        global (alpha, beta) at predict, not raise."""
+        """A row with a group label NOT seen during fit must use the global (alpha, beta) at predict, not raise."""
         rng = np.random.default_rng(33)
         n = 300
         base = rng.normal(loc=10.0, scale=2.0, size=n)
@@ -122,8 +112,7 @@ class TestFit:
             params,
             groups=groups_pred,
         )
-        # Group 'A' row uses A's params; 'Z' rows use global. With one
-        # group fit, A == global so all three look identical (up to T).
+        # Group 'A' row uses A's params; 'Z' rows use global. With one group fit, A == global so all three look identical (up to T).
         assert y_back.shape == (3,)
         assert np.all(np.isfinite(y_back))
 
@@ -157,8 +146,7 @@ class TestShrinkage:
         assert c == 0.0
 
     def test_high_noise_low_spread_shrinks_to_one(self) -> None:
-        """When alphas barely differ but variance is huge, JS shrinks
-        almost fully to global."""
+        """When alphas barely differ but variance is huge, JS shrinks almost fully to global."""
         c = _james_stein_shrinkage_factor(
             np.array([0.95, 0.96, 0.94, 0.97, 0.95, 0.96]),
             global_alpha=0.955,
@@ -168,8 +156,7 @@ class TestShrinkage:
         assert c > 0.5
 
     def test_low_noise_high_spread_no_shrinkage(self) -> None:
-        """When alphas are clearly different and noise is small, JS
-        leaves them alone (c=0)."""
+        """When alphas are clearly different and noise is small, JS leaves them alone (c=0)."""
         c = _james_stein_shrinkage_factor(
             np.array([0.5, 0.9, 1.3, 1.7]),
             global_alpha=1.1,
@@ -213,9 +200,8 @@ class TestRegistry:
 
 
 class TestBizValueGroupedBeatsSingle:
-    """Per-well DGP: well A has alpha=0.95, well B alpha=0.55, well C
-    alpha=1.05. A global-alpha fit averages out these heterogeneity
-    leaving systematic residual; grouped fit captures them.
+    """Per-well DGP: well A has alpha=0.95, well B alpha=0.55, well C alpha=1.05. A global-alpha fit averages out these heterogeneity leaving systematic residual;
+    grouped fit captures them.
 
     Lock: variance of T under grouped fit must be STRICTLY lower than
     under single-alpha linear_residual on the same data.
@@ -247,9 +233,8 @@ class TestBizValueGroupedBeatsSingle:
         T_grouped = grouped.forward(y, base, p_grouped, groups=groups)
         var_single = float(np.var(T_single))
         var_grouped = float(np.var(T_grouped))
-        # Single-alpha fit residual carries the per-well coefficient
-        # spread; var should be substantial relative to noise (~0.04).
-        # Grouped residual is just per-well noise (~0.04).
+        # Single-alpha fit residual carries the per-well coefficient spread; var should be substantial relative to noise (~0.04). Grouped residual is just per-well noise
+        # (~0.04).
         assert var_grouped < var_single * 0.5, f"grouped residual variance must be << single's; single={var_single:.4f}, grouped={var_grouped:.4f}"
 
     def test_round_trip_preserves_y_on_per_well_dgp(self) -> None:
@@ -262,10 +247,8 @@ class TestBizValueGroupedBeatsSingle:
         np.testing.assert_allclose(y, y_back, rtol=1e-7, atol=1e-7)
 
     def test_per_group_alphas_close_to_dgp_truth(self) -> None:
-        """Sanity check: the fitted per-group alphas should approximate
-        the DGP truth on large n_per_well, even after JS shrinkage
-        (shrinkage should be tiny because between-group variance is
-        much bigger than within-group noise)."""
+        """Sanity check: the fitted per-group alphas should approximate the DGP truth on large n_per_well, even after JS shrinkage (shrinkage should be tiny because
+        between-group variance is much bigger than within-group noise)."""
         y, base, groups = self._make_per_well_dgp(n_per_well=1000)
         grouped = get_transform("linear_residual_grouped")
         p = grouped.fit(y, base, groups=groups)
@@ -282,39 +265,28 @@ class TestBizValueGroupedBeatsSingle:
 
 
 class TestShrinkageRecentersBeta:
-    """When James-Stein shrinkage tilts ``alpha_g`` toward the global
-    slope, the per-group intercept ``beta_g`` MUST be re-centred so the
-    per-group training residual mean stays at 0.
+    """When James-Stein shrinkage tilts ``alpha_g`` toward the global slope, the per-group intercept ``beta_g`` MUST be re-centred so the per-group training residual
+    mean stays at 0.
 
-    The pre-fix code shrank ``alpha_g`` but left ``beta_g`` at its
-    pre-shrink OLS value. Because the per-group OLS line pivots about
-    ``base = 0`` (not about ``mean(base_g)``), shrinking only the slope
-    moves the line off the group centroid and the per-group residual
-    mean drifts to ``c·(a_g - alpha_global)·mean(base_g)`` -- a
-    manufactured, base-mean-proportional per-group bias.
+    The pre-fix code shrank ``alpha_g`` but left ``beta_g`` at its pre-shrink OLS value. Because the per-group OLS line pivots about ``base = 0`` (not about
+    ``mean(base_g)``), shrinking only the slope moves the line off the group centroid and the per-group residual mean drifts to ``c·(a_g -
+    alpha_global)·mean(base_g)`` -- a manufactured, base-mean-proportional per-group bias.
 
-    This needs K >= 4 groups (JS threshold) AND high within-group noise
-    relative to the slope spread (so ``c > 0`` actually fires) AND a base
-    with a non-zero mean (so the un-re-centred bias is non-zero). The
-    existing 3-group biz_value DGP keeps ``c == 0``, which is exactly why
-    the bug stayed dormant there.
+    This needs K >= 4 groups (JS threshold) AND high within-group noise relative to the slope spread (so ``c > 0`` actually fires) AND a base with a non-zero mean
+    (so the un-re-centred bias is non-zero). The existing 3-group biz_value DGP keeps ``c == 0``, which is exactly why the bug stayed dormant there.
     """
 
     def _make_shrinking_dgp(self, n_per_group: int = 120, seed: int = 0):
-        """6 groups, moderately-spread slopes with sizeable within-group
-        noise -> JS PARTIALLY shrinks (0 < c < 1, ~0.54 at seed 0). A
-        partial shrink is the most discriminating case: it proves the
-        beta re-centring scales with ``c·(a_g - alpha_global)``, not just
-        the full-shrink edge. base ~ N(10, 2) so mean(base_g) is far from
-        0 and the un-re-centred bias is large.
+        """6 groups, moderately-spread slopes with sizeable within-group noise -> JS PARTIALLY shrinks (0 < c < 1, ~0.54 at seed 0). A partial shrink is the most
+        discriminating case: it proves the beta re-centring scales with ``c·(a_g - alpha_global)``, not just the full-shrink edge. base ~ N(10, 2) so mean(base_g) is
+        far from 0 and the un-re-centred bias is large.
         """
         rng = np.random.default_rng(seed)
         true_alphas = [0.30, 0.70, 0.50, 0.90, 0.40, 0.80]
         ys, bases, groups = [], [], []
         for i, a in enumerate(true_alphas):
             b = rng.normal(loc=10.0, scale=2.0, size=n_per_group)
-            # Sizeable noise so per-group slope estimates are uncertain ->
-            # James-Stein shrinks them toward the global slope.
+            # Sizeable noise so per-group slope estimates are uncertain -> James-Stein shrinks them toward the global slope.
             y_g = a * b + 1.0 + rng.normal(scale=3.0, size=n_per_group)
             ys.append(y_g)
             bases.append(b)
@@ -322,22 +294,17 @@ class TestShrinkageRecentersBeta:
         return (np.concatenate(ys), np.concatenate(bases), np.asarray(groups))
 
     def test_shrinkage_actually_fires_on_this_dgp(self) -> None:
-        """Guard the regression: if the DGP stops triggering c > 0 the
-        bias test below would pass vacuously."""
+        """Guard the regression: if the DGP stops triggering c > 0 the bias test below would pass vacuously."""
         y, base, groups = self._make_shrinking_dgp()
         p = _linear_residual_grouped_fit(y, base, groups=groups)
         assert p["shrinkage_factor"] > 0.0, f"DGP must trigger James-Stein shrinkage for this regression to be meaningful; got c={p['shrinkage_factor']}"
         # A partial shrink (0 < c < 1) is the most discriminating case:
-        # alphas actually move (otherwise re-centring is a no-op) and the
-        # re-centring must scale with c, not just the full-shrink edge.
+        # alphas actually move (otherwise re-centring is a no-op) and the re-centring must scale with c, not just the full-shrink edge.
         assert 0.0 < p["shrinkage_factor"] < 1.0
 
     def test_per_group_residual_mean_is_zero_after_shrink(self) -> None:
-        """Core T8 assertion: for every eligible (own-OLS) group, the
-        mean training residual ``mean(y_g - alpha_g·base_g - beta_g)``
-        must be ~0 using the FITTED (post-shrink) alpha/beta. Pre-fix,
-        these means were ``c·(a_g_raw - alpha_global)·mean(base_g)`` and
-        the assertion fails."""
+        """Core T8 assertion: for every eligible (own-OLS) group, the mean training residual ``mean(y_g - alpha_g·base_g - beta_g)`` must be ~0 using the FITTED
+        (post-shrink) alpha/beta. Pre-fix, these means were ``c·(a_g_raw - alpha_global)·mean(base_g)`` and the assertion fails."""
         y, base, groups = self._make_shrinking_dgp()
         p = _linear_residual_grouped_fit(y, base, groups=groups)
         assert p["shrinkage_factor"] > 0.0  # sanity
@@ -353,13 +320,11 @@ class TestShrinkageRecentersBeta:
             mask = groups == g
             resid = y[mask] - pg_a[g_key] * base[mask] - pg_b[g_key]
             mean_resid = float(np.mean(resid))
-            # Scale tolerance to the target spread; the manufactured bias
-            # is O(c · Δalpha · mean(base)) ~ several units here.
+            # Scale tolerance to the target spread; the manufactured bias is O(c · Δalpha · mean(base)) ~ several units here.
             assert abs(mean_resid) < 1e-6, f"group {g_key}: per-group residual mean must be ~0 after JS shrinkage (beta re-centred), got {mean_resid:.6g}"
 
     def test_round_trip_still_exact_after_shrink(self) -> None:
-        """Re-centring beta must not break the forward/inverse round
-        trip (forward and inverse share the same alpha/beta)."""
+        """Re-centring beta must not break the forward/inverse round trip (forward and inverse share the same alpha/beta)."""
         y, base, groups = self._make_shrinking_dgp()
         p = _linear_residual_grouped_fit(y, base, groups=groups)
         T = _linear_residual_grouped_forward(y, base, p, groups=groups)
@@ -368,9 +333,8 @@ class TestShrinkageRecentersBeta:
 
     def test_biz_val_recentred_beta_lowers_global_residual_mean_bias(self) -> None:
         """biz_value: re-centring removes a measurable per-group bias.
-        The RMS of per-group residual means (a direct measure of the
-        manufactured bias) must be near machine-zero with the fix; the
-        pre-fix code leaves it at several target units on this DGP."""
+        The RMS of per-group residual means (a direct measure of the manufactured bias) must be near machine-zero with the fix; the pre-fix code leaves it at several
+        target units on this DGP."""
         y, base, groups = self._make_shrinking_dgp(seed=3)
         p = _linear_residual_grouped_fit(y, base, groups=groups)
         pg_a = p["per_group_alphas"]
@@ -386,9 +350,7 @@ class TestShrinkageRecentersBeta:
             resid = y[mask] - pg_a[g_key] * base[mask] - pg_b[g_key]
             per_group_mean_bias.append(float(np.mean(resid)))
         rms_bias = float(np.sqrt(np.mean(np.square(per_group_mean_bias))))
-        # Measured pre-fix on this DGP: rms_bias ~ O(1) target units.
-        # Post-fix it collapses to ~1e-14. Floor well below the pre-fix
-        # value but above FP noise.
+        # Measured pre-fix on this DGP: rms_bias ~ O(1) target units. Post-fix it collapses to ~1e-14. Floor well below the pre-fix value but above FP noise.
         assert rms_bias < 1e-3, f"RMS of per-group residual-mean bias must be ~0 after re-centring; got {rms_bias:.6g}"
 
 
@@ -481,10 +443,8 @@ class TestCompositeTargetEstimatorGrouped:
                 base_column="b1",
                 group_column=group_column,
             )
-            # When the transform does NOT require groups, manually drop
-            # the string well_id column so LGB can fit -- mimics what
-            # the production suite does upstream (categorical encoding
-            # or column drop) before reaching the wrapper.
+            # When the transform does NOT require groups, manually drop the string well_id column so LGB can fit -- mimics what the production suite does upstream
+            # (categorical encoding or column drop) before reaching the wrapper.
             tx = train_X if group_column else train_X.drop(columns=["well_id"])
             ex = test_X if group_column else test_X.drop(columns=["well_id"])
             wrap.fit(tx, train_y)
@@ -496,8 +456,7 @@ class TestCompositeTargetEstimatorGrouped:
         assert rmse_grouped < rmse_single, f"grouped wrapper must beat single-alpha on per-well DGP; single={rmse_single:.4f}, grouped={rmse_grouped:.4f}"
 
     def test_predict_on_unseen_well_falls_back_to_global(self) -> None:
-        """Wrapper.predict on a row with a well_id not seen at fit must
-        not raise; the row uses global alpha + beta."""
+        """Wrapper.predict on a row with a well_id not seen at fit must not raise; the row uses global alpha + beta."""
         from mlframe.training.composite import CompositeTargetEstimator
 
         X, y = self._make_per_well_df(n_per_well=200)

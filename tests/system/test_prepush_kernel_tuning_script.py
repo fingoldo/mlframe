@@ -71,5 +71,7 @@ def test_the_hook_is_registered_for_pre_push_only():
     assert len(hooks) == 1
     hook = hooks[0]
     assert hook["stages"] == ["pre-push"]
-    assert hook["entry"] == "python scripts/prepush_kernel_tuning.py"
+    # The hook queues behind the host gate lock (heavy pre-push hooks run one at a time), and the lock command ends in the script itself.
+    assert hook["entry"].startswith("python -m host_gate_lock ")
+    assert hook["entry"].endswith(" -- python scripts/prepush_kernel_tuning.py")
     assert hook["pass_filenames"] is False and "src/mlframe" in hook["files"]

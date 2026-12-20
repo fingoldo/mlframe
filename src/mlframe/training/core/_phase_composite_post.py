@@ -3,8 +3,7 @@ Phase 6-7: composite-target post-processing.
 
 1. Composite-target wrapping — wraps fitted T-scale models in ``CompositeTargetEstimator``
    so predictions are y-scale, then computes y-scale RMSE/MAE/R² per split.
-2. Cross-target ensemble — opt-in ensemble over composite + raw components
-   (mean / linear_stack / nnls_stack / oof_weighted).
+2. Cross-target ensemble — opt-in ensemble over composite + raw components (mean / linear_stack / nnls_stack / oof_weighted).
 3. Suite-end dummy-baselines summary — cross-target verdict block.
 """
 from __future__ import annotations
@@ -43,17 +42,13 @@ def recover_composite_y_scale_metrics(
     When the suite runs with ``skip_wrap_pass_predict=True`` (the default), the wrap step still runs but the y-scale metric block is
     bypassed - ``metadata["composite_target_y_scale_metrics"]`` stays empty.
 
-    Callers that subsequently need those metrics (notebooks, dashboards,
-    downstream audits) invoke this helper. It walks the already-wrapped
-    ``models`` dict and computes RMSE/MAE/R2 per (composite_name, split).
-    The metadata dict is populated in place with the same shape as the
-    eager path; the train-prediction cache is returned so subsequent
-    cross-target ensemble work reuses the freshly-computed predictions.
+    Callers that subsequently need those metrics (notebooks, dashboards, downstream audits) invoke this helper. It walks the already-wrapped ``models`` dict and
+    computes RMSE/MAE/R2 per (composite_name, split). The metadata dict is populated in place with the same shape as the eager path; the train-prediction cache is
+    returned so subsequent cross-target ensemble work reuses the freshly-computed predictions.
 
     Idempotent: when the wrap step in ``_run_composite_target_wrapping``
-    detects an entry whose inner is already a ``CompositeTargetEstimator``
-    it skips re-wrapping, so callers can invoke this helper safely after
-    the eager path has already run.
+    detects an entry whose inner is already a ``CompositeTargetEstimator`` it skips re-wrapping, so callers can invoke this helper safely after the eager path has
+    already run.
     """
     return _run_composite_target_wrapping(
         models=models,
@@ -77,9 +72,8 @@ def recover_composite_y_scale_metrics(
 def _with_raw_only_ensemble_entries(composite_specs_by_target_type, models, composite_target_discovery_config, *, discovery_enabled: bool, ce_strategy: str):
     """The spec mapping the cross-target ensemble loop iterates, with raw-only regression targets added.
 
-    A target with trained models but no discovered spec still needs that loop: it is where lag_predict is injected and
-    the OOF, dummy-floor and AR(1)-failsafe gates run. The merge happens in a fresh dict, since the metadata-owned
-    mapping can back the on-disk discovery cache.
+    A target with trained models but no discovered spec still needs that loop: it is where lag_predict is injected and the OOF, dummy-floor and AR(1)-failsafe gates
+    run. The merge happens in a fresh dict, since the metadata-owned mapping can back the on-disk discovery cache.
     """
     _build_for_raw_only = bool(getattr(
         composite_target_discovery_config,
@@ -89,16 +83,12 @@ def _with_raw_only_ensemble_entries(composite_specs_by_target_type, models, comp
         return composite_specs_by_target_type
     from ..configs import TargetTypes
 
-    # Merge into a FRESH local dict; never mutate the metadata-owned
-    # ``composite_target_specs`` (that dict can back the on-disk discovery
-    # cache -- see _phase_composite_discovery.py:439-442 -- and is read by
-    # report()/predict()). Shallow-copy each per-target-type sub-dict so the
-    # synthesised ``[]`` entries don't leak back into metadata either.
+    # Merge into a FRESH local dict; never mutate the metadata-owned ``composite_target_specs`` (that dict can back the on-disk discovery cache -- see
+    # _phase_composite_discovery.py:439-442 -- and is read by report()/predict()). Shallow-copy each per-target-type sub-dict so the synthesised ``[]`` entries don't
+    # leak back into metadata either.
     _merged_specs: dict = {_tt_k: dict(_tt_v) for _tt_k, _tt_v in (composite_specs_by_target_type or {}).items()}
-    # ``TargetTypes`` is a ``StrEnum`` so ``TargetTypes.REGRESSION`` and the
-    # ``str(...)``-flavoured key the discovery phase writes are
-    # hash-equivalent; ``setdefault`` resolves to the existing regression
-    # bucket (if any) rather than creating a duplicate.
+    # ``TargetTypes`` is a ``StrEnum`` so ``TargetTypes.REGRESSION`` and the ``str(...)``-flavoured key the discovery phase writes are hash-equivalent; ``setdefault``
+    # resolves to the existing regression bucket (if any) rather than creating a duplicate.
     _reg_specs_bucket = _merged_specs.setdefault(TargetTypes.REGRESSION, {})
     _reg_models = (models or {}).get(TargetTypes.REGRESSION, {}) if models else {}
     _n_synth = 0
@@ -112,14 +102,12 @@ def _with_raw_only_ensemble_entries(composite_specs_by_target_type, models, comp
         if _entries and not is_composite_target(str(_raw_tname), _composite_names) and _raw_tname not in _reg_specs_bucket:
             _reg_specs_bucket[_raw_tname] = []
             _n_synth += 1
-    # Drop an empty regression bucket we created but never populated so the
-    # downstream ``if not _tt_specs: continue`` guard isn't tripped by an
-    # accidental empty key on a no-regression-model suite.
+    # Drop an empty regression bucket we created but never populated so the downstream ``if not _tt_specs: continue`` guard isn't tripped by an accidental empty key
+    # on a no-regression-model suite.
     if not _reg_specs_bucket and TargetTypes.REGRESSION not in (composite_specs_by_target_type or {}):
         _merged_specs.pop(TargetTypes.REGRESSION, None)
     if _n_synth:
-        # Rebind to the merged dict so the loop below sees both the
-        # discovered specs AND the synthesised raw-only ``[]`` entries.
+        # Rebind to the merged dict so the loop below sees both the discovered specs AND the synthesised raw-only ``[]`` entries.
         composite_specs_by_target_type = _merged_specs
         logger.info(
             "[CompositeCrossTargetEnsemble] always_build_ct_ensemble_for_raw=True: "
@@ -236,9 +224,8 @@ def run_composite_post_processing(
 ) -> tuple[dict, dict]:  # unused-ok: verbose: uniform suite-phase signature; logging goes through logger levels
     """Run composite wrapping, cross-target ensemble, and suite-end summary.
 
-    ``ctx`` (the suite TrainingContext) carries ``timestamps`` / ``sample_weights`` / ``group_ids`` aligned to
-    full-data row indices; the cross-target ensemble builder subsets them by ``filtered_train_idx`` so the honest
-    OOF split can be time-aware, weighted, and group-aware. Returns updated (models, metadata).
+    ``ctx`` (the suite TrainingContext) carries ``timestamps`` / ``sample_weights`` / ``group_ids`` aligned to full-data row indices; the cross-target ensemble
+    builder subsets them by ``filtered_train_idx`` so the honest OOF split can be time-aware, weighted, and group-aware. Returns updated (models, metadata).
     """
     # A target trained on its labelled rows only is wrapped, ensembled and gated on those rows too: its split frames and
     # indices are narrowed once here and shared by every step below (the wrap pass caches predictions by frame identity).
@@ -278,29 +265,17 @@ def run_composite_post_processing(
             len(composite_specs_by_target_type or {}),
             _n_specs_total,
         )
-    # Build CT_ENSEMBLE for raw-target models even when a target had 0
-    # composite specs discovered. On extreme-AR + group-aware regression
-    # (composite-discovery extreme_ar_group_aware_skip fires; see round
-    # 5.3) the affected target gets a ``composite_target_failures`` entry
-    # but NO ``composite_target_specs`` entry, so the entry guard below
-    # silently bypasses the dummy-floor gate + lag_predict injection,
-    # leaving the suite shipping a simple-arithmetic ensemble of the raw
-    # models -- which is provably WORSE than the best single component
-    # when 3 of 4 boosters are above the lag-predict floor (observed
-    # in prod: EnsARITHM TEST=12.45 vs Ridge alone 11.63 vs
-    # lag_predict 11.58).
+    # Build CT_ENSEMBLE for raw-target models even when a target had 0 composite specs discovered. On extreme-AR + group-aware regression (composite-discovery
+    # extreme_ar_group_aware_skip fires; see round 5.3) the affected target gets a ``composite_target_failures`` entry but NO ``composite_target_specs`` entry, so the
+    # entry guard below silently bypasses the dummy-floor gate + lag_predict injection, leaving the suite shipping a simple-arithmetic ensemble of the raw models --
+    # which is provably WORSE than the best single component when 3 of 4 boosters are above the lag-predict floor (observed in prod: EnsARITHM TEST=12.45 vs Ridge
+    # alone 11.63 vs lag_predict 11.58).
     #
-    # The synthesis must be PER-TARGET, not gated on
-    # the GLOBALLY-empty specs dict. In a mixed suite where one regression
-    # target was discovered (specs dict non-empty) and a sibling was
-    # AR-skipped (no specs entry), the old ``not composite_specs_by_target_type``
-    # guard skipped synthesis entirely, so the AR-skipped sibling never got
-    # its lag-floor ensemble. We now synthesise a per-target empty-spec
-    # entry for EVERY regression target with at least one trained raw model
-    # that lacks a specs entry, regardless of whether other targets were
-    # discovered, so the loop runs for every such target, lag_predict is
-    # injected, and the OOF + dummy-floor + AR(1)-failsafe gates pick the
-    # right component.
+    # The synthesis must be PER-TARGET, not gated on the GLOBALLY-empty specs dict. In a mixed suite where one regression target was discovered (specs dict non-empty)
+    # and a sibling was AR-skipped (no specs entry), the old ``not composite_specs_by_target_type`` guard skipped synthesis entirely, so the AR-skipped sibling never
+    # got its lag-floor ensemble. We now synthesise a per-target empty-spec entry for EVERY regression target with at least one trained raw model that lacks a specs
+    # entry, regardless of whether other targets were discovered, so the loop runs for every such target, lag_predict is injected, and the OOF + dummy-floor +
+    # AR(1)-failsafe gates pick the right component.
     composite_specs_by_target_type = _with_raw_only_ensemble_entries(
         composite_specs_by_target_type, models, composite_target_discovery_config,
         discovery_enabled=_discovery_enabled, ce_strategy=_ce_strategy,
@@ -314,9 +289,8 @@ def run_composite_post_processing(
         for _tt_e, _tt_specs in composite_specs_by_target_type.items():
             _run_cross_target_ensemble_for_type(_tt_e, _tt_specs, _args_by_target=_args_by_target, _full_split_args=_full_split_args, **_shared_ensemble_kwargs)
 
-    # MoE selection gate + composite VALUE report: this is the one place where the deployed composite ensemble,
-    # the raw-y model, the lag failsafe, true y and group_ids coexist on the honest val split. Both are flag-gated
-    # and no-op cleanly (deploy byte-identical) when their inputs are missing.
+    # MoE selection gate + composite VALUE report: this is the one place where the deployed composite ensemble, the raw-y model, the lag failsafe, true y and
+    # group_ids coexist on the honest val split. Both are flag-gated and no-op cleanly (deploy byte-identical) when their inputs are missing.
     _run_moe_stage(
         models=models, metadata=metadata, target_by_type=target_by_type, composite_target_discovery_config=composite_target_discovery_config,
         filtered_train_df=filtered_train_df, filtered_val_df=filtered_val_df, filtered_train_idx=filtered_train_idx, filtered_val_idx=filtered_val_idx,

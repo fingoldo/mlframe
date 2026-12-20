@@ -1,15 +1,12 @@
 """T1#1 2026-05-18 Pack #6 real parallel composite candidates.
 
-The discovery loop in CompositeTargetDiscovery.fit iterates serially over
-``base_candidates`` x ``self.config.transforms``. ``discovery_n_jobs > 1``
-now runs the per-transform body in parallel via joblib threading.
+The discovery loop in CompositeTargetDiscovery.fit iterates serially over ``base_candidates`` x ``self.config.transforms``. ``discovery_n_jobs > 1`` now runs
+the per-transform body in parallel via joblib threading.
 
 These tests pin:
 
-1. Equivalence: parallel == serial output (same kept_specs, same report,
-   bit-for-bit identical mi_gain / mi_t / mi_y).
-2. Biz value: parallel is NOT slower than serial when n_jobs > 1 (the
-   refactor must not regress wall time even when the speedup is modest).
+1. Equivalence: parallel == serial output (same kept_specs, same report, bit-for-bit identical mi_gain / mi_t / mi_y).
+2. Biz value: parallel is NOT slower than serial when n_jobs > 1 (the refactor must not regress wall time even when the speedup is modest).
 """
 
 from __future__ import annotations
@@ -29,8 +26,7 @@ from mlframe.training.configs import CompositeTargetDiscoveryConfig
 # (no speedup), so the speedup floor is asserted only on hosts with at least 8 cores. Correctness assertions are unaffected.
 _SPEEDUP_MIN_CORES = 8
 def _build_problem(n: int = 600, seed: int = 11):
-    """Synthetic 4-base, 6-feature regression with mixed linear and ratio
-    structure so multiple transforms find something."""
+    """Synthetic 4-base, 6-feature regression with mixed linear and ratio structure so multiple transforms find something."""
     rng = np.random.default_rng(seed)
     base1 = rng.normal(50.0, 10.0, n)
     base2 = rng.normal(20.0, 5.0, n)
@@ -104,11 +100,9 @@ class TestParallelDiscoveryEquivalence:
         assert ser_names, "discovery kept no specs, so the serial/parallel comparison has nothing to compare"
         assert ser_names == par_names, f"parallel path diverged from serial:\n  serial:   {ser_names}\n  parallel: {par_names}"
 
-        # Per-spec mi_gain / mi_t / mi_y must match bit-for-bit (deterministic
-        # numpy ops, same input). Pre-binning is deterministic; bootstrap is off.
-        # `equal_nan`: auto-chain specs are built with mi_y/mi_t set to NaN deliberately (_opt_in_steps.py
-        # carries the chain candidate's mi_gain but never computes a standalone MI for them), so NaN on both
-        # sides is agreement. Without it these comparisons report a divergence for every chain spec.
+        # Per-spec mi_gain / mi_t / mi_y must match bit-for-bit (deterministic numpy ops, same input). Pre-binning is deterministic; bootstrap is off. `equal_nan`:
+        # auto-chain specs are built with mi_y/mi_t set to NaN deliberately (_opt_in_steps.py carries the chain candidate's mi_gain but never computes a standalone MI for
+        # them), so NaN on both sides is agreement. Without it these comparisons report a divergence for every chain spec.
         assert list(zip(serial.specs_, parallel.specs_))
         for ser_spec, par_spec in zip(serial.specs_, parallel.specs_):
             assert np.isclose(
@@ -121,9 +115,8 @@ class TestParallelDiscoveryEquivalence:
 class TestParallelDiscoveryBizValue:
     """biz_value: parallel must not be slower than serial when n_jobs > 1.
 
-    The compute body is mostly numpy/numba (GIL-released), so threading at
-    n_jobs=4 should be at most equal to serial wall time. A regression
-    here means the refactor introduced overhead that ate the win.
+    The compute body is mostly numpy/numba (GIL-released), so threading at n_jobs=4 should be at most equal to serial wall time. A regression here means the
+    refactor introduced overhead that ate the win.
     """
 
     @pytest.mark.skipif(os.cpu_count() is None or os.cpu_count() < _SPEEDUP_MIN_CORES, reason="parallel-vs-serial timing needs >=8 cores (see _SPEEDUP_MIN_CORES)")
@@ -141,15 +134,12 @@ class TestParallelDiscoveryBizValue:
         # Warm up: run once to JIT any numba kernels so the timing is fair.
         _run(n_jobs=1, transforms=transforms)
 
-        # Best-of-N, interleaved, NOT the median: a shared CI runner adds contention spikes, and contention
-        # can only ever ADD time -- so the fastest observation is the best estimate of what the code costs,
-        # while a median lands on whichever sample the noise happened to leave in the middle. Observed
-        # failing run: serial [1.86, 2.05, 15.54] against parallel [3.30, 1.83, 17.12], where a 15-17s stall
-        # hit both arms and the medians then differed by 1.61x while the fastest runs differed by 0.99x.
-        # Interleaving (serial and parallel adjacent in every repetition) keeps a slow patch of the machine
-        # from landing on one arm only. Three repetitions, not more: each pass trains real boosters, and
-        # five put the test over its own timeout locally -- the statistic is what fixes the noise here, not
-        # the sample count. On the failing run's own numbers, the fastest pair differ by 0.99x.
+        # Best-of-N, interleaved, NOT the median: a shared CI runner adds contention spikes, and contention can only ever ADD time -- so the fastest observation is the
+        # best estimate of what the code costs, while a median lands on whichever sample the noise happened to leave in the middle. Observed failing run: serial [1.86,
+        # 2.05, 15.54] against parallel [3.30, 1.83, 17.12], where a 15-17s stall hit both arms and the medians then differed by 1.61x while the fastest runs differed by
+        # 0.99x. Interleaving (serial and parallel adjacent in every repetition) keeps a slow patch of the machine from landing on one arm only. Three repetitions, not
+        # more: each pass trains real boosters, and five put the test over its own timeout locally -- the statistic is what fixes the noise here, not the sample count. On
+        # the failing run's own numbers, the fastest pair differ by 0.99x.
         serial_times = []
         parallel_times = []
         for _ in range(3):
@@ -160,17 +150,11 @@ class TestParallelDiscoveryBizValue:
         fastest_serial = min(serial_times)
         fastest_parallel = min(parallel_times)
 
-        # LOWER#14 2026-05-18 round-number justification: the 1.5x slack
-        # is derived from measured joblib threading-backend coordination
-        # overhead at small task counts: pool setup + dispatch + join
-        # together ~0.05-0.10s, which is 10-20% of typical wall time on
-        # this test's workload (~0.5s serial). 1.5x covers that with
-        # margin. Larger ratios (>2x) indicate a refactor regression
-        # (extra pickling, lock contention, or accidental serial work).
-        # NOTE 2026-05-18 HIGH#6: real measured speedup on n=200k at
-        # n_jobs=8 is ~1.05x, NOT 5-10x. The serial _tiny_model_rerank
-        # tail dominates total wall time. This test only validates "no
-        # regression vs serial"; it is NOT a positive speedup assertion.
+        # LOWER#14 2026-05-18 round-number justification: the 1.5x slack is derived from measured joblib threading-backend coordination overhead at small task counts:
+        # pool setup + dispatch + join together ~0.05-0.10s, which is 10-20% of typical wall time on this test's workload (~0.5s serial). 1.5x covers that with margin.
+        # Larger ratios (>2x) indicate a refactor regression (extra pickling, lock contention, or accidental serial work). NOTE 2026-05-18 HIGH#6: real measured speedup
+        # on n=200k at n_jobs=8 is ~1.05x, NOT 5-10x. The serial _tiny_model_rerank tail dominates total wall time. This test only validates "no regression vs serial"; it
+        # is NOT a positive speedup assertion.
         assert fastest_parallel <= 1.5 * fastest_serial, (
             f"parallel discovery wall-time regressed: "
             f"fastest serial={fastest_serial:.3f}s, fastest parallel={fastest_parallel:.3f}s "
@@ -184,8 +168,7 @@ def _run_rerank(*, n_jobs: int, seed_repeats: int = 1):
 
     ``screening="tiny_model"`` triggers the Phase B rerank inside
     :meth:`CompositeTargetDiscovery._tiny_model_rerank`. Multi-seed
-    repeats exercise the Wilcoxon-gate codepath as well so the parallel
-    reduce of ``_wilcoxon_per_seed_composite`` is covered.
+    repeats exercise the Wilcoxon-gate codepath as well so the parallel reduce of ``_wilcoxon_per_seed_composite`` is covered.
     """
     df, y = _build_problem()
     df_with_y = df.copy()
@@ -229,12 +212,9 @@ def _run_rerank(*, n_jobs: int, seed_repeats: int = 1):
 class TestParallelRerankEquivalence:
     """Phase B parallel rerank must produce identical RMSEs to serial.
 
-    The refactor pre-builds the per-base cache, then runs per-spec in a
-    joblib threading pool. Each task returns the per-family RMSEs and
-    (optionally) per-seed arrays. The serial reduce rebuilds the same
-    ``per_family_scores`` / ``_wilcoxon_per_seed_composite`` /
-    ``_per_bin_first_pass`` state. With ``deterministic_screening_models``
-    the LightGBM CV is bit-for-bit reproducible across runs and threads.
+    The refactor pre-builds the per-base cache, then runs per-spec in a joblib threading pool. Each task returns the per-family RMSEs and (optionally) per-seed
+    arrays. The serial reduce rebuilds the same ``per_family_scores`` / ``_wilcoxon_per_seed_composite`` / ``_per_bin_first_pass`` state. With
+    ``deterministic_screening_models`` the LightGBM CV is bit-for-bit reproducible across runs and threads.
     """
 
     def test_rerank_scores_match_serial(self) -> None:

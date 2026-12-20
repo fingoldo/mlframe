@@ -1,7 +1,5 @@
-"""Frontier probe (2026-06-03): all SU-clustering kernel paths must produce the
-SAME partition. cluster_correlated_features_su routes to CPU-scalar, CPU-bitmap,
-GPU-scalar, or GPU-bitmap depending on flags/width/bin-count. After the GPU
-memory-gate fix, re-verify cross-path parity across bin counts (incl. above and
+"""Frontier probe (2026-06-03): all SU-clustering kernel paths must produce the SAME partition. cluster_correlated_features_su routes to CPU-scalar, CPU-bitmap,
+GPU-scalar, or GPU-bitmap depending on flags/width/bin-count. After the GPU memory-gate fix, re-verify cross-path parity across bin counts (incl. above and
 below the bitmap_max_n_bins cutoff).
 """
 

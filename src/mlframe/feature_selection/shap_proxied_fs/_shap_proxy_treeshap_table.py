@@ -345,7 +345,8 @@ PAYOFF_SHARE = 0.6  # the table is built when its build work is below this share
 
 def build_tables(ensemble: TreeEnsemble, n_rows: Optional[int] = None) -> Optional[dict]:
     """The structural arrays and the contribution table of ``ensemble``, or ``None`` when a leaf has more than ``MAX_UNIQUE`` unique features, the table would exceed ``MAX_TABLE_ENTRIES``, or (with
-    ``n_rows``) the build work ``sum(2^ud * ud^2)`` is not below ``PAYOFF_SHARE`` of the path kernel's work ``n_rows * sum(ud^2)`` (few rows: the path kernel is cheaper than building the table)."""
+    ``n_rows``) the build work ``sum(2^ud * ud^2)`` is not below ``PAYOFF_SHARE`` of the path kernel's work ``n_rows * sum(ud^2)`` (few rows: the path kernel is cheaper than building the table).
+    """
     n_nodes = int(ensemble.children_left.shape[0])
     node_slot = np.zeros(n_nodes, dtype=np.int64)
     leaf_of_node = np.full(n_nodes, -1, dtype=np.int64)
@@ -413,7 +414,8 @@ def treeshap_phi_base_table(ensemble: TreeEnsemble, X: np.ndarray, tables: Optio
     """``(phi (n, f) double precision, base)`` from the contribution tables, or ``None`` when the ensemble does not fit them (the caller keeps the path kernel). ``tables`` reuses a ``build_tables`` result.
 
     ``kernel`` picks the sample loop: ``"blocked"`` (default: preorder passes, row blocks, four rows abreast; ``block`` 0 = automatic), ``"linear"`` (preorder passes, one row at a time) or ``"stack"`` (the
-    DFS-stack kernel); the first two fall back to ``"stack"`` when the tree node ids are not contiguous. All three agree to ~1e-14 (the order of the leaf adds differs)."""
+    DFS-stack kernel); the first two fall back to ``"stack"`` when the tree node ids are not contiguous. All three agree to ~1e-14 (the order of the leaf adds differs).
+    """
     from mlframe._numba_parallel_guard import parallel_kernel_entry
 
     tab = tables if tables is not None else build_tables(ensemble, int(length_of(X)))

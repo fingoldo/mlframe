@@ -33,9 +33,8 @@ from mlframe._optional_imports import import_optional
 from mlframe._output_paths import ensure_parent_dir
 from mlframe.utils.array_shape import ndim_of
 
-# Precompile once; strips anything that could turn ``model_name`` into a path
-# traversal, a hidden file, or a Windows-reserved character when interpolated
-# into a filename.
+# Precompile once; strips anything that could turn ``model_name`` into a path traversal, a hidden file, or a Windows-reserved character when interpolated into a
+# filename.
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._ =\[\]@\-]+")
 
 
@@ -70,8 +69,7 @@ def _format_top_fi_for_log(
     kind: str,
     width: int = 110,
 ) -> str:
-    """Build a compact one-paragraph string of the top-N feature
-    importances suitable for ``logger.info``. Format:
+    """Build a compact one-paragraph string of the top-N feature importances suitable for ``logger.info``. Format:
 
       [FI top-N] <kind>: feat_a=0.342, feat_b=0.198, ... (N=15, sum=...)
 
@@ -100,41 +98,30 @@ def _format_top_fi_for_log(
     return "\n".join(parts)
 
 
-# bumped from 10 to 15 after the 33-new-
-# features rollout pushed the informative tail past the top-10 cut.
-# Override via FeatureImportanceConfig(num_factors=N) or via the
-# log_top_n / n kwargs.
+# bumped from 10 to 15 after the 33-new-features rollout pushed the informative tail past the top-10 cut. Override via FeatureImportanceConfig(num_factors=N) or
+# via the log_top_n / n kwargs.
 _FI_PLOT_DEFAULT_N: int = 15
 _FI_LOG_DEFAULT_TOP_N: int = 15
-# cap how many bars-with-FI~0 the chart shows.
-# Tree models on a residual target often pin 1-2 features near 1.0 and zero
-# everything else; rendering 23 invisible bars wastes vertical real-estate.
-# Show at most this many zero-magnitude features in the bar plot, dropped
-# from the bottom of the magnitude-sorted list.
+# cap how many bars-with-FI~0 the chart shows. Tree models on a residual target often pin 1-2 features near 1.0 and zero everything else; rendering 23 invisible
+# bars wastes vertical real-estate. Show at most this many zero-magnitude features in the bar plot, dropped from the bottom of the magnitude-sorted list.
 _FI_DEFAULT_MAX_ZERO: int = 4
 
-# Each horizontal bar needs ~0.35in of height to keep its feature label legible; the previous 2.5in
-# crushed 15 bars into an unreadable band. The suite layer still passes
-# ``reporting_config.feature_importance_config.figsize`` explicitly (same height bump there).
+# Each horizontal bar needs ~0.35in of height to keep its feature label legible; the previous 2.5in crushed 15 bars into an unreadable band. The suite layer still
+# passes ``reporting_config.feature_importance_config.figsize`` explicitly (same height bump there).
 _FI_DEFAULT_FIGSIZE: tuple = (8.0, 6.0)
 
 
 def _pick_fi_bars(feature_importances: np.ndarray, columns_eff: Any, n: int, max_zero_fi_to_plot: int, importances_std: np.ndarray | None) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray | None]:
     """Choose the bars to draw: top-``n`` by |FI| (few zero-FI bars), re-sorted by signed value; returns ``(order, fi, columns, std_or_None)``."""
     # Rank by |FI| descending. Use original signed values for the bar so
-    # negative coefficients show as left-bars.
-    # Lexsort with feature-position tiebreaker so tied
-    # zero-importance features (common after model pruning) pick the same
+    # negative coefficients show as left-bars. Lexsort with feature-position tiebreaker so tied zero-importance features (common after model pruning) pick the same
     # set across runs and the displayed bar chart stays reproducible.
     _abs_fi = np.abs(feature_importances)
     _abs_order_full = np.lexsort((np.arange(len(_abs_fi)), -_abs_fi))
     _picked = _abs_order_full[:n]
-    # drop excess zero-FI bars so the chart
-    # stays compact when most features got pruned by the model. ``eps``
-    # is scaled to the LARGEST magnitude so we don't accidentally drop
-    # legitimately small but nonzero importances (eg gain=1e-6 on a
-    # near-orthogonal feature). Keep at most ``max_zero_fi_to_plot`` of
-    # the zero-FI bars; if the head already exceeds ``n``, no zeros pass.
+    # drop excess zero-FI bars so the chart stays compact when most features got pruned by the model. ``eps`` is scaled to the LARGEST magnitude so we don't
+    # accidentally drop legitimately small but nonzero importances (eg gain=1e-6 on a near-orthogonal feature). Keep at most ``max_zero_fi_to_plot`` of the zero-FI
+    # bars; if the head already exceeds ``n``, no zeros pass.
     _abs_picked = np.abs(feature_importances[_picked])
     if _abs_picked.size > 0:
         _fi_eps = max(1e-12, float(_abs_picked.max()) * 1e-6)
@@ -144,8 +131,7 @@ def _pick_fi_bars(feature_importances: np.ndarray, columns_eff: Any, n: int, max
     _nonzero_ids = _picked[_nonzero_mask]
     _zero_ids = _picked[~_nonzero_mask][: max(0, int(max_zero_fi_to_plot))]
     _abs_order = np.concatenate([_nonzero_ids, _zero_ids])
-    # Re-sort the picked subset by signed value so the bars stack
-    # cleanly (most-negative at the bottom, most-positive at the top).
+    # Re-sort the picked subset by signed value so the bars stack cleanly (most-negative at the bottom, most-positive at the top).
     _abs_order = _abs_order[np.argsort(feature_importances[_abs_order])]
     _picked_fi = feature_importances[_abs_order]
     _picked_cols = np.array(columns_eff)[_abs_order]
@@ -162,11 +148,8 @@ def _pick_fi_bars(feature_importances: np.ndarray, columns_eff: Any, n: int, max
 
 def _draw_fi_bars(ax: Any, _abs_order: np.ndarray, _picked_fi: np.ndarray, _picked_cols: np.ndarray, _picked_std: np.ndarray | None, kind: str, importance_label: str) -> None:
     """Draw the signed horizontal FI bars (with optional error whiskers), title, labels and grid on ``ax``."""
-    # match the perf-chart aesthetic.
-    # translucent matplotlib-default blue bars + light-alpha grid +
-    # explicit zero reference line. Pre-fix the FI plot used solid
-    # opaque bars with no grid, visually clashing with the perf-chart
-    # diagnostic above it (alpha=0.3 dots + grid(alpha=0.3)).
+    # match the perf-chart aesthetic. translucent matplotlib-default blue bars + light-alpha grid + explicit zero reference line. Pre-fix the FI plot used solid
+    # opaque bars with no grid, visually clashing with the perf-chart diagnostic above it (alpha=0.3 dots + grid(alpha=0.3)).
     ax.barh(
         range(len(_abs_order)), _picked_fi,
         align="center", alpha=0.7,
@@ -185,24 +168,16 @@ def _draw_fi_bars(ax: Any, _abs_order: np.ndarray, _picked_fi: np.ndarray, _pick
 def _emit_fi_figures(figs: list, fig_top: Any, plot_file: str, show_plots: bool) -> None:
     """Save the figure to ``plot_file`` and/or display it (inline in a kernel, else via ``plt.show``), then close the figures unless interactive."""
     if plot_file:
-        # bbox_inches="tight" so long ytick labels (feature names) and
-        # the title don't get cropped by the default figure bbox.
+        # bbox_inches="tight" so long ytick labels (feature names) and the title don't get cropped by the default figure bbox.
         fig_top.savefig(ensure_parent_dir(plot_file), bbox_inches="tight", pad_inches=0.15)
 
     if show_plots:
-        # Prefer explicit ``IPython.display.display(fig)``
-        # when running inside a Jupyter / IPython kernel. This is
-        # robust to the matplotlib backend being Agg (the global
-        # mlframe pipeline may have set it for the on-disk rendering
-        # path); ``plt.show()`` on Agg prints the "non-GUI backend"
-        # warning and renders nothing. ``display(fig)`` works
-        # regardless of backend because it hands the figure to the
-        # kernel's display-data channel and the inline backend
-        # renders it as a PNG payload.
+        # Prefer explicit ``IPython.display.display(fig)`` when running inside a Jupyter / IPython kernel. This is robust to the matplotlib backend being Agg (the global
+        # mlframe pipeline may have set it for the on-disk rendering path); ``plt.show()`` on Agg prints the "non-GUI backend" warning and renders nothing.
+        # ``display(fig)`` works regardless of backend because it hands the figure to the kernel's display-data channel and the inline backend renders it as a PNG
+        # payload.
         try:
-            # ``__IPYTHON__`` is defined only inside an IPython /
-            # Jupyter kernel (not in bare python or in a script
-            # that happened to import IPython transitively).
+            # ``__IPYTHON__`` is defined only inside an IPython / Jupyter kernel (not in bare python or in a script that happened to import IPython transitively).
             _in_kernel = bool(__IPYTHON__)  # type: ignore[name-defined]
         except NameError:
             _in_kernel = False
@@ -221,18 +196,10 @@ def _emit_fi_figures(figs: list, fig_top: Any, plot_file: str, show_plots: bool)
         else:
             from mlframe.metrics.calibration.shared import show_plots_unless_agg
             show_plots_unless_agg()
-        # Jupyter double-render fix: after
-        # ``IPython.display.display(fig)`` the kernel has already
-        # serialised the figure to PNG / SVG and shipped it to the
-        # display channel; the matplotlib backing is now independent.
-        # If we LEAVE the figure alive in matplotlib's pyplot
-        # registry, the inline backend's end-of-cell auto-flush
-        # picks it up and renders it AGAIN, producing the "толпа
-        # FI графиков" wave after the composite-ensemble phase
-        # finishes its async pipeline. Closing here drops the
-        # registry reference without affecting the already-
-        # displayed inline image. Out-of-kernel path is handled
-        # by the unified ``_close_unless_interactive`` below.
+        # Jupyter double-render fix: after ``IPython.display.display(fig)`` the kernel has already serialised the figure to PNG / SVG and shipped it to the display
+        # channel; the matplotlib backing is now independent. If we LEAVE the figure alive in matplotlib's pyplot registry, the inline backend's end-of-cell auto-flush
+        # picks it up and renders it AGAIN, producing the "толпа FI графиков" wave after the composite-ensemble phase finishes its async pipeline. Closing here drops the
+        # registry reference without affecting the already-displayed inline image. Out-of-kernel path is handled by the unified ``_close_unless_interactive`` below.
         if _displayed_inline:
             for _fig in figs:
                 try:
@@ -240,16 +207,10 @@ def _emit_fi_figures(figs: list, fig_top: Any, plot_file: str, show_plots: bool)
                 except Exception as e:  # nosec B110 - swallow converted to debug-log, non-fatal by design  # noqa: PERF203 - per-iteration fault isolation is intentional, not a hoisting candidate
                     logger.debug("suppressed: %s", e)
                     pass
-    # Close ALL figs (top + bottom) unless inside an IPython /
-    # Jupyter kernel where the inline display has ALREADY captured
-    # the rendered figure to the display channel. Previously only
-    # the last-assigned fig was closed in the ``not show_plots``
-    # branch (top-FI leaked whenever the bottom branch also fired)
-    # AND the ``show_plots=True`` path never closed anything -
-    # the explicit ``plt.close`` above now covers the Jupyter
-    # branch, so this helper is the safety net for the no-show
-    # path. leak fix; helper unifies the detection
-    # across modules.
+    # Close ALL figs (top + bottom) unless inside an IPython / Jupyter kernel where the inline display has ALREADY captured the rendered figure to the display
+    # channel. Previously only the last-assigned fig was closed in the ``not show_plots`` branch (top-FI leaked whenever the bottom branch also fired) AND the
+    # ``show_plots=True`` path never closed anything - the explicit ``plt.close`` above now covers the Jupyter branch, so this helper is the safety net for the
+    # no-show path. leak fix; helper unifies the detection across modules.
     from mlframe.metrics.shared import close_unless_interactive as _close_unless_interactive
     _close_unless_interactive(figs, was_shown=show_plots)
 
@@ -278,27 +239,18 @@ def plot_feature_importance(
     columns : Sequence
         Feature names; ``len(columns)`` may be 0 (uses integer index).
     importances_std : np.ndarray, optional
-        Per-feature importance dispersion aligned to ``columns`` (e.g. the
-        per-repeat std from permutation / CUDA-permutation importance). When
-        supplied, drawn as horizontal error-bar whiskers on the bars so the
-        reader sees which importances are stable vs noise. Native tree-gain /
-        coef importances carry no dispersion, so this stays None for them.
+        Per-feature importance dispersion aligned to ``columns`` (e.g. the per-repeat std from permutation / CUDA-permutation importance). When supplied, drawn as
+        horizontal error-bar whiskers on the bars so the reader sees which importances are stable vs noise. Native tree-gain / coef importances carry no dispersion, so
+        this stays None for them.
     kind : str
-        Display label (e.g. ``"XGBRegressor y"``). Goes into the
-        plot title AND the text log line.
+        Display label (e.g. ``"XGBRegressor y"``). Goes into the plot title AND the text log line.
     n : int, default 10
-        Number of bars to plot. Top-N positive AND bottom-N negative
-        (when ``positive_fi_only=False`` and the minimum FI is < 0).
-        Default reduced from 25 to 10 so plots/logs stay
-        scannable; raise via the ``reporting_config.fi_top_n`` knob in
-        ``train_mlframe_models_suite``.
+        Number of bars to plot. Top-N positive AND bottom-N negative (when ``positive_fi_only=False`` and the minimum FI is < 0). Default reduced from 25 to 10 so
+        plots/logs stay scannable; raise via the ``reporting_config.fi_top_n`` knob in ``train_mlframe_models_suite``.
     log_top_n : int, default 10
-        Number of features included in the text-format log line. Set
-        to 0 to disable text logging entirely.
+        Number of features included in the text-format log line. Set to 0 to disable text logging entirely.
     log_fi : bool, default True
-        Master switch for the text log line. Set False to suppress
-        even when ``log_top_n > 0`` (e.g. when the caller already
-        logs FI via a different path).
+        Master switch for the text log line. Set False to suppress even when ``log_top_n > 0`` (e.g. when the caller already logs FI via a different path).
 
     Returns
     -------
@@ -316,11 +268,8 @@ def plot_feature_importance(
     if positive_fi_only:
         df = df[df.fi > 0.0]
 
-    # text-log of top-N FI (default ON). Emitted via
-    # ``logger.info`` BEFORE the rendering branch so the log line
-    # appears even when no plot is produced (e.g. headless / CI runs
-    # where the figure short-circuit fires). Suppress with
-    # ``log_fi=False`` or ``log_top_n=0``.
+    # text-log of top-N FI (default ON). Emitted via ``logger.info`` BEFORE the rendering branch so the log line appears even when no plot is produced (e.g. headless
+    # / CI runs where the figure short-circuit fires). Suppress with ``log_fi=False`` or ``log_top_n=0``.
     if log_fi and log_top_n > 0 and not df.empty:
         try:
             logger.info(_format_top_fi_for_log(
@@ -332,13 +281,9 @@ def plot_feature_importance(
                 kind, _log_err,
             )
 
-    # short-circuit when nothing consumes the plot. Same
-    # rule as ``mlframe.metrics.core.show_calibration_plot``: in a script /
-    # CI / fuzz run the ``show_plots=True`` default renders a figure
-    # for nobody (``plt.show()`` is a no-op on Agg, no ``plot_file``
-    # to disk). The FI bar plot is 80-150 ms / call; the suite emits
-    # one per (model, train+val+test) so this saves ~300-450 ms per
-    # fit on top of cal-plot wins.
+    # short-circuit when nothing consumes the plot. Same rule as ``mlframe.metrics.core.show_calibration_plot``: in a script / CI / fuzz run the ``show_plots=True``
+    # default renders a figure for nobody (``plt.show()`` is a no-op on Agg, no ``plot_file`` to disk). The FI bar plot is 80-150 ms / call; the suite emits one per
+    # (model, train+val+test) so this saves ~300-450 ms per fit on top of cal-plot wins.
     if plot_file == "" and show_plots:
         try:
             _is_interactive_session = bool(__IPYTHON__)  # type: ignore[name-defined]
@@ -349,14 +294,10 @@ def plot_feature_importance(
             return df  # render-side skipped; the importance series is the data return
 
     if plot_file or show_plots:
-        # pick the top-N by ABSOLUTE magnitude in
-        # one chart with signed bars, instead of emitting a separate "BOTTOM
-        # feature importances" plot whenever the most-negative FI is < 0.
-        # On linear models with ~25 features and the old n=20 default, the
-        # TOP and BOTTOM views shared 15/20 features and looked like the
-        # same chart printed twice. Magnitude-ranked single-plot rendering
-        # solves both the duplication AND the title misnomer (a large
-        # negative coefficient is high-importance, not "bottom").
+        # pick the top-N by ABSOLUTE magnitude in one chart with signed bars, instead of emitting a separate "BOTTOM feature importances" plot whenever the most-negative
+        # FI is < 0. On linear models with ~25 features and the old n=20 default, the TOP and BOTTOM views shared 15/20 features and looked like the same chart printed
+        # twice. Magnitude-ranked single-plot rendering solves both the duplication AND the title misnomer (a large negative coefficient is high-importance, not
+        # "bottom").
         figs = []
         fig_top = plt.figure(figsize=figsize)
         figs.append(fig_top)
@@ -378,9 +319,8 @@ def compute_permutation_importances(*sklearn_args, columns: list, **sklearn_kwar
     """Run ``sklearn.inspection.permutation_importance`` and assemble a polars frame sorted by a std-penalised mean importance (``mean - 0.2*std``), dropping features whose mean and std both landed at exactly 0."""
     result = permutation_importance(*sklearn_args, **sklearn_kwargs)
 
-    # `result` is a Bunch; "importances" is 2D (n_features x n_repeats) and
-    # breaks Polars construction on some versions. Keep only the per-feature
-    # 1-D arrays that survive conversion, then assemble the frame explicitly.
+    # `result` is a Bunch; "importances" is 2D (n_features x n_repeats) and breaks Polars construction on some versions. Keep only the per-feature 1-D arrays that
+    # survive conversion, then assemble the frame explicitly.
     frame: dict = {key: np.asarray(value) for key, value in result.items() if key != "importances" and hasattr(value, "__len__") and ndim_of(value) == 1}
     frame["feature"] = list(columns)
 

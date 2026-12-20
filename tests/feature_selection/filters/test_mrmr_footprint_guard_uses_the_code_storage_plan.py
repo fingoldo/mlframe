@@ -41,3 +41,26 @@ def test_a_one_gigacell_frame_passes_with_byte_codes_and_is_refused_as_int32(mon
     vt._check_fit_footprint(_Shape(1_000_000, 1000), 1)  # no exception
     with pytest.raises(ValueError, match="refusing to allocate"):
         vt._check_fit_footprint(_Shape(1_000_000, 1000), 4)
+
+
+def test_footprint_guard_reads_available_ram_through_the_shared_probe(monkeypatch):
+    """The fit-entry guard asks ``host_memory`` (not ``psutil.virtual_memory`` directly) and still refuses a footprint above half of what it reports."""
+    import numpy as np
+    import pandas as pd
+    import pytest
+
+    import mlframe.system as system
+    from mlframe.feature_selection.filters._mrmr_validate_transform import _check_fit_footprint
+
+    calls = []
+
+    def tiny_ram():
+        """A host reporting 1 MB available."""
+        calls.append(1)
+        return 100_000, 8_000_000
+
+    monkeypatch.setattr(system, "host_memory", tiny_ram)
+    X = pd.DataFrame(np.zeros((1000, 100), dtype=np.float32))
+    with pytest.raises(ValueError, match="refusing to allocate"):
+        _check_fit_footprint(X, 4)
+    assert calls

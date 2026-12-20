@@ -1,9 +1,7 @@
-"""Regression pin (audit3 cross-backend-P1): polyeval_dispatch's njit single-thread kernel and its
-njit_parallel twin diverge only by FP reassociation (~1e-14, self-documented "not bit-identical"), and the
-result feeds the basis/degree MI selection. There was NO direct par-vs-single equivalence pin at the
-crossover (only a GEMV<->Horner small-n check). This pins that the two CPU backends agree to a tolerance far
-below anything that could flip a downstream selection, for every basis -- so a future kernel change cannot
-silently introduce a selection-altering divergence between the size-gated backends.
+"""Regression pin (audit3 cross-backend-P1): polyeval_dispatch's njit single-thread kernel and its njit_parallel twin diverge only by FP reassociation (~1e-14,
+self-documented "not bit-identical"), and the result feeds the basis/degree MI selection. There was NO direct par-vs-single equivalence pin at the crossover
+(only a GEMV<->Horner small-n check). This pins that the two CPU backends agree to a tolerance far below anything that could flip a downstream selection, for
+every basis -- so a future kernel change cannot silently introduce a selection-altering divergence between the size-gated backends.
 """
 
 import numpy as np

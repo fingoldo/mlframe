@@ -32,10 +32,9 @@ logger = logging.getLogger(__name__)
 
 @numba.njit(parallel=True, cache=True, fastmath=False)
 def _pcrff_fused_njit(X_std: np.ndarray, W: np.ndarray, b: np.ndarray, scale: np.float32) -> np.ndarray:  # pragma: no cover
-    """Fused per-column RFF: compute each angle once and write scale*cos / scale*sin straight into
-    the interleaved output, with no (n, d_input, m) ``angles``/``cos_part``/``sin_part`` temporaries
-    and no Python per-column copy loop. Output layout matches the prior numpy path exactly
-    (per column j: cos features [0..m), then sin features [m..2m)).
+    """Fused per-column RFF: compute each angle once and write scale*cos / scale*sin straight into the interleaved output, with no (n, d_input, m)
+    ``angles``/``cos_part``/``sin_part`` temporaries and no Python per-column copy loop. Output layout matches the prior numpy path exactly (per column j: cos
+    features [0..m), then sin features [m..2m)).
     """
     n, d_input = X_std.shape
     m = W.shape[1]
@@ -119,13 +118,10 @@ def compute_per_column_rff(
     W: np.ndarray = (rng.standard_normal((d_input, m)) / sigma_scale).astype(dtype, copy=False)  # (d_input, m)
     b: np.ndarray = (rng.uniform(0, 2.0 * np.pi, size=(d_input, m))).astype(dtype, copy=False)  # (d_input, m)
 
-    # Fused per-column RFF kernel: angle = x_j * W[j,i] + b[j,i] computed once per element and
-    # written straight into the interleaved output (per column j: cos [0..m), then sin [m..2m)).
-    # Replaces the prior path that materialised three full (n, d_input, m) temporaries
-    # (angles / cos_part / sin_part) plus a Python per-column copy loop: ~2.3-6.8x faster across
-    # n in {2k..500k} (bench_per_column_rff_fused_njit.py). The np.cos/np.sin float32 result is a
-    # single-ULP (~3e-8) off the prior numpy float32 ufunc — selection-equivalent for downstream
-    # boostings, not bit-identical (see that bench + test_per_column_rff_fused_njit_selection).
+    # Fused per-column RFF kernel: angle = x_j * W[j,i] + b[j,i] computed once per element and written straight into the interleaved output (per column j: cos [0..m),
+    # then sin [m..2m)). Replaces the prior path that materialised three full (n, d_input, m) temporaries (angles / cos_part / sin_part) plus a Python per-column copy
+    # loop: ~2.3-6.8x faster across n in {2k..500k} (bench_per_column_rff_fused_njit.py). The np.cos/np.sin float32 result is a single-ULP (~3e-8) off the prior numpy
+    # float32 ufunc — selection-equivalent for downstream boostings, not bit-identical (see that bench + test_per_column_rff_fused_njit_selection).
     scale = np.float32(np.sqrt(1.0 / m))
     out = _pcrff_fused_njit(
         np.ascontiguousarray(X_std, dtype=np.float32),

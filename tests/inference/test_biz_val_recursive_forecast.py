@@ -1,12 +1,10 @@
 """biz_value test for ``inference.recursive_forecast.recursive_multi_step_forecast``.
 
-The win (5th_m5-forecasting-accuracy.md): when a short lag feature (e.g. ``lag_7``) is genuinely a strong
-predictor but true ground truth for it is NOT available beyond the first few forecast steps (a real
-multi-step-ahead forecasting scenario, not a backtest with hindsight), the only ways to fill it are (a)
-freeze it at the last known value (stale, loses signal as the horizon grows) or (b) recurse using the model's
-own previous predictions. This test confirms recursion recovers materially more of the lag-driven signal than
-freezing, specifically because the freeze approach's staleness gets WORSE with horizon while recursive
-predictions track the evolving series.
+The win (5th_m5-forecasting-accuracy.md): when a short lag feature (e.g. ``lag_7``) is genuinely a strong predictor but true ground truth for it is NOT
+available beyond the first few forecast steps (a real multi-step-ahead forecasting scenario, not a backtest with hindsight), the only ways to fill it are (a)
+freeze it at the last known value (stale, loses signal as the horizon grows) or (b) recurse using the model's own previous predictions. This test confirms
+recursion recovers materially more of the lag-driven signal than freezing, specifically because the freeze approach's staleness gets WORSE with horizon while
+recursive predictions track the evolving series.
 """
 
 from __future__ import annotations
@@ -62,9 +60,8 @@ def test_biz_val_recursive_forecast_beats_frozen_lag_on_ar_series():
         mse_recursive < mse_frozen
     ), f"expected recursive forecasting to beat a frozen-lag baseline on an AR series where true future ground truth is unavailable, got recursive={mse_recursive:.4f} frozen={mse_frozen:.4f}"
 
-    # Honest acknowledgment of the known risk: recursive error should still GROW with horizon (compounding),
-    # even though it beats the frozen baseline overall -- confirming this is a real, imperfect necessity, not
-    # a free lunch.
+    # Honest acknowledgment of the known risk: recursive error should still GROW with horizon (compounding), even though it beats the frozen baseline overall --
+    # confirming this is a real, imperfect necessity, not a free lunch.
     per_step_mse = np.mean((true_future.T - recursive_preds) ** 2, axis=1)
     assert (
         per_step_mse[-1] > per_step_mse[0]
@@ -92,15 +89,13 @@ def test_recursive_multi_step_forecast_shape_and_lag_column_required():
 
 
 def test_biz_val_diagnose_error_accumulation_surfaces_compounding_and_trustworthy_horizon():
-    """The win: on a series where recursive error genuinely compounds, the diagnostic's growth_ratio must
-    rise well past 1.0 and its trustworthy_horizon must correctly flag the step where recursion stops being
-    materially better than the oracle (perfect-hindsight, non-recursive) floor -- giving a caller a concrete
-    cutoff for switching to a direct multi-output model instead of trusting recursion indefinitely.
+    """The win: on a series where recursive error genuinely compounds, the diagnostic's growth_ratio must rise well past 1.0 and its trustworthy_horizon must correctly
+    flag the step where recursion stops being materially better than the oracle (perfect-hindsight, non-recursive) floor -- giving a caller a concrete cutoff for
+    switching to a direct multi-output model instead of trusting recursion indefinitely.
     """
     n_series, n_steps = 600, 12
-    # A near-unit-root AR(1) with noticeable innovation noise: single-step model error is small, but because
-    # each step's "lag" input IS the previous (already imperfect) prediction, the model's own noise floor
-    # gets re-injected as an ever-larger input error every step, so downstream error compounds materially.
+    # A near-unit-root AR(1) with noticeable innovation noise: single-step model error is small, but because each step's "lag" input IS the previous (already
+    # imperfect) prediction, the model's own noise floor gets re-injected as an ever-larger input error every step, so downstream error compounds materially.
     rng = np.random.default_rng(1)
     series = np.zeros((n_series, n_steps + 1))
     series[:, 0] = rng.normal(scale=5.0, size=n_series)
@@ -136,15 +131,13 @@ def test_biz_val_diagnose_error_accumulation_surfaces_compounding_and_trustworth
     oracle_growth = result["oracle_mse"][-1] / result["oracle_mse"][0]
     assert oracle_growth < 1.5, f"expected the oracle baseline to stay near-flat across the horizon, got growth={oracle_growth:.2f}"
 
-    # The recursive error, in contrast, must compound materially -- this is the real, measurable effect the
-    # diagnostic exists to surface.
+    # The recursive error, in contrast, must compound materially -- this is the real, measurable effect the diagnostic exists to surface.
     assert (
         result["growth_ratio"][-1] > 3.0
     ), f"expected recursive error to compound materially over {n_steps} steps, got growth_ratio={result['growth_ratio'][-1]:.2f}"
 
-    # The diagnostic must correctly detect the breakdown point: recursion should still be trustworthy for at
-    # least the first couple of steps (close to the oracle), but should NOT remain trustworthy for the full
-    # horizon once compounding pushes it far past the oracle floor.
+    # The diagnostic must correctly detect the breakdown point: recursion should still be trustworthy for at least the first couple of steps (close to the oracle),
+    # but should NOT remain trustworthy for the full horizon once compounding pushes it far past the oracle floor.
     assert (
         1 <= result["trustworthy_horizon"] < n_steps
     ), f"expected diagnostic to flag a trustworthy_horizon strictly short of the full {n_steps}-step horizon, got {result['trustworthy_horizon']}"

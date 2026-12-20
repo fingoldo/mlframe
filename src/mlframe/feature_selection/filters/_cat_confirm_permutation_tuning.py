@@ -1,9 +1,7 @@
 """Kernel-tuning-cache integration for the cat-FE permutation kernel.
 
-The per-host backend-crossover sweep (cpu_serial / cpu_parallel / cupy) + the
-``@kernel_tuner`` registration of ``cat_fe_perm_kernel``. Split out of
-``_cat_confirm_permutation`` so the parent stays under the 1k-LOC ceiling. The
-permutation kernels themselves stay in the parent; this module imports them and
+The per-host backend-crossover sweep (cpu_serial / cpu_parallel / cupy) + the ``@kernel_tuner`` registration of ``cat_fe_perm_kernel``. Split out of
+``_cat_confirm_permutation`` so the parent stays under the 1k-LOC ceiling. The permutation kernels themselves stay in the parent; this module imports them and
 exposes ``_CAT_PERM_SPEC``, which the parent re-imports at its module bottom.
 """
 
@@ -23,9 +21,8 @@ from ._cat_confirm_permutation import (
     _count_nfailed_joint_indep_serial,
 )
 
-# Module-level cupy availability probe - gates the crossover sweep + @kernel_tuner
-# registration (the per-call dispatch still re-checks importability inside the parent's
-# ``_perm_kernel_dispatch_use_gpu``).
+# Module-level cupy availability probe - gates the crossover sweep + @kernel_tuner registration (the per-call dispatch still re-checks importability inside the
+# parent's ``_perm_kernel_dispatch_use_gpu``).
 try:
     import cupy as _cp_probe  # noqa: F401
     _CUPY_AVAIL = True
@@ -33,8 +30,7 @@ except ImportError:
     _CUPY_AVAIL = False
 
 
-# Crossover threshold for CPU vs GPU on the permutation kernel.
-# Calibrated empirically via ``profiling/bench_perm_kernel_gpu.py``
+# Crossover threshold for CPU vs GPU on the permutation kernel. Calibrated empirically via ``src/mlframe/feature_selection/_benchmarks/bench_perm_kernel_gpu.py``
 # (GTX-class consumer GPU, 6-core numba CPU):
 #   100k x 3       CPU 4 ms  vs GPU 36 ms    -> CPU wins
 #   100k x 50      CPU 49 ms vs GPU 241 ms   -> CPU wins
@@ -42,15 +38,12 @@ except ImportError:
 #   1M x 50        CPU 612 ms vs GPU 419 ms  -> GPU wins 1.5x
 #   1M x 100       CPU 1135 ms vs GPU 834 ms -> GPU wins 1.4x
 #   5M x 10        CPU 1018 ms vs GPU 373 ms -> GPU wins 2.7x
-# Crossover sits at ~N=1_000_000 regardless of n_perms. Below 1M the
-# per-call GPU launch + transfer cost (~30-40 ms) dominates the
-# tiny CPU compute; above 1M, GPU bincount parallelism amortises the
-# transfer and consistently wins.
+# Crossover sits at ~N=1_000_000 regardless of n_perms. Below 1M the per-call GPU launch + transfer cost (~30-40 ms) dominates the tiny CPU compute; above 1M, GPU
+# bincount parallelism amortises the transfer and consistently wins.
 _GPU_PERM_KERNEL_THRESHOLD_N: int = 1_000_000
 
-# The threshold above remains the source-code fallback, applied verbatim when the
-# per-host cache has no entry yet (mirrors ``signal/dtw.py``). 2-D axes, BOTH swept
-# (full grid, not a fixed-n_perms 1-D crossover): ``n_samples`` (dominant) x ``n_perms``.
+# The threshold above remains the source-code fallback, applied verbatim when the per-host cache has no entry yet (mirrors ``signal/dtw.py``). 2-D axes, BOTH
+# swept (full grid, not a fixed-n_perms 1-D crossover): ``n_samples`` (dominant) x ``n_perms``.
 _PERM_SWEEP_N_PERMS_GRID = [10, 50, 200]  # full n_perms axis (was a single fixed 50)
 # Capped at 1M rows: a cell costs n * n_perms (up to 1e9 row-permutations at 5M x 200), repeated per backend; a sweep must finish in minutes.
 _PERM_SWEEP_N_SAMPLES = [100_000, 300_000, 1_000_000]
@@ -62,9 +55,8 @@ _PERM_SALT = 4  # ii_obs now below any attainable II so every backend counts eve
 
 
 def _make_perm_kernel_inputs(dims: dict):
-    """Synthetic args for the perm-kernel grid sweep at ``dims['n_samples']`` rows.
-    ``n_perms`` (a kernel argument) is carried as the last positional so it varies
-    per cell; the variant wrappers append only ``base_seed`` / ``dtype``."""
+    """Synthetic args for the perm-kernel grid sweep at ``dims['n_samples']`` rows. ``n_perms`` (a kernel argument) is carried as the last positional so it varies per
+    cell; the variant wrappers append only ``base_seed`` / ``dtype``."""
     rng = np.random.default_rng(0)
     n = int(dims["n_samples"])
     n_perms = int(dims["n_perms"])
@@ -84,11 +76,9 @@ def _make_perm_kernel_inputs(dims: dict):
 
 
 def _run_perm_kernel_sweep() -> list:
-    """Full (n_samples x n_perms) grid sweep -> backend_choice regions: cpu_serial /
-    cpu_parallel / cupy, fastest EQUIVALENT per cell. Both axes are swept (n_perms is
-    a kernel arg carried in the inputs). Inputs are host-resident, so no residency
-    axis. cupy included only when available. With ii_obs far below any II every perm counts on all
-    backends, so the integer ``n_failed`` outputs equal ``n_perms`` exactly on each."""
+    """Full (n_samples x n_perms) grid sweep -> backend_choice regions: cpu_serial / cpu_parallel / cupy, fastest EQUIVALENT per cell. Both axes are swept (n_perms is
+    a kernel arg carried in the inputs). Inputs are host-resident, so no residency axis. cupy included only when available. With ii_obs far below any II every perm
+    counts on all backends, so the integer ``n_failed`` outputs equal ``n_perms`` exactly on each."""
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
     _seed = 7
@@ -124,20 +114,17 @@ def _run_perm_kernel_sweep() -> list:
 
 
 def _perm_kernel_fallback_choice(n_samples: int, n_perms: int) -> str:
-    """Pre-sweep heuristic (the spec's dynamic fallback callable): cupy above the old
-    ``_GPU_PERM_KERNEL_THRESHOLD_N``; on CPU, parallel above a modest row count, else
+    """Pre-sweep heuristic (the spec's dynamic fallback callable): cupy above the old ``_GPU_PERM_KERNEL_THRESHOLD_N``; on CPU, parallel above a modest row count, else
     serial."""
     if _CUPY_AVAIL and n_samples >= _GPU_PERM_KERNEL_THRESHOLD_N:
         return "cupy"
     return "cpu_parallel" if n_samples >= 300_000 else "cpu_serial"
 
 
-# Register with the @kernel_tuner registry so retune_all / mlframe-tune-kernels
-# discover + batch-tune the cat-FE permutation kernel. GPU-capable (cupy backend). Wrapped: a
-# missing/broken pyutilz.performance.kernel_tuning.registry would otherwise crash this module's
-# import unconditionally; ``_CAT_PERM_SPEC`` is left ``None`` on failure, and the sole consumer
-# (``_perm_kernel_backend_choice`` in the ``_cat_confirm_permutation`` sibling) falls back to the
-# same heuristic (``_perm_kernel_fallback_choice``) the spec itself would have used on a cache miss.
+# Register with the @kernel_tuner registry so retune_all / mlframe-tune-kernels discover + batch-tune the cat-FE permutation kernel. GPU-capable (cupy backend).
+# Wrapped: a missing/broken pyutilz.performance.kernel_tuning.registry would otherwise crash this module's import unconditionally; ``_CAT_PERM_SPEC`` is left
+# ``None`` on failure, and the sole consumer (``_perm_kernel_backend_choice`` in the ``_cat_confirm_permutation`` sibling) falls back to the same heuristic
+# (``_perm_kernel_fallback_choice``) the spec itself would have used on a cache miss.
 from typing import cast
 
 _CAT_PERM_SPEC: Any | None = None

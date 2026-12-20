@@ -1,11 +1,9 @@
 """Regression test: _pair_eng_col_name must not mislabel mixed-basis pairs.
 
-Pre-fix: the sole call site passed ``basis_i if basis_i == basis_j else basis_i`` -- a useless
-if-else (RUF034) that always evaluated to ``basis_i`` regardless of ``basis_j``. When
-``basis="auto"`` routes the two columns of a pair to DIFFERENT basis families (independent
-per-column moment routing), the emitted column name silently claimed both legs used ``basis_i``'s
-code even though leg b was actually evaluated with ``basis_j``. The computed VALUES were always
-correct (``h_a``/``h_b`` used their own bases); only the metadata name lied.
+Pre-fix: the sole call site passed ``basis_i if basis_i == basis_j else basis_i`` -- a useless if-else (RUF034) that always evaluated to ``basis_i`` regardless
+of ``basis_j``. When ``basis="auto"`` routes the two columns of a pair to DIFFERENT basis families (independent per-column moment routing), the emitted column
+name silently claimed both legs used ``basis_i``'s code even though leg b was actually evaluated with ``basis_j``. The computed VALUES were always correct
+(``h_a``/``h_b`` used their own bases); only the metadata name lied.
 """
 
 from __future__ import annotations

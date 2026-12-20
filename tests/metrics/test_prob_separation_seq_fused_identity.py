@@ -1,10 +1,8 @@
 """Identity regression for the fused SEQ probability_separation_score kernel.
 
-Pins ``_probability_separation_score_seq`` (now a zero-alloc two-pass scalar
-kernel) bit-against a reference reimplementation of the prior alloc-heavy
-form (boolean mask + fancy-index copy + np.mean + np.std). Catches a future
-regression that changes the returned score, and confirms the seq path agrees
-with the parallel path it dispatches into above n=50k.
+Pins ``_probability_separation_score_seq`` (now a zero-alloc two-pass scalar kernel) bit-against a reference reimplementation of the prior alloc-heavy form
+(boolean mask + fancy-index copy + np.mean + np.std). Catches a future regression that changes the returned score, and confirms the seq path agrees with the
+parallel path it dispatches into above n=50k.
 """
 
 import numpy as np

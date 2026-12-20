@@ -1,8 +1,7 @@
 """Tier 3.3: cat-FE tutorial script.
 
-End-to-end walk-through of cat-FE on a small categorical dataset
-(sklearn ``load_iris`` discretized + a synthetic XOR-style hidden
-synergy column). Demonstrates:
+End-to-end walk-through of cat-FE on a small categorical dataset (sklearn ``load_iris`` discretized + a synthetic XOR-style hidden synergy column).
+Demonstrates:
 
 1. Construction: MRMR with default cat-FE enabled.
 2. Fit on train.
@@ -27,8 +26,7 @@ from mlframe.feature_selection.filters import MRMR, CatFEConfig
 
 
 def make_synthetic_dataset(n=2000, n_train=1500, seed=42):
-    """Tabular dataset: 2 synergy cols, 2 marginal-signal cols, 4 noise
-    cols. Target ``y`` is a binary XOR of the first two columns."""
+    """Tabular dataset: 2 synergy cols, 2 marginal-signal cols, 4 noise cols. Target ``y`` is a binary XOR of the first two columns."""
     rng = np.random.default_rng(seed)
     x1 = rng.integers(0, 2, n).astype(np.int8)
     x2 = rng.integers(0, 2, n).astype(np.int8)

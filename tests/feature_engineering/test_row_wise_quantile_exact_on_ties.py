@@ -1,9 +1,8 @@
 """Row-wise quantile features equal ``np.nanquantile`` exactly, on tied and untied neighbours, through every backend.
 
-The numba kernel and the polars expression interpolated as ``low * (1 - frac) + high * frac``. numpy's ``_lerp`` computes
-``low + (high - low) * frac`` below ``frac = 0.5`` and ``high - (high - low) * (1 - frac)`` from there up, so the two disagreed by a ULP on
-ordinary rows (-2.8e-17 against 0.0) and on tied ones. The same frame therefore produced different feature values depending on whether numba
-was installed and whether it arrived as pandas or polars.
+The numba kernel and the polars expression interpolated as ``low * (1 - frac) + high * frac``. numpy's ``_lerp`` computes ``low + (high - low) * frac`` below
+``frac = 0.5`` and ``high - (high - low) * (1 - frac)`` from there up, so the two disagreed by a ULP on ordinary rows (-2.8e-17 against 0.0) and on tied ones.
+The same frame therefore produced different feature values depending on whether numba was installed and whether it arrived as pandas or polars.
 """
 
 from __future__ import annotations

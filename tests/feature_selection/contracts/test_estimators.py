@@ -7,9 +7,8 @@ The module exposes pure functions (not an sklearn estimator class):
 * ``ksg_mi_with_significance`` -- KSG MI + permutation-test significance filter.
 * ``nsb_mi`` -- Bayesian MI via optional ``ndd`` dep (skipped here if absent).
 
-So the typical sklearn API battery (fit / set_params / clone) does not apply -- we test the
-actual surface: shape / dtype / value contracts and one quantitative biz_value check
-(KSG MI of an informative feature beats KSG MI of a pure-noise feature).
+So the typical sklearn API battery (fit / set_params / clone) does not apply -- we test the actual surface: shape / dtype / value contracts and one quantitative
+biz_value check (KSG MI of an informative feature beats KSG MI of a pure-noise feature).
 """
 
 from __future__ import annotations
@@ -257,9 +256,8 @@ class TestNsbMi:
 
 @pytest.mark.fast
 class TestKsgMiBizValue:
-    """Quantitative win: KSG MI of an informative feature must materially exceed KSG MI of
-    pure-noise features on the same target. This is the operational contract the module exists
-    to provide -- if it fails, the estimator is broken regardless of API hygiene."""
+    """Quantitative win: KSG MI of an informative feature must materially exceed KSG MI of pure-noise features on the same target. This is the operational contract the
+    module exists to provide -- if it fails, the estimator is broken regardless of API hygiene."""
 
     def test_informative_beats_noise_classification(self):
         """Informative beats noise classification."""

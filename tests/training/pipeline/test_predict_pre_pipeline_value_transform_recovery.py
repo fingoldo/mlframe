@@ -1,24 +1,17 @@
 """Regression: predict-time pre_pipeline recovery must NOT silently serve raw
 features when the pre_pipeline VALUE-TRANSFORMS them.
 
-``_apply_pre_pipeline_with_passthrough`` (mlframe.training.core.predict) catches
-a failed ``pre_pipeline.transform`` and recovers by subsetting the raw predict
+``_apply_pre_pipeline_with_passthrough`` (mlframe.training.core.predict) catches a failed ``pre_pipeline.transform`` and recovers by subsetting the raw predict
 frame to the inner model's ``feature_names_in_``. That recovery is value-correct
 ONLY when the pre_pipeline is a pure name-keyed column selector (MRMR / RFECV):
-its transform == "select these columns by name", so the raw subset equals the
-fit-time input.
+its transform == "select these columns by name", so the raw subset equals the fit-time input.
 
-When the pre_pipeline instead alters values (StandardScaler / imputer / encoder
-/ PCA), the raw subset is NOT what the model trained on. The pre-fix code served
-it anyway with only a WARNING -> silently-wrong predictions shipped as if
-correct. The fix gates the subset-recovery on ``_pre_pipeline_is_pure_selector``
-and RE-RAISES for value-transformers, dropping the model (clean degrade) instead
-of shipping nonsense.
+When the pre_pipeline instead alters values (StandardScaler / imputer / encoder / PCA), the raw subset is NOT what the model trained on. The pre-fix code served
+it anyway with only a WARNING -> silently-wrong predictions shipped as if correct. The fix gates the subset-recovery on ``_pre_pipeline_is_pure_selector`` and
+RE-RAISES for value-transformers, dropping the model (clean degrade) instead of shipping nonsense.
 
-This test FAILS on pre-fix code: a value-scaling pre_pipeline whose transform is
-broken produces a prediction (the model is kept) that is WRONG (computed on
-unscaled raw input). Post-fix: the model is dropped (empty predictions) -- a
-clean, announced degrade.
+This test FAILS on pre-fix code: a value-scaling pre_pipeline whose transform is broken produces a prediction (the model is kept) that is WRONG (computed on
+unscaled raw input). Post-fix: the model is dropped (empty predictions) -- a clean, announced degrade.
 """
 
 from __future__ import annotations
@@ -40,12 +33,10 @@ def _build_value_transform_suite():
       per-model pre_pipeline is a fitted StandardScaler whose ``transform`` is
       broken at predict time. The raw (unscaled) subset would feed it wrong
       values -> must be DROPPED, not served.
-    * ``y_selector`` -- inner LGBM trained on RAW ["x0","x1"]; its pre_pipeline
-      is a pure SelectKBest(k=2) (value-preserving) whose transform is broken
-      too -> the subset-recovery is value-correct, so this model SURVIVES.
+    * ``y_selector`` -- inner LGBM trained on RAW ["x0","x1"]; its pre_pipeline is a pure SelectKBest(k=2) (value-preserving) whose transform is broken too -> the
+      subset-recovery is value-correct, so this model SURVIVES.
 
-    Keeping a survivor proves the fix is a SURGICAL partial-failure drop (not a
-    blanket all-fail RuntimeError) and that the legitimate selector recovery is
+    Keeping a survivor proves the fix is a SURGICAL partial-failure drop (not a blanket all-fail RuntimeError) and that the legitimate selector recovery is
     untouched. ``y_selector``'s prediction must equal ``inner.predict(raw df)``.
     """
     from lightgbm import LGBMRegressor
@@ -98,11 +89,9 @@ def _build_value_transform_suite():
 
 
 def test_value_transform_pre_pipeline_failure_drops_model_not_silent_raw(caplog) -> None:
-    """A value-transforming (StandardScaler) pre_pipeline that fails transform
-    at predict MUST cause that model to be DROPPED (clean degrade), NOT served on
-    raw unscaled input. Pre-fix served wrong predictions for it. A sibling
-    pure-selector model whose transform also fails MUST still survive (its
-    raw-subset recovery is value-correct)."""
+    """A value-transforming (StandardScaler) pre_pipeline that fails transform at predict MUST cause that model to be DROPPED (clean degrade), NOT served on raw
+    unscaled input. Pre-fix served wrong predictions for it. A sibling pure-selector model whose transform also fails MUST still survive (its raw-subset recovery is
+    value-correct)."""
     from mlframe.training.core.predict import predict_from_models
 
     df, models, metadata, expected_sel = _build_value_transform_suite()
@@ -134,8 +123,7 @@ def test_value_transform_pre_pipeline_failure_drops_model_not_silent_raw(caplog)
 
 
 def test_pure_selector_recovery_still_works():
-    """Guard the legitimate path stays intact: the pure-selector detector
-    classifies a bare name-keyed selector as value-preserving."""
+    """Guard the legitimate path stays intact: the pure-selector detector classifies a bare name-keyed selector as value-preserving."""
     from mlframe.training.core._predict_pre_pipeline import _pre_pipeline_is_pure_selector
     from sklearn.feature_selection import SelectKBest, f_regression
     from sklearn.pipeline import Pipeline

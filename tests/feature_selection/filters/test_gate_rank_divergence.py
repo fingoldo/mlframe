@@ -73,6 +73,30 @@ def test_device_walk_equals_the_host_walk(ties):
     assert float(np.max(np.abs(np.asarray(got) - np.asarray(want)))) <= 1e-12
 
 
+def test_out_of_memory_in_a_block_is_retried_narrower_not_handed_to_the_host(monkeypatch):
+    """One out-of-memory error inside a block does not drop the device walk: the block is retried at half the width and the values equal the run without the error."""
+    cp = require_device()
+    mat, y = _frame(4000, 21, False)
+    dm, dy = cp.asarray(mat), cp.asarray(y)
+    monkeypatch.setattr(gd, "_DEVICE_BLOCK_BYTES", 4000 * gd._DEVICE_BYTES_PER_CELL * 8)  # blocks of eight columns, so there are several
+    want = gd.gate_divergence_device(cp, dm, dy, [0, 1, 2], 10)
+    real = gd._device_block
+    state = {"raised": 0}
+
+    def flaky(*args, **kwargs):
+        """Raise out of memory on the first call only."""
+        if state["raised"] == 0:
+            state["raised"] = 1
+            raise cp.cuda.memory.OutOfMemoryError(1, 0)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(gd, "_device_block", flaky)
+    got = gd.gate_divergence_device(cp, dm, dy, [0, 1, 2], 10)
+    assert state["raised"] == 1
+    assert want is not None and got is not None
+    np.testing.assert_allclose(got, want, rtol=0, atol=1e-12)
+
+
 def test_rank_and_prune_ranking_is_the_loops(monkeypatch):
     """``_rank_and_prune`` returns the same gate and operand pools with the walk and with ``MLFRAME_GATE_RANK_LOOP=1``."""
     import pandas as pd

@@ -1,9 +1,8 @@
 """The NaN guard must see non-finite values anywhere in the frame, and must treat +/-inf as missing.
 
-TRC-07: the output check looked at the first 500 predictions only, and the input probe at the first 500 rows, so a
-frame whose NaNs start further down (a lagged / rolling feature on a later entity) returned NaN predictions from a
-NaN-tolerant model into metrics and ensemble stacks with no warning.
-TRC-13: the probe and the imputer handled NaN only; +/-inf passed SimpleImputer unchanged and turned predictions into inf.
+TRC-07: the output check looked at the first 500 predictions only, and the input probe at the first 500 rows, so a frame whose NaNs start further down (a lagged
+/ rolling feature on a later entity) returned NaN predictions from a NaN-tolerant model into metrics and ensemble stacks with no warning. TRC-13: the probe and
+the imputer handled NaN only; +/-inf passed SimpleImputer unchanged and turned predictions into inf.
 """
 
 from __future__ import annotations

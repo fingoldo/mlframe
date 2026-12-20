@@ -1,15 +1,12 @@
 """Regression + validation for F-67 prediction-trainer caching, reinstated 2026-07-21.
 
-F-67 originally cached one ``L.Trainer`` per (accelerator, precision) key to skip the ~236ms Trainer-
-construction GC cost on every predict() call. It was reverted 2026-06-02 (commit 6a2c1355e) after reusing
-a Trainer across predict() calls accumulated Lightning's prediction-loop state -- the SECOND+ predict raised
-"Mismatch in number of limits (N) and number of iterables (1)" (combined_loader.py:333) -- breaking every
-multi-predict fit (val/test/OOF, and especially the per-feature permutation-importance loop: dozens of
-predicts per fit, all but the first failing).
+F-67 originally cached one ``L.Trainer`` per (accelerator, precision) key to skip the ~236ms Trainer-construction GC cost on every predict() call. It was
+reverted 2026-06-02 (commit 6a2c1355e) after reusing a Trainer across predict() calls accumulated Lightning's prediction-loop state -- the SECOND+ predict
+raised "Mismatch in number of limits (N) and number of iterables (1)" (combined_loader.py:333) -- breaking every multi-predict fit (val/test/OOF, and especially
+the per-feature permutation-importance loop: dozens of predicts per fit, all but the first failing).
 
-Re-verified against the currently-installed Lightning that this no longer reproduces when the Trainer is
-reused but a FRESH TorchDataModule/dataloader is built per call (this is what ``_predict_raw`` always does --
-only the outer Trainer object gets cached). These tests cover exactly the scenarios the original bug hit:
+Re-verified against the currently-installed Lightning that this no longer reproduces when the Trainer is reused but a FRESH TorchDataModule/dataloader is built
+per call (this is what ``_predict_raw`` always does -- only the outer Trainer object gets cached). These tests cover exactly the scenarios the original bug hit:
 many sequential predicts, a real multi-feature permutation_importance sweep, a multilabel model (the
 documented "worst case"), and concurrent multi-threaded predicts (safe now via _cuda_fallback.py's lock).
 """
@@ -66,9 +63,8 @@ def test_prediction_trainer_is_actually_cached_and_reused():
 
 
 def test_many_sequential_predicts_all_succeed():
-    """100 sequential predict() calls on one fitted estimator must all succeed -- this is exactly F-67's
-    original bug case (the SECOND+ predict on a reused Trainer used to raise a CombinedLoader.limits
-    mismatch)."""
+    """100 sequential predict() calls on one fitted estimator must all succeed -- this is exactly F-67's original bug case (the SECOND+ predict on a reused Trainer
+    used to raise a CombinedLoader.limits mismatch)."""
     rng = np.random.default_rng(1)
     X = rng.normal(size=(64, 4)).astype(np.float32)
     y = rng.normal(size=64).astype(np.float32)
@@ -82,11 +78,10 @@ def test_many_sequential_predicts_all_succeed():
 
 
 def test_permutation_importance_sweep_all_features_succeed():
-    """The exact real-world trigger for F-67's original bug: sklearn's permutation_importance sweeping many
-    features x n_repeats, each requiring an independent predict() call on the shared, cached-Trainer
-    estimator. Asserts every feature's importance is a genuine finite measurement (not the -inf/degraded
-    value F-67's bug produced when a predict silently failed), not a specific ranking -- ranking correctness
-    needs real training convergence, which isn't this test's concern."""
+    """The exact real-world trigger for F-67's original bug: sklearn's permutation_importance sweeping many features x n_repeats, each requiring an independent
+    predict() call on the shared, cached-Trainer estimator. Asserts every feature's importance is a genuine finite measurement (not the -inf/degraded value F-67's
+    bug produced when a predict silently failed), not a specific ranking -- ranking correctness needs real training convergence, which isn't this test's concern.
+    """
     from mlframe.training._feature_importances import _permutation_feature_importances
 
     rng = np.random.default_rng(2)
@@ -135,9 +130,8 @@ def test_multilabel_model_many_predicts_succeed():
 
 
 def test_concurrent_predicts_with_cached_trainer_no_errors():
-    """8 threads calling predict() concurrently on ONE shared, cached-Trainer estimator must all succeed --
-    _cuda_fallback.py's process-wide lock must still fully serialize access even with a REUSED Trainer object
-    (not just fresh ones per call)."""
+    """8 threads calling predict() concurrently on ONE shared, cached-Trainer estimator must all succeed -- _cuda_fallback.py's process-wide lock must still fully
+    serialize access even with a REUSED Trainer object (not just fresh ones per call)."""
     rng = np.random.default_rng(4)
     X = rng.normal(size=(64, 4)).astype(np.float32)
     y = rng.normal(size=64).astype(np.float32)

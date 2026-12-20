@@ -9,40 +9,30 @@ import logging
 from mlframe.utils.env_flags import env_int
 from typing import Any, Dict, NewType, Optional, Sequence
 
-# The disk-backed ``DiscoveryCache`` store (which owns the pickle / filelock / tempfile / glob
-# machinery and the ``mlframe.utils.safe_pickle`` imports) lives in the sibling
-# ``cache_store.py`` and is re-exported at the bottom of this module.
+# The disk-backed ``DiscoveryCache`` store (which owns the pickle / filelock / tempfile / glob machinery and the ``mlframe.utils.safe_pickle`` imports) lives in
+# the sibling ``cache_store.py`` and is re-exported at the bottom of this module.
 
-# Typed alias for discovery-cache config signatures (see ``compute_config_signature_v1`` below).
-# Keeping it a ``NewType`` over ``str`` means callers that build their own legacy string
-# signatures keep working (assignment-compatible at runtime), but new code that types its
-# signatures gets a stricter check from mypy / pyright that an arbitrary blake2b digest cannot
-# be passed where a config signature is expected.
+# Typed alias for discovery-cache config signatures (see ``compute_config_signature_v1`` below). Keeping it a ``NewType`` over ``str`` means callers that build
+# their own legacy string signatures keep working (assignment-compatible at runtime), but new code that types its signatures gets a stricter check from mypy /
+# pyright that an arbitrary blake2b digest cannot be passed where a config signature is expected.
 ConfigSignatureV1 = NewType("ConfigSignatureV1", str)
 
 logger = logging.getLogger(__name__)
 
-# On-disk discovery-cache schema/code-version stamp, folded UNCONDITIONALLY into every
-# ``compute_config_signature_v1`` digest (see that function). The code-version component must be
-# present even when a caller does NOT pass ``library_versions`` (the production path in
-# ``_phase_composite_discovery`` does, but a direct R&D user following the module recipe at the
-# top of this file does not) -- otherwise a docstring-following caller builds keys with NO
-# mlframe-version component and replays stale specs across mlframe upgrades that change MI /
-# Wilcoxon / boosting / transform semantics.
+# On-disk discovery-cache schema/code-version stamp, folded UNCONDITIONALLY into every ``compute_config_signature_v1`` digest (see that function). The
+# code-version component must be present even when a caller does NOT pass ``library_versions`` (the production path in ``_phase_composite_discovery`` does, but a
+# direct R&D user following the module recipe at the top of this file does not) -- otherwise a docstring-following caller builds keys with NO mlframe-version
+# component and replays stale specs across mlframe upgrades that change MI / Wilcoxon / boosting / transform semantics.
 #
-# ``_DISCOVERY_CACHE_SCHEMA_VERSION`` is the on-disk payload/semantics epoch: BUMP IT whenever
-# the cached payload shape changes OR discovery semantics change in a way that must invalidate
-# every cached spec regardless of the library tuple (e.g. a digest-format change in
-# ``data_signature``, a new pickled field, a transform-registry semantic change). It is folded
-# in addition to ``mlframe.__version__`` so even a hot-patched same-version checkout that
-# changes the payload can force invalidation without a version bump.
+# ``_DISCOVERY_CACHE_SCHEMA_VERSION`` is the on-disk payload/semantics epoch: BUMP IT whenever the cached payload shape changes OR discovery semantics change in a
+# way that must invalidate every cached spec regardless of the library tuple (e.g. a digest-format change in ``data_signature``, a new pickled field, a
+# transform-registry semantic change). It is folded in addition to ``mlframe.__version__`` so even a hot-patched same-version checkout that changes the payload
+# can force invalidation without a version bump.
 #
-# Folding either of these is a deliberate one-time on-disk digest change: existing entries miss
-# and recompute once (the correct fail-safe -- a stale spec replayed under new code is the bug
-# this closes). See ``compute_config_signature_v1`` docstring for the bump discipline.
-# v2 (2026-06): structural-fragility gate now drops base-additive CHAIN transforms (chain_linres_*); pre-v2 caches
-# replay specs built without that gate (e.g. linresYj/linresCbrt that collapse to R^2=-146 on unseen wells) and can
-# also reference auto-chain transforms registered only in-process at discovery time, crashing the cache-replay path.
+# Folding either of these is a deliberate one-time on-disk digest change: existing entries miss and recompute once (the correct fail-safe -- a stale spec replayed
+# under new code is the bug this closes). See ``compute_config_signature_v1`` docstring for the bump discipline. v2 (2026-06): structural-fragility gate now drops
+# base-additive CHAIN transforms (chain_linres_*); pre-v2 caches replay specs built without that gate (e.g. linresYj/linresCbrt that collapse to R^2=-146 on
+# unseen wells) and can also reference auto-chain transforms registered only in-process at discovery time, crashing the cache-replay path.
 _DISCOVERY_CACHE_SCHEMA_VERSION: int = 2
 
 import numpy as np
@@ -55,11 +45,9 @@ except ImportError:  # pragma: no cover - numba is a core dep but allow graceful
     _numba = None
     _HAS_NUMBA = False
 
-# Threshold below which the numpy path wins (JIT call overhead + bytes-shuffling dominates the
-# arithmetic). Matches the pattern in ``composite_unary_transforms._YJ_NUMBA_MIN_N`` -- chosen
-# from ``_benchmarks/bench_arch_d.py``: at n=500k the numba kernel is ~187x faster, and the
-# crossover where numpy ties is around n=50k. The threshold is generous: pure-numpy is the
-# correct choice for unit-test-sized columns.
+# Threshold below which the numpy path wins (JIT call overhead + bytes-shuffling dominates the arithmetic). Matches the pattern in
+# ``composite_unary_transforms._YJ_NUMBA_MIN_N`` -- chosen from ``_benchmarks/bench_arch_d.py``: at n=500k the numba kernel is ~187x faster, and the crossover
+# where numpy ties is around n=50k. The threshold is generous: pure-numpy is the correct choice for unit-test-sized columns.
 _COL_STATS_NUMBA_MIN_N: int = 50_000
 
 
@@ -67,20 +55,17 @@ if _HAS_NUMBA:
     @_numba.njit(cache=True, fastmath=False, parallel=False)
     def _col_stats_float_numba_kernel(arr):
         """Single-pass (min, max, non-finite count) reduction over a float column, treating NaN/+-inf as null."""
-        # Serial reduction: a `prange` parallel reduction over (min, max) needs atomics that
-        # numba doesn't lend itself to without explicit blocking. The serial loop is still
-        # >100x faster than the numpy fancy-index path at n=500k (bench: bench_arch_d) because
-        # it fuses the isfinite-mask + min + max + count into a single pass instead of three
-        # full-array materialisations.
+        # Serial reduction: a `prange` parallel reduction over (min, max) needs atomics that numba doesn't lend itself to without explicit blocking. The serial loop is
+        # still >100x faster than the numpy fancy-index path at n=500k (bench: bench_arch_d) because it fuses the isfinite-mask + min + max + count into a single pass
+        # instead of three full-array materialisations.
         n = arr.shape[0]
         n_null = 0
         mn = np.inf
         mx = -np.inf
         for i in range(n):
             v = arr[i]
-            # `v != v` catches NaN; the infinity checks mirror the ``~np.isfinite`` mask in the
-            # numpy path so a column with `inf` sentinels lands on the all_null branch when every
-            # value is non-finite (parity with the legacy digest).
+            # `v != v` catches NaN; the infinity checks mirror the ``~np.isfinite`` mask in the numpy path so a column with `inf` sentinels lands on the all_null branch when
+            # every value is non-finite (parity with the legacy digest).
             if v != v or v == np.inf or v == -np.inf:
                 n_null += 1
             else:
@@ -107,14 +92,10 @@ from . import _canonical_hash as _canonical
 
 
 _DISCOVERY_SIGNATURE_SAMPLE_N: int = 1000
-# Single source of truth for discovery cache seed; both
-# ``data_signature`` and ``make_discovery_cache_key`` reference it so a
-# downstream override touches one constant, not two function defaults.
-# A caller running multiple parallel discoveries with different RNGs but relying on the default
-# ``random_state`` of ``data_signature`` will see signature collisions (same default seed → same
-# sampled rows → same digest). This is a deliberate design choice: the default keeps the signature
-# stable across re-runs of the same workflow. Parallel-RNG callers MUST pass an explicit
-# ``random_state`` matching the discovery's RNG seed.
+# Single source of truth for discovery cache seed; both ``data_signature`` and ``make_discovery_cache_key`` reference it so a downstream override touches one
+# constant, not two function defaults. A caller running multiple parallel discoveries with different RNGs but relying on the default ``random_state`` of
+# ``data_signature`` will see signature collisions (same default seed → same sampled rows → same digest). This is a deliberate design choice: the default keeps
+# the signature stable across re-runs of the same workflow. Parallel-RNG callers MUST pass an explicit ``random_state`` matching the discovery's RNG seed.
 _DISCOVERY_DEFAULT_SEED: int = 42
 
 
@@ -124,26 +105,19 @@ _ROW_ORDER_PREFIX_ROWS: int = 256
 def _row_order_fingerprint(df: Any, n_edge: int = _ROW_ORDER_PREFIX_ROWS) -> str:
     """Cheap fingerprint of a frame's row order, sensitive to INNER reorders.
 
-    Folded into ``data_signature`` so a shuffled frame produces a different signature than the
-    original. A first/last-few-rows fingerprint missed an inner shuffle (``df.sample(frac=0.99)``)
-    that did not touch the head or tail rows, silently replaying stale specs on R&D workflows, so
-    both frame types hash a bounded head window of ``n_edge`` rows plus a distinct tail window of up
-    to ``n_edge`` rows (the tail is skipped when the head already covers every row).
+    Folded into ``data_signature`` so a shuffled frame produces a different signature than the original. A first/last-few-rows fingerprint missed an inner shuffle
+    (``df.sample(frac=0.99)``) that did not touch the head or tail rows, silently replaying stale specs on R&D workflows, so both frame types hash a bounded head
+    window of ``n_edge`` rows plus a distinct tail window of up to ``n_edge`` rows (the tail is skipped when the head already covers every row).
 
-    The bytes come from ``_canonical_hash`` (mlframe's own encoding), NOT ``hash_pandas_object`` or
-    polars ``hash_rows()``: neither is guaranteed stable across library versions (``hash_rows`` is
-    documented as unstable, and pandas 3 re-typed strings and datetime resolutions under it), and a
-    cache key that moves with the installed library orphans every entry written before the upgrade.
-    The canonical encoding also makes pandas and polars frames of the same data fingerprint equally.
-    Both windows are sliced BEFORE encoding, so the cost is O(window * columns), never O(N).
+    The bytes come from ``_canonical_hash`` (mlframe's own encoding), NOT ``hash_pandas_object`` or polars ``hash_rows()``: neither is guaranteed stable across
+    library versions (``hash_rows`` is documented as unstable, and pandas 3 re-typed strings and datetime resolutions under it), and a cache key that moves with the
+    installed library orphans every entry written before the upgrade. The canonical encoding also makes pandas and polars frames of the same data fingerprint
+    equally. Both windows are sliced BEFORE encoding, so the cost is O(window * columns), never O(N).
 
-    KNOWN RESIDUAL BLIND SPOT: this is an edge-sampling fingerprint, NOT a whole-frame hash. A
-    reorder confined to the MIDDLE of a frame larger than head+tail rows (and disjoint from the
-    ``data_signature`` seeded sample) is not detected and replays the prior spec. Widening the
-    edge windows trades cost for coverage; the bounded edges are the deliberate cost/coverage
-    point for the 100+ GB frames this module targets. Callers needing strict mid-frame
-    sensitivity should bump ``random_state`` (re-seeds the ``data_signature`` sample) or raise
-    ``_ROW_ORDER_PREFIX_ROWS``.
+    KNOWN RESIDUAL BLIND SPOT: this is an edge-sampling fingerprint, NOT a whole-frame hash. A reorder confined to the MIDDLE of a frame larger than head+tail rows
+    (and disjoint from the ``data_signature`` seeded sample) is not detected and replays the prior spec. Widening the edge windows trades cost for coverage; the
+    bounded edges are the deliberate cost/coverage point for the 100+ GB frames this module targets. Callers needing strict mid-frame sensitivity should bump
+    ``random_state`` (re-seeds the ``data_signature`` sample) or raise ``_ROW_ORDER_PREFIX_ROWS``.
 
     On an access failure returns ``"unfingerprintable:"`` plus a digest of the frame's type, shape and column names, so
     frames of different structure never share one key and the signature does not crash on exotic frame types.
@@ -186,20 +160,14 @@ def data_signature(
     + whole-column min/max/null stats + a head/tail row-order fingerprint, hashed via blake2b to a
     16-byte hex fingerprint.
 
-    Library-version independence: every byte comes from ``_canonical_hash``, which encodes the
-    logical data (see its module docstring for the rules) instead of a library's representation.
-    The same data keys identically whether its strings are numpy ``object``, ``string[python]``,
-    ``string[pyarrow]`` or pandas-3 ``str``, whatever datetime resolution pandas inferred, whatever
-    int width the platform defaulted to, and whether the frame is pandas or polars.
+    Library-version independence: every byte comes from ``_canonical_hash``, which encodes the logical data (see its module docstring for the rules) instead of a
+    library's representation. The same data keys identically whether its strings are numpy ``object``, ``string[python]``, ``string[pyarrow]`` or pandas-3 ``str``,
+    whatever datetime resolution pandas inferred, whatever int width the platform defaulted to, and whether the frame is pandas or polars.
 
-    Row-order sensitivity: the signature is SENSITIVE TO ROW ORDER.
-    ``_row_order_fingerprint`` hashes the head and tail of the frame, so a
-    shuffled frame produces a different signature than the original (a
-    reorder-stable signature would hand shuffled frames cache hits on stale
-    specs). This also means the signature DOES change when row insertion
-    shifts the sample composition or perturbs head/tail rows, which is the
-    intended behaviour for the R&D workflow where the underlying frame is the
-    same across runs.
+    Row-order sensitivity: the signature is SENSITIVE TO ROW ORDER. ``_row_order_fingerprint`` hashes the head and tail of the frame, so a shuffled frame produces a
+    different signature than the original (a reorder-stable signature would hand shuffled frames cache hits on stale specs). This also means the signature DOES
+    change when row insertion shifts the sample composition or perturbs head/tail rows, which is the intended behaviour for the R&D workflow where the underlying
+    frame is the same across runs.
 
     Parameters
     ----------
@@ -230,14 +198,11 @@ def data_signature(
     h = hashlib.blake2b(digest_size=16)
     # Encoding epoch: the canonical scheme is a wire format of its own, so it is named in the digest.
     h.update(b"sig=canonical-v1|")
-    # Row count goes into the hash so appending rows invalidates the cache
-    # even when the deterministic sample happens to coincide.
+    # Row count goes into the hash so appending rows invalidates the cache even when the deterministic sample happens to coincide.
     h.update(b"nrows=")
     h.update(str(int(n_rows)).encode("utf-8"))
-    # The seeded sample misses row swaps in unsampled positions, and the per-column min/max/null
-    # stats are permutation-invariant. Fold in a cheap fingerprint of the first/last row content
-    # so head/tail swaps burst the cache (re-running with reordered rows must NOT replay the prior
-    # spec).
+    # The seeded sample misses row swaps in unsampled positions, and the per-column min/max/null stats are permutation-invariant. Fold in a cheap fingerprint of the
+    # first/last row content so head/tail swaps burst the cache (re-running with reordered rows must NOT replay the prior spec).
     h.update(b"|roworder=")
     h.update(_row_order_fingerprint(df).encode("utf-8"))
     # Target column + feature cols (names + order).
@@ -247,9 +212,8 @@ def data_signature(
         h.update(b"|")
         h.update(str(c).encode("utf-8"))
 
-    # Per column: logical type + whole-column stats + sampled values. Only the stats touch the whole
-    # column (vectorised min/max/null: one lazy ``select`` over all columns on polars, numba/numpy
-    # reductions on pandas); the sample is an O(sample_n) gather, never a full materialisation.
+    # Per column: logical type + whole-column stats + sampled values. Only the stats touch the whole column (vectorised min/max/null: one lazy ``select`` over all
+    # columns on polars, numba/numpy reductions on pandas); the sample is an O(sample_n) gather, never a full materialisation.
     cols_to_hash = [target_col] + [c for c in feature_cols if c != target_col]
     if is_polars:
         schema = df.schema  # built once: the property rebuilds the dict on every access (0.44 s over 500 columns)
@@ -294,34 +258,25 @@ def compute_config_signature_v1(
     return value lets ``make_discovery_cache_key`` accept ``ConfigSignatureV1`` instead of a
     bare ``str``, so a caller cannot accidentally pass any other hex string in its place.
 
-    Always-folded code-version stamp: regardless of whether ``library_versions`` is passed, the
-    digest UNCONDITIONALLY folds ``_DISCOVERY_CACHE_SCHEMA_VERSION`` and a best-effort
-    ``mlframe.__version__`` under the reserved ``_schema`` key. An opt-in version component (only
-    present when a caller supplied ``library_versions``) lets a direct R&D user following the
-    module recipe at the top of this file build keys with no code-version component and replay
-    stale specs across mlframe upgrades. ``library_versions`` remains the richer override -- the production
-    path (``_phase_composite_discovery._discovery_config_signature``) still supplies the full
-    sklearn/boosting/polars/numpy/scipy/pandas/python tuple; the ``_schema`` fold is additive,
-    so it does NOT replace that richer map, it just guarantees a floor of version sensitivity
-    for callers who pass nothing.
+    Always-folded code-version stamp: regardless of whether ``library_versions`` is passed, the digest UNCONDITIONALLY folds ``_DISCOVERY_CACHE_SCHEMA_VERSION`` and
+    a best-effort ``mlframe.__version__`` under the reserved ``_schema`` key. An opt-in version component (only present when a caller supplied ``library_versions``)
+    lets a direct R&D user following the module recipe at the top of this file build keys with no code-version component and replay stale specs across mlframe
+    upgrades. ``library_versions`` remains the richer override -- the production path (``_phase_composite_discovery._discovery_config_signature``) still supplies
+    the full sklearn/boosting/polars/numpy/scipy/pandas/python tuple; the ``_schema`` fold is additive, so it does NOT replace that richer map, it just guarantees a
+    floor of version sensitivity for callers who pass nothing.
 
-    Bump discipline: increment ``_DISCOVERY_CACHE_SCHEMA_VERSION`` whenever the cached payload
-    shape changes or discovery semantics change in a way that must invalidate every cached spec
-    regardless of the library tuple (digest-format change in ``data_signature``, a new pickled
-    field, a transform-registry semantic change). Folding the schema version is a deliberate
-    one-time on-disk digest change -- existing entries miss and recompute once.
+    Bump discipline: increment ``_DISCOVERY_CACHE_SCHEMA_VERSION`` whenever the cached payload shape changes or discovery semantics change in a way that must
+    invalidate every cached spec regardless of the library tuple (digest-format change in ``data_signature``, a new pickled field, a transform-registry semantic
+    change). Folding the schema version is a deliberate one-time on-disk digest change -- existing entries miss and recompute once.
 
-    Field folding contract: callers that add a new config field MUST ensure it appears in
-    ``model_dump`` (pydantic) or ``__dict__`` (dataclass). Fields not exposed via one of these
-    routes are silently dropped from the signature, which would let two semantically-different
-    configs share a cache entry. The bench at ``_benchmarks/bench_arch_d.py`` includes a
-    coverage smoke that flags missing fields.
+    Field folding contract: callers that add a new config field MUST ensure it appears in ``model_dump`` (pydantic) or ``__dict__`` (dataclass). Fields not exposed
+    via one of these routes are silently dropped from the signature, which would let two semantically-different configs share a cache entry. The bench at
+    ``_benchmarks/bench_arch_d.py`` includes a coverage smoke that flags missing fields.
     """
     payload: dict[str, Any] = {}
-    # Unconditional code-version / schema epoch stamp. Best-effort mlframe version: if the
-    # import fails (partial install / circular import during teardown) we still fold the schema
-    # version so the digest is never version-blind. Kept under a reserved ``_schema`` key so it
-    # never collides with a config field or the ``versions`` override map below.
+    # Unconditional code-version / schema epoch stamp. Best-effort mlframe version: if the import fails (partial install / circular import during teardown) we still
+    # fold the schema version so the digest is never version-blind. Kept under a reserved ``_schema`` key so it never collides with a config field or the ``versions``
+    # override map below.
     try:
         from mlframe import __version__ as _mlframe_version
     except ImportError as e:
@@ -377,22 +332,17 @@ def make_discovery_cache_key(
 # ----------------------------------------------------------------------------------------------
 # Prebinned-feature-matrix cache (in-process, content-hash-keyed).
 #
-# ``_prebin_feature_columns`` (screening.py) turns the SMALL screen-sized float feature matrix
-# into an (n_sample, n_feat) int16/int32 code matrix via per-column ``np.quantile`` +
-# ``np.searchsorted`` -- O(n*F*log n). The codes are a DETERMINISTIC function of the binned bytes
-# (the exact sampled rows) and ``nbins`` only: NOTHING else in the discovery config touches them.
-# So a second discovery on the SAME data + sample + nbins but a DIFFERENT config (different
-# ``mi_estimator`` re-enabling bin, different transform set, different rerank knobs) recomputes
-# the identical codes. This cache stores those codes keyed by a content hash of the float matrix
-# bytes + nbins so the second run skips the quantile binning and reuses bit-identical codes.
+# ``_prebin_feature_columns`` (screening.py) turns the SMALL screen-sized float feature matrix into an (n_sample, n_feat) int16/int32 code matrix via per-column
+# ``np.quantile`` + ``np.searchsorted`` -- O(n*F*log n). The codes are a DETERMINISTIC function of the binned bytes (the exact sampled rows) and ``nbins`` only:
+# NOTHING else in the discovery config touches them. So a second discovery on the SAME data + sample + nbins but a DIFFERENT config (different ``mi_estimator``
+# re-enabling bin, different transform set, different rerank knobs) recomputes the identical codes. This cache stores those codes keyed by a content hash of the
+# float matrix bytes + nbins so the second run skips the quantile binning and reuses bit-identical codes.
 #
-# 100GB-frame rule: the matrix that gets binned is ALREADY the screen sample (``mi_sample_n``
-# rows, typ. 20-100k), never the raw 100GB frame -- discovery builds it once via
-# ``_build_feature_matrix(df, features, train_idx_screen)``. The cached value is the int16/int32
-# code matrix (HALF/QUARTER the float bytes). We STILL gate on byte size: a code matrix above
-# ``_PREBIN_CACHE_MAX_BYTES`` (default 512 MiB, override via env) is NOT stored, so a pathological
-# huge screen sample never pins hundreds of MB in the per-process cache. The signature itself is
-# computed over the float matrix bytes (cheap blake2b over a contiguous buffer), never a frame copy.
+# 100GB-frame rule: the matrix that gets binned is ALREADY the screen sample (``mi_sample_n`` rows, typ. 20-100k), never the raw 100GB frame -- discovery builds
+# it once via ``_build_feature_matrix(df, features, train_idx_screen)``. The cached value is the int16/int32 code matrix (HALF/QUARTER the float bytes). We STILL
+# gate on byte size: a code matrix above ``_PREBIN_CACHE_MAX_BYTES`` (default 512 MiB, override via env) is NOT stored, so a pathological huge screen sample never
+# pins hundreds of MB in the per-process cache. The signature itself is computed over the float matrix bytes (cheap blake2b over a contiguous buffer), never a
+# frame copy.
 # ----------------------------------------------------------------------------------------------
 
 _PREBIN_CACHE_MAX_BYTES_DEFAULT: int = 512 * 1024 * 1024  # 512 MiB per code-matrix ceiling.
@@ -407,11 +357,9 @@ def _prebin_cache_max_bytes() -> int:
 def prebin_matrix_signature(feature_matrix: np.ndarray, nbins: int) -> str:
     """Content-hash key for the (feature_matrix, nbins) -> bin-codes mapping.
 
-    The bin codes are a deterministic function of the matrix VALUES + dtype + shape + ``nbins``
-    (per-column ``np.quantile`` cut edges then ``searchsorted``). Folding all four into a blake2b
-    digest gives a key that hits iff a later call would recompute byte-identical codes, and misses
-    on any change (a different sample, a re-ordered/rescaled column, a different nbins). The hash
-    is over the contiguous matrix buffer -- O(matrix bytes), no copy of the source frame.
+    The bin codes are a deterministic function of the matrix VALUES + dtype + shape + ``nbins`` (per-column ``np.quantile`` cut edges then ``searchsorted``).
+    Folding all four into a blake2b digest gives a key that hits iff a later call would recompute byte-identical codes, and misses on any change (a different
+    sample, a re-ordered/rescaled column, a different nbins). The hash is over the contiguous matrix buffer -- O(matrix bytes), no copy of the source frame.
 
     The digest is xxh3-128 rather than blake2b: the key only has to tell matrices apart inside one process (the cache is
     never persisted), and hashing the screen matrix on every fit cost about 11% of the binning it guards while the cache
@@ -435,11 +383,9 @@ def prebin_matrix_signature(feature_matrix: np.ndarray, nbins: int) -> str:
 class PrebinCache:
     """In-process LRU of (signature -> int16/int32 bin-code matrix).
 
-    Keeps the SMALL deterministic prebin codes alive across discovery runs in one process so a
-    re-discovery with a different config (same data/sample/nbins) skips the quantile binning. The
-    stored array is the caller's code matrix held by reference (no copy -- the caller already owns
-    it and treats prebin codes as read-only downstream). Size-gated per entry (``max_bytes``) and
-    count-capped (``max_entries``) so a pathological screen sample never pins hundreds of MB.
+    Keeps the SMALL deterministic prebin codes alive across discovery runs in one process so a re-discovery with a different config (same data/sample/nbins) skips
+    the quantile binning. The stored array is the caller's code matrix held by reference (no copy -- the caller already owns it and treats prebin codes as read-only
+    downstream). Size-gated per entry (``max_bytes``) and count-capped (``max_entries``) so a pathological screen sample never pins hundreds of MB.
 
     Thread-safe: a single ``RLock`` guards the OrderedDict (discovery's per-base loop can dispatch
     in parallel and several workers may probe the cache concurrently).
@@ -519,10 +465,9 @@ class PrebinCache:
             return len(self._store)
 
 
-# Module-level singleton: discovery runs within one process share the prebin codes. A process
-# boundary (the 100GB-frame "never pickle a frame" rule) is the natural cache boundary -- we never
-# persist these codes to disk (they are cheap to rebuild relative to the discovery they feed, and
-# disk-persisting a per-run code matrix risks the oversize-pickle hazard DiscoveryCache guards).
+# Module-level singleton: discovery runs within one process share the prebin codes. A process boundary (the 100GB-frame "never pickle a frame" rule) is the
+# natural cache boundary -- we never persist these codes to disk (they are cheap to rebuild relative to the discovery they feed, and disk-persisting a per-run
+# code matrix risks the oversize-pickle hazard DiscoveryCache guards).
 _PREBIN_CACHE_SINGLETON: Optional[PrebinCache] = None
 
 
@@ -534,9 +479,8 @@ def get_prebin_cache() -> PrebinCache:
     return _PREBIN_CACHE_SINGLETON
 
 
-# The disk-backed ``DiscoveryCache`` store + its byte-total helper live in the sibling
-# ``cache_store.py``. Re-exported here so existing imports
-# (``from mlframe.training.composite.cache import DiscoveryCache``) keep resolving.
+# The disk-backed ``DiscoveryCache`` store + its byte-total helper live in the sibling ``cache_store.py``. Re-exported here so existing imports (``from
+# mlframe.training.composite.cache import DiscoveryCache``) keep resolving.
 from .cache_store import (  # noqa: F401
     DiscoveryCache,
     _discovery_cache_bytes_total,

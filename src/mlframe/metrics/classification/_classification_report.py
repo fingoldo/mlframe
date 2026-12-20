@@ -1,10 +1,7 @@
 """Classification + calibration reports + ICE batch kernel for ``mlframe.metrics.core``.
 
-Split out from ``core.py`` to keep that file below the 1k-line monolith
-threshold. Behaviour preserved bit-for-bit; every moved symbol is
-re-exported from ``core`` so existing
-``from mlframe.metrics.core import format_classification_report`` (and
-the other moved names) imports continue to work.
+Split out from ``core.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; every moved symbol is re-exported from
+``core`` so existing ``from mlframe.metrics.core import format_classification_report`` (and the other moved names) imports continue to work.
 
 What lives here:
   - ``format_classification_report``
@@ -40,11 +37,9 @@ from mlframe.metrics.calibration.shared import (
     integral_calibration_error_from_metrics,
 )
 from .._log_loss_and_separation import fast_log_loss
-# ``fast_brier_score_loss`` and ``fast_classification_report`` still live in
-# core.py; we import lazily inside the function bodies to dodge the
-# core <-> _classification_report import cycle that the eager form would
-# trigger (core imports from this module to re-export, so a top-level
-# ``from .core import ...`` here would deadlock during module init).
+# ``fast_brier_score_loss`` and ``fast_classification_report`` still live in core.py; we import lazily inside the function bodies to dodge the core <->
+# _classification_report import cycle that the eager form would trigger (core imports from this module to re-export, so a top-level ``from .core import ...`` here
+# would deadlock during module init).
 
 logger = logging.getLogger(__name__)
 
@@ -59,29 +54,19 @@ def format_classification_report(
 ) -> str:
     """Drop-in replacement for ``sklearn.metrics.classification_report``.
 
-    Computes precision / recall / f1 / support per class plus accuracy /
-    macro-avg / weighted-avg via the @njit ``fast_classification_report``
-    kernel and formats the result as the same fixed-width text block
-    sklearn produces. Used by ``evaluation.py`` instead of sklearn's
-    Python-side ``precision_recall_fscore_support`` + multilabel
-    confusion-matrix machinery, which dominated 90 ms of every
-    ``report_probabilistic_model_perf`` warm call (cProfile of fuzz
-    combo c0014: 4 calls * 22ms each, 55 % of the warm 164ms suite cost
-    after the GPU-probe cache landed).
+    Computes precision / recall / f1 / support per class plus accuracy / macro-avg / weighted-avg via the @njit ``fast_classification_report`` kernel and formats
+    the result as the same fixed-width text block sklearn produces. Used by ``evaluation.py`` instead of sklearn's Python-side ``precision_recall_fscore_support`` +
+    multilabel confusion-matrix machinery, which dominated 90 ms of every ``report_probabilistic_model_perf`` warm call (cProfile of fuzz combo c0014: 4 calls *
+    22ms each, 55 % of the warm 164ms suite cost after the GPU-probe cache landed).
 
-    The numerics match sklearn's ``classification_report`` for the
-    common single-label classification path; weighted/macro avg
-    formulas mirror sklearn's exactly. The helper drops support for
-    sklearn's multilabel-indicator input (use sklearn directly for that)
-    and ``output_dict=True`` (use ``fast_classification_report`` for the
-    raw arrays).
+    The numerics match sklearn's ``classification_report`` for the common single-label classification path; weighted/macro avg formulas mirror sklearn's exactly.
+    The helper drops support for sklearn's multilabel-indicator input (use sklearn directly for that) and ``output_dict=True`` (use ``fast_classification_report``
+    for the raw arrays).
 
-    MACRO-AVG CAVEAT (matches sklearn): this function calls ``fast_classification_report`` with its
-    default ``macro_over_present=True`` -- macro avg is the UNWEIGHTED mean of the per-class
-    precision / recall / f1 over only the classes actually PRESENT (support > 0) in ``y_true``. A
-    class with zero support in this split does NOT contribute a ``zero_division`` value and does
-    NOT deflate the macro mean -- this is what matches sklearn's ``classification_report``.
-    (weighted avg is support-weighted, so absent classes get weight 0 either way and never move it.)
+    MACRO-AVG CAVEAT (matches sklearn): this function calls ``fast_classification_report`` with its default ``macro_over_present=True`` -- macro avg is the
+    UNWEIGHTED mean of the per-class precision / recall / f1 over only the classes actually PRESENT (support > 0) in ``y_true``. A class with zero support in this
+    split does NOT contribute a ``zero_division`` value and does NOT deflate the macro mean -- this is what matches sklearn's ``classification_report``. (weighted
+    avg is support-weighted, so absent classes get weight 0 either way and never move it.)
     """
     from ..core import fast_classification_report  # lazy: see import-cycle note at module top
     _hits, _misses, accuracy, _balanced_accuracy, supports, precisions, recalls, f1s, macro_averages, weighted_averages = (
@@ -154,8 +139,7 @@ def _compute_pr_recall_f1_metrics_seq(y_true, y_pred):
 
 @numba.njit(**NUMBA_NJIT_PARAMS, parallel=True)
 def _compute_pr_recall_f1_metrics_par(y_true, y_pred):
-    """Parallel TP/FP/FN counters (numba auto-detects ``+=`` reductions).
-    ~6× faster than seq at N=10M. Public wrapper auto-selects."""
+    """Parallel TP/FP/FN counters (numba auto-detects ``+=`` reductions). ~6× faster than seq at N=10M. Public wrapper auto-selects."""
     n = len(y_true)
     TP = 0
     FP = 0
@@ -177,8 +161,7 @@ def _compute_pr_recall_f1_metrics_par(y_true, y_pred):
 def compute_pr_recall_f1_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> tuple[Any, Any, Any]:
     """Precision/Recall/F1 from binary predictions, auto seq/par.
 
-    Sequential below N=100k (avoids thread spawn overhead); parallel
-    above (~6× speedup at N=10M).
+    Sequential below N=100k (avoids thread spawn overhead); parallel above (~6× speedup at N=10M).
     """
     if len(y_true) >= _PARALLEL_REDUCTION_THRESHOLD:
         return cast(tuple[Any, Any, Any], _compute_pr_recall_f1_metrics_par(y_true, y_pred))
@@ -188,10 +171,9 @@ def compute_pr_recall_f1_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> tupl
 class CalibrationReport(NamedTuple):
     """Return type of :func:`fast_calibration_report`.
 
-    A ``typing.NamedTuple`` so it is fully back-compatible with the historical flat 17-element positional tuple: it still
-    unpacks positionally (``brier_loss, cal_mae, ... = fast_calibration_report(...)``) and indexes (``result[0]``), while
-    also exposing every element as a named attribute (``result.brier_loss``). Field ORDER is load-bearing and MUST NOT
-    change -- external callers rely on positional unpacking and indexing.
+    A ``typing.NamedTuple`` so it is fully back-compatible with the historical flat 17-element positional tuple: it still unpacks positionally (``brier_loss,
+    cal_mae, ... = fast_calibration_report(...)``) and indexes (``result[0]``), while also exposing every element as a named attribute (``result.brier_loss``).
+    Field ORDER is load-bearing and MUST NOT change -- external callers rely on positional unpacking and indexing.
     """
 
     brier_loss: float
@@ -216,9 +198,8 @@ class CalibrationReport(NamedTuple):
 def _report_log_loss(y_true, y_pred) -> float:
     """Log loss with ONE eps for every model in a report, whatever dtype it emitted.
 
-    ``fast_log_loss``'s default eps follows ``y_pred``'s dtype, so a confidently wrong row cost 15.9 for a model
-    emitting float32 probabilities and 36.0 for a float64 one, and a report comparing the two ranked them partly on
-    dtype. The per-group AUC beside it is row-weighted for the same reason of comparability (see
+    ``fast_log_loss``'s default eps follows ``y_pred``'s dtype, so a confidently wrong row cost 15.9 for a model emitting float32 probabilities and 36.0 for a
+    float64 one, and a report comparing the two ranked them partly on dtype. The per-group AUC beside it is row-weighted for the same reason of comparability (see
     ``compute_mean_aucs_per_group``): tiny groups scoring 1.0 by luck must not inflate it.
     """
     return fast_log_loss(y_true, np.asarray(y_pred, dtype=np.float64), eps=float(np.finfo(np.float64).eps))
@@ -229,9 +210,8 @@ def _title_token_extras(
 ) -> tuple[float, float, float]:
     """``(KS, MCC, BSS)`` for the title tokens; each stays NaN when a degenerate input makes it undefined, so the render survives.
 
-    KS is one argsort+scan: it was folded into the desc-order AUC walk (``fast_numba_aucs_with_ks``), so ``ks_fused`` is reused when present and a
-    standalone ``ks_statistic`` runs only on the precomputed-AUC path (no fused KS there, and ``auc_desc_order`` is None too). MCC derives from the
-    shared confusion counts.
+    KS is one argsort+scan: it was folded into the desc-order AUC walk (``fast_numba_aucs_with_ks``), so ``ks_fused`` is reused when present and a standalone
+    ``ks_statistic`` runs only on the precomputed-AUC path (no fused KS there, and ``auc_desc_order`` is None too). MCC derives from the shared confusion counts.
     """
     from ._classification_extras import brier_skill_score_from_brier, ks_statistic, matthews_corrcoef_from_counts
 
@@ -258,13 +238,11 @@ def _tuned_threshold_prf(tuned_threshold: Optional[float], title_metrics_tokens:
 def _degenerate_calibration_report() -> "CalibrationReport":
     """Empty / all-non-finite input: degenerate metrics, no crash.
 
-    roc_auc is PINNED at 0.5 here (the no-skill / coin-flip AUC) and precision/recall/f1 at 0.0.
-    On a rare-event target whose split happens to be single-class (no positives, or no negatives)
-    the ranking AUC is genuinely undefined; the 0.5 pin is a neutral placeholder, NOT a measured
-    score -- treat a 0.5 from this path as "AUC not computable on this split", not as a real
-    random-ranking result. The same holds for every other number here: Brier, calibration MAE / std, ECE, reliability and
-    log-loss of 1.0 are worst-case placeholders, not measurements. They are kept numeric because report consumers (plots,
-    threshold search, string builders) expect finite floats; the empty ``metrics_string`` is what marks the report as degenerate.
+    roc_auc is PINNED at 0.5 here (the no-skill / coin-flip AUC) and precision/recall/f1 at 0.0. On a rare-event target whose split happens to be single-class (no
+    positives, or no negatives) the ranking AUC is genuinely undefined; the 0.5 pin is a neutral placeholder, NOT a measured score -- treat a 0.5 from this path as
+    "AUC not computable on this split", not as a real random-ranking result. The same holds for every other number here: Brier, calibration MAE / std, ECE,
+    reliability and log-loss of 1.0 are worst-case placeholders, not measurements. They are kept numeric because report consumers (plots, threshold search, string
+    builders) expect finite floats; the empty ``metrics_string`` is what marks the report as degenerate.
     """
     return CalibrationReport(
         1.0, 1.0, 1.0, 0.0,            # brier, cal_mae, cal_std, cal_cov
@@ -276,11 +254,9 @@ def _degenerate_calibration_report() -> "CalibrationReport":
 
 def _drop_nonfinite_probs(y_true: np.ndarray, y_pred: np.ndarray) -> Optional[Tuple[np.ndarray, np.ndarray]]:
     """Drop non-finite scores (and their labels) before binning; returns ``(y_true, y_pred)``, or None when every probability was non-finite."""
-    # NaN / inf pre-mask. The preds path is NaN-guarded upstream (argmax_classes_safe)
-    # but the probs path is not, and floor(nan) under numba (boundscheck off) yields an
-    # undefined index -> out-of-bounds write in the binning kernel (silent corruption).
-    # Drop non-finite scores here (cheap vectorized check, house "fastmath + Python NaN-gate"
-    # pattern) so the whole report runs on finite data; log the dropped count once.
+    # NaN / inf pre-mask. The preds path is NaN-guarded upstream (argmax_classes_safe) but the probs path is not, and floor(nan) under numba (boundscheck off) yields
+    # an undefined index -> out-of-bounds write in the binning kernel (silent corruption). Drop non-finite scores here (cheap vectorized check, house "fastmath +
+    # Python NaN-gate" pattern) so the whole report runs on finite data; log the dropped count once.
     _y_pred_arr = np.asarray(y_pred, dtype=np.float64)
     _finite_mask = np.isfinite(_y_pred_arr)
     if not _finite_mask.all():
@@ -303,19 +279,15 @@ def _ece_brier_decomposition(y_true: np.ndarray, y_pred: np.ndarray, nbins: int,
     # can capture per-bin pred_means, which fast_calibration_binning doesn't expose). CMAEW uses the data-span grid, so this ECE and CMAEW
     # partition the data differently; the two are not on the same bin grid (audit 17-F11, corrected comment). Cost is one short pass.
     #
-    # Headline ECE/Brier default to the bias-corrected estimators (ece_debiased / brier_debiased): the plug-in
-    # binned ECE/REL positively overstate miscalibration by the per-bin Bernoulli sampling noise (a perfectly
-    # calibrated model reports a spurious positive value growing with nbins). compute_ece_debiased /
-    # compute_brier_decomposition_debiased subtract that noise floor (Kumar et al. NeurIPS 2019; Broecker 2009);
-    # bench_ece_debiased / bench_brier_decomp_debiased show they more than halve the bias-vs-truth on calibrated
-    # scenarios. brier debiasing subtracts Var(acc_b) from BOTH REL and RES, so REL-RES, UNC and BinnedBrier are
-    # all preserved exactly (Murphy identity still holds). Set ece_debiased / brier_debiased False for the legacy
-    # plug-in values.
+    # Headline ECE/Brier default to the bias-corrected estimators (ece_debiased / brier_debiased): the plug-in binned ECE/REL positively overstate miscalibration by
+    # the per-bin Bernoulli sampling noise (a perfectly calibrated model reports a spurious positive value growing with nbins). compute_ece_debiased /
+    # compute_brier_decomposition_debiased subtract that noise floor (Kumar et al. NeurIPS 2019; Broecker 2009); bench_ece_debiased / bench_brier_decomp_debiased show
+    # they more than halve the bias-vs-truth on calibrated scenarios. brier debiasing subtracts Var(acc_b) from BOTH REL and RES, so REL-RES, UNC and BinnedBrier are
+    # all preserved exactly (Murphy identity still holds). Set ece_debiased / brier_debiased False for the legacy plug-in values.
     #
-    # When both debiased flags are on (the default), the plug-in decomposition + both debiased estimators share
-    # the IDENTICAL counts/pred_sum/true_sum binning histogram -- so compute_ece_brier_full_and_debiased bins ONCE
-    # and emits every reduction (bit-identical to three separate kernels by construction; ~2.7-3x faster, see
-    # bench_fused_ece_brier_calibration). The split-kernel path stays for the opt-out combinations.
+    # When both debiased flags are on (the default), the plug-in decomposition + both debiased estimators share the IDENTICAL counts/pred_sum/true_sum binning
+    # histogram -- so compute_ece_brier_full_and_debiased bins ONCE and emits every reduction (bit-identical to three separate kernels by construction; ~2.7-3x
+    # faster, see bench_fused_ece_brier_calibration). The split-kernel path stays for the opt-out combinations.
     if ece_debiased and brier_debiased:
         (
             _ece_plugin, _rel_plugin, _res_plugin, brier_uncertainty, _brier_binned_plugin,
@@ -369,10 +341,9 @@ def _render_title_fragments(title_metrics_tokens: Sequence[str], ndigits: int, i
         if rendered:
             fragments.append(rendered)
 
-    # One string, no hard break. The break that used to be forced after ``LL=`` predates the renderers
-    # measuring text: it split the headline at a fixed point regardless of how wide the figure was, so a wide
-    # figure got two short ragged lines instead of one full-width one. The renderers now wrap to the real
-    # canvas width, which is the only place that knows where the line actually has to end.
+    # One string, no hard break. The break that used to be forced after ``LL=`` predates the renderers measuring text: it split the headline at a fixed point
+    # regardless of how wide the figure was, so a wide figure got two short ragged lines instead of one full-width one. The renderers now wrap to the real canvas
+    # width, which is the only place that knows where the line actually has to end.
     return ", ".join(fragments)
 
 
@@ -443,33 +414,23 @@ def fast_calibration_report(
     dpi: Optional[int] = None,
     **ice_kwargs,
 ) -> "CalibrationReport":
-    """Bins predictions, then computes regresison-like error metrics between desired and real binned probs.
-    Input arrays y_true and y_pred are 1d.
+    """Bins predictions, then computes regresison-like error metrics between desired and real binned probs. Input arrays y_true and y_pred are 1d.
 
-    ``_precomputed_aucs`` is an internal escape hatch for callers that
-    have already batch-computed (roc_auc, pr_auc) on GPU across multiple
-    classes (see ``compute_batch_aucs``). When supplied AND
-    ``group_ids is None``, the per-call ``fast_aucs_per_group_optimized``
-    is skipped and the precomputed values are used. Reserved for use by
-    the multiclass dispatcher in ``report_probabilistic_model_perf`` --
-    other callers should let this default to None.
+    ``_precomputed_aucs`` is an internal escape hatch for callers that have already batch-computed (roc_auc, pr_auc) on GPU across multiple classes (see
+    ``compute_batch_aucs``). When supplied AND ``group_ids is None``, the per-call ``fast_aucs_per_group_optimized`` is skipped and the precomputed values are used.
+    Reserved for use by the multiclass dispatcher in ``report_probabilistic_model_perf`` -- other callers should let this default to None.
 
-    Title composition is controlled by ``title_metrics_tokens`` (an ordered tuple
-    of token names). ECE and Brier decomposition (REL/RES/UNC) are always
-    computed and returned regardless of which tokens render. The 9 historical
-    ``show_*_in_title`` booleans were collapsed into this one parameter so
-    callers get explicit control over both metric selection AND order.
-    Validation lives in ReportingConfig (training/configs.py); see the
-    ``TITLE_METRIC_TOKENS`` frozenset for the complete grammar.
+    Title composition is controlled by ``title_metrics_tokens`` (an ordered tuple of token names). ECE and Brier decomposition (REL/RES/UNC) are always computed and
+    returned regardless of which tokens render. The 9 historical ``show_*_in_title`` booleans were collapsed into this one parameter so callers get explicit control
+    over both metric selection AND order. Validation lives in ReportingConfig (training/configs.py); see the ``TITLE_METRIC_TOKENS`` frozenset for the complete
+    grammar.
 
-    ``reliability_show_ci`` (default on) renders the per-bin Wilson CI band on the
-    reliability diagram; set False to suppress it (the toggle reaches the chart via
+    ``reliability_show_ci`` (default on) renders the per-bin Wilson CI band on the reliability diagram; set False to suppress it (the toggle reaches the chart via
     ``show_calibration_plot`` -> ``build_calibration_spec(show_wilson_ci=...)``).
 
-    ``reliability_smoothed`` (default OFF) overlays a binning-free smoothed isotonic reliability curve. The raw per-row
-    ``(y_pred, y_true)`` arrays this function already holds (post finite-mask) are forwarded as views to
-    ``show_calibration_plot`` -> ``build_calibration_spec(raw_probs=, raw_labels=)``; the smoother subsamples internally
-    so no extra full-n copy is made. The overlay rides the DSL render path only; the legacy inline path is unaffected.
+    ``reliability_smoothed`` (default OFF) overlays a binning-free smoothed isotonic reliability curve. The raw per-row ``(y_pred, y_true)`` arrays this function
+    already holds (post finite-mask) are forwarded as views to ``show_calibration_plot`` -> ``build_calibration_spec(raw_probs=, raw_labels=)``; the smoother
+    subsamples internally so no extra full-n copy is made. The overlay rides the DSL render path only; the legacy inline path is unaffected.
     """
 
     from ..core import fast_brier_score_loss  # lazy: import-cycle, see module top
@@ -556,10 +517,9 @@ def fast_calibration_report(
     )
 
 
-# Batched per-class ICE njit kernel + its serial/parallel dispatch: carved into ._ice_kernel (this
-# file was nearing the 1k-LOC monolith threshold, CLAUDE.md's "Monolith split via re-export"). Every
-# moved name is re-exported here so existing `from ._classification_report import
-# _batch_per_class_ice_kernel` (and its siblings) call sites are unaffected.
+# Batched per-class ICE njit kernel + its serial/parallel dispatch: carved into ._ice_kernel (this file was nearing the 1k-LOC monolith threshold, CLAUDE.md's
+# "Monolith split via re-export"). Every moved name is re-exported here so existing `from ._classification_report import _batch_per_class_ice_kernel` (and its
+# siblings) call sites are unaffected.
 from ._ice_kernel import (  # noqa: F401 -- re-exported for existing call sites, not used directly here
     _batch_per_class_ice_kernel,
     _batch_per_class_ice_kernel_serial,
@@ -579,18 +539,15 @@ def fast_ice_only(
     binning_strategy: str = "auto",
     **ice_kwargs,
 ) -> float:
-    """Compute only the ICE scalar from y_true/y_pred, skipping the
-    log_loss / precision-recall-f1 / title / plotting work that
-    ``fast_calibration_report`` does for its reporting callers.
+    """Compute only the ICE scalar from y_true/y_pred, skipping the log_loss / precision-recall-f1 / title / plotting work that ``fast_calibration_report`` does for
+    its reporting callers.
 
     Equivalent to ``fast_calibration_report(...).ice`` on the same ``binning_strategy``; used by the fairness fan-out hot
     path -- verified 1.1-1.7x faster per call (bench_ice_only.py, 2026-04-19).
 
-    ``binning_strategy`` defaults to ``"auto"``, the report's own default, because it used to be pinned to ``"uniform"``
-    while the report resolved ``"auto"`` to quantile bins below a 10% base rate: the same predictions then scored -0.294
-    here and -0.313 in the report that called this "bit-exact", and two folds either side of 10% prevalence were scored
-    on different partitions. Pass ``"uniform"`` explicitly for the cheapest path when the caller does not need to match
-    a report.
+    ``binning_strategy`` defaults to ``"auto"``, the report's own default, because it used to be pinned to ``"uniform"`` while the report resolved ``"auto"`` to
+    quantile bins below a 10% base rate: the same predictions then scored -0.294 here and -0.313 in the report that called this "bit-exact", and two folds either
+    side of 10% prevalence were scored on different partitions. Pass ``"uniform"`` explicitly for the cheapest path when the caller does not need to match a report.
     """
     from ..core import fast_brier_score_loss  # lazy: import-cycle, see module top
     if len(y_true) == 0:
@@ -608,8 +565,7 @@ def fast_ice_only(
 
 
 def predictions_time_instability(preds: pd.Series) -> float:
-    """Computes how stable are true values or predictions over time.
-    It's hard to use predictions that change upside down from point to point.
-    For binary classification instability ranges from 0 to 1, for regression from 0 to any value depending on the target stats.
+    """Computes how stable are true values or predictions over time. It's hard to use predictions that change upside down from point to point. For binary
+    classification instability ranges from 0 to 1, for regression from 0 to any value depending on the target stats.
     """
     return float(np.abs(np.diff(preds)).mean())

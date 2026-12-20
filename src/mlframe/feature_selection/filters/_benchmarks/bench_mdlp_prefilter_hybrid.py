@@ -1,11 +1,9 @@
 """Decision-equivalence + wall-time validation for the permutation-fallback prefilter (2026-07-19).
 
-``_permutation_prefilter_reject`` (in ``_mdlp_validated_split.py``) is a reject-only O(1) shortcut
-in front of the permutation-fallback branch's ``n_permutations``-cost shuffle loop -- the confirmed
-cost driver of validated-MDLP (20-80x per column). It can only ever turn a would-be reject into an
-early reject (never an accept), which makes it safe by construction, but "safe by construction"
-still gets an empirical check per this project's convention: this module confirms zero decision
-flips across the existing adversarial + robustness scenario suite, and measures the wall-time win.
+``_permutation_prefilter_reject`` (in ``_mdlp_validated_split.py``) is a reject-only O(1) shortcut in front of the permutation-fallback branch's
+``n_permutations``-cost shuffle loop -- the confirmed cost driver of validated-MDLP (20-80x per column). It can only ever turn a would-be reject into an early
+reject (never an accept), which makes it safe by construction, but "safe by construction" still gets an empirical check per this project's convention: this
+module confirms zero decision flips across the existing adversarial + robustness scenario suite, and measures the wall-time win.
 
 Two entry points:
   * ``run_fast_subset()`` -- a handful of scenarios/seeds (seconds), backing the real pytest in
@@ -45,10 +43,9 @@ class PrefilterCheckResult:
 
 
 def _warm_jit(n: int = 300) -> None:
-    """Trigger numba compilation of every njit kernel on BOTH the prefiltered and forced-off code
-    paths before any timed run -- per this project's A/B convention, an untimed cold first call
-    would otherwise attribute pure JIT-compile/cache-load cost to whichever variant happens to run
-    first, swamping the actual (much smaller) per-node prefilter savings."""
+    """Trigger numba compilation of every njit kernel on BOTH the prefiltered and forced-off code paths before any timed run -- per this project's A/B convention, an
+    untimed cold first call would otherwise attribute pure JIT-compile/cache-load cost to whichever variant happens to run first, swamping the actual (much smaller)
+    per-node prefilter savings."""
     rng = np.random.default_rng(0)
     x, y = rng.standard_normal(n), rng.standard_normal(n) * 1000.0
     _mvs.mdlp_bin_edges_validated(x, y, seed=0, n_permutations=30)

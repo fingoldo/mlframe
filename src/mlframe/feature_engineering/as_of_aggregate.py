@@ -1,23 +1,20 @@
 """As-of-date-guarded aggregation: a hard-to-misuse leakage cutoff for per-entity groupby aggregates.
 
-Computing "customer's average spend" or "coupon's redemption rate" from historical transactions is a
-routine feature-engineering step -- and a routine LEAKAGE bug when the aggregate accidentally includes rows
-at or after the event being predicted (multiple AmExpert-2019 winners independently flagged this as the fix
-that mattered). Rather than relying on every caller to remember to pre-filter, this helper takes the cutoff
-as a required parameter and enforces ``time_col < as_of`` before aggregating, per query row when ``as_of`` is
-itself a column (each entity/row can have its own cutoff) or globally when it's a scalar.
+Computing "customer's average spend" or "coupon's redemption rate" from historical transactions is a routine feature-engineering step -- and a routine LEAKAGE
+bug when the aggregate accidentally includes rows at or after the event being predicted (multiple AmExpert-2019 winners independently flagged this as the fix
+that mattered). Rather than relying on every caller to remember to pre-filter, this helper takes the cutoff as a required parameter and enforces ``time_col <
+as_of`` before aggregating, per query row when ``as_of`` is itself a column (each entity/row can have its own cutoff) or globally when it's a scalar.
 """
 from __future__ import annotations
 
-from typing import Dict, Sequence, Union, Optional
+from typing import Dict, Sequence, Optional
 
 import numpy as np
 import pandas as pd
 
-# sum/mean/count are computable from a per-entity cumulative-sum array + one searchsorted lookup per query --
-# O(log n) per query instead of materializing and reducing a fresh eligible-rows slice per query row (the
-# "many small groups + per-row pandas call" cost class found elsewhere in this package, profiled at 8.7s for
-# 20k queries pre-fix). Any other agg name falls back to the slower per-query slice-and-reduce path.
+# sum/mean/count are computable from a per-entity cumulative-sum array + one searchsorted lookup per query -- O(log n) per query instead of materializing and
+# reducing a fresh eligible-rows slice per query row (the "many small groups + per-row pandas call" cost class found elsewhere in this package, profiled at 8.7s
+# for 20k queries pre-fix). Any other agg name falls back to the slower per-query slice-and-reduce path.
 _FAST_AGGS = {"sum", "mean", "count"}
 
 
@@ -54,7 +51,7 @@ def leakage_safe_aggregate(
     history_df: pd.DataFrame,
     entity_col: str,
     time_col: str,
-    as_of: Union[str, pd.DataFrame],
+    as_of: pd.DataFrame,
     agg_funcs: Dict[str, Sequence[str]],
     query_entity_col: Optional[str] = None,
 ) -> pd.DataFrame:
@@ -63,17 +60,15 @@ def leakage_safe_aggregate(
     Parameters
     ----------
     history_df
-        Historical rows to aggregate; must contain ``entity_col``, ``time_col``, and every column named in
-        ``agg_funcs``.
+        Historical rows to aggregate; must contain ``entity_col``, ``time_col``, and every column named in ``agg_funcs``.
     entity_col
         Grouping key.
     time_col
         Ordering/cutoff column (must be comparable, e.g. numeric or datetime).
     as_of
-        A query DataFrame with columns ``entity_col`` and a per-row cutoff column (name given by
-        ``query_entity_col``, defaulting to ``"as_of"``); for a single GLOBAL cutoff, filter ``history_df``
-        yourself and call ``history_df.groupby(entity_col).agg(agg_funcs)`` directly instead -- this helper's
-        value is specifically the PER-ROW/PER-ENTITY cutoff case.
+        A query DataFrame with columns ``entity_col`` and a per-row cutoff column (name given by ``query_entity_col``, defaulting to ``"as_of"``); for a single GLOBAL
+        cutoff, filter ``history_df`` yourself and call ``history_df.groupby(entity_col).agg(agg_funcs)`` directly instead -- this helper's value is specifically the
+        PER-ROW/PER-ENTITY cutoff case.
     agg_funcs
         ``{column: [agg_name, ...]}``. ``"sum"``/``"mean"``/``"count"`` use a fast vectorized path; any other
         pandas Series method name (``"min"``, ``"max"``, ``"median"``, ...) falls back to a per-query slice.

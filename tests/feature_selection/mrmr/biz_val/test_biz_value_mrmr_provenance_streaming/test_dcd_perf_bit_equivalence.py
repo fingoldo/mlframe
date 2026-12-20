@@ -2,48 +2,33 @@
 
 WHY THIS LAYER
 --------------
-Layer 49 proved DCD-default + DCD-auto deliver the predictive contracts
-(support shrinkage + AUC parity) on 4 realistic scenarios. Profiling that
-realistic-shape fit at p=200, n=5000, 10 latents x 20 features attributed
-the dominant DCD-side hotspot to ``_select_swap_method_auto`` (the K-fold
-OOF MI bake-off in ``_dynamic_cluster_discovery``): cProfile showed
-``np.linalg.svd`` at 0.444 s tottime (the #1 single-function hotspot) and
-``_pc1_communalities`` at 0.424 s cumtime. The root cause: per fold of
-the bake-off, FOUR of the seven candidate combiners
-(``mean_inv_var``, ``pca_pc1``, ``pca_pc2``, ``factor_score``) independently
-computed an SVD on the SAME ``Z_train`` matrix -- 4x redundant work.
+Layer 49 proved DCD-default + DCD-auto deliver the predictive contracts (support shrinkage + AUC parity) on 4 realistic scenarios. Profiling that
+realistic-shape fit at p=200, n=5000, 10 latents x 20 features attributed the dominant DCD-side hotspot to ``_select_swap_method_auto`` (the K-fold OOF MI
+bake-off in ``_dynamic_cluster_discovery``): cProfile showed ``np.linalg.svd`` at 0.444 s tottime (the #1 single-function hotspot) and ``_pc1_communalities`` at
+0.424 s cumtime. The root cause: per fold of the bake-off, FOUR of the seven candidate combiners (``mean_inv_var``, ``pca_pc1``, ``pca_pc2``, ``factor_score``)
+independently computed an SVD on the SAME ``Z_train`` matrix -- 4x redundant work.
 
 LAYER 50 OPTIMISATION
 ---------------------
-- Reorder ``_select_swap_method_auto`` to loop folds-outer / methods-inner
-  with a per-fold ``svd_cache`` dict. The 4 SVD-needing methods share one
-  cached ``vt`` instead of re-SVD'ing per method.
-- Vectorise ``_pc1_communalities``: replace the per-column ``np.corrcoef``
-  Python list-comp with one centred matmul (bit-equivalent up to FP-summation
-  order, rtol < 1e-14 on synthetic Z).
-- Add ``svd_cache=None`` kwarg to ``_svd_flip_pc1``/``_svd_flip_pcN``/
-  ``_pc1_communalities``/``_derive_weights`` so external callers (legacy
-  cluster-aggregate step, ``_shap_proxy_cluster``, test fixtures) keep
-  the pre-Layer-50 behaviour without code change.
+- Reorder ``_select_swap_method_auto`` to loop folds-outer / methods-inner with a per-fold ``svd_cache`` dict. The 4 SVD-needing methods share one cached ``vt``
+  instead of re-SVD'ing per method.
+- Vectorise ``_pc1_communalities``: replace the per-column ``np.corrcoef`` Python list-comp with one centred matmul (bit-equivalent up to FP-summation order,
+  rtol < 1e-14 on synthetic Z).
+- Add ``svd_cache=None`` kwarg to ``_svd_flip_pc1``/``_svd_flip_pcN``/ ``_pc1_communalities``/``_derive_weights`` so external callers (legacy cluster-aggregate
+  step, ``_shap_proxy_cluster``, test fixtures) keep the pre-Layer-50 behaviour without code change.
 
 WHAT THIS TEST GUARDS
 ---------------------
-- BUDGET: DCD all-auto fit at p=200, n=5000 completes in <= 30s
-  (post-fix observed ~2.0s including JIT warm-up, so 30s is a 15x safety
+- BUDGET: DCD all-auto fit at p=200, n=5000 completes in <= 30s (post-fix observed ~2.0s including JIT warm-up, so 30s is a 15x safety
    margin against CI host slowness).
-- SPEEDUP: targeted bake-off micro-benchmark (``_select_swap_method_auto``
-  on n=4000, k=20 clusters x 10) shows >= 1.5x speedup vs the pre-Layer-50
-  numbers locked below. We assert against the LOCKED pre-fix-on-this-host
-  baseline, not a relative re-bench, so the test fails loudly if a future
-  refactor undoes the SVD-cache win.
-- BIT-EQUIVALENCE: the cached and uncached _derive_weights paths produce
-  byte-identical weight vectors on the same Z (rtol=1e-12). The vectorised
-  ``_pc1_communalities`` is rtol=1e-10 against the legacy per-column
-  corrcoef loop (constraint: rtol 1e-10 acceptable).
+- SPEEDUP: targeted bake-off micro-benchmark (``_select_swap_method_auto`` on n=4000, k=20 clusters x 10) shows >= 1.5x speedup vs the pre-Layer-50 numbers
+  locked below. We assert against the LOCKED pre-fix-on-this-host baseline, not a relative re-bench, so the test fails loudly if a future refactor undoes the
+  SVD-cache win.
+- BIT-EQUIVALENCE: the cached and uncached _derive_weights paths produce byte-identical weight vectors on the same Z (rtol=1e-12). The vectorised
+  ``_pc1_communalities`` is rtol=1e-10 against the legacy per-column corrcoef loop (constraint: rtol 1e-10 acceptable).
 
-The Layer 49 4-scenario suite is the regression net for downstream
-behaviour (support shrinkage, AUC parity); this layer adds the perf +
-identity guards specifically for the SVD-cache change.
+The Layer 49 4-scenario suite is the regression net for downstream behaviour (support shrinkage, AUC parity); this layer adds the perf + identity guards
+specifically for the SVD-cache change.
 """
 
 from __future__ import annotations
@@ -63,8 +48,7 @@ warnings.filterwarnings("ignore")
 
 
 def _make_layer50_fixture(p=200, n=5000, n_clusters=10, features_per_cluster=20, seed=0):
-    """Layer 50 benchmark fixture: p=200 features in n_clusters latent groups
-    of features_per_cluster each; y depends on the first 5 latents."""
+    """Layer 50 benchmark fixture: p=200 features in n_clusters latent groups of features_per_cluster each; y depends on the first 5 latents."""
     rng = np.random.default_rng(int(seed))
     assert n_clusters * features_per_cluster == p
     cols: dict = {}
@@ -82,9 +66,8 @@ def _make_layer50_fixture(p=200, n=5000, n_clusters=10, features_per_cluster=20,
 
 
 def _warm_jit_caches():
-    """Pre-fit a tiny fixture to compile the numba/njit + import the heavy
-    dependencies, so the Layer 50 perf budget measures DCD work rather than
-    one-time JIT compile + module-import cost."""
+    """Pre-fit a tiny fixture to compile the numba/njit + import the heavy dependencies, so the Layer 50 perf budget measures DCD work rather than one-time JIT
+    compile + module-import cost."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     Xw, yw = _make_layer50_fixture(p=20, n=500, n_clusters=2, features_per_cluster=10, seed=99)
@@ -136,11 +119,9 @@ class TestLayer50_PerfBudget:
 
 
 class TestLayer50_SVDCacheSpeedup:
-    """Direct measurement of ``_select_swap_method_auto`` with vs without the
-    per-fold SVD cache. The post-fix code always uses the cache (loop is
-    folds-outer); the "without-cache" comparison clears the svd_cache dict
-    before EVERY method call within the fold, defeating the reuse and
-    reproducing the pre-fix per-method-re-SVD cost.
+    """Direct measurement of ``_select_swap_method_auto`` with vs without the per-fold SVD cache. The post-fix code always uses the cache (loop is folds-outer); the
+    "without-cache" comparison clears the svd_cache dict before EVERY method call within the fold, defeating the reuse and reproducing the pre-fix per-method-re-SVD
+    cost.
 
     The cache is checked by counting SVD factorisations, which is deterministic.
     """
@@ -154,8 +135,7 @@ class TestLayer50_SVDCacheSpeedup:
 
         rng = np.random.default_rng(int(seed))
         M = rng.standard_normal((n, k))
-        # Latent: first half loads on a shared factor (mirrors the DCD-on
-        # case where cluster members share a hidden axis).
+        # Latent: first half loads on a shared factor (mirrors the DCD-on case where cluster members share a hidden axis).
         M[:, : max(2, k // 2)] += 0.7 * rng.standard_normal((n, 1))
         Z, _, _, _ = _standardize_align(M, ref_col=0)
         return Z
@@ -173,10 +153,8 @@ class TestLayer50_SVDCacheSpeedup:
 
     @staticmethod
     def _bake_off_without_cache(Z_list, y, state, member_names_list):
-        """Reproduce pre-Layer-50 behaviour by reimplementing the bake-off
-        with the original ``methods-outer / folds-inner`` loop order. Each
-        method call inside the inner fold gets a fresh (cleared) SVD cache,
-        forcing the same 4-SVDs-per-fold cost the pre-fix code paid.
+        """Reproduce pre-Layer-50 behaviour by reimplementing the bake-off with the original ``methods-outer / folds-inner`` loop order. Each method call inside the inner
+        fold gets a fresh (cleared) SVD cache, forcing the same 4-SVDs-per-fold cost the pre-fix code paid.
         """
         from mlframe.feature_selection.filters._cluster_aggregate import (
             _derive_weights,
@@ -207,8 +185,7 @@ class TestLayer50_SVDCacheSpeedup:
                         continue
                     Z_train = Z[train_mask]
                     Z_test = Z[test_idx]
-                    # Pre-fix path: NO svd_cache, every method re-SVDs the
-                    # same Z_train.
+                    # Pre-fix path: NO svd_cache, every method re-SVDs the same Z_train.
                     w = _derive_weights(Z_train, method, svd_cache=None)
                     if w is None:
                         if method not in _NONLINEAR_METHODS:
@@ -288,9 +265,8 @@ class TestLayer50_SVDCacheSpeedup:
 
 
 class TestLayer50_BitEquivalence:
-    """The SVD-cache + vectorised communalities must produce byte-identical
-    (rtol 1e-12 for SVD-cache, rtol 1e-10 for vectorised communalities)
-    outputs vs the legacy uncached / loop paths.
+    """The SVD-cache + vectorised communalities must produce byte-identical (rtol 1e-12 for SVD-cache, rtol 1e-10 for vectorised communalities) outputs vs the legacy
+    uncached / loop paths.
     """
 
     @pytest.mark.parametrize(
@@ -302,9 +278,8 @@ class TestLayer50_BitEquivalence:
         ],
     )
     def test_derive_weights_cache_vs_nocache_bit_identical(self, seed, n, k):
-        """Same Z fed to _derive_weights with svd_cache=None vs a fresh dict
-        cache produces the SAME weight vector for every method that uses
-        the SVD (mean_inv_var / pca_pc1 / pca_pc2 / factor_score). rtol 1e-12.
+        """Same Z fed to _derive_weights with svd_cache=None vs a fresh dict cache produces the SAME weight vector for every method that uses the SVD (mean_inv_var /
+        pca_pc1 / pca_pc2 / factor_score). rtol 1e-12.
         """
         from mlframe.feature_selection.filters._cluster_aggregate import (
             _standardize_align,
@@ -336,10 +311,8 @@ class TestLayer50_BitEquivalence:
         ],
     )
     def test_vectorised_communalities_matches_corrcoef_loop(self, seed, n, k):
-        """Layer 50 replaces the per-column ``np.corrcoef`` loop in
-        ``_pc1_communalities`` with a centred-matmul. Verify rtol < 1e-10
-        against an explicit reimplementation of the legacy loop on the SAME
-        Z so a future refactor that breaks the FP-summation order is caught.
+        """Layer 50 replaces the per-column ``np.corrcoef`` loop in ``_pc1_communalities`` with a centred-matmul. Verify rtol < 1e-10 against an explicit reimplementation
+        of the legacy loop on the SAME Z so a future refactor that breaks the FP-summation order is caught.
         """
         from mlframe.feature_selection.filters._cluster_aggregate import (
             _standardize_align,
@@ -369,10 +342,8 @@ class TestLayer50_BitEquivalence:
         )
 
     def test_svd_cache_round_trip_pc1_pc2_communalities(self):
-        """A single svd_cache dict shared across PC1, PC2, communalities
-        produces results bit-identical to fresh-dict-per-call. Guards the
-        actual call shape used in ``_select_swap_method_auto`` where the
-        same cache is reused for all SVD-needing methods in one fold.
+        """A single svd_cache dict shared across PC1, PC2, communalities produces results bit-identical to fresh-dict-per-call. Guards the actual call shape used in
+        ``_select_swap_method_auto`` where the same cache is reused for all SVD-needing methods in one fold.
         """
         from mlframe.feature_selection.filters._cluster_aggregate import (
             _standardize_align,

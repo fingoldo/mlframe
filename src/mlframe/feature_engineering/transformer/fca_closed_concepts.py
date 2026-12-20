@@ -62,13 +62,11 @@ def compute_fca_closed_concepts_features(
     X_train: Any, y_train: Any, X_query: Any=None, splitter: Any=None, *, seed: int,
     top_k: int=8, max_concepts: int=50000, column_prefix: str="fca", dtype: type=np.float32,
 ) -> pl.DataFrame:
-    """Formal Concept Analysis membership features: emits per-query indicators for the top-K closed concepts
-    (by extent size) of a boolean context built from median-thresholded train attributes, plus n_matched
-    and n_concepts summary columns. top_k + 2 features total.
+    """Formal Concept Analysis membership features: emits per-query indicators for the top-K closed concepts (by extent size) of a boolean context built from
+    median-thresholded train attributes, plus n_matched and n_concepts summary columns. top_k + 2 features total.
 
-    There is no ``standardize`` or ``task`` parameter: every attribute is boolean-thresholded against its own per-column median
-    (``x_j > median(x_j)``), a monotonic, scale-invariant comparison, so rescaling X cannot change the concepts, and the
-    construction never reads the task.
+    There is no ``standardize`` or ``task`` parameter: every attribute is boolean-thresholded against its own per-column median (``x_j > median(x_j)``), a
+    monotonic, scale-invariant comparison, so rescaling X cannot change the concepts, and the construction never reads the task.
     """
     seed = require_seed(seed)
     validate_numeric_input(X_train, name="X_train", allow_fp16=False)

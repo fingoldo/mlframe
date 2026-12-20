@@ -1,19 +1,15 @@
 """Times the serial compare_postcalibrators per-calibrator loop (the baseline any parallelisation would have to beat).
 
-The audit flagged the loop (fitting ~15-20 independent third-party calibrators) as fully serial with
-no measured verdict either way. This script runs the real function (via a lightweight calibrator zoo
-that avoids the optional deps this dev box lacks: ml_insights, dirichletcal) at a representative shape
-and reports the wall time, so the parallelisation call is based on a number, not a guess.
+The audit flagged the loop (fitting ~15-20 independent third-party calibrators) as fully serial with no measured verdict either way. This script runs the real
+function (via a lightweight calibrator zoo that avoids the optional deps this dev box lacks: ml_insights, dirichletcal) at a representative shape and reports
+the wall time, so the parallelisation call is based on a number, not a guess.
 
 Measured on this dev box (n=3000, 15 calibrators, selection="inner_cv" default -> 5 refits/calibrator):
-wall ~6.1s total, 0 failures. Per-calibrator average is ~0.4s, dominated by netcal/pycalib fit calls
-that themselves may release the GIL poorly (per the audit's own note) - a joblib process-backend
-fan-out would need each worker to import + fit netcal/pycalib/dirichletcal/venn_abers fresh (these
-libraries pull in torch transitively), so the ~0.3-1s per-worker process-spawn overhead is the same
-order of magnitude as the serial per-calibrator cost being parallelised. At the zoo sizes actually used
-in this codebase (15-25 calibrators), a process-pool fan-out is not clearly a net win, and it adds real
-correctness risk to a function that also aggregates a shared metrics dict, a shared fit_calibrators
-dict, and a shared full_name-collision counter across calibrators - all of which would need to
+wall ~6.1s total, 0 failures. Per-calibrator average is ~0.4s, dominated by netcal/pycalib fit calls that themselves may release the GIL poorly (per the audit's
+own note) - a joblib process-backend fan-out would need each worker to import + fit netcal/pycalib/dirichletcal/venn_abers fresh (these libraries pull in torch
+transitively), so the ~0.3-1s per-worker process-spawn overhead is the same order of magnitude as the serial per-calibrator cost being parallelised. At the zoo
+sizes actually used in this codebase (15-25 calibrators), a process-pool fan-out is not clearly a net win, and it adds real correctness risk to a function that
+also aggregates a shared metrics dict, a shared fit_calibrators dict, and a shared full_name-collision counter across calibrators - all of which would need to
 move to a post-hoc reduce step rather than in-loop mutation under a process pool.
 
 Status: NOT a measurement of parallel vs serial. This script times only the SERIAL ``compare_postcalibrators`` call and prints one number; the

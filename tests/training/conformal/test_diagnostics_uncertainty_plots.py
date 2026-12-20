@@ -1,16 +1,11 @@
-"""Smoke + correctness sensors for the uncertainty / accuracy diagnostic plot builders
-in ``composite/diagnostics.py``:
+"""Smoke + correctness sensors for the uncertainty / accuracy diagnostic plot builders in ``composite/diagnostics.py``:
 
-- ``plot_reliability_diagram`` (calibration; consumes the ``calibration_report`` shape OR
-  raw ``y_true`` + ``proba``) -- asserts a Figure with calibration axes and that the
-  annotated ECE matches a hand-computed value.
-- ``plot_interval_coverage`` (conformal / CQR / Mondrian bands) -- asserts the coverage
-  annotation matches a hand-computed empirical coverage + mean width.
-- ``plot_interval_width_vs_x`` (adaptive CQR vs constant split width) -- asserts a Figure
-  with the mean-width reference line.
+- ``plot_reliability_diagram`` (calibration; consumes the ``calibration_report`` shape OR raw ``y_true`` + ``proba``) -- asserts a Figure with calibration axes
+  and that the annotated ECE matches a hand-computed value.
+- ``plot_interval_coverage`` (conformal / CQR / Mondrian bands) -- asserts the coverage annotation matches a hand-computed empirical coverage + mean width.
+- ``plot_interval_width_vs_x`` (adaptive CQR vs constant split width) -- asserts a Figure with the mean-width reference line.
 
-All assertions run under the headless ``Agg`` backend; each builder returns a
-``matplotlib.figure.Figure`` the caller owns.
+All assertions run under the headless ``Agg`` backend; each builder returns a ``matplotlib.figure.Figure`` the caller owns.
 """
 
 from __future__ import annotations
@@ -53,10 +48,8 @@ def test_reliability_diagram_from_report_has_axes_and_ece():
 
 
 def test_reliability_diagram_from_raw_matches_hand_computed_ece():
-    # 4 rows, 2 classes, n_bins=2. Confidences {0.6,0.6,0.9,0.9}; the two 0.6 rows
-    # land in bin1 [0.5,1.0)... build so binning is unambiguous and ECE checkable.
-    # bin edges for n_bins=2: [0,0.5,1.0]. conf 0.6 -> bin1, conf 0.9 -> bin1.
-    # Use n_bins=10 to spread: conf 0.6 -> bin5, 0.9 -> bin8.
+    # 4 rows, 2 classes, n_bins=2. Confidences {0.6,0.6,0.9,0.9}; the two 0.6 rows land in bin1 [0.5,1.0)... build so binning is unambiguous and ECE checkable. bin
+    # edges for n_bins=2: [0,0.5,1.0]. conf 0.6 -> bin1, conf 0.9 -> bin1. Use n_bins=10 to spread: conf 0.6 -> bin5, 0.9 -> bin8.
     """Reliability diagram from raw matches hand computed ece."""
     proba = np.array(
         [
@@ -85,8 +78,7 @@ def test_interval_coverage_annotation_matches_hand_value():
     y_true = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
     lower = np.array([0.0, 1.5, 5.0, 3.5, 4.0])  # row2 (y=3) NOT in [5,6]
     upper = np.array([2.0, 2.5, 6.0, 4.5, 6.0])
-    # covered: rows 0,1,3,4 -> 4/5 = 0.8 coverage.
-    # widths: 2,1,1,1,2 -> mean 1.4.
+    # covered: rows 0,1,3,4 -> 4/5 = 0.8 coverage. widths: 2,1,1,1,2 -> mean 1.4.
     fig = plot_interval_coverage(y_true, lower, upper)
     assert isinstance(fig, Figure)
     txt = _annotation_texts(fig)

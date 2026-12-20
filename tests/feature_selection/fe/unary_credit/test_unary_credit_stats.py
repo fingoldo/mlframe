@@ -75,7 +75,8 @@ def _sin_narrow(n: int, seed: int):
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_a_nearly_linear_sine_is_credited_when_the_rows_resolve_its_cubic_term(seed):
     """The owner's case: the sine on [-1, 1] differs from the identity by a cubic term of 0.4 percent of the variance. An added-variable test of that curvature has t of about 3.6 per 1800 rows, so it is
-    credited reliably from about 6000 rows (measured: 12/12 at 6000, 10000 and 20000 with normal noise) and the form it names is ``sin``, the simplest of the forms the data cannot tell apart."""
+    credited reliably from about 6000 rows (measured: 12/12 at 6000, 10000 and 20000 with normal noise) and the form it names is ``sin``, the simplest of the forms the data cannot tell apart.
+    """
     X, y = _sin_narrow(20000, seed)
     verdicts = credit_columns(X, y, seed=seed)
     assert verdicts[0].form is not None and verdicts[0].form.name == "sin", verdicts[0]
@@ -84,7 +85,8 @@ def test_a_nearly_linear_sine_is_credited_when_the_rows_resolve_its_cubic_term(s
 
 def test_a_nearly_linear_sine_is_credited_at_6000_rows():
     """The omnibus curvature test (second and third powers of the partialled column) and the out-of-fold replacement filter move the owner's case down from 20000 to 6000 rows: ``sin`` is credited and named in
-    11 of 12 seeds with normal noise there (measured; 3 of 12 at 3600 rows for the candidate-only test before the omnibus, 6 of 12 after it). Six seeds here: at least five name ``sin``, none names a wrong form or credits the partner."""
+    11 of 12 seeds with normal noise there (measured; 3 of 12 at 3600 rows for the candidate-only test before the omnibus, 6 of 12 after it). Six seeds here: at least five name ``sin``, none names a wrong form or credits the partner.
+    """
     named = 0
     for seed in range(6):
         X, y = _sin_narrow(6000, seed)

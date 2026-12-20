@@ -16,9 +16,8 @@ from mlframe.feature_engineering.transformer.ks_shift import _ks_and_wasserstein
 def _ks_and_wasserstein_reference(y_neighbors: np.ndarray, y_global_sorted: np.ndarray):
     """Exact per-row KS sup-distance and Wasserstein-1 against the global sample, via scipy.
 
-    The kernel is documented as matching scipy (commit 8300ec4d0: KS checks both limits of every jump, W1 covers the mass outside
-    the neighbour range). The earlier hand-written loop checked only the right limit and used the right-endpoint CDF, so it no longer
-    describes the kernel and must not be the oracle.
+    The kernel is documented as matching scipy (commit 8300ec4d0: KS checks both limits of every jump, W1 covers the mass outside the neighbour range). The earlier
+    hand-written loop checked only the right limit and used the right-endpoint CDF, so it no longer describes the kernel and must not be the oracle.
     """
     from scipy.stats import ks_2samp, wasserstein_distance
 

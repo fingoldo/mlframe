@@ -1,23 +1,15 @@
 """Meta-test: no ``@njit`` function may CALL ``np.median`` (use np.sort instead).
 
-``np.median`` inside ``@njit`` compiled fine on numba 0.65.1 in a plain env
-(Windows / py3.14, even under xdist+cache) yet raised ``TypingError: Use of
-unsupported NumPy function 'numpy.median'`` deterministically on the CI Linux
-runners (numba 0.65.1 / numpy 2.4.6), cascading into dozens of MRMR / LtR / FE
-failures via ``feature_selection/filters/hermite_fe/_hermite_robust.py``. The
-exact mechanism is a CI-Linux numba quirk we could not reproduce locally, but
-``np.median`` lives in numba's lazily-registered ``arraymath`` extension while
-``np.sort`` is always-core -- so deriving the median from ``np.sort`` (which is
-bit-identical: numpy averages the two middle order statistics for even n, as
-does a full sort + midpoint) sidesteps the whole failure mode.
+``np.median`` inside ``@njit`` compiled fine on numba 0.65.1 in a plain env (Windows / py3.14, even under xdist+cache) yet raised ``TypingError: Use of
+unsupported NumPy function 'numpy.median'`` deterministically on the CI Linux runners (numba 0.65.1 / numpy 2.4.6), cascading into dozens of MRMR / LtR / FE
+failures via ``feature_selection/filters/hermite_fe/_hermite_robust.py``. The exact mechanism is a CI-Linux numba quirk we could not reproduce locally, but
+``np.median`` lives in numba's lazily-registered ``arraymath`` extension while ``np.sort`` is always-core -- so deriving the median from ``np.sort`` (which is
+bit-identical: numpy averages the two middle order statistics for even n, as does a full sort + midpoint) sidesteps the whole failure mode.
 
-Scope is deliberately ``np.median`` ONLY: it is the one with direct CI evidence.
-``np.percentile`` / ``np.quantile`` are intentionally used in njit kernels
-(e.g. discretization ``get_binning_edges``) and verified working under numba
-0.65, so they are NOT forbidden here.
+Scope is deliberately ``np.median`` ONLY: it is the one with direct CI evidence. ``np.percentile`` / ``np.quantile`` are intentionally used in njit kernels
+(e.g. discretization ``get_binning_edges``) and verified working under numba 0.65, so they are NOT forbidden here.
 
-The check is a structural ``ast`` walk over the installed package source, so it
-matches CALLS only -- mentions in docstrings/comments are ignored.
+The check is a structural ``ast`` walk over the installed package source, so it matches CALLS only -- mentions in docstrings/comments are ignored.
 """
 
 from __future__ import annotations
@@ -31,15 +23,13 @@ from tests.test_meta._shared_ast_cache import parsed_ast
 
 PKG_ROOT = Path(mlframe.__file__).resolve().parent
 
-# np.median (+ its NaN variant) -- the reduction with direct CI evidence of a numba
-# nopython "unsupported function" failure. Derive from np.sort instead.
+# np.median (+ its NaN variant) -- the reduction with direct CI evidence of a numba nopython "unsupported function" failure. Derive from np.sort instead.
 FORBIDDEN_IN_NJIT = {"median", "nanmedian"}
 
 
 def _is_njit_decorator(dec: ast.expr) -> bool:
-    """True for ``@njit(...)`` / ``@numba.njit(...)`` / ``@jit(nopython=True)`` style decorators
-    (CPU nopython compilation). Plain ``@numba.cuda.jit`` is excluded -- CUDA kernels have their
-    own (different) typing surface and are not what bit us here."""
+    """True for ``@njit(...)`` / ``@numba.njit(...)`` / ``@jit(nopython=True)`` style decorators (CPU nopython compilation). Plain ``@numba.cuda.jit`` is excluded --
+    CUDA kernels have their own (different) typing surface and are not what bit us here."""
     target = dec.func if isinstance(dec, ast.Call) else dec
     if isinstance(target, ast.Attribute):
         name = target.attr

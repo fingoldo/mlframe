@@ -1,6 +1,5 @@
 """Sensor: the suite-wide unsupervised pre-screen MUST protect ctx.cat_features
-(plus text / embedding / group / ts cols) and MUST protect target columns from
-EVERY (target_type, target_name) pair across the suite, not just the first
+(plus text / embedding / group / ts cols) and MUST protect target columns from EVERY (target_type, target_name) pair across the suite, not just the first
 target's siblings.
 
 Pre-fix shape (stateful side-effects audit P0-2):
@@ -9,13 +8,10 @@ Pre-fix shape (stateful side-effects audit P0-2):
       pass                              # &lt;-- DEAD no-op. cat_features unprotected.
   ... compute_unsupervised_drops(protected_columns=_protected)
 
-A near-constant categorical column (e.g. one-hot encoded rare-event flag) was
-silently dropped. Multi-target-type suites (regression + binary) also lost
-sibling target columns because the protected set only covered the FIRST target's
-siblings, not the union across all target_by_type entries.
+A near-constant categorical column (e.g. one-hot encoded rare-event flag) was silently dropped. Multi-target-type suites (regression + binary) also lost sibling
+target columns because the protected set only covered the FIRST target's siblings, not the union across all target_by_type entries.
 
-Post-fix: cat / text / embedding / group / ts cols are explicitly added to the
-protected set, AND the protected target set is computed from the full
+Post-fix: cat / text / embedding / group / ts cols are explicitly added to the protected set, AND the protected target set is computed from the full
 ctx.target_by_type (suite-wide union).
 """
 
@@ -75,8 +71,7 @@ def test_compute_unsupervised_drops_handles_pandas_string_dtype():
 
 
 def test_compute_unsupervised_drops_handles_pandas_nullable_int():
-    """Pandas nullable Int extension dtypes: is_numeric_dtype returns True so the
-    variance check still runs (and drops a constant Int64 col)."""
+    """Pandas nullable Int extension dtypes: is_numeric_dtype returns True so the variance check still runs (and drops a constant Int64 col)."""
     df = pd.DataFrame(
         {
             "const_nullable_int": pd.array([5, 5, 5, 5, 5], dtype="Int64"),
@@ -126,9 +121,8 @@ def _make_prescreen_ctx(df, *, cat_features=(), text_features=(), embedding_feat
 
 
 def test_prescreen_protects_cat_text_embedding_and_targets():
-    """Run the real suite-once pre-screen helper: near-constant cat/text/embedding columns and
-    every suite target column survive, while an unprotected near-constant numeric is dropped.
-    Pre-fix the dead ``if ctx.cat_features: pass`` no-op dropped protected categoricals."""
+    """Run the real suite-once pre-screen helper: near-constant cat/text/embedding columns and every suite target column survive, while an unprotected near-constant
+    numeric is dropped. Pre-fix the dead ``if ctx.cat_features: pass`` no-op dropped protected categoricals."""
     from mlframe.training.core._phase_train_one_target_pre_screen import (
         _maybe_run_unsupervised_pre_screen,
     )

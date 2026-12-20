@@ -1,8 +1,7 @@
 """Every model file that read_trained_models skips is logged, not only the first few per process.
 
-The skip messages went through log_throttle with one fixed key per failure kind, so after five corrupt model files across the process every
-later one was dropped silently and the ensemble quietly lost members. A skipped model is rare and each one changes the prediction, so each
-skip now logs.
+The skip messages went through log_throttle with one fixed key per failure kind, so after five corrupt model files across the process every later one was
+dropped silently and the ensemble quietly lost members. A skipped model is rare and each one changes the prediction, so each skip now logs.
 """
 
 from __future__ import annotations

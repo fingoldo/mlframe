@@ -65,11 +65,10 @@ def test_top2_mode_gap_bit_identical_to_reference():
 class _AddSansAt:
     """Proxy for ``numpy.add`` that forwards every call/attribute except ``.at``, which explodes.
 
-    ``numpy.add`` is a C-level ufunc singleton whose ``.at`` bound method is a read-only attribute on some
-    numpy builds (confirmed on numpy 1.26.4: ``monkeypatch.setattr(np.add, "at", ...)`` itself raises
-    ``AttributeError: 'numpy.ufunc' object attribute 'at' is read-only``) while writable on others (numpy
-    2.3.5 locally) -- patching the ufunc instance directly is not portable across the CI matrix's numpy
-    versions. Patching the always-writable module-level ``numpy.add`` name to this proxy sidesteps that.
+    ``numpy.add`` is a C-level ufunc singleton whose ``.at`` bound method is a read-only attribute on some numpy builds (confirmed on numpy 1.26.4:
+    ``monkeypatch.setattr(np.add, "at", ...)`` itself raises ``AttributeError: 'numpy.ufunc' object attribute 'at' is read-only``) while writable on others (numpy
+    2.3.5 locally) -- patching the ufunc instance directly is not portable across the CI matrix's numpy versions. Patching the always-writable module-level
+    ``numpy.add`` name to this proxy sidesteps that.
     """
 
     _real_add = np.add  # captured before np.add is patched -- looking it up live would recurse into this proxy

@@ -1,10 +1,8 @@
 """Unit + biz_value tests for the WAIC transform-validation scorer.
 
-Covers the pure information-criterion kernel (``waic_from_oof_residuals``), the
-self-contained K-fold helper (``compute_transform_waic`` / ``rank_transforms_by_waic``),
-and the headline biz_value claim: on a synthetic where transform A genuinely
-generalises and transform B overfits the tiny screen, the WAIC score ranks A
-above B even when their in-sample MI ties. The config flag is also asserted.
+Covers the pure information-criterion kernel (``waic_from_oof_residuals``), the self-contained K-fold helper (``compute_transform_waic`` /
+``rank_transforms_by_waic``), and the headline biz_value claim: on a synthetic where transform A genuinely generalises and transform B overfits the tiny screen,
+the WAIC score ranks A above B even when their in-sample MI ties. The config flag is also asserted.
 """
 
 from __future__ import annotations
@@ -34,11 +32,9 @@ def test_waic_kernel_tight_residuals_beat_wide():
 
 
 def test_waic_kernel_penalises_across_fold_instability():
-    """Two candidates with equal pooled error: the unstable-across-folds one,
-    which models the WAIC overfit signature, gets the larger complexity penalty."""
+    """Two candidates with equal pooled error: the unstable-across-folds one, which models the WAIC overfit signature, gets the larger complexity penalty."""
     rng = np.random.default_rng(1)
-    # Stable: every fold ~ N(0, 1). Unstable: folds alternate tiny / large error
-    # so the pooled variance matches but the per-fold lpd swings.
+    # Stable: every fold ~ N(0, 1). Unstable: folds alternate tiny / large error so the pooled variance matches but the per-fold lpd swings.
     stable = [rng.normal(0.0, 1.0, 400) for _ in range(4)]
     unstable = [
         rng.normal(0.0, 0.25, 400),
@@ -119,23 +115,17 @@ def test_rank_transforms_by_waic_returns_per_name_scores():
 
 
 def test_biz_val_waic_ranks_generalising_transform_over_overfit_when_mi_ties():
-    """WAIC must rank a genuinely-generalising transform (A) above an
-    overfitting one (B) even when their in-sample MI to the features ties.
+    """WAIC must rank a genuinely-generalising transform (A) above an overfitting one (B) even when their in-sample MI to the features ties.
 
     Construction:
-      * A genuine signal ``s = f(x)`` drives BOTH candidate targets in-sample,
-        so each has the SAME in-sample mutual information with the feature.
-      * Target A = s + small noise: the relationship holds out-of-fold, so a
-        cheap model trained on K-1 folds predicts the held-out fold well.
-      * Target B = s on the SAME rows but with a per-row idiosyncratic term that
-        a flexible model can memorise in-fold yet that does NOT transfer: we
-        emulate the "overfit the screen" regime by making B's deviation from s a
-        high-frequency function of an index the model cannot generalise, so OOF
-        residuals are large despite the identical in-sample MI.
+      * A genuine signal ``s = f(x)`` drives BOTH candidate targets in-sample, so each has the SAME in-sample mutual information with the feature.
+      * Target A = s + small noise: the relationship holds out-of-fold, so a cheap model trained on K-1 folds predicts the held-out fold well.
+      * Target B = s on the SAME rows but with a per-row idiosyncratic term that a flexible model can memorise in-fold yet that does NOT transfer: we emulate the
+        "overfit the screen" regime by making B's deviation from s a high-frequency function of an index the model cannot generalise, so OOF residuals are large despite
+        the identical in-sample MI.
 
-    The assertion: WAIC(A) > WAIC(B) with a comfortable margin, while a
-    kNN mutual-information in-sample check (``ksg_mi_columns``) confirms the two are
-    within noise of each other (so MI alone could not have separated them).
+    The assertion: WAIC(A) > WAIC(B) with a comfortable margin, while a kNN mutual-information in-sample check (``ksg_mi_columns``) confirms the two are within
+    noise of each other (so MI alone could not have separated them).
     """
     from mlframe.feature_selection.filters._ksg_dispatch import ksg_mi_columns
 
@@ -144,17 +134,13 @@ def test_biz_val_waic_ranks_generalising_transform_over_overfit_when_mi_ties():
     x = rng.normal(size=(n, 4))
     s = 1.5 * x[:, 0] - 1.0 * x[:, 1] + 0.5 * x[:, 2]
 
-    # A: the signal generalises out-of-fold -- the same ``s = f(x)`` relationship
-    # holds on every row, so a model fit on K-1 folds predicts the held-out fold.
+    # A: the signal generalises out-of-fold -- the same ``s = f(x)`` relationship holds on every row, so a model fit on K-1 folds predicts the held-out fold.
     y_a = s + rng.normal(0, 0.3, n)
 
-    # B: SAME global MI driver ``s`` (so the in-sample MI to x matches A) but with
-    # a NON-GENERALISING add-on: a smooth-looking high-frequency function of an
-    # auxiliary feature ``x[:, 3]`` that a flexible model latches onto in-sample
-    # yet that does not transfer to held-out rows (its period is below the fold's
-    # resolution). MI sees it as extra information (so MI does NOT favour A), but
-    # OOF prediction of it is noise -- WAIC's out-of-fold density catches that the
-    # add-on is screen-overfit and ranks B below A despite the MI tie.
+    # B: SAME global MI driver ``s`` (so the in-sample MI to x matches A) but with a NON-GENERALISING add-on: a smooth-looking high-frequency function of an auxiliary
+    # feature ``x[:, 3]`` that a flexible model latches onto in-sample yet that does not transfer to held-out rows (its period is below the fold's resolution). MI
+    # sees it as extra information (so MI does NOT favour A), but OOF prediction of it is noise -- WAIC's out-of-fold density catches that the add-on is
+    # screen-overfit and ranks B below A despite the MI tie.
     overfit_addon = 0.8 * np.sin(80.0 * x[:, 3])
     y_b = s + overfit_addon + rng.normal(0, 0.3, n)
 
@@ -162,8 +148,7 @@ def test_biz_val_waic_ranks_generalising_transform_over_overfit_when_mi_ties():
     # both are dominated by the same ``s = f(x[:, :3])`` driver.
     mi_a = float(ksg_mi_columns(x, y_a, discrete_target=False, n_neighbors=3, random_state=0).sum())
     mi_b = float(ksg_mi_columns(x, y_b, discrete_target=False, n_neighbors=3, random_state=0).sum())
-    # MI ties (within 25% of each other); MI alone cannot tell us A generalises
-    # better than B.
+    # MI ties (within 25% of each other); MI alone cannot tell us A generalises better than B.
     assert abs(mi_a - mi_b) / max(mi_a, mi_b) < 0.25, (mi_a, mi_b)
 
     scores = rank_transforms_by_waic(
@@ -173,9 +158,8 @@ def test_biz_val_waic_ranks_generalising_transform_over_overfit_when_mi_ties():
         random_state=0,
     )
     assert scores["A"].valid and scores["B"].valid
-    # The generalising transform wins on WAIC despite the MI tie. Measured margin
-    # ~0.60 nats/point at amp=0.8; floor at 0.2 to absorb seed noise while still
-    # catching a regression that breaks the across-fold complexity penalty.
+    # The generalising transform wins on WAIC despite the MI tie. Measured margin ~0.60 nats/point at amp=0.8; floor at 0.2 to absorb seed noise while still catching
+    # a regression that breaks the across-fold complexity penalty.
     margin = scores["A"].waic - scores["B"].waic
     assert margin >= 0.2, (margin, scores["A"], scores["B"])
 

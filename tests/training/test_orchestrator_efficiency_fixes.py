@@ -19,10 +19,8 @@ CORE = Path(__file__).resolve().parents[2] / "src" / "mlframe" / "training" / "c
 def _read(name: str) -> str:
     """Read source by filename under training/core/.
 
-    Monolith-split compat: when the requested file is a parent that had
-    its body carved out (2026-05-21 ``_train_one_target``,
-    2026-05-22 ``train_mlframe_models_suite``), concatenate the sibling
-    so source-pattern sensors still match the relocated code.
+    Monolith-split compat: when the requested file is a parent that had its body carved out (2026-05-21 ``_train_one_target``, 2026-05-22
+    ``train_mlframe_models_suite``), concatenate the sibling so source-pattern sensors still match the relocated code.
     """
     primary = (CORE / name).read_text(encoding="utf-8")
     if name == "_phase_train_one_target.py":
@@ -106,18 +104,15 @@ def test_main_module_still_imports_cleanly():
 def test_main_no_dead_models_defaultdict():
     """Main no dead models defaultdict."""
     src = _read("main.py")
-    # Pattern was: `models = defaultdict(lambda: defaultdict(list))` immediately
-    # overwritten on the next 20 lines by `models = ctx.models`.
+    # Pattern was: `models = defaultdict(lambda: defaultdict(list))` immediately overwritten on the next 20 lines by `models = ctx.models`.
     pat = re.compile(r"^\s*models\s*=\s*defaultdict\(lambda:\s*defaultdict\(list\)\)\s*$", re.MULTILINE)
     matches = pat.findall(src)
     assert not matches, "dead `models = defaultdict(...)` still present"
 
 
-# Fix 3: migration-debt WHY rationale on the bulk setattr helper.
-# Original test substring-matched the inline ``setattr(ctx, _k, locals()[_k])`` loop in
-# main.py; Wave-7 routed every block through ``_bulk_setattr_to_ctx`` so the rationale
-# now lives on the helper's docstring. Asserting on the helper is behavioural (docstring
-# is part of the public contract, exposed via ``__doc__``), not source-inspection.
+# Fix 3: migration-debt WHY rationale on the bulk setattr helper. Original test substring-matched the inline ``setattr(ctx, _k, locals()[_k])`` loop in main.py;
+# Wave-7 routed every block through ``_bulk_setattr_to_ctx`` so the rationale now lives on the helper's docstring. Asserting on the helper is behavioural
+# (docstring is part of the public contract, exposed via ``__doc__``), not source-inspection.
 def test_main_setattr_block_has_why_comment():
     """Main setattr block has why comment."""
     sys.path.insert(0, str(CORE.parents[3]))  # repo/src
@@ -147,8 +142,7 @@ def test_phase_helpers_no_dead_strategies_for_check():
     src = _read("_phase_helpers.py")
     if "strategies_for_check" not in src:
         return  # cleanly removed
-    # If still present, every name occurrence after the binding must reference it
-    # (i.e. it must be read at least once outside its own assignment).
+    # If still present, every name occurrence after the binding must reference it (i.e. it must be read at least once outside its own assignment).
     pat_assign = re.compile(r"\bstrategies_for_check\s*=")
     pat_use = re.compile(r"\bstrategies_for_check\b")
     assignments = pat_assign.findall(src)
@@ -179,9 +173,8 @@ def test_strategy_by_model_hoisted_out_of_inner_loop():
 def test_no_redundant_list_wrap_on_sorted():
     """No redundant list wrap on sorted."""
     tree = ast.parse(_read("_phase_train_one_target.py"))
-    # `len(list(x))` and `len(x)` return the same number, so the wrap is invisible in any result -- it just
-    # materialises a second list. Found on the parsed tree: a `len(...)` whose only argument is a `list(...)`
-    # call on `sorted_models`.
+    # `len(list(x))` and `len(x)` return the same number, so the wrap is invisible in any result -- it just materialises a second list. Found on the parsed tree: a
+    # `len(...)` whose only argument is a `list(...)` call on `sorted_models`.
     wrapped = [
         node
         for node in ast.walk(tree)
@@ -201,9 +194,8 @@ def test_no_redundant_list_wrap_on_sorted():
 def test_common_params_are_copied_per_iteration():
     """Each model iteration must get its own params dict, or one model's mutation bleeds into the next."""
     src = _read("_phase_train_one_target.py")
-    # The CODE, not a comment near it. The window check that used to follow failed whenever the comment was
-    # reworded and passed whenever the copy itself was deleted and only the prose left behind -- exactly
-    # backwards. What protects the property is that the copy is taken per iteration, so that is what is pinned.
+    # The CODE, not a comment near it. The window check that used to follow failed whenever the comment was reworded and passed whenever the copy itself was deleted
+    # and only the prose left behind -- exactly backwards. What protects the property is that the copy is taken per iteration, so that is what is pinned.
     tree = ast.parse(src)
     bindings = [
         node.value
@@ -223,9 +215,8 @@ def test_common_params_are_copied_per_iteration():
 def test_per_iteration_memory_probe_uses_the_shared_helper():
     """The per-iteration memory read must say why it is worth taking on every model.
 
-    The probe used to be a raw ``memory_info().rss`` read. That is the WORKING SET on Windows, which
-    ``clean_ram()`` deliberately evicts, so it printed 6.2GB one line after the suite reported 45.2GB; it now
-    goes through the shared reporting helper. The sensor follows the probe rather than its old spelling.
+    The probe used to be a raw ``memory_info().rss`` read. That is the WORKING SET on Windows, which ``clean_ram()`` deliberately evicts, so it printed 6.2GB one
+    line after the suite reported 45.2GB; it now goes through the shared reporting helper. The sensor follows the probe rather than its old spelling.
     """
     tree = ast.parse(_read("_phase_train_one_target.py"))
     calls = [n.func.attr for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)]
@@ -280,8 +271,7 @@ def test_main_dropped_high_card_clear_no_dead_try_except():
 def test_config_setup_interactive_probe_at_module_scope():
     """Config setup interactive probe at module scope."""
     src = _read("_phase_config_setup.py")
-    # Module-level cache of the probe; should be a constant assignment at module
-    # scope, not a re-probe inside setup_configuration.
+    # Module-level cache of the probe; should be a constant assignment at module scope, not a re-probe inside setup_configuration.
     has_module_const = bool(re.search(r"^_MLFRAME_INTERACTIVE(_LOGP)?\s*=", src, re.MULTILINE))
     assert has_module_const, "interactive-mode probe should be cached at module-import time"
 

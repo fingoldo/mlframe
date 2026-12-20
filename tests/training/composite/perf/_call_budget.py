@@ -1,8 +1,7 @@
 """Count calls to named primitives across every module that imported them, for call-budget tests.
 
-A primitive is usually called through a ``from x import f`` binding in the caller's module, so patching ``x.f`` alone misses
-it. :class:`CallBudget` replaces the function object wherever an ``mlframe`` module (or the defining module) holds it, counts
-the calls, and restores every binding on exit.
+A primitive is usually called through a ``from x import f`` binding in the caller's module, so patching ``x.f`` alone misses it. :class:`CallBudget` replaces
+the function object wherever an ``mlframe`` module (or the defining module) holds it, counts the calls, and restores every binding on exit.
 """
 
 from __future__ import annotations

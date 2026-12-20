@@ -1,11 +1,9 @@
 """CPX36 bench: batched-stack predict vs per-perturbation full predict.
 
-Three FE transformers replace a per-feature loop of full LightGBM predict calls with ONE
-predict over a vertically-stacked perturbation matrix, reshaped back. Identity: bit-identical
-emitted features (tree models predict per-row independently, so a predict on the stack equals
-per-perturbation predict). This bench captures OLD (committed baseline snapshot under
-_cpx36_baseline/) vs NEW (current transformer module) timing + identity at a realistic modest
-shape (small LightGBM, n_query ~ a few hundred, d ~ 12-20).
+Three FE transformers replace a per-feature loop of full LightGBM predict calls with ONE predict over a vertically-stacked perturbation matrix, reshaped back.
+Identity: bit-identical emitted features (tree models predict per-row independently, so a predict on the stack equals per-perturbation predict). This bench
+captures OLD (committed baseline snapshot under _cpx36_baseline/) vs NEW (current transformer module) timing + identity at a realistic modest shape (small
+LightGBM, n_query ~ a few hundred, d ~ 12-20).
 
 Run:
     CUDA_VISIBLE_DEVICES="" python -m mlframe.feature_engineering._benchmarks.bench_cpx36_batched_predict

@@ -1,14 +1,12 @@
 """The cardinality pre-screen judged supervised bin counts as if they were raw level counts.
 
-``cardinality_prescreen`` drops columns with ``nbins_x > 2*sqrt(n)`` -- a guard against user_id-style categoricals
-whose thousand levels make the plug-in MI hopelessly biased. But MRMR discretises numerics with MDLP by default,
-and MDLP awards a column MORE bins the better it explains the target. So the guard read signal strength as
-cardinality and removed the single most informative feature, silently: the log sat behind ``verbose >= 1``, which
-the training suite never enables, and the run reported ``fallback_used_=False`` -- a confident wrong answer.
+``cardinality_prescreen`` drops columns with ``nbins_x > 2*sqrt(n)`` -- a guard against user_id-style categoricals whose thousand levels make the plug-in MI
+hopelessly biased. But MRMR discretises numerics with MDLP by default, and MDLP awards a column MORE bins the better it explains the target. So the guard read
+signal strength as cardinality and removed the single most informative feature, silently: the log sat behind ``verbose >= 1``, which the training suite never
+enables, and the run reported ``fallback_used_=False`` -- a confident wrong answer.
 
-Measured on the fixture below (n=500, ceiling 2*sqrt(500)=44.7): MDLP gave the driving feature 50 bins against
-2-5 for the pure-noise columns, so it alone tripped the ceiling. sklearn's mutual_info_regression puts it at
-2.676 against 0.290 for the runner-up.
+Measured on the fixture below (n=500, ceiling 2*sqrt(500)=44.7): MDLP gave the driving feature 50 bins against 2-5 for the pure-noise columns, so it alone
+tripped the ceiling. sklearn's mutual_info_regression puts it at 2.676 against 0.290 for the runner-up.
 """
 
 from __future__ import annotations
@@ -150,12 +148,11 @@ class TestTheSelectorEndToEnd:
         assert mi[0] > mi[1] > mi[2:].max()
 
 
-# Measured pre-fix on the gaussian fixture: only ``mdlp`` -- the DEFAULT -- dropped the driving column (selection
-# came back as ['B']); mdlp_validated, quantile, sturges, knuth and freedman_diaconis all kept it, because their
-# bin counts for that column stay under the ceiling. The passing strategies are parametrised anyway so a future
-# change to any of their bin-count formulas cannot re-introduce the defect unnoticed.
-# ``fixed_wide`` is a fixed 60-bin discretiser: since the count rules are capped (``rice_capped`` gives 16 bins at n=500) and MDLP gives the driving column 19, it is the one strategy here that puts every numeric
-# column over the ceiling, which keeps the guard test below honest.
+# Measured pre-fix on the gaussian fixture: only ``mdlp`` -- the DEFAULT -- dropped the driving column (selection came back as ['B']); mdlp_validated, quantile,
+# sturges, knuth and freedman_diaconis all kept it, because their bin counts for that column stay under the ceiling. The passing strategies are parametrised
+# anyway so a future change to any of their bin-count formulas cannot re-introduce the defect unnoticed. ``fixed_wide`` is a fixed 60-bin discretiser: since the
+# count rules are capped (``rice_capped`` gives 16 bins at n=500) and MDLP gives the driving column 19, it is the one strategy here that puts every numeric column
+# over the ceiling, which keeps the guard test below honest.
 FIXED_WIDE_NBINS = 60
 BINNING_STRATEGIES = ("mdlp", "mdlp_validated", "rice_capped", "sturges", "knuth", "freedman_diaconis", "fixed_wide")
 
@@ -233,9 +230,8 @@ class TestAcrossBinningStrategies:
         X, y = two_subpopulation_frame
         counts = _bin_counts(X, y, "mdlp")
         assert counts["A"] == max(counts.values())
-        # No absolute bin floor: the validated MDLP search runs on 16 pseudo-classes (commit 677ebe01c), which
-        # gives the driving column fewer bins than the full-class search did (21 against the former 44.7 floor)
-        # at equal held-out MI. The mechanism claim is the ranking above, not the count.
+        # No absolute bin floor: the validated MDLP search runs on 16 pseudo-classes (commit 677ebe01c), which gives the driving column fewer bins than the full-class
+        # search did (21 against the former 44.7 floor) at equal held-out MI. The mechanism claim is the ranking above, not the count.
 
 
 @pytest.mark.slow

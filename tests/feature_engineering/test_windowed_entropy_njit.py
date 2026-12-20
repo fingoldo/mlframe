@@ -1,12 +1,9 @@
 """Regression for rolling_shannon_entropy_binned after njit vectorization.
 
-The per-window Shannon-entropy scan moved from a pure-Python loop (one
-``np.quantile`` + ``np.unique`` + ``np.histogram`` + ``np.log`` dispatch per
-window, ~190s/1M rows) to an ``@njit(parallel)`` kernel (~670x at 1M). These
-tests pin (a) the presence of the kernel and that the function routes through
-it, and (b) bit-for-bit-modulo-ULP equivalence against an independent
-reimplementation of the prior per-window numpy loop, across both bin
-strategies and continuous / tied / discrete / NaN-bearing windows.
+The per-window Shannon-entropy scan moved from a pure-Python loop (one ``np.quantile`` + ``np.unique`` + ``np.histogram`` + ``np.log`` dispatch per window,
+~190s/1M rows) to an ``@njit(parallel)`` kernel (~670x at 1M). These tests pin (a) the presence of the kernel and that the function routes through it, and (b)
+bit-for-bit-modulo-ULP equivalence against an independent reimplementation of the prior per-window numpy loop, across both bin strategies and continuous / tied
+/ discrete / NaN-bearing windows.
 """
 
 from __future__ import annotations

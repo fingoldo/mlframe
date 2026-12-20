@@ -1,8 +1,7 @@
 """1M-row stress bench of selected default MI estimators (2026-05-29).
 
-Production sanity check: makes sure the recommended defaults don't blow up on
-realistic dataset sizes (1M rows x 1 feature pair). Reports wall-time, peak
-RAM, and accuracy vs Monte-Carlo truth.
+Production sanity check: makes sure the recommended defaults don't blow up on realistic dataset sizes (1M rows x 1 feature pair). Reports wall-time, peak RAM,
+and accuracy vs Monte-Carlo truth.
 
 Tested estimators (mega-bench v3 honest leaders):
   * plug_in (FD count rule + Miller-Madow) -- speed champion

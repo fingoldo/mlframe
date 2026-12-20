@@ -32,12 +32,11 @@ class EstimatorWithEarlyStopping(BaseEstimator):
     def _resolve_stratify(self, y):
         """Auto-detect a stratify vector for the internal train/val split when the caller left ``stratify=None``.
 
-        Mirrors ``EarlyStoppingWrapper._split`` (estimators/early_stopping.py): ``stratify`` cannot be passed at
-        construction time since ``y`` only exists at ``fit``-time, so an explicit-``None`` default silently produced
-        an unstratified split on every imbalanced classification target. Stratifies on ``y`` whenever the base
-        estimator is a classifier (or ``y`` is low-cardinality -- some wrapped estimators like a bare CatBoostClassifier
-        don't reliably report ``is_classifier``), every class has >=2 members, and the requested val split is large
-        enough to hold at least one row per class; falls back to ``None`` (plain shuffle) otherwise.
+        Mirrors ``EarlyStoppingWrapper._split`` (estimators/early_stopping.py): ``stratify`` cannot be passed at construction time since ``y`` only exists at
+        ``fit``-time, so an explicit-``None`` default silently produced an unstratified split on every imbalanced classification target. Stratifies on ``y`` whenever
+        the base estimator is a classifier (or ``y`` is low-cardinality -- some wrapped estimators like a bare CatBoostClassifier don't reliably report
+        ``is_classifier``), every class has >=2 members, and the requested val split is large enough to hold at least one row per class; falls back to ``None`` (plain
+        shuffle) otherwise.
         """
         if not self.shuffle:
             # train_test_split raises "Stratified train/test split is not implemented for shuffle=False".
@@ -60,9 +59,8 @@ class EstimatorWithEarlyStopping(BaseEstimator):
         elif self.test_size is not None:
             n_val = int(self.test_size)
         else:
-            # sklearn's train_test_split defaults test_size to 0.25 when both test_size and train_size
-            # are None; using the full n here overestimated the real val fold size and could wrongly
-            # permit stratification that then fails inside train_test_split.
+            # sklearn's train_test_split defaults test_size to 0.25 when both test_size and train_size are None; using the full n here overestimated the real val fold size
+            # and could wrongly permit stratification that then fails inside train_test_split.
             n_val = max(1, round(0.25 * n))
         if n_val < classes.size:
             return None
@@ -88,9 +86,8 @@ class EstimatorWithEarlyStopping(BaseEstimator):
         fitted_estimator = clone(self.base_estimator)
 
         if "CatBoost" in type(fitted_estimator).__name__:
-            # sample_weight must be split alongside X/y so train-fold weights align with
-            # train rows and val-fold weights feed the eval_set; passing the full-length
-            # weight to the train fold desyncs rows and errors on the length mismatch.
+            # sample_weight must be split alongside X/y so train-fold weights align with train rows and val-fold weights feed the eval_set; passing the full-length weight to
+            # the train fold desyncs rows and errors on the length mismatch.
             sample_weight = fit_params.pop("sample_weight", None)
             arrays = [X, y] if sample_weight is None else [X, y, sample_weight]
             splits = train_test_split(

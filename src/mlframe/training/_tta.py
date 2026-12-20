@@ -1,10 +1,9 @@
 """Test-time augmentation: average predictions over slightly perturbed inputs (Workstream B2).
 
-Adds small per-feature Gaussian jitter to the inputs, predicts ``n`` times, and aggregates -- a cheap
-robustness boost and an empirical predictive-spread estimate. Regression aggregates by mean (default) or
-median (robust to outlier passes under heavy perturbation); classification averages the PROBABILITIES
-(arithmetic mean in probability space -- the standard, well-calibrated choice; geometric/logit mean is
-sharper but overconfident, so it is not the default). Model-agnostic: takes any ``predict_fn``.
+Adds small per-feature Gaussian jitter to the inputs, predicts ``n`` times, and aggregates -- a cheap robustness boost and an empirical predictive-spread
+estimate. Regression aggregates by mean (default) or median (robust to outlier passes under heavy perturbation); classification averages the PROBABILITIES
+(arithmetic mean in probability space -- the standard, well-calibrated choice; geometric/logit mean is sharper but overconfident, so it is not the default).
+Model-agnostic: takes any ``predict_fn``.
 
 Opt-in (``behavior_config.tta_samples`` wiring is a later step); this module is the tested core.
 """
@@ -43,10 +42,9 @@ def tta_predict(
 ) -> np.ndarray:
     """Average ``predict_fn`` over ``n`` jittered copies of ``X``.
 
-    Jitter sd per feature = ``sigma_scale * feature_std`` (computed from ``X`` when not supplied). ``agg``
-    is ``"mean"`` (default; also the correct choice for class probabilities) or ``"median"`` (regression,
-    heavy perturbation). ``n<=1`` or ``sigma_scale<=0`` returns the clean prediction unchanged. Works for
-    1-D regression output and 2-D ``(rows, classes)`` probabilities alike.
+    Jitter sd per feature = ``sigma_scale * feature_std`` (computed from ``X`` when not supplied). ``agg`` is ``"mean"`` (default; also the correct choice for class
+    probabilities) or ``"median"`` (regression, heavy perturbation). ``n<=1`` or ``sigma_scale<=0`` returns the clean prediction unchanged. Works for 1-D regression
+    output and 2-D ``(rows, classes)`` probabilities alike.
     """
     Xf = np.asarray(X, dtype=np.float64)
     clean = np.asarray(predict_fn(Xf))

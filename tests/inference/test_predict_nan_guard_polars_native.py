@@ -94,8 +94,7 @@ def test_polars_mixed_dtype_does_not_take_polars_native_branch(caplog):
     The pass-through is now a stated decision rather than a silent one. The NaN in the numeric columns IS detected -
     the old probe read its own failure on mixed dtypes as "no NaN" - and the guard then says it cannot repair a frame
     holding a non-numeric column and lets the model's own error surface. It must not raise the not-primed error here:
-    priming on this frame fails too ("could not convert string to float"), so that message would describe a remedy
-    that does not exist.
+    priming on this frame fails too ("could not convert string to float"), so that message would describe a remedy that does not exist.
     """
     from mlframe.training._predict_guards import _apply_nan_guard
 
@@ -125,9 +124,8 @@ def test_biz_val_predict_nan_guard_polars_faster_than_pandas_at_100k_rows():
     X_pd = pd.DataFrame(arr.copy(), columns=[f"c{i}" for i in range(30)])
     fn = lambda x: np.zeros(len(x), dtype=np.float64)
 
-    # Prime the nan-guard imputer/scaler on a clean training-shaped sample so
-    # the guard skips its fit-at-predict refusal (introduced 2026-05-21 to
-    # prevent test-set statistics leaking into the model state).
+    # Prime the nan-guard imputer/scaler on a clean training-shaped sample so the guard skips its fit-at-predict refusal (introduced 2026-05-21 to prevent test-set
+    # statistics leaking into the model state).
     model_pl = _FakeRidge()
     model_pd = _FakeRidge()
     prime_nan_guard_stats(model_pl, X_pl)
@@ -137,12 +135,9 @@ def test_biz_val_predict_nan_guard_polars_faster_than_pandas_at_100k_rows():
     _apply_nan_guard(model_pl, X_pl, fn, n_rows=len(X_pl))
     _apply_nan_guard(model_pd, X_pd, fn, n_rows=len(X_pd))
 
-    # 7 runs + min() best-case timing (least noise-sensitive). pytest-xdist
-    # workers share the box; median is still inflated by neighbour-worker
-    # scheduling jitter, so a fast machine under load can drift well below
-    # parity even though polars is genuinely faster. min() picks the lowest-
-    # contention sample we observed, which is the closest stand-in for the
-    # uncontested timing on that hardware.
+    # 7 runs + min() best-case timing (least noise-sensitive). pytest-xdist workers share the box; median is still inflated by neighbour-worker scheduling jitter, so
+    # a fast machine under load can drift well below parity even though polars is genuinely faster. min() picks the lowest-contention sample we observed, which is the
+    # closest stand-in for the uncontested timing on that hardware.
     n_runs = 7
     pl_times = []
     pd_times = []
@@ -165,12 +160,9 @@ def test_biz_val_predict_nan_guard_polars_faster_than_pandas_at_100k_rows():
         f"pandas min={pd_min * 1000:.1f}ms med={pd_med * 1000:.1f}ms / "
         f"speedup min={speedup_min:.2f}x med={speedup_med:.2f}x"
     )
-    # The reference 6.73x speedup was measured on a quiet dev box; under
-    # xdist worker contention min() can still drift to ~0.85x even though
-    # polars is genuinely faster. 0.7x floor on the best-of-7 timing
-    # catches a real regression (e.g. accidental dispatch to the legacy
-    # sklearn round-trip on polars input would land sub-0.5x) while
-    # absorbing parallel-worker scheduling noise.
+    # The reference 6.73x speedup was measured on a quiet dev box; under xdist worker contention min() can still drift to ~0.85x even though polars is genuinely
+    # faster. 0.7x floor on the best-of-7 timing catches a real regression (e.g. accidental dispatch to the legacy sklearn round-trip on polars input would land
+    # sub-0.5x) while absorbing parallel-worker scheduling noise.
     assert speedup_min >= 0.7, (
         f"polars-native NaN-guard slower than legacy by >30% at n=100k "
         f"(min-time speedup={speedup_min:.2f}x, median={speedup_med:.2f}x; "

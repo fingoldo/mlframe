@@ -1,30 +1,22 @@
 """Post-selection-inference holdout re-scoring (winner's-curse de-bias).
 
-The discovery driver selects the winner spec(s) on the SAME ``mi_gain`` statistic
-it then reports. Because that number is the MAX over many candidates evaluated on
-ONE screening sample, it is optimistically biased upward -- the classic winner's
-curse / post-selection-inference gap. The ``mi_gain_lcb`` / FDR gate de-bias the
-ADMISSION decision but not the reported point gain.
+The discovery driver selects the winner spec(s) on the SAME ``mi_gain`` statistic it then reports. Because that number is the MAX over many candidates evaluated
+on ONE screening sample, it is optimistically biased upward -- the classic winner's curse / post-selection-inference gap. The ``mi_gain_lcb`` / FDR gate de-bias
+the ADMISSION decision but not the reported point gain.
 
-The cure is a fresh holdout the discovery never touched: ``_fit.py`` carves
-``honest_holdout_frac`` of the train rows out BEFORE screening (so the screening
-sample, FDR gate, tiny-rerank, multi-base promotion and opt-in steps all consume
-only the disjoint screening pool), and this module RE-SCORES only the FINAL
-selected spec(s) on the holdout -- recomputing ``MI(T, X_remaining) - MI(y, X_remaining)``
-on rows no selection decision ever saw. The feature set is NOT identical to the
-in-screen one: the holdout keeps every usable feature except the base's parents,
-while in-screen ``X_remaining`` is also de-duplicated (near-collinear drop) and
-loses base-carrying columns. So the honest number and the in-screen ``mi_gain``
-are not directly comparable (audit 34-F6). The result is an honest, materially
-less biased generalisation gain, stamped onto each spec alongside (NOT replacing)
-the in-screen ``mi_gain``.
+The cure is a fresh holdout the discovery never touched: ``_fit.py`` carves ``honest_holdout_frac`` of the train rows out BEFORE screening (so the screening
+sample, FDR gate, tiny-rerank, multi-base promotion and opt-in steps all consume only the disjoint screening pool), and this module RE-SCORES only the FINAL
+selected spec(s) on the holdout -- recomputing ``MI(T, X_remaining) - MI(y, X_remaining)`` on rows no selection decision ever saw. The feature set is NOT
+identical to the in-screen one: the holdout keeps every usable feature except the base's parents, while in-screen ``X_remaining`` is also de-duplicated
+(near-collinear drop) and loses base-carrying columns. So the honest number and the in-screen ``mi_gain`` are not directly comparable (audit 34-F6). The result
+is an honest, materially less biased generalisation gain, stamped onto each spec alongside (NOT replacing) the in-screen ``mi_gain``.
 
-100GB-frame rule: the holdout is referenced by INDEX (a row-index slice of
-``train_idx``); only the narrow per-column gathers on those holdout rows are
+100GB-frame rule: the holdout is referenced by INDEX (a row-index slice of ``train_idx``); only the narrow per-column gathers on those holdout rows are
 materialised, never a frame copy.
 """
 from __future__ import annotations
 
+from ._row_digest import rows_digest as _rows_digest
 from ._spec_shared import spec_base_columns
 
 import logging
@@ -86,23 +78,18 @@ def split_screening_holdout(
 ) -> tuple[np.ndarray, np.ndarray | None]:
     """Carve ``train_idx`` into (screening_pool, honest_holdout) by index.
 
-    Returns ``(screen_idx, holdout_idx)`` where the two are DISJOINT and their
-    union (as a set) is ``train_idx``. ``holdout_idx`` is ``None`` (no split)
-    when the feature is disabled (``holdout_frac`` falsy / <= 0) or when either
-    side would fall below its minimum row floor -- in that case every train row
-    stays in the screening pool, preserving the pre-feature behaviour exactly.
+    Returns ``(screen_idx, holdout_idx)`` where the two are DISJOINT and their union (as a set) is ``train_idx``. ``holdout_idx`` is ``None`` (no split) when the
+    feature is disabled (``holdout_frac`` falsy / <= 0) or when either side would fall below its minimum row floor -- in that case every train row stays in the
+    screening pool, preserving the pre-feature behaviour exactly.
 
-    The split is a SEEDED permutation slice: a random subset is held out (not a
-    tail slice) so the holdout is an i.i.d. draw rather than the latest rows
-    (which on temporal data would be a distribution-shifted, non-representative
-    estimate). No frame copy -- only the integer index array is partitioned.
+    The split is a SEEDED permutation slice: a random subset is held out (not a tail slice) so the holdout is an i.i.d. draw rather than the latest rows (which on
+    temporal data would be a distribution-shifted, non-representative estimate). No frame copy -- only the integer index array is partitioned.
     """
     train_idx = np.asarray(train_idx)
     if not holdout_frac or holdout_frac <= 0.0:
         return train_idx, None
     if holdout_frac >= 1.0:
-        # Degenerate config: a full holdout leaves nothing to screen on. Treat
-        # as disabled rather than starving the screening pass.
+        # Degenerate config: a full holdout leaves nothing to screen on. Treat as disabled rather than starving the screening pass.
         logger.warning(
             "[CompositeTargetDiscovery] honest_holdout_frac=%.3f >= 1.0 leaves no " "screening rows; disabling the holdout split for this fit.",
             holdout_frac,
@@ -119,17 +106,14 @@ def split_screening_holdout(
         )
         return train_idx, None
     rng = np.random.default_rng(random_state)
-    # GROUP-DISJOINT holdout when group ids align to ``train_idx``: hold out WHOLE groups so the
-    # winner's-curse de-bias measures generalisation to UNSEEN groups -- the actual deployment regime
-    # under a group-aware split. An i.i.d. row holdout keeps same-group rows on both sides, so its
-    # "honest gain" is blind to the only failure mode that matters here (a residual whose inverse
-    # extrapolates on unseen groups). Falls back to the i.i.d. row split when groups are absent /
-    # mis-aligned / too few to hit the holdout fraction.
+    # GROUP-DISJOINT holdout when group ids align to ``train_idx``: hold out WHOLE groups so the winner's-curse de-bias measures generalisation to UNSEEN groups --
+    # the actual deployment regime under a group-aware split. An i.i.d. row holdout keeps same-group rows on both sides, so its "honest gain" is blind to the only
+    # failure mode that matters here (a residual whose inverse extrapolates on unseen groups). Falls back to the i.i.d. row split when groups are absent / mis-aligned
+    # / too few to hit the holdout fraction.
     if group_ids is not None:
         g = np.asarray(group_ids)
-        # One contract, the one every other reader of the rerank group ids uses: frame-aligned, indexed by train_idx. The
-        # carve used to treat a length-n array as aligned to train_idx instead, which is only the same thing when
-        # train_idx is arange(n).
+        # One contract, the one every other reader of the rerank group ids uses: frame-aligned, indexed by train_idx. The carve used to treat a length-n array as aligned
+        # to train_idx instead, which is only the same thing when train_idx is arange(n).
         if n and g.shape[0] <= int(np.max(train_idx)):
             raise ValueError(f"group_ids has {g.shape[0]} rows but train_idx reaches row {int(np.max(train_idx))}; group ids must be aligned to the frame")
         g_train = g[train_idx]
@@ -151,18 +135,14 @@ def split_screening_holdout(
 def carve_screening_holdout(self, train_idx: np.ndarray) -> tuple[np.ndarray, np.ndarray | None]:
     """Split ``train_idx`` into the screening pool + honest holdout and stash the attrs.
 
-    Returns ``(screen_idx, holdout_idx)``. Sets ``full_train_idx_`` (the union, for honest
-    accounting), ``honest_holdout_idx_`` (the disjoint holdout for the post-selection
-    re-score), and ``train_idx_`` (the screening pool -- the rows actually used to FIT
-    transform params + score, so it stays aligned to ``_auto_base_pool`` which holds
-    ``base[train_idx]``). ``holdout_idx`` is ``None`` when the split is disabled / too small.
+    Returns ``(screen_idx, holdout_idx)``. Sets ``full_train_idx_`` (the union, for honest accounting), ``honest_holdout_idx_`` (the disjoint holdout for the
+    post-selection re-score), and ``train_idx_`` (the screening pool -- the rows actually used to FIT transform params + score, so it stays aligned to
+    ``_auto_base_pool`` which holds ``base[train_idx]``). ``holdout_idx`` is ``None`` when the split is disabled / too small.
     """
-    # Stability-check sharing: ``fit_with_stability_check`` carves the honest holdout ONCE for the
-    # whole replicate sweep and hands each replicate a subsample of the SCREEN pool only. Each
-    # replicate must then reuse that shared holdout instead of carving its own -- per-replicate
-    # carves draw holdouts that overlap other replicates' screening pools, so no row set stays
-    # "never touched" across the sweep (plus each replicate pays a redundant carve). The attribute is
-    # a (possibly empty) index array; empty means the holdout is disabled for the whole sweep.
+    # Stability-check sharing: ``fit_with_stability_check`` carves the honest holdout ONCE for the whole replicate sweep and hands each replicate a subsample of the
+    # SCREEN pool only. Each replicate must then reuse that shared holdout instead of carving its own -- per-replicate carves draw holdouts that overlap other
+    # replicates' screening pools, so no row set stays "never touched" across the sweep (plus each replicate pays a redundant carve). The attribute is a (possibly
+    # empty) index array; empty means the holdout is disabled for the whole sweep.
     _shared = getattr(self, "_stability_shared_holdout_idx", None)
     if _shared is not None:
         shared = np.asarray(_shared)
@@ -193,10 +173,9 @@ def carve_screening_holdout(self, train_idx: np.ndarray) -> tuple[np.ndarray, np
 def split_holdout_select_report(holdout_idx: np.ndarray | None, random_state: int, *, min_side_rows: int = 50) -> tuple:
     """Halve the honest holdout into ``(selection_rows, report_rows)``.
 
-    The carve promises rows no decision ever saw, but the drop gate, the honest-OOF rank key and the cross-target budget
-    all read the holdout, and the number stamped on each surviving spec is then measured on those same rows. That number
-    is a maximum over the survivors of a comparison made on the very rows it reports, so it carries the winner's curse
-    the carve exists to remove, and it gets more optimistic the more candidates the gates reject.
+    The carve promises rows no decision ever saw, but the drop gate, the honest-OOF rank key and the cross-target budget all read the holdout, and the number
+    stamped on each surviving spec is then measured on those same rows. That number is a maximum over the survivors of a comparison made on the very rows it
+    reports, so it carries the winner's curse the carve exists to remove, and it gets more optimistic the more candidates the gates reject.
 
     Splitting the holdout keeps both jobs honest: the selection half feeds every gate and ranking, the report half is
     read only by the final re-score. Below ``2 * min_side_rows`` there is nothing to split -- both halves would be too
@@ -220,10 +199,8 @@ def _build_x_remaining_holdout(
 ) -> np.ndarray:
     """X-remaining (all usable features MINUS the spec's base column(s)) on holdout rows.
 
-    Mirrors the in-screen ``x_remaining_matrix`` construction: the base column(s)
-    are excluded so ``MI(., X_remaining)`` isolates the transform effect rather
-    than re-measuring the dominant base feature. Unary specs (no base) keep the
-    FULL feature matrix, exactly as the in-screen unary sentinel context does.
+    Mirrors the in-screen ``x_remaining_matrix`` construction: the base column(s) are excluded so ``MI(., X_remaining)`` isolates the transform effect rather than
+    re-measuring the dominant base feature. Unary specs (no base) keep the FULL feature matrix, exactly as the in-screen unary sentinel context does.
     """
     base_set = set(base_columns)
     cols = [c for c in usable_features if c not in base_set]
@@ -234,9 +211,8 @@ def _build_x_remaining_holdout(
 
 
 def _rescore_one_spec(spec, *, df, holdout_idx, y_holdout, x_remaining_for, prebinned_for, estimator, nbins, aggregation, n_neighbors, random_state, mi_y_memo, mi_y_memo_lock) -> None:
-    """Recompute one spec's honest MI gain on the held-out rows and write it back onto the frozen spec in place via
-    ``object.__setattr__``; any failure (unknown transform, empty remaining-feature matrix) leaves the spec's honest
-    fields untouched."""
+    """Recompute one spec's honest MI gain on the held-out rows and write it back onto the frozen spec in place via ``object.__setattr__``; any failure (unknown
+    transform, empty remaining-feature matrix) leaves the spec's honest fields untouched."""
     try:
         transform = get_transform(spec.transform_name)
     except UnknownTransformError as _exc:
@@ -247,8 +223,7 @@ def _rescore_one_spec(spec, *, df, holdout_idx, y_holdout, x_remaining_for, preb
     if x_remaining.shape[1] == 0:
         return
     # Materialise the base argument shape the transform.forward expects:
-    # a (n,) vector for single-base / a (n, k) matrix for multi-base /
-    # a zeros placeholder for unary (forward ignores it).
+    # a (n,) vector for single-base / a (n, k) matrix for multi-base / a zeros placeholder for unary (forward ignores it).
     if not base_columns:
         base_arg = np.zeros(holdout_idx.size, dtype=np.float64)
     elif len(base_columns) == 1:
@@ -256,9 +231,8 @@ def _rescore_one_spec(spec, *, df, holdout_idx, y_holdout, x_remaining_for, preb
     else:
         base_arg = np.column_stack([_extract_column_array(df, c, rows=holdout_idx).astype(np.float64) for c in base_columns])
     y_h = y_holdout.astype(np.float64)
-    # Domain filter on holdout, then the fitted-domain refinement -- the SAME
-    # two-stage gate eval_one_transform applies, so T and y are scored on the
-    # identical row population (else mi_t / mi_y compare different rows).
+    # Domain filter on holdout, then the fitted-domain refinement -- the SAME two-stage gate eval_one_transform applies, so T and y are scored on the identical row
+    # population (else mi_t / mi_y compare different rows).
     try:
         valid = np.asarray(transform.domain_check(y_h, base_arg), dtype=bool)
     except Exception as exc:  # -- degenerate holdout for this spec
@@ -302,7 +276,7 @@ def _rescore_one_spec(spec, *, df, holdout_idx, y_holdout, x_remaining_for, preb
             n_neighbors=n_neighbors, random_state=random_state,
             estimator=estimator, **_mi_kwargs,
         )
-    _memo_key = (tuple(base_columns), hash(valid.tobytes()))
+    _memo_key = (tuple(base_columns), _rows_digest(np.packbits(valid)))
     with mi_y_memo_lock:
         _mi_y_cached = mi_y_memo.get(_memo_key)
     if _mi_y_cached is None:
@@ -337,12 +311,10 @@ def apply_honest_holdout(
 ) -> None:
     """Leakage-guarded driver for the post-selection re-score (called from ``_fit.py``).
 
-    The winner set is FINAL here (eps/FDR gate, top-k trim, alpha-drift, linres->diff
-    collapse, tiny-rerank, multi-base promotion + dedup, opt-in steps all done). Assert
-    the holdout never entered the screening pool, then re-score the survivors on it. A
-    re-score failure is non-fatal -- the specs keep ``honest_holdout_gain=None`` and the
-    in-screen ``mi_gain`` is unaffected -- because the honest gain is a diagnostic
-    overlay, never load-bearing for the spec itself.
+    The winner set is FINAL here (eps/FDR gate, top-k trim, alpha-drift, linres->diff collapse, tiny-rerank, multi-base promotion + dedup, opt-in steps all done).
+    Assert the holdout never entered the screening pool, then re-score the survivors on it. A re-score failure is non-fatal -- the specs keep
+    ``honest_holdout_gain=None`` and the in-screen ``mi_gain`` is unaffected -- because the honest gain is a diagnostic overlay, never load-bearing for the spec
+    itself.
     """
     from .._row_roles import note_rows
 
@@ -371,26 +343,20 @@ def rescore_specs_on_holdout(
 ) -> None:
     """Stamp an honest holdout gain onto each FINAL spec (in place, frozen-safe).
 
-    For every spec in ``kept_specs`` this recomputes
-    ``honest_gain = MI(T_holdout, X_remaining_holdout) - MI(y_holdout, X_remaining_holdout)``
-    on the never-touched holdout rows, using the spec's ALREADY-FITTED params (the
-    transform is NOT re-fit -- re-fitting on holdout would defeat the point; we
-    measure how the in-screen-fitted transform generalises). The two MIs use the
-    SAME estimator / nbins / aggregation config the in-screen path used, so the
-    honest gain is directly comparable to the in-screen ``mi_gain``.
+    For every spec in ``kept_specs`` this recomputes ``honest_gain = MI(T_holdout, X_remaining_holdout) - MI(y_holdout, X_remaining_holdout)`` on the never-touched
+    holdout rows, using the spec's ALREADY-FITTED params (the transform is NOT re-fit -- re-fitting on holdout would defeat the point; we measure how the
+    in-screen-fitted transform generalises). The two MIs use the SAME estimator / nbins / aggregation config the in-screen path used, so the honest gain is directly
+    comparable to the in-screen ``mi_gain``.
 
-    The spec dataclass is frozen, so the honest fields are written via
-    ``object.__setattr__``. A degenerate spec (no holdout, too few valid rows,
-    transform raises) leaves ``honest_holdout_gain=None`` -- the caller / report
-    then falls back to the in-screen gain for that spec, clearly labelled.
+    The spec dataclass is frozen, so the honest fields are written via ``object.__setattr__``. A degenerate spec (no holdout, too few valid rows, transform raises)
+    leaves ``honest_holdout_gain=None`` -- the caller / report then falls back to the in-screen gain for that spec, clearly labelled.
     """
     if holdout_idx is None or holdout_idx.size == 0 or not kept_specs:
         return
     cfg = self.config
-    # Cap the re-scored rows the same way the in-screen MI is capped. The holdout is a fraction of train with no cap of
-    # its own, so on a multi-million-row frame every spec pulled the full feature block for all holdout rows, twice, in
-    # parallel threads. The honest gain is an MI difference, which saturates at the same sample size the screen uses;
-    # above the cap a seeded draw is taken, below it every row is kept and the stamped numbers are unchanged.
+    # Cap the re-scored rows the same way the in-screen MI is capped. The holdout is a fraction of train with no cap of its own, so on a multi-million-row frame every
+    # spec pulled the full feature block for all holdout rows, twice, in parallel threads. The honest gain is an MI difference, which saturates at the same sample
+    # size the screen uses; above the cap a seeded draw is taken, below it every row is kept and the stamped numbers are unchanged.
     _mi_cap = getattr(cfg, "mi_sample_n", 100000)
     holdout_idx = np.asarray(holdout_idx)
     if _mi_cap is not None and int(_mi_cap) > 0 and holdout_idx.size > int(_mi_cap):
@@ -407,10 +373,9 @@ def rescore_specs_on_holdout(
     n_neighbors = int(getattr(cfg, "mi_n_neighbors", 3))
     random_state = int(getattr(cfg, "random_state", 42))
     y_holdout = y_full[holdout_idx]
-    # ``mi_y = MI(y_holdout, X_remaining)`` depends only on (the spec's base-column set, the valid
-    # row mask) -- specs sharing both would recompute the identical scalar. Memoise across specs;
-    # the biggest win is on the knn estimator where each per-column Kraskov call dominates cost.
-    # Lock-guarded -- the per-spec re-scores run from a thread pool below.
+    # ``mi_y = MI(y_holdout, X_remaining)`` depends only on (the spec's base-column set, the valid row mask) -- specs sharing both would recompute the identical
+    # scalar. Memoise across specs; the biggest win is on the knn estimator where each per-column Kraskov call dominates cost. Lock-guarded -- the per-spec re-scores
+    # run from a thread pool below.
     _mi_y_memo: dict[tuple, float] = {}
     _mi_y_memo_lock = threading.Lock()
     # X-remaining depends only on the spec's base-column set, so specs sharing a base rebuilt the identical matrix --
@@ -425,14 +390,12 @@ def rescore_specs_on_holdout(
     def _x_remaining_for(base_columns: Sequence[str]) -> np.ndarray:
         """The holdout X-remaining matrix for this base set, built once and shared across the specs that need it."""
         key = tuple(sorted(base_columns))
-        # The lock is held across the build, not just around the dict: the re-scores start together, so a
-        # check-then-build would have every thread miss the empty cache and build its own copy, which is the
-        # duplication this cache exists to remove.
+        # The lock is held across the build, not just around the dict: the re-scores start together, so a check-then-build would have every thread miss the empty cache
+        # and build its own copy, which is the duplication this cache exists to remove.
         with _x_remaining_lock:
             cached = _x_remaining_cache.get(key)
             if cached is None:
-                # Every base set's matrix is a column subset of the one over all usable features: gather that once and
-                # slice it, instead of one gather per base set.
+                # Every base set's matrix is a column subset of the one over all usable features: gather that once and slice it, instead of one gather per base set.
                 if "__all__" not in _x_remaining_cache:
                     _x_remaining_cache["__all__"] = _build_x_remaining_holdout(df, usable_features, (), holdout_idx)
                 from .._synthetic_bases import dropped_columns
@@ -447,9 +410,8 @@ def rescore_specs_on_holdout(
     def _prebinned_for(base_columns: Sequence[str]) -> np.ndarray:
         """The bin codes of this base set's X-remaining matrix, quantile-binned once and shared across specs.
 
-        The bin estimator re-quantiles every feature column on each call, twice per spec. The codes depend only on the
-        columns and the row set, so binning once per base set makes each later MI a pure histogram pass; the aggregated
-        MI is the same number the per-call binning produced.
+        The bin estimator re-quantiles every feature column on each call, twice per spec. The codes depend only on the columns and the row set, so binning once per base
+        set makes each later MI a pure histogram pass; the aggregated MI is the same number the per-call binning produced.
         """
         key = tuple(sorted(base_columns))
         # The matrix is fetched BEFORE the lock: taking it inside would re-enter the same non-reentrant lock that

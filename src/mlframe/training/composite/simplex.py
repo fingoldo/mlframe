@@ -1,13 +1,9 @@
 """Composite estimator for COMPOSITIONAL / simplex-valued targets.
 
-A compositional target is a vector ``y`` of shape ``(n, K)`` where every row is a
-proper composition: every part is non-negative and the ``K`` parts sum to 1
-(market shares, expenditure proportions, mineral assays, topic mixtures, vote
-shares, ...). Such data lives on the (K-1)-dimensional simplex, NOT in free
-Euclidean space. A plain per-part regressor ignores both constraints and routinely
-predicts negative parts or rows whose sum is far from 1 -- predictions that are
-simply not valid compositions, and whose Euclidean error is meaningless because the
-simplex geometry is not Euclidean (Aitchison geometry).
+A compositional target is a vector ``y`` of shape ``(n, K)`` where every row is a proper composition: every part is non-negative and the ``K`` parts sum to 1
+(market shares, expenditure proportions, mineral assays, topic mixtures, vote shares, ...). Such data lives on the (K-1)-dimensional simplex, NOT in free
+Euclidean space. A plain per-part regressor ignores both constraints and routinely predicts negative parts or rows whose sum is far from 1 -- predictions that
+are simply not valid compositions, and whose Euclidean error is meaningless because the simplex geometry is not Euclidean (Aitchison geometry).
 
 ``CompositeSimplexEstimator`` solves this the textbook way (Aitchison 1986):
 
@@ -23,30 +19,21 @@ simplex geometry is not Euclidean (Aitchison geometry).
     inverse Helmert rotation + softmax -- so every prediction is, BY
     CONSTRUCTION, a valid composition: strictly positive parts that sum to 1.
 
-Zeros. The log-ratio is undefined at exact zeros, so we apply a small
-multiplicative replacement (Martin-Fernandez et al. 2003): each zero part is set
-to a small ``delta``, the non-zero parts are scaled by ``1 - (#zeros * delta)`` so
-the row still sums to 1. This is the standard zero-replacement for log-ratio
+Zeros. The log-ratio is undefined at exact zeros, so we apply a small multiplicative replacement (Martin-Fernandez et al. 2003): each zero part is set to a
+small ``delta``, the non-zero parts are scaled by ``1 - (#zeros * delta)`` so the row still sums to 1. This is the standard zero-replacement for log-ratio
 analysis and preserves the relative structure of the non-zero parts.
 
-K=2. With two parts ``alr`` reduces to the single coordinate ``log(y1 / y0)`` and
-the softmax inverse reduces to the logistic function -- i.e. the estimator becomes
-exactly a logistic / log-odds regression on the share, the correct 2-part special
-case.
+K=2. With two parts ``alr`` reduces to the single coordinate ``log(y1 / y0)`` and the softmax inverse reduces to the logistic function -- i.e. the estimator
+becomes exactly a logistic / log-odds regression on the share, the correct 2-part special case.
 
-Why a dedicated estimator (vs ``CompositeMultiOutputEstimator``). The multi-output
-wrapper fits ``K`` INDEPENDENT per-column regressors on the raw parts; nothing
-couples them, so the predictions do not sum to 1 and can go negative. This
-estimator instead models the composition jointly through the log-ratio map, which
-is what makes the inversion produce a valid simplex point.
+Why a dedicated estimator (vs ``CompositeMultiOutputEstimator``). The multi-output wrapper fits ``K`` INDEPENDENT per-column regressors on the raw parts;
+nothing couples them, so the predictions do not sum to 1 and can go negative. This estimator instead models the composition jointly through the log-ratio map,
+which is what makes the inversion produce a valid simplex point.
 
 cProfile (fit + predict, n=20k, K=5, LightGBM n_estimators=100): ~0.55 s total,
-of which ~0.48 s is inside the K-1 inner LightGBM fits and their predict calls.
-The wrapper-side log-ratio forward/inverse is pure vectorised numpy (a couple of
-``np.log`` / ``np.exp`` / one ``(K, K-1)`` matmul for ``ilr``) and measures
-<1 ms combined at this shape, so there is NO actionable wrapper-side speedup --
-the cost is the K-1 inner fits, each already internally threaded. No numba / GPU
-ladder is warranted (the transform is O(n*K), called twice per fit).
+of which ~0.48 s is inside the K-1 inner LightGBM fits and their predict calls. The wrapper-side log-ratio forward/inverse is pure vectorised numpy (a couple of
+``np.log`` / ``np.exp`` / one ``(K, K-1)`` matmul for ``ilr``) and measures <1 ms combined at this shape, so there is NO actionable wrapper-side speedup -- the
+cost is the K-1 inner fits, each already internally threaded. No numba / GPU ladder is warranted (the transform is O(n*K), called twice per fit).
 """
 from __future__ import annotations
 
@@ -58,21 +45,17 @@ from sklearn.base import BaseEstimator, MultiOutputMixin, RegressorMixin, clone
 
 logger = logging.getLogger(__name__)
 
-# Default multiplicative zero-replacement magnitude. Small enough not to distort
-# the relative structure of the non-zero parts, large enough to keep the
-# subsequent log finite. 1e-6 is the common choice in the compositional-data
-# literature for proportions reported to ~5 significant figures.
+# Default multiplicative zero-replacement magnitude. Small enough not to distort the relative structure of the non-zero parts, large enough to keep the subsequent
+# log finite. 1e-6 is the common choice in the compositional-data literature for proportions reported to ~5 significant figures.
 _DEFAULT_ZERO_DELTA: float = 1e-6
 
 
 def _ilr_basis(k: int) -> np.ndarray:
     """Return the ``(K, K-1)`` Helmert-style orthonormal ILR contrast basis.
 
-    Columns are an orthonormal basis of the sum-to-zero hyperplane (the clr
-    image), so ``V.T @ V == I_{K-1}`` and ``V @ V.T`` is the centring projector.
-    Column ``j`` (0-indexed) contrasts the first ``j+1`` parts against part
-    ``j+1``, scaled to unit norm -- the standard Egozcue et al. (2003) sequential
-    binary partition basis.
+    Columns are an orthonormal basis of the sum-to-zero hyperplane (the clr image), so ``V.T @ V == I_{K-1}`` and ``V @ V.T`` is the centring projector. Column
+    ``j`` (0-indexed) contrasts the first ``j+1`` parts against part ``j+1``, scaled to unit norm -- the standard Egozcue et al. (2003) sequential binary partition
+    basis.
     """
     v = np.zeros((k, k - 1), dtype=np.float64)
     for j in range(k - 1):
@@ -87,10 +70,8 @@ def _ilr_basis(k: int) -> np.ndarray:
 def multiplicative_zero_replacement(y: np.ndarray, delta: float = _DEFAULT_ZERO_DELTA) -> np.ndarray:
     """Replace exact zeros in each composition row, keeping the row sum at 1.
 
-    Each zero part becomes ``delta``; the non-zero parts in that row are scaled by
-    ``1 - n_zero * delta`` so the closure (sum-to-1) is preserved. Rows with no
-    zeros are returned unchanged. Operates on a fresh array (``y`` is the small
-    target matrix, not the feature frame, so a copy here is cheap and safe).
+    Each zero part becomes ``delta``; the non-zero parts in that row are scaled by ``1 - n_zero * delta`` so the closure (sum-to-1) is preserved. Rows with no zeros
+    are returned unchanged. Operates on a fresh array (``y`` is the small target matrix, not the feature frame, so a copy here is cheap and safe).
     """
     out = np.array(y, dtype=np.float64, copy=True)
     n_zero = (out <= 0.0).sum(axis=1)
@@ -106,11 +87,9 @@ def multiplicative_zero_replacement(y: np.ndarray, delta: float = _DEFAULT_ZERO_
 def _close(y: np.ndarray) -> np.ndarray:
     """Normalise each row to sum to 1 (the closure operation).
 
-    A degenerate row whose parts sum to <=0 (an all-zero row, or all-negative
-    noise) carries no relative information and would make the naive ``y / s``
-    produce NaN/inf that silently corrupts the downstream log-ratio target. Such
-    rows are mapped to the uniform composition ``1/K`` -- the no-information point
-    of the simplex -- so the log-ratio map stays finite.
+    A degenerate row whose parts sum to <=0 (an all-zero row, or all-negative noise) carries no relative information and would make the naive ``y / s`` produce
+    NaN/inf that silently corrupts the downstream log-ratio target. Such rows are mapped to the uniform composition ``1/K`` -- the no-information point of the
+    simplex -- so the log-ratio map stays finite.
     """
     s = y.sum(axis=1, keepdims=True)
     bad = ~np.isfinite(s[:, 0]) | (s[:, 0] <= 0.0)
@@ -124,9 +103,8 @@ def _close(y: np.ndarray) -> np.ndarray:
 def alr_forward(y: np.ndarray, ref: int) -> np.ndarray:
     """Additive log-ratio: ``(n, K)`` composition -> ``(n, K-1)`` coordinates.
 
-    Coordinate ``j`` is ``log(y_j / y_ref)`` for every part ``j != ref``, in the
-    original part order with ``ref`` dropped. Inputs must be strictly positive
-    (apply :func:`multiplicative_zero_replacement` first).
+    Coordinate ``j`` is ``log(y_j / y_ref)`` for every part ``j != ref``, in the original part order with ``ref`` dropped. Inputs must be strictly positive (apply
+    :func:`multiplicative_zero_replacement` first).
     """
     logy = np.log(y)
     keep = [j for j in range(y.shape[1]) if j != ref]
@@ -136,8 +114,7 @@ def alr_forward(y: np.ndarray, ref: int) -> np.ndarray:
 def alr_inverse(z: np.ndarray, ref: int, k: int) -> np.ndarray:
     """Invert ALR coordinates back to a valid ``(n, K)`` composition via softmax.
 
-    Re-inserts a zero log-ratio at the reference position, then softmaxes, so the
-    output is strictly positive and sums to 1 by construction. Numerically stable
+    Re-inserts a zero log-ratio at the reference position, then softmaxes, so the output is strictly positive and sums to 1 by construction. Numerically stable
     (subtracts the row-max before ``exp``).
     """
     n = z.shape[0]
@@ -153,8 +130,7 @@ def alr_inverse(z: np.ndarray, ref: int, k: int) -> np.ndarray:
 def ilr_forward(y: np.ndarray, basis: np.ndarray) -> np.ndarray:
     """Isometric log-ratio: ``(n, K)`` composition -> ``(n, K-1)`` coordinates.
 
-    Centres the log composition (clr) then projects onto the orthonormal
-    ``basis`` (shape ``(K, K-1)``). Inputs must be strictly positive.
+    Centres the log composition (clr) then projects onto the orthonormal ``basis`` (shape ``(K, K-1)``). Inputs must be strictly positive.
     """
     logy = np.log(y)
     clr = logy - logy.mean(axis=1, keepdims=True)
@@ -164,8 +140,7 @@ def ilr_forward(y: np.ndarray, basis: np.ndarray) -> np.ndarray:
 def ilr_inverse(z: np.ndarray, basis: np.ndarray) -> np.ndarray:
     """Invert ILR coordinates back to a valid ``(n, K)`` composition.
 
-    Rotates the coordinates back to clr space (``z @ basis.T``) then softmaxes,
-    giving strictly-positive parts that sum to 1 by construction.
+    Rotates the coordinates back to clr space (``z @ basis.T``) then softmaxes, giving strictly-positive parts that sum to 1 by construction.
     """
     clr = z @ basis.T
     clr -= clr.max(axis=1, keepdims=True)
@@ -176,9 +151,8 @@ def ilr_inverse(z: np.ndarray, basis: np.ndarray) -> np.ndarray:
 def aitchison_distance(a: np.ndarray, b: np.ndarray, delta: float = _DEFAULT_ZERO_DELTA) -> np.ndarray:
     """Per-row Aitchison distance between two ``(n, K)`` compositions.
 
-    The Aitchison distance is the Euclidean distance between the clr vectors --
-    the natural metric on the simplex. Both inputs are closed + zero-replaced
-    first so the clr is finite.
+    The Aitchison distance is the Euclidean distance between the clr vectors -- the natural metric on the simplex. Both inputs are closed + zero-replaced first so
+    the clr is finite.
     """
     pa = np.log(multiplicative_zero_replacement(_close(a), delta))
     pb = np.log(multiplicative_zero_replacement(_close(b), delta))
@@ -193,31 +167,24 @@ class CompositeSimplexEstimator(MultiOutputMixin, RegressorMixin, BaseEstimator)
     Parameters
     ----------
     base_estimator
-        Prototype regressor cloned once per log-ratio coordinate (``K-1`` clones).
-        Each clone is fit on ``X`` against one unconstrained coordinate.
+        Prototype regressor cloned once per log-ratio coordinate (``K-1`` clones). Each clone is fit on ``X`` against one unconstrained coordinate.
     transform
-        ``"ilr"`` (default, isometric -- isometric/orthonormal, basis-symmetric)
-        or ``"alr"`` (additive -- simpler, asymmetric in the reference part).
+        ``"ilr"`` (default, isometric -- isometric/orthonormal, basis-symmetric) or ``"alr"`` (additive -- simpler, asymmetric in the reference part).
     reference
-        Reference part index for ``alr`` (ignored for ``ilr``). Defaults to the
-        last part (``K-1``).
+        Reference part index for ``alr`` (ignored for ``ilr``). Defaults to the last part (``K-1``).
     zero_delta
         Multiplicative zero-replacement magnitude (see
         :func:`multiplicative_zero_replacement`).
     per_coordinate_base
-        Optional sequence of ``CompositeTargetEstimator`` kwargs dicts, one per
-        coordinate. When given, each coordinate is fit through an inner
-        ``CompositeTargetEstimator`` on the log-ratio scale (so a coordinate can
-        carry its own affine base / transform on top of the log-ratio target)
-        instead of a bare ``base_estimator`` clone.
+        Optional sequence of ``CompositeTargetEstimator`` kwargs dicts, one per coordinate. When given, each coordinate is fit through an inner
+        ``CompositeTargetEstimator`` on the log-ratio scale (so a coordinate can carry its own affine base / transform on top of the log-ratio target) instead of a bare
+        ``base_estimator`` clone.
 
     Notes
     -----
-    The default ``transform`` is ``"ilr"`` because it is isometric (preserves
-    distances, basis-symmetric) and free of the arbitrary reference-part choice
-    that makes ``alr`` non-isometric; ``alr`` remains available and is the natural
-    choice when one part is a meaningful denominator. Per the project default
-    policy, the more correct path (ilr) ships as the default, not opt-in.
+    The default ``transform`` is ``"ilr"`` because it is isometric (preserves distances, basis-symmetric) and free of the arbitrary reference-part choice that makes
+    ``alr`` non-isometric; ``alr`` remains available and is the natural choice when one part is a meaningful denominator. Per the project default policy, the more
+    correct path (ilr) ships as the default, not opt-in.
     """
 
     def __init__(
@@ -316,12 +283,11 @@ class CompositeSimplexEstimator(MultiOutputMixin, RegressorMixin, BaseEstimator)
     def score(self, X: Any, y: np.ndarray) -> float:
         """Compositional skill score on the simplex (default ``score_metric='aitchison'``).
 
-        The inherited ``RegressorMixin.score`` is the Euclidean R^2, which is meaningless for compositions (Euclidean
-        distance ignores the constant-sum constraint and the relative scale of the parts). The Aitchison score is the
-        natural analogue: ``1 - SS_aitch(prediction) / SS_aitch(baseline)`` where the squared Aitchison distances are
-        taken against the closed geometric-mean composition (the simplex "mean"). 1.0 is perfect; <= 0 means no better
-        than predicting that constant composition -- exactly the R^2 interpretation, transported to the simplex. Set
-        ``score_metric='euclidean'`` to recover the (meaningless-here but sklearn-contract) Euclidean R^2.
+        The inherited ``RegressorMixin.score`` is the Euclidean R^2, which is meaningless for compositions (Euclidean distance ignores the constant-sum constraint and
+        the relative scale of the parts). The Aitchison score is the natural analogue: ``1 - SS_aitch(prediction) / SS_aitch(baseline)`` where the squared Aitchison
+        distances are taken against the closed geometric-mean composition (the simplex "mean"). 1.0 is perfect; <= 0 means no better than predicting that constant
+        composition -- exactly the R^2 interpretation, transported to the simplex. Set ``score_metric='euclidean'`` to recover the (meaningless-here but
+        sklearn-contract) Euclidean R^2.
         """
         if getattr(self, "score_metric", "aitchison") == "euclidean":
             return float(super().score(X, y))

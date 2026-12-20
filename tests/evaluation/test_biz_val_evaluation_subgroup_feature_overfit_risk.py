@@ -1,8 +1,7 @@
 """biz_value test for ``evaluation.flag_subgroup_only_feature_overfit_risk``.
 
-The win: reproduces the exact source scenario (train ~90/10 cash/revolving, test ~99/1) and confirms a
-revolving-loan-only feature's CV gain gets flagged as overfit-risk, while an equivalent feature scoped to a
-subgroup with STABLE train/test prevalence is correctly NOT flagged.
+The win: reproduces the exact source scenario (train ~90/10 cash/revolving, test ~99/1) and confirms a revolving-loan-only feature's CV gain gets flagged as
+overfit-risk, while an equivalent feature scoped to a subgroup with STABLE train/test prevalence is correctly NOT flagged.
 """
 
 from __future__ import annotations
@@ -54,12 +53,10 @@ def test_zero_cv_delta_never_flagged_even_if_shifted():
 
 
 def test_biz_val_rank_subgroup_feature_overfit_risk_orders_by_known_severity():
-    """Five candidate subgroup-only features, each scoped to its own column with a DIFFERENT, engineered
-    train/test prevalence shift (stable -> mild -> moderate -> severe -> extreme) but the SAME cv_delta, so
-    the true overfit-risk ordering is known by construction (driven purely by shift magnitude). Proves the
-    ranking mode recovers that ordering exactly (Spearman rho == 1.0), which lets a caller with several
-    subgroup-only features prioritize which to drop/re-validate first instead of only getting a per-feature
-    boolean.
+    """Five candidate subgroup-only features, each scoped to its own column with a DIFFERENT, engineered train/test prevalence shift (stable -> mild -> moderate ->
+    severe -> extreme) but the SAME cv_delta, so the true overfit-risk ordering is known by construction (driven purely by shift magnitude). Proves the ranking mode
+    recovers that ordering exactly (Spearman rho == 1.0), which lets a caller with several subgroup-only features prioritize which to drop/re-validate first instead
+    of only getting a per-feature boolean.
     """
     rng = np.random.default_rng(3)
     n = 8000

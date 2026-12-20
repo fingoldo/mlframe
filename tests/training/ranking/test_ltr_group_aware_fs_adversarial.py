@@ -1,10 +1,9 @@
 """Harder adversarial coverage for group-aware LtR feature selection.
 
-Every test here is DISCRIMINATING: pooled (pointwise) MI is the WRONG relevance notion for ranking, so each synthetic
-is built so the pooled MRMR is actively fooled (picks a within-query-useless feature) while the group-aware path is
-correct. A test that passes on the pooled path would be a bad test -- the assertions check BOTH that pooled fails and
-that group-aware succeeds. Constructions covered: the canonical query-confounder, mixed query sizes, many genuine
-signals vs many confounders + noise, a Simpson's-paradox sign-flip feature, and a medium-scale NDCG biz_value win.
+Every test here is DISCRIMINATING: pooled (pointwise) MI is the WRONG relevance notion for ranking, so each synthetic is built so the pooled MRMR is actively
+fooled (picks a within-query-useless feature) while the group-aware path is correct. A test that passes on the pooled path would be a bad test -- the assertions
+check BOTH that pooled fails and that group-aware succeeds. Constructions covered: the canonical query-confounder, mixed query sizes, many genuine signals vs
+many confounders + noise, a Simpson's-paradox sign-flip feature, and a medium-scale NDCG biz_value win.
 """
 
 from __future__ import annotations
@@ -46,9 +45,8 @@ def _ndcg_at_k(y_true, y_score, groups, k=10):
 def _confounder_frame(seed=0, Q=40, m=50):
     """Canonical query-confounded frame.
 
-    ``s_within`` sets the within-query order (the only true ranking signal; grade = within-query quintile 0..4).
-    ``q_confounder`` is CONSTANT within a query and its level (rng.random()*30) is ADDED to relevance, so its POOLED
-    MI with relevance is high while its within-query ranking power is zero. Returns df + column roles.
+    ``s_within`` sets the within-query order (the only true ranking signal; grade = within-query quintile 0..4). ``q_confounder`` is CONSTANT within a query and its
+    level (rng.random()*30) is ADDED to relevance, so its POOLED MI with relevance is high while its within-query ranking power is zero. Returns df + column roles.
     """
     rng = np.random.default_rng(seed)
     rows = []
@@ -102,10 +100,9 @@ def _multi_signal_frame(seed=0, Q=50, m=50):
 def _simpson_frame(seed=0, Q=45, m=50):
     """Simpson's-paradox feature: strong POOLED correlation with rel but no usable WITHIN-query order.
 
-    ``s_within`` is the true within-query signal. ``simpson`` = (large per-query baseline that tracks rel across
-    queries) + (a mild NEGATIVE within-query slope buried in within-query noise). Pooled, the baseline dominates ->
-    high pooled MI (above the true signal's); within a query the order is negative-and-noisy, so its group-aware
-    relevance collapses to ~noise level and the real signal is ranked far above it.
+    ``s_within`` is the true within-query signal. ``simpson`` = (large per-query baseline that tracks rel across queries) + (a mild NEGATIVE within-query slope
+    buried in within-query noise). Pooled, the baseline dominates -> high pooled MI (above the true signal's); within a query the order is negative-and-noisy, so
+    its group-aware relevance collapses to ~noise level and the real signal is ranked far above it.
     """
     rng = np.random.default_rng(seed)
     rows = []
@@ -163,9 +160,8 @@ def test_pooled_mrmr_picks_confounder_group_aware_rejects_it(seed, bins):
     cols = [signal, conf, "noise_0", "noise_1"]
     X, y, g = df[cols], df["rel"].to_numpy(), df[gcol].to_numpy()
 
-    # Sanity: the pointwise premise is that the POOLED score ranks the confounder above the signal. Checked on
-    # pooled MI directly: MRMR's own screen thresholds (screen_fdr_null_quantile etc.) changed defaults, so
-    # whether pooled MRMR happens to keep the confounder is an MRMR-tuning accident, not the premise.
+    # Sanity: the pointwise premise is that the POOLED score ranks the confounder above the signal. Checked on pooled MI directly: MRMR's own screen thresholds
+    # (screen_fdr_null_quantile etc.) changed defaults, so whether pooled MRMR happens to keep the confounder is an MRMR-tuning accident, not the premise.
     pooled = {c: _pooled_pair_mi(X[c].to_numpy(np.float64), y) for c in cols}
     assert pooled[conf] > pooled[signal], f"sanity: pooled MI must rank the confounder above the signal; got {pooled}"
 
@@ -195,9 +191,8 @@ def test_varying_query_sizes_recover_signal(seed):
 @pytest.mark.timeout(numba_disabled_timeout(3600, factor=2))
 @pytest.mark.parametrize("seed", SEEDS)
 def test_many_signals_vs_many_confounders_and_noise(seed):
-    """Two genuine within-query signals + two query-constant confounders + two noise columns: group-aware keeps BOTH
-    signals and drops every confounder, ranking both signals strictly above every confounder by per-query relevance;
-    pooled MRMR is fooled into picking at least one confounder."""
+    """Two genuine within-query signals + two query-constant confounders + two noise columns: group-aware keeps BOTH signals and drops every confounder, ranking both
+    signals strictly above every confounder by per-query relevance; pooled MRMR is fooled into picking at least one confounder."""
     from mlframe.training.ranking._ranker_fs import group_aware_mrmr_select, group_aware_relevance
 
     df, gcol, signals, confs, noise = _multi_signal_frame(seed)
@@ -242,9 +237,8 @@ def test_simpson_paradox_sign_flip_feature(seed):
 
 
 def test_biz_val_group_aware_fs_beats_pooled_on_ndcg_medium_scale():
-    """Medium-scale biz_value: a CatBoostRanker trained on the group-aware selection beats one trained on the pooled
-    pick (the confounder) on mean per-query NDCG@10. The confounder is constant within a query, so a ranker on it
-    cannot order docs inside a query. Floor +0.10 NDCG (measured gap is larger)."""
+    """Medium-scale biz_value: a CatBoostRanker trained on the group-aware selection beats one trained on the pooled pick (the confounder) on mean per-query NDCG@10.
+    The confounder is constant within a query, so a ranker on it cannot order docs inside a query. Floor +0.10 NDCG (measured gap is larger)."""
     pytest.importorskip("catboost")
     from catboost import CatBoostRanker, Pool
 
@@ -261,10 +255,9 @@ def test_biz_val_group_aware_fs_beats_pooled_on_ndcg_medium_scale():
     ga_cols = group_aware_mrmr_select(df[cols][tr], rel[tr], qids[tr], nbins=8, bins=8)
     assert signal in ga_cols and conf not in ga_cols, f"group-aware selection unexpected on medium frame: {ga_cols}"
 
-    # The pooled MRMR is fooled into picking the confounder (proven in test_pooled_mrmr_picks_confounder...); on the
-    # confounder a ranker scores every doc in a query identically -> it cannot order within a query -> poor NDCG. The
-    # full pooled support sometimes also drags in s_within, which would mask the failure, so the pooled pick under test
-    # is the confounder it WRONGLY ranks top -- the feature a pointwise design would commit to.
+    # The pooled MRMR is fooled into picking the confounder (proven in test_pooled_mrmr_picks_confounder...); on the confounder a ranker scores every doc in a query
+    # identically -> it cannot order within a query -> poor NDCG. The full pooled support sometimes also drags in s_within, which would mask the failure, so the
+    # pooled pick under test is the confounder it WRONGLY ranks top -- the feature a pointwise design would commit to.
     pooled_mi = {c: _pooled_pair_mi(df[c].to_numpy(np.float64)[tr], rel[tr]) for c in cols}
     assert pooled_mi[conf] > pooled_mi[signal], f"sanity: pooled MI must rank the confounder above the signal on the medium frame; got {pooled_mi}"
     pooled_cols = [conf]

@@ -1,8 +1,7 @@
 """Regression tests for the pinned-host-memory release hooks (LEAK-P2).
 
-The clear hooks let page-locked host buffers be freed at fit completion instead of
-living for the whole process. These verify the CPU-side bookkeeping; the actual
-cupy DMA path is GPU-only (DOC-verified by reading on a no-GPU host).
+The clear hooks let page-locked host buffers be freed at fit completion instead of living for the whole process. These verify the CPU-side bookkeeping; the
+actual cupy DMA path is GPU-only (DOC-verified by reading on a no-GPU host).
 """
 
 from __future__ import annotations
@@ -26,9 +25,8 @@ def test_clear_pinned_buffers_empties_pool_and_reports_count():
 
 def test_clear_pinned_d2h_drops_thread_local_buffer():
     """Clear pinned d2h drops thread local buffer."""
-    # ``bufs`` (plural, a dict keyed by DMA slot) is the real attribute ``clear_pinned_d2h`` reads/clears
-    # (see ``_gpu_resident_materialise.py``'s ``_pinned_view`` / ``clear_pinned_d2h``) -- a stale singular
-    # ``buf`` here silently no-ops the whole test (``getattr(..., "bufs", None)`` reads None regardless).
+    # ``bufs`` (plural, a dict keyed by DMA slot) is the real attribute ``clear_pinned_d2h`` reads/clears (see ``_gpu_resident_materialise.py``'s ``_pinned_view`` /
+    # ``clear_pinned_d2h``) -- a stale singular ``buf`` here silently no-ops the whole test (``getattr(..., "bufs", None)`` reads None regardless).
     _gpu_resident_select._PINNED_D2H_TLS.bufs = {0: object()}
     assert _gpu_resident_select.clear_pinned_d2h() is True
     assert getattr(_gpu_resident_select._PINNED_D2H_TLS, "bufs", None) is None

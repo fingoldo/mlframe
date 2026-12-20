@@ -1,36 +1,26 @@
 """Bench: replace the per-step ``merge_vars`` call over the FULL growing prefix
-in ``_build_kway_chained_lookup`` with a single ``np.unique(pre_prune_codes,
-return_inverse=True)`` call, since ``pre_prune_codes`` already carries
-everything the full-prefix merge would derive from raw columns.
+in ``_build_kway_chained_lookup`` with a single ``np.unique(pre_prune_codes, return_inverse=True)`` call, since ``pre_prune_codes`` already carries everything
+the full-prefix merge would derive from raw columns.
 
 WHY
 ---
-At each chain step, ``pre_prune_codes = running_classes + nxt_vals *
-running_nuniq`` is ALREADY the pre-prune joint code for the growing prefix
-(``running_classes``/``running_nuniq`` came from the PRIOR step's own
-prune-renumber). The OLD code then re-derived the SAME post-prune dense
-classes by calling ``merge_vars`` over ``idx_tuple[:step+1]`` -- re-scanning
-every raw column in the prefix from scratch, even though ``merge_vars``'s own
-prune-then-renumber (drop empty bins, relabel survivors 0..n_uniq-1 in
-ascending old-code order) is EXACTLY what ``np.unique``'s inverse-index
-produces when applied straight to ``pre_prune_codes``.
+At each chain step, ``pre_prune_codes = running_classes + nxt_vals * running_nuniq`` is ALREADY the pre-prune joint code for the growing prefix
+(``running_classes``/``running_nuniq`` came from the PRIOR step's own prune-renumber). The OLD code then re-derived the SAME post-prune dense classes by calling
+``merge_vars`` over ``idx_tuple[:step+1]`` -- re-scanning every raw column in the prefix from scratch, even though ``merge_vars``'s own prune-then-renumber
+(drop empty bins, relabel survivors 0..n_uniq-1 in ascending old-code order) is EXACTLY what ``np.unique``'s inverse-index produces when applied straight to
+``pre_prune_codes``.
 
 Bit-identical (verified): 60 randomized cases (varying n, n_cols, cardinality,
 k) plus adversarial cases (a constant column, a heavily skewed column, and an
-all-identical-rows degenerate case) all produced EXACT matches between
-``merge_vars``'s per-row classes/nuniq and the ``np.unique``-based
-replacement at every chain step, zero mismatches.
+all-identical-rows degenerate case) all produced EXACT matches between ``merge_vars``'s per-row classes/nuniq and the ``np.unique``-based replacement at every
+chain step, zero mismatches.
 
 REJECTED (bit-identical but SLOWER): this bench's own numbers show the
-``np.unique``-based replacement running ~3-4x SLOWER than the current
-``merge_vars``-per-step code across n in {5k, 30k, 200k} -- ``np.unique``'s
-generic sort-based dedup loses badly to ``merge_vars``'s njit-compiled direct
-bincount+remap at these small-cardinality categorical joins, even though it
-touches fewer columns per step. The fix actually shipped is
-``_dense_renumber_codes`` (an njit kernel applying the SAME prune-then-renumber
-scheme merge_vars uses, directly to ``pre_prune_codes`` instead of re-deriving
-it from raw columns) -- see ``bench_kway_chained_lookup_njit_renumber.py``,
-which IS a net win. Kept runnable here as the documented rejected attempt.
+``np.unique``-based replacement running ~3-4x SLOWER than the current ``merge_vars``-per-step code across n in {5k, 30k, 200k} -- ``np.unique``'s generic
+sort-based dedup loses badly to ``merge_vars``'s njit-compiled direct bincount+remap at these small-cardinality categorical joins, even though it touches fewer
+columns per step. The fix actually shipped is ``_dense_renumber_codes`` (an njit kernel applying the SAME prune-then-renumber scheme merge_vars uses, directly
+to ``pre_prune_codes`` instead of re-deriving it from raw columns) -- see ``bench_kway_chained_lookup_njit_renumber.py``, which IS a net win. Kept runnable here
+as the documented rejected attempt.
 
 Run:
   CUDA_VISIBLE_DEVICES="" python -m mlframe.feature_selection.filters._benchmarks.bench_kway_chained_lookup_unique

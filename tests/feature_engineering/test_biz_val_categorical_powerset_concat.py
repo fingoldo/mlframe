@@ -1,9 +1,8 @@
 """biz_value test for ``feature_engineering.categorical_powerset_concat.categorical_powerset_concat``.
 
 Synthetic: each unique (A, B) PAIR maps to an independently-random target class -- no linear function of
-A's one-hot and B's one-hot separately can recover it (the mapping has zero structure along either marginal),
-but the composite "A_B" categorical identifies each pair uniquely, so a linear model fit on the composite's
-one-hot recovers the mapping near-perfectly.
+A's one-hot and B's one-hot separately can recover it (the mapping has zero structure along either marginal), but the composite "A_B" categorical identifies
+each pair uniquely, so a linear model fit on the composite's one-hot recovers the mapping near-perfectly.
 """
 
 from __future__ import annotations
@@ -73,11 +72,10 @@ def test_categorical_powerset_concat_max_order_caps_to_pairwise():
 def _make_mixed_informative_and_noise_target(n_rows: int, n_levels: int, n_noise_keys: int, seed: int):
     """A xor B (bit-parity) determines y; N additional keys are drawn independently of y.
 
-    ``y = popcount(A xor B) % 2`` is EXACTLY marginal-balanced in both A and B by construction (for any fixed
-    A, y is uniform 0/1 as B ranges uniformly -- unlike a random per-pair label table, which only balances
-    marginals in expectation and leaves finite-sample bias a lone key can exploit). So A alone, B alone, and
-    any composite that doesn't contain BOTH A and B carries zero real signal, while A_B fully determines y.
-    ``n_levels`` must be a power of two for the popcount-parity trick to stay uniform.
+    ``y = popcount(A xor B) % 2`` is EXACTLY marginal-balanced in both A and B by construction (for any fixed A, y is uniform 0/1 as B ranges uniformly -- unlike a
+    random per-pair label table, which only balances marginals in expectation and leaves finite-sample bias a lone key can exploit). So A alone, B alone, and any
+    composite that doesn't contain BOTH A and B carries zero real signal, while A_B fully determines y. ``n_levels`` must be a power of two for the popcount-parity
+    trick to stay uniform.
     """
     assert n_levels > 0 and (n_levels & (n_levels - 1)) == 0, "n_levels must be a power of two for exact marginal balance"
     rng = np.random.default_rng(seed)

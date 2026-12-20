@@ -1,8 +1,7 @@
 """Edge-case audit P0 fixes (RFECV + MRMR).
 
-Each test corresponds to one finding from the audit report. P0 = silent
-miscompute / confusion that production pipelines could hit. Fixes were
-landed in the same commit; tests below pin the new behaviour.
+Each test corresponds to one finding from the audit report. P0 = silent miscompute / confusion that production pipelines could hit. Fixes were landed in the
+same commit; tests below pin the new behaviour.
 """
 
 from __future__ import annotations
@@ -70,11 +69,9 @@ class TestA5_MinorityClassValidation:
     def test_extreme_imbalance_reduces_cv_instead_of_refusing(self, caplog):
         """A minority too small for the requested cv REDUCES the fold count; it no longer refuses to run.
 
-        A rare-positive target is the normal case for this selector, not an error, and refusing meant RFECV
-        did not work on imbalanced targets at all -- the fuzz harness carried a canonicalisation rule
-        disabling RFECV for every non-balanced binary target for exactly that reason, so no combo ever
-        exercised the combination. The degradation must stay AUDIBLE, since each fold then holds a single
-        minority row and the per-fold metrics are unstable.
+        A rare-positive target is the normal case for this selector, not an error, and refusing meant RFECV did not work on imbalanced targets at all -- the fuzz
+        harness carried a canonicalisation rule disabling RFECV for every non-balanced binary target for exactly that reason, so no combo ever exercised the
+        combination. The degradation must stay AUDIBLE, since each fold then holds a single minority row and the per-fold metrics are unstable.
         """
         rng = np.random.default_rng(0)
         X = pd.DataFrame(rng.standard_normal((300, 5)))

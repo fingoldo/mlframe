@@ -1,7 +1,5 @@
-"""FS_WRAPPERS-9 (2026-08-05 audit): the SFFS swap-pass summary log must report the number of pairs
-actually attempted (``min(len(swap_out), len(swap_in))``, since the loop runs ``zip(swap_out, swap_in)``),
-not ``len(swap_out)`` -- which overstates the denominator whenever fewer drop-candidates exist than
-kept-candidates.
+"""FS_WRAPPERS-9 (2026-08-05 audit): the SFFS swap-pass summary log must report the number of pairs actually attempted (``min(len(swap_out), len(swap_in))``, since
+the loop runs ``zip(swap_out, swap_in)``), not ``len(swap_out)`` -- which overstates the denominator whenever fewer drop-candidates exist than kept-candidates.
 """
 
 from __future__ import annotations

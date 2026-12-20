@@ -1,15 +1,12 @@
 """Pipeline application helpers extracted from ``trainer.py``.
 
-Pre-pipeline transforms (SimpleImputer, StandardScaler, feature
-selectors) with caching, passthrough-column handling, and
-identity-equivalent detection.
+Pre-pipeline transforms (SimpleImputer, StandardScaler, feature selectors) with caching, passthrough-column handling, and identity-equivalent detection.
 
 Key functions:
 - ``_apply_pre_pipeline_transforms`` — fit/transform train+val
 - ``_prepare_test_split`` — transform test_df through fitted pipeline
 - ``_passthrough_cols_fit_transform`` — hide passthrough cols, run fn, reattach
-- Pipeline cache: structural-identity short-circuit for identical
-  pre_pipelines across models (saves ~46s per duplicate fit)
+- Pipeline cache: structural-identity short-circuit for identical pre_pipelines across models (saves ~46s per duplicate fit)
 """
 
 from __future__ import annotations
@@ -27,11 +24,8 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 
-# Pipeline structural-identity + content cache moved
-# to sibling file _pipeline_cache.py to drop _pipeline_helpers.py below
-# the 1k-line monolith threshold. Re-exported here so existing callers
-# (`from ._pipeline_helpers import _content_fingerprint_for_cache`, etc.)
-# keep working.
+# Pipeline structural-identity + content cache moved to sibling file _pipeline_cache.py to drop _pipeline_helpers.py below the 1k-line monolith threshold.
+# Re-exported here so existing callers (`from ._pipeline_helpers import _content_fingerprint_for_cache`, etc.) keep working.
 from ._pipeline_cache import (  # noqa: F401
     _PRE_PIPELINE_CACHE,
     _PRE_PIPELINE_CACHE_LOCK,
@@ -125,22 +119,18 @@ def _test_df_is_raw_pipeline_input(pre_pipeline, test_df, passthrough_cols, skip
     _n_passthrough = len(passthrough_cols) if passthrough_cols else 0
     _effective_width = int(test_df.shape[1]) - _n_passthrough
 
-    # Primary discriminator -- the feature selector's OUTPUT width. A selector reduces its input to ``len(support_[support_])`` columns, so a frame
-    # WIDER than that output still needs the selection applied (raw, or carrying upstream-dropped cols); a frame already AT (or below) the output
-    # width has been transformed and must not be re-selected. The output width is robust where the input-width heuristic below is not: a selector
-    # applies a zero-variance pre-filter at fit entry, so its ``n_features_in_`` can be SMALLER than the raw frame width -- which made the raw frame
-    # compare unequal to ``n_features_in_`` and be misclassified as already-transformed (the c0026 4-vs-7 LightGBMError). The output width has no
-    # such ambiguity: raw frames are strictly wider than the selected output.
+    # Primary discriminator -- the feature selector's OUTPUT width. A selector reduces its input to ``len(support_[support_])`` columns, so a frame WIDER than that
+    # output still needs the selection applied (raw, or carrying upstream-dropped cols); a frame already AT (or below) the output width has been transformed and must
+    # not be re-selected. The output width is robust where the input-width heuristic below is not: a selector applies a zero-variance pre-filter at fit entry, so its
+    # ``n_features_in_`` can be SMALLER than the raw frame width -- which made the raw frame compare unequal to ``n_features_in_`` and be misclassified as
+    # already-transformed (the c0026 4-vs-7 LightGBMError). The output width has no such ambiguity: raw frames are strictly wider than the selected output.
     _sel = _extract_feature_selector(pre_pipeline)
     _out_cols = _selector_output_columns(_sel)
     if _out_cols is not None:
-        # A selector's OUTPUT width is its selected base columns PLUS any engineered-recipe columns it
-        # appends (MRMR fits both a support_ subset AND feature-engineering recipes; the transformed
-        # frame carries both). Counting only support_ under-reports the true output width, so an
-        # already-transformed frame whose engineered columns pad it back up to (or past) the base
-        # count is misjudged as "still raw" and gets double-transformed through the fitted pipeline --
-        # which was fit on the raw INPUT width, not this reduced+engineered width -- raising
-        # category_encoders' "Unexpected input dimension" (fuzz c0018/c0111: MRMR selected 2 base + 4
+        # A selector's OUTPUT width is its selected base columns PLUS any engineered-recipe columns it appends (MRMR fits both a support_ subset AND feature-engineering
+        # recipes; the transformed frame carries both). Counting only support_ under-reports the true output width, so an already-transformed frame whose engineered
+        # columns pad it back up to (or past) the base count is misjudged as "still raw" and gets double-transformed through the fitted pipeline -- which was fit on the
+        # raw INPUT width, not this reduced+engineered width -- raising category_encoders' "Unexpected input dimension" (fuzz c0018/c0111: MRMR selected 2 base + 4
         # engineered = 6 actual output cols, but the support_-only count of 2 made 6 > 2 look raw).
         _n_engineered = len(getattr(_sel, "_engineered_recipes_", None) or [])
         return _effective_width > (len(_out_cols) + _n_engineered)
@@ -188,32 +178,20 @@ def _prepare_test_split(
             test_target = _extract_target_subset(target, test_idx)
 
         if model is not None and pre_pipeline:
-            # Even when the train/val path took a cache hit
-            # (``skip_pre_pipeline_transform=True``), test_df MUST be
-            # transformed if the pre_pipeline is fitted AND changes the
-            # data (not identity-equivalent). A prod crash hit this
-            # precisely: ``cached_dfs`` carried raw test_df with NaN;
-            # ``skip_pre_pipeline_transform`` was True; LinearRegression
-            # received NaN -> ValueError. Tree models (CB/XGB/LGB)
-            # handle NaN natively, so they were fine.
+            # Even when the train/val path took a cache hit (``skip_pre_pipeline_transform=True``), test_df MUST be transformed if the pre_pipeline is fitted AND changes the
+            # data (not identity-equivalent). A prod crash hit this precisely: ``cached_dfs`` carried raw test_df with NaN; ``skip_pre_pipeline_transform`` was True;
+            # LinearRegression received NaN -> ValueError. Tree models (CB/XGB/LGB) handle NaN natively, so they were fine.
             #
-            # The guard: if the pre_pipeline is identity-equivalent
-            # (kept all columns, no recipes), transform is a no-op AND
-            # we dodge NotFittedError from an unfitted instance (train
+            # The guard: if the pre_pipeline is identity-equivalent (kept all columns, no recipes), transform is a no-op AND we dodge NotFittedError from an unfitted instance
+            # (train
             # cache returned data without fitting).  Otherwise, ALWAYS
             # apply transform when the pre_pipeline IS fitted.
             _id_equiv = getattr(pre_pipeline, "_mlframe_identity_equivalent", False)
-            # ``_mlframe_identity_equivalent`` is computed on the TRAIN transform
-            # and stored on the pipeline object; it can go STALE when a pipeline /
-            # bare feature-selector object is reused across rounds (e.g. a non-FS
-            # round sets it True, then the MRMR round reuses the same tree
-            # pipeline). A fitted feature selector REDUCES the column set, so its
-            # transform is never a no-op: when one is present AND the test frame
-            # still carries the raw input width, force the transform on. The
-            # ``is_raw`` guard means an already-transformed test frame (skip-path
-            # cache hit, narrower than the fitted input width) is left untouched,
-            # so this never double-transforms; unfitted-identity pipelines (the
-            # NotFittedError-dodge case) are excluded by the ``_is_fitted`` check.
+            # ``_mlframe_identity_equivalent`` is computed on the TRAIN transform and stored on the pipeline object; it can go STALE when a pipeline / bare feature-selector
+            # object is reused across rounds (e.g. a non-FS round sets it True, then the MRMR round reuses the same tree pipeline). A fitted feature selector REDUCES the
+            # column set, so its transform is never a no-op: when one is present AND the test frame still carries the raw input width, force the transform on. The ``is_raw``
+            # guard means an already-transformed test frame (skip-path cache hit, narrower than the fitted input width) is left untouched, so this never double-transforms;
+            # unfitted-identity pipelines (the NotFittedError-dodge case) are excluded by the ``_is_fitted`` check.
             if _id_equiv and _is_fitted(pre_pipeline):
                 _sel_chk = _extract_feature_selector(pre_pipeline)
                 if (
@@ -223,34 +201,21 @@ def _prepare_test_split(
                 ):
                     _id_equiv = False
             if not _id_equiv:
-                # ``skip_pre_pipeline_transform=True`` is set on the pipeline-
-                # cache hit, where the cached test_df is ALREADY the transformed
-                # output (process_model cached train/val/test as one generation).
-                # Re-running the fitted pipeline on that transformed frame
-                # double-transforms it and raises sklearn's "Unexpected input
-                # dimension X, expected Y" (Y = raw input width the pipeline was
-                # fit on, X = the already-reduced output width) -- or, for a
-                # column-count-preserving scaler pipeline, re-scales and trips
-                # the finite check on the already-transformed values. Surfaced
-                # by fuzz (5 linear/mlp combos after a tree model populated the
-                # cache).
+                # ``skip_pre_pipeline_transform=True`` is set on the pipeline-cache hit, where the cached test_df is ALREADY the transformed output (process_model cached
+                # train/val/test as one generation). Re-running the fitted pipeline on that transformed frame double-transforms it and raises sklearn's "Unexpected input
+                # dimension X, expected Y" (Y = raw input width the pipeline was fit on, X = the already-reduced output width) -- or, for a column-count-preserving scaler
+                # pipeline, re-scales and trips the finite check on the already-transformed values. Surfaced by fuzz (5 linear/mlp combos after a tree model populated the cache).
                 #
-                # But the override exists for a real prod incident: when skip is
-                # True yet test_df is still RAW (carries the pipeline's input
-                # schema, e.g. NaN cells), a fitted pipeline MUST transform it
-                # or NaN reaches LinearRegression (test_pre_pipeline_applied_to_
-                # test.py). Discriminate the two by feature width: a raw frame
-                # matches the pipeline's fitted ``n_features_in_`` (minus the
-                # hidden passthrough cols); an already-transformed frame does
-                # not. Only re-transform a fitted pipeline under the skip flag
-                # when the frame still looks like raw pipeline input.
+                # But the override exists for a real prod incident: when skip is True yet test_df is still RAW (carries the pipeline's input schema, e.g. NaN cells), a fitted
+                # pipeline MUST transform it or NaN reaches LinearRegression (test_pre_pipeline_applied_to_ test.py). Discriminate the two by feature width: a raw frame matches
+                # the pipeline's fitted ``n_features_in_`` (minus the hidden passthrough cols); an already-transformed frame does not. Only re-transform a fitted pipeline under
+                # the skip flag when the frame still looks like raw pipeline input.
                 _fitted = _is_fitted(pre_pipeline)
                 if not skip_pre_pipeline_transform:
                     _do_transform = True
                 elif _transformed_by(test_df) == id(pre_pipeline):
-                    # The cached frame carries the mark of this very pipeline's transform. The width test below cannot
-                    # tell a column-count-preserving pipeline's output from its input (a scaler over 11 columns returns 11
-                    # columns), so a cached, already-scaled test frame was scaled a second time on every later target.
+                    # The cached frame carries the mark of this very pipeline's transform. The width test below cannot tell a column-count-preserving pipeline's output from its input
+                    # (a scaler over 11 columns returns 11 columns), so a cached, already-scaled test frame was scaled a second time on every later target.
                     _do_transform = False
                 elif _fitted and _test_df_is_raw_pipeline_input(
                     pre_pipeline,
@@ -296,9 +261,8 @@ from ._pipeline_fit_state import (  # noqa: F401 - moved to the leaf module; re-
     _step_is_fitted,
 )
 
-# _pipeline_signature_for_cache /
-# _pre_pipeline_cache_key / _get / _set / _clear moved to sibling file
-# _pipeline_cache.py and re-exported from this module's top-level imports.
+# _pipeline_signature_for_cache / _pre_pipeline_cache_key / _get / _set / _clear moved to sibling file _pipeline_cache.py and re-exported from this module's
+# top-level imports.
 
 
 # _apply_pre_pipeline_transforms / _validate_pre_pipeline_output_against_model carved to _pipeline_helpers_apply.py (1k-LOC ceiling).

@@ -1,9 +1,8 @@
 """The unigram rescue put ``text_processing`` into ``fit()`` kwargs, where CatBoost does not accept it.
 
-A production run hit the rescue path and died on ``TypeError: CatBoostClassifier.fit() got an unexpected keyword
-argument 'text_processing'`` -- the recovery meant to save the fit killed the whole 21-minute suite instead, and
-the TypeError propagated all the way out of ``train_mlframe_models_suite``. ``text_processing`` is a CatBoost
-PARAMETER; the scaled-occurrence path in the same module already sets it through ``set_params``.
+A production run hit the rescue path and died on ``TypeError: CatBoostClassifier.fit() got an unexpected keyword argument 'text_processing'`` -- the recovery
+meant to save the fit killed the whole 21-minute suite instead, and the TypeError propagated all the way out of ``train_mlframe_models_suite``.
+``text_processing`` is a CatBoost PARAMETER; the scaled-occurrence path in the same module already sets it through ``set_params``.
 """
 
 from __future__ import annotations
@@ -39,9 +38,8 @@ class _FakeCatBoost:
         self.params.update(kwargs)
         return self
 
-    # Mirrors the real ``CatBoostClassifier.fit`` signature closely enough to reject what it rejects.
-    # ``text_processing`` is deliberately absent: it is a constructor parameter there, which is the
-    # whole defect this file pins.
+    # Mirrors the real ``CatBoostClassifier.fit`` signature closely enough to reject what it rejects. ``text_processing`` is deliberately absent: it is a constructor
+    # parameter there, which is the whole defect this file pins.
     _FIT_KEYWORDS = frozenset({
         "text_features", "cat_features", "embedding_features", "eval_set", "sample_weight", "baseline",
         "use_best_model", "verbose", "verbose_eval", "logging_level", "silent", "plot", "plot_file",

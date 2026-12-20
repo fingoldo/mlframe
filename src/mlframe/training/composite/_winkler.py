@@ -1,10 +1,8 @@
 """Winkler interval score for composite-target prediction intervals -- honest interval-quality scoring.
 
-A conformal / quantile method emits a central ``(1 - alpha)`` prediction interval ``[lo, hi]`` per row.
-Coverage alone is gameable (a trivially wide interval covers everything); width alone ignores misses. The
-Winkler interval score (Winkler 1972; Gneiting & Raftery 2007) is the PROPER scoring rule that combines
-both -- reward for sharpness, penalty for misses scaled by ``2/alpha`` -- so sharper AND better-calibrated
-intervals score lower:
+A conformal / quantile method emits a central ``(1 - alpha)`` prediction interval ``[lo, hi]`` per row. Coverage alone is gameable (a trivially wide interval
+covers everything); width alone ignores misses. The Winkler interval score (Winkler 1972; Gneiting & Raftery 2007) is the PROPER scoring rule that combines both
+-- reward for sharpness, penalty for misses scaled by ``2/alpha`` -- so sharper AND better-calibrated intervals score lower:
 
     S(y, lo, hi) = (hi - lo)
                    + (2/alpha) * (lo - y) * [y < lo]
@@ -16,13 +14,11 @@ coverage is ``1 - alpha``. This module reuses the numba-JITed unweighted kernels
 composite conveniences the base module lacks: sample WEIGHTS, a PER-ROW score, a PER-GROUP score (per-well /
 per-symbol interval quality), and a combined :func:`interval_quality_summary`.
 
-Performance (cProfile, ``_benchmarks/bench_winkler.py``, 1M rows / 500 groups). The mean unweighted score is
-~1.7 ms (delegates to the already-optimized ``mlframe.metrics.quantile`` njit kernel); the weighted path is a
-single fused ``numba.njit`` pass (:func:`_weighted_winkler_njit`). The per-group score was originally 2.68 s --
-``mean_width`` was recomputed PER group by an O(n) ``codes == g`` rescan + masked dot (O(n_groups * n) total);
-folding the weighted width into the ONE grouped njit sweep (:func:`_grouped_winkler_njit`; bincount fallback)
-alongside the Winkler / coverage / count accumulators cut it to ~24 ms (~114x). ``pd.factorize`` of the group
-ids is then the only O(n) non-kernel cost -- no actionable further speedup at this shape.
+Performance (cProfile, ``_benchmarks/bench_winkler.py``, 1M rows / 500 groups). The mean unweighted score is ~1.7 ms (delegates to the already-optimized
+``mlframe.metrics.quantile`` njit kernel); the weighted path is a single fused ``numba.njit`` pass (:func:`_weighted_winkler_njit`). The per-group score was
+originally 2.68 s -- ``mean_width`` was recomputed PER group by an O(n) ``codes == g`` rescan + masked dot (O(n_groups * n) total); folding the weighted width
+into the ONE grouped njit sweep (:func:`_grouped_winkler_njit`; bincount fallback) alongside the Winkler / coverage / count accumulators cut it to ~24 ms
+(~114x). ``pd.factorize`` of the group ids is then the only O(n) non-kernel cost -- no actionable further speedup at this shape.
 """
 from __future__ import annotations
 

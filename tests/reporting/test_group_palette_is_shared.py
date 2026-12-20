@@ -1,9 +1,8 @@
 """Two charts kept private byte-identical copies of the shared line palette.
 
-A local copy means repainting ``colors.LINE_PALETTE`` never reaches these charts -- the drift ``colors.py``
-exists to prevent. And because the copies were cycled with a bare modulo, a chart with more groups than the
-palette has entries drew two of them in the same colour as two solid marker lines: the legend named them
-differently and nothing on the chart told them apart.
+A local copy means repainting ``colors.LINE_PALETTE`` never reaches these charts -- the drift ``colors.py`` exists to prevent. And because the copies were
+cycled with a bare modulo, a chart with more groups than the palette has entries drew two of them in the same colour as two solid marker lines: the legend named
+them differently and nothing on the chart told them apart.
 """
 
 from __future__ import annotations

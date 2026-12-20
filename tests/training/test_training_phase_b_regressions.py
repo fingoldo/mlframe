@@ -71,9 +71,8 @@ def test_remove_constant_keeps_varying(values):
     arr = np.array(values, dtype=np.float32)
     varying = arr.copy()
     # Force variation IFF the input IS constant under the same semantics the
-    # code-under-test uses: min == max with NaN-skip via nanmin/nanmax.
-    # Earlier nanstd==0 branch diverged for high-magnitude float32 (precision
-    # loss in mean) - keep min==max here to match production behaviour.
+    # code-under-test uses: min == max with NaN-skip via nanmin/nanmax. Earlier nanstd==0 branch diverged for high-magnitude float32 (precision loss in mean) - keep
+    # min==max here to match production behaviour.
     varying_is_nan_only = np.all(np.isnan(arr))
     finite = arr[np.isfinite(arr)]
     varying_is_constant = finite.size > 0 and np.nanmin(arr) == np.nanmax(arr)
@@ -167,8 +166,7 @@ def test_save_load_mlframe_model(tmp_path):
     )
     path = str(tmp_path / "m.zst")
     assert save_mlframe_model(obj, path, verbose=0) is True
-    # dill's numpy-array reconstructor lives in `dill._dill`, intentionally
-    # not on the _SafeUnpickler allowlist; opt out of safe mode for round-trip.
+    # dill's numpy-array reconstructor lives in `dill._dill`, intentionally not on the _SafeUnpickler allowlist; opt out of safe mode for round-trip.
     loaded = load_mlframe_model(path, safe=False)
     assert loaded is not None
     assert isinstance(loaded, SimpleNamespace)
@@ -222,8 +220,7 @@ def test_core_validate_trusted_path_rejects_escape(tmp_path):
 # ----------------------------------------------------------------------
 def test_preprocess_does_not_pass_parallel_columns_to_scan(tmp_path):
     """Regression: `parallel='columns'` is only valid for eager read_parquet; forwarding it
-    to `scan_parquet` previously raised TypeError. Writing a tiny parquet and loading via the
-    scan path (no columns / no n_rows selector) must succeed."""
+    to `scan_parquet` previously raised TypeError. Writing a tiny parquet and loading via the scan path (no columns / no n_rows selector) must succeed."""
     from mlframe.training.preprocessing import load_and_prepare_dataframe, preprocess_dataframe
     from mlframe.training.configs import PreprocessingConfig
 

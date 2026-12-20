@@ -1,25 +1,17 @@
 """Regression tests for the 2026-05-23 TVT-rerun (round 3) audit followups.
 
-Production TVT run with tree boosters added to the zoo produced
-**CT_ENSEMBLE TEST RMSE=12.82** -- worse than the trivial lag_predict
-dummy (11.58) AND worse than Ridge raw (11.63). Four agents audit:
+Production TVT run with tree boosters added to the zoo produced **CT_ENSEMBLE TEST RMSE=12.82** -- worse than the trivial lag_predict dummy (11.58) AND worse
+than Ridge raw (11.63). Four agents audit:
 
-* Agent A: Booster under-convergence. ``def_regr_metric="MAE"`` is used
-  as eval-metric for ES even when objective is RMSE -> mismatch causes
-  premature ES (CB iter=147 / LGB iter=76 on 5000-iter cap).
-  Auto-loss ``kurt > 1.5`` switches objective to MAE/L1 on composite
-  residuals near zero -> MAE gradient = sign(noise) constant magnitude
-  -> CB stops at iter=1 on TVT-addres-TVT_prev.
+* Agent A: Booster under-convergence. ``def_regr_metric="MAE"`` is used as eval-metric for ES even when objective is RMSE -> mismatch causes premature ES (CB
+  iter=147 / LGB iter=76 on 5000-iter cap). Auto-loss ``kurt > 1.5`` switches objective to MAE/L1 on composite residuals near zero -> MAE gradient = sign(noise)
+  constant magnitude -> CB stops at iter=1 on TVT-addres-TVT_prev.
 
-* Agent B: CT_ENSEMBLE silently drops 4/20 components (every LGBM clone)
-  because OOF refit doesn't pass ``eval_set`` -- early_stopping callback
-  on LGBM clones raises "at least one dataset and eval metric is
-  required for evaluation". Ensemble fitted on the weaker surviving 16
-  components -> RMSE 12.82.
+* Agent B: CT_ENSEMBLE silently drops 4/20 components (every LGBM clone) because OOF refit doesn't pass ``eval_set`` -- early_stopping callback on LGBM clones
+  raises "at least one dataset and eval metric is required for evaluation". Ensemble fitted on the weaker surviving 16 components -> RMSE 12.82.
 
-* Agent D: XGB ``_signature_of`` keys on ``id(X)`` -- after
-  ``sklearn.clone()`` the shim cache is empty AND ``train_X.iloc[idx]``
-  produces fresh frames -> DMatrix rebuilt every OOF round.
+* Agent D: XGB ``_signature_of`` keys on ``id(X)`` -- after ``sklearn.clone()`` the shim cache is empty AND ``train_X.iloc[idx]`` produces fresh frames ->
+  DMatrix rebuilt every OOF round.
 
 These tests cement the four code fixes landed in this commit.
 """
@@ -73,8 +65,7 @@ class TestOOFRefitEvalSetPassthrough:
         assert len(X_fit) == 500
 
     def test_passes_eval_set_to_lightgbm_like_estimator(self) -> None:
-        """A mock estimator whose fit signature accepts ``eval_set``
-        should receive it; verifies the inspect-based dispatch path."""
+        """A mock estimator whose fit signature accepts ``eval_set`` should receive it; verifies the inspect-based dispatch path."""
         from mlframe.training.composite.ensemble import _maybe_pass_sample_weight
 
         calls = []
@@ -105,18 +96,14 @@ class TestOOFRefitEvalSetPassthrough:
 class TestLossRecommendationHuberBand:
     """Groups tests covering loss recommendation huber band."""
     def test_kurt_threshold_back_to_1_5_with_huber_unified_band(self) -> None:
-        """Round-5 (2026-05-23 evening): threshold lowered back 3.0 -> 1.5
-        AND the pure-L1 (3.0, 10.0] band was collapsed into the Huber
-        branch. Production TVT residuals at kurt=6.37 STILL underfit
-        under pure L1 (CB es_best_iter=1) DESPITE the round-3 threshold
-        raise. Huber covers the entire leptokurtic regime now."""
+        """Round-5 (2026-05-23 evening): threshold lowered back 3.0 -> 1.5 AND the pure-L1 (3.0, 10.0] band was collapsed into the Huber branch. Production TVT residuals
+        at kurt=6.37 STILL underfit under pure L1 (CB es_best_iter=1) DESPITE the round-3 threshold raise. Huber covers the entire leptokurtic regime now."""
         from mlframe.training import loss_recommendation
 
         assert loss_recommendation._EXCESS_KURT_HEAVY == 1.5
 
     def test_huber_for_all_leptokurtic(self) -> None:
-        """Both medium (~2.5) and high (~6) kurt should pick Huber, not
-        the old MAE path."""
+        """Both medium (~2.5) and high (~6) kurt should pick Huber, not the old MAE path."""
         from mlframe.training.loss_recommendation import recommend_boosting_regression_loss
 
         rng = np.random.default_rng(0)
@@ -132,17 +119,12 @@ class TestLossRecommendationHuberBand:
         assert rec["xgb"] == "reg:pseudohubererror", rec
 
     def test_high_kurt_now_picks_huber_too(self) -> None:
-        """High kurt (~6+) previously picked MAE; round-5 collapses
-        into Huber for the same gradient-on-near-zero-residuals reason
-        that bit CB es_best_iter=1 on production TVT composite residual.
+        """High kurt (~6+) previously picked MAE; round-5 collapses into Huber for the same gradient-on-near-zero-residuals reason that bit CB es_best_iter=1 on production
+        TVT composite residual.
 
-        ``standard_t(df=3)`` was the original choice but it empirically
-        lands at sample kurt > 20 on n=5000 -- which trips the
-        ``_EXCESS_KURT_HUBER_FAILS`` threshold and reverts the
-        recommendation to RMSE (the Huber gradient collapses at
-        excessive kurt; production check added later). df=6 puts the
-        sample reliably in the [1.5, 20] heavy-but-not-extreme band
-        where the Huber recommendation still holds.
+        ``standard_t(df=3)`` was the original choice but it empirically lands at sample kurt > 20 on n=5000 -- which trips the ``_EXCESS_KURT_HUBER_FAILS`` threshold
+        and reverts the recommendation to RMSE (the Huber gradient collapses at excessive kurt; production check added later). df=6 puts the sample reliably in the
+        [1.5, 20] heavy-but-not-extreme band where the Huber recommendation still holds.
         """
         from mlframe.training.loss_recommendation import recommend_boosting_regression_loss
 
@@ -157,12 +139,9 @@ class TestLossRecommendationHuberBand:
 
 
 class TestXGBShimContentFingerprint:
-    """``_signature_of`` must NOT include ``id(X)`` -- pandas
-    ``.iloc[idx]`` produces fresh frames with different ids but
-    identical logical content. ``sklearn.clone()`` on the wrapper
-    instantiates fresh shim instances with empty caches; a content
-    fingerprint lets two ``.iloc`` views of the same source DataFrame
-    hit the cache."""
+    """``_signature_of`` must NOT include ``id(X)`` -- pandas ``.iloc[idx]`` produces fresh frames with different ids but identical logical content.
+    ``sklearn.clone()`` on the wrapper instantiates fresh shim instances with empty caches; a content fingerprint lets two ``.iloc`` views of the same source
+    DataFrame hit the cache."""
 
     def test_signature_does_not_depend_on_id(self) -> None:
         """Signature does not depend on id."""
@@ -198,17 +177,13 @@ class TestXGBShimContentFingerprint:
 class TestLGBLearningRatePlumbing:
     """Groups tests covering l g b learning rate plumbing."""
     def test_lgb_general_params_contains_learning_rate(self) -> None:
-        """LGB_GENERAL_PARAMS must include ``learning_rate`` so the
-        suite's ``learning_rate=`` kwarg actually overrides LightGBM's
-        library default. Pre-fix the key was missing entirely -- silent
-        override-surface gap."""
+        """LGB_GENERAL_PARAMS must include ``learning_rate`` so the suite's ``learning_rate=`` kwarg actually overrides LightGBM's library default. Pre-fix the key was
+        missing entirely -- silent override-surface gap."""
         from mlframe.training.helpers import get_training_configs
 
         configs = get_training_configs(learning_rate=0.05)
-        # ``get_training_configs`` returns a SimpleNamespace; the LGB
-        # params live on the ``LGB_GENERAL_PARAMS`` attribute. Use
-        # ``getattr`` so this stays portable if the return type is
-        # tightened to a Pydantic model later.
+        # ``get_training_configs`` returns a SimpleNamespace; the LGB params live on the ``LGB_GENERAL_PARAMS`` attribute. Use ``getattr`` so this stays portable if the
+        # return type is tightened to a Pydantic model later.
         lgb_params = getattr(configs, "LGB_GENERAL_PARAMS", None)
         assert lgb_params is not None, f"LGB_GENERAL_PARAMS attribute missing on return of get_training_configs; got attrs: {dir(configs)}"
         assert "learning_rate" in lgb_params, f"LGB_GENERAL_PARAMS missing learning_rate: keys={list(lgb_params.keys())}"

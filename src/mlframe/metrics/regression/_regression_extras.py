@@ -1,7 +1,6 @@
 """Additional regression metrics.
 
-Complements ``_regression_metrics.py`` (MAE / MSE / RMSE / MaxError / R2)
-with the wider set of standard regression diagnostics.
+Complements ``_regression_metrics.py`` (MAE / MSE / RMSE / MaxError / R2) with the wider set of standard regression diagnostics.
 
 Public API (re-exported from ``mlframe.metrics.core``):
     * ``fast_rmsle``                   - Root Mean Squared Log Error
@@ -19,8 +18,7 @@ Public API (re-exported from ``mlframe.metrics.core``):
     * ``fast_huber_loss``              - Huber loss with delta
     * ``fast_concordance_index``       - C-index = pairwise Kendall
 
-For Spearman use ``mlframe.metrics.rank_correlation.spearmanr_batched_dispatch``
-(already present); a scalar wrapper ``fast_spearman_corr`` is also provided
+For Spearman use ``mlframe.metrics.rank_correlation.spearmanr_batched_dispatch`` (already present); a scalar wrapper ``fast_spearman_corr`` is also provided
 here for the single-pair case used in regression reports.
 """
 from __future__ import annotations
@@ -34,17 +32,11 @@ import numba
 from .._numba_params import NUMBA_NJIT_PARAMS, _PARALLEL_REDUCTION_THRESHOLD, _check_equal_length
 from ._regression_metrics import fast_r2_score
 from mlframe.utils.array_shape import shape_of
-# iter592: hoist the rank_correlation import out of fast_spearman_corr's
-# body. c0103_2a635557 @100k profile attributed 140 ms of
-# fast_spearman_corr's 182 ms cumtime / 10 calls (~14 ms per call avg) to
-# ``<frozen importlib._bootstrap>:1165(_find_and_load)`` -- the first call
-# paid the full module-resolution cost while the remaining 9 calls hit
-# sys.modules immediately. rank_correlation.py imports only numpy +
-# NUMBA_NJIT_PARAMS (no cycle into _regression_extras), so a top-level
-# import is safe. After hoisting the cost moves to mlframe.metrics import
-# time (paid once at startup, amortised across the whole suite) and
-# fast_spearman_corr's runtime profile drops the import attribution
-# entirely. Per-call cost becomes ~4.2 ms (just _spearmanr_batched_numpy).
+# iter592: hoist the rank_correlation import out of fast_spearman_corr's body. c0103_2a635557 @100k profile attributed 140 ms of fast_spearman_corr's 182 ms
+# cumtime / 10 calls (~14 ms per call avg) to ``<frozen importlib._bootstrap>:1165(_find_and_load)`` -- the first call paid the full module-resolution cost while
+# the remaining 9 calls hit sys.modules immediately. rank_correlation.py imports only numpy + NUMBA_NJIT_PARAMS (no cycle into _regression_extras), so a top-level
+# import is safe. After hoisting the cost moves to mlframe.metrics import time (paid once at startup, amortised across the whole suite) and fast_spearman_corr's
+# runtime profile drops the import attribution entirely. Per-call cost becomes ~4.2 ms (just _spearmanr_batched_numpy).
 
 
 # ============================================================================
@@ -56,11 +48,9 @@ from mlframe.utils.array_shape import shape_of
 def _rmsle_kernel_seq(y_true: np.ndarray, y_pred: np.ndarray) -> Tuple[float, int]:
     """Returns (RMSLE, count_of_negative_rows).
 
-    A negative value is CLIPPED to 0 and the row stays in the denominator - the convention ``metrics.scoring.rmsle_loss``
-    and the usual Kaggle/sklearn definitions use. Skipping such rows instead (the previous rule here) made the same
-    predictions score differently under the scorer and under the registry metric, and rewarded a model for pushing
-    more rows negative: every row it moved below zero left the average. The count is still returned so the wrapper can
-    warn.
+    A negative value is CLIPPED to 0 and the row stays in the denominator - the convention ``metrics.scoring.rmsle_loss`` and the usual Kaggle/sklearn definitions
+    use. Skipping such rows instead (the previous rule here) made the same predictions score differently under the scorer and under the registry metric, and
+    rewarded a model for pushing more rows negative: every row it moved below zero left the average. The count is still returned so the wrapper can warn.
     """
     n = y_true.shape[0]
     if n == 0:
@@ -136,13 +126,10 @@ def fast_rmsle(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 
     RMSLE = sqrt(mean((log(1 + y_pred) - log(1 + y_true))^2))
 
-    Defined for y_true, y_pred >= 0. A negative value is clipped to 0 and
-    its row stays in the average (the ``rmsle_loss`` / Kaggle convention),
-    and a rate-limited warning fires because such rows usually mean the
-    target or the model is on the wrong scale. NaN on empty input.
+    Defined for y_true, y_pred >= 0. A negative value is clipped to 0 and its row stays in the average (the ``rmsle_loss`` / Kaggle convention), and a rate-limited
+    warning fires because such rows usually mean the target or the model is on the wrong scale. NaN on empty input.
 
-    Penalises under-prediction more than over-prediction (asymmetric);
-    standard in retail forecasting, energy demand, click-through rate.
+    Penalises under-prediction more than over-prediction (asymmetric); standard in retail forecasting, energy demand, click-through rate.
     """
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(y_true, dtype=np.float64)
@@ -154,8 +141,7 @@ def fast_rmsle(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     else:
         val, neg = _rmsle_kernel_seq(yt, yp)
     if neg == yt.shape[0]:
-        # Every row was clipped: the score would be computed over zeros and read as a perfect 0.0 on data where RMSLE
-        # is not defined. ``rmsle_loss`` makes the same call.
+        # Every row was clipped: the score would be computed over zeros and read as a perfect 0.0 on data where RMSLE is not defined. ``rmsle_loss`` makes the same call.
         val = np.nan
     if neg > 0:
         key = (int(neg), int(yt.shape[0]))
@@ -197,8 +183,7 @@ def _mape_mean_kernel_seq(y_true: np.ndarray, y_pred: np.ndarray) -> Tuple[float
 
 @numba.njit(**NUMBA_NJIT_PARAMS, parallel=True)
 def _mape_mean_kernel_par(y_true: np.ndarray, y_pred: np.ndarray) -> Tuple[float, int]:
-    """Parallel (prange) variant of ``_mape_mean_kernel_seq``; same eps-clamped denominator and
-    (mean_APE, count_zero_y_true) return contract."""
+    """Parallel (prange) variant of ``_mape_mean_kernel_seq``; same eps-clamped denominator and (mean_APE, count_zero_y_true) return contract."""
     eps = np.finfo(np.float64).eps
     n = y_true.shape[0]
     s = 0.0
@@ -264,9 +249,7 @@ def _smape_kernel(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 
 
 def fast_smape(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """Symmetric MAPE in [0, 2] (multiply by 100 for percent). Bounded
-    even when y_true ~ 0; symmetric in under/over prediction (unlike MAPE).
-    """
+    """Symmetric MAPE in [0, 2] (multiply by 100 for percent). Bounded even when y_true ~ 0; symmetric in under/over prediction (unlike MAPE)."""
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(y_true, dtype=np.float64)
     yp = np.ascontiguousarray(y_pred, dtype=np.float64)
@@ -278,9 +261,7 @@ def fast_smape(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def fast_mdape(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Median Absolute Percentage Error.
 
-    Outlier-robust replacement for MAPE. Uses numpy.median for the
-    reduction (numba's sort is no faster than numpy's for the typical
-    sizes in regression reports).
+    Outlier-robust replacement for MAPE. Uses numpy.median for the reduction (numba's sort is no faster than numpy's for the typical sizes in regression reports).
     """
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(y_true, dtype=np.float64)
@@ -317,20 +298,14 @@ def _signed_safe(a: np.ndarray) -> np.ndarray:
 
 
 def fast_wmape(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """Weighted MAPE. Avoids the y=0 epsilon-blowup problem of MAPE by
-    aggregating numerator/denominator separately. The standard in
-    retail forecasting / time-series demand.
+    """Weighted MAPE. Avoids the y=0 epsilon-blowup problem of MAPE by aggregating numerator/denominator separately. The standard in retail forecasting / time-series
+    demand.
 
     iter596: dropped the unconditional ``dtype=np.float64`` cast. The
-    ``_wmape_kernel`` body is two abs+add reductions per element; mixed-
-    dtype numba dispatch widens to float64 in the same place an explicit
-    upfront cast would. Bench n=100k int64+float64 1.25x, float64+float64
-    1.21x (no harm), float64+float32 1.59x; n=25k same direction. Same
-    pattern as fast_rmse iter595. Bit-equivalent across all dtype pairs
-    vs the upfront-cast baseline. Note: bench-attempt-rejected for
-    ``fast_smape`` -- its kernel body has 5 ops/element (vs 2 here), so
-    per-element mixed-dtype widening overhead surpasses the alloc saving
-    at large n; saw 0.95x on int64+float64 @100k."""
+    ``_wmape_kernel`` body is two abs+add reductions per element; mixed-dtype numba dispatch widens to float64 in the same place an explicit upfront cast would.
+    Bench n=100k int64+float64 1.25x, float64+float64 1.21x (no harm), float64+float32 1.59x; n=25k same direction. Same pattern as fast_rmse iter595.
+    Bit-equivalent across all dtype pairs vs the upfront-cast baseline. Note: bench-attempt-rejected for ``fast_smape`` -- its kernel body has 5 ops/element (vs 2
+    here), so per-element mixed-dtype widening overhead surpasses the alloc saving at large n; saw 0.95x on int64+float64 @100k."""
     _check_equal_length(y_true, y_pred)
     yt = _signed_safe(np.ascontiguousarray(y_true))
     yp = _signed_safe(np.ascontiguousarray(y_pred))
@@ -368,13 +343,13 @@ def fast_mase(
     MASE = MAE(y_true, y_pred) / MAE_naive(y_train, seasonality)
     where MAE_naive is the in-sample MAE of the seasonal-naive forecast.
 
-    Scale-free, comparable across series, robust to y=0. ``seasonality``
-    is the seasonal period (1 = simple naive, 7 = weekly, 12 = monthly,
-    etc.) and MUST match the data's seasonality.
+    Scale-free, comparable across series, robust to y=0. ``seasonality`` is the seasonal period (1 = simple naive, 7 = weekly, 12 = monthly, etc.) and MUST match
+    the data's seasonality.
 
-    NaN when the training series has no signal to scale by
-    (``y_train`` shorter than seasonality, or constant).
+    NaN when the training series has no signal to scale by (``y_train`` shorter than seasonality, or constant).
     """
+    if int(seasonality) < 1:
+        raise ValueError(f"fast_mase: seasonality must be >= 1, got {seasonality}.")
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(y_true, dtype=np.float64)
     yp = np.ascontiguousarray(y_pred, dtype=np.float64)
@@ -403,16 +378,12 @@ def _mean_bias_error_kernel(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 
 
 def fast_mean_bias_error(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """Signed mean residual: positive = systematic over-prediction;
-    negative = systematic under-prediction. Single number summarising
+    """Signed mean residual: positive = systematic over-prediction; negative = systematic under-prediction. Single number summarising
     bias direction that |residuals| (MAE/RMSE) cannot show.
 
     iter597: dropped the unconditional ``dtype=np.float64`` cast (same
-    pattern as iter595 fast_rmse / iter596 fast_wmape). Kernel is a
-    single sub+add reduction per element; numba's per-signature dispatch
-    handles mixed dtypes natively. Bench n=100k: int64+float64 1.54x,
-    float64+float64 1.02x (no harm), float64+float32 1.88x. Bit-equiv
-    across all dtype pairs."""
+    pattern as iter595 fast_rmse / iter596 fast_wmape). Kernel is a single sub+add reduction per element; numba's per-signature dispatch handles mixed dtypes
+    natively. Bench n=100k: int64+float64 1.54x, float64+float64 1.02x (no harm), float64+float32 1.88x. Bit-equiv across all dtype pairs."""
     _check_equal_length(y_true, y_pred)
     yt = _signed_safe(np.ascontiguousarray(y_true))
     yp = _signed_safe(np.ascontiguousarray(y_pred))
@@ -424,8 +395,7 @@ def fast_mean_bias_error(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def fast_cv_rmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Coefficient of variation of RMSE: RMSE / mean(y_true).
 
-    Unit-free relative-error metric. NaN when mean(y_true) <= 0 (the
-    ratio loses meaning).
+    Unit-free relative-error metric. NaN when mean(y_true) <= 0 (the ratio loses meaning).
     """
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(y_true, dtype=np.float64)
@@ -442,10 +412,8 @@ def fast_cv_rmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 
 @numba.njit(**NUMBA_NJIT_PARAMS)
 def _nash_sutcliffe_kernel(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """NSE = 1 - sum((y - p)^2) / sum((y - mean(y))^2).
-    Algebraically equivalent to R^2 from sklearn convention but emitted
-    explicitly because hydrology / climate / earth-science literature
-    reports NSE not R^2.
+    """NSE = 1 - sum((y - p)^2) / sum((y - mean(y))^2). Algebraically equivalent to R^2 from sklearn convention but emitted explicitly because hydrology / climate /
+    earth-science literature reports NSE not R^2.
     """
     n = y_true.shape[0]
     if n == 0:
@@ -462,28 +430,20 @@ def _nash_sutcliffe_kernel(y_true: np.ndarray, y_pred: np.ndarray) -> float:
         num += d_res * d_res
         denom += d_tot * d_tot
     if denom == 0.0:
-        # Docstring promises this is "algebraically equivalent to R^2 from sklearn convention" -- that
-        # convention is 1.0 for a perfect fit (num==0) on a constant y_true, 0.0 for an imperfect one, never
-        # NaN (this kernel previously disagreed with sklearn AND with this package's own R2 kernels on this
-        # exact input).
+        # Docstring promises this is "algebraically equivalent to R^2 from sklearn convention" -- that convention is 1.0 for a perfect fit (num==0) on a constant y_true,
+        # 0.0 for an imperfect one, never NaN (this kernel previously disagreed with sklearn AND with this package's own R2 kernels on this exact input).
         return 1.0 if num == 0.0 else 0.0
     return 1.0 - num / denom
 
 
 def fast_nash_sutcliffe(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """Nash-Sutcliffe Efficiency. Same math as R^2 (sklearn convention)
-    but the conventional reporting name in hydrology / climate work.
+    """Nash-Sutcliffe Efficiency. Same math as R^2 (sklearn convention) but the conventional reporting name in hydrology / climate work.
 
     iter597: dropped the unconditional ``dtype=np.float64`` cast (same
-    pattern as iter595/596). Kernel is two scalar reductions over the
-    same arrays; numba dispatches on mixed-dtype signatures natively.
-    Bench n=100k: int64+float64 1.36x, float64+float64 1.00x (no harm),
-    float64+float32 1.34x. Bit-equiv across all dtype pairs. Note:
-    bench-attempt-rejected for ``fast_log_loss_binary`` (kernel has
-    log/cmp/clip per element -- the heavier per-element work makes
-    mixed-dtype widening overhead dominate the alloc saving; saw
-    0.91-0.98x on int+float64 paths). Pattern works on simple-body
-    kernels only."""
+    pattern as iter595/596). Kernel is two scalar reductions over the same arrays; numba dispatches on mixed-dtype signatures natively. Bench n=100k: int64+float64
+    1.36x, float64+float64 1.00x (no harm), float64+float32 1.34x. Bit-equiv across all dtype pairs. Note:
+    bench-attempt-rejected for ``fast_log_loss_binary`` (kernel has log/cmp/clip per element -- the heavier per-element work makes mixed-dtype widening overhead
+    dominate the alloc saving; saw 0.91-0.98x on int+float64 paths). Pattern works on simple-body kernels only."""
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(y_true)
     yp = np.ascontiguousarray(y_pred)
@@ -494,9 +454,7 @@ def fast_nash_sutcliffe(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def _explained_variance_kernel(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """EV = 1 - Var(y_true - y_pred) / Var(y_true).
 
-    Differs from R^2 when residuals are biased (E[y - p] != 0): R^2
-    penalises bias via SSE, EV only counts residual *spread*. Both
-    coincide for unbiased models.
+    Differs from R^2 when residuals are biased (E[y - p] != 0): R^2 penalises bias via SSE, EV only counts residual *spread*. Both coincide for unbiased models.
     """
     n = y_true.shape[0]
     if n < 2:
@@ -527,14 +485,10 @@ def fast_explained_variance(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Explained variance score (sklearn convention).
 
     iter606: dropped the unconditional ``dtype=np.float64`` cast (same
-    pattern as iter595/596/597/598). Kernel has two scalar reductions
-    over the same arrays; numba dispatches on mixed-dtype signatures
-    natively. Bench n=100k: int64+float64 1.20x, float64+float64 0.98x
-    (borderline noise band), float64+float32 1.28x. Bit-equiv.
+    pattern as iter595/596/597/598). Kernel has two scalar reductions over the same arrays; numba dispatches on mixed-dtype signatures natively. Bench n=100k:
+    int64+float64 1.20x, float64+float64 0.98x (borderline noise band), float64+float32 1.28x. Bit-equiv.
     Note: bench-attempt-rejected for ``fast_huber_loss`` (4 ops/element
-    -- the abs+cmp+mul-add body sits at the boundary of the safe band;
-    saw 0.91x on float64+float64 @100k). The huber wrapper keeps its
-    upfront cast."""
+    -- the abs+cmp+mul-add body sits at the boundary of the safe band; saw 0.91x on float64+float64 @100k). The huber wrapper keeps its upfront cast."""
     _check_equal_length(y_true, y_pred)
     yt = _signed_safe(np.ascontiguousarray(y_true))
     yp = _signed_safe(np.ascontiguousarray(y_pred))
@@ -544,17 +498,15 @@ def fast_explained_variance(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def fast_adjusted_r2_score(y_true: np.ndarray, y_pred: np.ndarray, n_predictors: int) -> float:
     """Adjusted R^2 (Wherry / Ezekiel): ``1 - (1 - R^2) * (n - 1) / (n - p - 1)``.
 
-    Plain R^2 has a known upward bias on the fitting sample: it never decreases when predictors are added, so it
-    overstates explained variance whenever the predictor count ``p`` is non-trivial relative to ``n`` -- a junk
-    feature that contributes nothing still nudges R^2 up. Adjusted R^2 penalises by the model degrees of freedom and
-    is the standard small-sample correction (bench `bench_adjusted_r2.py`: with true R^2=0.5 and p/n>=0.1, mean
+    Plain R^2 has a known upward bias on the fitting sample: it never decreases when predictors are added, so it overstates explained variance whenever the
+    predictor count ``p`` is non-trivial relative to ``n`` -- a junk feature that contributes nothing still nudges R^2 up. Adjusted R^2 penalises by the model
+    degrees of freedom and is the standard small-sample correction (bench `bench_adjusted_r2.py`: with true R^2=0.5 and p/n>=0.1, mean
     |estimate - true| drops 0.159 -> 0.109, adjusted wins 27/35 cells across n in {40,50,100} x p in {8,10,20,30};
     at small p/n it converges back to plain R^2, no harm). Use this -- not ``fast_r2_score`` -- whenever you report a
     goodness-of-fit on the SAME rows the model was fit on and ``p`` is meaningful relative to ``n``.
 
-    ``n_predictors`` is the number of independent regressors (excluding the intercept). The correction needs
-    ``n - p - 1 > 0``; when ``p >= n - 1`` the denominator is non-positive (the model can perfectly interpolate and
-    R^2 is meaningless) and the function returns NaN. ``p <= 0`` returns plain R^2 unchanged.
+    ``n_predictors`` is the number of independent regressors (excluding the intercept). The correction needs ``n - p - 1 > 0``; when ``p >= n - 1`` the denominator
+    is non-positive (the model can perfectly interpolate and R^2 is meaningless) and the function returns NaN. ``p <= 0`` returns plain R^2 unchanged.
     """
     r2 = fast_r2_score(y_true, y_pred)
     n = int(shape_of(y_true)[0])
@@ -613,9 +565,8 @@ from ._regression_corr import (  # noqa: F401  re-export: rank/correlation metri
 # Fused single-pass extended block
 # ============================================================================
 #
-# The legacy ``fast_regression_metrics_block`` in ``_regression_metrics.py``
-# fuses MAE/RMSE/MaxError/R^2 into a 2-pass kernel. This extended variant
-# adds 8 more metrics into the SAME 2 passes (no extra memory walks):
+# The legacy ``fast_regression_metrics_block`` in ``_regression_metrics.py`` fuses MAE/RMSE/MaxError/R^2 into a 2-pass kernel. This extended variant adds 8 more
+# metrics into the SAME 2 passes (no extra memory walks):
 #     MBE, MAPE_mean, SMAPE, wMAPE, CV(RMSE), NSE,
 #     Pearson r, ExplainedVariance.
 #
@@ -625,19 +576,13 @@ from ._regression_corr import (  # noqa: F401  re-export: rank/correlation metri
 #   N=500k:  separate 12 calls=13.68 ms  fused=1.75 ms   (7.82x)
 #   N=5M:    separate 12 calls=121.3 ms  fused=11.5 ms   (10.51x)
 # Numerical equivalence vs separate calls: max |diff| < 1e-12 in all sizes.
-# Speedup dominated by RAM-walk reuse: 1 pass to load (y, p) into L2 +
-# accumulate 9 scalars beats 12 kernels that each re-touch the same arrays.
-# Trade-off accepted: pass 2 needs (y_mean, p_mean) from pass 1 first.
-# A single-pass merge IS numerically possible via Welford / online co-moment
-# updates (no un-centred cancellation) -- bench-attempt-rejected (2026-06-14):
-# the fully-fused single-pass kernel was 1.06x@mean=0 / 0.99x@mean=11500 e2e
-# at N=10M (identity ~1e-13), because pass 1 here is ALU-bound on the MAPE /
-# SMAPE divisions, so dropping pass 2's memory read buys nothing while the
-# per-element Welford divisions add cost. See
-# ``_benchmarks/bench_fused_regression_ext_welford.py``. The cheap-win variant
-# is the plain 4-metric block (``_fused_regression_welford_*`` in
-# _regression_metrics.py), which IS ALU-light and gets ~1.6-1.8x from the same
-# fold.
+# Speedup dominated by RAM-walk reuse: 1 pass to load (y, p) into L2 + accumulate 9 scalars beats 12 kernels that each re-touch the same arrays.
+# Trade-off accepted: pass 2 needs (y_mean, p_mean) from pass 1 first. A single-pass merge IS numerically possible via Welford / online co-moment updates (no
+# un-centred cancellation) -- bench-attempt-rejected (2026-06-14):
+# the fully-fused single-pass kernel was 1.06x@mean=0 / 0.99x@mean=11500 e2e at N=10M (identity ~1e-13), because pass 1 here is ALU-bound on the MAPE / SMAPE
+# divisions, so dropping pass 2's memory read buys nothing while the per-element Welford divisions add cost. See
+# ``_benchmarks/bench_fused_regression_ext_welford.py``. The cheap-win variant is the plain 4-metric block (``_fused_regression_welford_*`` in
+# _regression_metrics.py), which IS ALU-light and gets ~1.6-1.8x from the same fold.
 
 
 @numba.njit(**NUMBA_NJIT_PARAMS)
@@ -689,8 +634,7 @@ def _fused_regression_ext_pass1_seq(y_true: np.ndarray, y_pred: np.ndarray):
 def _fused_regression_ext_pass1_par(
     y_true: np.ndarray, y_pred: np.ndarray, n_threads: int,
 ):
-    """Parallel variant. Per-thread accumulators dodge the racy ``max``
-    auto-reduction (numba only auto-reduces SUM-style ops safely)."""
+    """Parallel variant. Per-thread accumulators dodge the racy ``max`` auto-reduction (numba only auto-reduces SUM-style ops safely)."""
     n = y_true.shape[0]
     eps = np.finfo(np.float64).eps
     chunk = (n + n_threads - 1) // n_threads
@@ -794,8 +738,7 @@ def _fused_regression_ext_pass2_seq(
 def _fused_regression_ext_pass2_par(
     y_true: np.ndarray, y_pred: np.ndarray, y_mean: float, p_mean: float,
 ):
-    """Parallel pass 2. Sums are commutative and float64-stable across
-    threads at the sizes we use; no per-thread arrays needed."""
+    """Parallel pass 2. Sums are commutative and float64-stable across threads at the sizes we use; no per-thread arrays needed."""
     n = y_true.shape[0]
     r_mean = y_mean - p_mean
     ss_tot = 0.0
@@ -822,15 +765,12 @@ def fast_regression_metrics_block_extended(
         MAE, RMSE, MSE, MaxError, R2,
         MBE, MAPE_mean, SMAPE, wMAPE, CV_RMSE,
         NSE, Pearson, ExplainedVariance
-    plus internal ``_n_zero_y`` (count of y_true==0, surfaces the
-    MAPE epsilon-blowup risk to the caller).
+    plus internal ``_n_zero_y`` (count of y_true==0, surfaces the MAPE epsilon-blowup risk to the caller).
 
-    NSE numerically equals R^2 under sklearn's convention (same formula);
-    we expose both because hydrology / climate / earth-science reports
-    use the NSE label and skipping it forces external code to alias.
+    NSE numerically equals R^2 under sklearn's convention (same formula); we expose both because hydrology / climate / earth-science reports use the NSE label and
+    skipping it forces external code to alias.
 
-    1-D inputs only. For 2-D multioutput regression the caller should
-    fall through to the per-output ``fast_*`` helpers.
+    1-D inputs only. For 2-D multioutput regression the caller should fall through to the per-output ``fast_*`` helpers.
     """
     _check_equal_length(y_true, y_pred)
     yt = np.ascontiguousarray(np.asarray(y_true), dtype=np.float64)

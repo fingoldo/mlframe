@@ -1,13 +1,10 @@
 """Per-transform provenance formula builders (carved sibling of ``provenance.py``).
 
-Carved VERBATIM out of ``provenance.py`` (sibling re-export pattern) to bring that module under the
-1k-LOC ceiling. Holds ``_TRANSFORM_DESCRIPTIONS``, every ``_f_*`` per-transform human-readable
-forward/inverse formula builder, ``_TRANSFORM_FORMULA_BUILDERS`` (the name -> builder registry),
-``register_chain_provenance`` (dynamic auto-chain registration), ``_registered_transform_names``, and
-``_format_transform_formulas`` (the public lookup used by :class:`CompositeProvenance` and by
-``model_card.py`` / ``report.py``). ``provenance.py`` re-exports every symbol here at the bottom so all
-existing ``from .provenance import X`` paths still resolve byte-for-byte. No formula-string or
-registration behavior changed.
+Carved VERBATIM out of ``provenance.py`` (sibling re-export pattern) to bring that module under the 1k-LOC ceiling. Holds ``_TRANSFORM_DESCRIPTIONS``, every
+``_f_*`` per-transform human-readable forward/inverse formula builder, ``_TRANSFORM_FORMULA_BUILDERS`` (the name -> builder registry),
+``register_chain_provenance`` (dynamic auto-chain registration), ``_registered_transform_names``, and ``_format_transform_formulas`` (the public lookup used by
+:class:`CompositeProvenance` and by ``model_card.py`` / ``report.py``). ``provenance.py`` re-exports every symbol here at the bottom so all existing ``from
+.provenance import X`` paths still resolve byte-for-byte. No formula-string or registration behavior changed.
 """
 
 from __future__ import annotations
@@ -74,8 +71,7 @@ _TRANSFORM_DESCRIPTIONS: dict[str, str] = {
 
 
 def _fmt(value: Any, default: float = 0.0) -> str:
-    """Render a fitted scalar param compactly (``%.4g``), tolerating a
-    missing key or a non-numeric stored value (returns the raw repr)."""
+    """Render a fitted scalar param compactly (``%.4g``), tolerating a missing key or a non-numeric stored value (returns the raw repr)."""
     if value is None:
         value = default
     try:
@@ -86,10 +82,8 @@ def _fmt(value: Any, default: float = 0.0) -> str:
 
 
 def _join_base_columns(base_column: str, fitted_params: dict[str, Any]) -> str:
-    """Render the multi-base matrix label. The wrapper threads the extra
-    base columns via the spec (``extra_base_columns``); at formula-render
-    time we only have the primary ``base_column`` so we annotate the count
-    when the fit recorded ``n_bases`` / ``alphas`` for honesty."""
+    """Render the multi-base matrix label. The wrapper threads the extra base columns via the spec (``extra_base_columns``); at formula-render time we only have the
+    primary ``base_column`` so we annotate the count when the fit recorded ``n_bases`` / ``alphas`` for honesty."""
     n = fitted_params.get("n_bases")
     if n is None:
         alphas = fitted_params.get("alphas")
@@ -99,11 +93,9 @@ def _join_base_columns(base_column: str, fitted_params: dict[str, Any]) -> str:
     return base_column
 
 
-# Per-transform formula builders. Each returns (forward_human, inverse_human) given
-# (target_col, base_column, fitted_params). The ``diff`` / ``ratio`` / ``logratio`` /
-# ``linear_residual`` four keep exact strings (bit-identical -- pinned by ``TestFormulas``); the
-# rest carry faithful, fitted-param-interpolating formulas so an inverse can be reproduced at
-# serving time without source.
+# Per-transform formula builders. Each returns (forward_human, inverse_human) given (target_col, base_column, fitted_params). The ``diff`` / ``ratio`` /
+# ``logratio`` / ``linear_residual`` four keep exact strings (bit-identical -- pinned by ``TestFormulas``); the rest carry faithful, fitted-param-interpolating
+# formulas so an inverse can be reproduced at serving time without source.
 
 
 def _f_diff(t: str, b: str, p: dict) -> tuple[str, str]:
@@ -371,8 +363,7 @@ def _f_linear_residual_robust(t: str, b: str, p: dict) -> tuple[str, str]:
 
 def _f_theilsen_residual(t: str, b: str, p: dict) -> tuple[str, str]:
     """Formula strings for 'theilsen_residual': same linear forward/inverse algebra as linear_residual, but alpha is the high-breakdown robust Theil-Sen median-of-pairwise-slopes and beta the median intercept."""
-    # Same forward/inverse algebra as linear_residual once the Theil-Sen
-    # (median-of-pairwise-slopes) alpha + median-intercept beta are fitted.
+    # Same forward/inverse algebra as linear_residual once the Theil-Sen (median-of-pairwise-slopes) alpha + median-intercept beta are fitted.
     alpha = float(p.get("alpha", 0.0))
     beta = float(p.get("beta", 0.0))
     return (
@@ -582,8 +573,7 @@ def _f_monotonic_residual_grouped(t: str, b: str, p: dict) -> tuple[str, str]:
     )
 
 
-# name -> builder. Source of truth alongside ``_TRANSFORM_DESCRIPTIONS``;
-# both are coverage-pinned against the live registry by the formula-coverage meta-test.
+# name -> builder. Source of truth alongside ``_TRANSFORM_DESCRIPTIONS``; both are coverage-pinned against the live registry by the formula-coverage meta-test.
 _TRANSFORM_FORMULA_BUILDERS: dict[str, Any] = {
     "diff": _f_diff,
     "additive_residual": _f_additive_residual,
@@ -640,13 +630,10 @@ _TRANSFORM_FORMULA_BUILDERS: dict[str, Any] = {
 
 
 def register_chain_provenance(chain_name: str, residual_name: str, unary_name: str) -> None:
-    """Register a formula builder + description for a DYNAMICALLY composed
-    auto-chain transform (residual stage then tail-unary stage), composing both
-    from the two stages' static entries. auto-chain registers its composed
-    Transform into the live registry at fit time; this keeps that transform
-    self-describing so it appears in provenance/reports with a real formula
-    instead of the opaque generic stub (and satisfies the coverage invariant
-    that every registered transform has provenance)."""
+    """Register a formula builder + description for a DYNAMICALLY composed auto-chain transform (residual stage then tail-unary stage), composing both from the two
+    stages' static entries. auto-chain registers its composed Transform into the live registry at fit time; this keeps that transform self-describing so it appears
+    in provenance/reports with a real formula instead of the opaque generic stub (and satisfies the coverage invariant that every registered transform has
+    provenance)."""
     with _CHAIN_REGISTRATION_LOCK:  # discovery can register chains from worker threads; check and both writes stay one step
         _register_chain_formula_locked(chain_name, residual_name, unary_name)
 
@@ -675,9 +662,8 @@ def _register_chain_formula_locked(chain_name: str, residual_name: str, unary_na
 
 
 def _registered_transform_names() -> frozenset[str]:
-    """Live registry keys, lazily imported (no import-time coupling; the
-    registry is only needed for the formula-coverage meta-test and graceful
-    fallback bookkeeping, never at provenance module load)."""
+    """Live registry keys, lazily imported (no import-time coupling; the registry is only needed for the formula-coverage meta-test and graceful fallback bookkeeping,
+    never at provenance module load)."""
     try:
         from .transforms import TRANSFORMS_REGISTRY  # local import: avoid cycle
         return frozenset(TRANSFORMS_REGISTRY.keys())
@@ -692,14 +678,11 @@ def _format_transform_formulas(
 ) -> tuple[str, str, str]:
     """Return (forward_human, inverse_human, description) strings.
 
-    Strings interpolate fitted parameter values where applicable. Used
-    by :class:`CompositeProvenance` to render audit-friendly formula
-    descriptions without forcing the caller to know the registry.
+    Strings interpolate fitted parameter values where applicable. Used by :class:`CompositeProvenance` to render audit-friendly formula descriptions without forcing
+    the caller to know the registry.
 
-    Every transform registered in ``TRANSFORMS_REGISTRY`` has a dedicated
-    builder in ``_TRANSFORM_FORMULA_BUILDERS``; a genuinely unknown / future
-    name falls back to the generic ``forward(...)`` / ``inverse(...)`` stub
-    so the function never raises.
+    Every transform registered in ``TRANSFORMS_REGISTRY`` has a dedicated builder in ``_TRANSFORM_FORMULA_BUILDERS``; a genuinely unknown / future name falls back
+    to the generic ``forward(...)`` / ``inverse(...)`` stub so the function never raises.
     """
     description = _TRANSFORM_DESCRIPTIONS.get(transform_name, "")
     _fallback_description = description if description else f"transform '{transform_name}'"

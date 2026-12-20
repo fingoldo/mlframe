@@ -62,9 +62,8 @@ if __name__ == "__main__":
     stats.print_stats(15)
     print(buf.getvalue())
 
-    # Search path (auto_concat_categorical_groups / discover_categorical_groups): rows kept modest and the
-    # column pool capped at 6 (max_group_size=3) so the O(k^2) trial-composite MI cost stays sane -- this is
-    # a search-quality/latency profile, not a throughput sweep like the plain concatenator above.
+    # Search path (auto_concat_categorical_groups / discover_categorical_groups): rows kept modest and the column pool capped at 6 (max_group_size=3) so the O(k^2)
+    # trial-composite MI cost stays sane -- this is a search-quality/latency profile, not a throughput sweep like the plain concatenator above.
     for n_rows, n_columns, n_categories in [(2000, 6, 10), (10000, 6, 10)]:
         t0 = time.perf_counter()
         _run_search(n_rows, n_columns, n_categories, max_group_size=3)

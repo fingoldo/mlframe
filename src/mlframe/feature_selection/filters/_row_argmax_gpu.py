@@ -19,6 +19,7 @@ import weakref
 from typing import Any, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 
 from pyutilz.performance.gpu_hw_launch import block_size_for
@@ -62,7 +63,8 @@ def _row_argmax_njit(cols: tuple, out: np.ndarray) -> None:
 
 def _read_only_view(a: np.ndarray) -> np.ndarray:
     """A read-only view of ``a``: numba types a read-only and a writable array differently, and a tuple of mixed ones cannot be indexed by a loop variable (``TypingError: getitem(Tuple(readonly array, ..., array), int64)``,
-    which skipped the whole row-argmax FE of a fit whose columns were a mix of frame views and fresh arrays); read-only views give every column of the tuple one type."""
+    which skipped the whole row-argmax FE of a fit whose columns were a mix of frame views and fresh arrays); read-only views give every column of the tuple one type.
+    """
     v: np.ndarray = a.view()
     v.flags.writeable = False
     return v
@@ -197,7 +199,7 @@ def all_finite_cached(arr: np.ndarray) -> bool:
         hit = _FINITE.get(key)
         if hit is not None and hit[0]() is arr:
             return bool(hit[1])
-        flag = bool(np.all(np.isfinite(arr)))
+        flag = bool(all_finite(arr))
         try:
             ref = weakref.ref(arr)
         except TypeError as _exc:  # not weak-referenceable: no memo

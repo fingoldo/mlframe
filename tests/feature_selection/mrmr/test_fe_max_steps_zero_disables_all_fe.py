@@ -1,10 +1,9 @@
 """Contract: ``fe_max_steps=0`` disables EVERY feature-engineering family, unconditionally.
 
-A family's own ``fe_*_enable`` flag can only enable it WITHIN the FE budget -- it can never buy its way past
-``fe_max_steps=0``. Before this was enforced centrally, only the hybrid-orth / univariate-basis pair honoured
-the budget; ~30 other default-ON families fired regardless, so "no feature engineering" actually meant "no FE
-except the ones you did not know were on", and fits that had explicitly asked for none still got engineered
-columns. The discrete-structural operators additionally carried a deliberate carve-out that is now gone.
+A family's own ``fe_*_enable`` flag can only enable it WITHIN the FE budget -- it can never buy its way past ``fe_max_steps=0``. Before this was enforced
+centrally, only the hybrid-orth / univariate-basis pair honoured the budget; ~30 other default-ON families fired regardless, so "no feature engineering"
+actually meant "no FE except the ones you did not know were on", and fits that had explicitly asked for none still got engineered columns. The
+discrete-structural operators additionally carried a deliberate carve-out that is now gone.
 """
 
 from __future__ import annotations

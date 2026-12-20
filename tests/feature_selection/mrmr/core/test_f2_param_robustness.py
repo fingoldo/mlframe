@@ -1,15 +1,13 @@
 """Param-robustness guard for F2 single-compound recovery (2026-06-26).
 
-The F2 golden goal (one clean fused compound covering a/b AND c/d, no noise 'e', no fragments) must be
-ROBUST to the permutation-null counts, not balanced on a single tuned point. A 2026-06-26 investigation
-established this (the earlier "64/64 bloats" alarm was a measurement artifact: a different fixture where 'e'
-was a real 0.3*e contributor + leaving FE knobs at the fast-search default). This pins the robustness so a
-future change that re-introduces perm-count sensitivity in the FE admission / fusion is caught.
+The F2 golden goal (one clean fused compound covering a/b AND c/d, no noise 'e', no fragments) must be ROBUST to the permutation-null counts, not balanced on a
+single tuned point. A 2026-06-26 investigation established this (the earlier "64/64 bloats" alarm was a measurement artifact: a different fixture where 'e' was
+a real 0.3*e contributor + leaving FE knobs at the fast-search default). This pins the robustness so a future change that re-introduces perm-count sensitivity
+in the FE admission / fusion is caught.
 
-Each config fits in a FRESH SUBPROCESS (the canonical _run_user_case pattern): MRMR.fit consumes global
-np.random AND prior in-process GPU/kernel-tuning-cache state perturbs the razor-sensitive single-compound
-selection, so in-process this pin is order-dependent (it passed alone but failed after the CUDA batcher
-tests in the same process). Subprocess isolation + CPU-forced + sweep-disabled makes the verdict reproducible.
+Each config fits in a FRESH SUBPROCESS (the canonical _run_user_case pattern): MRMR.fit consumes global np.random AND prior in-process GPU/kernel-tuning-cache
+state perturbs the razor-sensitive single-compound selection, so in-process this pin is order-dependent (it passed alone but failed after the CUDA batcher tests
+in the same process). Subprocess isolation + CPU-forced + sweep-disabled makes the verdict reproducible.
 """
 
 from __future__ import annotations

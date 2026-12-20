@@ -1,10 +1,7 @@
-"""Hermite/orthogonal-poly pair-FE optimisation routines carved out of
-``mlframe.feature_selection.filters.hermite_fe``.
+"""Hermite/orthogonal-poly pair-FE optimisation routines carved out of ``mlframe.feature_selection.filters.hermite_fe``.
 
-Holds the Optuna/CMA outer-loop search + per-pair evaluation. Re-imported
-at the parent's module bottom so historical
-``from mlframe.feature_selection.filters.hermite_fe import optimise_hermite_pair``
-resolves transparently.
+Holds the Optuna/CMA outer-loop search + per-pair evaluation. Re-imported at the parent's module bottom so historical ``from
+mlframe.feature_selection.filters.hermite_fe import optimise_hermite_pair`` resolves transparently.
 
 Backends and memory: a generation of candidates is scored as one column block, the ``batch_size`` candidate columns of ``n`` rows that ``_candidate_h_arrays`` builds on the host (the njit batch
 evaluators of ``_numba_polynom_optimizer`` and the plug-in MI row kernels) or that ``bf_apply`` writes on the device, so the working set is bounded by the batch and not by the number of
@@ -21,6 +18,7 @@ from typing import Any, Callable, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._ksg_dispatch import ksg_mi_columns
 
 from mlframe.utils.log_throttle import log_throttle
@@ -100,7 +98,7 @@ def _pair_bf_rows(h_a, h_b, bf_names, bf_callables):
             except Exception as e:  # nosec B112 - swallow converted to debug-log, non-fatal by design
                 logger.debug("suppressed: %s", e)
                 continue
-            if np.all(np.isfinite(combined)):
+            if all_finite(combined):
                 cols.append(combined)
                 valid_idx.append(k)
         if not cols:
@@ -136,50 +134,34 @@ def _eval_coef_pair(coef_a, coef_b, *, z_a, z_b, eval_func, bf_callables,
     ``eval_func_b`` defaults to ``eval_func`` (single-eval). Factory bases like RBF need per-feature preprocess fns, so the caller passes a separate
     ``eval_func_b`` closure over ``preprocess_b`` to evaluate ``h_b``. Without this the b-side silently re-used preprocess_a, biasing RBF fits.
 
-    2026-05-18 PERFORMANCE: when ``B_a`` / ``B_b`` (precomputed basis matrices, PRE-TRUNCATED by the caller
-    to exactly ``(n, len(coef_a))`` / ``(n, len(coef_b))``) are supplied, evaluation uses BLAS GEMV
-    ``h = B @ c`` instead of recomputing Horner per call. Builds via ``build_basis_matrix`` plus the
-    per-degree truncation are done ONCE per pair/degree before CMA-ES; per-trial cost drops from ~340us
-    (njit Horner at n=1500) to ~30-80us (BLAS GEMV) - 4-10x speedup. Factory bases (RBF / Sigmoid) need
-    per-feature preprocess closures and DON'T support basis-matrix caching; the caller leaves B_a / B_b at
-    None for those.
+    2026-05-18 PERFORMANCE: when ``B_a`` / ``B_b`` (precomputed basis matrices, PRE-TRUNCATED by the caller to exactly ``(n, len(coef_a))`` / ``(n, len(coef_b))``)
+    are supplied, evaluation uses BLAS GEMV ``h = B @ c`` instead of recomputing Horner per call. Builds via ``build_basis_matrix`` plus the per-degree truncation
+    are done ONCE per pair/degree before CMA-ES; per-trial cost drops from ~340us (njit Horner at n=1500) to ~30-80us (BLAS GEMV) - 4-10x speedup. Factory bases
+    (RBF / Sigmoid) need per-feature preprocess closures and DON'T support basis-matrix caching; the caller leaves B_a / B_b at None for those.
     """
-    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports
-    # this sibling at its bottom, so a top-level ``from .hermite_fe
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports this sibling at its bottom, so a top-level ``from .hermite_fe import ...`` would create a
+    # hard cycle the meta-test flags.
     from mlframe.feature_selection.filters.hermite_fe.shared import L2_PENALTY_SATURATION_DEFAULT as _L2_PENALTY_SATURATION_DEFAULT, l2_normalize_pair as _l2_normalize_pair, l2_penalty_value as _l2_penalty_value
     if l2_penalty_saturation is None:
         l2_penalty_saturation = _L2_PENALTY_SATURATION_DEFAULT
     if direction_only:
         coef_a, coef_b = _l2_normalize_pair(coef_a, coef_b, target_norm=1.0)
     # BASIS-MATRIX FASTPATH (kept but disabled by default):
-    # ``B_a`` / ``B_b`` are optional precomputed basis matrices that allow
-    # ``h = B @ c`` (BLAS GEMV) instead of Horner. Numerical
-    # identity to Horner verified to 1e-16 across all four orthogonal
-    # bases. HOWEVER, measured at n=1M / subsample=200k production budget
-    # (cProfile): GEMV on the 1500-sample multi-fidelity
-    # inner search shows ZERO measurable speedup vs the existing
-    # @njit(parallel=True) Horner kernel - the JIT'd recurrence with
-    # prange is already cache-friendly enough that BLAS dgemv has no
-    # margin. The build cost (one ``build_basis_matrix`` call per pair
-    # x per restart, ~5ms each) roughly cancels the GEMV win on the
-    # 1500-sample inner loop.
+    # ``B_a`` / ``B_b`` are optional precomputed basis matrices that allow ``h = B @ c`` (BLAS GEMV) instead of Horner. Numerical identity to Horner verified to 1e-16
+    # across all four orthogonal bases. HOWEVER, measured at n=1M / subsample=200k production budget (cProfile): GEMV on the 1500-sample multi-fidelity inner search
+    # shows ZERO measurable speedup vs the existing @njit(parallel=True) Horner kernel - the JIT'd recurrence with prange is already cache-friendly enough that BLAS
+    # dgemv has no margin. The build cost (one ``build_basis_matrix`` call per pair x per restart, ~5ms each) roughly cancels the GEMV win on the 1500-sample inner
+    # loop.
     #
     # Optimization left in place because it WOULD help when:
     # - ``multi_fidelity=False`` (CMA-ES on full data per call)
     # - n_full < 4000 (multi-fidelity disabled by size threshold)
-    # - future popsize-batched evaluation (where many coefs share one
-    #   z, GEMM ``H = B @ C.T`` would amortise the build cost)
+    # - future popsize-batched evaluation (where many coefs share one z, GEMM ``H = B @ C.T`` would amortise the build cost)
     #
-    # CALLERS PASSING B_a / B_b MUST pre-truncate them to EXACTLY
-    # (n, coef_a.shape[0]) / (n, coef_b.shape[0]) - this function no longer
-    # re-slices per trial (that re-slice+copy ran on every CMA-ES/random-batch
-    # trial, tens of thousands of times per pair; the only caller,
-    # ``optimise_hermite_pair``, now truncates once per degree). The
-    # refinement step in ``optimise_hermite_pair`` explicitly sets B_a
-    # = B_b = None when switching to full-n z - omitting that produced
-    # shape (1500,) vs (n,) errors / silent hermite=0 regression measured
-    # in development.
+    # CALLERS PASSING B_a / B_b MUST pre-truncate them to EXACTLY (n, coef_a.shape[0]) / (n, coef_b.shape[0]) - this function no longer re-slices per trial (that
+    # re-slice+copy ran on every CMA-ES/random-batch trial, tens of thousands of times per pair; the only caller, ``optimise_hermite_pair``, now truncates once per
+    # degree). The refinement step in ``optimise_hermite_pair`` explicitly sets B_a = B_b = None when switching to full-n z - omitting that produced shape (1500,) vs
+    # (n,) errors / silent hermite=0 regression measured in development.
     if B_a is not None and B_b is not None:
         # B_a / B_b arrive PRE-TRUNCATED to (ca_size, cb_size) by the only caller that ever sets them
         # (optimise_hermite_pair slices once per degree, before the trial loop) - do not re-slice per trial.
@@ -192,11 +174,10 @@ def _eval_coef_pair(coef_a, coef_b, *, z_a, z_b, eval_func, bf_callables,
     else:
         h_a = eval_func(z_a, coef_a)
         h_b = (eval_func_b if eval_func_b is not None else eval_func)(z_b, coef_b)
-    if not (np.all(np.isfinite(h_a)) and np.all(np.isfinite(h_b))):
+    if not (all_finite(h_a) and all_finite(h_b)):
         return -np.inf, 0.0, -1
-    # Same njit bf twins + fused row-major fill as the batched evaluator (P=1 degenerate case): one prange
-    # call computes every bf column, finiteness-scanned in-kernel, rows feeding the copy-free MI rows twin.
-    # Optuna's per-trial objective goes through HERE, so the cma_batch-round optimizations carry over to it.
+    # Same njit bf twins + fused row-major fill as the batched evaluator (P=1 degenerate case): one prange call computes every bf column, finiteness-scanned
+    # in-kernel, rows feeding the copy-free MI rows twin. Optuna's per-trial objective goes through HERE, so the cma_batch-round optimizations carry over to it.
     X_rows, valid_idx = _pair_bf_rows(h_a, h_b, bf_names, bf_callables)
     if X_rows is None:
         return -np.inf, 0.0, -1
@@ -232,13 +213,11 @@ def _candidate_h_arrays(
     Skip candidates that produce non-finite h_a/h_b - they get -inf score downstream.
     """
     P = int(coefs_a.shape[0])
-    # bench-attempt-rejected (2026-07-15): one GEMM (B_a @ coefs_a.T).T instead of P per-candidate GEMVs
-    # measured 2.7x faster ISOLATED (n=20000, P=20, cs=7: 4.7ms loop vs 1.7ms batched; ~1e-15 abs FP-reorder
-    # divergence, within tolerance) but NET FLAT end-to-end (1.49s -> 1.52s over a full cma_batch search,
-    # within run-to-run noise) - the coefs.T ascontiguousarray + single large-P GEMM's BLAS thread dispatch
-    # overhead cancels the win at this P/n scale in-process alongside numba's own thread pool. Kept as the
-    # simpler per-candidate loop; the batched form would need re-measuring at a much larger P (e.g. a wider
-    # cupy-side generation batch) before it nets positive.
+    # bench-attempt-rejected (2026-07-15): one GEMM (B_a @ coefs_a.T).T instead of P per-candidate GEMVs measured 2.7x faster ISOLATED (n=20000, P=20, cs=7: 4.7ms
+    # loop vs 1.7ms batched; ~1e-15 abs FP-reorder divergence, within tolerance) but NET FLAT end-to-end (1.49s -> 1.52s over a full cma_batch search, within
+    # run-to-run noise) - the coefs.T ascontiguousarray + single large-P GEMM's BLAS thread dispatch overhead cancels the win at this P/n scale in-process alongside
+    # numba's own thread pool. Kept as the simpler per-candidate loop; the batched form would need re-measuring at a much larger P (e.g. a wider cupy-side generation
+    # batch) before it nets positive.
     n_rows = z_a.shape[0]
     # Intentional float64: coefficient and batch buffers of the pair evaluator, kept in double
     h_a_arr = np.empty((P, n_rows), dtype=np.float64)
@@ -249,8 +228,7 @@ def _candidate_h_arrays(
         ca = coefs_a[p]
         cb = coefs_b[p]
         if B_a is not None and B_b is not None:
-            # B_a / B_b are pre-truncated to (ca_size, cb_size) by the caller (once per degree) - see the
-            # matching note in _eval_coef_pair; no per-candidate re-slice.
+            # B_a / B_b are pre-truncated to (ca_size, cb_size) by the caller (once per degree) - see the matching note in _eval_coef_pair; no per-candidate re-slice.
             # Intentional float64: coefficient and batch buffers of the pair evaluator, kept in double
             _ca = np.ascontiguousarray(ca, dtype=np.float64)
             # Intentional float64: coefficient and batch buffers of the pair evaluator, kept in double
@@ -260,7 +238,7 @@ def _candidate_h_arrays(
         else:
             h_a = eval_func(z_a, ca)
             h_b = (eval_func_b if eval_func_b is not None else eval_func)(z_b, cb)
-        if np.all(np.isfinite(h_a)) and np.all(np.isfinite(h_b)):
+        if all_finite(h_a) and all_finite(h_b):
             h_a_arr[p] = h_a
             h_b_arr[p] = h_b
             cand_valid[p] = True
@@ -317,15 +295,10 @@ def _eval_coef_pair_batch(
     Returns:
       (best_scores, best_raws, best_idxs) each ndarray (P,) - per-candidate best regularised score, raw MI, and bf index.
 
-    The single-call version dispatches one MI batch call across ALL
-    (candidate, bf) column combinations: typical (P=20, K_bf=5) gives a
-    100-column batch instead of 20 separate 5-column batches. The plugin
-    MI kernel is already numba-batched over columns via prange, so this
-    feeds 100 columns into ONE prange loop - saturates cores fully and
-    removes 19 of the 20 Python-side GIL acquire/release cycles between
-    successive MI calls. Combined with the per-candidate Python loop for
-    polyeval (cheap numba calls), this is the bulk of the speedup vs
-    Optuna's per-trial sequential evaluation.
+    The single-call version dispatches one MI batch call across ALL (candidate, bf) column combinations: typical (P=20, K_bf=5) gives a 100-column batch instead of
+    20 separate 5-column batches. The plugin MI kernel is already numba-batched over columns via prange, so this feeds 100 columns into ONE prange loop - saturates
+    cores fully and removes 19 of the 20 Python-side GIL acquire/release cycles between successive MI calls. Combined with the per-candidate Python loop for
+    polyeval (cheap numba calls), this is the bulk of the speedup vs Optuna's per-trial sequential evaluation.
     """
     _ret_eval_coef_pair_batch_part1 = _eval_coef_pair_batch_part1(
         l2_penalty_saturation, coefs_a, direction_only, coefs_b, z_a, z_b, eval_func, eval_func_b, B_a, B_b, bf_callables, bf_names, mi_estimator,
@@ -374,13 +347,10 @@ def _run_cma_search_batch(*, ca_size, cb_size, coef_range, n_trials, seed,
                            direction_only, warm_start_seeds, eval_kwargs,
                            popsize=None, track_history=False,
                            early_stop_no_improve_gens: int | None = None):
-    """CMA-ES with batch evaluation: collect all popsize candidates per
-    generation, evaluate them in ONE call to ``_eval_coef_pair_batch``,
-    feed scores back to ``es.tell``. Removes the per-solution Python
-    GIL dance that ``_run_cma_search`` paid.
+    """CMA-ES with batch evaluation: collect all popsize candidates per generation, evaluate them in ONE call to ``_eval_coef_pair_batch``, feed scores back to
+    ``es.tell``. Removes the per-solution Python GIL dance that ``_run_cma_search`` paid.
 
-    Same signature + return contract as ``_run_cma_search`` for drop-in
-    replacement via ``optimizer="cma_batch"``."""
+    Same signature + return contract as ``_run_cma_search`` for drop-in replacement via ``optimizer="cma_batch"``."""
     import cma
     dim = ca_size + cb_size
     if popsize is None:
@@ -432,9 +402,8 @@ def _run_cma_search_batch(*, ca_size, cb_size, coef_range, n_trials, seed,
         try:
             solutions = es.ask()
         except Exception as exc:
-            # Was a bare except with zero logging, silently
-            # truncating the CMA generation loop early on any cma-library fault - a real cma regression
-            # (e.g. after a package upgrade) would silently degrade hermite pair-FE recall with no trace.
+            # Was a bare except with zero logging, silently truncating the CMA generation loop early on any cma-library fault - a real cma regression (e.g. after a package
+            # upgrade) would silently degrade hermite pair-FE recall with no trace.
             log_throttle(
                 logger, "hermite_cma_search_batch_ask_failed", logging.WARNING,
                 "_run_cma_search_batch: es.ask() raised (%s: %s); stopping CMA early with the best solution found so far.", type(exc).__name__, exc,
@@ -458,9 +427,7 @@ def _run_cma_search_batch(*, ca_size, cb_size, coef_range, n_trials, seed,
             scores_batch, raws_batch, idxs_batch, ca_batch, cb_batch, len(sol_batch), direction_only, track_history, history,
             best_score, best_raw, best_idx, best_coefs,
         )
-        # Pad scores for any truncated solutions so es.tell still gets
-        # popsize entries; truncated tail gets a large penalty so CMA
-        # doesn't drift toward them.
+        # Pad scores for any truncated solutions so es.tell still gets popsize entries; truncated tail gets a large penalty so CMA doesn't drift toward them.
         cma_scores = []
         for j in range(len(solutions)):
             if j < len(sol_batch):
@@ -531,22 +498,16 @@ def _run_random_batch_search(*, ca_size, cb_size, coef_range, n_trials, seed,
                                elitism_k: int = 4,
                                perturb_sigma_frac: float = 0.1,
                                track_history=False):
-    """Custom batch random search + elitism + perturbation. No Optuna,
-    no CMA dependency.
+    """Custom batch random search + elitism + perturbation. No Optuna, no CMA dependency.
 
-    Each iteration: sample ``batch_size`` candidates uniformly within
-    ``coef_range``. After iter 0, replace the first ``elitism_k`` slots
-    with Gaussian perturbations of the current best (sigma =
-    ``perturb_sigma_frac`` * coef_range_width). All candidates evaluated
-    in ONE ``_eval_coef_pair_batch`` call - pure Python decision
-    overhead per iter is ~5 lines, no GIL-locked sampler loop.
+    Each iteration: sample ``batch_size`` candidates uniformly within ``coef_range``. After iter 0, replace the first ``elitism_k`` slots with Gaussian
+    perturbations of the current best (sigma = ``perturb_sigma_frac`` * coef_range_width). All candidates evaluated in ONE ``_eval_coef_pair_batch`` call - pure
+    Python decision overhead per iter is ~5 lines, no GIL-locked sampler loop.
 
-    Same return contract as ``_run_cma_search`` so the dispatcher can
-    drop it in via ``optimizer="random_batch"``.
+    Same return contract as ``_run_cma_search`` so the dispatcher can drop it in via ``optimizer="random_batch"``.
     """
     from mlframe.feature_selection.filters.hermite_fe.shared import l2_normalize_pair as _l2_normalize_pair
-    # Was `seed if seed > 0 else 1`, silently substituting 1
-    # for seed<=0 (including the valid seed=0) - sibling RNGs in this same call chain
+    # Was `seed if seed > 0 else 1`, silently substituting 1 for seed<=0 (including the valid seed=0) - sibling RNGs in this same call chain
     # (_hermite_fe_optimise_pair.py's multi-fidelity subsample / noise-floor null) correctly keep seed=0 as
     # 0. Reachable via the public optimizer="random_batch" kwarg AND via the DEFAULT cupy_kernel path's
     # no-cupy fallback, so a direct seed=0 caller got a silently different, non-requested RNG stream.
@@ -655,25 +616,20 @@ def _run_cma_search(*, ca_size, cb_size, coef_range, n_trials, seed,
 
     CMA minimizes; we negate the MI score. Default popsize=max(8, min(20, n_trials // 8)) - smaller than CMA's default to allow more generations on tight budgets.
 
-    ``early_stop_no_improve_gens`` (2026-05-20 NEW-D): break out of the
-    CMA loop when ``best_score`` has not improved for this many
-    consecutive GENERATIONS (not trials). Set to None to disable.
-    Useful when the warm-start seeds + early CMA generations have
-    already found the optimum and the remaining budget is wasted
+    ``early_stop_no_improve_gens`` (2026-05-20 NEW-D): break out of the CMA loop when ``best_score`` has not improved for this many consecutive GENERATIONS (not
+    trials). Set to None to disable. Useful when the warm-start seeds + early CMA generations have already found the optimum and the remaining budget is wasted
     exploring around it. Default None (no plateau early-stop).
     """
-    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports
-    # this sibling at its bottom, so a top-level ``from .hermite_fe
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports this sibling at its bottom, so a top-level ``from .hermite_fe import ...`` would create a
+    # hard cycle the meta-test flags.
     import cma
     dim = ca_size + cb_size
     if popsize is None:
         popsize = max(8, min(20, n_trials // 8))
     sigma0 = (coef_range[1] - coef_range[0]) / 4.0  # ~1.0 for [-2, 2]
 
-    # Pre-evaluate canonical warm-start seeds: cheap (single MI eval each), frequently coincide with the global
-    # optimum (e.g. He_1(x_a) * He_1(x_b) = x_a * x_b is exactly XOR). Best seed becomes CMA's x0 so CMA never
-    # does worse than the warm-start.
+    # Pre-evaluate canonical warm-start seeds: cheap (single MI eval each), frequently coincide with the global optimum (e.g. He_1(x_a) * He_1(x_b) = x_a * x_b is
+    # exactly XOR). Best seed becomes CMA's x0 so CMA never does worse than the warm-start.
     best_score = -np.inf
     best_raw = 0.0
     best_idx = -1
@@ -687,8 +643,7 @@ def _run_cma_search(*, ca_size, cb_size, coef_range, n_trials, seed,
         # Use the best canonical seed as CMA's starting point.
         # Intentional float64: CMA-ES state (cma library) is float64, so the seed and start vectors are float64 too
         x0 = np.concatenate([best_coefs[0], best_coefs[1]]) if best_coefs is not None else np.zeros(dim, dtype=np.float64)
-        # Tighter sigma when we already have a good seed - exploit
-        # rather than explore.
+        # Tighter sigma when we already have a good seed - exploit rather than explore.
         sigma0 = sigma0 * 0.5
     else:
         # Intentional float64: CMA-ES state (cma library) is float64, so the seed and start vectors are float64 too
@@ -707,14 +662,12 @@ def _run_cma_search(*, ca_size, cb_size, coef_range, n_trials, seed,
             "tolx": 1e-6,
         },
     )
-    # Inject remaining canonical seeds into the first generation - CMA
-    # 4.x lets us replace ask()'s random samples directly.
+    # Inject remaining canonical seeds into the first generation - CMA 4.x lets us replace ask()'s random samples directly.
     # Intentional float64: CMA-ES state (cma library) is float64, so the seed and start vectors are float64 too
     inject_arrays = [np.asarray(s, dtype=np.float64) for s in (warm_start_seeds or [])]
 
     first_gen = True
-    # NEW-D: plateau early-stop state. Tracks how many
-    # consecutive CMA generations passed without improving best_score.
+    # NEW-D: plateau early-stop state. Tracks how many consecutive CMA generations passed without improving best_score.
     _plateau_gens = 0
     _last_gen_best_score = best_score
     while not es.stop() and n_evals < n_trials:
@@ -757,9 +710,8 @@ def _run_cma_search(*, ca_size, cb_size, coef_range, n_trials, seed,
         if len(scores) < len(solutions):
             scores.extend([1e6] * (len(solutions) - len(scores)))
         es.tell(solutions, scores)
-        # Plateau early-stop check (after es.tell so the generation is
-        # complete). Compare end-of-generation best_score to start-of-
-        # generation; if no improvement, increment plateau counter.
+        # Plateau early-stop check (after es.tell so the generation is complete). Compare end-of-generation best_score to start-of-generation; if no improvement,
+        # increment plateau counter.
         _last_gen_best_score, _plateau_gens, _plateau_stop = _plateau_step(best_score, _last_gen_best_score, _plateau_gens, early_stop_no_improve_gens)
         if _plateau_stop:
             break
@@ -772,14 +724,12 @@ def _run_cma_search(*, ca_size, cb_size, coef_range, n_trials, seed,
 
 def _baseline_mi_pair(x_a, x_b, y, *, discrete_target: bool, n_neighbors: int = 3, mi_estimator: str = "plugin", plugin_n_bins: int = 20, random_state: int = 42) -> float:
     """Identity baseline: MI of (x_a, x_b) vs target. Plug-in is 1-D-x by design so we use max(MI(x_a, y), MI(x_b, y)) (lower bound on joint MI); KSG path uses sklearn's multi-D estimator."""
-    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports
-    # this sibling at its bottom, so a top-level ``from .hermite_fe
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports this sibling at its bottom, so a top-level ``from .hermite_fe import ...`` would create a
+    # hard cycle the meta-test flags.
     from mlframe.feature_selection.filters.hermite_fe.shared import plugin_mi_classif_njit as _plugin_mi_classif_njit, plugin_mi_regression_njit as _plugin_mi_regression_njit
     if mi_estimator == "plugin":
-        # Plug-in is 1-D-x by design; use max(MI(x_a, y), MI(x_b, y)) as a lower bound on the true joint MI.
-        # Conservative gate (under-estimates baseline so engineered features clear it more easily); for the
-        # final uplift number the bias is consistent (same estimator on both sides of the ratio).
+        # Plug-in is 1-D-x by design; use max(MI(x_a, y), MI(x_b, y)) as a lower bound on the true joint MI. Conservative gate (under-estimates baseline so engineered
+        # features clear it more easily); for the final uplift number the bias is consistent (same estimator on both sides of the ratio).
         # Intentional float64: pair evaluation inputs in double, as the basis and MI evaluators compute them
         x_a_arr = np.asarray(x_a, dtype=np.float64)
         # Intentional float64: pair evaluation inputs in double, as the basis and MI evaluators compute them
@@ -825,9 +775,8 @@ def optimise_pair_multimode(
     """Multi-mode pair-FE: return up to top_m distinct HermiteResult objects, greedily filtered to maintain
     pair-wise L2 distance >= min_l2_distance after L2-normalisation (direction-only comparison).
 
-    A single 2D f(x_a, x_b) can have multiple rank-1 separable approximations of similar MI; emitting all of
-    them lets the downstream model exploit the multi-modal structure. Verified on Friedman1-style targets
-    where MI is split across 2-3 modes; emitting all 3 raises downstream R^2 by 1-2% over single-mode FE.
+    A single 2D f(x_a, x_b) can have multiple rank-1 separable approximations of similar MI; emitting all of them lets the downstream model exploit the multi-modal
+    structure. Verified on Friedman1-style targets where MI is split across 2-3 modes; emitting all 3 raises downstream R^2 by 1-2% over single-mode FE.
 
     Returns list[HermiteResult] sorted by MI descending; empty if no mode beats baseline.
     """
@@ -840,8 +789,7 @@ def optimise_pair_multimode(
 
 
 # ----------------------------------------------------------------------
-# Sub-sibling re-export. The 468-LOC ``optimise_hermite_pair`` body
-# lives in ``_hermite_fe_optimise_pair.py`` so this file stays below
-# the 1k-LOC monolith threshold.
+# Sub-sibling re-export. The 468-LOC ``optimise_hermite_pair`` body lives in ``_hermite_fe_optimise_pair.py`` so this file stays below the 1k-LOC monolith
+# threshold.
 # ----------------------------------------------------------------------
 from ._hermite_fe_optimise_pair import optimise_hermite_pair, precompute_hermite_pair_basis  # noqa: F401

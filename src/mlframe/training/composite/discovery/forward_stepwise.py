@@ -54,10 +54,8 @@ def _build_stepwise_splitter(y, groups, cv_splitter, time_aware, cv_folds, rando
     elif time_aware:
         kf = TimeSeriesSplit(n_splits=int(cv_folds))
     elif _groups_eff is not None:
-        # Group-aware CV so a per-group-CONSTANT base cannot show a phantom
-        # gain from rows of the same group spanning train+val. n_splits
-        # capped at the group count (avoid a silent GroupKFold->KFold when
-        # n_groups<cv_folds by clamping instead).
+        # Group-aware CV so a per-group-CONSTANT base cannot show a phantom gain from rows of the same group spanning train+val. n_splits capped at the group count (avoid
+        # a silent GroupKFold->KFold when n_groups<cv_folds by clamping instead).
         from sklearn.model_selection import GroupKFold
         kf = GroupKFold(n_splits=max(2, min(int(cv_folds), int(np.unique(_groups_eff).size))))
         _use_groups = True
@@ -70,11 +68,8 @@ def _zero_base_cv_rmse(y, _iter_splits, cv_selector_mode, cv_selector_alpha, cv_
     """CV-RMSE of the train-fold-mean predictor over the same folds, used as the zero-base baseline."""
     from ..._cv_aggregation import aggregate_fold_scores
 
-    # Zero-base baseline = CV-RMSE of the train-fold-MEAN predictor over
-    # the SAME folds the candidates use, NOT the full-sample std. Under
-    # TimeSeriesSplit on trending y the train-fold mean lags the val
-    # fold, so full-sample std understated the no-base error and
-    # inflated the first base's apparent gain.
+    # Zero-base baseline = CV-RMSE of the train-fold-MEAN predictor over the SAME folds the candidates use, NOT the full-sample std. Under TimeSeriesSplit on trending
+    # y the train-fold mean lags the val fold, so full-sample std understated the no-base error and inflated the first base's apparent gain.
     fold0: list[float] = []
     _y_all_finite = y[np.isfinite(y)]
     _global_mu = float(np.mean(_y_all_finite)) if _y_all_finite.size else 0.0
@@ -112,14 +107,12 @@ def _stepwise_cv_rmse_with_folds(
     cv_selector_confidence: float,
     cv_selector_quantile_level: float,
 ) -> tuple[float, list[float]]:
-    """Return ``(aggregated_score, per_fold_rmses)`` so callers can persist the full table
-    when ``cv_persist_fold_scores=True``. ``cv_selector_mode='mean'`` is bit-identical to
-    the original ``float(np.mean(fold_rmses))`` path.
+    """Return ``(aggregated_score, per_fold_rmses)`` so callers can persist the full table when ``cv_persist_fold_scores=True``. ``cv_selector_mode='mean'`` is
+    bit-identical to the original ``float(np.mean(fold_rmses))`` path.
 
-    ``base_matrix``: when the greedy loop has already stacked the ``(n, len(base_names))``
-    design matrix (kept-prefix reused across all candidates in a round), pass it to skip the
-    per-trial ``np.column_stack``. The supplied matrix MUST be the column-stack of
-    ``[candidates[n] for n in base_names]`` in order -- the scoring is byte-identical."""
+    ``base_matrix``: when the greedy loop has already stacked the ``(n, len(base_names))`` design matrix (kept-prefix reused across all candidates in a round), pass
+    it to skip the per-trial ``np.column_stack``. The supplied matrix MUST be the column-stack of ``[candidates[n] for n in base_names]`` in order -- the scoring is
+    byte-identical."""
     from mlframe.training.composite.transforms.shared import linear_residual_multi_fit as _linear_residual_multi_fit
     from ..._cv_aggregation import aggregate_fold_scores
 
@@ -174,11 +167,9 @@ def forward_stepwise_multi_base(
     min_marginal_rmse_gain: float = _MULTI_BASE_DEFAULT_MIN_MARGINAL_GAIN,
     cv_folds: int = 3,
     random_state: int = 42,
-    # Default True. The selector is downstream of every honest-OOF code path
-    # in the suite (composite_target_discovery passes through a temporal split). Random-shuffle CV
-    # over time-correlated rows gives optimistic gains; a base that survives KFold(shuffle=True) can
-    # regress on a true forward-walk. TimeSeriesSplit on non-temporal data is harmless (just a less
-    # efficient random split). Callers with confirmed non-temporal data can pass time_aware=False.
+    # Default True. The selector is downstream of every honest-OOF code path in the suite (composite_target_discovery passes through a temporal split). Random-shuffle
+    # CV over time-correlated rows gives optimistic gains; a base that survives KFold(shuffle=True) can regress on a true forward-walk. TimeSeriesSplit on
+    # non-temporal data is harmless (just a less efficient random split). Callers with confirmed non-temporal data can pass time_aware=False.
     time_aware: bool = True,
     cv_splitter: Any = None,
     groups: np.ndarray | None = None,
@@ -190,10 +181,9 @@ def forward_stepwise_multi_base(
     # The point-estimate relative-gain gate accepts a base whenever the aggregated CV-RMSE drops by ``min_marginal_rmse_gain``, which a SINGLE lucky fold can drive (repeated-CV folds are positively correlated -- Nadeau-Bengio -- so the aggregate understates variance). ``paired_fold_selection`` adds a paired majority-of-folds gate on the same fold geometry: the chosen candidate must beat the current kept-set on at least ``paired_fold_min_win_frac`` of the jointly-finite folds (a one-sided sign test) BEFORE the relative-gain gate runs. Default ON -- a base that wins the aggregate on one fold but loses the other K-1 is rejected. Pass ``paired_fold_selection=False`` for the legacy point-estimate-only behaviour.
     paired_fold_selection: bool = True,
     paired_fold_min_win_frac: float = 0.5,
-    # Escape hatch: force the legacy per-trial ``np.column_stack`` design-matrix build instead of the preallocated
-    # buffer reuse. The default (False) reuses one ``(n, K+1)`` buffer per round and writes only the candidate column
-    # per trial; the legacy path re-allocates the full matrix every trial. Both produce byte-identical matrices and
-    # byte-identical selection / fold RMSEs -- the flag exists ONLY to A/B-bench the two and to pin bit-identity.
+    # Escape hatch: force the legacy per-trial ``np.column_stack`` design-matrix build instead of the preallocated buffer reuse. The default (False) reuses one ``(n,
+    # K+1)`` buffer per round and writes only the candidate column per trial; the legacy path re-allocates the full matrix every trial. Both produce byte-identical
+    # matrices and byte-identical selection / fold RMSEs -- the flag exists ONLY to A/B-bench the two and to pin bit-identity.
     _legacy_per_trial_stack: bool = False,
 ) -> tuple[list[str], list[dict[str, Any]]]:
     """Greedy forward-stepwise base selection for ``linear_residual_multi``.
@@ -291,11 +281,9 @@ def _forward_stepwise_m_greedy_add_step(kept, max_k, candidates, _legacy_per_tri
         available = [n for n in candidates.keys() if n not in kept]
         if not available:
             break
-        # Stack the kept-prefix ONCE per round and reuse it across every candidate trial.
-        # The trial design matrix for ``kept + [cand]`` is the kept columns (fixed this round)
-        # plus the candidate column in the last slot. Reusing a preallocated buffer turns the
-        # per-trial ``column_stack`` (O(available * n * len(kept))) into a single last-column
-        # copy per trial. The matrix handed to OLS is byte-identical to the old column_stack.
+        # Stack the kept-prefix ONCE per round and reuse it across every candidate trial. The trial design matrix for ``kept + [cand]`` is the kept columns (fixed this
+        # round) plus the candidate column in the last slot. Reusing a preallocated buffer turns the per-trial ``column_stack`` (O(available * n * len(kept))) into a
+        # single last-column copy per trial. The matrix handed to OLS is byte-identical to the old column_stack.
         _k = len(kept)
         # Legacy A/B path re-stacks the whole matrix every trial; the default reuses one buffer and fills the
         # kept-prefix columns once per round, overwriting only the last (candidate) column per trial.
@@ -323,12 +311,9 @@ def _forward_stepwise_m_greedy_add_step(kept, max_k, candidates, _legacy_per_tri
             break
         gain = (rmse_current - best_rmse) / max(rmse_current, 1e-12)
         accepted = gain >= float(min_marginal_rmse_gain)
-        # The relative-gain gate above keys on the aggregated point estimate, which one fold
-        # can dominate (positively-correlated repeated-CV folds understate variance). The paired
-        # sign test requires the chosen candidate to beat the kept-set baseline on a majority of
-        # jointly-finite folds before we accept it. A candidate that improves the aggregate purely
-        # via a single fold fails here and the greedy loop stops, exactly as a real out-of-sample
-        # forward-walk would have rejected it.
+        # The relative-gain gate above keys on the aggregated point estimate, which one fold can dominate (positively-correlated repeated-CV folds understate variance).
+        # The paired sign test requires the chosen candidate to beat the kept-set baseline on a majority of jointly-finite folds before we accept it. A candidate that
+        # improves the aggregate purely via a single fold fails here and the greedy loop stops, exactly as a real out-of-sample forward-walk would have rejected it.
         paired_win_frac = float("nan")
         paired_folds_used = 0
         if paired_fold_selection and folds_current:

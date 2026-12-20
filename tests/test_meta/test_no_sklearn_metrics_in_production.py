@@ -1,26 +1,19 @@
 """Meta-linter: production code must use mlframe's own fast metric kernels, not sklearn's.
 
 Policy: the project ships numba-accelerated, sklearn-equivalent kernels
-``fast_roc_auc`` / ``fast_brier_score_loss`` / ``fast_log_loss`` /
-``fast_log_loss_binary`` (all importable from ``mlframe.metrics.core``). These have
-existing sklearn-equivalence tests (``tests/metrics/test_metrics.py`` et al.), so
-swapping the sklearn calls for them is behaviour-preserving *and* faster. Production
-code that reaches for ``sklearn.metrics.roc_auc_score`` / ``brier_score_loss`` /
-``log_loss`` re-introduces the slow, validation-heavy sklearn path.
+``fast_roc_auc`` / ``fast_brier_score_loss`` / ``fast_log_loss`` / ``fast_log_loss_binary`` (all importable from ``mlframe.metrics.core``). These have existing
+sklearn-equivalence tests (``tests/metrics/test_metrics.py`` et al.), so swapping the sklearn calls for them is behaviour-preserving *and* faster. Production
+code that reaches for ``sklearn.metrics.roc_auc_score`` / ``brier_score_loss`` / ``log_loss`` re-introduces the slow, validation-heavy sklearn path.
 
-This linter AST-scans the production directories to which the policy has been applied
-(``evaluation/`` and ``feature_selection/``) for any *import of* or *call to* the three
-banned sklearn names and fails on any hit that is not in the explicit ALLOWLIST.
+This linter AST-scans the production directories to which the policy has been applied (``evaluation/`` and ``feature_selection/``) for any *import of* or *call
+to* the three banned sklearn names and fails on any hit that is not in the explicit ALLOWLIST.
 
-The allowlist carries ONLY genuinely-unconvertible sites: the fast kernels are
-binary-only (single class-1 probability vector), so a *multiclass* ``log_loss(...,
-labels=[...])`` over an ``(n, C>2)`` probability matrix, or a one-vs-rest
-``roc_auc_score(..., multi_class="ovr")``, has no drop-in fast equivalent and must
-stay on sklearn. Each allowlisted line records a concrete reason.
+The allowlist carries ONLY genuinely-unconvertible sites: the fast kernels are binary-only (single class-1 probability vector), so a *multiclass*
+``log_loss(..., labels=[...])`` over an ``(n, C>2)`` probability matrix, or a one-vs-rest ``roc_auc_score(..., multi_class="ovr")``, has no drop-in fast
+equivalent and must stay on sklearn. Each allowlisted line records a concrete reason.
 
 Note: ``src/mlframe/calibration/`` is intentionally NOT scanned here -- it is covered
-by its own calibration swap + tests. This gate guards the directories converted by
-the "use our own fast metric kernels" policy pass.
+by its own calibration swap + tests. This gate guards the directories converted by the "use our own fast metric kernels" policy pass.
 """
 
 from __future__ import annotations
@@ -51,9 +44,8 @@ _SCANNED_DIRS = (
     "utils",
 )
 
-# sklearn metric names that HAVE a drop-in fast/own equivalent in mlframe (metrics.core or
-# reporting.charts). ``make_scorer`` is deliberately NOT banned -- it is sklearn interop glue,
-# not a metric. ``auc`` / ``precision_recall_curve`` / ``mutual_info_score`` are likewise absent
+# sklearn metric names that HAVE a drop-in fast/own equivalent in mlframe (metrics.core or reporting.charts). ``make_scorer`` is deliberately NOT banned -- it is
+# sklearn interop glue, not a metric. ``auc`` / ``precision_recall_curve`` / ``mutual_info_score`` are likewise absent
 # (no own equivalent yet). Own replacements, in order:
 #   roc_auc_score -> fast_roc_auc ; brier_score_loss -> fast_brier_score_loss ;
 #   log_loss(binary) -> fast_log_loss_binary ; classification_report -> fast/format_classification_report ;
@@ -82,10 +74,9 @@ _BANNED = {
     "ConfusionMatrixDisplay",
 }
 
-# Allowlist of (posix-relative-path, banned-name) pairs left on sklearn on purpose,
-# each with a concrete, verifiable reason. Line numbers are deliberately NOT pinned so
-# the allowlist survives edits above the site; the (file, name) granularity is enough
-# because every allowlisted file uses the name ONLY in its documented multiclass path.
+# Allowlist of (posix-relative-path, banned-name) pairs left on sklearn on purpose, each with a concrete, verifiable reason. Line numbers are deliberately NOT
+# pinned so the allowlist survives edits above the site; the (file, name) granularity is enough because every allowlisted file uses the name ONLY in its
+# documented multiclass path.
 _ALLOWLIST: dict[tuple[str, str], str] = {
     ("preprocessing/auto_transform_select.py", "roc_auc_score"): "multiclass probe score: one-vs-rest macro AUC over proba(n,C>2); binary already goes through fast_roc_auc, and there is no fast multiclass AUC.",
     ("preprocessing/auto_transform_select.py", "log_loss"): "multiclass fallback when a fold lacks a class and the OVR AUC is undefined; fast_log_loss is binary-only.",
@@ -186,9 +177,8 @@ def _banned_hits(path: Path) -> list[tuple[int, str]]:
     """Return [(lineno, name)] for each import of / call to a banned sklearn metric name.
 
     Detects: ``from sklearn.metrics import roc_auc_score`` (incl. aliased / multi-name
-    forms), ``sklearn.metrics.log_loss`` attribute imports, and bare/attribute *calls*
-    of the banned names (``brier_score_loss(...)``, ``_auc(...)`` bound to a banned import).
-    Comments and docstrings never match -- this walks the AST, not the text.
+    forms), ``sklearn.metrics.log_loss`` attribute imports, and bare/attribute *calls* of the banned names (``brier_score_loss(...)``, ``_auc(...)`` bound to a
+    banned import). Comments and docstrings never match -- this walks the AST, not the text.
     """
     tree = parsed_ast(path)
     if tree is None:
@@ -244,9 +234,8 @@ def test_no_sklearn_metrics_in_production() -> None:
 
 
 def test_allowlist_entries_are_still_live() -> None:
-    """Guard against a stale allowlist: every allowlisted (file, name) must still occur in
-    that file, else the entry is dead and should be removed (keeps the allowlist honest --
-    a resolved leftover must not linger and mask a future re-introduction elsewhere)."""
+    """Guard against a stale allowlist: every allowlisted (file, name) must still occur in that file, else the entry is dead and should be removed (keeps the allowlist
+    honest -- a resolved leftover must not linger and mask a future re-introduction elsewhere)."""
     dead: list[str] = []
     for rel, name in _ALLOWLIST.keys():
         path = _SRC / rel

@@ -1,6 +1,5 @@
-"""Shared output-column builder for the ``baseline_disagreement*`` transformer family: independently
-duplicated across those modules, consolidated here so a fix can't silently drift out of sync across
-copies.
+"""Shared output-column builder for the ``baseline_disagreement*`` transformer family: independently duplicated across those modules, consolidated here so a fix
+can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 

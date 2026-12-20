@@ -89,3 +89,31 @@ def test_a_freed_matrix_never_hits_a_stale_dataset():
     second = _score(y, base, other, "diff", {})
     fresh = _score(y, base, other.copy(), "diff", {})
     assert second == fresh and second != first
+
+
+def test_masked_folds_are_shared_across_specs_on_the_same_rows(monkeypatch):
+    """Specs whose domain drops the same finite-y rows train on the same masked folds: three builds, not one set per spec.
+
+    Off-domain rows (here a NaN base) send the y-scale screen to its fallback population, which gathered ``x[finite_y]`` afresh on every call. The fold cache keys
+    on the matrix object, so two specs could never share a masked fold: the composite call-budget fixture rebuilt nine datasets per grouped-causal spec.
+    """
+    from mlframe.training.composite.discovery import _row_gather_cache
+
+    y, base, x = _data()
+    base[:60] = np.nan
+    _lgb_shared_fold._CACHE.clear()
+    _row_gather_cache._CACHE.clear()
+    builds = {"n": 0}
+    import lightgbm as lgb
+
+    real_dataset = lgb.Dataset
+
+    def counting_dataset(*args, **kwargs):
+        """Count every dataset the masked path builds."""
+        builds["n"] += 1
+        return real_dataset(*args, **kwargs)
+
+    monkeypatch.setattr(lgb, "Dataset", counting_dataset)
+    scores = [_score(y, base, x, name, dict(p)) for name, p in _SPECS[:2]]
+    assert all(np.isfinite(scores)), scores
+    assert builds["n"] == 3, f"expected the two specs to share each masked fold's dataset, got {builds['n']} builds"

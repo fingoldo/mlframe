@@ -1,12 +1,10 @@
 """Where the spread in a comparison actually comes from: the method, the data draw, the split, or the rows.
 
-The leaderboard answers "is arm A better than arm B". It cannot answer the question a reader of that
-leaderboard asks next, which is whether the choice of method matters more than the roll of the data. Both
-questions are answered by the same cells, and until now only the first one was being asked of them.
+The leaderboard answers "is arm A better than arm B". It cannot answer the question a reader of that leaderboard asks next, which is whether the choice of
+method matters more than the roll of the data. Both questions are answered by the same cells, and until now only the first one was being asked of them.
 
-The decomposition runs on the paired DIFFERENCE between two arms rather than on their scores. Differencing
-removes every effect shared by the pair -- the bed's intrinsic difficulty, the prevalence, the ceiling --
-which are large, uninteresting here, and would otherwise dominate every component. What survives is exactly
+The decomposition runs on the paired DIFFERENCE between two arms rather than on their scores. Differencing removes every effect shared by the pair -- the bed's
+intrinsic difficulty, the prevalence, the ceiling -- which are large, uninteresting here, and would otherwise dominate every component. What survives is exactly
 the four sources the pre-registration names:
 
 * **arm x scenario** -- the advantage depends on the bed. This is the scientific product: a large share here
@@ -15,16 +13,13 @@ the four sources the pre-registration names:
   This is the noise the headline paired `t` is computed against, so it sets what any seed count can resolve.
 * **cv_seed** -- the advantage moves when only the inner split changes, the training data and the holdout
   being identical. Selection instability, and a nuisance rather than a replication axis.
-* **rows** -- the advantage moves with the finite holdout. Supplied per cell where a row-level variance was
-  measured; when it is absent the component is reported as `None` rather than as zero, because an
-  unmeasured source and a source measured to be absent are not the same statement.
+* **rows** -- the advantage moves with the finite holdout. Supplied per cell where a row-level variance was measured; when it is absent the component is
+  reported as `None` rather than as zero, because an unmeasured source and a source measured to be absent are not the same statement.
 
-Estimation is the method of moments on a nested design, which is what the shape of the data supports: the
-cells are unbalanced (a failed cell leaves a hole), and a likelihood fit would need an iterative solver and
-a distributional assumption to buy a small efficiency gain on four numbers that are read as proportions.
-A method-of-moments component can come out NEGATIVE when the true value is near zero; both the raw estimate
-and the zero-clamped one are reported, because clamping silently is how a component the data says is absent
-gets published as a small positive number.
+Estimation is the method of moments on a nested design, which is what the shape of the data supports: the cells are unbalanced (a failed cell leaves a hole),
+and a likelihood fit would need an iterative solver and a distributional assumption to buy a small efficiency gain on four numbers that are read as proportions.
+A method-of-moments component can come out NEGATIVE when the true value is near zero; both the raw estimate and the zero-clamped one are reported, because
+clamping silently is how a component the data says is absent gets published as a small positive number.
 """
 
 from __future__ import annotations
@@ -48,9 +43,8 @@ ROW_VARIANCE_KEY = "row_variance"
 class VarianceComponents:
     """The four sources of spread in one pair of arms' paired difference, as variances and as shares.
 
-    The `*_raw` fields are the method-of-moments estimates as computed; the shares are taken over the
-    clamped values, since a proportion of a negative number is not readable. `row` is `None` when no cell
-    supplied one.
+    The `*_raw` fields are the method-of-moments estimates as computed; the shares are taken over the clamped values, since a proportion of a negative number is not
+    readable. `row` is `None` when no cell supplied one.
     """
 
     arm_by_scenario: float
@@ -128,9 +122,8 @@ def _paired_by_split(
         left = row_var.get((scenario, seed, cv_seed, arm))
         right = row_var.get((scenario, seed, cv_seed, null_arm))
         if left is not None and right is not None:
-            # The two arms are scored on the SAME holdout rows, so their row-level errors are positively
-            # correlated and the difference's variance is not their sum. Without the covariance the honest
-            # move is the larger of the two, which bounds the paired variance from above.
+            # The two arms are scored on the SAME holdout rows, so their row-level errors are positively correlated and the difference's variance is not their sum. Without
+            # the covariance the honest move is the larger of the two, which bounds the paired variance from above.
             variances.append(max(left, right))
     return deltas, variances
 
@@ -157,8 +150,7 @@ def decompose_paired_variance(
 
     Args:
         rows: Raw cell records, one per `(arm, scenario, dataset_seed, cv_seed)`. Unlike every function in
-            `_paired_stats`, this one WANTS the un-collapsed frame: `cv_seed` is a component here, not a
-            nuisance to be averaged away before the statistics see it.
+            `_paired_stats`, this one WANTS the un-collapsed frame: `cv_seed` is a component here, not a nuisance to be averaged away before the statistics see it.
         arm: The arm whose advantage is being decomposed.
         null_arm: The arm it is compared against, normally the `all-features` null hypothesis.
         value_key: The metric column.

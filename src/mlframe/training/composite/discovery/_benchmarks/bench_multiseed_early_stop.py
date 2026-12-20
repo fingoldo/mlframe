@@ -1,10 +1,9 @@
 """Benchmark: sequential multiseed early-stop in Phase B rerank (``enable_multiseed_early_stop``).
 
-Measures a full ``CompositeTargetDiscovery.fit`` (screening="tiny_model") wall time with the
-sequential multiseed early-stop OFF vs ON, on a synthetic frame with ~15-20 bases surviving Phase A
-MI screening (so Phase B's per-candidate multiseed CV rerank -- ~80% of total discovery wall-time --
-dominates). Most surviving candidates are noisy near-duplicates of the dominant base with decaying
-relevance, so most of them get rejected by the raw-baseline gate: the scenario early-stop targets.
+Measures a full ``CompositeTargetDiscovery.fit`` (screening="tiny_model") wall time with the sequential multiseed early-stop OFF vs ON, on a synthetic frame
+with ~15-20 bases surviving Phase A MI screening (so Phase B's per-candidate multiseed CV rerank -- ~80% of total discovery wall-time -- dominates). Most
+surviving candidates are noisy near-duplicates of the dominant base with decaying relevance, so most of them get rejected by the raw-baseline gate: the scenario
+early-stop targets.
 
 Run: python -m mlframe.training.composite.discovery._benchmarks.bench_multiseed_early_stop
 """
@@ -18,9 +17,8 @@ import pandas as pd
 
 
 def _frame(n: int = 4000, n_bases: int = 18, seed: int = 0):
-    """One dominant base (``b0``) that composites cleanly, plus ``n_bases - 1`` progressively noisier
-    copies whose composites mostly lose to the raw-y baseline gate -- the doomed-candidate population
-    the early-stop is meant to skip seeds on."""
+    """One dominant base (``b0``) that composites cleanly, plus ``n_bases - 1`` progressively noisier copies whose composites mostly lose to the raw-y baseline gate --
+    the doomed-candidate population the early-stop is meant to skip seeds on."""
     rng = np.random.default_rng(seed)
     cols = {}
     b0 = rng.normal(loc=10.0, scale=3.0, size=n)

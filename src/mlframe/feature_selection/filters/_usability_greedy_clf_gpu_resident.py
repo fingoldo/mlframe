@@ -1,43 +1,29 @@
 """GPU-RESIDENT twin of the CLASSIFICATION branch of
 :func:`_usability_aware_selection.usability_greedy` (logistic CV-logloss greedy).
 
-This is the classification sibling of :mod:`_usability_greedy_gpu_resident` (the
-regression CV-MAE twin). Gated on the resident flag
-(``MLFRAME_FE_GPU_STRICT`` + ``MLFRAME_FE_GPU_STRICT_RESIDENT``); default OFF. It is
-the LAST CPU-resident stage under the flag: the regression twin returns ``None`` for
-classification and falls back to the CPU sklearn ``LogisticRegression`` path. This
-module ports that path so a classification fit is resident too, for true 100%
-residency.
+This is the classification sibling of :mod:`_usability_greedy_gpu_resident` (the regression CV-MAE twin). Gated on the resident flag
+(``MLFRAME_FE_GPU_STRICT`` + ``MLFRAME_FE_GPU_STRICT_RESIDENT``); default OFF. It is the LAST CPU-resident stage under the flag: the regression twin returns
+``None`` for classification and falls back to the CPU sklearn ``LogisticRegression`` path. This module ports that path so a classification fit is resident too,
+for true 100% residency.
 
-RESIDENCY CONTRACT (not a wall win). On this GTX 1050 Ti the usability greedy runs on
-a ~3000-row pool subsample, so the cupy launch + per-fit Newton overhead dominates the
-tiny per-fold logistic and this twin is EXPECTED to be SLOWER than the sklearn CPU
-path - and that is a PASS by the residency contract. The twin exists to KILL the
-per-candidate value D2H/H2D churn: it uploads the candidate value matrix + the target
-ONCE (one bulk H2D at entry) and keeps EVERYTHING resident across all rounds/folds;
-only bounded per-round SCALARS / result-vectors cross D2H (the (P,) shortlist score
-vector, the per-fold logloss arrays). NO per-candidate H2D and NO per-candidate value
-D2H, NO host binning.
+RESIDENCY CONTRACT (not a wall win). On this GTX 1050 Ti the usability greedy runs on a ~3000-row pool subsample, so the cupy launch + per-fit Newton overhead
+dominates the tiny per-fold logistic and this twin is EXPECTED to be SLOWER than the sklearn CPU path - and that is a PASS by the residency contract. The twin
+exists to KILL the per-candidate value D2H/H2D churn: it uploads the candidate value matrix + the target ONCE (one bulk H2D at entry) and keeps EVERYTHING
+resident across all rounds/folds; only bounded per-round SCALARS / result-vectors cross D2H (the (P,) shortlist score vector, the per-fold logloss arrays). NO
+per-candidate H2D and NO per-candidate value D2H, NO host binning.
 
-SELECTION-EQUIVALENCE IS THE BAR (not byte-identity). The CPU classification scorer is
-an sklearn ``make_pipeline(StandardScaler(), LogisticRegression(max_iter=200))`` scored
-by K-fold CV-logloss. ``StandardScaler -> LogisticRegression`` is an L2-penalised
-logistic on the per-column standardised design (penalty='l2', C=1.0, intercept
-unpenalised) whose UNIQUE convex optimum the lbfgs solver finds; a resident Newton /
-IRLS on the SAME regularised objective converges to that same optimum (the problem is
-strictly convex), so the per-fold CV-logloss - and therefore the committed feature set
--- matches. Everything ELSE is byte-for-byte the SAME as the CPU path: the same encoded
-0..C-1 class codes, the same seeded ``arange % k`` fold partition, the same
+SELECTION-EQUIVALENCE IS THE BAR (not byte-identity). The CPU classification scorer is an sklearn ``make_pipeline(StandardScaler(),
+LogisticRegression(max_iter=200))`` scored by K-fold CV-logloss. ``StandardScaler -> LogisticRegression`` is an L2-penalised logistic on the per-column
+standardised design (penalty='l2', C=1.0, intercept unpenalised) whose UNIQUE convex optimum the lbfgs solver finds; a resident Newton / IRLS on the SAME
+regularised objective converges to that same optimum (the problem is strictly convex), so the per-fold CV-logloss - and therefore the committed feature set --
+matches. Everything ELSE is byte-for-byte the SAME as the CPU path: the same encoded 0..C-1 class codes, the same seeded ``arange % k`` fold partition, the same
 ``(1-w)*mi/mi_max + w*|corr(resid)|`` shortlist pre-rank with the same positive-class /
-majority-class residual and the same stable argsort, the same class-prior no-selection
-baseline, the same majority-of-folds (>=75%) improvement gate, the same relative-logloss
-stop. Only float reduction ORDER differs (~1e-9), to which the gates are tolerant; on a
-near-tie a reduction-order shift would flip, or any non-convergence / singular Hessian /
-degenerate fold, the call returns ``None`` and the caller takes the exact CPU greedy.
+majority-class residual and the same stable argsort, the same class-prior no-selection baseline, the same majority-of-folds (>=75%) improvement gate, the same
+relative-logloss stop. Only float reduction ORDER differs (~1e-9), to which the gates are tolerant; on a near-tie a reduction-order shift would flip, or any
+non-convergence / singular Hessian / degenerate fold, the call returns ``None`` and the caller takes the exact CPU greedy.
 
-Any cupy / device / import error returns ``None`` so the caller falls back to the
-unchanged CPU greedy, keeping the default (flag-off) path byte-identical and a GPU fault
-never breaking a fit.
+Any cupy / device / import error returns ``None`` so the caller falls back to the unchanged CPU greedy, keeping the default (flag-off) path byte-identical and a
+GPU fault never breaking a fit.
 """
 from __future__ import annotations
 
@@ -64,9 +50,8 @@ class _ResidentClfFallbackError(Exception):
     fall back to the exact CPU greedy so selection is never decided by the fast path."""
 
 
-# Newton / IRLS convergence controls. The logistic objective is strictly convex (L2 penalty),
-# so Newton converges quadratically; ``_NEWTON_TOL`` matches the optimum tightly enough that the
-# per-fold logloss agrees with sklearn lbfgs to the selection gate's tolerance.
+# Newton / IRLS convergence controls. The logistic objective is strictly convex (L2 penalty), so Newton converges quadratically; ``_NEWTON_TOL`` matches the
+# optimum tightly enough that the per-fold logloss agrees with sklearn lbfgs to the selection gate's tolerance.
 _NEWTON_MAX_ITER = 200
 _NEWTON_TOL = 1e-9
 _NEWTON_TOL_F32 = 2e-4  # a float32 Newton step cannot fall below ~1e-6 of the weights; 1e-9 is never reached, so every fit fell back to the CPU
@@ -81,11 +66,9 @@ _FULL_CORR_MAX_COLS = 4096  # the P x P diversity matrix stays under ~70 MB in f
 
 
 # Why MULTICLASS stays on the exact CPU path in ``usability_greedy_clf_gpu_resident`` (the in-function branch returns None for n_classes > 2):
-# MULTICLASS is kept on the CPU path (evidence-based, not assumed). sklearn 1.x
-# LogisticRegression ALWAYS fits multinomial (softmax) for >2 classes via lbfgs, in the
-# SYMMETRIC (over-parametrised, full C-class) coefficient space, applying the L2 penalty
-# (C=1.0) to those symmetric coefficients with the intercept UNPENALISED. Two roads, both
-# re-measured with fresh evidence (sklearn 1.8.0, GTX 1050 Ti / cupy 13.6):
+# MULTICLASS is kept on the CPU path (evidence-based, not assumed). sklearn 1.x LogisticRegression ALWAYS fits multinomial (softmax) for >2 classes via lbfgs, in
+# the SYMMETRIC (over-parametrised, full C-class) coefficient space, applying the L2 penalty (C=1.0) to those symmetric coefficients with the intercept
+# UNPENALISED. Two roads, both re-measured with fresh evidence (sklearn 1.8.0, GTX 1050 Ti / cupy 13.6):
 #
 #   (1) A resident Newton in sklearn's OWN symmetric basis is structurally SINGULAR. The
 #       per-class block Hessian has the softmax sum-to-zero null direction; the L2 penalty
@@ -106,9 +89,8 @@ _FULL_CORR_MAX_COLS = 4096  # the P x P diversity matrix stays under ~70 MB in f
 #         4cls strong seed0: sklearn [a,b,f,cd]      vs reduced [a,b,f,cd,ab,c]
 #         4cls weak   seed3: sklearn [a,cd,b,f,ab]   vs reduced [a,cd,b,f,ab,c]   (+6 more)
 #
-# The bar is SELECTION-EQUIVALENCE. (1) cannot run, (2) flips 9/24 selections by the gauge
-# alone, so a resident multinomial must NOT ship; multiclass stays on the exact CPU sklearn
-# path. (Binary is selection-equivalent and DOES run - the binary L2 Newton is non-singular.)
+# The bar is SELECTION-EQUIVALENCE. (1) cannot run, (2) flips 9/24 selections by the gauge alone, so a resident multinomial must NOT ship; multiclass stays on the
+# exact CPU sklearn path. (Binary is selection-equivalent and DOES run - the binary L2 Newton is non-singular.)
 
 
 def _resident_binary_codes(y_cont: np.ndarray) -> Optional[tuple[np.ndarray, int]]:
@@ -161,13 +143,10 @@ def usability_greedy_clf_gpu_resident(
 ) -> Optional[list]:
     """Resident twin of the CLASSIFICATION branch of :func:`usability_greedy`.
 
-    Returns the SAME selected ``UsableCandidate`` list (selection-equivalent: same indices
-    in the same order) as the CPU logistic CV-logloss greedy, computed with the candidate
-    value matrix resident on the GPU. Returns ``None`` - so the caller falls back to the
-    exact CPU path - for an empty/degenerate pool, a single-class target, a non-convergent
-    or singular fold fit, or any cupy/device/import error. ``mae_improve_rel`` carries the
-    relative-improvement stop (it is the logloss stop here; the kwarg name is shared with the
-    regression path the dispatcher forwards from)."""
+    Returns the SAME selected ``UsableCandidate`` list (selection-equivalent: same indices in the same order) as the CPU logistic CV-logloss greedy, computed with
+    the candidate value matrix resident on the GPU. Returns ``None`` - so the caller falls back to the exact CPU path - for an empty/degenerate pool, a single-class
+    target, a non-convergent or singular fold fit, or any cupy/device/import error. ``mae_improve_rel`` carries the relative-improvement stop (it is the logloss
+    stop here; the kwarg name is shared with the regression path the dispatcher forwards from)."""
     if not pool:
         return None
     cp = _import_cupy_unless_disabled()
@@ -186,10 +165,9 @@ def usability_greedy_clf_gpu_resident(
         Vhost = _pack_pool_matrix(pool, n)
         if Vhost is None:
             return None  # ragged pool -> let the CPU path handle it exactly
-        # Cushion-check BEFORE the (n, P) candidate value matrix: without it, a device pool already pinned
-        # at its limit fails this call's upload on EVERY shortlist round with the SAME OutOfMemoryError (the
-        # GPU11-13/14 pattern). The outer try/except below already returns None (host fallback) on ANY
-        # exception, so declining early is a pure latency win, not a new failure mode.
+        # Cushion-check BEFORE the (n, P) candidate value matrix: without it, a device pool already pinned at its limit fails this call's upload on EVERY shortlist round
+        # with the SAME OutOfMemoryError (the GPU11-13/14 pattern). The outer try/except below already returns None (host fallback) on ANY exception, so declining early
+        # is a pure latency win, not a new failure mode.
         from ._fe_gpu_vram import fe_gpu_has_vram_cushion
 
         if not fe_gpu_has_vram_cushion(Vhost.size * Vhost.itemsize):
@@ -227,9 +205,8 @@ def usability_greedy_clf_gpu_resident(
 
         # ---------- resident logistic fits (strictly-convex L2 Newton; the unique sklearn optimum) ----------
         def _standardize(Xtr, Xother):
-            """Per-column mean/std standardization fit on ``Xtr``, applied to ``Xtr`` itself and every
-            array in ``Xother`` (val/holdout slices). Zero/near-zero std columns are held at scale 1 (no
-            div-by-zero) rather than dropped, matching sklearn ``StandardScaler``'s degenerate-column handling."""
+            """Per-column mean/std standardization fit on ``Xtr``, applied to ``Xtr`` itself and every array in ``Xother`` (val/holdout slices). Zero/near-zero std columns are
+            held at scale 1 (no div-by-zero) rather than dropped, matching sklearn ``StandardScaler``'s degenerate-column handling."""
             mu = Xtr.mean(axis=0)
             sd = Xtr.std(axis=0)
             sd = cp.where(sd < SD_FLOOR, 1.0, sd)
@@ -243,9 +220,8 @@ def usability_greedy_clf_gpu_resident(
 
         # ---------------- per-fold CV-logloss, fully resident ----------------
         def _cv_baseline() -> np.ndarray:
-            """No-selection per-fold logloss: predict each val fold by its train-fold class PRIOR. Binary
-            (multiclass is deferred to CPU above), so the prior is the SCALAR train-fold positive rate; the
-            per-val proba is BROADCAST resident from that scalar - NO per-fold H2D tile (residency contract)."""
+            """No-selection per-fold logloss: predict each val fold by its train-fold class PRIOR. Binary (multiclass is deferred to CPU above), so the prior is the SCALAR
+            train-fold positive rate; the per-val proba is BROADCAST resident from that scalar - NO per-fold H2D tile (residency contract)."""
             # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
             errs = np.empty(nf, dtype=np.float64)
             for fo in range(nf):
@@ -297,9 +273,8 @@ def usability_greedy_clf_gpu_resident(
 
 
 def _note_oom_if_applicable(e: Exception) -> None:
-    """GPU11-13: arm the shared cooldown when ``e`` is a genuine device OOM (the cushion check in
-    ``usability_greedy_clf_gpu_resident`` passed but a race against another allocation, or a per-fold
-    allocation deeper in the loop, can still OOM here); best-effort, never lets a note failure mask the original error."""
+    """GPU11-13: arm the shared cooldown when ``e`` is a genuine device OOM (the cushion check in ``usability_greedy_clf_gpu_resident`` passed but a race against
+    another allocation, or a per-fold allocation deeper in the loop, can still OOM here); best-effort, never lets a note failure mask the original error."""
     try:
         import cupy as _cp
 
@@ -317,13 +292,11 @@ def _usability_greedy_clf_multinomial_fns(cp, n_classes):
         """Symmetric multinomial L2 Newton (full block Hessian) on standardized design. ``yc`` is a
         resident int code vector. Returns W (k+1, C) or raises. sklearn 1.x multinomial default.
 
-        RETAINED REJECTED PROTOTYPE (bench-attempt-rejected 2026-06-28): unreachable - the >2-class
-        guard above returns ``None`` BEFORE any fit. Kept (per the keep-all-kernel-versions policy) as
-        the documented symmetric attempt: its block Hessian is SINGULAR in the unpenalised-intercept
-        null direction, so ``cp.linalg.solve`` returns a garbage step and the fit blows up to NaN (re-
-        measured 2026-06-28). The non-singular reduced (C-1) alternative converges but flips 9/24
-        multiclass selections by the gauge alone - see the >2-class guard's evidence block. Do not wire
-        either into the dispatch; multiclass stays on the exact CPU sklearn path."""
+        RETAINED REJECTED PROTOTYPE (bench-attempt-rejected 2026-06-28): unreachable - the >2-class guard above returns ``None`` BEFORE any fit. Kept (per the
+        keep-all-kernel-versions policy) as the documented symmetric attempt: its block Hessian is SINGULAR in the unpenalised-intercept null direction, so
+        ``cp.linalg.solve`` returns a garbage step and the fit blows up to NaN (re-measured 2026-06-28). The non-singular reduced (C-1) alternative converges but flips
+        9/24 multiclass selections by the gauge alone - see the >2-class guard's evidence block. Do not wire either into the dispatch; multiclass stays on the exact CPU
+        sklearn path."""
         nn, k = Xs.shape
         d = k + 1
         A = cp.empty((nn, d), dtype=crit_float_dtype())

@@ -45,9 +45,8 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"n_rows={n_rows:>6,} n_features={n_features:>3} n_iterations={n_iterations:>3} -> {wall * 1000:9.2f} ms")
 
-    # resolve_tentative path: extra per-round binomtest calls over the corrected undecided set, plus (with
-    # convergence_rounds) the possibility of stopping before n_iterations -- both worth separate cProfile entries
-    # since they change the call pattern, not just the constant inside the existing loop.
+    # resolve_tentative path: extra per-round binomtest calls over the corrected undecided set, plus (with convergence_rounds) the possibility of stopping before
+    # n_iterations -- both worth separate cProfile entries since they change the call pattern, not just the constant inside the existing loop.
     for n_rows, n_features, n_iterations, kwargs in [
         (1_000, 10, 10, dict(resolve_tentative=True, correction="bonferroni")),
         (1_000, 10, 10, dict(resolve_tentative=True, correction="bh")),

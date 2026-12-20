@@ -1,13 +1,10 @@
 """Scan for a target that's suspiciously near-constant within groups of a low-cardinality/date column.
 
-A real, repeatedly-reported data-generation quirk: grouping the target by some innocuous-looking column
-(application date, batch id, a categorical field) reveals the target is nearly CONSTANT within each group --
-not because that column is genuinely predictive, but because of how the data was generated/labeled (a
-Smart-Recruits-2016 team found "the target variable when grouped by application date gave a constant
-percentage", a de facto leak that dominated everything else once found). This is a lightweight EDA-style
-companion to adversarial validation: for each candidate grouping column, compare each group's target
-mean/variance against the overall distribution and flag groups that are suspiciously more deterministic than
-chance.
+A real, repeatedly-reported data-generation quirk: grouping the target by some innocuous-looking column (application date, batch id, a categorical field)
+reveals the target is nearly CONSTANT within each group -- not because that column is genuinely predictive, but because of how the data was generated/labeled (a
+Smart-Recruits-2016 team found "the target variable when grouped by application date gave a constant percentage", a de facto leak that dominated everything else
+once found). This is a lightweight EDA-style companion to adversarial validation: for each candidate grouping column, compare each group's target mean/variance
+against the overall distribution and flag groups that are suspiciously more deterministic than chance.
 """
 from __future__ import annotations
 
@@ -51,11 +48,10 @@ def _scan_one(name: object, group_cols: Sequence[str], df: pd.DataFrame, y: np.n
     worst = eligible.index[worst_pos]
     min_ratio = float(eligible["var"].iloc[worst_pos] / overall_var)
 
-    # The minimum over MANY groups is not a fair test: a date column with 800 eligible groups contains, by chance
-    # alone, some group whose variance sits below 0.1x the overall variance, and the scan reported it as a de facto
-    # leak. Under the null (the column partitions rows at random) a group of size m has (m-1)*s^2/sigma^2 ~ chi2_{m-1},
-    # so each group's ratio carries a p-value; the smallest of them is corrected for how many groups were searched
-    # (Sidak over the eligible groups, which is why ``n_groups`` existed in the output but never in the decision).
+    # The minimum over MANY groups is not a fair test: a date column with 800 eligible groups contains, by chance alone, some group whose variance sits below 0.1x the
+    # overall variance, and the scan reported it as a de facto leak. Under the null (the column partitions rows at random) a group of size m has (m-1)*s^2/sigma^2 ~
+    # chi2_{m-1}, so each group's ratio carries a p-value; the smallest of them is corrected for how many groups were searched (Sidak over the eligible groups, which
+    # is why ``n_groups`` existed in the output but never in the decision).
     from scipy.stats import binom, chi2
 
     _sizes = eligible["size"].to_numpy().astype(np.int64)
@@ -110,26 +106,21 @@ def constant_group_target_scan(
         Groups smaller than this are excluded from a column's "worst group" summary (too few rows for a
         variance estimate to mean anything, would otherwise dominate the flag by chance).
     variance_ratio_threshold
-        A column is flagged when its LOWEST within-group variance (among groups meeting ``min_group_size``),
-        divided by the overall target variance, falls below this ratio -- i.e. at least one group is far more
-        deterministic than the target is overall.
+        A column is flagged when its LOWEST within-group variance (among groups meeting ``min_group_size``), divided by the overall target variance, falls below this
+        ratio -- i.e. at least one group is far more deterministic than the target is overall.
     family_alpha
-        The ratio alone is a minimum over however many groups the column has, and a column with hundreds of eligible
-        groups clears any fixed ratio by chance. Each group's variance ratio is turned into a chi-square p-value, the
-        smallest is Sidak-corrected for the number of eligible groups, and a column is flagged only when that
-        corrected p-value is below ``family_alpha`` as well. The value is reported as ``min_group_variance_pvalue``.
+        The ratio alone is a minimum over however many groups the column has, and a column with hundreds of eligible groups clears any fixed ratio by chance. Each
+        group's variance ratio is turned into a chi-square p-value, the smallest is Sidak-corrected for the number of eligible groups, and a column is flagged only when
+        that corrected p-value is below ``family_alpha`` as well. The value is reported as ``min_group_variance_pvalue``.
     combo_max_size
-        Opt-in multi-column mode. ``1`` (default) reproduces the original single-column-only scan exactly.
-        ``2`` additionally scans every 2-way combination of ``candidate_cols`` (up to ``combo_max_cols`` of
-        them) as a COMPOUND grouping key -- some leaks only produce a constant target percentage under a
-        joint key (e.g. branch x weekday) even though no individual column shows the pattern alone. ``3``
-        additionally scans 3-way combinations. Combination cost is O(k^combo_max_size) in the number of
-        columns considered, hence the ``combo_max_cols`` cap.
+        Opt-in multi-column mode. ``1`` (default) reproduces the original single-column-only scan exactly. ``2`` additionally scans every 2-way combination of
+        ``candidate_cols`` (up to ``combo_max_cols`` of them) as a COMPOUND grouping key -- some leaks only produce a constant target percentage under a joint key (e.g.
+        branch x weekday) even though no individual column shows the pattern alone. ``3`` additionally scans 3-way combinations. Combination cost is O(k^combo_max_size)
+        in the number of columns considered, hence the ``combo_max_cols`` cap.
     combo_max_cols
-        Caps how many of the leading ``candidate_cols`` are considered for combination generation (single-
-        column rows are still emitted for every column in ``candidate_cols`` regardless of this cap). Bounds
-        the combinatorial blow-up: e.g. ``combo_max_cols=8, combo_max_size=2`` is at most C(8,2)=28 extra
-        groupbys, not C(len(candidate_cols), 2).
+        Caps how many of the leading ``candidate_cols`` are considered for combination generation (single-column rows are still emitted for every column in
+        ``candidate_cols`` regardless of this cap). Bounds the combinatorial blow-up: e.g. ``combo_max_cols=8, combo_max_size=2`` is at most C(8,2)=28 extra groupbys,
+        not C(len(candidate_cols), 2).
 
     Returns
     -------
@@ -144,10 +135,9 @@ def constant_group_target_scan(
         raise ValueError(f"constant_group_target_scan: combo_max_size must be >= 1, got {combo_max_size}")
 
     y = np.asarray(y, dtype=np.float64)
-    # np.var is NOT NaN-safe, unlike the per-group pandas groupby(...).var() used below (skipna by
-    # default) -- a single NaN in y would otherwise make overall_var itself NaN, and `NaN <= 0.0` is
-    # False, so the zero-variance guard below would never fire; every row's min_group_variance_ratio
-    # would then silently come out NaN (x / NaN) with flagged=False, hiding a real leak with no error.
+    # np.var is NOT NaN-safe, unlike the per-group pandas groupby(...).var() used below (skipna by default) -- a single NaN in y would otherwise make overall_var
+    # itself NaN, and `NaN <= 0.0` is False, so the zero-variance guard below would never fire; every row's min_group_variance_ratio would then silently come out NaN
+    # (x / NaN) with flagged=False, hiding a real leak with no error.
     if np.isnan(y).any():
         raise ValueError("constant_group_target_scan: y contains NaN; drop or impute NaN target rows before scanning.")
     overall_var = float(np.var(y, ddof=1)) if len(y) > 1 else 0.0

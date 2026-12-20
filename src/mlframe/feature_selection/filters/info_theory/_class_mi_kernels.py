@@ -55,11 +55,10 @@ def compute_mi_cs_from_classes(
     freqs_y: np.ndarray,
     dtype: type = np.int32,
 ) -> float:
-    """Chao-Shen (2003) coverage-adjusted MI from pre-computed class arrays: ``H_CS(X) + H_CS(Y) -
-    H_CS(X,Y)``, floored at 0. Unlike Miller-Madow's closed-form additive bias term, Chao-Shen
-    directly re-estimates each marginal/joint entropy from its own observed-category coverage, which
-    better tracks bias on SPARSE high-cardinality joints (many singleton cells) where Miller-Madow's
-    ``(k_x-1)(k_y-1)/(2n)`` term systematically under-corrects (findings #7, 05_concurrency_and_statistics.md).
+    """Chao-Shen (2003) coverage-adjusted MI from pre-computed class arrays: ``H_CS(X) + H_CS(Y) - H_CS(X,Y)``, floored at 0. Unlike Miller-Madow's closed-form
+    additive bias term, Chao-Shen directly re-estimates each marginal/joint entropy from its own observed-category coverage, which better tracks bias on SPARSE
+    high-cardinality joints (many singleton cells) where Miller-Madow's ``(k_x-1)(k_y-1)/(2n)`` term systematically under-corrects (findings #7,
+    05_concurrency_and_statistics.md).
     """
     n = len(classes_x)
     K_x = len(freqs_x)
@@ -80,11 +79,9 @@ def compute_mi_from_classes(
 ) -> float:
     """Mutual information from two pre-computed class arrays + their marginals. Used by the permutation loop where ``classes_y`` is shuffled in place and we don't want to re-bin from scratch each time.
 
-    Indexed range-loop over zip-iter: ~25% faster at n=50k..1M (numba's
-    zip pair unboxing adds per-iteration overhead vs the indexed form).
-    On-the-fly freq computation via inv_n also avoids the (K_x, K_y)
-    double precision joint_freqs intermediate allocation. Bench:
-    profiling/bench_compute_mi_from_classes_no_zip.py.
+    Indexed range-loop over zip-iter: ~25% faster at n=50k..1M (numba's zip pair unboxing adds per-iteration overhead vs the indexed form). On-the-fly freq
+    computation via inv_n also avoids the (K_x, K_y) double precision joint_freqs intermediate allocation. Bench:
+    src/mlframe/feature_selection/_benchmarks/bench_compute_mi_from_classes_no_zip.py.
     """
     n = len(classes_x)
     K_x = len(freqs_x)
@@ -110,9 +107,8 @@ def compute_mi_from_classes(
 def weighted_class_freqs(classes: np.ndarray, weights: np.ndarray, n_classes: int) -> np.ndarray:
     """Weighted marginal frequencies ``P(class)`` from a pre-computed class array + per-row weights.
 
-    Companion to ``merge_vars``'s unweighted ``freqs`` output: binning is weight-independent (a row's
-    bin assignment doesn't depend on its weight), so any ``merge_vars`` ``classes`` array can be
-    re-weighted here without re-running the njit merge itself.
+    Companion to ``merge_vars``'s unweighted ``freqs`` output: binning is weight-independent (a row's bin assignment doesn't depend on its weight), so any
+    ``merge_vars`` ``classes`` array can be re-weighted here without re-running the njit merge itself.
     """
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
     out = np.zeros(n_classes, dtype=np.float64)
@@ -135,13 +131,10 @@ def compute_mi_from_classes_weighted(
 ) -> float:
     """Weighted mutual information from two pre-computed class arrays + per-row sample weights.
 
-    cat-FE's downstream confirmation/rerank steps (MM re-rank,
-    permutation test, bandit-UCB1, Westfall-Young, bootstrap CI, K-fold stability,
-    anti-redundancy rerank, k-way greedy expansion) previously recomputed every statistic
-    UNWEIGHTED even when the search-phase point estimate used sample weights - a weighted
-    ``II_obs`` was tested against an unweighted null/refinement. This weighted joint-MI kernel
-    (weighted joint counts + weighted marginals, mirroring ``compute_mi_from_classes`` exactly
-    when ``weights`` is uniform) is the shared primitive threaded through every downstream step.
+    cat-FE's downstream confirmation/rerank steps (MM re-rank, permutation test, bandit-UCB1, Westfall-Young, bootstrap CI, K-fold stability, anti-redundancy
+    rerank, k-way greedy expansion) previously recomputed every statistic UNWEIGHTED even when the search-phase point estimate used sample weights - a weighted
+    ``II_obs`` was tested against an unweighted null/refinement. This weighted joint-MI kernel (weighted joint counts + weighted marginals, mirroring
+    ``compute_mi_from_classes`` exactly when ``weights`` is uniform) is the shared primitive threaded through every downstream step.
     """
     n = len(classes_x)
     k_x = int(classes_x.max()) + 1 if n > 0 else 0
@@ -187,11 +180,9 @@ def compute_su_from_classes(
 ) -> float:
     """Symmetric Uncertainty from pre-computed class arrays + marginals.
 
-    SU(X, Y) = 2 * I(X; Y) / (H(X) + H(Y)). Built atop the same joint-counts
-    pass as ``compute_mi_from_classes`` so the permutation loop in
-    ``permutation.py`` can swap to this scorer when ``mi_normalization='su'``
-    without recomputing classes/freqs. Reuses the freqs_x / freqs_y arrays
-    to compute H(X), H(Y) - one log-pass per marginal, O(K_x + K_y).
+    SU(X, Y) = 2 * I(X; Y) / (H(X) + H(Y)). Built atop the same joint-counts pass as ``compute_mi_from_classes`` so the permutation loop in ``permutation.py`` can
+    swap to this scorer when ``mi_normalization='su'`` without recomputing classes/freqs. Reuses the freqs_x / freqs_y arrays to compute H(X), H(Y) - one log-pass
+    per marginal, O(K_x + K_y).
     """
     n = len(classes_x)
     K_x = len(freqs_x)
@@ -239,19 +230,14 @@ def compute_relevance_score(
     use_mm: bool = False,
     use_cs: bool = False,
 ) -> float:
-    """njit-callable dispatcher between raw MI, Symmetric Uncertainty, Miller-Madow- and
-    Chao-Shen-corrected MI.
+    """njit-callable dispatcher between raw MI, Symmetric Uncertainty, Miller-Madow- and Chao-Shen-corrected MI.
 
-    ``permutation.py``'s njit kernels cannot read the Python-level thread-local
-    SU/MM/CS toggles directly; this branch-on-flag helper lets the joblib entry point
-    (``mi_direct``) thread the mode down once per call, and the njit kernel
-    selects the scorer at runtime with a single bool check.
+    ``permutation.py``'s njit kernels cannot read the Python-level thread-local SU/MM/CS toggles directly; this branch-on-flag helper lets the joblib entry point
+    (``mi_direct``) thread the mode down once per call, and the njit kernel selects the scorer at runtime with a single bool check.
 
-    All branches share the same dtype + array contracts as
-    ``compute_mi_from_classes`` so the existing permutation loops stay
-    byte-for-byte stable in the SU/MM/CS-off code path. ``use_mm``/``use_cs`` are mutually
-    exclusive in practice (MRMR's ``mi_correction`` is a single string knob); ``use_cs`` is
-    checked first if both are somehow set.
+    All branches share the same dtype + array contracts as ``compute_mi_from_classes`` so the existing permutation loops stay byte-for-byte stable in the
+    SU/MM/CS-off code path. ``use_mm``/``use_cs`` are mutually exclusive in practice (MRMR's ``mi_correction`` is a single string knob); ``use_cs`` is checked first
+    if both are somehow set.
     """
     if use_su:
         return float(compute_su_from_classes(classes_x, freqs_x, classes_y, freqs_y, dtype=dtype))
@@ -264,9 +250,8 @@ def compute_relevance_score(
 def mi_or_su_from_classes(classes_x: np.ndarray, freqs_x: np.ndarray, classes_y: np.ndarray, freqs_y: np.ndarray, dtype: type = np.int32) -> float:
     """Dispatch raw MI or SU from pre-computed classes based on the thread-local toggle.
 
-    Cheap when SU is off: one Python-call delegation to the njit ``compute_mi_from_classes``.
-    Used by ``permutation.py`` so the relevance gate in MRMR's simple-mode path picks up
-    the cardinality-bias-corrected scorer when ``MRMR(mi_normalization='su')``.
+    Cheap when SU is off: one Python-call delegation to the njit ``compute_mi_from_classes``. Used by ``permutation.py`` so the relevance gate in MRMR's simple-mode
+    path picks up the cardinality-bias-corrected scorer when ``MRMR(mi_normalization='su')``.
     """
     if use_su_normalization():
         return float(compute_su_from_classes(classes_x, freqs_x, classes_y, freqs_y, dtype=dtype))

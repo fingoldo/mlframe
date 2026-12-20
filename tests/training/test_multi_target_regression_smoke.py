@@ -1,11 +1,8 @@
-"""F-34 smoke tests: per-strategy native multi-target regression on
-small synthetic (N, K) data. Verifies the get_multi_target_objective_kwargs
+"""F-34 smoke tests: per-strategy native multi-target regression on small synthetic (N, K) data. Verifies the get_multi_target_objective_kwargs
 + wrap_multi_target dispatch produces a working regressor end-to-end.
 
-Each test constructs the regressor manually using the strategy's
-canonical kwargs (the suite-integration that auto-wires this at
-fit-time is a separate phase; this test pins the per-strategy
-building blocks).
+Each test constructs the regressor manually using the strategy's canonical kwargs (the suite-integration that auto-wires this at fit-time is a separate phase;
+this test pins the per-strategy building blocks).
 """
 
 from __future__ import annotations
@@ -29,8 +26,7 @@ def _make_mtr_data(n=120, d=5, k=3, seed=0):
 
 
 def test_sklearn_linear_native_multi_target_works():
-    """LinearModelStrategy declares native MTR; sklearn LinearRegression
-    accepts (N, K) y out-of-the-box."""
+    """LinearModelStrategy declares native MTR; sklearn LinearRegression accepts (N, K) y out-of-the-box."""
     from sklearn.linear_model import LinearRegression
 
     from mlframe.training.strategies import LinearModelStrategy
@@ -56,17 +52,14 @@ def test_catboost_multirmse_native_multi_target_works():
     X, y = _make_mtr_data()
     strat = CatBoostStrategy()
     kwargs = strat.get_multi_target_objective_kwargs()
-    # `eval_metric` moves WITH the loss. The clone these kwargs are applied to has already been through
-    # `_cb_sklearn_clone`, which stamps a single-output `eval_metric="RMSE"` on it, and CatBoost refuses
-    # that pair outright at fit time -- "metric [RMSE] and loss [MultiRMSE] are incompatible" -- so every
-    # multi-target fit raised until the metric was paired with the loss here.
-    # custom_metric is stamped alongside the loss: the regressor default ("RMSE", "MAPE") is refused beside MultiRMSE
-    # with the same incompatibility error (see strategies/tree_cb.py get_multi_target_objective_kwargs).
+    # `eval_metric` moves WITH the loss. The clone these kwargs are applied to has already been through `_cb_sklearn_clone`, which stamps a single-output
+    # `eval_metric="RMSE"` on it, and CatBoost refuses that pair outright at fit time -- "metric [RMSE] and loss [MultiRMSE] are incompatible" -- so every
+    # multi-target fit raised until the metric was paired with the loss here. custom_metric is stamped alongside the loss: the regressor default ("RMSE", "MAPE") is
+    # refused beside MultiRMSE with the same incompatibility error (see strategies/tree_cb.py get_multi_target_objective_kwargs).
     assert kwargs == {"loss_function": "MultiRMSE", "eval_metric": "MultiRMSE", "custom_metric": ("MultiRMSE",)}
 
-    # CatBoost MultiRMSE requires the loss_function kwarg; 100 iterations
-    # is enough to converge on a clean linear synthetic target (tree
-    # ensemble needs more depth than LinearRegression on linear data).
+    # CatBoost MultiRMSE requires the loss_function kwarg; 100 iterations is enough to converge on a clean linear synthetic target (tree ensemble needs more depth
+    # than LinearRegression on linear data).
     est = catboost.CatBoostRegressor(
         iterations=100,
         learning_rate=0.1,
@@ -85,8 +78,7 @@ def test_catboost_multirmse_native_multi_target_works():
 
 
 def test_lightgbm_wrap_multi_target_works():
-    """LightGBM has no native MTR; the wrapper routes through
-    sklearn.multioutput.MultiOutputRegressor (K independent fits)."""
+    """LightGBM has no native MTR; the wrapper routes through sklearn.multioutput.MultiOutputRegressor (K independent fits)."""
     lgb = pytest.importorskip("lightgbm")
     from sklearn.multioutput import MultiOutputRegressor
 
@@ -130,10 +122,8 @@ def test_xgboost_multi_output_tree_native_works():
 
 
 def test_mlframe_mlp_via_strategy_metadata_only():
-    """MLP doesn't need any extra kwargs at the strategy level —
-    PytorchLightningRegressor auto-detects (N, K) y at fit-time
-    (F-24 commit 2d300944). Strategy just declares native support
-    so the suite skips the MultiOutputRegressor wrap."""
+    """MLP doesn't need any extra kwargs at the strategy level — PytorchLightningRegressor auto-detects (N, K) y at fit-time (F-24 commit 2d300944). Strategy just
+    declares native support so the suite skips the MultiOutputRegressor wrap."""
     from mlframe.training.strategies import NeuralNetStrategy
 
     strat = NeuralNetStrategy()

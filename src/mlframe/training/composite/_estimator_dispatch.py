@@ -1,8 +1,7 @@
 """Distribution-driven composite-estimator recommendation (Workstream E3).
 
-The target-distribution analyzer already detects pathologies (heavy-tail, multi-modal, skew, ...). This
-maps that verdict to the composite estimator best suited to it, so the suite can recommend (and, in a
-follow-up, auto-dispatch) the right specialised estimator instead of always using the default regressor.
+The target-distribution analyzer already detects pathologies (heavy-tail, multi-modal, skew, ...). This maps that verdict to the composite estimator best suited
+to it, so the suite can recommend (and, in a follow-up, auto-dispatch) the right specialised estimator instead of always using the default regressor.
 
 Heavy-tail / skew -> TailCompositeEstimator (GPD tail). Multi-modal -> CompositeDistributionEstimator
 (full predictive distribution / CRPS). Returns a recommendation dict or None when the default fits.
@@ -17,10 +16,9 @@ from typing import Any, Optional
 def recommend_composite_estimator(pathologies: Sequence[str]) -> Optional[dict[str, Any]]:
     """Map analyzer pathology strings to a recommended composite estimator (or None for the default).
 
-    ``pathologies`` are the prefixed strings from the target-distribution analyzer (e.g.
-    ``"heavy_tail(excess_kurt=12.3)"``, ``"multi_modal_target(peaks=3, ...)"``). Matching is by prefix.
-    Returns ``{"estimator": <class name>, "module": <import path>, "reason": <pathology>}`` for the FIRST
-    matching pathology by priority (heavy-tail/skew before multi-modal), else None.
+    ``pathologies`` are the prefixed strings from the target-distribution analyzer (e.g. ``"heavy_tail(excess_kurt=12.3)"``, ``"multi_modal_target(peaks=3,
+    ...)"``). Matching is by prefix. Returns ``{"estimator": <class name>, "module": <import path>, "reason": <pathology>}`` for the FIRST matching pathology by
+    priority (heavy-tail/skew before multi-modal), else None.
     """
     pats = [str(p) for p in (pathologies or [])]
 
@@ -131,10 +129,9 @@ def _default_base_estimator():
     try:
         from lightgbm import LGBMRegressor
 
-        # n_jobs=-1 (not the LGBMRegressor default of None) resolves via joblib.cpu_count(only_physical_cores=False)
-        # (plain os.cpu_count(), <1ms) instead of the default's only_physical_cores=True path, which shells out
-        # to a subprocess on Windows (loky's WMI-based physical-core detector, measured ~2s quiet / 5s+ under
-        # concurrent load) -- a one-time-per-process tax on the first LightGBM fit. Same "use all cores" intent.
+        # n_jobs=-1 (not the LGBMRegressor default of None) resolves via joblib.cpu_count(only_physical_cores=False) (plain os.cpu_count(), <1ms) instead of the default's
+        # only_physical_cores=True path, which shells out to a subprocess on Windows (loky's WMI-based physical-core detector, measured ~2s quiet / 5s+ under concurrent
+        # load) -- a one-time-per-process tax on the first LightGBM fit. Same "use all cores" intent.
         return LGBMRegressor(n_estimators=200, num_leaves=31, verbose=-1, random_state=0, n_jobs=-1)
     except ImportError:
         from sklearn.ensemble import HistGradientBoostingRegressor
@@ -156,10 +153,9 @@ def maybe_inject_distribution_driven_estimator(
     """E3: append the analyzer-recommended composite estimator to ``mlframe_models`` so it actually trains.
 
     Gated by ``behavior_config.distribution_driven_estimator`` (default OFF). Reads the analyzer verdict from
-    ``metadata["target_distribution_report"]["pathologies"]``; if it recommends a TailComposite / CompositeDistribution
-    estimator AND a regression target with a usable base column exists, builds the estimator (auto base_column +
-    light GBM base), appends it to the returned model list, and extends ``ctx.strategy_by_model`` /
-    ``ctx.sorted_mlframe_models`` to mirror ``setup_configuration`` (so the per-target loop trains it).
+    ``metadata["target_distribution_report"]["pathologies"]``; if it recommends a TailComposite / CompositeDistribution estimator AND a regression target with a
+    usable base column exists, builds the estimator (auto base_column + light GBM base), appends it to the returned model list, and extends
+    ``ctx.strategy_by_model`` / ``ctx.sorted_mlframe_models`` to mirror ``setup_configuration`` (so the per-target loop trains it).
 
     Returns the (possibly-extended) ``mlframe_models`` list. A no-op (returns the input unchanged) when the flag is
     off, no recommendation fires, there is no regression target, or no base column can be picked.
@@ -190,14 +186,11 @@ def maybe_inject_distribution_driven_estimator(
     else:
         y_train = y_full
 
-    # train_df here is already the SPLIT-phase train subset (built as df.iloc[train_idx]/equivalent by
-    # _phase_train_val_test_split, same row order as train_idx), not the unfiltered full frame -- so it is
-    # already aligned with y_train (== y_full[train_idx]) row-for-row and needs no further subsetting.
-    # A prior fix (commit 7b5a3375e) assumed train_df was still unfiltered and re-applied train_idx to it,
-    # which double-subsets: train_idx holds full-df row positions (up to len(y_full)-1), but train_df only
-    # has len(train_idx) rows, so indexing it by train_idx again raises an out-of-bounds/index error under
-    # any real train/val/test split (the fix's own test only used train_idx=np.arange(n), which happens to
-    # be a no-op under double-subsetting and never exposed this).
+    # train_df here is already the SPLIT-phase train subset (built as df.iloc[train_idx]/equivalent by _phase_train_val_test_split, same row order as train_idx), not
+    # the unfiltered full frame -- so it is already aligned with y_train (== y_full[train_idx]) row-for-row and needs no further subsetting. A prior fix (commit
+    # 7b5a3375e) assumed train_df was still unfiltered and re-applied train_idx to it, which double-subsets: train_idx holds full-df row positions (up to
+    # len(y_full)-1), but train_df only has len(train_idx) rows, so indexing it by train_idx again raises an out-of-bounds/index error under any real train/val/test
+    # split (the fix's own test only used train_idx=np.arange(n), which happens to be a no-op under double-subsetting and never exposed this).
     base_column = _pick_base_column(train_df, y_train)
     if not base_column:
         return mlframe_models
@@ -222,9 +215,8 @@ def maybe_inject_distribution_driven_estimator(
 def register_injected_models(ctx: Any, new_models: list) -> None:
     """Make model entries appended after ``setup_configuration`` trainable: strategy map, tier sort and ``ctx.mlframe_models``.
 
-    Mirrors ``setup_configuration``. The per-target setup (``_setup_per_target_mlframe_models``) reads
-    ``ctx.mlframe_models`` to build ``models_params`` via ``select_target`` -> ``configure_training_params``, so an entry
-    missing there would be skipped as "not known".
+    Mirrors ``setup_configuration``. The per-target setup (``_setup_per_target_mlframe_models``) reads ``ctx.mlframe_models`` to build ``models_params`` via
+    ``select_target`` -> ``configure_training_params``, so an entry missing there would be skipped as "not known".
     """
     from ..strategies import get_strategy as _get_strategy
     from ..models import is_neural_model as _is_neural_model

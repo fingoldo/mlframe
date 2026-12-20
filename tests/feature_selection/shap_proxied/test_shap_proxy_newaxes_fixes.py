@@ -1,9 +1,8 @@
 """Regression tests for two newly-landed ShapProxiedFS bugs (fs_findings #3 and #18).
 
-Both are focused unit tests of the smallest reachable behaviour -- they do NOT run a full
-ShapProxiedFS.fit() training pass (the OOF-SHAP / search / honest-revalidation stages are
-expensive and would saturate the box). They exercise the constructor + the cheap front of fit()
-that runs before any booster work.
+Both are focused unit tests of the smallest reachable behaviour -- they do NOT run a full ShapProxiedFS.fit() training pass (the OOF-SHAP / search /
+honest-revalidation stages are expensive and would saturate the box). They exercise the constructor + the cheap front of fit() that runs before any booster
+work.
 
   * #3 (P1): ``booster_kind='catboost'`` + non-empty ``cat_features`` is not supported by the
     surrounding (non-categorical-aware) prefilter / clustering / column-slicing pipeline; the fix
@@ -30,9 +29,8 @@ from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 def test_catboost_cat_features_raises_clear_error_at_fit_start():
     """booster_kind='catboost' + cat_features must fail fast with an actionable ValueError.
 
-    The pipeline densifies ``X.values`` to float64 in the prefilter, which crashes on
-    string/categorical columns long before SHAP runs; the guard converts that into a clear
-    fit-start error. It triggers before any booster is constructed, so no optional dep is needed.
+    The pipeline densifies ``X.values`` to float64 in the prefilter, which crashes on string/categorical columns long before SHAP runs; the guard converts that into
+    a clear fit-start error. It triggers before any booster is constructed, so no optional dep is needed.
     """
     X = pd.DataFrame({"c0": ["a", "b", "a", "b"], "n1": [0.1, 0.2, 0.3, 0.4]})
     y = np.array([0, 1, 0, 1])
@@ -51,10 +49,9 @@ def test_catboost_cat_features_raises_clear_error_at_fit_start():
 def test_catboost_without_cat_features_does_not_trip_the_guard():
     """The guard is scoped to non-empty ``cat_features``; numeric-only catboost fits are unaffected.
 
-    We only need to prove the guard does NOT fire (it would raise the specific 'not yet supported'
-    message). With cat_features unset the front of fit() proceeds past the guard; we stop it before
-    the (catboost-dependent) booster build via a deliberately bad input so the test stays cheap and
-    dep-free -- the assertion is purely that the cat_features guard message is NOT what surfaces.
+    We only need to prove the guard does NOT fire (it would raise the specific 'not yet supported' message). With cat_features unset the front of fit() proceeds
+    past the guard; we stop it before the (catboost-dependent) booster build via a deliberately bad input so the test stays cheap and dep-free -- the assertion is
+    purely that the cat_features guard message is NOT what surfaces.
     """
     X = pd.DataFrame({"n0": [0.1, 0.2, 0.3, 0.4], "n1": [1.0, 2.0, 3.0, 4.0]})
     y = np.array([0, 1, 0, 1])
@@ -75,9 +72,8 @@ def test_catboost_without_cat_features_does_not_trip_the_guard():
 def test_fidelity_floor_default_is_none_sentinel():
     """fidelity_floor must default to None so the both-floors-set guard detects an explicit 0.5.
 
-    Pre-fix the default was the literal 0.5, which the conflict guard could not distinguish from a
-    user explicitly passing fidelity_floor=0.5; with None as the 'unset' sentinel the guard keys on
-    identity. The default must also round-trip through sklearn get_params/set_params untouched.
+    Pre-fix the default was the literal 0.5, which the conflict guard could not distinguish from a user explicitly passing fidelity_floor=0.5; with None as the
+    'unset' sentinel the guard keys on identity. The default must also round-trip through sklearn get_params/set_params untouched.
     """
     sel = ShapProxiedFS()
     assert sel.fidelity_floor is None, f"fidelity_floor default must be the None sentinel, got {sel.fidelity_floor!r}"
@@ -99,19 +95,16 @@ def test_fidelity_floor_explicit_value_stored_verbatim():
 def test_both_floors_set_conflict_detected_with_explicit_default_value():
     """fidelity_floor=0.5 + spearman_floor must be flagged as a both-set conflict.
 
-    The detection logic the fix relies on is ``self.fidelity_floor is not None`` (was the buggy
-    ``self.fidelity_floor != 0.5``). We assert the observable predicate directly on a constructed
-    selector rather than running the full fit() -- the ValueError itself lives inside the
-    trust-guard stage, which only runs after the (expensive, CPU-saturating) OOF-SHAP + search
-    pipeline that this suite must not execute.
+    The detection logic the fix relies on is ``self.fidelity_floor is not None`` (was the buggy ``self.fidelity_floor != 0.5``). We assert the observable predicate
+    directly on a constructed selector rather than running the full fit() -- the ValueError itself lives inside the trust-guard stage, which only runs after the
+    (expensive, CPU-saturating) OOF-SHAP + search pipeline that this suite must not execute.
     """
     sel = ShapProxiedFS(fidelity_floor=0.5, spearman_floor=0.6)
     # Pre-fix this was False (0.5 != 0.5), silently skipping the conflict ValueError.
     conflict_detected = sel.spearman_floor is not None and sel.fidelity_floor is not None
     assert conflict_detected, "explicit fidelity_floor=0.5 + spearman_floor must register as a both-set conflict"
 
-    # And the no-conflict default path: only spearman_floor set -> the deprecated alias is honored
-    # without a conflict (fidelity_floor stays the None sentinel).
+    # And the no-conflict default path: only spearman_floor set -> the deprecated alias is honored without a conflict (fidelity_floor stays the None sentinel).
     sel_alias_only = ShapProxiedFS(spearman_floor=0.6)
     assert sel_alias_only.fidelity_floor is None
     assert not (sel_alias_only.spearman_floor is not None and sel_alias_only.fidelity_floor is not None)

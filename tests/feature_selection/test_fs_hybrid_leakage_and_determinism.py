@@ -1,13 +1,11 @@
 """Two properties the whole protocol rests on: no arm can see the holdout, and the panel repeats exactly.
 
-Both are assumptions every number in the report inherits, and both fail silently when broken. A leak makes
-every arm look better on the beds where it exists, in proportion to how greedily the arm selects. A
-non-reproducible downstream fit puts noise into every paired difference, because the statistics above
-difference an arm against the null hypothesis on the same holdout and assume that pairing is exact.
+Both are assumptions every number in the report inherits, and both fail silently when broken. A leak makes every arm look better on the beds where it exists, in
+proportion to how greedily the arm selects. A non-reproducible downstream fit puts noise into every paired difference, because the statistics above difference
+an arm against the null hypothesis on the same holdout and assume that pairing is exact.
 
-The leakage test is written the way the pre-registration asks for it: a planted column correlated with the
-target ONLY on the holdout rows. An arm fitted on train cannot see that correlation, so recovering the
-column is proof the split leaked -- and unlike a generic "does it overfit" check, this one has a specific,
+The leakage test is written the way the pre-registration asks for it: a planted column correlated with the target ONLY on the holdout rows. An arm fitted on
+train cannot see that correlation, so recovering the column is proof the split leaked -- and unlike a generic "does it overfit" check, this one has a specific,
 named answer key.
 """
 
@@ -36,11 +34,9 @@ CHEAP_ARMS = ("univariate-mi", "skb-f", "skb-mi", "select-fdr", "lars-order", "v
 def _bed_with_a_holdout_only_leak(seed: int = 0) -> Any:
     """Return `(x_train, y_train, x_test, y_test)` where one column is informative ONLY on the test rows.
 
-    The bed carries GENUINE signal as well as the plant, and that is not decoration. A first version made
-    every column noise, so the planted one topped the ranking about one seed in thirteen purely by being
-    the luckiest noise column, and three arms "failed" a leak test on a bed with no leak. Real competitors
-    give the assertion something to mean: the plant carries nothing on the training rows, so it must rank
-    BELOW columns that carry something.
+    The bed carries GENUINE signal as well as the plant, and that is not decoration. A first version made every column noise, so the planted one topped the ranking
+    about one seed in thirteen purely by being the luckiest noise column, and three arms "failed" a leak test on a bed with no leak. Real competitors give the
+    assertion something to mean: the plant carries nothing on the training rows, so it must rank BELOW columns that carry something.
     """
     rng = np.random.default_rng(seed)
     signals = {f"s{i}": rng.normal(size=ROWS) for i in range(3)}

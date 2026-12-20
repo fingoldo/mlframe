@@ -2,9 +2,8 @@
 
 Run: ``python -m mlframe.reporting.charts._benchmarks.profile_threshold_sweep``
 
-The per-label F1 sweep computes the (K, T) F1 matrix in one fused njit-parallel pass per label: for each
-probability it derives the grid-fire index (count of grid thresholds ``t<=p`` on the uniform grid) inline
-and accumulates the positive/negative histograms, then reverse-cumsums to the decreasing TP(t)/FP(t) step
+The per-label F1 sweep computes the (K, T) F1 matrix in one fused njit-parallel pass per label: for each probability it derives the grid-fire index (count of
+grid thresholds ``t<=p`` on the uniform grid) inline and accumulates the positive/negative histograms, then reverse-cumsums to the decreasing TP(t)/FP(t) step
 functions -- no per-threshold recompute, no per-label argsort, no length-n temporaries.
 
 Optimization trail:
@@ -12,9 +11,8 @@ Optimization trail:
   ``searchsorted`` (O(N log T) binary search) was 589 ms of it.
 * v2 closed-form uniform-grid fire index in numpy (floor + one comparison correction, bit-identical to
   searchsorted): the correction's fancy-index gathers over n became the new bottleneck (~578 ms).
-* v3 (current) fused njit-parallel kernel over the K independent labels: ~22 ms at n=1e6/K=10 (~31x over
-  v1), ~115 ms at n=5e6, ~172 ms at n=1e6/K=50. Bit-identical to sklearn f1_score across the FULL 200-pt
-  grid and to the numpy fallback (asserted in tests). The fire-index is the exact corrected closed form,
+* v3 (current) fused njit-parallel kernel over the K independent labels: ~22 ms at n=1e6/K=10 (~31x over v1), ~115 ms at n=5e6, ~172 ms at n=1e6/K=50.
+  Bit-identical to sklearn f1_score across the FULL 200-pt grid and to the numpy fallback (asserted in tests). The fire-index is the exact corrected closed form,
   so which threshold is reported F1-optimal is unchanged.
 
 Conclusion (numbers below): the njit kernel is the floor here -- O(K*N) with one fused typed pass per

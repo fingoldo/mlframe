@@ -1,12 +1,9 @@
 """Dummy prior / most_frequent baselines under label shift.
 
 The primary ``prior`` / ``most_frequent`` baselines are HONEST no-skill floors:
-what a practitioner could predict having seen ONLY the training labels, so they
-use the TRAIN prevalence applied unchanged to val/test. Building them from the
-eval split's own class marginal is an eval-peek (the baseline "knows" the label
-distribution of the very split it is scored on). The eval-distribution reference
-is still computed but exposed ONLY under the explicit ``oracle_prior`` name so it
-can never be mistaken for the honest baseline. See the rationale in
+what a practitioner could predict having seen ONLY the training labels, so they use the TRAIN prevalence applied unchanged to val/test. Building them from the
+eval split's own class marginal is an eval-peek (the baseline "knows" the label distribution of the very split it is scored on). The eval-distribution reference
+is still computed but exposed ONLY under the explicit ``oracle_prior`` name so it can never be mistaken for the honest baseline. See the rationale in
 ``_dummy_baseline_classification._compute_classification_baselines``.
 """
 
@@ -73,8 +70,7 @@ def test_prior_is_honest_train_floor_under_label_shift():
 
 
 def test_no_label_shift_prior_unchanged():
-    """When eval prevalence matches train, the eval-split prior equals the train
-    prior (no behaviour change for the no-shift common case)."""
+    """When eval prevalence matches train, the eval-split prior equals the train prior (no behaviour change for the no-shift common case)."""
     train_y = np.array([0] * 700 + [1] * 300)
     val_y = np.array([0] * 70 + [1] * 30)  # same 0.30 class-1 prevalence
     val_probs, _, _ = _compute_classification_baselines(

@@ -1,19 +1,16 @@
 """Synthetic control point for the Phase 0 verdict: the same arms and protocol on beds whose truth is known.
 
-Phase 0 ran the pre-registered roster against seven eligible real beds and the kill criterion fired: with
-lightgbm downstream, no arm beat the ``all-features`` null at any K on four to seven of them. That result has
-two readings, and they call for opposite next steps:
+Phase 0 ran the pre-registered roster against seven eligible real beds and the kill criterion fired: with lightgbm downstream, no arm beat the ``all-features``
+null at any K on four to seven of them. That result has two readings, and they call for opposite next steps:
 
 * feature selection does not pay on **real** data at these widths, because the real beds carry dense,
   genuinely predictive correlation structure a strong model exploits by itself; or
-* feature selection does not pay for a **strong model**, full stop, in which case the criterion says nothing
-  about real data and the whole leg was mis-designed.
+* feature selection does not pay for a **strong model**, full stop, in which case the criterion says nothing about real data and the whole leg was mis-designed.
 
-Only a bed with known truth separates them. Here the informative columns are constructed, so
-``oracle-informative`` is available as an arm and the achievable gap over ``all-features`` is a measured
-quantity rather than an assumption. If ``all-features`` also wins on beds where an oracle subset exists and
-is known to carry the signal, the verdict is about the downstream model and must be read that way. If the
-oracle wins here while nothing wins on the real beds, the verdict stands as a statement about real data.
+Only a bed with known truth separates them. Here the informative columns are constructed, so ``oracle-informative`` is available as an arm and the achievable
+gap over ``all-features`` is a measured quantity rather than an assumption. If ``all-features`` also wins on beds where an oracle subset exists and is known to
+carry the signal, the verdict is about the downstream model and must be read that way. If the oracle wins here while nothing wins on the real beds, the verdict
+stands as a statement about real data.
 
 The nine eligible beds are the adversarial roster minus the three null gates: a null bed carries no signal,
 so "did any arm beat all-features" has no meaning on it, exactly as in the real leg's eligibility rule.

@@ -1,14 +1,11 @@
 """biz_value: the multiclass baseline headline AUC must use MACRO averaging.
 
-Macro weights every class equally, so a model that ranks the rare minority
-classes well scores higher than one that only nails the majority class. Under
-imbalance the minority classes are the expensive errors, so the honest headline
-must reward the minority-strong model. Weighted averaging is dominated by the
+Macro weights every class equally, so a model that ranks the rare minority classes well scores higher than one that only nails the majority class. Under
+imbalance the minority classes are the expensive errors, so the honest headline must reward the minority-strong model. Weighted averaging is dominated by the
 majority class and misranks it (bench: macro 25/25 vs weighted 0/25 rank-correct).
 
-This test calls the REAL production function
-``_compute_metrics_table`` and fails if the multiclass AUC default is flipped
-to ``average='weighted'`` (B then scores below A and the assertion trips).
+This test calls the REAL production function ``_compute_metrics_table`` and fails if the multiclass AUC default is flipped to ``average='weighted'`` (B then
+scores below A and the assertion trips).
 """
 
 from __future__ import annotations
@@ -57,8 +54,7 @@ def test_biz_val_baseline_multiclass_auc_macro_rewards_minority_ranking():
     auc_a = float(auc.loc["A_majority"])
     auc_b = float(auc.loc["B_minority"])
 
-    # Macro must rank the minority-strong model strictly higher. A flip to
-    # weighted averaging inverts this (majority class dominates) and fails here.
+    # Macro must rank the minority-strong model strictly higher. A flip to weighted averaging inverts this (majority class dominates) and fails here.
     assert auc_b > auc_a + 0.05, f"macro AUC must reward minority ranking: B={auc_b:.4f} !> A={auc_a:.4f}; default averaging likely flipped to 'weighted'"
 
 

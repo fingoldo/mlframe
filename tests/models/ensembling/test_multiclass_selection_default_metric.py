@@ -1,8 +1,7 @@
 """The default selection metric must score a multiclass blend on every class, not on class 1 alone.
 
-`_score_blend` took `blend[:, 1]` for any (N, K) input, so a 5-class stack was judged purely by how well each
-candidate separated class 1; a member excellent on the other four classes was never picked, and the weights learned
-that way were then applied to all five columns.
+`_score_blend` took `blend[:, 1]` for any (N, K) input, so a 5-class stack was judged purely by how well each candidate separated class 1; a member excellent on
+the other four classes was never picked, and the weights learned that way were then applied to all five columns.
 """
 
 from __future__ import annotations

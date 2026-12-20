@@ -1,6 +1,5 @@
-"""Unit coverage for ``compute_residual_stratified_distance_features`` (iter103: distances to
-nearest "easy" vs "hard" (baseline-residual-stratified) training rows). No dedicated unit test
-existed for this module.
+"""Unit coverage for ``compute_residual_stratified_distance_features`` (iter103: distances to nearest "easy" vs "hard" (baseline-residual-stratified) training
+rows). No dedicated unit test existed for this module.
 """
 
 from __future__ import annotations

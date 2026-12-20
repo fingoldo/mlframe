@@ -1,24 +1,14 @@
-"""Numba-jitted Discrete Wavelet Transform (DWT) for feature
-engineering.
+"""Numba-jitted Discrete Wavelet Transform (DWT) for feature engineering.
 
-Faster numerically-identical alternative to ``pywt.wavedec`` /
-``pywt.waverec`` for the common case of repeated DWT/iDWT calls on
-many small-to-medium signals (rolling windows, per-row scans,
-per-group denoising). Reference numba kernels ported from
-https://github.com/fingoldo/astronomy/blob/main/test_numba_wavelet.py
+Faster numerically-identical alternative to ``pywt.wavedec`` / ``pywt.waverec`` for the common case of repeated DWT/iDWT calls on many small-to-medium signals
+(rolling windows, per-row scans, per-group denoising). Reference numba kernels ported from https://github.com/fingoldo/astronomy/blob/main/test_numba_wavelet.py
 and extended with:
 
-* a parallel batched ``wavedec_batched`` that processes N signals at
-  once via ``numba.prange`` (use when N > a few hundred);
-* an inverse-DWT (``waverec_numba`` + ``_idwt_single_level_numba``)
-  matched bit-for-bit to pywt's symmetric reconstruction so the full
-  denoise workflow (wavedec -> threshold -> waverec) can run without
-  any pywt round trip;
-* a dispatcher (``wavedec_dispatch``) that picks single vs batched
-  based on input shape;
-* filter helpers that cache pywt-derived (dec_lo, dec_hi, rec_lo,
-  rec_hi) tuples per wavelet name so repeated calls don't re-import
-  pywt for the constants.
+* a parallel batched ``wavedec_batched`` that processes N signals at once via ``numba.prange`` (use when N > a few hundred);
+* an inverse-DWT (``waverec_numba`` + ``_idwt_single_level_numba``) matched bit-for-bit to pywt's symmetric reconstruction so the full denoise workflow (wavedec
+  -> threshold -> waverec) can run without any pywt round trip;
+* a dispatcher (``wavedec_dispatch``) that picks single vs batched based on input shape;
+* filter helpers that cache pywt-derived (dec_lo, dec_hi, rec_lo, rec_hi) tuples per wavelet name so repeated calls don't re-import pywt for the constants.
 
 Public API:
     * ``wavedec(signal, wavelet, max_level)``  -- single signal
@@ -51,8 +41,7 @@ except ImportError:
 
 
 # ---------------------------------------------------------------------
-# Filter lookup (uses pywt only as a constants source; the constants
-# are cached so subsequent calls don't re-touch pywt).
+# Filter lookup (uses pywt only as a constants source; the constants are cached so subsequent calls don't re-touch pywt).
 # ---------------------------------------------------------------------
 
 _FILTER_CACHE: dict[str, Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = {}
@@ -60,10 +49,8 @@ _FILTER_CACHE_LOCK = threading.Lock()
 
 
 def get_wavelet_filters(name: str) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Return ``(dec_lo, dec_hi, rec_lo, rec_hi)`` filters for the
-    named wavelet. Cached so repeated calls don't re-invoke pywt.
-    Supported names: any pywt wavelet name (``"haar"``, ``"db4"``,
-    ``"db6"``, ``"coif3"``, ``"sym4"`` etc).
+    """Return ``(dec_lo, dec_hi, rec_lo, rec_hi)`` filters for the named wavelet. Cached so repeated calls don't re-invoke pywt. Supported names: any pywt wavelet name
+    (``"haar"``, ``"db4"``, ``"db6"``, ``"coif3"``, ``"sym4"`` etc).
     """
     with _FILTER_CACHE_LOCK:
         cached = _FILTER_CACHE.get(name)
@@ -75,8 +62,7 @@ def get_wavelet_filters(name: str) -> Tuple[np.ndarray, np.ndarray, np.ndarray, 
     dec_hi = np.asarray(w.dec_hi, dtype=np.float64)
     rec_lo = np.asarray(w.rec_lo, dtype=np.float64)
     rec_hi = np.asarray(w.rec_hi, dtype=np.float64)
-    # Read-only: every caller shares these arrays, so one in-place edit would silently change every later
-    # decomposition in the process.
+    # Read-only: every caller shares these arrays, so one in-place edit would silently change every later decomposition in the process.
     for arr in (dec_lo, dec_hi, rec_lo, rec_hi):
         arr.flags.writeable = False
     with _FILTER_CACHE_LOCK:
@@ -109,8 +95,7 @@ if _HAS_NUMBA:
     def _dwt_single_level_numba(
         signal: np.ndarray, lo_filter: np.ndarray, hi_filter: np.ndarray,
     ) -> Tuple[np.ndarray, np.ndarray]:
-        """Single-level DWT (convolve + decimate by 2) with pywt
-        symmetric boundary.
+        """Single-level DWT (convolve + decimate by 2) with pywt symmetric boundary.
 
         Output length matches ``pywt.dwt`` mode='symmetric':
         ``(len(signal) + filter_len - 1) // 2``.
@@ -133,19 +118,12 @@ if _HAS_NUMBA:
             detail[i] = hi_sum
         return approx, detail
 
-    # NOTE: the legacy ``_wavedec_numba`` returned a
-    # ``numba.typed.List`` of detail arrays. Building/consuming a
-    # typed list at the Python/JIT boundary cost ~5-15 ms per call
-    # (observed in production profiles: mean wavedec wrapper
-    # latency ~300 ms when called on fresh-signature signals, vs
-    # ~1 ms after warmup). The new wavedec() Python loop calls
-    # ``_dwt_single_level_numba`` per level directly so no typed
-    # list ever crosses the boundary. Kept the legacy function
-    # below as ``_wavedec_numba_typedlist`` for any external caller
-    # that needs the typed-list shape. Classified, not deleted (audit 24-F53): it
-    # and ``_waverec_numba_typedlist`` have no production caller and are referenced
-    # only by tests, and ``wavedec_dispatch`` is a public helper with no production
-    # caller either; the uncalled-functions rule is to wire in or classify first.
+    # NOTE: the legacy ``_wavedec_numba`` returned a ``numba.typed.List`` of detail arrays. Building/consuming a typed list at the Python/JIT boundary cost ~5-15 ms
+    # per call (observed in production profiles: mean wavedec wrapper latency ~300 ms when called on fresh-signature signals, vs ~1 ms after warmup). The new
+    # wavedec() Python loop calls ``_dwt_single_level_numba`` per level directly so no typed list ever crosses the boundary. Kept the legacy function below as
+    # ``_wavedec_numba_typedlist`` for any external caller that needs the typed-list shape. Classified, not deleted (audit 24-F53): it and
+    # ``_waverec_numba_typedlist`` have no production caller and are referenced only by tests, and ``wavedec_dispatch`` is a public helper with no production caller
+    # either; the uncalled-functions rule is to wire in or classify first.
 
     @numba.njit(**NUMBA_NJIT_PARAMS)
     def _wavedec_numba_typedlist(
@@ -155,9 +133,8 @@ if _HAS_NUMBA:
         max_level: int,
     ):
         """LEGACY: multi-level DWT returning a typed.List of details.
-        Typed-list construction at the Python boundary is slow; new
-        callers should use ``wavedec()`` which loops single-level
-        kernels in Python. Retained for back-compat.
+        Typed-list construction at the Python boundary is slow; new callers should use ``wavedec()`` which loops single-level kernels in Python. Retained for
+        back-compat.
         """
         current = signal.copy()
         details = numba.typed.List()
@@ -184,27 +161,23 @@ if _HAS_NUMBA:
     ) -> np.ndarray:
         """Single-level inverse DWT matching pywt.idwt mode='symmetric'.
 
-        ``out_len`` is the desired reconstruction length (must equal the
-        signal length at this level since DWT uses symmetric padding).
+        ``out_len`` is the desired reconstruction length (must equal the signal length at this level since DWT uses symmetric padding).
         Algorithm: upsample by 2 + convolve with reconstruction
-        filters + sum approx and detail contributions, then trim
-        boundary so the output length matches ``out_len``.
+        filters + sum approx and detail contributions, then trim boundary so the output length matches ``out_len``.
         """
         flen = rec_lo.shape[0]
         n = approx.shape[0]
         # Upsampled length before trim.
         up_len = 2 * n + flen - 2
         recon = np.zeros(up_len, dtype=np.float64)
-        # Convolve each branch with its reconstruction filter at the
-        # upsampled positions (2*k for k=0..n-1). pywt convention.
+        # Convolve each branch with its reconstruction filter at the upsampled positions (2*k for k=0..n-1). pywt convention.
         for k in range(n):
             a = approx[k]
             d = detail[k]
             base = 2 * k
             for j in range(flen):
                 recon[base + j] += a * rec_lo[j] + d * rec_hi[j]
-        # Trim the boundary: pywt drops the first (flen-2) samples and
-        # the trailing samples beyond out_len.
+        # Trim the boundary: pywt drops the first (flen-2) samples and the trailing samples beyond out_len.
         start = flen - 2
         end = start + out_len
         if start < 0:
@@ -213,10 +186,8 @@ if _HAS_NUMBA:
             end = up_len
         return recon[start:end]
 
-    # NOTE: legacy multi-level waverec that took a typed.List of
-    # details. Same typed-list overhead as ``_wavedec_numba_typedlist``;
-    # new callers should use ``waverec()`` Python wrapper which loops
-    # single-level kernels in Python.
+    # NOTE: legacy multi-level waverec that took a typed.List of details. Same typed-list overhead as ``_wavedec_numba_typedlist``; new callers should use
+    # ``waverec()`` Python wrapper which loops single-level kernels in Python.
 
     @numba.njit(**NUMBA_NJIT_PARAMS)
     def _waverec_numba_typedlist(
@@ -252,14 +223,11 @@ if _HAS_NUMBA:
         """@njit-parallel batched DWT for ``signals`` shape ``(N, T)``.
 
         Layout: ``out_lengths`` shape ``(max_level+1,)`` precomputed
-        per-level output lengths (level 0 = signal length, level k =
-        approximation length after k DWT steps); the caller computes
-        these once based on T and the filter length. Output arrays:
+        per-level output lengths (level 0 = signal length, level k = approximation length after k DWT steps); the caller computes these once based on T and the filter
+        length. Output arrays:
           * ``out_approx`` shape ``(N, out_lengths[max_level])``
-          * ``out_details`` shape ``(N, sum(out_lengths[1:]))`` -- a
-            flat per-signal buffer in which level-1 details fill the
-            first ``out_lengths[1]`` entries, level-2 the next
-            ``out_lengths[2]``, etc.
+          * ``out_details`` shape ``(N, sum(out_lengths[1:]))`` -- a flat per-signal buffer in which level-1 details fill the first ``out_lengths[1]`` entries, level-2
+            the next ``out_lengths[2]``, etc.
         """
         N = signals.shape[0]
         T = signals.shape[1]
@@ -269,14 +237,9 @@ if _HAS_NUMBA:
             if out_lengths[lv] > max_len:
                 max_len = out_lengths[lv]
         for i in numba.prange(N):
-            # Two ping-pong buffers sized for the worst-case (level 0)
-            # signal length. Each thread allocates its own pair so the
-            # prange has no shared mutable state. We can't write the
-            # approx in place into ``current`` because the inner
-            # convolution at row k may still need to read positions <k
-            # (filter footprint extends behind the centre after
-            # symmetric reflection).
-            # A level can emit more samples than it reads when T < flen - 1, so both buffers hold the longest level.
+            # Two ping-pong buffers sized for the worst-case (level 0) signal length. Each thread allocates its own pair so the prange has no shared mutable state. We can't
+            # write the approx in place into ``current`` because the inner convolution at row k may still need to read positions <k (filter footprint extends behind the
+            # centre after symmetric reflection). A level can emit more samples than it reads when T < flen - 1, so both buffers hold the longest level.
             buf_a = np.empty(max_len, dtype=np.float64)
             buf_a[:T] = signals[i]
             buf_b = np.empty(max_len, dtype=np.float64)
@@ -344,12 +307,10 @@ def wavedec(
     ``[approx, detail_N, detail_{N-1}, ..., detail_1]``.
 
     Implementation: Python loop over ``_dwt_single_level_numba`` (one
-    JIT call per level). Avoids ``numba.typed.List`` at the boundary
-    -- typed-list construction at the Python/JIT seam paid
+    JIT call per level). Avoids ``numba.typed.List`` at the boundary -- typed-list construction at the Python/JIT seam paid
     ~5-15 ms per call on cold signatures (observed in production:
-    50 distinct cold-signature signals -> 50 typed-list constructions
-    -> wavelet wrapper mean 300 ms vs 1 ms after warmup). The per-level loop
-    pays only the cached @njit dispatch overhead (~30 us each).
+    50 distinct cold-signature signals -> 50 typed-list constructions -> wavelet wrapper mean 300 ms vs 1 ms after warmup). The per-level loop pays only the cached
+    @njit dispatch overhead (~30 us each).
     """
     if not _HAS_NUMBA:
         import pywt
@@ -392,12 +353,9 @@ def wavedec_batched(
     -------
     approx : ndarray, shape ``(N, approx_len)``
     details_flat : ndarray, shape ``(N, sum_detail_len)``
-        Flat layout: details[i, :out_lengths[1]] is level-1 detail of
-        signal i; the next ``out_lengths[2]`` entries are level-2, etc.
+        Flat layout: details[i, :out_lengths[1]] is level-1 detail of signal i; the next ``out_lengths[2]`` entries are level-2, etc.
     out_lengths : ndarray, shape ``(max_level + 1,)``
-        ``out_lengths[0]`` = T; ``out_lengths[k]`` = approx length
-        after k DWT steps. Use to slice ``details_flat`` into per-
-        level arrays.
+        ``out_lengths[0]`` = T; ``out_lengths[k]`` = approx length after k DWT steps. Use to slice ``details_flat`` into per-level arrays.
     """
     if not _HAS_NUMBA:
         raise ImportError("wavedec_batched requires numba; install it or fall back " "to a loop over wavedec().")
@@ -425,12 +383,10 @@ _DISPATCH_BATCHED_MIN_N = 64
 
 
 def set_wavedec_dispatch_threshold(n_signals: int) -> None:
-    """Update the row-count threshold at which ``wavedec_dispatch``
-    switches from the Python-loop fallback to ``wavedec_batched``.
+    """Update the row-count threshold at which ``wavedec_dispatch`` switches from the Python-loop fallback to ``wavedec_batched``.
 
-    Default ``_DISPATCH_BATCHED_MIN_N=64`` was picked from a micro-bench
-    on a typical numba-enabled host; callers on slower CPUs can raise
-    this to defer the batched path further.
+    Default ``_DISPATCH_BATCHED_MIN_N=64`` was picked from a micro-bench on a typical numba-enabled host; callers on slower CPUs can raise this to defer the batched
+    path further.
     """
     global _DISPATCH_BATCHED_MIN_N
     _DISPATCH_BATCHED_MIN_N = int(n_signals)
@@ -441,16 +397,13 @@ def wavedec_dispatch(
 ) -> Union[List[np.ndarray], List[List[np.ndarray]], Tuple[np.ndarray, np.ndarray, np.ndarray]]:
     """Auto-pick between single-signal loop and batched parallel DWT.
 
-    1-D input -> single ``wavedec``. 2-D input with N below threshold
-    -> Python loop over ``wavedec``. N >= threshold -> ``wavedec_batched``.
+    1-D input -> single ``wavedec``. 2-D input with N below threshold -> Python loop over ``wavedec``. N >= threshold -> ``wavedec_batched``.
 
     CAVEAT (no current callers, so left as-is rather than a silent behavior change):
-    the batched branch returns ``wavedec_batched``'s flat ``(approx, details_flat,
-    out_lengths)`` tuple shape, which is NOT the same shape as the other two branches'
-    ``list``-of-arrays coefficient format -- a caller relying on this dispatcher across
-    the ``_DISPATCH_BATCHED_MIN_N`` threshold would see the output shape change under
-    it. The return annotation above is now honest about this; unifying the shapes is a
-    real behavioral decision for whoever adds the first caller, not a type-only fix.
+    the batched branch returns ``wavedec_batched``'s flat ``(approx, details_flat, out_lengths)`` tuple shape, which is NOT the same shape as the other two
+    branches' ``list``-of-arrays coefficient format -- a caller relying on this dispatcher across the ``_DISPATCH_BATCHED_MIN_N`` threshold would see the output
+    shape change under it. The return annotation above is now honest about this; unifying the shapes is a real behavioral decision for whoever adds the first
+    caller, not a type-only fix.
     """
     if path not in ("auto", "loop", "batched"):
         raise ValueError(f"wavedec_dispatch: path must be 'auto', 'loop' or 'batched', got {path!r}")
@@ -465,31 +418,24 @@ def waverec(coeffs: List[np.ndarray], wavelet: str) -> np.ndarray:
     """Multi-level inverse DWT matching ``pywt.waverec`` mode='symmetric'.
 
     ``coeffs`` is the same shape as ``wavedec`` output:
-    ``[approx, detail_N, ..., detail_1]``. The reconstruction target
-    length at each level is derived from the detail coefficient
-    length at that level (pywt convention: reconstructed length = 2 *
-    detail_len - filter_len + 2, then trimmed by symmetric boundary).
+    ``[approx, detail_N, ..., detail_1]``. The reconstruction target length at each level is derived from the detail coefficient length at that level (pywt
+    convention: reconstructed length = 2 * detail_len - filter_len + 2, then trimmed by symmetric boundary).
 
     Implementation: Python loop over ``_idwt_single_level_numba``
-    (one JIT call per level reconstruction). Avoids
-    ``numba.typed.List`` at the boundary, matching the wavedec()
-    rewrite -- see its docstring for the typed-list overhead
-    rationale.
+    (one JIT call per level reconstruction). Avoids ``numba.typed.List`` at the boundary, matching the wavedec() rewrite -- see its docstring for the typed-list
+    overhead rationale.
     """
     if not _HAS_NUMBA:
         import pywt
         return np.asarray(pywt.waverec(coeffs, wavelet, mode="symmetric"))
     _, _, rec_lo, rec_hi = get_wavelet_filters(wavelet)
     approx = np.ascontiguousarray(coeffs[0], dtype=np.float64)
-    # Order details level-1-first: pywt returns
-    # ``[approx, detail_N, ..., detail_1]``; we iterate level-N-first
-    # to N=1 by walking coeffs[1:] in order.
+    # Order details level-1-first: pywt returns ``[approx, detail_N, ..., detail_1]``; we iterate level-N-first to N=1 by walking coeffs[1:] in order.
     flen = rec_lo.shape[0]
     current = approx
     for d_any in coeffs[1:]:
         detail = np.ascontiguousarray(d_any, dtype=np.float64)
-        # Detail may be 1 shorter than current approx for odd boundary
-        # cases; truncate approx to match detail length before idwt.
+        # Detail may be 1 shorter than current approx for odd boundary cases; truncate approx to match detail length before idwt.
         if current.shape[0] > detail.shape[0]:
             current = current[: detail.shape[0]]
         target_len = 2 * detail.shape[0] - flen + 2
@@ -508,10 +454,8 @@ def wavelet_denoise(
 ) -> np.ndarray:
     """Wavelet denoise: ``wavedec`` -> threshold details -> ``waverec``.
 
-    A common geophysical / signal denoising recipe. If ``threshold``
-    is None, uses VisuShrink universal threshold
-    ``sigma * sqrt(2 * ln(n))`` where sigma is estimated from the
-    finest-level details via the MAD estimator (sigma = MAD / 0.6745).
+    A common geophysical / signal denoising recipe. If ``threshold`` is None, uses VisuShrink universal threshold ``sigma * sqrt(2 * ln(n))`` where sigma is
+    estimated from the finest-level details via the MAD estimator (sigma = MAD / 0.6745).
 
     Parameters
     ----------

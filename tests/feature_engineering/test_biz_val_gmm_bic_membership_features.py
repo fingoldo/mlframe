@@ -1,10 +1,9 @@
 """biz_value test for ``feature_engineering.gmm_bic_membership_features.gmm_bic_membership_features``.
 
-The win (8th_instant-gratification.md): a target that depends on which of several latent Gaussian clusters a
-row belongs to has a genuinely nonlinear decision surface a linear model can't directly separate from the
-raw features, but becomes near-trivially separable once each row's GMM cluster-membership probability is
-exposed as a feature. This test also confirms the BIC selection recovers something close to the TRUE
-underlying component count, rather than an arbitrary fixed choice.
+The win (8th_instant-gratification.md): a target that depends on which of several latent Gaussian clusters a row belongs to has a genuinely nonlinear decision
+surface a linear model can't directly separate from the raw features, but becomes near-trivially separable once each row's GMM cluster-membership probability is
+exposed as a feature. This test also confirms the BIC selection recovers something close to the TRUE underlying component count, rather than an arbitrary fixed
+choice.
 """
 
 from __future__ import annotations
@@ -71,11 +70,9 @@ def test_gmm_bic_membership_features_new_df_none_is_bit_identical_to_prior_behav
 
 
 def test_biz_val_gmm_membership_features_detects_train_test_distribution_shift():
-    # The win: fit the GMM on in-distribution data, then score a batch drawn from a materially different
-    # region of feature space. Without a diagnostic, the returned membership probabilities look like
-    # ordinary features with no signal that the GMM's density model no longer describes this data --
-    # a silent-garbage failure mode. `gmm_shift_diagnostics` must flag this batch and NOT flag an
-    # in-distribution batch drawn from the same generating process as training.
+    # The win: fit the GMM on in-distribution data, then score a batch drawn from a materially different region of feature space. Without a diagnostic, the returned
+    # membership probabilities look like ordinary features with no signal that the GMM's density model no longer describes this data -- a silent-garbage failure mode.
+    # `gmm_shift_diagnostics` must flag this batch and NOT flag an in-distribution batch drawn from the same generating process as training.
     """Biz val gmm membership features detects train test distribution shift."""
     df, _, _ = _make_cluster_driven_dataset(n=1500, seed=4)
 
@@ -95,9 +92,8 @@ def test_biz_val_gmm_membership_features_detects_train_test_distribution_shift()
 
 
 def test_fe_root_a_6_detects_shift_toward_higher_likelihood_not_only_lower():
-    """FE_ROOT_A-6: shift_zscore's sign convention is (train - new), so new data COLLAPSING tightly near
-    one component (higher average log-likelihood than train, not lower) must still be flagged --
-    the original one-directional `shift_zscore > threshold` only ever fired on a likelihood DROP."""
+    """FE_ROOT_A-6: shift_zscore's sign convention is (train - new), so new data COLLAPSING tightly near one component (higher average log-likelihood than train, not
+    lower) must still be flagged -- the original one-directional `shift_zscore > threshold` only ever fired on a likelihood DROP."""
     df, _, _ = _make_cluster_driven_dataset(n=1500, seed=4)
 
     # Tightly collapsed near ONE training cluster center, far tighter than the training scale=1.5 spread --

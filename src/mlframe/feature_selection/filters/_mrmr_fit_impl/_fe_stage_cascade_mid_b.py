@@ -1,13 +1,10 @@
-"""FE cascade stage ``_fe_stage_cascade_mid_b``, called from ``_fit_impl_core``: Layer 95 PART B (per-group distribution-distance) and
-Layer 104 (rare-category / conditional-residual / conditional-dispersion /
-conditional-quantile-rank / ordinal-pattern / random-fourier / SIR-direction / LOF /
-mahalanobis-density / wavelet / rankgauss). Every FE family stage here reads the (possibly
-already-augmented) ``X`` and appends its own winning engineered columns -- mirrors the
+"""FE cascade stage ``_fe_stage_cascade_mid_b``, called from ``_fit_impl_core``: Layer 95 PART B (per-group distribution-distance) and Layer 104 (rare-category /
+conditional-residual / conditional-dispersion / conditional-quantile-rank / ordinal-pattern / random-fourier / SIR-direction / LOF / mahalanobis-density /
+wavelet / rankgauss). Every FE family stage here reads the (possibly already-augmented) ``X`` and appends its own winning engineered columns -- mirrors the
 sibling cascade modules' own ``X``-in-``X``-out contract.
 
-All ``_*_pre_recipes`` dicts are caller-owned and mutated in place (never reassigned here --
-confirmed via a systematic reassignment-vs-mutation check), so no return is needed for them.
-``_raw_input_cols_pre_fe`` is read-only here (computed by an earlier cascade sibling).
+All ``_*_pre_recipes`` dicts are caller-owned and mutated in place (never reassigned here -- confirmed via a systematic reassignment-vs-mutation check), so no
+return is needed for them. ``_raw_input_cols_pre_fe`` is read-only here (computed by an earlier cascade sibling).
 
 This is the last stage of the FE cascade; the MI-greedy screen, friend-graph, support assignment and finalisation follow in their own modules.
 """
@@ -38,8 +35,7 @@ def _stage_rare_category(self, X_acc, X, _y_np, _raw_input_cols_pre_fe, _rare_ca
         from .._extra_fe_families import hybrid_rare_category_fe
         from .._fe_rejection_ledger import record_fe_rejection as _record_fe_rejection
 
-        # W6 follow-up: rare-category family's unified local-MI abs-MAD
-        # floor kills (pure-record; selection byte-identical).
+        # W6 follow-up: rare-category family's unified local-MI abs-MAD floor kills (pure-record; selection byte-identical).
         _rc_step = int(getattr(self, "_fe_steps_executed_", -1))
 
         def _rc_reject_sink(**_kw):
@@ -50,7 +46,7 @@ def _stage_rare_category(self, X_acc, X, _y_np, _raw_input_cols_pre_fe, _rare_ca
         _rc_cols = tuple(getattr(self, "fe_rare_category_cols", ()) or ())
         _rc_cols = [c for c in _rc_cols if c in X.columns] or None  # type: ignore[assignment]
         _X_before_rc_cols = list(X.columns)
-        _rc_raw_floor = X[[c for c in _raw_input_cols_pre_fe if c in X.columns]] if _raw_input_cols_pre_fe else None
+        _rc_raw_floor_cols = [c for c in _raw_input_cols_pre_fe if c in X.columns] or None if _raw_input_cols_pre_fe else None  # names only: no full-frame copy
         X_rc, _rc_appended, _rc_recipes, _ = hybrid_rare_category_fe(
             X, _y_for_rc,
             cat_cols=_rc_cols,
@@ -59,7 +55,7 @@ def _stage_rare_category(self, X_acc, X, _y_np, _raw_input_cols_pre_fe, _rare_ca
             mi_gate=bool(getattr(self, "fe_local_mi_gate", False)),
             mi_gate_top_k=int(getattr(self, "fe_local_mi_gate_top_k", 20)),
             reject_sink=_rc_reject_sink,
-            raw_floor_X=_rc_raw_floor,
+            raw_floor_columns=_rc_raw_floor_cols,
         )
         _rc_appended = [c for c in _rc_appended if c not in _X_before_rc_cols]
         if _rc_appended:
@@ -80,6 +76,7 @@ def _stage_rare_category(self, X_acc, X, _y_np, _raw_input_cols_pre_fe, _rare_ca
             "MRMR.fit rare_category FE raised %s: %s; continuing " "without rare-category columns.",
             type(_rc_exc).__name__,
             _rc_exc,
+            exc_info=True,
         )
         from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -116,8 +113,7 @@ def _fe_stage_cascade_mid_b(
     _rankgauss_pre_recipes,
     _group_distance_elsewhere: bool = False,
 ):
-    """Run the Layer 95B/104 FE family stage(s) and return the (possibly column-augmented)
-    ``X``. See the module docstring for the full section this carves out.
+    """Run the Layer 95B/104 FE family stage(s) and return the (possibly column-augmented) ``X``. See the module docstring for the full section this carves out.
 
     ``_group_distance_elsewhere``: the caller runs the group-distance family itself (in another cascade's slot, see ``_fe_stage_cascade_run``), so it is left out here.
     """
@@ -128,10 +124,8 @@ def _fe_stage_cascade_mid_b(
         _oof_warp_pre_recipes, _row_stat_pre_recipes, _fe_budget_ok, _wavelet_pre_recipes, _group_distance_elsewhere=_group_distance_elsewhere,
     )
 
-    # FAMILY C - RankGauss (rank-Gaussianisation). NOT MI-gated: monotone ->
-    # MI-invariant by the data-processing inequality; the pool is bounded by raw
-    # marginal MI and the value is downstream (linear / NN). Routing piggybacks
-    # on hybrid_orth_features_.
+    # FAMILY C - RankGauss (rank-Gaussianisation). NOT MI-gated: monotone -> MI-invariant by the data-processing inequality; the pool is bounded by raw marginal MI
+    # and the value is downstream (linear / NN). Routing piggybacks on hybrid_orth_features_.
     return _fe_merge_new_columns(X_acc, _stage_rankgauss(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _rankgauss_pre_recipes, verbose), X)
 
 
@@ -143,10 +137,8 @@ def _fe_stage_cascade_mid_b_part1(
     _fe_budget_ok: Any, _wavelet_pre_recipes: Any, _group_distance_elsewhere: bool = False,
 ) -> Any:
     """Extracted block of ``_fe_stage_cascade_mid_b`` (part 1); returns the names the caller still uses."""
-    # Layer 95 PART B: per-group distribution-distance. For each
-    # (group, num) emit the group-level z / KL / Wasserstein-1 distance from the
-    # global distribution, broadcast to rows; each survivor MI-gated against the
-    # source num_col marginal MI. Routing piggybacks on hybrid_orth_features_.
+    # Layer 95 PART B: per-group distribution-distance. For each (group, num) emit the group-level z / KL / Wasserstein-1 distance from the global distribution,
+    # broadcast to rows; each survivor MI-gated against the source num_col marginal MI. Routing piggybacks on hybrid_orth_features_.
     X_acc = X  # step-input contract: X is never rebound here; stages read it and their new columns are merged into X_acc
     if not _group_distance_elsewhere:
         X_acc = _fe_merge_new_columns(X_acc, _stage_group_distance(self, _fe_family_on, X, _y_np, _group_distance_pre_recipes, verbose), X)
@@ -168,10 +160,8 @@ def _fe_stage_cascade_mid_b_part1(
     self.wavelet_features_ = []
     self.rankgauss_features_ = []
 
-    # FAMILY A - rare-category indicator + frequency-band encoding. A category
-    # being RARE is itself predictive; emit is_rare_{col} + freq_band_{col}.
-    # MI-gated against the raw-baseline floor. Routing piggybacks on
-    # hybrid_orth_features_.
+    # FAMILY A - rare-category indicator + frequency-band encoding. A category being RARE is itself predictive; emit is_rare_{col} + freq_band_{col}. MI-gated against
+    # the raw-baseline floor. Routing piggybacks on hybrid_orth_features_.
     if _fe_family_on("fe_rare_category_enable", False):
         if not isinstance(X, pd.DataFrame):
             warnings.warn(
@@ -184,8 +174,7 @@ def _fe_stage_cascade_mid_b_part1(
             X_acc = _stage_rare_category(self, X_acc, X, _y_np, _raw_input_cols_pre_fe, _rare_category_pre_recipes, verbose)
 
     # FAMILY B - NUM x NUM conditional residual x_i - E[x_i | bin(x_j)].
-    # Cardinality-bounded by top raw-MI columns; MI-gated. Routing piggybacks on
-    # hybrid_orth_features_.
+    # Cardinality-bounded by top raw-MI columns; MI-gated. Routing piggybacks on hybrid_orth_features_.
     X_acc = _fe_merge_new_columns(X_acc, _stage_conditional_residual(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _conditional_residual_pre_recipes, verbose), X)
 
     # FAMILY D - NUM x NUM conditional DISPERSION / 2nd-moment.
@@ -193,58 +182,41 @@ def _fe_stage_cascade_mid_b_part1(
     # dispersion anomaly). DEFAULT-ON: MI-gateable (|z| is a non-monotone fold ->
     # genuine MI on heteroscedastic targets) + SELF-LIMITING (a dual-uplift gate
     # admits a column only when its MI beats BOTH raw x_i AND the |mean-residual|
-    # Family-B sibling, so homoscedastic / canonical fixtures admit 0 and the
-    # operator does not perturb pair-FE recovery). Routing piggybacks on
+    # Family-B sibling, so homoscedastic / canonical fixtures admit 0 and the operator does not perturb pair-FE recovery). Routing piggybacks on
     # hybrid_orth_features_; recipes carry no y -> leak-safe replay.
     X_acc = _fe_merge_new_columns(X_acc, _stage_conditional_dispersion(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _conditional_dispersion_pre_recipes, verbose), X)
 
-    # CONDITIONAL QUANTILE-RANK: 4th member of the
-    # conditional-dispersion family. Bin x_j; emit q(row) = empirical_rank(x_i within bin(x_j)) -
-    # the row's TRUE within-bin percentile, not a z-score. MI-gated + self-limiting (a near-
-    # monotone reparametrization on homoscedastic/non-skewed data clears no uplift over raw x_i, so
-    # it does not perturb genuine-feature recovery on canonical fixtures). Routing piggybacks on
-    # hybrid_orth_features_; recipes carry no y -> leak-safe replay.
+    # CONDITIONAL QUANTILE-RANK: 4th member of the conditional-dispersion family. Bin x_j; emit q(row) = empirical_rank(x_i within bin(x_j)) - the row's TRUE
+    # within-bin percentile, not a z-score. MI-gated + self-limiting (a near-monotone reparametrization on homoscedastic/non-skewed data clears no uplift over raw
+    # x_i, so it does not perturb genuine-feature recovery on canonical fixtures). Routing piggybacks on hybrid_orth_features_; recipes carry no y -> leak-safe
+    # replay.
     X_acc = _fe_merge_new_columns(X_acc, _stage_conditional_quantile_rank(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _conditional_quantile_rank_pre_recipes, verbose), X)
 
-    # ORDINAL PATTERN (Bandt-Pompe) K-fold TARGET ENCODING.
-    # For each K-tuple of raw numeric columns, compute the row's rank-permutation id (0..K!-1) and
-    # K-fold-TE encode it - a fused single-hop recipe: the intermediate perm_id categorical is
-    # never exposed as its own column, avoiding a 2-deep nested-recipe replay the 1-deep convention
-    # here cannot order. Routing piggybacks on hybrid_orth_features_; recipe carries a frozen
-    # (fit-time) TE lookup, not y -> leak-safe replay.
+    # ORDINAL PATTERN (Bandt-Pompe) K-fold TARGET ENCODING. For each K-tuple of raw numeric columns, compute the row's rank-permutation id (0..K!-1) and K-fold-TE
+    # encode it - a fused single-hop recipe: the intermediate perm_id categorical is never exposed as its own column, avoiding a 2-deep nested-recipe replay the
+    # 1-deep convention here cannot order. Routing piggybacks on hybrid_orth_features_; recipe carries a frozen (fit-time) TE lookup, not y -> leak-safe replay.
     X_acc = _fe_merge_new_columns(X_acc, _stage_ordinal_pattern(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _ordinal_pattern_pre_recipes, verbose), X)
 
-    # RANDOM FOURIER FEATURES (random kitchen sinks) joint kernel-approximation block
-    # . Unlike every pair/triplet/quadruplet cross-basis
-    # family, this draws m random features that are jointly a smooth function of MANY (5+) raw
-    # columns simultaneously without combinatorial blow-up, approximating an RBF kernel over the
-    # bounded column pool. Routing piggybacks on hybrid_orth_features_; recipe carries the frozen
-    # W-column/phase/bandwidth, never y -> leak-safe replay.
+    # RANDOM FOURIER FEATURES (random kitchen sinks) joint kernel-approximation block . Unlike every pair/triplet/quadruplet cross-basis family, this draws m random
+    # features that are jointly a smooth function of MANY (5+) raw columns simultaneously without combinatorial blow-up, approximating an RBF kernel over the bounded
+    # column pool. Routing piggybacks on hybrid_orth_features_; recipe carries the frozen W-column/phase/bandwidth, never y -> leak-safe replay.
     X_acc = _fe_merge_new_columns(X_acc, _stage_random_fourier(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _random_fourier_pre_recipes, verbose), X)
 
-    # SLICED INVERSE REGRESSION (SIR) oblique-direction projection (
-    # fe_expansion.md). Recovers a genuinely OBLIQUE (rotated) linear combination spread thinly
-    # across several correlated columns - where every individual weight is too small for that
-    # column's own marginal MI to clear the screening floor, and no pairwise/triplet/quadruplet
-    # product reconstructs the rotated hyperplane. Routing piggybacks on hybrid_orth_features_;
-    # recipe carries the frozen centering/direction, not y -> leak-safe replay.
+    # SLICED INVERSE REGRESSION (SIR) oblique-direction projection ( fe_expansion.md). Recovers a genuinely OBLIQUE (rotated) linear combination spread thinly across
+    # several correlated columns - where every individual weight is too small for that column's own marginal MI to clear the screening floor, and no
+    # pairwise/triplet/quadruplet product reconstructs the rotated hyperplane. Routing piggybacks on hybrid_orth_features_; recipe carries the frozen
+    # centering/direction, not y -> leak-safe replay.
     X_acc = _fe_merge_new_columns(X_acc, _stage_sir_direction(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _sir_direction_pre_recipes, verbose), X)
 
-    # LOCAL OUTLIER FACTOR / k-NN local density-ratio.
-    # LOCAL and non-parametric (unlike a global Mahalanobis ellipsoid), catching a row anomalous
-    # for sitting in a locally-sparse gap between well-separated clusters even when its GLOBAL
-    # distance to the overall mean is unremarkable. Routing piggybacks on hybrid_orth_features_;
-    # recipe carries a bounded frozen reference sample (RAM discipline), never y or the whole fit
-    # frame -> leak-safe replay.
+    # LOCAL OUTLIER FACTOR / k-NN local density-ratio. LOCAL and non-parametric (unlike a global Mahalanobis ellipsoid), catching a row anomalous for sitting in a
+    # locally-sparse gap between well-separated clusters even when its GLOBAL distance to the overall mean is unremarkable. Routing piggybacks on
+    # hybrid_orth_features_; recipe carries a bounded frozen reference sample (RAM discipline), never y or the whole fit frame -> leak-safe replay.
     X_acc = _fe_merge_new_columns(X_acc, _stage_lof(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _lof_pre_recipes, verbose), X)
 
-    # MULTIVARIATE MAHALANOBIS / GAUSSIAN-COPULA JOINT DENSITY anomaly score (
-    # fe_expansion.md). Catches y depending on whether a row sits inside/outside an ELLIPSOIDAL
-    # level-set of a p=15-30-way joint distribution where no single column, pair, triplet, or even
-    # quadruplet cross-basis is individually extreme - the p-way generalization of the existing
-    # group_distance / conditional-dispersion families' one-column-conditioned-on-one-other-column
-    # scope. Routing piggybacks on hybrid_orth_features_; recipe carries the frozen Ledoit-Wolf
-    # mu/Sigma_inv, never y -> leak-safe replay.
+    # MULTIVARIATE MAHALANOBIS / GAUSSIAN-COPULA JOINT DENSITY anomaly score ( fe_expansion.md). Catches y depending on whether a row sits inside/outside an
+    # ELLIPSOIDAL level-set of a p=15-30-way joint distribution where no single column, pair, triplet, or even quadruplet cross-basis is individually extreme - the
+    # p-way generalization of the existing group_distance / conditional-dispersion families' one-column-conditioned-on-one-other-column scope. Routing piggybacks on
+    # hybrid_orth_features_; recipe carries the frozen Ledoit-Wolf mu/Sigma_inv, never y -> leak-safe replay.
     X_acc = _fe_merge_new_columns(X_acc, _stage_mahalanobis_density(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _mahalanobis_density_pre_recipes, verbose), X)
 
     # OFFSET PRODUCT (u + s) * (v + t): the interaction of two factors that change sign inside the data range, which the fixed-zero preset pair forms cannot express. The shifts are a
@@ -260,21 +232,13 @@ def _fe_stage_cascade_mid_b_part1(
     # its own columns by more than 2 standard errors and the practical-effect knob. The recipe stores the standardisation, never y.
     X_acc = _fe_merge_new_columns(X_acc, _stage_row_stat(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _row_stat_pre_recipes, verbose), X)
 
-    # HAAR WAVELET / localized multiresolution basis.
-    # A NEW operator for LOCALIZED bump / multiscale piecewise structure: y jumps
-    # only inside a narrow sub-window of x (Fourier Gibbs-rings it, spline's fixed
-    # quantile knots smooth it away). Emits a small held-out-scale-selected dyadic
-    # set of Haar indicators psi_{j,k} (+1 left / -1 right half of a dyadic
-    # interval). DEFAULT-ON + SELF-LIMITING: the noise-aware held-out MAD floor +
-    # max-legs cap bound the candidate explosion, and each leg is admitted on its
-    # held-out INCREMENTAL MI over raw x AND a complementarity guard (must beat a
-    # SMOOTH location-refinement of x) - so a localized step/bump admits legs, a
-    # SMOOTH (sin / monotone) column admits 0 (Fourier owns it, complementary),
-    # pure noise admits 0. The leg is NON-monotone -> MI-VISIBLE, so it routes
-    # through the MI-based gate (no deferred-materialise / re-add dance the
-    # MI-invariant hinge needs). Recipes (``orth_wavelet``) store (lo, span) +
-    # dyadic (j, k); replay is the closed-form indicator - no y, leak-safe.
-    # Routing piggybacks on hybrid_orth_features_ (like Family D dispersion).
+    # HAAR WAVELET / localized multiresolution basis. A NEW operator for LOCALIZED bump / multiscale piecewise structure: y jumps only inside a narrow sub-window of x
+    # (Fourier Gibbs-rings it, spline's fixed quantile knots smooth it away). Emits a small held-out-scale-selected dyadic set of Haar indicators psi_{j,k} (+1 left /
+    # -1 right half of a dyadic interval). DEFAULT-ON + SELF-LIMITING: the noise-aware held-out MAD floor + max-legs cap bound the candidate explosion, and each leg
+    # is admitted on its held-out INCREMENTAL MI over raw x AND a complementarity guard (must beat a SMOOTH location-refinement of x) - so a localized step/bump
+    # admits legs, a SMOOTH (sin / monotone) column admits 0 (Fourier owns it, complementary), pure noise admits 0. The leg is NON-monotone -> MI-VISIBLE, so it
+    # routes through the MI-based gate (no deferred-materialise / re-add dance the MI-invariant hinge needs). Recipes (``orth_wavelet``) store (lo, span) + dyadic (j,
+    # k); replay is the closed-form indicator - no y, leak-safe. Routing piggybacks on hybrid_orth_features_ (like Family D dispersion).
     X_acc = _fe_merge_new_columns(X_acc, _stage_wavelet(self, _fe_family_on, _fe_budget_ok, X, _y_np, _raw_input_cols_pre_fe, _wavelet_pre_recipes, verbose), X)
     return X_acc
 
@@ -330,6 +294,7 @@ def _stage_group_distance(self, _fe_family_on, X, _y_np, _group_distance_pre_rec
                     "MRMR.fit group_distance FE raised %s: %s; continuing " "without group-distance columns.",
                     type(_gd_exc).__name__,
                     _gd_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -352,8 +317,7 @@ def _stage_conditional_residual(self, _fe_family_on, X, _y_np, _raw_input_cols_p
                 from mlframe.feature_selection.filters._extra_fe_families import hybrid_conditional_residual_fe
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_fe_rejection as _record_fe_rejection
 
-                # W6 follow-up: conditional-residual family's unified local-MI
-                # abs-MAD floor kills (pure-record; selection byte-identical).
+                # W6 follow-up: conditional-residual family's unified local-MI abs-MAD floor kills (pure-record; selection byte-identical).
                 _cr_step = int(getattr(self, "_fe_steps_executed_", -1))
 
                 def _cr_reject_sink(**_kw):
@@ -363,16 +327,14 @@ def _stage_conditional_residual(self, _fe_family_on, X, _y_np, _raw_input_cols_p
                 _y_for_cr = _y_np
                 _cr_cols = tuple(getattr(self, "fe_conditional_residual_cols", ()) or ())
                 _cr_cols = [c for c in _cr_cols if c in X.columns] or None  # type: ignore[assignment]
-                # RAW columns only (mirrors conditional_dispersion / wavelet): X is
-                # already augmented with engineered intermediates here, and a
-                # conditional-residual recipe built on an engineered x_i / x_j source
-                # cannot be replayed at transform() (the engineered parent is not
-                # present in the apply X) -> KeyError. Scope auto-detect to raw cols.
+                # RAW columns only (mirrors conditional_dispersion / wavelet): the step input can carry engineered intermediates of earlier steps, and a conditional-residual
+                # recipe built on an engineered x_i / x_j source cannot be replayed at transform() (the engineered parent is not present in the apply X) -> KeyError. Scope
+                # auto-detect to raw cols.
                 if _cr_cols is None:
                     _cr_raw = set(_raw_input_cols_pre_fe)
                     _cr_cols = [c for c in X.columns if c in _cr_raw] or None
                 _X_before_cr_cols = list(X.columns)
-                _cr_raw_floor = X[[c for c in _raw_input_cols_pre_fe if c in X.columns]] if _raw_input_cols_pre_fe else None
+                _cr_raw_floor_cols = [c for c in _raw_input_cols_pre_fe if c in X.columns] or None if _raw_input_cols_pre_fe else None  # names only: no full-frame copy
                 X_cr, _cr_appended, _cr_recipes, _ = hybrid_conditional_residual_fe(
                     X, _y_for_cr,
                     num_cols=_cr_cols,
@@ -382,7 +344,8 @@ def _stage_conditional_residual(self, _fe_family_on, X, _y_np, _raw_input_cols_p
                     mi_gate=bool(getattr(self, "fe_local_mi_gate", False)),
                     mi_gate_top_k=int(getattr(self, "fe_local_mi_gate_top_k", 20)),
                     reject_sink=_cr_reject_sink,
-                    raw_floor_X=_cr_raw_floor,
+                    raw_floor_columns=_cr_raw_floor_cols,
+                    significant_pool=not tuple(getattr(self, "fe_conditional_residual_cols", ()) or ()),  # an explicit column list is taken as given
                 )
                 _cr_appended = [c for c in _cr_appended if c not in _X_before_cr_cols]
                 if _cr_appended:
@@ -403,6 +366,7 @@ def _stage_conditional_residual(self, _fe_family_on, X, _y_np, _raw_input_cols_p
                     "MRMR.fit conditional_residual FE raised %s: %s; continuing " "without conditional-residual columns.",
                     type(_cr_exc).__name__,
                     _cr_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -425,8 +389,7 @@ def _stage_conditional_dispersion(self, _fe_family_on, X, _y_np, _raw_input_cols
                 from mlframe.feature_selection.filters._extra_fe_families import hybrid_conditional_dispersion_fe
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_fe_rejection as _record_fe_rejection
 
-                # W6 follow-up: conditional-dispersion family's unified local-MI
-                # abs-MAD floor kills (pure-record; selection byte-identical).
+                # W6 follow-up: conditional-dispersion family's unified local-MI abs-MAD floor kills (pure-record; selection byte-identical).
                 _cd_step = int(getattr(self, "_fe_steps_executed_", -1))
 
                 def _cd_reject_sink(**_kw):
@@ -436,18 +399,12 @@ def _stage_conditional_dispersion(self, _fe_family_on, X, _y_np, _raw_input_cols
                 _y_for_cd = _y_np
                 _cd_cols = tuple(getattr(self, "fe_conditional_dispersion_cols", ()) or ())
                 _cd_cols = [c for c in _cd_cols if c in X.columns] or None  # type: ignore[assignment]
-                # RAW columns only (fix, same class as the wavelet stage
-                # below): the all-numeric default scope over the already-augmented X
-                # builds dispersion features OF engineered columns -> nested recipes
-                # the 1-deep replay cannot order at transform() time (KeyError on the
-                # engineered parent when it is not selected). Raw scope keeps every
-                # conditional-dispersion recipe replayable.
-                # ``feature_names_in_`` is not yet assigned here; scope to the raw
-                # pre-FE column snapshot (the cat_pair / cat_triple guard's ledger),
-                # which is strictly safer than the ``hybrid_orth_features_`` exclusion
+                # RAW columns only (fix, same class as the wavelet stage below): the all-numeric default scope over the already-augmented X builds dispersion features OF
+                # engineered columns -> nested recipes the 1-deep replay cannot order at transform() time (KeyError on the engineered parent when it is not selected). Raw scope
+                # keeps every conditional-dispersion recipe replayable. ``feature_names_in_`` is not yet assigned here; scope to the raw pre-FE column snapshot (the cat_pair /
+                # cat_triple guard's ledger), which is strictly safer than the ``hybrid_orth_features_`` exclusion
                 # - that ledger only tracks orth / hinge / wavelet columns and misses
-                # ratio / grouped-agg / numeric-decompose engineered intermediates a
-                # dispersion recipe would otherwise build on and fail to replay.
+                # ratio / grouped-agg / numeric-decompose engineered intermediates a dispersion recipe would otherwise build on and fail to replay.
                 if _cd_cols is None:
                     _cd_raw = set(_raw_input_cols_pre_fe)
                     _cd_cols = [c for c in X.columns if c in _cd_raw] or None
@@ -481,6 +438,7 @@ def _stage_conditional_dispersion(self, _fe_family_on, X, _y_np, _raw_input_cols
                     "MRMR.fit conditional_dispersion FE raised %s: %s; continuing " "without conditional-dispersion columns.",
                     type(_cd_exc).__name__,
                     _cd_exc,
+                    exc_info=True,
                 )
                 from .._fe_rejection_ledger import record_family_failure
 
@@ -513,10 +471,8 @@ def _stage_conditional_quantile_rank(self, _fe_family_on, X, _y_np, _raw_input_c
                 _y_for_cqr = _y_np
                 _cqr_cols = tuple(getattr(self, "fe_conditional_quantile_rank_cols", ()) or ())
                 _cqr_cols = [c for c in _cqr_cols if c in X.columns] or None  # type: ignore[assignment]
-                # RAW columns only (same class as conditional_dispersion / wavelet above): the
-                # all-numeric default scope over the already-augmented X builds quantile-rank
-                # features OF engineered columns -> nested recipes the 1-deep replay cannot order
-                # at transform() time. Raw scope keeps every recipe replayable.
+                # RAW columns only (same class as conditional_dispersion / wavelet above): the all-numeric default scope over the already-augmented X builds quantile-rank
+                # features OF engineered columns -> nested recipes the 1-deep replay cannot order at transform() time. Raw scope keeps every recipe replayable.
                 if _cqr_cols is None:
                     _cqr_raw = set(_raw_input_cols_pre_fe)
                     _cqr_cols = [c for c in X.columns if c in _cqr_raw] or None
@@ -530,6 +486,7 @@ def _stage_conditional_quantile_rank(self, _fe_family_on, X, _y_np, _raw_input_c
                     mi_gate=bool(getattr(self, "fe_local_mi_gate", False)),
                     mi_gate_top_k=int(getattr(self, "fe_local_mi_gate_top_k", 20)),
                     reject_sink=_cqr_reject_sink,
+                    significant_pool=not tuple(getattr(self, "fe_conditional_quantile_rank_cols", ()) or ()),  # an explicit column list is taken as given
                 )
                 _cqr_appended = [c for c in _cqr_appended if c not in _X_before_cqr_cols]
                 if _cqr_appended:
@@ -550,6 +507,7 @@ def _stage_conditional_quantile_rank(self, _fe_family_on, X, _y_np, _raw_input_c
                     "MRMR.fit conditional_quantile_rank FE raised %s: %s; continuing " "without conditional-quantile-rank columns.",
                     type(_cqr_exc).__name__,
                     _cqr_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -575,17 +533,15 @@ def _stage_ordinal_pattern(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe
                 _opat_step = int(getattr(self, "_fe_steps_executed_", -1))
 
                 def _opat_reject_sink(**_kw):
-                    """Reject-sink callback for the ordinal-pattern-TE FE stage; records MI-floor
-                    kills into the FE rejection ledger (pure-record, does not affect selection)."""
+                    """Reject-sink callback for the ordinal-pattern-TE FE stage; records MI-floor kills into the FE rejection ledger (pure-record, does not affect selection)."""
                     _record_fe_rejection(self, step=_opat_step, **_kw)
 
                 _y_for_opat = _y_np
                 _opat_cols = tuple(getattr(self, "fe_ordinal_pattern_cols", ()) or ())
                 _opat_cols = [c for c in _opat_cols if c in X.columns] or None  # type: ignore[assignment]
-                # RAW columns only (same class as conditional_dispersion/quantile_rank above): the
-                # all-numeric default scope over the already-augmented X builds ordinal patterns OF
-                # engineered columns -> nested recipes the 1-deep replay cannot order at
-                # transform() time. Raw scope keeps every recipe replayable.
+                _opat_user_cols = _opat_cols is not None  # an explicit column list is taken as given; the default pool keeps only significant columns
+                # RAW columns only (same class as conditional_dispersion/quantile_rank above): the all-numeric default scope over the already-augmented X builds ordinal patterns
+                # OF engineered columns -> nested recipes the 1-deep replay cannot order at transform() time. Raw scope keeps every recipe replayable.
                 if _opat_cols is None:
                     _opat_raw = set(_raw_input_cols_pre_fe)
                     _opat_cols = [c for c in X.columns if c in _opat_raw] or None
@@ -601,6 +557,7 @@ def _stage_ordinal_pattern(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe
                     mi_gate=bool(getattr(self, "fe_local_mi_gate", False)),
                     mi_gate_top_k=int(getattr(self, "fe_local_mi_gate_top_k", 20)),
                     reject_sink=_opat_reject_sink,
+                    significant_pool=not _opat_user_cols,
                 )
                 _opat_appended = [c for c in _opat_appended if c not in _X_before_opat_cols]
                 if _opat_appended:
@@ -621,6 +578,7 @@ def _stage_ordinal_pattern(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe
                     "MRMR.fit ordinal_pattern FE raised %s: %s; continuing " "without ordinal-pattern columns.",
                     type(_opat_exc).__name__,
                     _opat_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -645,21 +603,13 @@ def _stage_wavelet(self, _fe_family_on, _fe_budget_ok, X, _y_np, _raw_input_cols
                 _y_for_wv = _y_np
                 _wv_cols = tuple(getattr(self, "fe_wavelet_cols", ()) or ())
                 _wv_cols = [c for c in _wv_cols if c in X.columns] or None  # type: ignore[assignment]
-                # RAW columns only (fix, mirrors the extra-basis stage's
-                # guard at the hybrid_orth call above): by this point X is ALREADY
-                # augmented with poly/fourier/spline/hinge engineered columns, so the
-                # all-numeric default scope emitted NESTED recipes (e.g.
-                # ``x0__p2sin1__haar_j3k5`` - a Haar leg of an engineered Fourier
-                # column) whose 1-deep replay cannot order the parent materialisation
-                # and raised KeyError('x0__p2sin1') at transform() time whenever the
-                # parent was not itself selected. Scoping to ``feature_names_in_``
-                # keeps every wavelet recipe 1-deep and replayable.
-                # NOTE: ``self.feature_names_in_`` is not assigned until the
-                # target-injection block far below, so scope to the raw pre-FE column
-                # snapshot, as the conditional-dispersion stage does. Excluding the
-                # ``hybrid_orth_features_`` ledger was not enough: ``mi_greedy_features_``
-                # is never merged into it and MI-greedy runs earlier in the cascade, so a
-                # Haar leg could still be built on an MI-greedy column and fail to replay.
+                # RAW columns only (fix, mirrors the extra-basis stage's guard at the hybrid_orth call above): the step input can carry poly/fourier/spline/hinge engineered
+                # columns, so the all-numeric default scope emitted NESTED recipes (e.g. ``x0__p2sin1__haar_j3k5`` - a Haar leg of an engineered Fourier column) whose 1-deep
+                # replay cannot order the parent materialisation and raised KeyError('x0__p2sin1') at transform() time whenever the parent was not itself selected. Scoping to
+                # ``feature_names_in_`` keeps every wavelet recipe 1-deep and replayable.
+                # NOTE: ``self.feature_names_in_`` is not assigned until the target-injection block far below, so scope to the raw pre-FE column snapshot, as the
+                # conditional-dispersion stage does. Excluding the ``hybrid_orth_features_`` ledger was not enough: ``mi_greedy_features_`` is never merged into it and MI-greedy
+                # runs earlier in the cascade, so a Haar leg could still be built on an MI-greedy column and fail to replay.
                 if _wv_cols is None:
                     _wv_raw = set(_raw_input_cols_pre_fe)
                     _wv_cols = [c for c in X.columns if c in _wv_raw] or None
@@ -700,6 +650,7 @@ def _stage_wavelet(self, _fe_family_on, _fe_budget_ok, X, _y_np, _raw_input_cols
                     "MRMR.fit Haar wavelet FE raised %s: %s; continuing without " "wavelet columns.",
                     type(_wv_exc).__name__,
                     _wv_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -724,13 +675,9 @@ def _stage_rankgauss(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _ran
                 _y_for_rg = _y_np
                 _rg_cols = tuple(getattr(self, "fe_rankgauss_cols", ()) or ())
                 _rg_cols = [c for c in _rg_cols if c in X.columns] or None  # type: ignore[assignment]
-                # RAW columns only (fix, same class as the wavelet /
-                # conditional-dispersion stages): keep rankgauss recipes 1-deep and
-                # replayable - never rank-Gaussianise an engineered column whose
-                # parent the transform()-time replay cannot materialise first.
-                # ``feature_names_in_`` is not yet assigned here; scope to the raw pre-FE
-                # column snapshot (see the wavelet stage above for why the
-                # ``hybrid_orth_features_`` exclusion missed MI-greedy columns).
+                # RAW columns only (fix, same class as the wavelet / conditional-dispersion stages): keep rankgauss recipes 1-deep and replayable - never rank-Gaussianise an
+                # engineered column whose parent the transform()-time replay cannot materialise first. ``feature_names_in_`` is not yet assigned here; scope to the raw pre-FE
+                # column snapshot (see the wavelet stage above for why the ``hybrid_orth_features_`` exclusion missed MI-greedy columns).
                 if _rg_cols is None:
                     _rg_raw = set(_raw_input_cols_pre_fe)
                     _rg_cols = [c for c in X.columns if c in _rg_raw] or None
@@ -759,6 +706,7 @@ def _stage_rankgauss(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _ran
                     "MRMR.fit rankgauss FE raised %s: %s; continuing without " "rankgauss columns.",
                     type(_rg_exc).__name__,
                     _rg_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 

@@ -1,15 +1,12 @@
 """Regression tests for cross-round cache threading in ``screen_predictors`` (2026-07-09 fix).
 
-Before this fix, every ``screen_predictors()`` call inside MRMR's screen/FE while-loop rebuilt its
-five relevance/redundancy caches (``entropy_cache``, ``cached_MIs``, ``cached_confident_MIs``,
-``cached_cond_MIs``) from scratch, even though a typical fit calls ``screen_predictors`` 2-3 times per
-fit and a cache key's value is a deterministic function of the (stable, append-only) data. The fix adds
-an optional ``seed_caches`` parameter: a 4-tuple ``(entropy_cache, cached_MIs, cached_confident_MIs,
-cached_cond_MIs)`` returned by a prior call, which seeds the next call instead of starting empty.
+Before this fix, every ``screen_predictors()`` call inside MRMR's screen/FE while-loop rebuilt its five relevance/redundancy caches (``entropy_cache``,
+``cached_MIs``, ``cached_confident_MIs``, ``cached_cond_MIs``) from scratch, even though a typical fit calls ``screen_predictors`` 2-3 times per fit and a cache
+key's value is a deterministic function of the (stable, append-only) data. The fix adds an optional ``seed_caches`` parameter: a 4-tuple ``(entropy_cache,
+cached_MIs, cached_confident_MIs, cached_cond_MIs)`` returned by a prior call, which seeds the next call instead of starting empty.
 
-These tests verify: (a) the parameter is fully backward-compatible (``seed_caches=None`` unchanged
-behavior), (b) selection is IDENTICAL whether or not caches are threaded (pure speedup, no behavior
-change), and (c) seeding measurably avoids recomputation (fewer underlying MI calls).
+These tests verify: (a) the parameter is fully backward-compatible (``seed_caches=None`` unchanged behavior), (b) selection is IDENTICAL whether or not caches
+are threaded (pure speedup, no behavior change), and (c) seeding measurably avoids recomputation (fewer underlying MI calls).
 """
 
 from __future__ import annotations
@@ -73,9 +70,8 @@ def test_seed_caches_accepts_prior_return_and_does_not_crash():
 
 
 def test_seed_caches_preserves_selection_identity_across_a_widened_pool():
-    """The realistic use case: round 2 screens a WIDER pool (as if new engineered columns were appended)
-    while seeded with round 1's caches for the original columns. Selection over the ORIGINAL columns'
-    relative ranking must be unaffected by whether their cache entries were freshly computed or reused."""
+    """The realistic use case: round 2 screens a WIDER pool (as if new engineered columns were appended) while seeded with round 1's caches for the original columns.
+    Selection over the ORIGINAL columns' relative ranking must be unaffected by whether their cache entries were freshly computed or reused."""
     fd, fn, td, tn = _make_data(seed=3, m=6)
     out_cold = screen_predictors(**_common_kwargs(fd, fn, td, tn))
     entropy_cache, cached_MIs, cached_confident_MIs, cached_cond_MIs = out_cold[3], out_cold[4], out_cold[5], out_cold[6]
@@ -96,10 +92,9 @@ def test_seeded_cached_MIs_reduces_relevance_recomputation():
 
     seed = (entropy_cache, cached_MIs, cached_confident_MIs, cached_cond_MIs)
 
-    # evaluate_gain (the underlying scorer) is an njit function -- monkeypatch-counting through the JIT
-    # boundary is unreliable, so assert on the Python-level cache-dict contract instead: a seeded run's
-    # cached_MIs dict must retain every entry that was already present in the seed, unchanged in value
-    # (proving those entries were reused rather than recomputed-and-possibly-diverged).
+    # evaluate_gain (the underlying scorer) is an njit function -- monkeypatch-counting through the JIT boundary is unreliable, so assert on the Python-level
+    # cache-dict contract instead: a seeded run's cached_MIs dict must retain every entry that was already present in the seed, unchanged in value (proving those
+    # entries were reused rather than recomputed-and-possibly-diverged).
     pre_seeded_keys = set(cached_MIs.keys())
     out_seeded = screen_predictors(**_common_kwargs(fd, fn, td, tn, seed_caches=seed))
     post_cached_MIs = out_seeded[4]

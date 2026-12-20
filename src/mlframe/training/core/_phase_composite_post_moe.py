@@ -1,9 +1,8 @@
 """MoE selection gate + composite VALUE report wired into the composite deploy path.
 
-This is the one place where the three experts -- the deployed composite ensemble, the raw-y model, and the
-``lag_predict`` failsafe -- coexist with true ``y`` and ``group_ids`` on an honest split, so it is the correct
-home for (1) the per-group composite VALUE report and (2) the ``MoESelectionGate`` that makes the shipped
-prediction provably never worse than lag per group.
+This is the one place where the three experts -- the deployed composite ensemble, the raw-y model, and the ``lag_predict`` failsafe -- coexist with true ``y``
+and ``group_ids`` on an honest split, so it is the correct home for (1) the per-group composite VALUE report and (2) the ``MoESelectionGate`` that makes the
+shipped prediction provably never worse than lag per group.
 
 Both features are flag-gated and no-op cleanly when their inputs are missing: with the MoE flag off, or no lag
 expert, or no group ids, or no resolvable predict-time group column, the deployed model is left byte-identical.
@@ -54,10 +53,9 @@ def _extract_group_array(frame: Any, group_column: str) -> np.ndarray | None:
 class _MoEGatedDeployableModel:
     """Wrap a deployed composite ensemble so ``predict`` routes {composite, raw, lag} through a fitted gate.
 
-    At predict time it computes each expert's prediction on ``X``, extracts the group key from ``X`` via
-    ``group_column``, and lets the fitted :class:`MoESelectionGate` deploy the per-group winner -- guaranteed
-    never worse than the lag failsafe on the selection split. When the group column is absent from ``X`` the
-    gate falls back to its global choice (the lag failsafe), preserving the not-worse-than-lag guarantee.
+    At predict time it computes each expert's prediction on ``X``, extracts the group key from ``X`` via ``group_column``, and lets the fitted
+    :class:`MoESelectionGate` deploy the per-group winner -- guaranteed never worse than the lag failsafe on the selection split. When the group column is absent
+    from ``X`` the gate falls back to its global choice (the lag failsafe), preserving the not-worse-than-lag guarantee.
     """
 
     def __init__(
@@ -120,9 +118,8 @@ def _first_raw_shim(models: dict, tt_e: Any, orig_tname: str) -> PrePipelinePred
 def _restamp_shipped_metrics(metadata: dict, target_type: Any, target_name: str, shipped: Any, y_full: Any, splits: list) -> None:
     """Overwrite ``cross_target_ensemble_metrics`` with the RMSE / MAE of the model that ships (the MoE wrapper), per split.
 
-    The ensemble builder scored the pre-MoE stack; the verdict and the targets table read these numbers, so they must
-    describe what is deployed. A split whose frame or targets are missing keeps its old numbers; one whose predict fails
-    has them removed rather than left describing a different model.
+    The ensemble builder scored the pre-MoE stack; the verdict and the targets table read these numbers, so they must describe what is deployed. A split whose frame
+    or targets are missing keeps its old numbers; one whose predict fails has them removed rather than left describing a different model.
     """
     from mlframe.metrics.core import fast_mean_absolute_error, fast_root_mean_squared_error
 
@@ -170,12 +167,10 @@ def run_composite_moe_and_value_report(
 ) -> None:
     """Emit the composite VALUE report and (flag-gated) wrap deployed ensembles through a MoE selection gate.
 
-    Runs once per deployed ``_CT_ENSEMBLE__<target>`` regression slot. The SELECTION split is the honest val
-    split (rows the deployed components were early-stopped on, so this is the same surface the cross-target
-    external_val gate uses): the three experts {deployed composite ensemble, raw-y model, lag_predict} are
-    predicted there alongside true ``y`` / ``group_ids``. The value report is stashed on
-    ``metadata["composite_value_report"]``; the gate wraps the deployed model in place, guaranteeing the
-    shipped prediction is never worse than lag per group. Mutates ``models`` / ``metadata`` in place.
+    Runs once per deployed ``_CT_ENSEMBLE__<target>`` regression slot. The SELECTION split is the honest val split (rows the deployed components were early-stopped
+    on, so this is the same surface the cross-target external_val gate uses): the three experts {deployed composite ensemble, raw-y model, lag_predict} are
+    predicted there alongside true ``y`` / ``group_ids``. The value report is stashed on ``metadata["composite_value_report"]``; the gate wraps the deployed model
+    in place, guaranteeing the shipped prediction is never worse than lag per group. Mutates ``models`` / ``metadata`` in place.
     """
     _emit_report = bool(getattr(composite_target_discovery_config, "emit_composite_value_report", True))
     _moe_enabled = bool(getattr(composite_target_discovery_config, "moe_gate_enabled", True))
@@ -277,9 +272,8 @@ def _run_moe_for_one_ensemble(
                 _orig_tname, _rep_err,
             )
 
-    # MoE gate wrap: needs the lag failsafe, group ids on the selection split, AND a predict-time group column present in the val frame (else the
-    # deployed gate could only route globally to lag, which is worse than the ensemble where composite wins -- so we no-op and ship the ensemble
-    # unchanged).
+    # MoE gate wrap: needs the lag failsafe, group ids on the selection split, AND a predict-time group column present in the val frame (else the deployed gate could
+    # only route globally to lag, which is worse than the ensemble where composite wins -- so we no-op and ship the ensemble unchanged).
     if not moe_enabled or _lag_model is None or _groups_sel is None or group_column is None:
         return
     if _extract_group_array(filtered_val_df, group_column) is None:

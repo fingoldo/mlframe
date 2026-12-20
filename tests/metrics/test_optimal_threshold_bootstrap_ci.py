@@ -1,9 +1,8 @@
 """`optimal_threshold_bootstrap_ci` had no test at all, and it was wrong.
 
-The kernel sweeps each resample maintaining incremental counts, deriving `tn = N - fp` and `fn = P - tp`. Those
-are confusion counts only while the walk is monotone in score -- every row seen so far must be a row scoring at
-or above the current cut. The caller drew `idx` as random POSITIONS into the descending-sorted arrays and handed
-them over unsorted, so each resample was swept in random order and the counts corresponded to no threshold.
+The kernel sweeps each resample maintaining incremental counts, deriving `tn = N - fp` and `fn = P - tp`. Those are confusion counts only while the walk is
+monotone in score -- every row seen so far must be a row scoring at or above the current cut. The caller drew `idx` as random POSITIONS into the
+descending-sorted arrays and handed them over unsorted, so each resample was swept in random order and the counts corresponded to no threshold.
 
 The kernel's docstring asserted the opposite ("resampling positions keeps every resample in sorted order for
 free"), which is what let it stand. Measured against a reference bootstrap that re-solves the threshold from

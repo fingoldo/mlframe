@@ -1,15 +1,11 @@
 """biz_value test for ``feature_engineering.grouped.per_group_rank``'s ``causal`` mode.
 
-The win: a static full-group percentile rank (the default behaviour) uses every row of the
-group, including rows that occur AFTER the row being scored in time -- fine for an offline
-report, but a silent leak if that percentile is then used as a FEATURE for online/causal
-scoring, because a real serving-time scorer only ever sees rows up to "now". This test builds
-a time-ordered panel where each entity's value trends upward over time (a realistic "quality
-improves" / "price drifts" process) and shows that the plain (non-causal) per-group percentile
-rank leaks future information into a same-timestep classification task -- its rank is an
-almost-perfect (near-1.0 AUC) predictor of a label that is itself defined from FUTURE rows --
-while the ``causal=True`` expanding-window rank, which by construction only sees rows up to
-and including the scored row, degrades to a realistic, still genuinely useful, AUC.
+The win: a static full-group percentile rank (the default behaviour) uses every row of the group, including rows that occur AFTER the row being scored in time
+-- fine for an offline report, but a silent leak if that percentile is then used as a FEATURE for online/causal scoring, because a real serving-time scorer only
+ever sees rows up to "now". This test builds a time-ordered panel where each entity's value trends upward over time (a realistic "quality improves" / "price
+drifts" process) and shows that the plain (non-causal) per-group percentile rank leaks future information into a same-timestep classification task -- its rank
+is an almost-perfect (near-1.0 AUC) predictor of a label that is itself defined from FUTURE rows -- while the ``causal=True`` expanding-window rank, which by
+construction only sees rows up to and including the scored row, degrades to a realistic, still genuinely useful, AUC.
 """
 
 from __future__ import annotations
@@ -24,10 +20,8 @@ from mlframe.feature_engineering.grouped import per_group_rank
 def _make_drifting_panel(n_groups: int, group_size: int, seed: int):
     """Per-group value that drifts upward with a random walk + noise, in time order.
 
-    ``label`` (opt-in target): 1 if this row's value is in the top half of the FULL group
-    (a stand-in for "this entity ends up a top performer over its observed lifetime") --
-    something a real online scorer would NOT know at row-scoring-time for early rows, since
-    it depends on values recorded later in the group.
+    ``label`` (opt-in target): 1 if this row's value is in the top half of the FULL group (a stand-in for "this entity ends up a top performer over its observed
+    lifetime") -- something a real online scorer would NOT know at row-scoring-time for early rows, since it depends on values recorded later in the group.
     """
     rng = np.random.default_rng(seed)
     n = n_groups * group_size
@@ -55,26 +49,22 @@ def test_biz_val_per_group_rank_causal_avoids_future_leakage():
     auc_plain = roc_auc_score(label, rank_plain)
     auc_causal = roc_auc_score(label, rank_causal)
 
-    # Measured (seed=11): plain ~0.986 (near-perfect -- it's ranking against the SAME rows
-    # the "top half of lifetime" label was defined from, i.e. it's allowed to see its own
-    # future), causal ~0.79 (a real online scorer's honest, still clearly-useful, signal).
-    # Thresholds set 5-15% below/above the measured values against the closest real baseline
-    # (the same rank computation, causal omitted).
+    # Measured (seed=11): plain ~0.986 (near-perfect -- it's ranking against the SAME rows the "top half of lifetime" label was defined from, i.e. it's allowed to see
+    # its own future), causal ~0.79 (a real online scorer's honest, still clearly-useful, signal). Thresholds set 5-15% below/above the measured values against the
+    # closest real baseline (the same rank computation, causal omitted).
     assert auc_plain >= 0.92
     assert auc_causal >= 0.65, f"the causal rank carries no usable signal at all (AUC={auc_causal:.3f})"
-    # The paired gap is the leakage guard, not an absolute ceiling on auc_causal. The old `<= 0.90` sat
-    # 0.02 below the plain arm's own 0.92 floor, so a small change to tie handling in per_group_rank
-    # tripped it on correct code; and it was derived from one seed. The no-leak property itself is pinned
-    # exactly in test_a_later_row_cannot_change_an_earlier_rows_causal_rank below, with no fit involved.
+    # The paired gap is the leakage guard, not an absolute ceiling on auc_causal. The old `<= 0.90` sat 0.02 below the plain arm's own 0.92 floor, so a small change
+    # to tie handling in per_group_rank tripped it on correct code; and it was derived from one seed. The no-leak property itself is pinned exactly in
+    # test_a_later_row_cannot_change_an_earlier_rows_causal_rank below, with no fit involved.
     assert auc_plain - auc_causal >= 0.08
 
 
 def test_a_later_row_cannot_change_an_earlier_rows_causal_rank():
     """The causal property, stated exactly: a row's rank depends only on rows strictly before it.
 
-    This is what the AUC band was circling. Mutating a LATER row inside the same group must leave every
-    earlier row's causal rank untouched -- and must change the mutated row's own, or the mutation was not
-    material and the invariance holds for nothing.
+    This is what the AUC band was circling. Mutating a LATER row inside the same group must leave every earlier row's causal rank untouched -- and must change the
+    mutated row's own, or the mutation was not material and the invariance holds for nothing.
     """
     groups, values, _label = _make_drifting_panel(n_groups=6, group_size=25, seed=3)
     baseline = per_group_rank(values, groups, method="average", pct=True, causal=True)
@@ -128,9 +118,8 @@ def test_biz_val_per_group_rank_causal_first_row_semantics():
     # Excluding self: the first row of every group has no prior data -> NaN.
     assert np.isnan(excl_self[0])
     assert np.isnan(excl_self[3])
-    # Tied second group (both value 10.0): the second row's window is [10.0, 10.0] -- both
-    # rows tie, so the average-tie rank over 2 rows is (0 less + (2 equal + 1)/2) / 2 = 0.75,
-    # not 1.0 (there is no "ahead" position among an all-tied window).
+    # Tied second group (both value 10.0): the second row's window is [10.0, 10.0] -- both rows tie, so the average-tie rank over 2 rows is (0 less + (2 equal + 1)/2)
+    # / 2 = 0.75, not 1.0 (there is no "ahead" position among an all-tied window).
     assert incl_self[4] == 0.75
 
 

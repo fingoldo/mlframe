@@ -1,9 +1,7 @@
-"""RESIDENT UPLOAD (wave 10, 2026-07-13): ``_cheap_mi_with_y`` (the GROUP pre-selection cheap-MI prescreen
-in ``_binned_numeric_agg_fe.py``) previously re-uploaded the target's y-codes via a raw ``cp.asarray`` on
-EVERY candidate group column, and AGAIN via a separate raw upload in the survivor-stage device gate
-(``local_mi_gate_binagg_resident``, ``_binned_numeric_agg_resident.py``) under a DIFFERENT role
-(``"y_mi_classif"``). Both now route through ``resident_operand`` under the SAME role string, so identical
-y-code content shares ONE resident device buffer instead of two-plus separate uploads.
+"""RESIDENT UPLOAD (wave 10, 2026-07-13): ``_cheap_mi_with_y`` (the GROUP pre-selection cheap-MI prescreen in ``_binned_numeric_agg_fe.py``) previously re-uploaded
+the target's y-codes via a raw ``cp.asarray`` on EVERY candidate group column, and AGAIN via a separate raw upload in the survivor-stage device gate
+(``local_mi_gate_binagg_resident``, ``_binned_numeric_agg_resident.py``) under a DIFFERENT role (``"y_mi_classif"``). Both now route through
+``resident_operand`` under the SAME role string, so identical y-code content shares ONE resident device buffer instead of two-plus separate uploads.
 
 Skips when cupy is unavailable (CI without a GPU)."""
 
@@ -52,9 +50,8 @@ def test_cheap_mi_with_y_dedups_ycodes_upload_across_candidates(monkeypatch):
     orig_asarray = cp.asarray
 
     def _counting_asarray(arr, *a, **kw):
-        # Match on ACTUAL CONTENT (not just shape/dtype): a shape/dtype-only match would also count the
-        # (n,) int64 fold_ids upload the resident gate does under a DIFFERENT role ("binagg_foldids"),
-        # which happens to share y_codes' (n,) int64 shape but not its values.
+        # Match on ACTUAL CONTENT (not just shape/dtype): a shape/dtype-only match would also count the (n,) int64 fold_ids upload the resident gate does under a
+        # DIFFERENT role ("binagg_foldids"), which happens to share y_codes' (n,) int64 shape but not its values.
         """Counting asarray."""
         if isinstance(arr, np.ndarray) and arr.shape == y_codes.shape and arr.dtype == y_codes.dtype and np.array_equal(arr, y_codes):
             upload_calls["n"] += 1
@@ -70,9 +67,8 @@ def test_cheap_mi_with_y_dedups_ycodes_upload_across_candidates(monkeypatch):
 
 
 def test_cheap_mi_and_resident_gate_share_one_ycodes_upload(monkeypatch):
-    """_cheap_mi_with_y's yc_d (role 'y_mi_classif') and local_mi_gate_binagg_resident's y_gpu (SAME role)
-    must share ONE resident upload for a classification target: both reduce y to the identical
-    np.unique(y_as_float64, return_inverse=True) class codes (confirmed byte-identical for int y)."""
+    """_cheap_mi_with_y's yc_d (role 'y_mi_classif') and local_mi_gate_binagg_resident's y_gpu (SAME role) must share ONE resident upload for a classification target:
+    both reduce y to the identical np.unique(y_as_float64, return_inverse=True) class codes (confirmed byte-identical for int y)."""
     monkeypatch.setenv("MLFRAME_FE_GPU_STRICT", "1")
     monkeypatch.setenv("MLFRAME_FE_GPU_STRICT_RESIDENT", "1")
     monkeypatch.setenv("MLFRAME_FE_CHEAP_MI_GPU", "1")
@@ -104,9 +100,8 @@ def test_cheap_mi_and_resident_gate_share_one_ycodes_upload(monkeypatch):
     orig_asarray = cp.asarray
 
     def _counting_asarray(arr, *a, **kw):
-        # Match on ACTUAL CONTENT (not just shape/dtype): a shape/dtype-only match would also count the
-        # (n,) int64 fold_ids upload the resident gate does under a DIFFERENT role ("binagg_foldids"),
-        # which happens to share y_codes' (n,) int64 shape but not its values.
+        # Match on ACTUAL CONTENT (not just shape/dtype): a shape/dtype-only match would also count the (n,) int64 fold_ids upload the resident gate does under a
+        # DIFFERENT role ("binagg_foldids"), which happens to share y_codes' (n,) int64 shape but not its values.
         """Counting asarray."""
         if isinstance(arr, np.ndarray) and arr.shape == y_codes.shape and arr.dtype == y_codes.dtype and np.array_equal(arr, y_codes):
             upload_calls["n"] += 1

@@ -1,11 +1,9 @@
 """Regression test: synthesized placeholder feature names must be ``f{i}`` everywhere.
 
-``_fit_identity_shortcut`` (ndarray fit, cache-hit path) synthesizes names as ``f0``, ``f1``, ...
-``_fit_multioutput`` (ndarray fit, 2D y union/intersect path) used to synthesize ``feature_0``,
-``feature_1``, ... instead -- an inconsistent convention within the same class. Both paths must
-agree, and the ``get_feature_names_out`` back-compat regex fallback (used when the
-``_feature_names_in_synthesized_`` sentinel is missing, e.g. an older pickle) must still recognize
-BOTH the current ``f\\d+`` convention and the legacy ``feature_\\d+`` convention it replaces.
+``_fit_identity_shortcut`` (ndarray fit, cache-hit path) synthesizes names as ``f0``, ``f1``, ... ``_fit_multioutput`` (ndarray fit, 2D y union/intersect path)
+used to synthesize ``feature_0``, ``feature_1``, ... instead -- an inconsistent convention within the same class. Both paths must agree, and the
+``get_feature_names_out`` back-compat regex fallback (used when the ``_feature_names_in_synthesized_`` sentinel is missing, e.g. an older pickle) must still
+recognize BOTH the current ``f\\d+`` convention and the legacy ``feature_\\d+`` convention it replaces.
 """
 
 from __future__ import annotations
@@ -31,8 +29,7 @@ def _xy_2d_y(seed: int = 5, n: int = 160):
 
 
 def test_fit_multioutput_ndarray_synthesizes_f_prefixed_names():
-    """_fit_multioutput on a bare ndarray must use the ``f{i}`` convention, matching
-    _fit_identity_shortcut, not the inconsistent ``feature_{i}`` convention."""
+    """_fit_multioutput on a bare ndarray must use the ``f{i}`` convention, matching _fit_identity_shortcut, not the inconsistent ``feature_{i}`` convention."""
     X, Y2 = _xy_2d_y()
     MRMR._FIT_CACHE.clear()
     m = _fast(multioutput_strategy="union").fit(X, Y2)
@@ -43,16 +40,14 @@ def test_fit_multioutput_ndarray_synthesizes_f_prefixed_names():
 
 
 def test_get_feature_names_out_regex_fallback_recognizes_f_prefixed_names():
-    """When the ``_feature_names_in_synthesized_`` sentinel is missing (e.g. an older pickle),
-    the regex fallback in get_feature_names_out must still classify ``f{i}``-named features as
-    synthesized, so a caller passing new names via ``input_features=`` is honored instead of
-    raising a spurious column-drift ValueError."""
+    """When the ``_feature_names_in_synthesized_`` sentinel is missing (e.g. an older pickle), the regex fallback in get_feature_names_out must still classify
+    ``f{i}``-named features as synthesized, so a caller passing new names via ``input_features=`` is honored instead of raising a spurious column-drift
+    ValueError."""
     X, Y2 = _xy_2d_y()
     MRMR._FIT_CACHE.clear()
     m = _fast(multioutput_strategy="union").fit(X, Y2)
-    # _fit_multioutput never sets the sentinel, so get_feature_names_out always falls back
-    # to the regex heuristic on a multioutput-fitted ndarray input -- exactly the path this
-    # test exercises.
+    # _fit_multioutput never sets the sentinel, so get_feature_names_out always falls back to the regex heuristic on a multioutput-fitted ndarray input -- exactly the
+    # path this test exercises.
     assert not hasattr(m, "_feature_names_in_synthesized_")
 
     new_names = [f"custom_{i}" for i in range(X.shape[1])]
@@ -62,8 +57,7 @@ def test_get_feature_names_out_regex_fallback_recognizes_f_prefixed_names():
 
 
 def test_get_feature_names_out_regex_fallback_still_recognizes_legacy_feature_prefix():
-    """Back-compat: a genuinely old pickle synthesized under the pre-fix ``feature_{i}``
-    convention (sentinel absent) must still be recognized as synthesized."""
+    """Back-compat: a genuinely old pickle synthesized under the pre-fix ``feature_{i}`` convention (sentinel absent) must still be recognized as synthesized."""
     X, Y2 = _xy_2d_y()
     MRMR._FIT_CACHE.clear()
     m = _fast(multioutput_strategy="union").fit(X, Y2)

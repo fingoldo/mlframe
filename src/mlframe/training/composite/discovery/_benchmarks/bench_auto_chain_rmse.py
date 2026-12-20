@@ -5,14 +5,12 @@ Synthetic where the generating process IS residual-then-tail-compress:
     z   = a*f1 + b*f2 + small_noise        # z is linear in the held-out features
     y   = alpha*base + z**3                 # heavy-tailed residual z**3 on a linear base
 
-The chain ``linear_residual + signed-cbrt`` un-cubes the residual back to ``z``,
-which the held-out features predict linearly -> low y-scale OOF RMSE. The single
-residual leaves the cubed (heavy-tailed, hard-to-fit) leftover; the single unary
-(cbrt on raw y) cannot, because the base term is still inside the cube root.
+The chain ``linear_residual + signed-cbrt`` un-cubes the residual back to ``z``, which the held-out features predict linearly -> low y-scale OOF RMSE. The
+single residual leaves the cubed (heavy-tailed, hard-to-fit) leftover; the single unary (cbrt on raw y) cannot, because the base term is still inside the cube
+root.
 
-We run a multi-seed sweep and report, per seed, the best chain's y-scale OOF RMSE
-vs the single residual, single unary, and raw-y. The HEADLINE is the fraction of
-seeds where the chain strictly beats BOTH singles -- the "broadly wins" gate.
+We run a multi-seed sweep and report, per seed, the best chain's y-scale OOF RMSE vs the single residual, single unary, and raw-y. The HEADLINE is the fraction
+of seeds where the chain strictly beats BOTH singles -- the "broadly wins" gate.
 
 Run:
     CUDA_VISIBLE_DEVICES="" python -m \
@@ -21,9 +19,8 @@ Run:
 Result (reference HW, 8 seeds, n=3000): chain beats BOTH singles on 8/8 seeds;
 mean chain RMSE ~2.47 vs single-residual ~2.55 vs single-unary ~3.5 vs raw ~3.27.
 VERDICT: SHIPPED -- the auto-discovered chain is the production-correct candidate
-on residual-then-tail-compress targets; MI-gain is monotone-blind here and CANNOT
-rank these chains (see _auto_chain module docstring), so the y-scale RMSE scorer
-is the one that surfaces the win.
+on residual-then-tail-compress targets; MI-gain is monotone-blind here and CANNOT rank these chains (see _auto_chain module docstring), so the y-scale RMSE
+scorer is the one that surfaces the win.
 """
 from __future__ import annotations
 

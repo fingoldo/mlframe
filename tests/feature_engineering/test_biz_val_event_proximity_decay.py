@@ -1,8 +1,7 @@
 """biz_value test for ``feature_engineering.event_proximity_decay.event_proximity_decay_features``.
 
-The win (5th_m5-forecasting-accuracy.md): sales/demand often RAMPS UP in the days approaching an event and
-ramps back down after, not just spiking on the exact event day. A sparse binary "is-event-day" indicator
-misses this pre/post-event ramp entirely, while the distance-decayed proximity feature captures it directly.
+The win (5th_m5-forecasting-accuracy.md): sales/demand often RAMPS UP in the days approaching an event and ramps back down after, not just spiking on the exact
+event day. A sparse binary "is-event-day" indicator misses this pre/post-event ramp entirely, while the distance-decayed proximity feature captures it directly.
 """
 
 from __future__ import annotations
@@ -20,8 +19,7 @@ def _make_event_ramp_dataset(n_days: int, event_days: list, seed: int):
     rng = np.random.default_rng(seed)
     dates = pd.Series(np.arange(n_days))
 
-    # true demand ramps up to a peak at each event day and decays symmetrically -- a smooth proximity
-    # signal, not a spike confined to the exact event day.
+    # true demand ramps up to a peak at each event day and decays symmetrically -- a smooth proximity signal, not a spike confined to the exact event day.
     y = np.zeros(n_days, dtype=np.float64)
     for event_day in event_days:
         distance = np.abs(np.arange(n_days) - event_day)
@@ -110,8 +108,7 @@ def test_biz_val_event_proximity_decay_asymmetric_beats_symmetric_on_asymmetric_
     asymmetric_features = event_proximity_decay_features(dates, event_dates=event_days, cap=25, cap_before=25, cap_after=5)
     r2_asymmetric = cross_val_score(Ridge(alpha=1.0), asymmetric_features.to_numpy(), y, cv=5, scoring="r2").mean()
 
-    # measured r2_asymmetric~=0.746, r2_symmetric~=-2.22 on this synthetic (seed=1); thresholds set well
-    # below the measured margin.
+    # measured r2_asymmetric~=0.746, r2_symmetric~=-2.22 on this synthetic (seed=1); thresholds set well below the measured margin.
     assert r2_asymmetric > 0.65, f"expected the asymmetric decay to capture most of the asymmetric ramp signal, got R^2={r2_asymmetric:.4f}"
     assert (
         r2_asymmetric > r2_symmetric + 0.5

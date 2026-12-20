@@ -1,7 +1,6 @@
 """Unit tests for elimination_rule='stability' in RFECV (stability-aware elimination).
 
-Covers the aggregator (aggregate_stability) happy/edge paths, the get_next_features_subset
-wiring, and the RFECV constructor validation. biz_value win lives in
+Covers the aggregator (aggregate_stability) happy/edge paths, the get_next_features_subset wiring, and the RFECV constructor validation. biz_value win lives in
 test_biz_val_wrappers_rfecv_stability.py.
 """
 
@@ -72,8 +71,7 @@ def test_get_next_features_subset_stability_path():
         elimination_rule="stability",
     )
     assert isinstance(out, list)
-    # feature 0 (always top) must survive; feature 2 (one-fold spike) should be
-    # demoted relative to steady feature 1 when the cut is tight.
+    # feature 0 (always top) must survive; feature 2 (one-fold spike) should be demoted relative to steady feature 1 when the cut is tight.
     assert 0 in out
 
 

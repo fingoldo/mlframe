@@ -1,10 +1,8 @@
-"""RESIDENT UPLOAD (wave 10): ``_binned_mi_cupy`` must upload the fit-constant ``y``/``y_codes`` target
-ONCE across repeated calls with the SAME content -- e.g. successive legs of one source column via
-``_heldout_incremental_mi`` (up to 6 legs/column), or successive source columns sharing the same
-train/held-out mask via ``_select_wavelet_legs`` -- instead of a fresh ``cp.asarray`` every call. ``feat``
-(the candidate leg/joint code) genuinely varies per call and stays a raw upload. Covers BOTH the
-``discrete=True`` and ``discrete=False`` code paths, and both the ``y_codes``-given and ``y``-given
-sub-branches, since the fix touches all four upload sites.
+"""RESIDENT UPLOAD (wave 10): ``_binned_mi_cupy`` must upload the fit-constant ``y``/``y_codes`` target ONCE across repeated calls with the SAME content -- e.g.
+successive legs of one source column via ``_heldout_incremental_mi`` (up to 6 legs/column), or successive source columns sharing the same train/held-out mask
+via ``_select_wavelet_legs`` -- instead of a fresh ``cp.asarray`` every call. ``feat`` (the candidate leg/joint code) genuinely varies per call and stays a raw
+upload. Covers BOTH the ``discrete=True`` and ``discrete=False`` code paths, and both the ``y_codes``-given and ``y``-given sub-branches, since the fix touches
+all four upload sites.
 
 Only reachable when the STRICT/``MLFRAME_CMI_GPU`` gate is on (``_binnedmi_gpu_enabled``), so this test
 calls ``_binned_mi_cupy`` directly rather than through the gated ``_binned_mi`` wrapper.

@@ -35,6 +35,32 @@ def _mean_importance(feature_importances: dict) -> dict:
     return {f: float(np.mean(v)) for f, v in fi_acc.items() if v}
 
 
+def _take_rows(a, idx):
+    """Row-subset ``a`` by positional ``idx`` for pandas objects and arrays alike."""
+    return a.iloc[idx] if hasattr(a, "iloc") else np.asarray(a)[idx]
+
+
+def _weighted_cv_scores(estimator, X, y, cv, scoring, sample_weight, groups) -> np.ndarray:
+    """Per-fold scores where the estimator is fit with ``sample_weight`` AND the scorer receives the fold-test weights.
+
+    ``cross_val_score`` only forwards the weights to ``fit``; the main CV path also weights the scorer, so the swap trials do the same here.
+    """
+    from sklearn.metrics import check_scoring
+
+    from ._fit_fold import _score_with_optional_weight
+
+    sw = np.asarray(sample_weight)
+    # cross_val_score resolves a scoring name (or None) itself; this loop calls the scorer directly, so it resolves it the same way first:
+    # a bare "accuracy" here raised inside every weighted trial and the swap pass silently evaluated nothing.
+    scorer = check_scoring(estimator, scoring=scoring)
+    scores = []
+    for train_idx, test_idx in cv.split(X, y, groups):
+        fitted = clone(estimator)
+        fitted.fit(_take_rows(X, train_idx), _take_rows(y, train_idx), sample_weight=sw[train_idx])
+        scores.append(float(_score_with_optional_weight(scorer, fitted, _take_rows(X, test_idx), _take_rows(y, test_idx), sw[test_idx])))
+    return np.asarray(scores, dtype=float)
+
+
 def _sffs_swap_pass(
     self, X, y, estimator, cv, scoring,
     best_nfeatures: int, best_score_ref: float,
@@ -43,9 +69,8 @@ def _sffs_swap_pass(
     evaluated_scores_std: dict, verbose: int, ndigits: int,
     X_estimator=None, col_pos=None,
 ) -> None:
-    """Replace each of the K worst-FI kept features with each of the K best-FI dropped features and accept any swap that improves the
-    CV score. Mutates selected_features_per_nfeatures / evaluated_scores_* in place. Cost: O(K) extra CV evaluations executed via
-    sklearn.model_selection.cross_val_score.
+    """Replace each of the K worst-FI kept features with each of the K best-FI dropped features and accept any swap that improves the CV score. Mutates
+    selected_features_per_nfeatures / evaluated_scores_* in place. Cost: O(K) extra CV evaluations executed via sklearn.model_selection.cross_val_score.
     """
     from sklearn.model_selection import cross_val_score
 
@@ -56,29 +81,22 @@ def _sffs_swap_pass(
 
     fi_mean = _mean_importance(feature_importances)
 
-    # Worst K kept (features with no FI history get 0).
-    # Add feature name as deterministic tiebreaker -
-    # many features tie at fi_mean=0 (no FI history); without the tiebreak,
-    # which feature wins the swap depends on Python set/list iteration
-    # order, silently flipping selection across runs.
+    # Worst K kept (features with no FI history get 0). Add feature name as deterministic tiebreaker - many features tie at fi_mean=0 (no FI history); without the
+    # tiebreak, which feature wins the swap depends on Python set/list iteration order, silently flipping selection across runs.
     kept_sorted = sorted(best_set, key=lambda f: (fi_mean.get(f, 0.0), str(f)))
     swap_out = kept_sorted[:K]
     # Best K dropped.
     not_in_set = [f for f in original_features if f not in set(best_set)]
-    # For the reverse-desc side, negate score then ascend alphabetically
-    # so the deterministic tiebreaker is uniform-direction.
+    # For the reverse-desc side, negate score then ascend alphabetically so the deterministic tiebreaker is uniform-direction.
     not_sorted = sorted(not_in_set, key=lambda f: (-fi_mean.get(f, 0.0), str(f)))
     swap_in = not_sorted[:K]
 
-    # W6: thread the caller's sample_weight into the swap pass's own cross_val_score calls, matching
-    # the main CV-elimination path's weighting - was previously always unweighted with no disclosure
-    # (the existing docstring/call-site comment only names fit_params/val_cv/early-stopping as skipped,
-    # sample_weight is a distinct code path). sklearn 1.8's cross_val_score only accepts the
-    # metadata-routing `params=` kwarg (the old `fit_params=` was removed), and with
-    # enable_metadata_routing at its default False, params={"sample_weight": full_length_array} still
-    # auto-slices per CV fold exactly like the old fit_params did.
+    # W6: thread the caller's sample_weight into the swap pass's own cross_val_score calls, matching the main CV-elimination path's weighting - was previously always
+    # unweighted with no disclosure (the existing docstring/call-site comment only names fit_params/val_cv/early-stopping as skipped, sample_weight is a distinct code
+    # path). sklearn 1.8's cross_val_score only accepts the metadata-routing `params=` kwarg (the old `fit_params=` was removed), and with enable_metadata_routing at
+    # its default False, params={"sample_weight": full_length_array} still auto-slices per CV fold exactly like the old fit_params did.
     _sw = getattr(self, "_fit_sample_weight_", None)
-    _cv_score_kwargs: dict = {"params": {"sample_weight": _sw}} if _sw is not None else {}
+    _cv_score_kwargs: dict = {}
     _groups = getattr(self, "_fit_groups_", None)
     if _groups is not None:
         _cv_score_kwargs["groups"] = _groups
@@ -95,9 +113,8 @@ def _sffs_swap_pass(
         _fit_cols = list(_pins) + trial_set
         try:
             if X_estimator is not None and col_pos is not None:
-                # All-numeric fast path: feed the estimator numpy column-subsets by integer position so
-                # cross_val_score's inner fits/predicts skip the per-call pandas reconversion. float64
-                # mirror -> bit-identical to ``X[trial_set]`` for the all-numeric case.
+                # All-numeric fast path: feed the estimator numpy column-subsets by integer position so cross_val_score's inner fits/predicts skip the per-call pandas
+                # reconversion. float64 mirror -> bit-identical to ``X[trial_set]`` for the all-numeric case.
                 pos = [col_pos[f] for f in _fit_cols]
                 trial_X = X_estimator[:, pos]
             elif isinstance(X, pd.DataFrame):
@@ -106,11 +123,14 @@ def _sffs_swap_pass(
                 _of = list(original_features)
                 idx = [_of.index(f) if f in _of else f for f in _fit_cols]
                 trial_X = X[:, idx]
-            trial_scores = cross_val_score(
-                clone(estimator), trial_X, y, cv=cv,
-                scoring=scoring, n_jobs=1,
-                **_cv_score_kwargs,
-            )
+            if _sw is not None:
+                trial_scores = _weighted_cv_scores(estimator, trial_X, y, cv, scoring, _sw, _groups)
+            else:
+                trial_scores = cross_val_score(
+                    clone(estimator), trial_X, y, cv=cv,
+                    scoring=scoring, n_jobs=1,
+                    **_cv_score_kwargs,
+                )
         except Exception as _exc:
             if verbose:
                 log_throttle(

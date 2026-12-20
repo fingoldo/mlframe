@@ -14,16 +14,14 @@ exactly when there is most redundancy to clean up (each conditional is roughly
 preserves the synergistic information that CMIM rejects.
 
 Reference: Bennasar, M., Hua, Y., Setchi, R. (2015), "Feature selection
-using Joint Mutual Information Maximisation", *Expert Systems with
-Applications* 42(22):8520-8532. Brown 2012 ([JMLR](https://jmlr.org/papers/v13/brown12a.html))
-unifies CMIM/JMI/DISR as special cases of conditional likelihood
-maximisation; JMIM picks the minimum over already-selected.
+using Joint Mutual Information Maximisation", *Expert Systems with Applications* 42(22):8520-8532. Brown 2012
+([JMLR](https://jmlr.org/papers/v13/brown12a.html)) unifies CMIM/JMI/DISR as special cases of conditional likelihood maximisation; JMIM picks the minimum over
+already-selected.
 
 Implementation notes (per README.md methodology):
   - Uses an njit 3-D joint histogram + entropy aggregator.
   - Plug-in MI inside the histogram for tight integer-bin compatibility.
-  - Returns a single scalar per (candidate, selected_set) pair so the
-    existing Fleuret driver can dispatch on it without architectural change.
+  - Returns a single scalar per (candidate, selected_set) pair so the existing Fleuret driver can dispatch on it without architectural change.
 """
 from __future__ import annotations
 
@@ -45,12 +43,10 @@ def jmim_score(x_cand: np.ndarray, selected_cols: list[np.ndarray], y: np.ndarra
         nbins_y: target bin count.
 
     Returns:
-        ``min_{j in S} I(X_cand, X_j ; Y)`` in nats. When ``S`` is empty,
-        returns the simple ``I(X_cand; Y)`` (no redundancy to enforce yet).
+        ``min_{j in S} I(X_cand, X_j ; Y)`` in nats. When ``S`` is empty, returns the simple ``I(X_cand; Y)`` (no redundancy to enforce yet).
     """
-    # Guard against out-of-range / -1-sentinel codes: the njit kernel uses each code DIRECTLY as a flat histogram
-    # offset (composite = x*K_z + z), so a negative sentinel wraps to the last bin and an over-range code writes out
-    # of bounds - silent histogram corruption. PID hardens the same class explicitly; mirror it here.
+    # Guard against out-of-range / -1-sentinel codes: the njit kernel uses each code DIRECTLY as a flat histogram offset (composite = x*K_z + z), so a negative
+    # sentinel wraps to the last bin and an over-range code writes out of bounds - silent histogram corruption. PID hardens the same class explicitly; mirror it here.
     from ._fe_batched_mi import _assert_codes_in_range
 
     # the kernel indexes the selected columns and y by the row positions of x_cand: a shorter array would be read past its end

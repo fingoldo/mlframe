@@ -1,18 +1,15 @@
 """An arm that ranks features by voting, so "combining rankings beats the best one" becomes measurable.
 
-The claim shows up constantly and is almost never tested: ensemble the rankings of several cheap scorers
-and you beat any of them alone. It is plausible -- the scorers fail on different structures, so their
-errors are not the same errors -- and it is also exactly the kind of claim that survives on plausibility
-because nobody put it in a leaderboard next to its own components.
+The claim shows up constantly and is almost never tested: ensemble the rankings of several cheap scorers and you beat any of them alone. It is plausible -- the
+scorers fail on different structures, so their errors are not the same errors -- and it is also exactly the kind of claim that survives on plausibility because
+nobody put it in a leaderboard next to its own components.
 
-This arm makes it a row. Several base scorers each rank every feature; a social-choice rule aggregates
-those rankings into one; the aggregate is the arm's score. The components are already in the roster, so
-the comparison is direct: if the aggregate does not beat `skb-f` and `univariate-mi` on the beds where
-those two disagree, the claim is not true here.
+This arm makes it a row. Several base scorers each rank every feature; a social-choice rule aggregates those rankings into one; the aggregate is the arm's
+score. The components are already in the roster, so the comparison is direct: if the aggregate does not beat `skb-f` and `univariate-mi` on the beds where those
+two disagree, the claim is not true here.
 
-The voting rules come from this repository's own ``votenrank``, which is already used in production to
-aggregate RFECV's per-fold importances -- the same problem one level down. Three are exposed, chosen
-because they disagree in ways that matter rather than to have three:
+The voting rules come from this repository's own ``votenrank``, which is already used in production to aggregate RFECV's per-fold importances -- the same
+problem one level down. Three are exposed, chosen because they disagree in ways that matter rather than to have three:
 
 * **Borda** -- weighted rank points. Sensitive to WHERE a feature sits in each ranking, so one scorer
   placing a feature last drags it down even if the others place it first.
@@ -90,10 +87,9 @@ def _tree_importance(x: np.ndarray, y: np.ndarray, random_state: int) -> np.ndar
 def base_score_table(X: pd.DataFrame, y: np.ndarray, random_state: int = 0) -> pd.DataFrame:
     """Return the ``features x scorers`` table the voting rules aggregate.
 
-    Each column is one base scorer's per-feature score, higher meaning better. They are deliberately
-    unlike each other: a parametric test, a binned mutual information, a rank correlation and a tree
-    importance fail on different structures, and a vote over four scorers that agree everywhere is a
-    slower copy of any one of them.
+    Each column is one base scorer's per-feature score, higher meaning better. They are deliberately unlike each other: a parametric test, a binned mutual
+    information, a rank correlation and a tree importance fail on different structures, and a vote over four scorers that agree everywhere is a slower copy of any
+    one of them.
     """
     values = np.asarray(X.to_numpy(dtype=np.float64))
     labels = np.asarray(y)
@@ -108,9 +104,8 @@ def base_score_table(X: pd.DataFrame, y: np.ndarray, random_state: int = 0) -> p
         try:
             columns[name] = scorer()
         except Exception as exc:
-            # A scorer that cannot run on this bed is dropped from the vote and NAMED, never replaced by
-            # zeros: a column of zeros is a scorer that ranks every feature equally, which silently dilutes
-            # every other scorer's opinion rather than abstaining.
+            # A scorer that cannot run on this bed is dropped from the vote and NAMED, never replaced by zeros: a column of zeros is a scorer that ranks every feature
+            # equally, which silently dilutes every other scorer's opinion rather than abstaining.
             log_throttle(logger, "_arms_rank_aggregation:113", logging.WARNING, "base scorer %r could not run on this bed and is excluded from the vote: %s", name, exc)
     if not columns:
         raise RuntimeError("no base scorer could run on this bed, so there is nothing to aggregate")
@@ -154,9 +149,8 @@ def aggregate_ranks(table: pd.DataFrame, rule: str = "borda") -> Tuple[pd.Series
 class RankAggregationArm(BaseArm):
     """Rank every feature with four unlike scorers and let a social-choice rule settle the disagreements.
 
-    Declares ``score_kind='continuous'``: the aggregate is a real number per feature with full coverage,
-    which is what makes it comparable to the filters it is built from rather than only to other set
-    selectors.
+    Declares ``score_kind='continuous'``: the aggregate is a real number per feature with full coverage, which is what makes it comparable to the filters it is
+    built from rather than only to other set selectors.
     """
 
     name = "rank-vote"

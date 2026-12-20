@@ -1,8 +1,7 @@
 """Tests for ``mlframe.reporting.charts.multiclass``.
 
-Covers all 7 panel tokens (CONFUSION / PR_F1 / ROC / PR_CURVES /
-CALIB_GRID / PROB_DIST / TOP_K_ACC) + composer + token routing +
-matplotlib + plotly render smoke.
+Covers all 7 panel tokens (CONFUSION / PR_F1 / ROC / PR_CURVES / CALIB_GRID / PROB_DIST / TOP_K_ACC) + composer + token routing + matplotlib + plotly render
+smoke.
 """
 
 from __future__ import annotations
@@ -41,10 +40,8 @@ def synth_3class():
     for i, t in enumerate(pos):
         y_proba[i, t] += 0.7
         y_proba[i] /= y_proba[i].sum()
-    # y_true carries the actual class identifiers (matching ``classes``), per
-    # the sklearn convention compose_multiclass_figure expects -- NOT bare
-    # positional ints (which would all miss the string-keyed label map and be
-    # remapped to -1 / excluded, collapsing every one-vs-rest panel).
+    # y_true carries the actual class identifiers (matching ``classes``), per the sklearn convention compose_multiclass_figure expects -- NOT bare positional ints
+    # (which would all miss the string-keyed label map and be remapped to -1 / excluded, collapsing every one-vs-rest panel).
     y_true = np.array([classes[t] for t in pos])
     return y_true, y_proba, classes
 
@@ -61,8 +58,7 @@ def synth_4class():
     for i, t in enumerate(pos):
         y_proba[i, t] += 0.7
         y_proba[i] /= y_proba[i].sum()
-    # y_true holds class identifiers matching ``classes`` (sklearn convention),
-    # not positional ints -- see synth_3class.
+    # y_true holds class identifiers matching ``classes`` (sklearn convention), not positional ints -- see synth_3class.
     y_true = np.array([classes[t] for t in pos])
     return y_true, y_proba, classes
 
@@ -160,9 +156,8 @@ class TestPanelTypes:
         assert panel.series_labels[0] == "perfect"
 
     def test_calib_grid_panel_excludes_nan_proba_rows(self, synth_3class):
-        """REPORTING_B-1: np.digitize sorts NaN after every finite edge, so a NaN predicted
-        probability would silently land in the LAST reliability-curve bin instead of being
-        excluded. A NaN-row should not move the curve at all vs. dropping those rows outright."""
+        """REPORTING_B-1: np.digitize sorts NaN after every finite edge, so a NaN predicted probability would silently land in the LAST reliability-curve bin instead of
+        being excluded. A NaN-row should not move the curve at all vs. dropping those rows outright."""
         y, p, c = synth_3class
         classes = list(range(len(c)))
         y_codes = np.array([c.index(v) for v in y])

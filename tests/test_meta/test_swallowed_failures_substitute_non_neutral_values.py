@@ -1,21 +1,16 @@
 """Sixteen handlers that swallowed a failure by substituting a value which is not neutral.
 
-A fallback is only harmless when the substituted value means "unknown". These substituted values meant
-something specific and wrong:
+A fallback is only harmless when the substituted value means "unknown". These substituted values meant something specific and wrong:
 
-  * `_max_err = 0.0` is the BEST possible max error, so it made the extrapolation-collapse sensor's
-    `_max_err > 5 * y_std` test unconditionally False -- switching a safety sensor off in exactly the
-    situations (shape mismatch, object-dtype predictions) where it matters most;
-  * `-np.inf` for a failed hinge solve is the value that GUARANTEES rejection, so a shape bug or a driver
-    fault silently discarded a good breakpoint;
-  * `return True` from a failed VRAM probe is the value that ALLOWS the upload, removing the OOM protection
-    precisely when the device is too unhealthy to answer;
+  * `_max_err = 0.0` is the BEST possible max error, so it made the extrapolation-collapse sensor's `_max_err > 5 * y_std` test unconditionally False -- switching
+    a safety sensor off in exactly the situations (shape mismatch, object-dtype predictions) where it matters most;
+  * `-np.inf` for a failed hinge solve is the value that GUARANTEES rejection, so a shape bug or a driver fault silently discarded a good breakpoint;
+  * `return True` from a failed VRAM probe is the value that ALLOWS the upload, removing the OOM protection precisely when the device is too unhealthy to answer;
   * `0.0` for a failed fingerprint statistic means "uncorrelated" / "no cardinality", both legal readings, so
     the oracle keys against a fingerprint that misdescribes the data rather than one that admits ignorance.
 
-And a family of latched sentinels where one transient fault permanently downgraded the process, plus a
-permutation-null whose fallback drew DIFFERENT permutations from an already-advanced generator, silently
-changing a keep/reject verdict.
+And a family of latched sentinels where one transient fault permanently downgraded the process, plus a permutation-null whose fallback drew DIFFERENT
+permutations from an already-advanced generator, silently changing a keep/reject verdict.
 """
 
 from __future__ import annotations
@@ -38,12 +33,10 @@ def _tree(rel: str) -> ast.Module:
 def _emitted(rel: str) -> str:
     """Every string literal the module contains, joined -- what it can actually SAY.
 
-    These tests are about whether a failure is announced and what the announcement claims, so the subject is
-    the module's emitted messages. Searching the raw source text instead matches a phrase sitting in a comment
-    just as happily as one in a log call -- and several of these handlers carry a comment explaining the very
-    wording being asserted, so "the warning says this" and "a note above the handler says this" were
-    indistinguishable. Joining the literals keeps the multi-line message checks working, since an implicitly
-    concatenated message is several literals.
+    These tests are about whether a failure is announced and what the announcement claims, so the subject is the module's emitted messages. Searching the raw source
+    text instead matches a phrase sitting in a comment just as happily as one in a log call -- and several of these handlers carry a comment explaining the very
+    wording being asserted, so "the warning says this" and "a note above the handler says this" were indistinguishable. Joining the literals keeps the multi-line
+    message checks working, since an implicitly concatenated message is several literals.
     """
     return " ".join(n.value for n in ast.walk(_tree(rel)) if isinstance(n, ast.Constant) and isinstance(n.value, str))
 
@@ -51,9 +44,8 @@ def _emitted(rel: str) -> str:
 def _assigns_const_in_handler(rel: str, name: str) -> set:
     """Every constant assigned to ``name`` INSIDE an except handler.
 
-    Scoped to handlers on purpose. These modules legitimately initialise the same names to the same constants
-    at the top of a function -- that is the starting value, not a substitution -- and the defect is only the
-    handler writing one on the way out, where it becomes indistinguishable from a real measurement.
+    Scoped to handlers on purpose. These modules legitimately initialise the same names to the same constants at the top of a function -- that is the starting
+    value, not a substitution -- and the defect is only the handler writing one on the way out, where it becomes indistinguishable from a real measurement.
     """
     out: set = set()
     for handler in ast.walk(_tree(rel)):
@@ -122,10 +114,9 @@ class TestASubstitutedValueDoesNotDisableItsOwnCheck:
         rel = "feature_selection/filters/_fe_gpu_vram.py"
         s = _emitted(rel)
         rel = "feature_selection/filters/_fe_gpu_vram.py"
-        # An ImportError-only handler returning True is the DOCUMENTED case: no cupy at all means no GPU, so
-        # staying permissive lets the caller's other gates decide. The defect was returning True from the
-        # PROBE-FAILURE handler -- a device that exists but cannot answer -- which allows the upload precisely
-        # when the card is too unhealthy to be asked.
+        # An ImportError-only handler returning True is the DOCUMENTED case: no cupy at all means no GPU, so staying permissive lets the caller's other gates decide. The
+        # defect was returning True from the PROBE-FAILURE handler -- a device that exists but cannot answer -- which allows the upload precisely when the card is too
+        # unhealthy to be asked.
         returns_true = [
             node
             for handler in ast.walk(_tree(rel))
@@ -183,9 +174,8 @@ class TestATransientFaultDoesNotLatchAPermanentDowngrade:
     def test_the_cuda_probe_separates_import_error_from_a_fault(self, rel):
         """The probe verdict is cached for the process, so one transient hiccup disables the module until restart.
 
-        The wording no longer says "at import": the noise-gate module resolves its verdict on first USE (an
-        import-time probe compiled and launched a kernel in every process). What the message must still say is that
-        the verdict is latched process-wide, which is what makes mistaking a fault for an absent dependency costly.
+        The wording no longer says "at import": the noise-gate module resolves its verdict on first USE (an import-time probe compiled and launched a kernel in every
+        process). What the message must still say is that the verdict is latched process-wide, which is what makes mistaking a fault for an absent dependency costly.
         """
         assert "ImportError" in _caught_types(rel), "the narrow ImportError catch is gone, so a real fault is treated as an absent dependency"
         s = _emitted(rel)
@@ -267,10 +257,9 @@ class TestThePermutationNullIsRngIdenticalOnBothPaths:
     def test_the_fallback_no_longer_draws_from_the_outer_generator(self):
         """That is what made the two nulls differ."""
         rel = "feature_selection/filters/_binned_numeric_agg_redundancy.py"
-        # The fallback must draw from the SEEDED child, never from the caller's `_rng` -- drawing from the
-        # outer generator advances it, so the two paths produce different nulls from the same inputs. Asserted
-        # on the parsed module: no `_rng.permutation(...)` anywhere, which the previous form approximated by
-        # slicing the source text between two landmark expressions.
+        # The fallback must draw from the SEEDED child, never from the caller's `_rng` -- drawing from the outer generator advances it, so the two paths produce different
+        # nulls from the same inputs. Asserted on the parsed module: no `_rng.permutation(...)` anywhere, which the previous form approximated by slicing the source text
+        # between two landmark expressions.
         outer_draws = [
             node
             for node in ast.walk(_tree(rel))
@@ -341,13 +330,11 @@ def test_the_densification_says_how_big_it_will_be():
 
 
 def test_a_failed_group_fit_is_excluded_from_the_shrinkage_statistics():
-    """Substituting the global fit is a defensible PREDICTION fallback; feeding those copies into the
-    James-Stein estimator as independent per-group observations is not -- they carry zero between-group
-    variance by construction, so every failed group makes the shrinkage more aggressive than the data warrants."""
+    """Substituting the global fit is a defensible PREDICTION fallback; feeding those copies into the James-Stein estimator as independent per-group observations is
+    not -- they carry zero between-group variance by construction, so every failed group makes the shrinkage more aggressive than the data warrants."""
     rel = "training/composite/transforms/linear.py"
     assert "_fit_ok" in _identifiers(rel), "the per-group fit-success flag is gone, so a substituted global fit feeds the shrinkage as a real observation"
-    # ...and the append is GUARDED by it: an unguarded append is what makes every failed group carry zero
-    # between-group variance into the James-Stein estimator.
+    # ...and the append is GUARDED by it: an unguarded append is what makes every failed group carry zero between-group variance into the James-Stein estimator.
     guarded = [
         node
         for node in ast.walk(_tree(rel))
@@ -389,9 +376,8 @@ def test_every_touched_module_still_imports():
 
 
 def test_the_three_decision_flipping_handlers_reach_at_least_warning():
-    """Scoped to the handlers this round fixed. A file-wide sweep would be wrong: these modules contain other
-    `except Exception` handlers that are legitimately debug-level, because the value they substitute really is
-    neutral (an optional probe returning "not available"). What matters is that a substituted value which
+    """Scoped to the handlers this round fixed. A file-wide sweep would be wrong: these modules contain other `except Exception` handlers that are legitimately
+    debug-level, because the value they substitute really is neutral (an optional probe returning "not available"). What matters is that a substituted value which
     CHANGES A DECISION is audible."""
     for rel, marker in (
         ("training/reporting/_reporting_regression/_sensors.py", "max-error computation failed"),
@@ -399,9 +385,8 @@ def test_the_three_decision_flipping_handlers_reach_at_least_warning():
         ("feature_selection/filters/_hinge_detect_gpu_resident.py", "non-LinAlgError"),
     ):
         assert marker in _emitted(rel), (rel, marker)
-        # ...and the handler that carries it is audible. Checked per-HANDLER rather than by a text window: a
-        # window over the raw source counts a `logger.warning` belonging to a neighbouring handler, which is
-        # exactly the confusion this test exists to rule out.
+        # ...and the handler that carries it is audible. Checked per-HANDLER rather than by a text window: a window over the raw source counts a `logger.warning`
+        # belonging to a neighbouring handler, which is exactly the confusion this test exists to rule out.
         audible = [
             handler
             for handler in ast.walk(_tree(rel))

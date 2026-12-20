@@ -1,11 +1,10 @@
 """biz_value test for ``feature_engineering.recency_aggregation.per_group_recency_weighted_agg``.
 
 Source: 9th_home-credit-default-risk.md -- ``MULTIPLIER=1.00-MONTHS_BALANCE/MIN_VALUES`` multiplied onto raw
-values before aggregating with mean/min/max ("killer" feature per other competitors). Plain (unweighted) max
-cannot distinguish a spike in the MOST RECENT observation from an equally large spike in an OLD, no-longer-
-relevant observation -- both produce the same max. Recency-weighting each value toward 0 for older observations
-before taking max makes only recent spikes survive, so a label driven purely by RECENT spikes should be far
-more separable via recency-weighted max than via a plain per-entity max.
+values before aggregating with mean/min/max ("killer" feature per other competitors). Plain (unweighted) max cannot distinguish a spike in the MOST RECENT
+observation from an equally large spike in an OLD, no-longer-relevant observation -- both produce the same max. Recency-weighting each value toward 0 for older
+observations before taking max makes only recent spikes survive, so a label driven purely by RECENT spikes should be far more separable via recency-weighted max
+than via a plain per-entity max.
 """
 
 from __future__ import annotations

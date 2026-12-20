@@ -1,24 +1,19 @@
 """Monotonic strict-decline overfitting-stop callbacks for LightGBM and XGBoost.
 
-Both wrap the shared, dependency-free ``MonotonicDeclineStopper`` so the rule is byte-identical
-to the EarlyStoppingWrapper / lightning paths: stop once the monitored eval metric strictly
-worsens for ``patience`` consecutive boosting rounds since the global best (a confident
-overfitting signal). COMPLEMENTARY to each booster's native ``early_stopping_rounds`` patience --
-whichever fires first wins; the native best-iteration bookkeeping still selects the global best.
+Both wrap the shared, dependency-free ``MonotonicDeclineStopper`` so the rule is byte-identical to the EarlyStoppingWrapper / lightning paths: stop once the
+monitored eval metric strictly worsens for ``patience`` consecutive boosting rounds since the global best (a confident overfitting signal). COMPLEMENTARY to
+each booster's native ``early_stopping_rounds`` patience -- whichever fires first wins; the native best-iteration bookkeeping still selects the global best.
 
-Direction is auto-derived per metric via ``metrics_registry.metric_name_higher_is_better`` (with a
-``mode=`` override for unknown metric names), so AUC-style (max) and loss/error-style (min) metrics
-both work without per-call wiring.
+Direction is auto-derived per metric via ``metrics_registry.metric_name_higher_is_better`` (with a ``mode=`` override for unknown metric names), so
+AUC-style (max) and loss/error-style (min) metrics both work without per-call wiring.
 
 CatBoost
 --------
 Modern CatBoost (verified against catboost 1.2.10) DOES host a usable Python per-iteration callback:
-``CatBoostClassifier/Regressor.fit(..., callbacks=[obj])`` where ``obj.after_iteration(info)`` returns
-``False`` to STOP and ``True`` to continue. ``info.metrics`` exposes the per-iteration eval scores keyed
-by dataset (``"learn"`` / ``"validation"``) then metric name. ``CBMonotonicDeclineStop`` wraps the same
-shared ``MonotonicDeclineStopper`` so CatBoost stops on the byte-identical rule as lgb / xgb / mlp. When
-the installed CatBoost build lacks ``callbacks=`` support (probed at wiring time), the detector is skipped
-and CatBoost's native overfitting detector (``od_wait``) plus the budget-scaled worsening detector in
+``CatBoostClassifier/Regressor.fit(..., callbacks=[obj])`` where ``obj.after_iteration(info)`` returns ``False`` to STOP and ``True`` to continue.
+``info.metrics`` exposes the per-iteration eval scores keyed by dataset (``"learn"`` / ``"validation"``) then metric name. ``CBMonotonicDeclineStop`` wraps the
+same shared ``MonotonicDeclineStopper`` so CatBoost stops on the byte-identical rule as lgb / xgb / mlp. When the installed CatBoost build lacks ``callbacks=``
+support (probed at wiring time), the detector is skipped and CatBoost's native overfitting detector (``od_wait``) plus the budget-scaled worsening detector in
 ``UniversalCallback`` remain the stop signal.
 """
 from __future__ import annotations
@@ -50,10 +45,9 @@ def _resolve_mode(metric_name: str, mode: Optional[str]) -> str:
         return "max"
     if direction is False:
         return "min"
-    # Unknown metric AND no explicit mode: do NOT guess a direction. Guessing "min" inverts the rule for a
-    # higher-is-better custom metric (it would treat improving steps as declines and stop at/near the best, or
-    # never stop) -- a silent correctness bug. Return the SKIP sentinel so the caller disables the monotonic
-    # stop for this fit, warned once, rather than wiring a detector that may stop at the wrong iteration.
+    # Unknown metric AND no explicit mode: do NOT guess a direction. Guessing "min" inverts the rule for a higher-is-better custom metric (it would treat improving
+    # steps as declines and stop at/near the best, or never stop) -- a silent correctness bug. Return the SKIP sentinel so the caller disables the monotonic stop for
+    # this fit, warned once, rather than wiring a detector that may stop at the wrong iteration.
     logger.warning(
         "monotonic-decline callback: unknown optimization direction for metric=%r and no mode= given; "
         "DISABLING the monotonic strict-decline stop for this fit (would otherwise have to guess a "
@@ -66,10 +60,9 @@ def _resolve_mode(metric_name: str, mode: Optional[str]) -> str:
 class LGBMonotonicDeclineStop:
     """LightGBM callback: stop on a fixed-N monotone strict-decline run of the monitored eval metric.
 
-    Reads ``env.evaluation_result_list`` each round, picks the value for ``monitor_dataset`` /
-    ``monitor_metric`` (defaults: first registered valid set, first metric), feeds it to the shared
-    stopper, and raises ``lgb.callback.EarlyStopException`` (the native stop mechanism) once the
-    streak fires -- so LightGBM rolls the booster back to the recorded best iteration.
+    Reads ``env.evaluation_result_list`` each round, picks the value for ``monitor_dataset`` / ``monitor_metric`` (defaults: first registered valid set, first
+    metric), feeds it to the shared stopper, and raises ``lgb.callback.EarlyStopException`` (the native stop mechanism) once the streak fires -- so LightGBM rolls
+    the booster back to the recorded best iteration.
     """
 
     # LightGBM orders callbacks by ``order``; run after metric eval (mirrors native early_stopping).
@@ -85,9 +78,8 @@ class LGBMonotonicDeclineStop:
         self._stopper: Optional[MonotonicDeclineStopper] = None
         self._best_iter = 0
         self._best_value: Optional[float] = None
-        # Set True the moment THIS detector (not the booster's native early_stopping_round) is what actually
-        # stopped training -- so a caller that stops early can tell the two apart instead of guessing from
-        # the iteration count alone. Read by lgb_shim.py right after fit() to log the definitive reason.
+        # Set True the moment THIS detector (not the booster's native early_stopping_round) is what actually stopped training -- so a caller that stops early can tell the
+        # two apart instead of guessing from the iteration count alone. Read by lgb_shim.py right after fit() to log the definitive reason.
         self.fired = False
 
     def __call__(self, env) -> None:
@@ -135,9 +127,8 @@ def _make_xgb_monotonic_callback(patience: Optional[int] = 20, monitor_dataset: 
                                  monitor_metric: Optional[str] = None, mode: Optional[str] = None):
     """Build an XGBoost ``TrainingCallback`` subclass instance for the monotone strict-decline stop.
 
-    Factory (not a module-level class) so ``xgboost`` is imported lazily -- the module stays
-    importable when xgboost is absent. Returns ``None`` when xgboost is unavailable or patience
-    disables the detector.
+    Factory (not a module-level class) so ``xgboost`` is imported lazily -- the module stays importable when xgboost is absent. Returns ``None`` when xgboost is
+    unavailable or patience disables the detector.
     """
     if patience is None or int(patience) <= 0:
         return None
@@ -185,11 +176,9 @@ def _make_xgb_monotonic_callback(patience: Optional[int] = 20, monitor_dataset: 
                     return False
                 self._best_value = value
                 self._best_iter = epoch
-            # Track best iteration so the stop can roll the booster back to it. Unlike LightGBM's
-            # EarlyStopException (which truncates the returned booster to ``best_iteration``), XGBoost's
-            # ``after_iteration``-return-True keeps the FULL booster including the post-best overfit tail,
-            # and ``XGBModel.predict`` would then score with every round. Stamp ``best_iteration`` on the
-            # booster so ``_get_iteration_range`` truncates prediction to ``best_iteration + 1``.
+            # Track best iteration so the stop can roll the booster back to it. Unlike LightGBM's EarlyStopException (which truncates the returned booster to
+            # ``best_iteration``), XGBoost's ``after_iteration``-return-True keeps the FULL booster including the post-best overfit tail, and ``XGBModel.predict`` would then
+            # score with every round. Stamp ``best_iteration`` on the booster so ``_get_iteration_range`` truncates prediction to ``best_iteration + 1``.
             is_better = bool(self._best_value is None or (value > self._best_value if self._stopper.mode == "max" else value < self._best_value))
             if is_better:
                 self._best_value = value
@@ -212,9 +201,8 @@ def _make_xgb_monotonic_callback(patience: Optional[int] = 20, monitor_dataset: 
 def catboost_callbacks_supported() -> bool:
     """Runtime probe: does the installed CatBoost accept a Python ``callbacks=`` arg in ``fit``?
 
-    Probed on the ``fit`` signature rather than a version-string compare so a future build that adds or
-    removes the hook is detected directly. Returns False when catboost is absent. Mirrors the
-    capability-gate style of ``lgb_dataset_reuse_capable`` / ``xgb_dmatrix_reuse_capable``.
+    Probed on the ``fit`` signature rather than a version-string compare so a future build that adds or removes the hook is detected directly. Returns False when
+    catboost is absent. Mirrors the capability-gate style of ``lgb_dataset_reuse_capable`` / ``xgb_dmatrix_reuse_capable``.
     """
     try:
         import catboost
@@ -232,12 +220,10 @@ def catboost_callbacks_supported() -> bool:
 class CBMonotonicDeclineStop:
     """CatBoost callback: stop on a fixed-N monotone strict-decline run of the monitored eval metric.
 
-    CatBoost calls ``after_iteration(info)`` once per boosting iteration with ``info.metrics`` shaped
-    ``{dataset_name: {metric_name: [values...]}}`` (dataset keys ``"learn"`` / ``"validation"``). We read
-    the monitored value (defaults: ``"validation"`` set, first metric), feed it to the shared stopper, and
-    return ``False`` to stop once the streak fires -- CatBoost then ends training, keeping its native
-    best-iteration bookkeeping (``best_iteration_`` via ``od_wait``/``use_best_model``) for model selection.
-    Returning ``True`` continues training; a disabled detector always returns ``True``.
+    CatBoost calls ``after_iteration(info)`` once per boosting iteration with ``info.metrics`` shaped ``{dataset_name: {metric_name: [values...]}}`` (dataset keys
+    ``"learn"`` / ``"validation"``). We read the monitored value (defaults: ``"validation"`` set, first metric), feed it to the shared stopper, and return ``False``
+    to stop once the streak fires -- CatBoost then ends training, keeping its native best-iteration bookkeeping (``best_iteration_`` via
+    ``od_wait``/``use_best_model``) for model selection. Returning ``True`` continues training; a disabled detector always returns ``True``.
     """
 
     def __init__(self, patience: Optional[int] = 20, monitor_dataset: Optional[str] = None,

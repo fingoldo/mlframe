@@ -1,12 +1,10 @@
 """Regression sensor for A1#6: RFECV cv_shuffle=True must override temporal auto-detect.
 
-Pre-fix: when caller passed cv=int + cv_shuffle=True AND the input was polars with a single
-monotonic datetime column (or pandas DatetimeIndex), ``_resolve_cv_and_val_cv`` silently
-swapped to TimeSeriesSplit, voiding cv_shuffle.
+Pre-fix: when caller passed cv=int + cv_shuffle=True AND the input was polars with a single monotonic datetime column (or pandas DatetimeIndex),
+``_resolve_cv_and_val_cv`` silently swapped to TimeSeriesSplit, voiding cv_shuffle.
 
 Fix: respect explicit cv_shuffle=True; emit WARN-level log explaining that the explicit
-shuffle choice overrides temporal auto-detect (and that the temporal-leakage guarantee is
-consequently the caller's responsibility).
+shuffle choice overrides temporal auto-detect (and that the temporal-leakage guarantee is consequently the caller's responsibility).
 """
 
 from __future__ import annotations

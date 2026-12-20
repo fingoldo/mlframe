@@ -1,9 +1,8 @@
 """Micro-bench: O(C*P) ``cols.index`` per-name resolution vs an O(C+P) ``name->index`` map.
 
-In ``_fit_impl_core._fit_impl`` the post-categorize step resolved every target name and every categorical
-feature name to its column index with ``[cols.index(col) for col in names]``. ``list.index`` is a linear scan,
-so resolving P names against C columns is O(C*P). On a wide frame (thousands of columns, hundreds of
-categoricals) that is a measurable, avoidable cost on the fit hot path.
+In ``_fit_impl_core._fit_impl`` the post-categorize step resolved every target name and every categorical feature name to its column index with
+``[cols.index(col) for col in names]``. ``list.index`` is a linear scan, so resolving P names against C columns is O(C*P). On a wide frame (thousands of
+columns, hundreds of categoricals) that is a measurable, avoidable cost on the fit hot path.
 
 The fix builds ``name_to_idx = {c: i for i, c in enumerate(cols)}`` once (O(C)) and resolves each name in O(1),
 making the whole resolution O(C+P). The result is bit-identical: same indices, same order.

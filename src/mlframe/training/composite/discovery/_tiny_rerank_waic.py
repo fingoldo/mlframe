@@ -1,6 +1,5 @@
-"""WAIC tie-break for the tiny-model rerank, carved out of ``_tiny_rerank.py`` to keep that module under the
-1000-LOC house limit. ``_apply_waic_tiebreak`` is imported back into ``_tiny_rerank`` and called as a plain function
-(it takes ``self`` explicitly), so the rerank call site is unchanged.
+"""WAIC tie-break for the tiny-model rerank, carved out of ``_tiny_rerank.py`` to keep that module under the 1000-LOC house limit. ``_apply_waic_tiebreak`` is
+imported back into ``_tiny_rerank`` and called as a plain function (it takes ``self`` explicitly), so the rerank call site is unchanged.
 """
 from __future__ import annotations
 
@@ -20,11 +19,10 @@ logger = logging.getLogger(__name__)
 
 
 def apply_honest_oof_floor(self, kept_specs: list[Any], agg_scores: Any, honest_oof: Any, honest_oof_baseline: Any) -> tuple[list[Any], Any]:
-    """Enforce the honest-OOF floor as a REJECTION, not just a rank key: drop specs whose MEASURED honest reconstruction
-    cannot beat ``min(raw-y, AR-lag)`` within tolerance. Without this honest-OOF only reorders (the raw-baseline gate is
-    off by default) so a spec worse than the lag_predict failsafe we deploy anyway is still carried into the ensemble
-    (prod: 13.30 ensemble vs 11.58 lag floor). Specs absent from ``honest_oof`` (degenerate measurement) keep their CV
-    rank. Returns the (possibly filtered) ``(kept_specs, agg_scores)``; also refreshes ``self._tiny_rerank_scores``.
+    """Enforce the honest-OOF floor as a REJECTION, not just a rank key: drop specs whose MEASURED honest reconstruction cannot beat ``min(raw-y, AR-lag)`` within
+    tolerance. Without this honest-OOF only reorders (the raw-baseline gate is off by default) so a spec worse than the lag_predict failsafe we deploy anyway is
+    still carried into the ensemble (prod: 13.30 ensemble vs 11.58 lag floor). Specs absent from ``honest_oof`` (degenerate measurement) keep their CV rank. Returns
+    the (possibly filtered) ``(kept_specs, agg_scores)``; also refreshes ``self._tiny_rerank_scores``.
     """
     if not (math.isfinite(honest_oof_baseline) and bool(getattr(self.config, "honest_oof_floor_reject_enabled", True))):
         return kept_specs, agg_scores
@@ -123,10 +121,9 @@ def _apply_waic_tiebreak(self, order, kept_specs, agg_scores, names, *, y_screen
     from ._eval_waic import compute_transform_waic
 
     n_folds = int(getattr(self.config, "transform_waic_n_folds", 4) or 4)
-    # `self.random_seed` does not exist on CompositeTargetDiscovery -- the configured seed lives at
-    # `self.config.random_state` (which every other call site in the sibling _tiny_rerank.py module
-    # reads correctly). The old `getattr(self, "random_seed", 0)` always fell through to the
-    # default, silently pinning this K-fold split to seed 0 regardless of the caller's random_state.
+    # `self.random_seed` does not exist on CompositeTargetDiscovery -- the configured seed lives at `self.config.random_state` (which every other call site in the
+    # sibling _tiny_rerank.py module reads correctly). The old `getattr(self, "random_seed", 0)` always fell through to the default, silently pinning this K-fold
+    # split to seed 0 regardless of the caller's random_state.
     rs = int(getattr(self.config, "random_state", 42) or 0)
     yb = np.asarray(y_screen, dtype=np.float64).ravel()
     # One float64 valid-row matrix per base, shared by every spec on it: the per-spec cast copied the same (n, F) block

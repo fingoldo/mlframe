@@ -19,6 +19,7 @@ from ._ktc_fallback import device_from_rows, host_device_sweep
 logger = logging.getLogger(__name__)
 
 _SWEEP_COLUMNS = 64
+# literal-set-ok: row grid of this kernel's own sweep, chosen for its cost curve, not a setting shared with the other sweeps
 _SWEEP_ROWS = [2_000, 10_000, 30_000, 100_000, 400_000]
 _N_BINS = 10
 _SALT = 1

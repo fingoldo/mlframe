@@ -36,16 +36,14 @@ def test_cap_bounds_run_length(cap):
     """Cap bounds run length."""
     x = _stream(1, 2000)
     res = bocpd_features(x, max_run_length=cap)
-    # The retained vector holds run lengths 0..cap (cap+1 slots), so MAP run length is bounded by cap --
-    # without the cap it would grow toward T (=2000 here).
+    # The retained vector holds run lengths 0..cap (cap+1 slots), so MAP run length is bounded by cap -- without the cap it would grow toward T (=2000 here).
     assert np.nanmax(res["max_run_length"]) <= cap + 1e-9
     # Expected run length likewise bounded by the cap.
     assert np.nanmax(res["expected_run_length"]) <= cap + 1e-6
 
 
 def test_default_cap_matches_uncapped_on_typical_stream():
-    # Default cap (1000) must not change results vs uncapped on a realistic-length stream whose
-    # run lengths stay well under 1000 (hazard default ~1/250).
+    # Default cap (1000) must not change results vs uncapped on a realistic-length stream whose run lengths stay well under 1000 (hazard default ~1/250).
     """Default cap matches uncapped on typical stream."""
     x = _stream(7, 800)
     default = bocpd_features(x)  # max_run_length=1000 default

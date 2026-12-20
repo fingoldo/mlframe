@@ -1,29 +1,22 @@
 """BIZ-VALUE: the SYNTHESIS + DROPPING blind-spot matrix.
 
-This file systematically probes the two headline capability questions for the
-feature-selection family, family-by-family, as behavioral biz_value tests:
+This file systematically probes the two headline capability questions for the feature-selection family, family-by-family, as behavioral biz_value tests:
 
 (A) SYNTHESIS -- can the FE-capable selector (full-mode ``MRMR``) RECOVER a
     target that ONLY a synthesized feature exposes?  For each interaction /
-    transform family we build a tiny synthetic where the RAW columns carry
-    ~0 LINEAR (univariate) signal but a single synthesized feature carries
-    strong signal, and assert the FE-on selection lifts a held-out LINEAR
+    transform family we build a tiny synthetic where the RAW columns carry ~0 LINEAR (univariate) signal but a single synthesized feature carries strong signal, and
+    assert the FE-on selection lifts a held-out LINEAR
     downstream AUC over a raw-only selection by a measured floor.  Where the
-    FE machinery genuinely cannot synthesize a family, the test is written to
-    the CORRECT behavior and ``xfail``-ed with the measured miss -- a documented
-    capability GAP, never a weakened assertion. The 3-way XOR (XOR3) is RECOVERED by
-    the ``fe_hybrid_orth_triplet_enable`` cross-basis synthesizer, and the parity of a
-    binned continuous column (MODULAR) by the adaptive Fourier detector.
+    FE machinery genuinely cannot synthesize a family, the test is written to the CORRECT behavior and ``xfail``-ed with the measured miss -- a documented
+    capability GAP, never a weakened assertion. The 3-way XOR (XOR3) is RECOVERED by the ``fe_hybrid_orth_triplet_enable`` cross-basis synthesizer, and the parity
+    of a binned continuous column (MODULAR) by the adaptive Fourier detector.
 
 (B) DROPPING -- does the selector correctly DROP a redundancy / decoy column
     in favour of the real signal?  For each redundancy / decoy family we put
-    ONE real signal column next to one decoy and assert the decoy is excluded
-    (or, for a redundant TWIN, that the redundant PAIR collapses to a single
+    ONE real signal column next to one decoy and assert the decoy is excluded (or, for a redundant TWIN, that the redundant PAIR collapses to a single
     survivor -- never both).  This is probed for BOTH the redundancy-aware
-    filter (``MRMR``) AND a wrapper selector (``RFECV``); the asymmetry between
-    them (MRMR dedups twins / rejects realistic-marginal noise, the embedded
-    wrapper does not) is the load-bearing finding and is pinned as explicit
-    xfail GAPs on the wrapper rather than hidden.
+    filter (``MRMR``) AND a wrapper selector (``RFECV``); the asymmetry between them (MRMR dedups twins / rejects realistic-marginal noise, the embedded wrapper
+    does not) is the load-bearing finding and is pinned as explicit xfail GAPs on the wrapper rather than hidden.
 
 All fits are TINY (n<=800), fixed-seed, single representative under fast mode.
 Measured floors sit 5-15% below a once-measured value.  ASCII prints only.
@@ -72,9 +65,8 @@ _RAW_ONLY = dict(
     fe_conditional_dispersion_enable=False,
     fe_wavelet_enable=False,
     fe_hybrid_orth_pair_enable=False,
-    # The MASTER hybrid-orth switch: the univariate orthogonal-poly basis (e.g. x0__He2) is produced via this,
-    # NOT via fe_univariate_basis_enable / fe_hybrid_orth_pair_enable (a separate family), so a univariate He2
-    # leaks into "raw-only" and collapses the FE-vs-raw delta unless the master is off here too.
+    # The MASTER hybrid-orth switch: the univariate orthogonal-poly basis (e.g. x0__He2) is produced via this, NOT via fe_univariate_basis_enable /
+    # fe_hybrid_orth_pair_enable (a separate family), so a univariate He2 leaks into "raw-only" and collapses the FE-vs-raw delta unless the master is off here too.
     fe_hybrid_orth_enable=False,
     fe_auto_escalation_enable=False,
     fe_pair_prewarp_enable=False,
@@ -131,8 +123,7 @@ def _has_engineered(names) -> bool:
 def _mk(score_fn, *, ncols: int = 6, seed: int = 1, thr="median"):
     """Tiny synthetic: standard-normal raw columns, binary y from ``score_fn``.
 
-    Threshold defaults to the median so the target is balanced; pass a float
-    to override (e.g. 0.0 for sign-symmetric scores)."""
+    Threshold defaults to the median so the target is balanced; pass a float to override (e.g. 0.0 for sign-symmetric scores)."""
     rng = np.random.default_rng(seed)
     X = rng.normal(size=(_N, ncols))
     s = score_fn(X, rng)
@@ -145,9 +136,8 @@ def _mk(score_fn, *, ncols: int = 6, seed: int = 1, thr="median"):
 # ===========================================================================
 # (A) SYNTHESIS MATRIX
 #
-# Each entry: (family_id, score_fn, threshold, downstream_floor, gap_reason).
-# gap_reason is None for families the FE recovers; a string => xfail GAP.
-# The floor is the measured (FE_auc - raw_auc) delta minus a 5-15% margin.
+# Each entry: (family_id, score_fn, threshold, downstream_floor, gap_reason). gap_reason is None for families the FE recovers; a string => xfail GAP. The floor is
+# the measured (FE_auc - raw_auc) delta minus a 5-15% margin.
 # ===========================================================================
 _SYNTH_FAMILIES = [
     # family,        score_fn,                                            thr,      floor,  gap_reason
@@ -190,8 +180,7 @@ def test_synthesis_matrix(family, score_fn, thr, floor, gap):
     """SYNTHESIS: does full-mode MRMR FE recover a target ONLY a synthesized
     feature exposes?  Floor is on (FE_auc - raw_auc) for a held-out LogReg.
 
-    A documented capability GAP (MODULAR) is asserted to the CORRECT behavior
-    and recorded as a known gap -- not weakened -- so the miss stays visible. XOR3 is now
+    A documented capability GAP (MODULAR) is asserted to the CORRECT behavior and recorded as a known gap -- not weakened -- so the miss stays visible. XOR3 is now
     recovered via the triplet cross-basis synthesizer in _FE_FULL."""
     df, y = _build_synth(family, score_fn, thr)
     fe_auc, fe_names = _sel_auc(_FE_FULL, df, y)
@@ -213,11 +202,9 @@ def test_synthesis_matrix(family, score_fn, thr, floor, gap):
 
 @pytest.mark.timeout(1800)
 def test_synthesis_xor3_recovered_by_triplet_synthesizer():
-    """Regression sensor for the closed 3-way-XOR synthesis gap: the triplet
-    cross-basis synthesizer (``fe_hybrid_orth_triplet_enable``, wired into
-    _FE_FULL) must emit a single feature carrying ``sign(x0*x1*x2)`` so a linear
-    downstream lifts to ~0.99 AUC, while raw-only and pair-only FE both miss it
-    (every pair MI is ~0). Always runs (not behind fast_subset sampling)."""
+    """Regression sensor for the closed 3-way-XOR synthesis gap: the triplet cross-basis synthesizer (``fe_hybrid_orth_triplet_enable``, wired into _FE_FULL) must emit
+    a single feature carrying ``sign(x0*x1*x2)`` so a linear downstream lifts to ~0.99 AUC, while raw-only and pair-only FE both miss it (every pair MI is ~0).
+    Always runs (not behind fast_subset sampling)."""
     df, y = _mk(lambda X, r: X[:, 0] * X[:, 1] * X[:, 2], thr=0.0)
     fe_auc, fe_names = _sel_auc(_FE_FULL, df, y)
     raw_auc, _ = _sel_auc(_RAW_ONLY, df, y)
@@ -317,10 +304,9 @@ def test_mrmr_dropping_matrix(family, decoy, kind, gap):
         # A leak proxy should be dropped but is the single most relevant feature for a pure-MI filter.
         known_gap(f"{gap} [selection={sel}]", gap_closed="decoy" not in sel)
     if kind == "twin":
-        # x_real and the decoy are MI-identical (exact dup, sign flip, scale, monotone warp all bin to the
-        # same quantile codes), so WHICH twin survives is name-determined by the order-invariant tie-break,
-        # not index-determined -- asserting "x_real specifically" would contradict column-order-invariance.
-        # The genuine contract is: the redundant pair COLLAPSES to exactly one survivor.
+        # x_real and the decoy are MI-identical (exact dup, sign flip, scale, monotone warp all bin to the same quantile codes), so WHICH twin survives is name-determined
+        # by the order-invariant tie-break, not index-determined -- asserting "x_real specifically" would contradict column-order-invariance. The genuine contract is: the
+        # redundant pair COLLAPSES to exactly one survivor.
         twin_kept = {"x_real", "decoy"} & set(sel)
         assert len(twin_kept) == 1, f"{family}: redundant twin pair must collapse to exactly ONE survivor; kept={sorted(twin_kept)} sel={sel}"
     else:  # pure decoy
@@ -328,9 +314,8 @@ def test_mrmr_dropping_matrix(family, decoy, kind, gap):
         assert "decoy" not in sel, f"{family}: pure decoy admitted into selection: {sel}"
 
 
-# RFECV (embedded wrapper) is NOT redundancy/decoy-aware. We pin which families
-# it handles and which it admits as documented GAPs -- the MRMR-vs-wrapper
-# asymmetry is the headline of the matrix.
+# RFECV (embedded wrapper) is NOT redundancy/decoy-aware. We pin which families it handles and which it admits as documented GAPs -- the MRMR-vs-wrapper asymmetry
+# is the headline of the matrix.
 _RFECV_DROP = [
     ("exact_dup", lambda x, y, r: x.copy(), "decoy", None),
     ("constant", lambda x, y, r: np.full(_N, 3.0), "decoy", None),
@@ -355,16 +340,14 @@ _RFECV_DROP = [
 )
 def test_rfecv_dropping_matrix(family, decoy, kind, gap):
     """DROPPING (wrapper RFECV): exact-dup + constant are dropped; redundant
-    scaled copies / realistic-marginal noise / ID-like decoys are ADMITTED.
-    The admissions are written to the CORRECT behavior and recorded as known gaps."""
+    scaled copies / realistic-marginal noise / ID-like decoys are ADMITTED. The admissions are written to the CORRECT behavior and recorded as known gaps."""
     df, y = _drop_dataset(decoy)
     sel = _make_rfecv("binary")
     sel.fit(df, y)
     names = selected_names(sel)
     print(f"RFECV {family:18s} sel={names} decoy_in={'decoy' in names}")
-    # The signal must survive somewhere. For a redundant twin (scaled_copy) the
-    # signal is carried by EITHER x_real OR its copy, so accept either; for the
-    # pure-decoy families x_real itself must survive.
+    # The signal must survive somewhere. For a redundant twin (scaled_copy) the signal is carried by EITHER x_real OR its copy, so accept either; for the pure-decoy
+    # families x_real itself must survive.
     if family == "scaled_copy":
         assert ("x_real" in names) or ("decoy" in names), f"{family}: RFECV dropped BOTH the signal and its copy: {names}"
     else:
@@ -376,14 +359,11 @@ def test_rfecv_dropping_matrix(family, decoy, kind, gap):
 
 @pytest.mark.timeout(1800)
 def test_rfecv_id_like_sequence_guard():
-    """CLOSED GAP regression sensor: the ``drop_id_like_sequences`` guard drops a
-    near-unique + affine-spaced ID-like decoy that a TREE estimator would otherwise
+    """CLOSED GAP regression sensor: the ``drop_id_like_sequences`` guard drops a near-unique + affine-spaced ID-like decoy that a TREE estimator would otherwise
     memorise via split-frequency bias -- WITHOUT touching a weak recoverable signal.
 
-    Exercised with a RandomForest + the recall-oriented one_se_max rule (the matrix
-    uses LogReg, whose linear coef already starves the arange decoy; the FI gap is
-    tree-specific, and one_se_max keeps the decoy inside the 1-SE band where the
-    tree's split-frequency-biased FI ranks it). Three assertions:
+    Exercised with a RandomForest + the recall-oriented one_se_max rule (the matrix uses LogReg, whose linear coef already starves the arange decoy; the FI gap is
+    tree-specific, and one_se_max keeps the decoy inside the 1-SE band where the tree's split-frequency-biased FI ranks it). Three assertions:
       (1) the arange ID decoy is dropped (the gap);
       (2) a weak low-card-binnable signal is KEPT (the PB-5 safety gate);
       (3) a weak continuous signal is KEPT (continuous != near-unique-affine)."""
@@ -446,9 +426,8 @@ def test_rfecv_id_like_sequence_guard():
 @pytest.mark.slow
 @pytest.mark.timeout(1800)
 def test_rfecv_near_dup_corr_guard():
-    """CLOSED GAP regression sensor: the ``drop_near_dup_corr`` guard drops a near-exact
-    monotone replica (a scaled/shifted copy) at fit entry so RFECV no longer admits the
-    redundant copy -- WITHOUT collapsing a legitimately-distinct correlated pair.
+    """CLOSED GAP regression sensor: the ``drop_near_dup_corr`` guard drops a near-exact monotone replica (a scaled/shifted copy) at fit entry so RFECV no longer
+    admits the redundant copy -- WITHOUT collapsing a legitimately-distinct correlated pair.
 
     Four assertions:
       (1) a scaled copy (100*x, |Spearman|=1.0) is dropped, keeping the original;
@@ -518,10 +497,8 @@ def test_rfecv_near_dup_corr_guard():
 @pytest.mark.slow
 @pytest.mark.timeout(1800)
 def test_rfecv_synthesis_blindspot_quadratic():
-    """SYNTHESIS blind-spot for the wrapper: RFECV has NO feature-engineering,
-    so on a purely non-additive target (``y=sign(x0^2 - median)``) it cannot
-    synthesize the quadratic and its linear-estimator selection stays at chance
-    downstream -- the documented reason MRMR (FE-capable) is the recovery path."""
+    """SYNTHESIS blind-spot for the wrapper: RFECV has NO feature-engineering, so on a purely non-additive target (``y=sign(x0^2 - median)``) it cannot synthesize the
+    quadratic and its linear-estimator selection stays at chance downstream -- the documented reason MRMR (FE-capable) is the recovery path."""
     df, y = _mk(lambda X, r: X[:, 0] ** 2, thr="median")
     sel = _make_rfecv("binary")
     sel.fit(df, y)
@@ -529,13 +506,10 @@ def test_rfecv_synthesis_blindspot_quadratic():
     m = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000))
     auc = float(np.mean([roc_auc_score(y.values, m.fit(Xt, y.values).predict_proba(Xt)[:, 1])]))
     print(f"RFECV synth QUADRATIC in-sample linear auc={auc:.3f}")
-    # Linear model on raw quadratic-signal columns is ~chance; this is the GAP
-    # the FE-capable MRMR closes (see test_synthesis_matrix[QUADRATIC]).
-    # ASSERTED, not xfailed. `pytest.xfail(...)` called imperatively as the last statement throws the
-    # measurement away: the test is reported as xfailed whatever the number came out as, so if the gap
-    # this documents ever CLOSED -- the FS method learning to synthesize the feature -- nobody would
-    # find out, and if it got worse nobody would either. The gap is real and expected, so it is pinned
-    # as a bound with the measured value in the message instead.
+    # Linear model on raw quadratic-signal columns is ~chance; this is the GAP the FE-capable MRMR closes (see test_synthesis_matrix[QUADRATIC]). ASSERTED, not
+    # xfailed. `pytest.xfail(...)` called imperatively as the last statement throws the measurement away: the test is reported as xfailed whatever the number came out
+    # as, so if the gap this documents ever CLOSED -- the FS method learning to synthesize the feature -- nobody would find out, and if it got worse nobody would
+    # either. The gap is real and expected, so it is pinned as a bound with the measured value in the message instead.
     assert auc < 0.75, (
         f"RFECV cannot synthesize a quadratic (no FE); linear downstream stays near chance (auc={auc:.3f}) -- but auc={auc:.3f} is ABOVE the near-chance bound this gap predicts. "
         "If the method now synthesizes this signal, delete the gap note and assert the new floor."

@@ -1,12 +1,10 @@
 """The oracle's exact mutual information, checked against a library this repository did not write.
 
-The oracle's closed form and every test of it were written here, against one understanding of one formula.
-A shared misunderstanding survives that arrangement intact, which is why the comparison below is against
-`dit` -- a third-party package with its own distribution object and its own `I(X;Y)`.
+The oracle's closed form and every test of it were written here, against one understanding of one formula. A shared misunderstanding survives that arrangement
+intact, which is why the comparison below is against `dit` -- a third-party package with its own distribution object and its own `I(X;Y)`.
 
-Both sides are given the same exact joint law, so a disagreement cannot be a binning or sampling artefact.
-One of the tests below is the teeth check: with a deliberately wrong value substituted for the oracle's,
-the comparison must fail, or the agreements prove nothing.
+Both sides are given the same exact joint law, so a disagreement cannot be a binning or sampling artefact. One of the tests below is the teeth check: with a
+deliberately wrong value substituted for the oracle's, the comparison must fail, or the agreements prove nothing.
 """
 
 from __future__ import annotations

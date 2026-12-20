@@ -16,8 +16,10 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from ._finite_or_zero_gpu import finite_or_zero
 from ._fe_usability_signal import _crit_np_dtype
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -51,20 +53,22 @@ def _resolve_pending_blocks(cp: Any, pending: list, use_corr: bool, candidate_ba
         return
     deg_index = {int(d): i for i, d in enumerate(degrees)}
     widths = [int(item[4].shape[0]) for item in pending]
-    parts = [cp.concatenate([item[4].astype(cp.float64), cp.asarray(item[5], dtype=cp.float64)] + ([cp.asarray(item[6], dtype=cp.float64)] if use_corr else [])) for item in pending]  # Intentional float64: flags, MI and scores ride one double buffer
-    flat = cp.asnumpy(cp.concatenate(parts))  # ONE read for every block and basis of the call
+    # the flags, the MI and the scores of every block each joined in their own type (one launch a kind), then the kinds cast into one double buffer by the copy that joins them: a fixed
+    # handful of launches and ONE read for every block and basis of the call (a cast per piece before: two launches a block and basis)
+    kinds = [[item[4] for item in pending], [item[5] for item in pending]] + ([[item[6] for item in pending]] if use_corr else [])
+    parts = [k[0] if len(k) == 1 else cp.concatenate(k) for k in kinds]
+    flat = cp.asnumpy(cp.concatenate(parts, dtype=cp.float64, casting="unsafe"))  # Intentional float64: flags, MI and scores ride one double buffer
+    total = sum(widths)
     offset = 0
-    stride = 3 if use_corr else 2
     for (first_entry, bi, meta, block_entries, _u, _m, _a), w in zip(pending, widths):
-        chunk = flat[offset : offset + stride * w]
-        offset += stride * w
-        usable = chunk[:w] > 0.5
-        mi = chunk[w : 2 * w]
+        usable = flat[offset : offset + w] > 0.5
+        mi = flat[total + offset : total + offset + w]
         if use_corr:
-            ac = chunk[2 * w : 3 * w]
+            ac = flat[2 * total + offset : 2 * total + offset + w]
             score = np.where(ac < 0.0, 0.0, ac)  # the kernel marks a degenerate column with -1
         else:
             score = mi
+        offset += w
         basis = candidate_bases[bi]
         for j in np.flatnonzero(usable):
             ci, _basis, d = meta[int(j)]
@@ -97,7 +101,8 @@ def _finite_filled(X: Any, col: str, dt: Any) -> np.ndarray:
 
 def _pretransform_block_on_device(cp: Any, X: Any, block_cols: Sequence[str], transform_variants: tuple, dt: Any) -> "tuple[Any, list] | None":
     """``((n, K) device matrix, entries)`` of the non-constant pre-transformed variants of the columns, made by one fused launch from the source columns (uploaded once, not once per variant);
-    ``None`` when a variant is outside the kernel or the criterion dtype is not float32. The entries are ``(column, pre-transform, None)`` in the host enumeration order."""
+    ``None`` when a variant is outside the kernel or the criterion dtype is not float32. The entries are ``(column, pre-transform, None)`` in the host enumeration order.
+    """
     from ._orth_pretransform_twin_gpu import PRETRANSFORM_CODE, orth_pretransform_dev, orth_pretransform_row_std
 
     if np.dtype(dt) != np.float32 or any(pt not in PRETRANSFORM_CODE for pt in transform_variants):
@@ -124,6 +129,7 @@ def _pretransform_block_on_device(cp: Any, X: Any, block_cols: Sequence[str], tr
     return block, entries
 
 
+@oom_resilient
 def routing_scores_on_device(
     X: Any,
     cols: Sequence[str],
@@ -193,7 +199,7 @@ def routing_scores_on_device(
                 # every cell of the block is scored on the device and read with the other blocks below; an unusable cell (non-finite or constant) has its values replaced first so that it cannot disturb the
                 # kernels, and its scores are dropped by the validity flags on the host
                 usable_d, col_mean = cell_validity_device(cp, cand)
-                sel = cp.nan_to_num(cand, nan=0.0, posinf=0.0, neginf=0.0)
+                sel = finite_or_zero(cp, cand)
                 mi_d = _plugin_mi_classif_batch_cuda_resident(sel, y_gpu, int(nbins), y_min=y_min, n_classes=n_classes, relax_binning=True, return_device=True)
                 ac_d = _gpu_batched_abs_corr(cp, sel, y_f_gpu, mu=col_mean) if use_corr else None
                 pending.append((entry_no, bi, meta, entries, usable_d, mi_d, ac_d))
@@ -208,5 +214,6 @@ def routing_scores_on_device(
         route_score = np.array([r[8] for r in records], dtype=np.float64)  # Intentional float64: routing score vector
         return cand_cols, cand_meta, eng_mi, route_score
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "routing_device_failed", logging.WARNING, "device routing cells failed (%s: %s); using the host path", type(exc).__name__, exc)
         return None

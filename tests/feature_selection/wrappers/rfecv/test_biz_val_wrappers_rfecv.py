@@ -1,9 +1,8 @@
 """biz_val tests for ``RFECV`` (feature_selection/wrappers/_rfecv.py).
 
 Per CLAUDE.md "Every new ML trick gets a biz_val synthetic test":
-each test asserts a SYNTHETIC measurable WIN that locks in RFECV's
-core parameters. A future code change that silently breaks one of
-these will fail the matching assertion.
+each test asserts a SYNTHETIC measurable WIN that locks in RFECV's core parameters. A future code change that silently breaks one of these will fail the
+matching assertion.
 
 Naming: ``test_biz_val_rfecv_<parameter>_<scenario>``.
 """
@@ -20,8 +19,7 @@ warnings.filterwarnings("ignore")
 
 
 def _signal_plus_noise(n=2000, p_signal=3, p_noise=10, seed=42):
-    """Linear binary target with ``p_signal`` true features and
-    ``p_noise`` pure-noise features."""
+    """Linear binary target with ``p_signal`` true features and ``p_noise`` pure-noise features."""
     rng = np.random.default_rng(seed)
     X_signal = rng.normal(size=(n, p_signal))
     X_noise = rng.normal(size=(n, p_noise))
@@ -31,10 +29,8 @@ def _signal_plus_noise(n=2000, p_signal=3, p_noise=10, seed=42):
 
 
 def _correlated_redundant(n=2000, seed=42):
-    """4 correlated features (rho ~0.95) + 1 unique informative + 5
-    noise. Greedy selection might pick from the correlated cluster
-    only; stability selection should additionally surface the unique
-    informative."""
+    """4 correlated features (rho ~0.95) + 1 unique informative + 5 noise. Greedy selection might pick from the correlated cluster only; stability selection should
+    additionally surface the unique informative."""
     rng = np.random.default_rng(seed)
     base = rng.normal(size=n)
     X_corr = np.column_stack([base + 0.1 * rng.normal(size=n) for _ in range(4)])
@@ -46,8 +42,7 @@ def _correlated_redundant(n=2000, seed=42):
 
 
 def _support_indices(sel):
-    """Return support_ as integer indices regardless of whether RFECV
-    exposes a boolean mask or an integer-array support."""
+    """Return support_ as integer indices regardless of whether RFECV exposes a boolean mask or an integer-array support."""
     s = sel.support_
     if s.dtype == bool:
         return [int(i) for i in np.flatnonzero(s)]
@@ -60,18 +55,13 @@ def _support_indices(sel):
 
 
 def test_biz_val_rfecv_n_features_selection_rule_one_se_min_picks_smaller():
-    """``n_features_selection_rule='one_se_min'`` must pick <= the
-    number of features as ``='argmax'`` on a target with 3 strong +
-    10 noise. The 1-SE rule trades a tiny mean-score loss for a
-    smaller, more interpretable model.
+    """``n_features_selection_rule='one_se_min'`` must pick <= the number of features as ``='argmax'`` on a target with 3 strong + 10 noise. The 1-SE rule trades a
+    tiny mean-score loss for a smaller, more interpretable model.
 
-    The 1-SE guarantee (one_se_min <= argmax) only holds when BOTH rules
-    reference the SAME score: argmax maximises the std-penalised
-    ``ultimate_perf`` (mean - std_perf_weight*std - feature_cost*N), while the
-    1-SE band is built on the RAW cv mean. With the default std_perf_weight=0.1
-    the penalised argmax can land on a different (smaller-variance) N than the
-    raw-mean peak, so one_se_min can legitimately exceed it. Pin both weights to
-    0 here so argmax == raw-mean argmax and the parsimony inequality is provable.
+    The 1-SE guarantee (one_se_min <= argmax) only holds when BOTH rules reference the SAME score: argmax maximises the std-penalised ``ultimate_perf`` (mean -
+    std_perf_weight*std - feature_cost*N), while the 1-SE band is built on the RAW cv mean. With the default std_perf_weight=0.1 the penalised argmax can land on a
+    different (smaller-variance) N than the raw-mean peak, so one_se_min can legitimately exceed it. Pin both weights to 0 here so argmax == raw-mean argmax and the
+    parsimony inequality is provable.
     """
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
@@ -105,10 +95,8 @@ def test_biz_val_rfecv_n_features_selection_rule_one_se_min_picks_smaller():
 
 
 def test_biz_val_rfecv_stability_selection_recovers_signal_features():
-    """With ``stability_selection=True`` + bootstrap voting, RFECV
-    should select features that appear in the majority of bootstrap
-    runs. On a clean signal-plus-noise target, the 3 signal features
-    must all be in the support_."""
+    """With ``stability_selection=True`` + bootstrap voting, RFECV should select features that appear in the majority of bootstrap runs. On a clean signal-plus-noise
+    target, the 3 signal features must all be in the support_."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -138,10 +126,8 @@ def test_biz_val_rfecv_stability_selection_recovers_signal_features():
 
 
 def test_biz_val_rfecv_must_include_keeps_specified_feature():
-    """``must_include=['x_noise_5']`` (a pure-noise column) must
-    remain in support_ after RFECV runs. Without the constraint,
-    a noise feature would never survive feature elimination on this
-    target. Catches regressions in the must_include enforcement."""
+    """``must_include=['x_noise_5']`` (a pure-noise column) must remain in support_ after RFECV runs. Without the constraint, a noise feature would never survive
+    feature elimination on this target. Catches regressions in the must_include enforcement."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -171,17 +157,12 @@ def test_biz_val_rfecv_must_include_keeps_specified_feature():
 
 
 def test_biz_val_rfecv_conditional_permutation_keeps_unique_informative_under_correlation():
-    """Vanilla permutation importance assigns ZERO importance to each
-    member of a correlated cluster (the model still predicts via the
-    redundant copies). Conditional permutation breaks this by
-    permuting WITHIN leaves of a tree on ``X_{-j}``, preserving the
-    joint distribution.
+    """Vanilla permutation importance assigns ZERO importance to each member of a correlated cluster (the model still predicts via the redundant copies). Conditional
+    permutation breaks this by permuting WITHIN leaves of a tree on ``X_{-j}``, preserving the joint distribution.
 
     Floor: with ``importance_getter='conditional_permutation'``, the
-    UNIQUE informative feature ``x4`` (not in the correlated cluster)
-    must be selected. A vanilla-permutation run would also pick at
-    least one cluster member; the cluster's INTERNAL ranking is more
-    sensitive to CPI so that's not the cleanest signal."""
+    UNIQUE informative feature ``x4`` (not in the correlated cluster) must be selected. A vanilla-permutation run would also pick at least one cluster member; the
+    cluster's INTERNAL ranking is more sensitive to CPI so that's not the cleanest signal."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -201,8 +182,7 @@ def test_biz_val_rfecv_conditional_permutation_keeps_unique_informative_under_co
     sel.fit(df, y)
     selected = set(_support_indices(sel))
     assert 4 in selected, f"CPI must keep unique-informative x4; got selected={sorted(selected)}"
-    # And at least one of the correlated cluster {x0..x3} must also
-    # survive (each carries the same joint signal).
+    # And at least one of the correlated cluster {x0..x3} must also survive (each carries the same joint signal).
     assert any(i in selected for i in (0, 1, 2, 3)), f"CPI must keep >=1 correlated-cluster member; got selected={sorted(selected)}"
 
 
@@ -212,10 +192,8 @@ def test_biz_val_rfecv_conditional_permutation_keeps_unique_informative_under_co
 
 
 def test_biz_val_rfecv_feature_cost_penalizes_large_subsets():
-    """Strong ``feature_cost=0.5`` must force RFECV to pick a SMALLER
-    subset than ``feature_cost=0.0`` on the same data + estimator.
-    The cost adds a per-feature penalty to the CV score, biasing the
-    optimizer toward parsimony."""
+    """Strong ``feature_cost=0.5`` must force RFECV to pick a SMALLER subset than ``feature_cost=0.0`` on the same data + estimator. The cost adds a per-feature
+    penalty to the CV score, biasing the optimizer toward parsimony."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -246,11 +224,8 @@ def test_biz_val_rfecv_feature_cost_penalizes_large_subsets():
 
 
 def test_biz_val_rfecv_leakage_corr_threshold_detects_target_leak():
-    """A perfect-leak column (copy of y) must be detected and either
-    dropped (``leakage_action='raise'``-equivalent) or warned about
-    (``='warn'``). With the default 0.95 threshold and a copy of y,
-    the leakage detector must catch it. We assert it doesn't end up
-    as the #1 selected feature with a normal selection -- if the
+    """A perfect-leak column (copy of y) must be detected and either dropped (``leakage_action='raise'``-equivalent) or warned about (``='warn'``). With the default
+    0.95 threshold and a copy of y, the leakage detector must catch it. We assert it doesn't end up as the #1 selected feature with a normal selection -- if the
     detector is dead, perfect-leak feature dominates."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
@@ -260,8 +235,7 @@ def test_biz_val_rfecv_leakage_corr_threshold_detects_target_leak():
     )
 
     X, y, _ = make_signal_plus_noise(n=800, p_signal=3, p_noise=5, seed=42)
-    # Inject a column that's effectively y (perfect leak, slight noise
-    # so RFECV's strict 0.95 still flags it).
+    # Inject a column that's effectively y (perfect leak, slight noise so RFECV's strict 0.95 still flags it).
     rng = np.random.default_rng(0)
     leak = y.astype(np.float64) + 0.005 * rng.normal(size=len(y))
     X_with_leak = np.column_stack([X, leak])
@@ -282,10 +256,8 @@ def test_biz_val_rfecv_leakage_corr_threshold_detects_target_leak():
 
 
 def test_biz_val_rfecv_swap_top_k_yields_valid_support():
-    """``swap_top_k=3`` runs a final-pass swap routine; the resulting
-    support_ must remain a valid subset of the input features (no
-    duplicates, all indices within bounds). Catches regressions
-    where the swap pass could corrupt the support_ mask."""
+    """``swap_top_k=3`` runs a final-pass swap routine; the resulting support_ must remain a valid subset of the input features (no duplicates, all indices within
+    bounds). Catches regressions where the swap pass could corrupt the support_ mask."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -319,9 +291,7 @@ def test_biz_val_rfecv_swap_top_k_yields_valid_support():
     ],
 )
 def test_biz_val_rfecv_top_predictors_search_method_completes(search_method):
-    """``top_predictors_search_method`` parametrized over the 3 most
-    common strategies. Each must complete and produce a valid
-    support_ on a signal+noise target."""
+    """``top_predictors_search_method`` parametrized over the 3 most common strategies. Each must complete and produce a valid support_ on a signal+noise target."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -358,9 +328,7 @@ def test_biz_val_rfecv_top_predictors_search_method_completes(search_method):
     ],
 )
 def test_biz_val_rfecv_votes_aggregation_method_completes(votes_method):
-    """``votes_aggregation_method`` parametrized over 5 voting rules.
-    Each must complete; catches regressions in any of the aggregation
-    backends."""
+    """``votes_aggregation_method`` parametrized over 5 voting rules. Each must complete; catches regressions in any of the aggregation backends."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -387,9 +355,8 @@ def test_biz_val_rfecv_votes_aggregation_method_completes(votes_method):
 
 
 def test_biz_val_rfecv_use_last_fi_run_only_ignores_history():
-    """``use_last_fi_run_only=True`` must produce a valid result
-    (only the most recent feature-importance vector contributes to
-    voting). Catches regressions where the flag is silently ignored."""
+    """``use_last_fi_run_only=True`` must produce a valid result (only the most recent feature-importance vector contributes to voting). Catches regressions where the
+    flag is silently ignored."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -418,12 +385,10 @@ def test_biz_val_rfecv_use_last_fi_run_only_ignores_history():
 def test_biz_val_rfecv_random_state_reproducibility(seed):
     """``random_state=<seed>`` must produce identical support_ across two independent fits.
 
-    The search space is deliberately wide (p_noise=8, max_refits=8): on a wide grid the MBH
-    optimizer's RNG-driven candidate sampling is the divergence source -- with the optimizer
-    left unseeded (``np.random.default_rng(None)``) two same-seed fits propose different subsets
-    and the supports disagree by a borderline noise feature. RFECV now threads its deterministic
-    ``self._rng`` into the optimizer's ``random_state`` so the proposal sequence co-varies with
-    ``random_state`` only. A regression in that seeding fails this assertion."""
+    The search space is deliberately wide (p_noise=8, max_refits=8): on a wide grid the MBH optimizer's RNG-driven candidate sampling is the divergence source --
+    with the optimizer left unseeded (``np.random.default_rng(None)``) two same-seed fits propose different subsets and the supports disagree by a borderline noise
+    feature. RFECV now threads its deterministic ``self._rng`` into the optimizer's ``random_state`` so the proposal sequence co-varies with ``random_state`` only.
+    A regression in that seeding fails this assertion."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -453,8 +418,7 @@ def test_biz_val_rfecv_random_state_reproducibility(seed):
 
 @pytest.mark.parametrize("cv_folds", [2, 3, 5])
 def test_biz_val_rfecv_cv_folds_robust_to_value(cv_folds):
-    """RFECV with different CV fold counts must complete and produce
-    valid support. Parametrize over {2, 3, 5}."""
+    """RFECV with different CV fold counts must complete and produce valid support. Parametrize over {2, 3, 5}."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -479,8 +443,7 @@ def test_biz_val_rfecv_cv_folds_robust_to_value(cv_folds):
 
 @pytest.mark.parametrize("smooth_perf", [0, 1, 3])
 def test_biz_val_rfecv_smooth_perf_parametrize_completes(smooth_perf):
-    """``smooth_perf`` (rolling-mean window over CV iterations)
-    parametrized over {0=off, 1, 3}. Each must complete cleanly."""
+    """``smooth_perf`` (rolling-mean window over CV iterations) parametrized over {0=off, 1, 3}. Each must complete cleanly."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -506,8 +469,7 @@ def test_biz_val_rfecv_smooth_perf_parametrize_completes(smooth_perf):
 
 @pytest.mark.parametrize("nofeatures_dummy", [True, False])
 def test_biz_val_rfecv_nofeatures_dummy_scoring_completes(nofeatures_dummy):
-    """``nofeatures_dummy_scoring`` toggles whether the all-features
-    baseline scores against a dummy. Both modes must complete."""
+    """``nofeatures_dummy_scoring`` toggles whether the all-features baseline scores against a dummy. Both modes must complete."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -533,9 +495,7 @@ def test_biz_val_rfecv_nofeatures_dummy_scoring_completes(nofeatures_dummy):
 
 @pytest.mark.parametrize("max_refits", [3, 5, 10])
 def test_biz_val_rfecv_max_refits_caps_iterations(max_refits):
-    """``max_refits=N`` must constrain the optimizer to <= N fits.
-    Tested via runtime upper bound: more refits -> more time, but
-    never crash."""
+    """``max_refits=N`` must constrain the optimizer to <= N fits. Tested via runtime upper bound: more refits -> more time, but never crash."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -560,9 +520,7 @@ def test_biz_val_rfecv_max_refits_caps_iterations(max_refits):
 
 @pytest.mark.parametrize("scorer_name", ["accuracy", "roc_auc", "neg_log_loss"])
 def test_biz_val_rfecv_scoring_parametrize_completes(scorer_name):
-    """RFECV with different sklearn scorers (resolved via get_scorer)
-    must complete. Catches regressions in score-passing
-    infrastructure."""
+    """RFECV with different sklearn scorers (resolved via get_scorer) must complete. Catches regressions in score-passing infrastructure."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.metrics import get_scorer
@@ -574,8 +532,7 @@ def test_biz_val_rfecv_scoring_parametrize_completes(scorer_name):
 
     X, y, _ = make_signal_plus_noise(n=500, p_signal=3, p_noise=5, seed=42)
     df, _ys = as_df(X, y)
-    # RFECV requires a callable scorer (not a string name); resolve
-    # via sklearn's registry.
+    # RFECV requires a callable scorer (not a string name); resolve via sklearn's registry.
     scorer = get_scorer(scorer_name)
     sel = RFECV(
         estimator=RandomForestClassifier(random_state=42, n_estimators=15),
@@ -644,8 +601,7 @@ def test_biz_val_rfecv_cv_shuffle_completes(cv_shuffle):
 
 @pytest.mark.parametrize("nsplits", [3, 5])
 def test_biz_val_rfecv_early_stopping_val_nsplits_parametrize(nsplits):
-    """``early_stopping_val_nsplits`` parametrize. Controls early-
-    stopping validation CV split count."""
+    """``early_stopping_val_nsplits`` parametrize. Controls early-stopping validation CV split count."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -671,9 +627,7 @@ def test_biz_val_rfecv_early_stopping_val_nsplits_parametrize(nsplits):
 
 @pytest.mark.parametrize("votes_method", ["Minimax", "OG", "Copeland"])
 def test_biz_val_rfecv_votes_aggregation_extended(votes_method):
-    """``votes_aggregation_method`` extended parametrize for the
-    additional rules not in the iter 3 test (Minimax / OG /
-    Copeland)."""
+    """``votes_aggregation_method`` extended parametrize for the additional rules not in the iter 3 test (Minimax / OG / Copeland)."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -708,8 +662,7 @@ def test_biz_val_rfecv_votes_aggregation_extended(votes_method):
     ],
 )
 def test_biz_val_rfecv_signal_recovery_across_configurations(seed, p_signal, p_noise):
-    """Multi-axis parametrize: seed x p_signal x p_noise. Each combo
-    must surface >=1 signal feature in the top-half of support_."""
+    """Multi-axis parametrize: seed x p_signal x p_noise. Each combo must surface >=1 signal feature in the top-half of support_."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -741,8 +694,7 @@ def test_biz_val_rfecv_signal_recovery_across_configurations(seed, p_signal, p_n
 
 @pytest.mark.parametrize("swap_k", [0, 1, 3, 5])
 def test_biz_val_rfecv_swap_top_k_parametrize_completes(swap_k):
-    """``swap_top_k`` parametrize {0, 1, 3, 5}. Each must complete +
-    return a valid support_."""
+    """``swap_top_k`` parametrize {0, 1, 3, 5}. Each must complete + return a valid support_."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -769,8 +721,7 @@ def test_biz_val_rfecv_swap_top_k_parametrize_completes(swap_k):
 
 @pytest.mark.parametrize("noimp_iters", [2, 5, 10])
 def test_biz_val_rfecv_max_noimproving_iters_parametrize(noimp_iters):
-    """``max_noimproving_iters`` parametrize. Controls patience
-    before optimizer stops on no-improvement."""
+    """``max_noimproving_iters`` parametrize. Controls patience before optimizer stops on no-improvement."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -804,8 +755,7 @@ def test_biz_val_rfecv_max_noimproving_iters_parametrize(noimp_iters):
     ],
 )
 def test_biz_val_rfecv_perf_weight_parametrize_completes(mean_weight, std_weight):
-    """``mean_perf_weight`` x ``std_perf_weight`` cross-parametrize.
-    All combinations must complete + produce valid support_."""
+    """``mean_perf_weight`` x ``std_perf_weight`` cross-parametrize. All combinations must complete + produce valid support_."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -839,8 +789,7 @@ def test_biz_val_rfecv_perf_weight_parametrize_completes(mean_weight, std_weight
     ],
 )
 def test_biz_val_rfecv_n_features_selection_rule_parametrize(n_features_rule):
-    """``n_features_selection_rule`` parametrize across all three
-    documented rules."""
+    """``n_features_selection_rule`` parametrize across all three documented rules."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -865,8 +814,7 @@ def test_biz_val_rfecv_n_features_selection_rule_parametrize(n_features_rule):
 
 
 def test_biz_val_rfecv_property_no_crash_on_random_configs():
-    """Hypothesis property test: RFECV must complete cleanly across
-    a random sweep of (n, p_signal, p_noise, cv, seed)."""
+    """Hypothesis property test: RFECV must complete cleanly across a random sweep of (n, p_signal, p_noise, cv, seed)."""
     pytest.importorskip("hypothesis")
     from hypothesis import HealthCheck, given, settings, strategies as st
 
@@ -918,9 +866,7 @@ def test_biz_val_rfecv_property_no_crash_on_random_configs():
 
 @pytest.mark.parametrize("leakage_thr", [0.85, 0.95, 0.99])
 def test_biz_val_rfecv_leakage_corr_threshold_parametrize(leakage_thr):
-    """``leakage_corr_threshold`` parametrize across the practical
-    range {0.85, 0.95, 0.99}. Each value must complete + leakage
-    column gets excluded."""
+    """``leakage_corr_threshold`` parametrize across the practical range {0.85, 0.95, 0.99}. Each value must complete + leakage column gets excluded."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -950,8 +896,7 @@ def test_biz_val_rfecv_leakage_corr_threshold_parametrize(leakage_thr):
 
 @pytest.mark.parametrize("leakage_action", ["warn", "exclude"])
 def test_biz_val_rfecv_leakage_action_parametrize_completes(leakage_action):
-    """``leakage_action`` parametrize: warn / exclude both complete
-    without raising (raise would terminate, tested elsewhere)."""
+    """``leakage_action`` parametrize: warn / exclude both complete without raising (raise would terminate, tested elsewhere)."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -977,11 +922,8 @@ def test_biz_val_rfecv_leakage_action_parametrize_completes(leakage_action):
 
 
 def test_biz_val_rfecv_checkpoint_resume_produces_same_support(tmp_path):
-    """RFECV with ``checkpoint_path`` must (a) write a resume file
-    that allows a subsequent identical fit to pick up where it left
-    off, AND (b) produce identical support_ vs running through to
-    completion in one call. Catches regressions in the
-    save / load / signature-check logic."""
+    """RFECV with ``checkpoint_path`` must (a) write a resume file that allows a subsequent identical fit to pick up where it left off, AND (b) produce identical
+    support_ vs running through to completion in one call. Catches regressions in the save / load / signature-check logic."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV
@@ -1011,11 +953,10 @@ def test_biz_val_rfecv_checkpoint_resume_produces_same_support(tmp_path):
     sel_resume.fit(df, y)
     full_set = set(_support_indices(sel_full))
     resume_set = set(_support_indices(sel_resume))
-    # Both must converge on the SAME support set on a deterministic seed; the checkpoint mechanism must not change the
-    # result. Bit-identity holds because RFECV threads its deterministic ``self._rng`` into the MBH optimizer's
-    # ``random_state`` -- without that the optimizer reseeds from system entropy per instance and proposes a different
-    # candidate sequence, so two same-seed fits (with OR without a checkpoint) would diverge by a borderline noise
-    # feature. Pin the strict equality so a regression in that seeding (or in the save/load/signature path) fails loudly.
+    # Both must converge on the SAME support set on a deterministic seed; the checkpoint mechanism must not change the result. Bit-identity holds because RFECV
+    # threads its deterministic ``self._rng`` into the MBH optimizer's ``random_state`` -- without that the optimizer reseeds from system entropy per instance and
+    # proposes a different candidate sequence, so two same-seed fits (with OR without a checkpoint) would diverge by a borderline noise feature. Pin the strict
+    # equality so a regression in that seeding (or in the save/load/signature path) fails loudly.
     assert full_set == resume_set, f"checkpoint-enabled fit must produce same support; full={sorted(full_set)}, ckpt={sorted(resume_set)}"
 
 
@@ -1025,9 +966,8 @@ def test_biz_val_rfecv_checkpoint_resume_produces_same_support(tmp_path):
 
 
 def test_biz_val_rfecv_sample_weight_changes_support_under_recency():
-    """Recent-regime feature A vs older-regime feature B. The deployed model is single-feature (capacity 1),
-    so RFECV must commit to A or B based on which one its CV scores higher. Under uniform CV, B (older
-    driver, larger row count) wins; under recency-weighted CV the test scores tilt toward A.
+    """Recent-regime feature A vs older-regime feature B. The deployed model is single-feature (capacity 1), so RFECV must commit to A or B based on which one its CV
+    scores higher. Under uniform CV, B (older driver, larger row count) wins; under recency-weighted CV the test scores tilt toward A.
 
     The biz-value win: weight-aware RFECV reflects the active regime when training data spans regimes."""
     from mlframe.feature_selection.wrappers import RFECV
@@ -1083,9 +1023,8 @@ def test_biz_val_rfecv_sample_weight_changes_support_under_recency():
         f"distribution); got scores={scores_recency}, best={best_recency!r}"
     )
 
-    # Now drive the same scenario through RFECV with a hardcoded single-feature target so we exercise the
-    # wrapper end-to-end -- the cloned estimator's fit() must accept the per-fold sample_weight (this is the
-    # ENTRY POINT being tested) and the scorer must accept the per-fold sample_weight on the test slice.
+    # Now drive the same scenario through RFECV with a hardcoded single-feature target so we exercise the wrapper end-to-end -- the cloned estimator's fit() must
+    # accept the per-fold sample_weight (this is the ENTRY POINT being tested) and the scorer must accept the per-fold sample_weight on the test slice.
     def _rfecv_chosen(sw):
         """Rfecv chosen."""
         est = LogisticRegression(max_iter=300, random_state=0)
@@ -1097,9 +1036,8 @@ def test_biz_val_rfecv_sample_weight_changes_support_under_recency():
 
     sel_uniform = _rfecv_chosen(None)
     sel_recency = _rfecv_chosen(sw_recency)
-    # End-to-end claim: at minimum the wrapper runs without error under both weightings. The "support differs"
-    # claim is encoded in the per-feature CV scores above (RFECV's own search heuristics may keep both A and B
-    # when the score gap is small, so we don't pin the wrapper-level support to a hard inequality).
+    # End-to-end claim: at minimum the wrapper runs without error under both weightings. The "support differs" claim is encoded in the per-feature CV scores above
+    # (RFECV's own search heuristics may keep both A and B when the score gap is small, so we don't pin the wrapper-level support to a hard inequality).
     assert isinstance(sel_uniform, tuple) and isinstance(sel_recency, tuple)
     assert len(sel_uniform) >= 1 and len(sel_recency) >= 1
 
@@ -1108,28 +1046,22 @@ def test_biz_val_rfecv_sample_weight_changes_support_under_recency():
 # n_features_selection_rule='auto': pure-noise false-positive control (KNOWN GAP)
 # ---------------------------------------------------------------------------
 #
-# PB-5 (open): the DEFAULT 'auto' rule resolves to 'one_se_max', which on a pure-noise
-# input selects ~ALL features (no false-positive control). A rule-resolution-layer fix --
-# reject all features when the best evaluated subset cannot beat the no-features N=0 dummy --
-# was implemented + measured and REJECTED as a TRADEOFF (not a clean win), so the gap stays
-# open. On pure noise it correctly flipped selection 15 -> 0 with STRONG/WEAK detectable-signal
-# recall bit-identical, BUT it also rejected RECOVERABLE signal on two real-signal fixtures
-# where the FULL feature set scores below the dummy while an UNEXPLORED smaller subset beats it:
-# 6-informative multi-estimator min-aggregation (12 -> 0) and recency sample-weighted 2-feature
-# (2 -> 0). Root cause: RFECV's "all-features can't beat the dummy" early-exit stops the search
-# at {N=0, N=full} on BOTH pure noise AND noise-diluted-but-recoverable signal, so the two are
-# indistinguishable at rule-resolution; the real fix needs an outer-loop search change. Full
-# measured pre/post table + harness: wrappers/_benchmarks/bench_auto_rule_noise_fp.py.
+# PB-5 (open): the DEFAULT 'auto' rule resolves to 'one_se_max', which on a pure-noise input selects ~ALL features (no false-positive control). A
+# rule-resolution-layer fix -- reject all features when the best evaluated subset cannot beat the no-features N=0 dummy -- was implemented + measured and REJECTED
+# as a TRADEOFF (not a clean win), so the gap stays open. On pure noise it correctly flipped selection 15 -> 0 with STRONG/WEAK detectable-signal recall
+# bit-identical, BUT it also rejected RECOVERABLE signal on two real-signal fixtures where the FULL feature set scores below the dummy while an UNEXPLORED smaller
+# subset beats it:
+# 6-informative multi-estimator min-aggregation (12 -> 0) and recency sample-weighted 2-feature (2 -> 0). Root cause: RFECV's "all-features can't beat the dummy"
+# early-exit stops the search at {N=0, N=full} on BOTH pure noise AND noise-diluted-but-recoverable signal, so the two are indistinguishable at rule-resolution;
+# the real fix needs an outer-loop search change. Full measured pre/post table + harness: wrappers/_benchmarks/bench_auto_rule_noise_fp.py.
 #
-# This test PINS the current (unfixed) behavior so the gap is visible and a future outer-loop fix
-# flips it without weakening the contract.
+# This test PINS the current (unfixed) behavior so the gap is visible and a future outer-loop fix flips it without weakening the contract.
 
 
 def test_biz_val_rfecv_auto_rule_pure_noise_fp_gap_pinned():
-    """PB-5 (open FP-control gap): on pure noise the DEFAULT 'auto' rule selects ~all features
-    (RFECV's search early-exits at {0, all} so one_se_max keeps the full noise band). Pins the
-    current behavior; a rule-layer reject was measured as a TRADEOFF (sacrifices recoverable
-    noise-diluted signal -- see bench_auto_rule_noise_fp.py) and NOT shipped."""
+    """PB-5 (open FP-control gap): on pure noise the DEFAULT 'auto' rule selects ~all features (RFECV's search early-exits at {0, all} so one_se_max keeps the full
+    noise band). Pins the current behavior; a rule-layer reject was measured as a TRADEOFF (sacrifices recoverable noise-diluted signal -- see
+    bench_auto_rule_noise_fp.py) and NOT shipped."""
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
     from mlframe.feature_selection.wrappers import RFECV

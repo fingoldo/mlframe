@@ -1,15 +1,13 @@
 """Two things a production log made unreadable: an unbudgeted diagnostic, and two memory numbers that disagreed.
 
-The adversarial fold-selection diagnostic 5-fold cross-validates a train-vs-test classifier over the whole
-train+test union. On a 2.4M-row fit that is five fits of a 2.05M-row frame -- about two minutes and 10.26M
-materialised rows -- on a run whose model list was a single CatBoost. Skipping it above a budget disabled it on exactly
-the data sizes it matters for, so each fold now FITS on a capped stratified subsample and still PREDICTS every row it
-held out: every train row keeps an honest OOF score and the cost is bounded at any size.
+The adversarial fold-selection diagnostic 5-fold cross-validates a train-vs-test classifier over the whole train+test union. On a 2.4M-row fit that is five fits
+of a 2.05M-row frame -- about two minutes and 10.26M materialised rows -- on a run whose model list was a single CatBoost. Skipping it above a budget disabled
+it on exactly the data sizes it matters for, so each fold now FITS on a capped stratified subsample and still PREDICTS every row it held out: every train row
+keeps an honest OOF score and the cost is bounded at any size.
 
-Separately, two adjacent log lines read ``Done. RAM usage: 45.2GB`` and ``process_model(cb) START -- RAM=6.2GB``.
-Both were true of different quantities: ``get_own_memory_usage`` reports private commit on Windows, while a raw
-``memory_info().rss`` reports the working set, which ``clean_ram()`` deliberately evicts. Every user-facing line
-now goes through one helper, and the message says which quantity it is.
+Separately, two adjacent log lines read ``Done. RAM usage: 45.2GB`` and ``process_model(cb) START -- RAM=6.2GB``. Both were true of different quantities:
+``get_own_memory_usage`` reports private commit on Windows, while a raw ``memory_info().rss`` reports the working set, which ``clean_ram()`` deliberately
+evicts. Every user-facing line now goes through one helper, and the message says which quantity it is.
 """
 
 from __future__ import annotations

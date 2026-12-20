@@ -1,8 +1,7 @@
 """One kernel_tuning_cache block-size lookup, shared by the shap-proxy GPU kernels.
 
-Three modules carried their own ``_block_size`` differing only in the cache key, the entry field and the
-fallback constant. A copy-pasted lookup keeps working, so nothing forces the copies to stay in step: a fix
-to the swallowed-exception list, or to what counts as a usable entry, reaches whichever module the author
+Three modules carried their own ``_block_size`` differing only in the cache key, the entry field and the fallback constant. A copy-pasted lookup keeps working,
+so nothing forces the copies to stay in step: a fix to the swallowed-exception list, or to what counts as a usable entry, reaches whichever module the author
 happened to open. The parameters are what actually differed, so they are arguments now.
 """
 

@@ -1,15 +1,13 @@
 """Two feature-engineering defects that both make a check pass for the wrong reason.
 
-`two_step_target_encode` forwarded `order=None` into step 1, and `ordered_target_encode` then falls back to
-input ROW order. Step 2 in the same function already defaulted to the time column, so the two steps disagreed
-about what "causal" meant. On a frame stored entity-major -- all of card A's events, then all of card B's, which
-is how a transactions table normally arrives -- step 1's expanding mean was built from rows chronologically in
-the future of the row it encodes, and the module's "leak-free" claim did not hold for the default call.
+`two_step_target_encode` forwarded `order=None` into step 1, and `ordered_target_encode` then falls back to input ROW order. Step 2 in the same function already
+defaulted to the time column, so the two steps disagreed about what "causal" meant. On a frame stored entity-major -- all of card A's events, then all of card
+B's, which is how a transactions table normally arrives -- step 1's expanding mean was built from rows chronologically in the future of the row it encodes, and
+the module's "leak-free" claim did not hold for the default call.
 
-`multi_window_aggregate`'s opt-in horizon selector hard-coded `DummyClassifier(strategy="prior")` as the
-no-feature baseline even on the documented regression path. Scored against a continuous target with `r2` that
-does not raise -- it returns a large negative number -- so every candidate horizon cleared `min_lift` by roughly
-that margin whether or not it carried any signal.
+`multi_window_aggregate`'s opt-in horizon selector hard-coded `DummyClassifier(strategy="prior")` as the no-feature baseline even on the documented regression
+path. Scored against a continuous target with `r2` that does not raise -- it returns a large negative number -- so every candidate horizon cleared `min_lift` by
+roughly that margin whether or not it carried any signal.
 """
 
 from __future__ import annotations

@@ -1,8 +1,7 @@
 """Unit + biz_value tests for the calibration-aware spec scorer.
 
 Covers: penalty detects bias, penalty detects variance miscalibration, a
-well-calibrated spec gets ~0 penalty, no-harm pass-through on empty residuals,
-the default-disabled flag, and the biz_value ranking flip (calibrated spec A
+well-calibrated spec gets ~0 penalty, no-harm pass-through on empty residuals, the default-disabled flag, and the biz_value ranking flip (calibrated spec A
 outranks lucky-but-miscalibrated overfit spec B even when raw RMSE favours B).
 """
 
@@ -82,8 +81,7 @@ def test_var_miscal_skipped_without_infold():
 
 def test_biz_val_calibration_ranks_calibrated_above_overfit():
     """Biz_value: spec A generalises-and-calibrates; spec B overfits (lower
-    in-sample/raw RMSE but biased + inflated OOF residuals). Raw RMSE favours B;
-    the calibration-adjusted score MUST rank A above B.
+    in-sample/raw RMSE but biased + inflated OOF residuals). Raw RMSE favours B; the calibration-adjusted score MUST rank A above B.
 
     Measured: A penalty ~0.0, B penalty ~2.x (bias ~0.9 + var_miscal ~1.x). With
     raw gain favouring B by 0.10, the adjustment flips the order by a wide margin.
@@ -95,8 +93,7 @@ def test_biz_val_calibration_ranks_calibrated_above_overfit():
     a_oof = rng.normal(0.0, 1.0, size=5000)
     a_gain = 0.50  # weaker raw merit
 
-    # Spec B: lucky overfit. Tight in-fold residuals (memorised train), but OOF
-    # residuals are biased AND inflated -> classic overfit signature.
+    # Spec B: lucky overfit. Tight in-fold residuals (memorised train), but OOF residuals are biased AND inflated -> classic overfit signature.
     b_infold = rng.normal(0.0, 0.5, size=5000)
     b_oof = rng.normal(0.9, 1.8, size=5000)
     b_gain = 0.60  # B looks BETTER on raw in-sample merit
@@ -111,8 +108,7 @@ def test_biz_val_calibration_ranks_calibrated_above_overfit():
     assert sa.calibration_penalty < 0.2, sa
     assert sb.calibration_penalty > 1.5, sb
 
-    # The flip: calibration-adjusted score ranks A above B by a clear margin
-    # despite raw RMSE favouring B.
+    # The flip: calibration-adjusted score ranks A above B by a clear margin despite raw RMSE favouring B.
     assert sa.adjusted_score > sb.adjusted_score + 0.5, (sa, sb)
 
 

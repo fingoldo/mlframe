@@ -6,12 +6,10 @@ neither says what to do about it, so the condition is reported while there is st
 
 Two things go wrong in a long-lived kernel, and they are reported separately:
 
-* the system is nearly out of commit -- a production run started with 1.0 GB available of a 344 GB limit and died
-  27 minutes later;
-* this interpreter holds a large commit charge that is not resident. The same run held 204.8 GB of private commit
-  against an RSS of 0.8 GB. Measured cause: an allocator that does not return freed arenas to the operating system.
-  Freeing 1.87 GB of numpy returns all of it; freeing the same amount held by polars returned 0.60 GB, and the rest
-  stays committed for the life of the process. A restart is the only way to get it back.
+* the system is nearly out of commit -- a production run started with 1.0 GB available of a 344 GB limit and died 27 minutes later;
+* this interpreter holds a large commit charge that is not resident. The same run held 204.8 GB of private commit against an RSS of 0.8 GB. Measured cause: an
+  allocator that does not return freed arenas to the operating system. Freeing 1.87 GB of numpy returns all of it; freeing the same amount held by polars returned
+  0.60 GB, and the rest stays committed for the life of the process. A restart is the only way to get it back.
 """
 
 from __future__ import annotations
@@ -92,10 +90,9 @@ def _retained_worth_repeating(private_gb: Optional[float]) -> bool:
 def check_and_warn(throttle_key: Optional[str] = None) -> list[str]:
     """Probe the system and this process, then warn about whatever commit pressure holds. Never raises.
 
-    ``throttle_key`` marks the heartbeat caller. Low system headroom can develop during a run, so it is repeated there
-    through the shared log throttle, keyed by the CONDITION -- keying by the message text failed, because the message
-    carries a number that changes every beat, and a production run logged the same warning 21 times. Retained commit
-    cannot be released by anything in the run, so the heartbeat repeats it only when it grew materially.
+    ``throttle_key`` marks the heartbeat caller. Low system headroom can develop during a run, so it is repeated there through the shared log throttle, keyed by the
+    CONDITION -- keying by the message text failed, because the message carries a number that changes every beat, and a production run logged the same warning 21
+    times. Retained commit cannot be released by anything in the run, so the heartbeat repeats it only when it grew materially.
     """
     try:
         from .crash_diagnostics import windows_commit_status

@@ -1,10 +1,8 @@
-"""A/B: batched cross-column hinge-breakpoint precheck vs the original per-column detector loop
-(2026-07-16, cProfile-driven -- see _hinge_detect_gpu_resident_batch.py's module docstring for the full
-mechanism). Finds the K (surviving-column count) crossover: at K=1 the batch call's one-time setup
-(upload the (n,K) matrix, one cp.quantile(axis=0)) costs more than it saves, so the per-column detector
-wins; at K>=2 the batched precheck's O(1) host<->device round trips (vs K separate ~8-sync calls) wins
-by a growing margin. generate_hinge_features's dispatcher (_detect_hinge_breakpoints_for_columns) reads
-the measured threshold via MLFRAME_HINGE_BATCH_MIN_K (default 2, from this sweep).
+"""A/B: batched cross-column hinge-breakpoint precheck vs the original per-column detector loop (2026-07-16, cProfile-driven -- see
+_hinge_detect_gpu_resident_batch.py's module docstring for the full mechanism). Finds the K (surviving-column count) crossover: at K=1 the batch call's one-time
+setup (upload the (n,K) matrix, one cp.quantile(axis=0)) costs more than it saves, so the per-column detector wins; at K>=2 the batched precheck's O(1)
+host<->device round trips (vs K separate ~8-sync calls) wins by a growing margin. generate_hinge_features's dispatcher (_detect_hinge_breakpoints_for_columns)
+reads the measured threshold via MLFRAME_HINGE_BATCH_MIN_K (default 2, from this sweep).
 
 Run: python bench_hinge_batch_vs_percolumn.py
 """

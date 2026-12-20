@@ -1,9 +1,8 @@
 """Offline build of the null-MI threshold table used by the pair search.
 
-For every fingerprint (n rows, quantile bins, target classes and their entropy, number of candidates N) the script draws target
-vectors with that class prior, pure-noise candidate columns, quantile-bins them, measures each column's plug-in MI with the target,
-keeps the maximum over the N candidates, and records its 95th percentile over repeated draws. The table is what the pair search
-uses as its significance floor at fit time, so no permutations run per fit.
+For every fingerprint (n rows, quantile bins, target classes and their entropy, number of candidates N) the script draws target vectors with that class prior,
+pure-noise candidate columns, quantile-bins them, measures each column's plug-in MI with the target, keeps the maximum over the N candidates, and records its
+95th percentile over repeated draws. The table is what the pair search uses as its significance floor at fit time, so no permutations run per fit.
 
 The MI is computed on the GPU with cupy (one histogram per draw for all candidates at once). Run it once; the output JSON is
 checked in under ``filters/data``. Usage::

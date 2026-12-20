@@ -1,5 +1,4 @@
-"""Regression + biz_value sensors for the 2026-05-20 ranknet_pairwise_loss
-optimization.
+"""Regression + biz_value sensors for the 2026-05-20 ranknet_pairwise_loss optimization.
 
 Optimization: replace the ``(N, N)`` score_diff matrix materialisation with
 ``torch.where(rel_diff > 0)`` + 1-D indexed ``scores[i_idx] - scores[j_idx]``.
@@ -37,20 +36,16 @@ def _ranknet_reference_dense(scores, relevance):
     return torch.nn.functional.softplus(-score_diff[pair_mask]).mean()
 
 
-# Tolerance: the indexed form sums in a different element order than the
-# masked-matrix form (gather-then-subtract vs subtract-then-mask), so
-# floating-point associativity introduces noise at the last few bits.
-# The original docstring documented this drift as "Same gradients (verified
-# to ~3e-8 max-abs)"; 1e-6 atol covers that with headroom for newer torch
-# / different reduction kernels.
+# Tolerance: the indexed form sums in a different element order than the masked-matrix form (gather-then-subtract vs subtract-then-mask), so floating-point
+# associativity introduces noise at the last few bits. The original docstring documented this drift as "Same gradients (verified to ~3e-8 max-abs)"; 1e-6 atol
+# covers that with headroom for newer torch / different reduction kernels.
 _LOSS_ATOL = 1e-6
 _GRAD_ATOL = 1e-6
 
 
 @pytest.mark.parametrize("n_docs", [2, 8, 32, 128, 256])
 def test_optimised_loss_matches_dense_reference(n_docs):
-    """The indexed form must produce the same loss as the dense form within
-    the fp32-summation-order tolerance."""
+    """The indexed form must produce the same loss as the dense form within the fp32-summation-order tolerance."""
     from mlframe.training.neural.ranker import ranknet_pairwise_loss
 
     torch.manual_seed(0)
@@ -62,8 +57,7 @@ def test_optimised_loss_matches_dense_reference(n_docs):
 
 
 def test_optimised_gradient_matches_dense_reference():
-    """Gradient w.r.t. scores must match the dense form within fp32
-    summation-order tolerance so the training trajectory is unchanged."""
+    """Gradient w.r.t. scores must match the dense form within fp32 summation-order tolerance so the training trajectory is unchanged."""
     from mlframe.training.neural.ranker import ranknet_pairwise_loss
 
     torch.manual_seed(0)
@@ -81,21 +75,15 @@ def test_optimised_gradient_matches_dense_reference():
 
 @pytest.mark.slow_only
 def test_biz_value_speedup_at_n256():
-    """At N=256 (typical LTR per-query batch size) the indexed form must
-    be at least 1.05x faster than the dense reference - the minimum gate
-    that a regression to the dense matrix form would visibly fail.
+    """At N=256 (typical LTR per-query batch size) the indexed form must be at least 1.05x faster than the dense reference - the minimum gate that a regression to the
+    dense matrix form would visibly fail.
 
     Why a conservative floor: standalone bench measured 2.83x on D:
-    (1.95 -> 0.69 ms/call) because each call paid the full ~16KB float32
-    matrix alloc + the post-mask copy. Inside a pytest run with the torch
-    allocator pool already warm, the alloc cost compresses to 0.8 ms and
-    the speedup drops to ~1.05-1.1x. The real win shows up under realistic
-    training pressure (autograd-tracked tensors, BIG queries, GPU memory
-    contention) -- those conditions inflate the matrix-form cost back to
-    its theoretical 2-3x.
+    (1.95 -> 0.69 ms/call) because each call paid the full ~16KB float32 matrix alloc + the post-mask copy. Inside a pytest run with the torch allocator pool
+    already warm, the alloc cost compresses to 0.8 ms and the speedup drops to ~1.05-1.1x. The real win shows up under realistic training pressure (autograd-tracked
+    tensors, BIG queries, GPU memory contention) -- those conditions inflate the matrix-form cost back to its theoretical 2-3x.
 
-    The 1.05x floor protects against a revert; the docstring carries the
-    documented win for posterity.
+    The 1.05x floor protects against a revert; the docstring carries the documented win for posterity.
     """
     from mlframe.training.neural.ranker import ranknet_pairwise_loss
 

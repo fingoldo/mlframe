@@ -1,10 +1,9 @@
 """Honest measurement: arithmetic mean vs geometric (log-average) mean for blending member probabilities.
 
 Lever (qual-13): the ensemble/chain predict path blends per-member class probabilities with an ARITHMETIC mean
-(``stacked.mean(axis=0)`` in ``_classif_helpers._ChainEnsemble.predict_proba`` and equal-weight strategies elsewhere).
-The hypothesis under the log-loss proper scoring rule is that a GEOMETRIC mean / log-average (then renormalised to the
-simplex) is better for diverse probabilistic members -- this is the classic "logarithmic opinion pool" vs "linear
-opinion pool" question. But it is NOT a slam-dunk: the arithmetic (linear) pool is generally better-calibrated; the
+(``stacked.mean(axis=0)`` in ``_classif_helpers._ChainEnsemble.predict_proba`` and equal-weight strategies elsewhere). The hypothesis under the log-loss proper
+scoring rule is that a GEOMETRIC mean / log-average (then renormalised to the simplex) is better for diverse probabilistic members -- this is the classic
+"logarithmic opinion pool" vs "linear opinion pool" question. But it is NOT a slam-dunk: the arithmetic (linear) pool is generally better-calibrated; the
 geometric (log) pool sharpens and can hurt Brier / calibration (ECE).
 
 This bench builds synthetic ensembles of K diverse probabilistic members on a known binary target, and measures
@@ -86,9 +85,8 @@ def _make_members(rng, n, k, n_members, diversity, miscal, balance, wrong_frac=0
     miscal: temperature exponent applied to member probabilities (>1 => overconfident/sharpened members; <1 => underconfident).
     balance: class prior vector (length k).
     wrong_frac: fraction of members that are CONFIDENTLY WRONG (a rogue/adversarial member putting high mass on a wrong
-                class). This is the classic regime where the LINEAR (arithmetic) pool is robust and the LOG pool is
-                catastrophic -- one confident-wrong member drives the geometric mean's correct-class mass toward the eps
-                floor, blowing up NLL. Including it is mandatory to avoid the "geometric always wins" synthetic artefact.
+                class). This is the classic regime where the LINEAR (arithmetic) pool is robust and the LOG pool is catastrophic -- one confident-wrong member drives the
+                geometric mean's correct-class mass toward the eps floor, blowing up NLL. Including it is mandatory to avoid the "geometric always wins" synthetic artefact.
     Returns y (N,), stacked (M, N, K) honest-holdout member probabilities.
     """
     prior = np.array(balance, dtype=float)

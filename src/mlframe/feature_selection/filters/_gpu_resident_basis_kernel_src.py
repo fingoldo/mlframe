@@ -75,14 +75,53 @@ void clenshaw_basis_fwd(const {REAL}* __restrict__ Z, const int* __restrict__ de
 """)
 
 
-_ROBUST_SCALE_COMBINE_SRC = render(r"""
+# WIN axis: the legendre and laguerre recurrences divide by the degree at every step, and a double division is a long instruction sequence on a card with a low double rate (1/32 of
+# single on the GTX 1050 Ti): multiplying by the double reciprocal ``rd[d] = 1 / d`` took legendre from 12.2 to 6.3 ms and laguerre from 12.3 to 7.8 ms at 30000 x 441, degrees 2-3, and halved
+# the six-degree passes. chebyshev and hermite do not divide and run as before. A product with the reciprocal differs from the quotient by at most one double ulp, so the stored float32
+# values match ``clenshaw_basis_fwd`` except where the double lies on a float32 rounding boundary (measured: 7 of 1.6e8 values, one float32 ulp). ``rd`` holds at least ``degs[nd - 1] + 1`` entries.
+_CLENSHAW_FWD_RCP_SRC = render(r"""
 extern "C" __global__
-void robust_scale_combine(const {REAL}* __restrict__ mad, const {REAL}* __restrict__ q25,
-                          const {REAL}* __restrict__ q75, const int K, {REAL}* __restrict__ out) {
+void clenshaw_basis_fwd_rcp(const {REAL}* __restrict__ Z, const int* __restrict__ degs, const long long n,
+                            const int m, const int nd, const int basis, {REAL}* __restrict__ out, const {ACC}* __restrict__ rd) {
+    long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (t >= n * (long long)m) return;
+    int j;
+    long long i;
+    if (n * (long long)m < 2147483648LL) { const unsigned int ut = (unsigned int)t; i = ut / (unsigned int)m; j = (int)(ut - (unsigned int)i * (unsigned int)m); }  // 32-bit split: a 64-bit division is emulated
+    else { i = t / (long long)m; j = (int)(t - i * (long long)m); }
+    {ACC} x = ({ACC})Z[t];
+    {REAL}* o = out + i * ((long long)m * nd) + j;
+    int top = degs[nd - 1];
+    {ACC} pp = ({ACC})1.0, pc = (basis == 3) ? (({ACC})1.0 - x) : x;       // P_0, P_1
+    int q = 0;
+    for (int d = 0; d <= top; ++d) {
+        {ACC} v;
+        if (d == 0) v = ({ACC})1.0;
+        else if (d == 1) v = pc;
+        else {
+            {ACC} pn;
+            const {ACC} dm1 = ({ACC})(d - 1);
+            if (basis == 0) pn = ({ACC})2.0 * x * pc - pp;
+            else if (basis == 1) pn = ((({ACC})2.0 * dm1 + ({ACC})1.0) * x * pc - dm1 * pp) * rd[d];
+            else if (basis == 2) pn = x * pc - dm1 * pp;
+            else pn = ((({ACC})2.0 * ({ACC})d - ({ACC})1.0 - x) * pc - dm1 * pp) * rd[d];
+            pp = pc; pc = pn; v = pn;
+        }
+        if (d == degs[q]) { o[(long long)q * m] = ({REAL})v; ++q; }
+    }
+}
+""", acc=None)  # {ACC} is the factory's: the wider of the value type and the criterion dtype (float for float32 values by default, the literals typed so no double op remains)
+
+
+_ROBUST_SCALE_COMBINE_SRC = render(r"""
+// The statistics come in at {STAT}, the type the quantile select wrote; each is narrowed to {REAL} first, as the cast to the value type did before the launch.
+extern "C" __global__
+void robust_scale_combine(const {STAT}* __restrict__ mad, const {STAT}* __restrict__ q25,
+                          const {STAT}* __restrict__ q75, const int K, {REAL}* __restrict__ out) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= K) return;
-    {ACC} sc = 1.4826 * mad[i];
-    {ACC} iqr = (q75[i] - q25[i]) / 1.349;
+    {ACC} sc = 1.4826 * ({REAL})mad[i];
+    {ACC} iqr = (({REAL})q75[i] - ({REAL})q25[i]) / 1.349;
     out[i] = sc > 1e-12 ? sc : (iqr > 1e-12 ? iqr : 0.0);
 }
 """)
@@ -90,7 +129,7 @@ void robust_scale_combine(const {REAL}* __restrict__ mad, const {REAL}* __restri
 
 _HEAVY_TAIL_STATS_TILED_SRC = render(r"""
 extern "C" __global__
-void heavy_tail_stats_tiled(const {REAL}* __restrict__ M, const {REAL}* __restrict__ med,
+void heavy_tail_stats_tiled(const {REAL}* __restrict__ M, const {STAT}* __restrict__ med,
                             const {REAL}* __restrict__ scale, const {ACC} outerK,
                             const long long n, const int K,
                             long long* __restrict__ part_n, {ACC}* __restrict__ part_b, {ACC}* __restrict__ part_o) {
@@ -103,7 +142,7 @@ void heavy_tail_stats_tiled(const {REAL}* __restrict__ M, const {REAL}* __restri
     const int tx = threadIdx.x, ty = threadIdx.y;
     const int col = blockIdx.x * 32 + tx;
     const bool ok = col < K;
-    {ACC} mc = ok ? ({ACC})med[col] : 0.0;
+    {ACC} mc = ok ? ({ACC})({REAL})med[col] : 0.0;  // the median comes in at {STAT}, narrowed to {REAL} as the cast before the launch did
     {ACC} sc = ok ? ({ACC})scale[col] : 0.0;
     {ACC} thr = outerK * sc;
     long long nloc = 0;
@@ -210,6 +249,29 @@ void basis_preprocess_nr(const {REAL}* __restrict__ M, const {REAL}* __restrict_
     out[row * (long long)K + col] = z;
 }
 """)
+
+
+# WIN axis: every shape (GTX 1050 Ti, 30000 rows: 441 columns 4.7 -> 2.3 ms, 70 columns 0.79 -> 0.40 ms for the hermite and legendre / chebyshev codes; laguerre does not divide). The double
+# division per element of ``basis_preprocess_nr`` becomes a product with the per-column double reciprocal ``rp1 = 1 / p1``, computed once per column from the same widened ``p1``. The product
+# differs from the quotient by at most one double ulp, so the float32 output equals the dividing kernel's except where the double lies on a float32 rounding boundary (measured: 1 of 1.3e7).
+_BASIS_PREPROCESS_NR_RCP_SRC = render(r"""
+extern "C" __global__
+void basis_preprocess_nr_rcp(const {REAL}* __restrict__ M, const {REAL}* __restrict__ p0,
+                             const {ACC}* __restrict__ rp1, const int basis_code,
+                             const long long n, const int K, {REAL}* __restrict__ out) {
+    long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    long long total = n * (long long)K;
+    if (t >= total) return;
+    const int col = total < 2147483648LL ? (int)((unsigned int)t % (unsigned int)K) : (int)(t % (long long)K);  // 32-bit modulo: a 64-bit one is emulated
+    {ACC} x = M[t];
+    {ACC} a = p0[col];
+    {ACC} z;
+    if (basis_code == 0)       z = (x - a) * rp1[col];                                   // hermite z-score
+    else if (basis_code == 1)  z = ({ACC})2.0 * (x - a) * rp1[col] - ({ACC})1.0;         // legendre/cheb min-max
+    else                       z = x - a + ({ACC})1e-9;                                  // laguerre shift (rp1 unused)
+    out[t] = z;
+}
+""", acc=None)  # {ACC}: the wider of the value type and the criterion dtype, as for clenshaw_basis_fwd_rcp
 
 
 _COL_MEANSTD_TILED_SRC = render(r"""

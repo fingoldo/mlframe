@@ -2,9 +2,8 @@
 
 Pins:
 * default ``None`` leaves the explicit list untouched (current behavior preserved);
-* an explicit list longer than the cap is ranked by a cheap direct MI(y, x) pass (deliberately NOT
-  the full ``_auto_base`` pipeline -- see ``_rank_bases_by_mi_for_cap``'s docstring for why reusing
-  ``_auto_base`` for pruning is unsound) and trimmed, keeping the signal-carrying base;
+* an explicit list longer than the cap is ranked by a cheap direct MI(y, x) pass (deliberately NOT the full ``_auto_base`` pipeline -- see
+  ``_rank_bases_by_mi_for_cap``'s docstring for why reusing ``_auto_base`` for pruning is unsound) and trimmed, keeping the signal-carrying base;
 * the cap also trims the ``"auto"`` path when tighter than ``auto_base_top_k``.
 """
 

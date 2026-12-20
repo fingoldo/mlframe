@@ -1,9 +1,8 @@
 """Regression tests for audits/full_audit_2026-07-21/fe_transformer_a.md findings F1-F7 + P8-P10, P13, P14.
 
-PR1 (biz_val test coverage for ~30 mechanisms), PR2 (dedup _kth_nearest_dists/_slice/_make_df across
-the SMOTE family), and PR4 (shared LGB-baseline factory) are large architectural asks with no
-reported bug -- assessed and deferred (the F6/P10 fixes below already close PR4's stated "guard gap"
-concern for the specific files it named). PR3 (rank_pred vectorization) implemented alongside F-fixes.
+PR1 (biz_val test coverage for ~30 mechanisms), PR2 (dedup _kth_nearest_dists/_slice/_make_df across the SMOTE family), and PR4 (shared LGB-baseline factory)
+are large architectural asks with no reported bug -- assessed and deferred (the F6/P10 fixes below already close PR4's stated "guard gap" concern for the
+specific files it named). PR3 (rank_pred vectorization) implemented alongside F-fixes.
 """
 
 from __future__ import annotations
@@ -17,13 +16,10 @@ import pytest
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own
-    handler/level setup -- see the identical fix + incident writeup in
-    test_x_ml_correctness_meta_fixes.py.
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own handler/level setup -- see
+    the identical fix + incident writeup in test_x_ml_correctness_meta_fixes.py.
     """
     logging.disable(logging.CRITICAL)
     yield
@@ -163,9 +159,8 @@ def test_f4_borderline_smote_duplicate_rows_do_not_leak_self_as_a_kept_neighbour
     rng = np.random.default_rng(0)
     n = 50
     X_full = rng.normal(size=(n, 3)).astype(np.float32)
-    # Duplicate the first positive row elsewhere in X_full -- a genuine OTHER row can now tie/sort
-    # before self at distance 0, so unconditionally dropping column 0 would exclude that real
-    # neighbour instead of self.
+    # Duplicate the first positive row elsewhere in X_full -- a genuine OTHER row can now tie/sort before self at distance 0, so unconditionally dropping column 0
+    # would exclude that real neighbour instead of self.
     X_full[10] = X_full[0]
     y_full = np.zeros(n, dtype=np.float32)
     y_full[:5] = 1.0  # first 5 rows positive
@@ -188,8 +183,7 @@ def test_f4_borderline_smote_self_match_still_excluded_when_no_duplicates():
     X_pos = X_full[:5]
 
     mask = _find_borderline_positives(X_pos, X_full, y_full, k=5)
-    # With no exact duplicates, self (dist=0) is still the nearest and correctly excluded --
-    # baseline behavior must be unchanged from before the fix.
+    # With no exact duplicates, self (dist=0) is still the nearest and correctly excluded -- baseline behavior must be unchanged from before the fix.
     assert mask.shape == (5,)
 
 
@@ -248,8 +242,7 @@ def test_f7_gradient_restores_column_on_predict_exception():
     from mlframe.feature_engineering.transformer.gradient_direction_agreement import _gradient
 
     class _RaisingOnSecondCallModel:
-        """Raises on the SECOND predict call (the perturbed-column probe), matching the mid-loop
-        exception scenario F7 guards against."""
+        """Raises on the SECOND predict call (the perturbed-column probe), matching the mid-loop exception scenario F7 guards against."""
 
         def __init__(self):
             """init  ."""

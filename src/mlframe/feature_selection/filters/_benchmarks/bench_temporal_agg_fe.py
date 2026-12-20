@@ -3,14 +3,11 @@
 Two algorithmic hotspots in ``_temporal_agg_fe.py`` are benched here against the
 REAL prior code (loaded via ``git show HEAD:<path>`` into a baseline module):
 
-1. **Per-group ``codes_sorted == g`` history-build masks** (fit-side, in
-   ``generate_expanding/rolling/lag``): O(N * cardinality) -> O(N log N) via a
-   single stable-argsort + bincount split (``_group_row_slices``).
-2. **``apply_temporal_expanding`` per-row concatenate+reduce**: O(N^2) per
-   entity -> O(N) via Welford running accumulators seeded from train history.
+1. **Per-group ``codes_sorted == g`` history-build masks** (fit-side, in ``generate_expanding/rolling/lag``): O(N * cardinality) -> O(N log N) via a single
+   stable-argsort + bincount split (``_group_row_slices``).
+2. **``apply_temporal_expanding`` per-row concatenate+reduce**: O(N^2) per entity -> O(N) via Welford running accumulators seeded from train history.
 
-Identity gate: emitted columns must be exact-equal (history-build, lag, min,
-max, count) or ~1e-9 (mean/std reduction-order). The bench asserts both.
+Identity gate: emitted columns must be exact-equal (history-build, lag, min, max, count) or ~1e-9 (mean/std reduction-order). The bench asserts both.
 
 Run:
     CUDA_VISIBLE_DEVICES="" python src/mlframe/feature_selection/filters/_benchmarks/bench_temporal_agg_fe.py
@@ -95,8 +92,7 @@ def main():
 
         print(f"[fit  n={n_rows} ent={n_ent}] OLD {t_old*1e3:8.2f}ms  NEW {t_new*1e3:8.2f}ms  " f"speedup {t_old/t_new:5.2f}x  (encoded EXACT-identical)")
 
-        # ---- transform side (expanding replay O(N^2) -> O(N)) ----
-        # build a test frame; pick the 'mean' and 'min' recipes
+        # ---- transform side (expanding replay O(N^2) -> O(N)) ---- build a test frame; pick the 'mean' and 'min' recipes
         df_test = make_data(n_rows, n_ent, seed=99)
         name_mean = new.engineered_name_expanding("val", "ent", "mean")
         name_min = new.engineered_name_expanding("val", "ent", "min")

@@ -1,6 +1,5 @@
-"""Regression test (audit3 degenerate-P1): the fast_* regression metric drop-ins claim sklearn parity but
-the njit kernels did 0/0 -> a SILENT NaN on empty input (where sklearn raises ValueError), inconsistent with
-the sibling fast_regression_metrics_block which guards n==0. They now raise ValueError on empty, matching
+"""Regression test (audit3 degenerate-P1): the fast_* regression metric drop-ins claim sklearn parity but the njit kernels did 0/0 -> a SILENT NaN on empty input
+(where sklearn raises ValueError), inconsistent with the sibling fast_regression_metrics_block which guards n==0. They now raise ValueError on empty, matching
 sklearn; a real (non-empty) call is unaffected.
 """
 

@@ -1,15 +1,11 @@
 """biz_value + default tests for ``LeakageSafeEncoder`` smoothing default.
 
-The smoothing constant pulls rare-category target-mean encodings toward the
-global prior. The default was 10.0 (over-shrinks informative categories); an
-isolated held-out sweep (``bench_target_encoder_smoothing``, 5 scenarios x 5
-seeds) showed smoothing=3.0 wins the majority of cells on held-out log-loss
-(17/25) and AUC (14/25), with less than half the posterior-MSE. Default
-flipped 10.0 -> 3.0.
+The smoothing constant pulls rare-category target-mean encodings toward the global prior. The default was 10.0 (over-shrinks informative categories); an
+isolated held-out sweep (``bench_target_encoder_smoothing``, 5 scenarios x 5 seeds) showed smoothing=3.0 wins the majority of cells on held-out log-loss (17/25)
+and AUC (14/25), with less than half the posterior-MSE. Default flipped 10.0 -> 3.0.
 
-These tests exercise the REAL ``LeakageSafeEncoder`` (fit on a train split,
-``transform`` a disjoint test split -- leak-free) and quantitatively assert
-the win, so a silent revert of the default fails the suite.
+These tests exercise the REAL ``LeakageSafeEncoder`` (fit on a train split, ``transform`` a disjoint test split -- leak-free) and quantitatively assert the win,
+so a silent revert of the default fails the suite.
 """
 
 from __future__ import annotations
@@ -34,8 +30,7 @@ def test_default_smoothing_is_3():
 
 
 def _make_highcard_rare(seed):
-    """High-cardinality binary target with many rare categories -- the regime
-    where over-shrinking toward the prior hurts held-out calibration most."""
+    """High-cardinality binary target with many rare categories -- the regime where over-shrinking toward the prior hurts held-out calibration most."""
     rng = np.random.default_rng(seed)
     K = 300
     true_rate = rng.uniform(0.1, 0.9, size=K)
@@ -58,9 +53,8 @@ def _heldout_log_loss(cats, y, tr, te, smoothing, seed):
 
 
 def test_biz_val_leakage_safe_encoder_smoothing_beats_legacy_default():
-    """smoothing=3.0 must beat the legacy 10.0 on held-out log-loss on the
-    MAJORITY of seeds in the high-card-rare regime. Measured 5/5 wins; floor
-    at 3/5 to absorb seed noise."""
+    """smoothing=3.0 must beat the legacy 10.0 on held-out log-loss on the MAJORITY of seeds in the high-card-rare regime. Measured 5/5 wins; floor at 3/5 to absorb
+    seed noise."""
     wins = 0
     seeds = [0, 1, 2, 3, 4]
     for seed in seeds:
@@ -74,8 +68,7 @@ def test_biz_val_leakage_safe_encoder_smoothing_beats_legacy_default():
 
 def test_biz_val_smoothing_3_lower_posterior_mse_than_10():
     """smoothing=3.0 encodes rare categories closer to their true posterior:
-    mean held-out MSE-to-true-rate must be strictly lower than smoothing=10.0
-    (averaged over seeds). Catches a regression that re-over-shrinks."""
+    mean held-out MSE-to-true-rate must be strictly lower than smoothing=10.0 (averaged over seeds). Catches a regression that re-over-shrinks."""
     mse3, mse10 = [], []
     for seed in [0, 1, 2, 3, 4]:
         rng = np.random.default_rng(seed)

@@ -2,12 +2,10 @@
 
 Run: PYTHONPATH=src python -m mlframe.feature_selection._benchmarks.bench_renyi_alpha_small_n
 
-Backs the MRMR_RESEARCH.md "still forward research" item #5 (matrix-based Rényi alpha-entropy CMI
-estimator, Yu et al. 2020) now that it's wired as ``estimator='renyi_alpha'`` in ``_mi_dispatch.py``.
-The paper's own claim is that this estimator beats plug-in on SMALL n (<500) where the discretization
-bias of a histogram-based MI is worst. Ground truth here is the closed-form bivariate Gaussian MI:
-``I(X;Y) = -0.5 * log(1 - rho^2)`` (nats), converted to bits for comparison with the bit-valued
-estimators in ``_mi_dispatch.py``.
+Backs the MRMR_RESEARCH.md "still forward research" item #5 (matrix-based Rényi alpha-entropy CMI estimator, Yu et al. 2020) now that it's wired as
+``estimator='renyi_alpha'`` in ``_mi_dispatch.py``. The paper's own claim is that this estimator beats plug-in on SMALL n (<500) where the discretization bias
+of a histogram-based MI is worst. Ground truth here is the closed-form bivariate Gaussian MI:
+``I(X;Y) = -0.5 * log(1 - rho^2)`` (nats), converted to bits for comparison with the bit-valued estimators in ``_mi_dispatch.py``.
 """
 
 from __future__ import annotations

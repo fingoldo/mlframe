@@ -1,8 +1,7 @@
 """Sensor tests for the unsupervised pre-screen helper (A-Arch-001).
 
-Verifies the conservative-default contract: drop variance=0 numeric columns and columns whose
-null fraction strictly exceeds the threshold (default 0.99). Train-only fit; protected columns
-(targets, group ids) are never dropped.
+Verifies the conservative-default contract: drop variance=0 numeric columns and columns whose null fraction strictly exceeds the threshold (default 0.99).
+Train-only fit; protected columns (targets, group ids) are never dropped.
 """
 
 from __future__ import annotations
@@ -126,9 +125,8 @@ def test_config_field_present_and_defaults_safe():
 def _reference_drops_via_isna(df):
     """Reference pandas drop set computed with the slow ``isna().sum()`` null count on every column.
 
-    The production fast path replaces ``col.isna().sum()`` with ``np.isnan(col.to_numpy()).sum()``
-    for numpy float dtypes and a literal 0 for numpy int/bool dtypes; this reference reimplements the
-    null branch the slow way so the regression test can assert the drop SET is bit-identical.
+    The production fast path replaces ``col.isna().sum()`` with ``np.isnan(col.to_numpy()).sum()`` for numpy float dtypes and a literal 0 for numpy int/bool dtypes;
+    this reference reimplements the null branch the slow way so the regression test can assert the drop SET is bit-identical.
     """
     drops = set()
     n = df.shape[0]
@@ -137,11 +135,9 @@ def _reference_drops_via_isna(df):
     for c in df.columns:
         s = df[c]
         if isinstance(s.dtype, pd.SparseDtype):
-            # Production grew a sparse-aware null count and a closed-form sparse population variance that
-            # CAN drop a sparse column; this reference used to `continue` past them, freezing the shape from
-            # before that existed. The fixture had no sparse column, so the branch added specifically to stop
-            # NaN-filled TF-IDF passthrough columns being screened out had no reference coverage at all --
-            # and on a constant sparse column the two disagreed, with production being the correct one.
+            # Production grew a sparse-aware null count and a closed-form sparse population variance that CAN drop a sparse column; this reference used to `continue` past
+            # them, freezing the shape from before that existed. The fixture had no sparse column, so the branch added specifically to stop NaN-filled TF-IDF passthrough
+            # columns being screened out had no reference coverage at all -- and on a constant sparse column the two disagreed, with production being the correct one.
             sp = s.values
             sp_vals = np.asarray(sp.sp_values, dtype=np.float64) if sp.sp_values.dtype.kind == "f" else np.asarray(sp.sp_values)
             fill_value = sp.fill_value
@@ -208,10 +204,9 @@ def test_fast_null_count_matches_isna_across_dtypes():
             "bool_col": rng.random(n) < 0.5,
             "object_with_none": rng.choice(["a", "b", None], n),
             "datetime_with_nat": pd.to_datetime(rng.choice([None, "2021-01-01"], n)),
-            # Sparse columns, the shape with no reference coverage before. Constant-sparse must DROP
-            # (zero variance); rare-nonzero must SURVIVE (the false-zero the closed-form branch exists to
-            # prevent -- variance over stored values alone reads 0.0); NaN-filled must survive on variance
-            # rather than being poisoned into a drop by a nan fill term.
+            # Sparse columns, the shape with no reference coverage before. Constant-sparse must DROP (zero variance); rare-nonzero must SURVIVE (the false-zero the
+            # closed-form branch exists to prevent -- variance over stored values alone reads 0.0); NaN-filled must survive on variance rather than being poisoned into a drop
+            # by a nan fill term.
             "sparse_constant": pd.arrays.SparseArray(np.full(n, 7.0), fill_value=7.0),
             "sparse_rare_nonzero": pd.arrays.SparseArray(np.where(np.arange(n) < 3, 1.0, 0.0), fill_value=0.0),
             "sparse_nan_filled": pd.arrays.SparseArray(np.where(np.arange(n) < 50, np.arange(n, dtype=np.float64), np.nan), fill_value=np.nan),

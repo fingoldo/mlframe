@@ -3,11 +3,10 @@ a high-cardinality-noise-vs-low-cardinality-signal synthetic) and wall-time.
 
 Run: PYTHONPATH=src python -m mlframe.feature_selection._benchmarks.bench_mi_correction_chao_shen_vs_miller_madow
 
-Backs the default-choice decision for finding #7 (05_concurrency_and_statistics.md): the audit flagged
-``mi_correction='chao_shen'`` as an accepted-but-silently-degraded API trap. Now that it's wired
-(compute_mi_cs_from_classes / mi_chao_shen), this bench decides whether either correction should become
-the new DEFAULT (currently 'none', legacy plug-in, bit-exact) per project convention ("most accurate on
-the honest metric first, speed only breaks ties").
+Backs the default-choice decision for finding #7 (05_concurrency_and_statistics.md): the audit flagged ``mi_correction='chao_shen'`` as an
+accepted-but-silently-degraded API trap. Now that it's wired (compute_mi_cs_from_classes / mi_chao_shen), this bench decides whether either correction should
+become the new DEFAULT (currently 'none', legacy plug-in, bit-exact) per project convention ("most accurate on the honest metric first, speed only breaks
+ties").
 """
 from __future__ import annotations
 
@@ -51,8 +50,7 @@ def _run_one(mi_correction: str, seed: int, n: int, n_noise_highcard: int, noise
 
 
 def main():
-    """Sweep small-n/high-cardinality-noise scenarios across mi_correction settings and report a
-    signal-recovery / noise-rejection / wall-time table."""
+    """Sweep small-n/high-cardinality-noise scenarios across mi_correction settings and report a signal-recovery / noise-rejection / wall-time table."""
     settings = ["none", "miller_madow", "chao_shen"]
     scenarios = [
         dict(n=300, n_noise_highcard=4, noise_card=60),

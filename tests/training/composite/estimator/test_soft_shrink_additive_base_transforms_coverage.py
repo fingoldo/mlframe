@@ -1,11 +1,9 @@
-"""TRAINING_COMPOSITE_ENSEMBLE_ESTIMATOR_TRANSFORMS-2 regression test: linear_residual_multi_robust must
-be covered by ADDITIVE_BASE_TRANSFORMS (and thus is_enabled), matching its byte-identical forward/inverse
-sibling linear_residual_multi.
+"""TRAINING_COMPOSITE_ENSEMBLE_ESTIMATOR_TRANSFORMS-2 regression test: linear_residual_multi_robust must be covered by ADDITIVE_BASE_TRANSFORMS (and thus
+is_enabled), matching its byte-identical forward/inverse sibling linear_residual_multi.
 
-The bug (fixed): linear_residual_multi_robust reuses the exact same forward/inverse functions as
-linear_residual_multi (registry: "Forward / inverse identical to linear_residual_multi once (alphas, beta)
-are fitted") but was missing from ADDITIVE_BASE_TRANSFORMS, so it silently never got the soft-base-shrink
-OOD guard its byte-identical sibling gets.
+The bug (fixed): linear_residual_multi_robust reuses the exact same forward/inverse functions as linear_residual_multi (registry: "Forward / inverse identical
+to linear_residual_multi once (alphas, beta) are fitted") but was missing from ADDITIVE_BASE_TRANSFORMS, so it silently never got the soft-base-shrink OOD guard
+its byte-identical sibling gets.
 """
 
 from __future__ import annotations
@@ -27,8 +25,7 @@ def test_linear_residual_multi_robust_in_additive_base_transforms():
 
 
 def test_is_enabled_true_for_linear_residual_multi_robust_with_fit_range():
-    """is_enabled must return True for linear_residual_multi_robust once a fit-range is captured, the
-    same as it already does for linear_residual_multi."""
+    """is_enabled must return True for linear_residual_multi_robust once a fit-range is captured, the same as it already does for linear_residual_multi."""
     transform = get_transform("linear_residual_multi_robust")
     assert transform.requires_base
     self_stub = SimpleNamespace(soft_base_shrink=True)
@@ -46,9 +43,8 @@ def test_is_enabled_matches_sibling_linear_residual_multi():
 
 
 def test_second_diff_in_additive_base_transforms():
-    """TRAINING_COMPOSITE_ENSEMBLE_ESTIMATOR_TRANSFORMS-3: second_diff's inverse
-    (y = T_hat + 2*b1 - b2) is purely additive-linear in base, same family as diff
-    (which IS covered), so it must also be in ADDITIVE_BASE_TRANSFORMS."""
+    """TRAINING_COMPOSITE_ENSEMBLE_ESTIMATOR_TRANSFORMS-3: second_diff's inverse (y = T_hat + 2*b1 - b2) is purely additive-linear in base, same family as diff (which
+    IS covered), so it must also be in ADDITIVE_BASE_TRANSFORMS."""
     assert "diff" in ADDITIVE_BASE_TRANSFORMS
     assert "second_diff" in ADDITIVE_BASE_TRANSFORMS
 

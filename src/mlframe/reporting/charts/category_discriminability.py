@@ -12,13 +12,11 @@ RAM: never copies the frame. Only the individual categorical column views are pu
 huge frame the count pass runs on a bounded seeded row subsample (``_COUNT_SUBSAMPLE_CAP``) since a bincount over codes is cheap
 and 200k rows already pin every level's rate tightly.
 
-cProfile verdict (see ``_benchmarks/profile_category_discriminability.py``): the hot kernel is ``level_woe``'s per-row count
-pass; the njit ``_level_counts_njit`` beats the two-``np.bincount`` numpy fallback 5.87x at n=100k (0.123 vs 0.721 ms) and
-8.46x at n=1M (1.42 vs 12.04 ms) at 50 levels, so it is the default (numpy fallback kept for the no-numba env). The WoE itself
-is a vectorized O(n_levels) close. Full-table cProfile at n=1M (subsampled to the 200k count cap) is ~43 ms end to end, split
-across the count pass, the raw-rate bincount, and the top_k sort; no other actionable hotspot -- the per-feature
-``astype("category")`` codes build is pandas C and is bounded by the high-cardinality skip (>1000 levels) + column-at-a-time
-iteration.
+cProfile verdict (see ``_benchmarks/profile_category_discriminability.py``): the hot kernel is ``level_woe``'s per-row count pass; the njit
+``_level_counts_njit`` beats the two-``np.bincount`` numpy fallback 5.87x at n=100k (0.123 vs 0.721 ms) and 8.46x at n=1M (1.42 vs 12.04 ms) at 50 levels, so it
+is the default (numpy fallback kept for the no-numba env). The WoE itself is a vectorized O(n_levels) close. Full-table cProfile at n=1M (subsampled to the 200k
+count cap) is ~43 ms end to end, split across the count pass, the raw-rate bincount, and the top_k sort; no other actionable hotspot -- the per-feature
+``astype("category")`` codes build is pandas C and is bounded by the high-cardinality skip (>1000 levels) + column-at-a-time iteration.
 """
 
 from __future__ import annotations
@@ -127,9 +125,8 @@ def _iter_categorical_columns(X: Any, features: Optional[Sequence[str]]):
             # hashable, raising "TypeError: unhashable type: 'numpy.ndarray'". A single embedding vector isn't
             # a meaningful category anyway, so treat such a column as non-categorical here.
             return not holds_non_scalar_elements(col)  # probes the first _UNHASHABLE_PROBE_ROWS non-null rows (20-F22)
-        # pandas' dedicated string dtype (StringDtype, and the newer numpy-backed "str" dtype some
-        # pandas versions/configs infer by default for plain-string columns instead of object) can
-        # only ever hold actual strings/NA -- no embedding-column hashability concern, unlike object.
+        # pandas' dedicated string dtype (StringDtype, and the newer numpy-backed "str" dtype some pandas versions/configs infer by default for plain-string columns
+        # instead of object) can only ever hold actual strings/NA -- no embedding-column hashability concern, unlike object.
         if pd.api.types.is_string_dtype(dt):
             return True
         # polars Series carry no pandas dtype object; string-ify the dtype instead of importing polars (X may be
@@ -137,10 +134,9 @@ def _iter_categorical_columns(X: Any, features: Optional[Sequence[str]]):
         return str(dt) in ("Utf8", "String", "Categorical", "Enum", "Object")
 
     if features is not None:
-        # Caller-supplied ``features`` (e.g. the suite's full ranked feature_names list) is NOT pre-filtered to
-        # categorical-only -- apply the same _is_categorical_like check as the auto-detect branch so a numeric or
-        # embedding column in the list doesn't reach the unconditional astype("category") below (an embedding
-        # column's list/array elements aren't hashable and would crash the categorize).
+        # Caller-supplied ``features`` (e.g. the suite's full ranked feature_names list) is NOT pre-filtered to categorical-only -- apply the same _is_categorical_like
+        # check as the auto-detect branch so a numeric or embedding column in the list doesn't reach the unconditional astype("category") below (an embedding column's
+        # list/array elements aren't hashable and would crash the categorize).
         cols = [c for c in features if c in X.columns and _is_categorical_like(X[c])]
     else:
         cols = [c for c in X.columns if _is_categorical_like(X[c])]
@@ -216,11 +212,10 @@ def category_discriminability_table(
             raise ValueError(f"category_discriminability_table: length mismatch X={codes.shape[0]} y={n}")
         if row_idx is not None:
             codes = np.ascontiguousarray(codes[row_idx])
-        # X's row count can diverge from y's (an upstream caller-side mismatch, e.g. a coarse re-scoring pass
-        # handing the full-target X alongside a subset y) -- codes come straight from X and stay at X's row
-        # count when row_idx is None (small y, below _COUNT_SUBSAMPLE_CAP), so a length mismatch here used to
-        # reach ``codes[keep]``/``y_use[keep]`` as a raw boolean-index-shape ``IndexError`` instead of the clear
-        # guard the sibling diagnostics (class_structure_matrix / separability_panel) already raise.
+        # X's row count can diverge from y's (an upstream caller-side mismatch, e.g. a coarse re-scoring pass handing the full-target X alongside a subset y) -- codes
+        # come straight from X and stay at X's row count when row_idx is None (small y, below _COUNT_SUBSAMPLE_CAP), so a length mismatch here used to reach
+        # ``codes[keep]``/``y_use[keep]`` as a raw boolean-index-shape ``IndexError`` instead of the clear guard the sibling diagnostics (class_structure_matrix /
+        # separability_panel) already raise.
         if codes.shape[0] != y_use.shape[0]:
             raise ValueError(f"category_discriminability_table: length mismatch X={codes.shape[0]} y={y_use.shape[0]}")
         n_levels = len(labels)
@@ -280,10 +275,9 @@ def category_discriminability_panel(
     """Horizontal signed-WoE bar of the top_k ``feature=level`` cells (green => tilts to y=1, red => to y=0), zero line at WoE=0."""
     rows = category_discriminability_table(X, y, features, top_k=top_k, min_support=min_support, alpha=alpha, seed=seed)
     if not rows:
-        # Say WHY the chart is empty, in a text panel. A single zero-height bar labelled
-        # "(no level above min_support)" rendered as full-size EMPTY axes spanning a meaningless
-        # -0.04..0.04 range, and repeated the figure's own suptitle as its panel title -- three ways of
-        # showing nothing. The reader needs the reason and the knob to turn, not a blank grid.
+        # Say WHY the chart is empty, in a text panel. A single zero-height bar labelled "(no level above min_support)" rendered as full-size EMPTY axes spanning a
+        # meaningless -0.04..0.04 range, and repeated the figure's own suptitle as its panel title -- three ways of showing nothing. The reader needs the reason and the
+        # knob to turn, not a blank grid.
         return AnnotationPanelSpec(
             text=(
                 f"No categorical level cleared min_support={min_support:,} rows.\n\n"

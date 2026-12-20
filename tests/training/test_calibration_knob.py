@@ -1,10 +1,8 @@
 """Regression sensor for W16D / A3#3: opt-in AP12-calibrated probs blend in ensembling.
 
-The original A3#3 finding (ensembling-critique.md:13): no probability calibration step before
-classifier blends -- well-calibrated tree probs in [0.1, 0.9] are dominated by raw sigmoid in
-[0.005, 0.01] under arithmetic mean. W16D adds an opt-in knob ``use_ap12_calibrated_probs`` on
-``score_ensemble`` (default True per user directive) that routes the per-flavour read through a
-helper that prefers AP12-stamped ``calibrated_<split>_probs`` over raw ``<split>_probs``. RRF is
+The original A3#3 finding (ensembling-critique.md:13): no probability calibration step before classifier blends -- well-calibrated tree probs in [0.1, 0.9] are
+dominated by raw sigmoid in [0.005, 0.01] under arithmetic mean. W16D adds an opt-in knob ``use_ap12_calibrated_probs`` on ``score_ensemble`` (default True per
+user directive) that routes the per-flavour read through a helper that prefers AP12-stamped ``calibrated_<split>_probs`` over raw ``<split>_probs``. RRF is
 rank-based and is explicitly bypassed (scale-invariant).
 
 This sensor pins:
@@ -103,11 +101,9 @@ def test_select_member_probs_returns_none_when_split_missing_entirely():
 
 
 def test_rrf_unaffected_by_calibration_knob():
-    """RRF is rank-based -- arbitrary monotone rescaling of probs (e.g. isotonic / Platt) must
-    not change the per-row ranking and thus must not change the RRF score. The W16D wiring
-    enforces this by hard-forcing ``_use_cal=False`` whenever ``ensemble_method == 'rrf'``;
-    here we verify the property via direct rrf math on calibrated-vs-raw probs that share
-    rank order."""
+    """RRF is rank-based -- arbitrary monotone rescaling of probs (e.g. isotonic / Platt) must not change the per-row ranking and thus must not change the RRF score.
+    The W16D wiring enforces this by hard-forcing ``_use_cal=False`` whenever ``ensemble_method == 'rrf'``; here we verify the property via direct rrf math on
+    calibrated-vs-raw probs that share rank order."""
     rng = np.random.default_rng(0)
     raw_probs = rng.uniform(0.001, 0.01, size=(20, 1))  # raw sigmoid in narrow band
     # Calibrated probs: monotone shift to a different scale but same rank ordering.
@@ -179,11 +175,9 @@ def _build_synthetic_binary_artifacts(n_train: int = 400, n_test: int = 200, n_v
     val_preds = (val_probs[:, 1] > 0.5).astype(int)
     test_preds = (test_probs[:, 1] > 0.5).astype(int)
 
-    # OOF on train (use predict_proba on train as a placeholder; post_calibrate_model accepts any
-    # OOF source so a held-out clone here is sufficient for the contract test). oof_target must be
-    # stamped alongside oof_probs in the SAME train-row order: post_calibrate_model pairs each OOF
-    # prob with its own row's label via model.oof_target (never a positional target_series slice),
-    # so the calibrator learns the correct prob->label mapping under shuffled / group-aware splits.
+    # OOF on train (use predict_proba on train as a placeholder; post_calibrate_model accepts any OOF source so a held-out clone here is sufficient for the contract
+    # test). oof_target must be stamped alongside oof_probs in the SAME train-row order: post_calibrate_model pairs each OOF prob with its own row's label via
+    # model.oof_target (never a positional target_series slice), so the calibrator learns the correct prob->label mapping under shuffled / group-aware splits.
     oof_probs = clf.predict_proba(X[train_idx])
     clf.oof_probs = oof_probs
     clf.oof_target = y[train_idx]
@@ -194,11 +188,9 @@ def _build_synthetic_binary_artifacts(n_train: int = 400, n_test: int = 200, n_v
 
 
 def test_post_calibrate_model_stamps_calibrated_probs_on_model():
-    """When AP12 post_calibrate_model runs, ``model.calibrated_val_probs`` and
-    ``model.calibrated_test_probs`` must land on the inner model so the suite's ensembling read-side
-    (`_select_member_probs`) can find them. Pre-W16D the function returned the calibrated arrays
-    via the tuple but never stamped them on the model object -- so an ensembling caller could not
-    consume the AP12-calibrated surface without re-running the calibrator."""
+    """When AP12 post_calibrate_model runs, ``model.calibrated_val_probs`` and ``model.calibrated_test_probs`` must land on the inner model so the suite's ensembling
+    read-side (`_select_member_probs`) can find them. Pre-W16D the function returned the calibrated arrays via the tuple but never stamped them on the model object
+    -- so an ensembling caller could not consume the AP12-calibrated surface without re-running the calibrator."""
     pytest.importorskip("catboost")
     from types import SimpleNamespace
 
@@ -229,8 +221,7 @@ def test_post_calibrate_model_stamps_calibrated_probs_on_model():
     )
 
     result[0]
-    # Stamp must land on the original model object (which is what gets carried into the ensemble member surface
-    # via the SimpleNamespace ``.model`` reference).
+    # Stamp must land on the original model object (which is what gets carried into the ensemble member surface via the SimpleNamespace ``.model`` reference).
     assert hasattr(clf, "calibrated_val_probs"), "post_calibrate_model did not stamp calibrated_val_probs on model"
     assert hasattr(clf, "calibrated_test_probs"), "post_calibrate_model did not stamp calibrated_test_probs on model"
 
@@ -253,13 +244,11 @@ def test_post_calibrate_model_stamps_calibrated_probs_on_model():
 
 
 def test_calibrated_blend_dampens_heterogeneous_scale_dominance():
-    """A3#3 root case: 3 binary classifiers with wildly different probability scales (calibrated tree
-    in [0.1, 0.9] vs raw sigmoid in [0.005, 0.01] vs symmetric MLP softmax). Arithmetic mean of raw
-    probs is dominated by the wide-scale member; AP12-calibrated probs collapse all members to a
-    comparable [0, 1] scale so the blend reflects each member's signal more evenly. This test pins
-    the dampening property without depending on full ``score_ensemble`` infrastructure: it compares
-    ``np.mean`` over (a) raw probs vs (b) AP12-calibrated probs, and asserts the calibrated blend
-    has measurably tighter spread (closer to the median of the three calibrated members)."""
+    """A3#3 root case: 3 binary classifiers with wildly different probability scales (calibrated tree in [0.1, 0.9] vs raw sigmoid in [0.005, 0.01] vs symmetric MLP
+    softmax). Arithmetic mean of raw probs is dominated by the wide-scale member; AP12-calibrated probs collapse all members to a comparable [0, 1] scale so the
+    blend reflects each member's signal more evenly. This test pins the dampening property without depending on full ``score_ensemble`` infrastructure: it compares
+    ``np.mean`` over (a) raw probs vs (b) AP12-calibrated probs, and asserts the calibrated blend has measurably tighter spread (closer to the median of the three
+    calibrated members)."""
     rng = np.random.default_rng(42)
     n = 500
 
@@ -277,9 +266,8 @@ def test_calibrated_blend_dampens_heterogeneous_scale_dominance():
     raw_stack = np.stack([m1_raw, m2_raw, m3_raw], axis=0)
     raw_mean = raw_stack.mean(axis=0)
 
-    # Calibration: simulate AP12 isotonic fit on each member individually -- collapses each to
-    # comparable [0, 1] support. Here we use a simple rank-to-[0.1, 0.9] mapping per member as a
-    # cheap stand-in for IsotonicRegression(out_of_bounds='clip') on OOF.
+    # Calibration: simulate AP12 isotonic fit on each member individually -- collapses each to comparable [0, 1] support. Here we use a simple rank-to-[0.1, 0.9]
+    # mapping per member as a cheap stand-in for IsotonicRegression(out_of_bounds='clip') on OOF.
     from sklearn.isotonic import IsotonicRegression
 
     cal_stack = np.zeros_like(raw_stack)

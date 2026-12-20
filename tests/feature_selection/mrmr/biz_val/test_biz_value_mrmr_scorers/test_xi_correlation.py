@@ -1,18 +1,15 @@
-"""Layer 72 biz_value: Chatterjee's Xi rank correlation for the auto-scorer pool
-(mrmr_audit_2026-07-20 fe_expansion.md "Chatterjee's Xi rank correlation scorer").
+"""Layer 72 biz_value: Chatterjee's Xi rank correlation for the auto-scorer pool (mrmr_audit_2026-07-20 fe_expansion.md "Chatterjee's Xi rank correlation scorer").
 
-Validates ``xi_correlation`` / ``xi_correlation_batch`` (``_orthogonal_xi_fe``) and its wiring into
-the Layer 68 auto-scorer pool (``_orth_auto_scorer_fe.SCORER_NAMES`` / ``_score_xi``) and the
-Layer 69 ensemble rank-fusion dispatch (``_orthogonal_scorer_auto_fe``).
+Validates ``xi_correlation`` / ``xi_correlation_batch`` (``_orthogonal_xi_fe``) and its wiring into the Layer 68 auto-scorer pool
+(``_orth_auto_scorer_fe.SCORER_NAMES`` / ``_score_xi``) and the Layer 69 ensemble rank-fusion dispatch (``_orthogonal_scorer_auto_fe``).
 
 Contracts pinned
 -----------------
 * ``TestXiMeasurableFunction``: a noiseless measurable function (y = x^2) gives xi close to 1.
 * ``TestXiIndependence``: independent noise pairs give xi near 0 (within small-sample tail).
 * ``TestXiBatchMatchesScalar``: the batched multi-column path matches the per-column scalar path.
-* ``TestXiCatchesHighFrequencyOscillation`` (biz_value): on ``y = sin(20*x) + noise``, xi recovers
-  materially more signal than plug-in MI at a realistic bin count -- the exact shape the audit's
-  own rationale names as the gap xi closes that no existing scorer catches.
+* ``TestXiCatchesHighFrequencyOscillation`` (biz_value): on ``y = sin(20*x) + noise``, xi recovers materially more signal than plug-in MI at a realistic bin
+  count -- the exact shape the audit's own rationale names as the gap xi closes that no existing scorer catches.
 * ``TestScorerPoolWiring``: "xi" is in ``SCORER_NAMES`` and dispatches without raising.
 * Degenerate inputs (constant y, too-few rows, NaN) return 0.0, never raise.
 """
@@ -63,9 +60,8 @@ class TestXiIndependence:
 
 
 class TestXiBatchMatchesScalar:
-    """The batched multi-column path's FIRST column must match the scalar path called with the
-    same seed (both start from a freshly-seeded rng before any permutation draw); the batch must
-    also be deterministic across repeated calls with the same random_state."""
+    """The batched multi-column path's FIRST column must match the scalar path called with the same seed (both start from a freshly-seeded rng before any permutation
+    draw); the batch must also be deterministic across repeated calls with the same random_state."""
 
     def test_batch_first_column_matches_scalar(self):
         """The batch path's first column must equal the scalar path called with the same seed."""
@@ -107,9 +103,8 @@ class TestXiCatchesHighFrequencyOscillation:
         rng = np.random.default_rng(3)
         n = 5000
         x = rng.uniform(0, 1, n)
-        # 200 full cycles over [0, 1] with only nbins=20 quantile bins: each bin averages ~10
-        # oscillation cycles, so plug-in MI's fixed quantile binning must collapse toward the null
-        # floor even though the underlying x->y relationship is a perfectly deterministic function.
+        # 200 full cycles over [0, 1] with only nbins=20 quantile bins: each bin averages ~10 oscillation cycles, so plug-in MI's fixed quantile binning must collapse
+        # toward the null floor even though the underlying x->y relationship is a perfectly deterministic function.
         y_cont = np.sin(200 * np.pi * x) + 0.05 * rng.standard_normal(n)
         y_binned = np.digitize(y_cont, np.quantile(y_cont, np.linspace(0, 1, 5)[1:-1])).astype(np.int64)
 

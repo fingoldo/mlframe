@@ -1,9 +1,8 @@
 """On the no-val path, the y-scale gate's verdict does not rest on params that saw the holdout groups (DSC-13).
 
-Without a val frame the gate carves its "unseen group" holdout out of ``screen_idx`` - the same rows the spec's
-``fitted_params`` were fit on. Only the tiny model was group-disjoint: the forward and the inverse used alpha/beta,
-spline knots and per-group levels that had already absorbed the held-out groups, so the collapse test the gate exists
-for came out optimistic exactly where it matters, on grouped and level transforms.
+Without a val frame the gate carves its "unseen group" holdout out of ``screen_idx`` - the same rows the spec's ``fitted_params`` were fit on. Only the tiny
+model was group-disjoint: the forward and the inverse used alpha/beta, spline knots and per-group levels that had already absorbed the held-out groups, so the
+collapse test the gate exists for came out optimistic exactly where it matters, on grouped and level transforms.
 
 The gate now also reconstructs with params refit on the fit groups alone and keeps the worse of the two scores, so a
 spec survives only when it holds up both as it will ship and with the leak removed.

@@ -1,19 +1,15 @@
-"""Wave 90 (2026-05-21): pre_pipeline.transform + passthrough stashing
-block (~192 lines) extracted from predict.py:1372 mega-try body to a
-module-level helper ``_apply_pre_pipeline_with_passthrough``.
+"""Wave 90 (2026-05-21): pre_pipeline.transform + passthrough stashing block (~192 lines) extracted from predict.py:1372 mega-try body to a module-level helper
+``_apply_pre_pipeline_with_passthrough``.
 
 Behaviour preserved bit-for-bit. Net effect:
-  - The mega-try body in ``predict_from_models`` shrinks again
-    (525 -> 435 after wave 88, -> 348 after wave 89, -> ~156 here).
+  - The mega-try body in ``predict_from_models`` shrinks again (525 -> 435 after wave 88, -> 348 after wave 89, -> ~156 here).
   - The helper is unit-testable in isolation. The five paths covered
     by these sensors are:
       1. No-op when ``model_obj`` has no ``pre_pipeline`` (or None).
       2. No-op when ``pre_pipeline is pipeline`` (the suite-level one).
       3. No-op + DEBUG log when ``check_is_fitted`` says unfitted.
-      4. Active: stash text/embedding passthrough cols, run transform,
-         re-attach to the post-transform pandas frame.
-      5. Fallback to inner-model ``feature_names_in_`` subset when
-         ``pre_pipeline.transform`` raises ``NotFittedError``.
+      4. Active: stash text/embedding passthrough cols, run transform, re-attach to the post-transform pandas frame.
+      5. Fallback to inner-model ``feature_names_in_`` subset when ``pre_pipeline.transform`` raises ``NotFittedError``.
 """
 
 from __future__ import annotations

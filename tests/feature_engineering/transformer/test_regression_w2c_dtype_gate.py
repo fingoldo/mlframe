@@ -76,9 +76,8 @@ def test_w2c_19_kfold_encode_returns_dataframe_with_correct_shape_dtype_index():
         index=pd.RangeIndex(n),
     )
     target = pd.Series(rng.integers(0, 2, size=n).astype(float), index=df.index)
-    # category_encoders 2.6 / sklearn < 1.6 combos (Python 3.9 CI) break the
-    # ``__sklearn_tags__`` super() chain inside CatBoostEncoder.fit; skip
-    # on the upstream-incompat path (same guard as sibling tests).
+    # category_encoders 2.6 / sklearn < 1.6 combos (Python 3.9 CI) break the ``__sklearn_tags__`` super() chain inside CatBoostEncoder.fit; skip on the
+    # upstream-incompat path (same guard as sibling tests).
     skip_if_catboost_encoder_tags_broken()
     out = _kfold_target_encode(df, cols=["cat_a", "cat_b"], target=target, n_splits=5, random_state=0)
     assert isinstance(out, pd.DataFrame)
@@ -109,9 +108,8 @@ def test_w2c_19_kfold_encode_deterministic_under_random_state():
         index=pd.RangeIndex(n),
     )
     target = pd.Series(rng.integers(0, 2, size=n).astype(float), index=df.index)
-    # Same ``__sklearn_tags__`` super() chain guard as the sibling test;
-    # category_encoders >= 2.6 + sklearn < 1.6 (Python 3.9 CI) breaks the
-    # chain inside CatBoostEncoder.fit -> _check_fit_inputs -> _get_tags.
+    # Same ``__sklearn_tags__`` super() chain guard as the sibling test; category_encoders >= 2.6 + sklearn < 1.6 (Python 3.9 CI) breaks the chain inside
+    # CatBoostEncoder.fit -> _check_fit_inputs -> _get_tags.
     skip_if_catboost_encoder_tags_broken()
     out1 = _kfold_target_encode(df, cols=["cat"], target=target, n_splits=5, random_state=123)
     out2 = _kfold_target_encode(df, cols=["cat"], target=target, n_splits=5, random_state=123)

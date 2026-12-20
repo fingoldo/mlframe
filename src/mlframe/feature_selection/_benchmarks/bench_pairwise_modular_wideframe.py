@@ -2,13 +2,11 @@
 
 Three things this proves so the default can go ON safely:
 
-1. COST -- the ADDED wall-time of the enabled modular scan as a fraction of a FULL MRMR fit, swept over
-   integer-eligible column count p in {5, 15, 30, 31, 50, 100} and n in {2000, 20000}. p>=31 must hit the
-   max_int_cols=30 budget skip -> ~0 added cost. Reports added-seconds AND added-% of the full fit per shape.
+1. COST -- the ADDED wall-time of the enabled modular scan as a fraction of a FULL MRMR fit, swept over integer-eligible column count p in {5, 15, 30, 31, 50,
+   100} and n in {2000, 20000}. p>=31 must hit the max_int_cols=30 budget skip -> ~0 added cost. Reports added-seconds AND added-% of the full fit per shape.
 
-2. FALSE-POSITIVE at SCALE -- on a WIDE frame of pure-noise + ordinary-smooth integer columns (NO modular
-   structure) at p=30 (the budget edge), the enabled scan must inject ZERO ``pmod_`` features. If any spurious
-   modular feature appears, the default cannot go ON; this is the hard gate.
+2. FALSE-POSITIVE at SCALE -- on a WIDE frame of pure-noise + ordinary-smooth integer columns (NO modular structure) at p=30 (the budget edge), the enabled scan
+   must inject ZERO ``pmod_`` features. If any spurious modular feature appears, the default cannot go ON; this is the hard gate.
 
 3. SIGNAL PRESERVED under realistic noise -- a frame with a real (a+b) mod 7 signal PLUS 25 noise int columns
    still detects+selects the modular residue with the default-ON settings, noise rejected.

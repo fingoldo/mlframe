@@ -1,20 +1,16 @@
-"""Regression test for the batched dominant-pair prescan in ``score_prospective_pairs``
-(``_step_pairs_rank.py``, 2026-07-11 perf fix).
+"""Regression test for the batched dominant-pair prescan in ``score_prospective_pairs`` (``_step_pairs_rank.py``, 2026-07-11 perf fix).
 
 The tail-concentration first-sweep prevalence-relaxation prescan used to find the pool's dominant pair (by
 best PAIR-form ``|corr|``) via a serial Python loop calling ``usability_form_corrs`` once per candidate pair
 -- measured 4.2-4.9x SLOWER at prescan-representative scale (2k-30k pairs) than collecting the pool first
 and dispatching ONE batched call (``batch_pair_usability_corr_gpu``'s ``njit(parallel=True)`` backend).
 
-This test pins the CONTRACT the fix depends on: replicating BOTH the original per-pair serial logic and the
-new batched logic (as standalone helpers mirroring the real code paths) on synthetic data, and asserting
-they pick the IDENTICAL dominant pair -- including the exact tie-break rule (numpy ``argmax``'s
-first-occurrence-of-the-max matching the original loop's strict ``>`` comparison), the row-subsample
-consistency (the batched path must apply the SAME ``_corr_stride`` the per-pair path applies internally, or
-results silently diverge), AND dtype consistency (``usability_form_corrs`` casts its inputs to
-``_crit_np_dtype()`` -- f32 by default -- internally; a batched caller that skips this and passes raw f64
-computes every form at strictly higher precision than the reference, a real ~1e-9 divergence found via
-direct A/B during development, not assumed)."""
+This test pins the CONTRACT the fix depends on: replicating BOTH the original per-pair serial logic and the new batched logic (as standalone helpers mirroring
+the real code paths) on synthetic data, and asserting they pick the IDENTICAL dominant pair -- including the exact tie-break rule (numpy ``argmax``'s
+first-occurrence-of-the-max matching the original loop's strict ``>`` comparison), the row-subsample consistency (the batched path must apply the SAME
+``_corr_stride`` the per-pair path applies internally, or results silently diverge), AND dtype consistency (``usability_form_corrs`` casts its inputs to
+``_crit_np_dtype()`` -- f32 by default -- internally; a batched caller that skips this and passes raw f64 computes every form at strictly higher precision than
+the reference, a real ~1e-9 divergence found via direct A/B during development, not assumed)."""
 
 from __future__ import annotations
 
@@ -99,8 +95,7 @@ def test_batched_and_serial_agree_above_subsample_cap():
 
 def test_tie_break_matches_strict_greater_than_semantics():
     """Two pairs with near-tied (by construction, IDENTICAL) dominant |corr| -- the FIRST-scanned pair must
-    win, matching the original loop's strict `>` (a later equal value never replaces the incumbent) and
-    numpy argmax's first-occurrence-of-the-max behavior."""
+    win, matching the original loop's strict `>` (a later equal value never replaces the incumbent) and numpy argmax's first-occurrence-of-the-max behavior."""
     rng = np.random.default_rng(32)
     n = 3000
     y = rng.standard_normal(n)

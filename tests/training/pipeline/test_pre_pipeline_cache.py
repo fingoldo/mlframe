@@ -1,22 +1,16 @@
 """Locks the 2026-05-12 pre-pipeline LRU cache.
 
-Context. The TVT training log showed Linear taking ~46s on the
-``SimpleImputer + StandardScaler`` fit, then MLP -- a few seconds later in
-the same per-target iteration -- taking another ~18s on the SAME arithmetic
-applied to the SAME train_df. Both built fresh pipeline instances so the
-existing ``_is_fitted(pre_pipeline)`` short-circuit never fired.
+Context. The TVT training log showed Linear taking ~46s on the ``SimpleImputer + StandardScaler`` fit, then MLP -- a few seconds later in the same per-target
+iteration -- taking another ~18s on the SAME arithmetic applied to the SAME train_df. Both built fresh pipeline instances so the existing
+``_is_fitted(pre_pipeline)`` short-circuit never fired.
 
-The cache hashes the pipeline structure (step classes + their
-``get_params(deep=False)``), keys by ``(id(train_df), id(val_df), sig)``,
-and stores the fitted transform output. The second model in the same
-per-target loop iteration gets a cache hit and skips fit+transform entirely.
+The cache hashes the pipeline structure (step classes + their ``get_params(deep=False)``), keys by ``(id(train_df), id(val_df), sig)``, and stores the fitted
+transform output. The second model in the same per-target loop iteration gets a cache hit and skips fit+transform entirely.
 
 Cache discipline locked here:
-1. Structurally identical pipelines (same classes + same hyperparams) hit
-   the cache when run on the same train_df / val_df objects.
+1. Structurally identical pipelines (same classes + same hyperparams) hit the cache when run on the same train_df / val_df objects.
 2. A different train_df id MUST miss (no cross-target leakage).
-3. A pipeline whose hyperparams differ (e.g. StandardScaler(with_mean=False)
-   instead of default) MUST miss.
+3. A pipeline whose hyperparams differ (e.g. StandardScaler(with_mean=False) instead of default) MUST miss.
 4. LRU eviction keeps the cache to <=2 entries.
 5. ``_pre_pipeline_cache_clear`` empties the cache for explicit reset.
 """
@@ -139,8 +133,7 @@ class TestLookupAndStore:
 class TestLRUEviction:
     """Groups tests covering l r u eviction."""
     def test_lru_caps_at_two_entries(self) -> None:
-        """Three different (train_df, pipeline) keys -> only the latest two
-        survive (LRU eviction). Cap is per-call (CACHE-P1-4)."""
+        """Three different (train_df, pipeline) keys -> only the latest two survive (LRU eviction). Cap is per-call (CACHE-P1-4)."""
         train = _make_df(seed=0)
         # Three different val_df identities -> three distinct keys.
         v1, v2, v3 = _make_df(seed=1), _make_df(seed=2), _make_df(seed=3)

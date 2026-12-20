@@ -1,21 +1,15 @@
 """Auto-parameter tuning skeleton for RFECV (TODO A).
 
-The full plan (see TODO.md section A) is to run a synthetic benchmark sweep
-across data distributions (normal / heavy-tailed / categorical / mixed),
-target types (binary / multiclass / regression), MI strengths, redundancy
-patterns - and fit a small classifier that maps a ``DataFingerprint`` -> the
-winning ``SearchConfig + FIConfig + RobustnessConfig`` combo from a calibrated
-table.
+The full plan (see TODO.md section A) is to run a synthetic benchmark sweep across data distributions (normal / heavy-tailed / categorical / mixed), target
+types (binary / multiclass / regression), MI strengths, redundancy patterns - and fit a small classifier that maps a ``DataFingerprint`` -> the winning
+``SearchConfig + FIConfig + RobustnessConfig`` combo from a calibrated table.
 
 This module ships a STARTING POINT:
 
-1. ``DataFingerprint.from_xy(X, y)`` extracts ~12 cheap signals (n_rows, p,
-   target type, target imbalance, p:n ratio, mean col-MI to y, fraction of
-   numeric / categorical / high-card columns, fraction of zero-variance,
-   max abs Pearson corr to y, presence of nan).
+1. ``DataFingerprint.from_xy(X, y)`` extracts ~12 cheap signals (n_rows, p, target type, target imbalance, p:n ratio, mean col-MI to y, fraction of numeric /
+   categorical / high-card columns, fraction of zero-variance, max abs Pearson corr to y, presence of nan).
 
-2. ``suggest_configs(fp)`` returns 3 Config objects based on a small
-   rule-based table (no ML classifier yet - that's later work). The
+2. ``suggest_configs(fp)`` returns 3 Config objects based on a small rule-based table (no ML classifier yet - that's later work). The
    rules encode the bench learnings:
       - p >> n -> prescreen='univariate_ht', init_design_size higher
       - flat/plateau curves (low max-MI) -> n_features_selection_rule='one_se_max'
@@ -23,11 +17,9 @@ This module ships a STARTING POINT:
       - regression high-noise -> convergence_tol kick in
       - tiny p (<10) -> init_design_size='auto' fallback to 2
 
-3. ``RFECV(auto_tune=True)`` wires the three suggested configs at fit entry
-   when the user didn't pass their own.
+3. ``RFECV(auto_tune=True)`` wires the three suggested configs at fit entry when the user didn't pass their own.
 
-When the ML-driven table replaces the rule table, the public API stays
-identical - only the inner ``suggest_configs`` body changes.
+When the ML-driven table replaces the rule table, the public API stays identical - only the inner ``suggest_configs`` body changes.
 """
 from __future__ import annotations
 
@@ -49,27 +41,25 @@ def _target_type_and_imbalance(y_arr: np.ndarray, n: int) -> tuple[str, float]:
     # Absolute label cap (mirrors _univariate_ht._MULTICLASS_MAX_LABELS): a sqrt(n)-growing threshold mis-labels a
     # high-cardinality integer regression target (counts / ages / integer-coded ordinals) as 'multiclass' on large n.
     _MAX_LABELS = 50
+    # The 0.05 * n rule needs a floor: on a tiny frame (n < 60) it would type a 3-class target as regression.
+    max_multiclass = min(_MAX_LABELS, max(5.0, 0.05 * n))
     if y_arr.dtype.kind in "iub":
         uniq = np.unique(y_arr)
-        if uniq.size == 2:
-            target_type = "binary"
-        elif uniq.size <= _MAX_LABELS and uniq.size <= 0.05 * n:
-            target_type = "multiclass"
-        else:
-            target_type = "regression"
+    elif y_arr.dtype.kind == "f":
+        uniq = np.unique(y_arr[~np.isnan(y_arr)])
     else:
-        uniq = np.unique(y_arr[~np.isnan(y_arr)]) if y_arr.dtype.kind == "f" else np.unique(y_arr)
-        if uniq.size == 2:
-            target_type = "binary"
-        elif uniq.size <= _MAX_LABELS and uniq.size <= 0.05 * n:
-            target_type = "multiclass"
-        else:
-            target_type = "regression"
+        uniq = np.unique(y_arr)
+    if uniq.size == 2:
+        target_type = "binary"
+    elif uniq.size <= max_multiclass or y_arr.dtype.kind not in "iubf":
+        # A non-numeric (string / object) target is never a regression target: std/mean of its labels is undefined.
+        target_type = "multiclass"
+    else:
+        target_type = "regression"
     # Target imbalance
     if target_type in ("binary", "multiclass"):
-        # np.unique handles negative / non-contiguous integer labels; np.bincount(astype(int)) would raise
-        # on negative labels and silently allocate up-to-max_label bins on sparse high integer codes.
-        # Missing labels are not a class: counting NaN as one would deflate the minority share for a float target with gaps.
+        # np.unique handles negative / non-contiguous integer labels; np.bincount(astype(int)) would raise on negative labels and silently allocate up-to-max_label bins
+        # on sparse high integer codes. Missing labels are not a class: counting NaN as one would deflate the minority share for a float target with gaps.
         labels = y_arr[~np.isnan(y_arr)] if y_arr.dtype.kind == "f" else y_arr
         counts = np.unique(labels, return_counts=True)[1]
         counts = counts[counts > 0]
@@ -141,6 +131,27 @@ def _array_column_signals(X, y_arr: np.ndarray, p: int) -> tuple[bool, float, fl
     return has_nan, max_corr, mean_corr
 
 
+def _array_fraction_signals(X, n: int, p: int) -> tuple[float, float, float]:
+    """(frac_numeric, frac_high_card, frac_constant) of an ndarray ``X``, mirroring the DataFrame pass (high-card is integer-typed columns only)."""
+    X_arr = np.asarray(X)
+    if X_arr.ndim != 2 or p == 0:
+        return 1.0, 0.0, 0.0
+    if X_arr.dtype.kind not in "fiub":
+        return 0.0 if X_arr.dtype.kind in "OUS" else 1.0, 0.0, 0.0
+    int_typed = X_arr.dtype.kind in "iub"
+    hi_card = const = 0
+    for j in range(p):
+        col = X_arr[:, j]
+        if not int_typed:
+            col = col[~np.isnan(col)]
+        nu = int(np.unique(col).size)
+        if nu <= 1:
+            const += 1
+        elif int_typed and nu > 0.5 * n:
+            hi_card += 1
+    return 1.0, hi_card / max(1, p), const / max(1, p)
+
+
 def _column_signals(X, y_arr: np.ndarray, p: int, n: int) -> tuple[float, float, float, float, float, bool]:
     """Cheap per-column signals of ``X`` against ``y_arr``: fractions, target-correlation stats and NaN presence."""
     # Column-level signals (cheap pass).
@@ -169,9 +180,8 @@ def _column_signals(X, y_arr: np.ndarray, p: int, n: int) -> tuple[float, float,
             if nu <= 1:
                 const += 1
                 continue
-            # 'high-card' is meaningful only for INTEGER-typed columns where
-            # nunique > 0.5*n suggests a hash / ID-like encoding. Continuous
-            # floats trivially exceed this threshold and are NOT high-card.
+            # 'high-card' is meaningful only for INTEGER-typed columns where nunique > 0.5*n suggests a hash / ID-like encoding. Continuous floats trivially exceed this
+            # threshold and are NOT high-card.
             if X[c].dtype.kind in "iub" and nu > 0.5 * n:
                 hi_card += 1
             rho = _abs_target_corr(col, yfloat)
@@ -184,6 +194,7 @@ def _column_signals(X, y_arr: np.ndarray, p: int, n: int) -> tuple[float, float,
             mean_corr = float(np.mean(corrs))
     else:
         has_nan, max_corr, mean_corr = _array_column_signals(X, y_arr, p)
+        frac_numeric, frac_high_card, frac_constant = _array_fraction_signals(X, n, p)
     return frac_numeric, frac_high_card, frac_constant, max_corr, mean_corr, has_nan
 
 @dataclass(frozen=True)

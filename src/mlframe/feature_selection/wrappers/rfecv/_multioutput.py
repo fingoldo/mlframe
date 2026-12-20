@@ -33,9 +33,8 @@ def _y_columns(y):
 def fit_multioutput(self, X: pd.DataFrame | np.ndarray, y: pd.DataFrame | pd.Series | np.ndarray, groups: pd.Series | np.ndarray | None, sample_weight: np.ndarray | pd.Series | None, fit_params: dict[str, Any] | None, strategy: str) -> Any:
     """Fit one single-target RFECV per output column of ``y`` and aggregate support_ via ``strategy`` ('union'/'intersect').
 
-    Sets the standard fitted attributes (support_ as a bool mask over feature_names_in_, n_features_, n_features_in_,
-    feature_names_in_, _selected_cols_cache) plus ``self.multioutput_supports_`` (per-column selected feature-name lists).
-    Returns ``self``.
+    Sets the standard fitted attributes (support_ as a bool mask over feature_names_in_, n_features_, n_features_in_, feature_names_in_, _selected_cols_cache) plus
+    ``self.multioutput_supports_`` (per-column selected feature-name lists). Returns ``self``.
     """
     if isinstance(X, pd.DataFrame):
         feature_names = X.columns.tolist()

@@ -1,9 +1,8 @@
 """biz_value + unit tests for ``inference.logical_constraints.apply_logical_constraints``.
 
-The win: on a multi-label problem with a known implication rule (child never true without parent) that noisy
-model predictions sometimes violate, swapping the violating pair (a) drives the constraint-violation rate to
-exactly 0 and (b) improves (never worsens) log-loss against ground truth, since the swap only fires on rows
-where the raw prediction contradicts KNOWN structure.
+The win: on a multi-label problem with a known implication rule (child never true without parent) that noisy model predictions sometimes violate, swapping the
+violating pair (a) drives the constraint-violation rate to exactly 0 and (b) improves (never worsens) log-loss against ground truth, since the swap only fires
+on rows where the raw prediction contradicts KNOWN structure.
 """
 
 from __future__ import annotations
@@ -123,10 +122,9 @@ def test_discover_logical_constraints_fewer_than_two_labels_returns_empty():
 
 
 def _make_imperfect_implication_data(n: int, seed: int, exception_rate: float = 0.05, noise: float = 0.3):
-    """Like ``_make_implication_data`` but the implication is only APPROXIMATE in ground truth: a small
-    fraction of rows are genuine exceptions (child=1 despite parent=0), so a HARD swap that forces every
-    violating row to comply is wrong on those exception rows, while a SOFT/confidence-weighted blend only
-    partially corrects them."""
+    """Like ``_make_implication_data`` but the implication is only APPROXIMATE in ground truth: a small fraction of rows are genuine exceptions (child=1 despite
+    parent=0), so a HARD swap that forces every violating row to comply is wrong on those exception rows, while a SOFT/confidence-weighted blend only partially
+    corrects them."""
     rng = np.random.default_rng(seed)
     y_parent = (rng.random(n) < 0.5).astype(np.float64)
     y_child_base = y_parent * (rng.random(n) < 0.6).astype(np.float64)  # implication normally holds
@@ -183,10 +181,9 @@ def test_discover_logical_constraints_soft_finds_rule_hard_discovery_misses():
 
 
 def test_biz_val_apply_logical_constraints_soft_mode_beats_hard_on_imperfect_rule():
-    """The core soft-mode win: when a discovered rule has real (rare) counter-examples, forcing a HARD swap
-    on every violating row corrupts the genuine exceptions, while blending proportionally to the discovered
-    confidence keeps most of the correction benefit while doing much less damage on the exceptions -> lower
-    held-out log-loss than hard enforcement."""
+    """The core soft-mode win: when a discovered rule has real (rare) counter-examples, forcing a HARD swap on every violating row corrupts the genuine exceptions,
+    while blending proportionally to the discovered confidence keeps most of the correction benefit while doing much less damage on the exceptions -> lower held-out
+    log-loss than hard enforcement."""
     y_train, _ = _make_imperfect_implication_data(6000, seed=1, noise=0.0)
     soft_rules = discover_logical_constraints_soft(y_train, min_child_support=5, min_confidence=0.85)
     matches = [r for r in soft_rules if r[0] == 0 and r[1] == 1]
@@ -203,9 +200,8 @@ def test_biz_val_apply_logical_constraints_soft_mode_beats_hard_on_imperfect_rul
 
 
 def test_biz_val_discover_then_apply_end_to_end_reduces_violations_on_held_out_predictions():
-    """The realistic workflow: discover rules from TRAINING labels, then apply them to fresh, noisy
-    PREDICTIONS on a held-out set generated from the same generative process — proving the discovered rule
-    generalizes and the combined discover+apply pipeline concretely reduces domain-inconsistent predictions."""
+    """The realistic workflow: discover rules from TRAINING labels, then apply them to fresh, noisy PREDICTIONS on a held-out set generated from the same generative
+    process — proving the discovered rule generalizes and the combined discover+apply pipeline concretely reduces domain-inconsistent predictions."""
     y_train, _ = _make_implication_data(4000, seed=10, noise=0.0)
     rules = discover_logical_constraints(y_train, min_child_support=5)
     assert rules, "expected at least one discovered rule on data with a true implication"

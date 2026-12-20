@@ -1,27 +1,18 @@
-"""Meta-test — internal-helper symbols inside ``mlframe/training/`` and
-``mlframe/feature_selection/`` must be referenced by at least one *non-test*
-consumer (another production module in the same sub-package, an
-``__init__`` re-export, or a downstream module).
+"""Meta-test — internal-helper symbols inside ``mlframe/training/`` and ``mlframe/feature_selection/`` must be referenced by at least one *non-test* consumer
+(another production module in the same sub-package, an ``__init__`` re-export, or a downstream module).
 
 Catches the failure mode where a refactor leaves stale helpers behind:
-the function still has a test (so coverage looks fine), but no production
-caller — meaning the test is policing dead code. Symptoms include
-slow CI on tests that don't gate any user-visible behaviour, and growing
-helper-module bloat that makes new contributors mistake an abandoned
-helper for the canonical one.
+the function still has a test (so coverage looks fine), but no production caller — meaning the test is policing dead code. Symptoms include slow CI on tests
+that don't gate any user-visible behaviour, and growing helper-module bloat that makes new contributors mistake an abandoned helper for the canonical one.
 
-Scope is intentionally NARROW: the top-level mlframe modules
-(``evaluation.py``, ``metrics.py``, ``FeatureEngineering.py`` etc.) are the
-public-API surface — users import directly from those modules in notebooks
-and downstream code, so static-grep would flag every public helper as "dead"
-and the test would become noise. Only modules under ``training/`` and
-``feature_selection/`` are *internal* by convention; helpers there should
-be consumed internally or via an ``__init__`` re-export.
+Scope is intentionally NARROW: the top-level mlframe modules (``evaluation.py``, ``metrics.py``, ``FeatureEngineering.py`` etc.) are the public-API surface —
+users import directly from those modules in notebooks and downstream code, so static-grep would flag every public helper as "dead" and the test would become
+noise. Only modules under ``training/`` and ``feature_selection/`` are *internal* by convention; helpers there should be consumed internally or via an
+``__init__`` re-export.
 
 Heuristic: walk the AST of every in-scope module; collect every top-level
-``def``/``class`` whose name does NOT start with ``_`` (private symbols
-are intentionally module-internal); for each, grep the rest of the
-non-test corpus for at least one reference. Misses are flagged.
+``def``/``class`` whose name does NOT start with ``_`` (private symbols are intentionally module-internal); for each, grep the rest of the non-test corpus for
+at least one reference. Misses are flagged.
 """
 
 from __future__ import annotations
@@ -41,22 +32,17 @@ from py_ci_shared.meta_test_utils import (
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 
-# Only police modules under these sub-packages — they're the *internal*
-# pipeline where helpers should be consumed by other production modules.
-# The top-level ``mlframe/`` directory and other folders contain public-API
-# modules that users import directly from notebooks.
+# Only police modules under these sub-packages — they're the *internal* pipeline where helpers should be consumed by other production modules. The top-level
+# ``mlframe/`` directory and other folders contain public-API modules that users import directly from notebooks.
 _IN_SCOPE_DIRS = ("training", "feature_selection")
 
 _SKIP_PATH_FRAGMENTS = (
     "tests",
     "__pycache__",
     "legacy",
-    # ``_benchmarks`` holds standalone dev benches + bench-local test_* probes
-    # (e.g. ``fs_hybrid/test_hybrid_tree_member.py``) that are test-adjacent by
-    # design -- their ``def test_*`` / ``def bench_*`` bodies have no production
-    # consumer because they ARE the consumers. Treated like ``tests`` so the
-    # dead-helper sensor scopes to the real internal pipeline. Mirrors the
-    # ``_benchmarks`` exemption in ``test_no_underscore_imports_cross_package``.
+    # ``_benchmarks`` holds standalone dev benches + bench-local test_* probes (e.g. ``fs_hybrid/test_hybrid_tree_member.py``) that are test-adjacent by design --
+    # their ``def test_*`` / ``def bench_*`` bodies have no production consumer because they ARE the consumers. Treated like ``tests`` so the dead-helper sensor
+    # scopes to the real internal pipeline. Mirrors the ``_benchmarks`` exemption in ``test_no_underscore_imports_cross_package``.
     "_benchmarks",
 )
 _SKIP_FILENAME_PREFIXES = ("bench_", "profile_", "_")
@@ -67,21 +53,16 @@ _SKIP_FILENAMES = {
     "synthetic.py",  # data-gen for tests/notebooks; standalone by design
 }
 
-# Hard whitelist for symbols intentionally part of the public API but used
-# only by external consumers (notebooks, downstream packages). Cite reason.
+# Hard whitelist for symbols intentionally part of the public API but used only by external consumers (notebooks, downstream packages). Cite reason.
 _PUBLIC_API_WHITELIST: set[str] = {
-    # Tracked classes/functions re-exported from mlframe.training.__init__
-    # are matched dynamically below; only add here for non-trainer modules.
-    # Vendored infonet demo, run by hand as a sanity check of the sliced-MI estimator on independent samples.
+    # Tracked classes/functions re-exported from mlframe.training.__init__ are matched dynamically below; only add here for non-trainer modules. Vendored infonet
+    # demo, run by hand as a sanity check of the sliced-MI estimator on independent samples.
     "example_highd",
 }
 
-# Helpers the maintainer surfaced and explicitly deferred deletion on
-# (orphaned by static grep but kept around pending decision). Each entry
-# is "module-relative-path:lineno::Name" — match what the failure message
-# emits so it's a copy-paste from the failure into this set. Drain to zero
-# over time. Lineno is stripped before the comparison so re-numbering due
-# to nearby edits doesn't break the whitelist.
+# Helpers the maintainer surfaced and explicitly deferred deletion on (orphaned by static grep but kept around pending decision). Each entry is
+# "module-relative-path:lineno::Name" — match what the failure message emits so it's a copy-paste from the failure into this set. Drain to zero over time. Lineno
+# is stripped before the comparison so re-numbering due to nearby edits doesn't break the whitelist.
 _USER_DEFERRED_DEAD_HELPERS: set[str] = {
     # GPU appliers for the GPU-compatible transform names; agreement with the CPU registry is pinned in
     # tests/feature_selection/gpu/test_apply_gpu_batched_vs_cpu_registry.py. Production builds candidates with the fused resident kernels.
@@ -117,14 +98,11 @@ def _python_files() -> list[Path]:
     return out
 
 
-# Symbol enumeration / corpus assembly / lineno-strip moved to
-# ``py_ci_shared.meta_test_utils`` so the same logic is shared with
-# pyutilz's own meta-test suite.
+# Symbol enumeration / corpus assembly / lineno-strip moved to ``py_ci_shared.meta_test_utils`` so the same logic is shared with pyutilz's own meta-test suite.
 
 
 def _reexport_set(init_path: Path) -> set[str]:
-    """Names re-exported via ``__all__`` or simple ``from .X import Y`` lines
-    in an ``__init__.py``. Counts as production consumption."""
+    """Names re-exported via ``__all__`` or simple ``from .X import Y`` lines in an ``__init__.py``. Counts as production consumption."""
     if not init_path.exists():
         return set()
     try:
@@ -142,9 +120,8 @@ def _reexport_set(init_path: Path) -> set[str]:
             name = name.strip("()")
             if name and name.isidentifier() and not name.startswith("_"):
                 out.add(name)
-    # mlframe.training/__init__.py uses a TYPE_CHECKING-aware lazy-import
-    # mapping: ``'<exposed_name>': ('.<module>', '<actual_name>')``. Both
-    # sides count as re-exported.
+    # mlframe.training/__init__.py uses a TYPE_CHECKING-aware lazy-import mapping: ``'<exposed_name>': ('.<module>', '<actual_name>')``. Both sides count as
+    # re-exported.
     for m in re.finditer(r"['\"]([A-Za-z_]\w*)['\"]\s*:\s*\(\s*['\"][^'\"]+['\"]\s*,\s*['\"]([A-Za-z_]\w*)['\"]\s*\)", src):
         out.add(m.group(1))
         out.add(m.group(2))
@@ -165,10 +142,8 @@ def test_no_dead_public_helpers():
     total = 0
     corpus = consumer_corpus(MLFRAME_DIR)
 
-    # Tokenise once, lookup per symbol. Replaces an O(N_symbols * len(corpus))
-    # regex sweep -- previously took ~60s and tripped pytest's per-test timeout
-    # on Windows. Identifier grammar matches Python's: a leading letter or
-    # underscore followed by word chars. ``\bname\b`` boundaries are subsumed.
+    # Tokenise once, lookup per symbol. Replaces an O(N_symbols * len(corpus)) regex sweep -- previously took ~60s and tripped pytest's per-test timeout on Windows.
+    # Identifier grammar matches Python's: a leading letter or underscore followed by word chars. ``\bname\b`` boundaries are subsumed.
     token_counts = collections.Counter(re.findall(r"[A-Za-z_]\w*", corpus))
 
     for path in files:
@@ -179,10 +154,8 @@ def test_no_dead_public_helpers():
             total += 1
             if name in _PUBLIC_API_WHITELIST or name in reexports:
                 continue
-            # The definition line itself contributes 1 reference; ≥ 2 means
-            # "called by something somewhere" (own-module callers, other
-            # modules, or recursion all count). Single-occurrence ⇒ defined
-            # but never called.
+            # The definition line itself contributes 1 reference; ≥ 2 means "called by something somewhere" (own-module callers, other modules, or recursion all count).
+            # Single-occurrence ⇒ defined but never called.
             if token_counts.get(name, 0) >= 2:
                 continue
             rel = path.relative_to(MLFRAME_DIR)

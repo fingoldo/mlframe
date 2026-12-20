@@ -76,3 +76,34 @@ def test_a_column_with_missing_values_does_not_send_the_finite_columns_to_the_pe
     monkeypatch.setattr(A, "_batched_bootstrap_values", lambda *a, **k: None)
     want = A.select_best_scorer_per_column(raw, eng, y, n_boot=3, n_jobs=1)
     pd.testing.assert_frame_equal(got.reset_index(drop=True), want.reset_index(drop=True), check_exact=False, rtol=1e-9, atol=1e-12)
+
+
+@pytest.mark.parametrize("n_boot", [1, 2, 7, 8, 9, 17, 30, 129])
+def test_row_lcbs_equal_the_scalar_lcb(n_boot):
+    """``_lcb_rows`` of a matrix equals ``_compute_lcb`` of each row bit for bit, at every scale and with a NaN row."""
+    rng = np.random.default_rng(n_boot)
+    for scale in (1e-6, 1.0, 1e4):
+        V = rng.normal(size=(200, n_boot)) * scale + rng.random((200, 1)) * 3 * scale
+        V[5] = np.nan
+        got = auto._lcb_rows(V)
+        ref = np.array([auto._compute_lcb(r) for r in V])
+        assert np.array_equal(got, ref)
+
+
+def test_fully_batched_columns_take_the_table_path(monkeypatch):
+    """When the batch covers every scorer, no column goes through the per-column LCB, and the tables equal the per-column ones."""
+    X = _frame(n=600, p=5)
+    y = (X["x0"].to_numpy() > 0).astype(int)
+    cols = [X[c].to_numpy() for c in X.columns]
+    cols[3] = cols[3].copy()
+    cols[3][::50] = np.nan  # one column the batch leaves to the per-column path
+    boot = auto._bootstrap_subsample_indices(len(X), 6, 0)
+    hyper = {"nbins": 10, "n_neighbors": 3, "copula_n_bins": 20, "dcor_n_sample": 100, "n_jobs": 1}
+    call = auto.bound_scorer_dispatch(nbins=10, n_neighbors=3, copula_n_bins=20, dcor_n_sample=100)
+    ref = [auto._bootstrap_lcb_per_scorer(c, y, boot, 0, call) for c in cols]  # every column scored on its own
+    seen: list = []
+    real = auto._bootstrap_lcb_per_scorer
+    monkeypatch.setattr(auto, "_bootstrap_lcb_per_scorer", lambda x, *a, **k: (seen.append(1), real(x, *a, **k))[1])
+    got = auto._bootstrap_lcb_tables(cols, y, boot, 0, call, 1, hyper)
+    assert len(seen) == 1, "only the column with a missing value takes the per-column path"
+    assert got == ref

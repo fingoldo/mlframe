@@ -16,10 +16,8 @@ except ImportError:
 from mlframe.config import CATBOOST_MODEL_TYPES
 from mlframe.utils.log_throttle import log_throttle
 
-# Refit helpers + their module-level constants moved to sibling
-# ``_training_loop_refit.py`` to drop this file below the 1k-LOC
-# monolith threshold; imported here so callers keep using
-# ``from mlframe.training._training_loop import _maybe_refit_on_*``.
+# Refit helpers + their module-level constants moved to sibling ``_training_loop_refit.py`` to drop this file below the 1k-LOC monolith threshold; imported here
+# so callers keep using ``from mlframe.training._training_loop import _maybe_refit_on_*``.
 
 logger = logging.getLogger(__name__)
 
@@ -40,10 +38,9 @@ def _in_interactive_notebook() -> bool:
 def _suppress_catboost_noise():
     """Silence CatBoost's own cosmetic UserWarnings for the duration of a fit.
 
-    ``Can't optimze method "evaluate" because self argument is used`` (CatBoost's own typo included) is emitted
-    from ``_check_train_params`` on every single fit, says nothing the caller can act on, and is
-    indistinguishable in a log from a warning that matters. Only this exact message is filtered -- everything
-    else CatBoost has to say still reaches the log.
+    ``Can't optimze method "evaluate" because self argument is used`` (CatBoost's own typo included) is emitted from ``_check_train_params`` on every single fit,
+    says nothing the caller can act on, and is indistinguishable in a log from a warning that matters. Only this exact message is filtered -- everything else
+    CatBoost has to say still reaches the log.
     """
     import warnings
 
@@ -55,10 +52,8 @@ def _suppress_catboost_noise():
 def _maybe_disable_cb_plot(model_type_name: str, fit_params: dict, verbose: bool) -> None:
     """Set ``plot=False`` for CatBoost fits outside an interactive notebook.
 
-    Without it CB spawns+joins a MetricVisualizer/ipywidget plot thread (~1.5s/fit)
-    even headless / ``verbose=0``. Pure-config: no numerics change. Respects an
-    explicit user-supplied ``plot`` and never disables inside a live Jupyter kernel
-    unless verbose is off.
+    Without it CB spawns+joins a MetricVisualizer/ipywidget plot thread (~1.5s/fit) even headless / ``verbose=0``. Pure-config: no numerics change. Respects an
+    explicit user-supplied ``plot`` and never disables inside a live Jupyter kernel unless verbose is off.
     """
     if model_type_name not in CATBOOST_MODEL_TYPES or "plot" in fit_params:
         return
@@ -174,9 +169,7 @@ def _ensure_cb_multilabel_loss(model, train_target, pool=None) -> None:
 
 
 def _handle_oom_error(model_obj, model_type_name: str) -> bool:
-    """Attempt to recover from an OOM error by clearing caches and
-    returning True if the caller should retry the fit.
-    """
+    """Attempt to recover from an OOM error by clearing caches and returning True if the caller should retry the fit."""
     import gc
     gc.collect()
     # Clear LGB/XGB/CB internal caches if accessible.

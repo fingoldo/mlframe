@@ -3,24 +3,17 @@
 COMPETITION / EXPLORATORY ONLY — NEVER wire this into production defaults.
 
 Source: 3rd_bnp-paribas-cardif-claims-management.md — heavily rounding a numeric
-feature to K decimals and concatenating it with an existing categorical column
-to build a synthetic composite categorical ("numericalrounded_categorical"),
-then feeding the composite through the same frequency/target-likelihood
-encoding pipeline used for pure categoricals.
+feature to K decimals and concatenating it with an existing categorical column to build a synthetic composite categorical ("numericalrounded_categorical"), then
+feeding the composite through the same frequency/target-likelihood encoding pipeline used for pure categoricals.
 
-This is a mild variant of standard binning+concat encoding. It is filed under
-``mlframe.competition`` (rather than ``mlframe.feature_engineering``) because
-the write-up's motivation is squeezing extra leaderboard signal out of a
-narrow, high-cardinality composite that is prone to overfitting on small/held-
-out competition folds; in production this kind of unconstrained categorical
-cross should go through the project's vetted interaction/CMI-gated feature
-selection pipeline (``mlframe.feature_selection.filters``), not an ad-hoc
-rounding-and-concat step.
+This is a mild variant of standard binning+concat encoding. It is filed under ``mlframe.competition`` (rather than ``mlframe.feature_engineering``) because the
+write-up's motivation is squeezing extra leaderboard signal out of a narrow, high-cardinality composite that is prone to overfitting on small/held-out
+competition folds; in production this kind of unconstrained categorical cross should go through the project's vetted interaction/CMI-gated feature selection
+pipeline (``mlframe.feature_selection.filters``), not an ad-hoc rounding-and-concat step.
 
 Note: the companion idea in the same tracker entry, "IntegerDenominatorRecovery"
-(recovering the true integer denominator behind anonymization-scaled floats),
-is already implemented by :class:`mlframe.competition.float_precision_denoise.FloatPrecisionDenoiser`
-— this module implements only the interaction-builder half.
+(recovering the true integer denominator behind anonymization-scaled floats), is already implemented by
+:class:`mlframe.competition.float_precision_denoise.FloatPrecisionDenoiser` — this module implements only the interaction-builder half.
 """
 
 from __future__ import annotations
@@ -39,31 +32,23 @@ class RoundedNumericCategoricalInteraction:
 
     COMPETITION / EXPLORATORY ONLY — NEVER wire into production defaults.
 
-    Discretizes a numeric column to ``decimals`` decimal places, stringifies it,
-    and concatenates it (via ``sep``) with a categorical column's string values to
-    produce a new synthetic categorical Series. The composite is intended to be
-    fed through standard frequency- or target-likelihood-encoding afterward (not
-    provided here — this class only builds the composite key), so that any
-    interaction-only signal between the rounded numeric value and the categorical
-    level (invisible to either column alone) becomes learnable by a downstream
-    encoder/model.
+    Discretizes a numeric column to ``decimals`` decimal places, stringifies it, and concatenates it (via ``sep``) with a categorical column's string values to
+    produce a new synthetic categorical Series. The composite is intended to be fed through standard frequency- or target-likelihood-encoding afterward (not
+    provided here — this class only builds the composite key), so that any interaction-only signal between the rounded numeric value and the categorical level
+    (invisible to either column alone) becomes learnable by a downstream encoder/model.
 
-    This is a narrow, high-cardinality categorical cross that is prone to
-    overfitting on small folds and is not validated against leakage/CMI gates
-    the way ``mlframe.feature_selection.filters`` interactions are — use only
-    for exploratory Kaggle-style feature hunting.
+    This is a narrow, high-cardinality categorical cross that is prone to overfitting on small folds and is not validated against leakage/CMI gates the way
+    ``mlframe.feature_selection.filters`` interactions are — use only for exploratory Kaggle-style feature hunting.
 
     Parameters
     ----------
     decimals:
-        Number of decimal places the numeric column is rounded to before
-        stringification. ``0`` rounds to whole numbers.
+        Number of decimal places the numeric column is rounded to before stringification. ``0`` rounds to whole numbers.
     sep:
         Separator string used to join the rounded-numeric and categorical parts.
     missing_token:
-        Token substituted for NaN/None entries in either input column, so that
-        missing values themselves become a stable joint level rather than
-        propagating NaN into the composite.
+        Token substituted for NaN/None entries in either input column, so that missing values themselves become a stable joint level rather than propagating NaN into
+        the composite.
     """
 
     __slots__ = ("decimals", "missing_token", "sep")
@@ -109,9 +94,7 @@ class RoundedNumericCategoricalInteraction:
         categorical:
             Categorical column to join against.
         name:
-            Optional name for the returned Series; defaults to a name derived
-            from the two input names when both are ``pd.Series``, else
-            ``"rounded_cat_interaction"``.
+            Optional name for the returned Series; defaults to a name derived from the two input names when both are ``pd.Series``, else ``"rounded_cat_interaction"``.
 
         Returns
         -------

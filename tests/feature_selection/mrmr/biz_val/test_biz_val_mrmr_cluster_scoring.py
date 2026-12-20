@@ -1,8 +1,7 @@
 """The ``factor_score`` cluster aggregator earns its place against the closest baseline.
 
-The Bartlett one-factor score is one of five cluster-representative combiners and the only one with no quantitative test, so the regression
-that slips past today is the one that matters: the combiner silently degenerating to an unweighted mean would produce output identical to
-``mean_z`` and nothing would notice.
+The Bartlett one-factor score is one of five cluster-representative combiners and the only one with no quantitative test, so the regression that slips past
+today is the one that matters: the combiner silently degenerating to an unweighted mean would produce output identical to ``mean_z`` and nothing would notice.
 
 Its documented edge is under heterogeneous loadings and heteroscedastic noise, which is what this synthetic is: a weighting combiner should
 lean on the high-loading, low-noise columns, where an unweighted mean gives the noisy ones equal say.

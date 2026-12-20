@@ -1,6 +1,5 @@
-"""A supervised (MDLP) binning that leaves one bin holding almost every row must be refined with the
-unsupervised fallback edges, like a fully collapsed column already is; otherwise a zero-marginal synergy
-operand loses its joint signal and the pair screen drops a genuine interaction."""
+"""A supervised (MDLP) binning that leaves one bin holding almost every row must be refined with the unsupervised fallback edges, like a fully collapsed column
+already is; otherwise a zero-marginal synergy operand loses its joint signal and the pair screen drops a genuine interaction."""
 
 from __future__ import annotations
 

@@ -1,12 +1,10 @@
 """Batched device CMI count / entropy kernels carved out of ``_fe_batched_mi`` (carve-wave, 2026-06-28).
 
-Pure code-movement sibling: the per-row / per-column joint-histogram + plug-in-entropy / occupied-cell
-RawKernels and their lazy getters that the batched CMI / marginal-MI assembly in the parent
-``_fe_batched_mi.batched_cmi_gpu`` consumes (``_rows_entropy_and_k``, the joint-hist + joint-entropy +
-cmi-joint / marginal-mi entropy kernels, ``joint_counts_gpu`` / ``joint_entropy_gpu`` /
-``joint_nnz_gpu`` / ``cmi_joint_entropies_gpu`` / ``marginal_mi_entropies_gpu`` / ``_cmi_assemble``).
-Function and kernel-source bodies are byte-for-byte the originals - NO logic change. The parent
-re-exports every public name for back-compat; importers continue to use ``from ._fe_batched_mi import X``.
+Pure code-movement sibling: the per-row / per-column joint-histogram + plug-in-entropy / occupied-cell RawKernels and their lazy getters that the batched CMI /
+marginal-MI assembly in the parent ``_fe_batched_mi.batched_cmi_gpu`` consumes (``_rows_entropy_and_k``, the joint-hist + joint-entropy + cmi-joint /
+marginal-mi entropy kernels, ``joint_counts_gpu`` / ``joint_entropy_gpu`` / ``joint_nnz_gpu`` / ``cmi_joint_entropies_gpu`` / ``marginal_mi_entropies_gpu`` /
+``_cmi_assemble``). Function and kernel-source bodies are byte-for-byte the originals - NO logic change. The parent re-exports every public name for
+back-compat; importers continue to use ``from ._fe_batched_mi import X``.
 """
 
 from __future__ import annotations
@@ -346,14 +344,11 @@ def _batched_joint_entropy_and_k2(X, b, Kx, Kb, inv_n):
     # bench-attempt-rejected: count+reduce -> 1 fused launch. nsys: removed ~18-36 cuLaunchKernel/
     # fit (total launch APIs 159->135 across the combined A/B). BIT-IDENTICAL (h/k maxdiff 0; full batched_cmi
     # + return_cards maxdiff 0). REJECTED on GPU KERNEL TIME: the one-block-per-column shared-hist kernel runs at
-    # a near-CONSTANT ~36ms (n=100k, K=384, GTX 1050 Ti) regardless of M - it serializes n shared-mem atomicAdds
-    # per column across only K blocks x 256 threads (Pascal shared-atomic + low-occupancy bound). The unfused
-    # count+reduce is GLOBAL-atomic over n*K threads (massively parallel) + a cheap reduce: 4.5ms at the joint
-    # sizes the conditional CMI path actually hits (Kx*Kz, Kx*Kyz ~ 40-500 since Ky/Kz are small). Measured
-    # fused/unfused: M=40 -> 8.05x SLOWER, M=100 -> 8.24x SLOWER, M=400 -> ~par, M=1000 -> 0.50x (only wins for
-    # rare huge joints). Net GPU time far worse at production cardinalities despite the launch-count win; nsys
-    # made batched_joint_entropy2 62% of GPU time (284ms/8) vs hist2 17% (44ms/8). Kept gated for the rare
-    # large-M case + as a documented bench artifact; default OFF.
+    # a near-CONSTANT ~36ms (n=100k, K=384, GTX 1050 Ti) regardless of M - it serializes n shared-mem atomicAdds per column across only K blocks x 256 threads (Pascal
+    # shared-atomic + low-occupancy bound). The unfused count+reduce is GLOBAL-atomic over n*K threads (massively parallel) + a cheap reduce: 4.5ms at the joint sizes
+    # the conditional CMI path actually hits (Kx*Kz, Kx*Kyz ~ 40-500 since Ky/Kz are small). Measured fused/unfused: M=40 -> 8.05x SLOWER, M=100 -> 8.24x SLOWER,
+    # M=400 -> ~par, M=1000 -> 0.50x (only wins for rare huge joints). Net GPU time far worse at production cardinalities despite the launch-count win; nsys made
+    # batched_joint_entropy2 62% of GPU time (284ms/8) vs hist2 17% (44ms/8). Kept gated for the rare large-M case + as a documented bench artifact; default OFF.
     import cupy as cp
 
     _mode = os.environ.get("MLFRAME_FE_GPU_FUSE_CMI_ENTROPY", "auto").strip().lower()
@@ -399,12 +394,10 @@ def _batched_joint_entropy_and_k2(X, b, Kx, Kb, inv_n):
         return None
 
 
-# FUSED 1D scalar entropy + occupied-cell (launch-reduction). The column-invariant H(z)/H(y,z)/
-# H(y) terms in batched_cmi_gpu were cp.bincount (scan+cub) -> boolean-mask getitem -> *inv_n -> log -> mul
-# -> sum (~6-7 cuLaunchKernel) plus a separate (c>0).sum() nnz. Computing the histogram with the in-kernel
-# atomicAdd joint_counts_gpu (one launch, no bincount) and reducing it with this grid-stride kernel (one
-# launch, out is cp.zeros(2)=memset) collapses each scalar term to two launches. Same float64 plug-in
-# entropy / occupied-cell -> selection-equivalent.
+# FUSED 1D scalar entropy + occupied-cell (launch-reduction). The column-invariant H(z)/H(y,z)/ H(y) terms in batched_cmi_gpu were cp.bincount (scan+cub) ->
+# boolean-mask getitem -> *inv_n -> log -> mul -> sum (~6-7 cuLaunchKernel) plus a separate (c>0).sum() nnz. Computing the histogram with the in-kernel atomicAdd
+# joint_counts_gpu (one launch, no bincount) and reducing it with this grid-stride kernel (one launch, out is cp.zeros(2)=memset) collapses each scalar term to
+# two launches. Same float64 plug-in entropy / occupied-cell -> selection-equivalent.
 _ENT_NNZ_1D_SRC = render(r"""
 extern "C" __global__
 void ent_nnz_1d(const long long* __restrict__ c, const {ACC} inv_n, const long long M,
@@ -463,10 +456,9 @@ def _ent_nnz_1d(c, inv_n):
 
 
 def joint_counts_gpu(codes: Any, cards: Any) -> Any:
-    """Joint-histogram counts of 1-3 device code arrays via an in-kernel flat key + atomic add (ONE launch,
-    no intermediate key array, no cp.bincount cub_any passes). ``codes`` are cupy int64 (n,); ``cards`` the
-    matching cardinalities (upper bounds; empty bins cost only memory). Returns a cupy int64 (prod(cards),)
-    count vector for the shared entropy/NNZ reduction."""
+    """Joint-histogram counts of 1-3 device code arrays via an in-kernel flat key + atomic add (ONE launch, no intermediate key array, no cp.bincount cub_any passes).
+    ``codes`` are cupy int64 (n,); ``cards`` the matching cardinalities (upper bounds; empty bins cost only memory). Returns a cupy int64 (prod(cards),) count
+    vector for the shared entropy/NNZ reduction."""
     import cupy as cp
 
     n = int(codes[0].size)
@@ -486,13 +478,11 @@ def joint_counts_gpu(codes: Any, cards: Any) -> Any:
     return counts
 
 
-# FUSED joint histogram + plug-in entropy in ONE launch (launch-reduction). The per-candidate
-# CMI path computed each term as joint_counts_gpu (atomicAdd hist) + _ent_from_counts (entropy reduce) = TWO
-# launches. When the joint cell count M = prod(cards) fits in shared memory, ONE block builds the histogram in
-# SHARED via atomicAdd, then reduces the plug-in entropy (-sum p log p) + occupied-cell count in the same
-# launch. out[0] = sum xlogx (h = -out[0]), out[1] = nnz. Same float64 plug-in entropy / occupied-cell
-# definition -> selection-equivalent (exact integer counts; reduction-order ~1e-14). Falls back to the
-# two-kernel path (joint_counts_gpu + ent_nnz_1d) when M is over the shared-memory budget.
+# FUSED joint histogram + plug-in entropy in ONE launch (launch-reduction). The per-candidate CMI path computed each term as joint_counts_gpu (atomicAdd hist) +
+# _ent_from_counts (entropy reduce) = TWO launches. When the joint cell count M = prod(cards) fits in shared memory, ONE block builds the histogram in SHARED via
+# atomicAdd, then reduces the plug-in entropy (-sum p log p) + occupied-cell count in the same launch. out[0] = sum xlogx (h = -out[0]), out[1] = nnz. Same
+# float64 plug-in entropy / occupied-cell definition -> selection-equivalent (exact integer counts; reduction-order ~1e-14). Falls back to the two-kernel path
+# (joint_counts_gpu + ent_nnz_1d) when M is over the shared-memory budget.
 _JOINT_ENTROPY_SRC = render(r"""
 extern "C" __global__
 void joint_entropy1(const long long* __restrict__ a, const long long n, const int M,
@@ -567,10 +557,9 @@ def _get_joint_entropy_kernels():
 
 
 def joint_entropy_gpu(codes: Any, cards: Any, inv_n: float) -> tuple[float, int]:
-    """Plug-in entropy (h) + occupied-cell count (k) of the joint of 1-3 device code arrays in ONE launch
-    when the joint cell count fits shared memory (block builds the histogram in shared + reduces entropy);
-    else the two-kernel path (joint_counts_gpu + ent_nnz_1d). ``codes`` cupy int64 (n,); ``cards`` the
-    matching cardinalities. Returns (float h, int k). Selection-equivalent to _ent_from_counts(joint_counts)."""
+    """Plug-in entropy (h) + occupied-cell count (k) of the joint of 1-3 device code arrays in ONE launch when the joint cell count fits shared memory (block builds
+    the histogram in shared + reduces entropy); else the two-kernel path (joint_counts_gpu + ent_nnz_1d). ``codes`` cupy int64 (n,); ``cards`` the matching
+    cardinalities. Returns (float h, int k). Selection-equivalent to _ent_from_counts(joint_counts)."""
     import cupy as cp
 
     M = 1
@@ -607,15 +596,12 @@ def joint_entropy_gpu(codes: Any, cards: Any, inv_n: float) -> tuple[float, int]
 
 # FUSED four-joint conditional-CMI entropies in ONE launch (launch-reduction). The conditional
 # CMI(x;y|z) needs the plug-in entropy + occupied-cell count of FOUR joints - (z), (x,z), (y,z), (x,y,z) -
-# which _cmi_from_binned_cupy computed as four separate joint_entropy_gpu launches (the #1 cuLaunchKernel
-# source on the F2 STRICT redundancy gate after the analytic-null card reuse removed joint_cardinalities).
-# This kernel runs all four as FOUR BLOCKS of one grid (block b builds joint b's histogram from the shared
-# x/y/z code arrays into its own dynamic-shared hist, then the same tree-reduction over the block's threads
-# emits (entropy, nnz) for that joint). All threads in a block share blockIdx -> no branch divergence. The
-# dynamic shared is sized to the largest joint (x,y,z); engages only when that fits the per-block limit (the
-# SAME condition under which joint_entropy_gpu took its fast single-launch path for x,y,z), else the caller
-# uses the per-joint path. Same f64 plug-in entropy, same occupied-cell (c>0) definition, same cell-index
-# reduction order as joint_entropy1/2/3 -> the assembled CMI is bit-identical.
+# which _cmi_from_binned_cupy computed as four separate joint_entropy_gpu launches (the #1 cuLaunchKernel source on the F2 STRICT redundancy gate after the
+# analytic-null card reuse removed joint_cardinalities). This kernel runs all four as FOUR BLOCKS of one grid (block b builds joint b's histogram from the shared
+# x/y/z code arrays into its own dynamic-shared hist, then the same tree-reduction over the block's threads emits (entropy, nnz) for that joint). All threads in a
+# block share blockIdx -> no branch divergence. The dynamic shared is sized to the largest joint (x,y,z); engages only when that fits the per-block limit (the
+# SAME condition under which joint_entropy_gpu took its fast single-launch path for x,y,z), else the caller uses the per-joint path. Same f64 plug-in entropy,
+# same occupied-cell (c>0) definition, same cell-index reduction order as joint_entropy1/2/3 -> the assembled CMI is bit-identical.
 _CMI_JOINT_ENTROPIES_SRC = render(r"""
 extern "C" __global__
 void cmi_joint_entropies(const long long* __restrict__ x, const long long* __restrict__ y,
@@ -652,10 +638,9 @@ _CMI_JOINT_ENTROPIES_KERNEL = None
 
 
 def cmi_joint_entropies_gpu(dx: Any, dy: Any, dz: Any, Kx: int, ky: int, kz: int, inv_n: float) -> Any:
-    """The four conditional-CMI joint (plug-in entropy, occupied-cell count) terms - (z), (x,z), (y,z),
-    (x,y,z) - in ONE launch. Returns ((h_z,k_z),(h_xz,k_xz),(h_yz,k_yz),(h_xyz,k_xyz)), or None when the
-    largest (x,y,z) joint won't fit the per-block shared limit (caller falls back to four joint_entropy_gpu
-    launches). Bit-identical to four separate joint_entropy_gpu calls."""
+    """The four conditional-CMI joint (plug-in entropy, occupied-cell count) terms - (z), (x,z), (y,z), (x,y,z) - in ONE launch. Returns
+    ((h_z,k_z),(h_xz,k_xz),(h_yz,k_yz),(h_xyz,k_xyz)), or None when the largest (x,y,z) joint won't fit the per-block shared limit (caller falls back to four
+    joint_entropy_gpu launches). Bit-identical to four separate joint_entropy_gpu calls."""
     import cupy as cp
 
     global _CMI_JOINT_ENTROPIES_KERNEL
@@ -683,24 +668,19 @@ def cmi_joint_entropies_gpu(dx: Any, dy: Any, dz: Any, Kx: int, ky: int, kz: int
         return None
 
 
-# bench-attempt-rejected: a two-block fused (x,z)+(x,y,z) kernel for the FIXED-yz greedy CMI path
-# (cmi_from_binned_fixed_yz_cupy, where H(z)/H(y,z) are precomputed so only xz/xyz remain) was BIT-IDENTICAL
-# to the two separate joint_entropy_gpu calls on random codes (10/10 A/B) yet FLIPPED the full-MRMR selection
-# on test_gpu_cpu_mi_selection_equivalence[reg_two_pairs] and [adv_wide_p60] - a real divergence the random
-# A/B did not surface (interaction with the precomputed-yz terms at a card combo). The four-block conditional
-# fusion (cmi_joint_entropies_gpu) is SAFE there (all four joints come from the one kernel -> self-consistent;
-# full suite green); the fixed-yz two-block split mixing fused xz/xyz with precomputed h_z/h_yz is not. Kept
-# the fixed-yz path on the two per-joint joint_entropy_gpu launches.
+# bench-attempt-rejected: a two-block fused (x,z)+(x,y,z) kernel for the FIXED-yz greedy CMI path (cmi_from_binned_fixed_yz_cupy, where H(z)/H(y,z) are
+# precomputed so only xz/xyz remain) was BIT-IDENTICAL to the two separate joint_entropy_gpu calls on random codes (10/10 A/B) yet FLIPPED the full-MRMR selection
+# on test_gpu_cpu_mi_selection_equivalence[reg_two_pairs] and [adv_wide_p60] - a real divergence the random A/B did not surface (interaction with the
+# precomputed-yz terms at a card combo). The four-block conditional fusion (cmi_joint_entropies_gpu) is SAFE there (all four joints come from the one kernel ->
+# self-consistent; full suite green); the fixed-yz two-block split mixing fused xz/xyz with precomputed h_z/h_yz is not. Kept the fixed-yz path on the two
+# per-joint joint_entropy_gpu launches.
 
 
-# FUSED three-joint marginal-MI entropies in ONE launch - the marginal MI(x;y) path (the seed anchor and the
-# redundancy gate's per-raw marginal anchor) needs H(x), H(y), H(x,y), three separate joint_entropy_gpu
-# launches per call. Three blocks of one grid (block 0: x, M=Kx; block 1: y, M=Ky; block 2: xy, M=Kx*Ky),
-# each the same per-block histogram + tree reduction. All three terms come from THIS kernel (the marginal MI
-# combines only its own h_x/h_y/h_xy, no precomputed cross-path term), so it is self-consistent like the
-# four-block conditional fusion - not the rejected two-block fixed-yz split. Engages when the (x,y) joint
-# fits the per-block shared limit (it is tiny: Kx*Ky). Same f64 plug-in entropy, occupied-cell definition,
-# and cell-index reduction order -> bit-identical.
+# FUSED three-joint marginal-MI entropies in ONE launch - the marginal MI(x;y) path (the seed anchor and the redundancy gate's per-raw marginal anchor) needs
+# H(x), H(y), H(x,y), three separate joint_entropy_gpu launches per call. Three blocks of one grid (block 0: x, M=Kx; block 1: y, M=Ky; block 2: xy, M=Kx*Ky),
+# each the same per-block histogram + tree reduction. All three terms come from THIS kernel (the marginal MI combines only its own h_x/h_y/h_xy, no precomputed
+# cross-path term), so it is self-consistent like the four-block conditional fusion - not the rejected two-block fixed-yz split. Engages when the (x,y) joint fits
+# the per-block shared limit (it is tiny: Kx*Ky). Same f64 plug-in entropy, occupied-cell definition, and cell-index reduction order -> bit-identical.
 _MARGINAL_MI_ENTROPIES_SRC = render(r"""
 extern "C" __global__
 void marginal_mi_entropies(const long long* __restrict__ x, const long long* __restrict__ y,
@@ -729,9 +709,8 @@ _MARGINAL_MI_ENTROPIES_KERNEL = None
 
 
 def marginal_mi_entropies_gpu(dx: Any, dy: Any, Kx: int, ky: int, inv_n: float) -> Any:
-    """The three marginal-MI joint terms - (x), (y), (x,y) - in ONE launch. Returns
-    ((h_x,k_x),(h_y,k_y),(h_xy,k_xy)), or None when the (x,y) joint won't fit the per-block shared limit
-    (caller falls back to three joint_entropy_gpu launches). Bit-identical to the three separate calls."""
+    """The three marginal-MI joint terms - (x), (y), (x,y) - in ONE launch. Returns ((h_x,k_x),(h_y,k_y),(h_xy,k_xy)), or None when the (x,y) joint won't fit the
+    per-block shared limit (caller falls back to three joint_entropy_gpu launches). Bit-identical to the three separate calls."""
     import cupy as cp
 
     global _MARGINAL_MI_ENTROPIES_KERNEL
@@ -759,9 +738,8 @@ def marginal_mi_entropies_gpu(dx: Any, dy: Any, Kx: int, ky: int, inv_n: float) 
         return None
 
 
-# FUSED final CMI/MI assembly (launch-reduction). batched_cmi_gpu assembled the per-column result
-# with a cupy chain over (K,) arrays: cmi = h_xz + h_yz - h_z - h_xyz; bias = (k_xyz + k_z - k_xz - k_yz)/2n;
-# max(cmi - bias, 0) - ~7 launches. Both the conditional and marginal forms reduce to
+# FUSED final CMI/MI assembly (launch-reduction). batched_cmi_gpu assembled the per-column result with a cupy chain over (K,) arrays: cmi = h_xz + h_yz - h_z -
+# h_xyz; bias = (k_xyz + k_z - k_xz - k_yz)/2n; max(cmi - bias, 0) - ~7 launches. Both the conditional and marginal forms reduce to
 #   out[i] = max( he1[i] - he2[i] + hc - (kc1[i] - kc2[i] + kc) * inv2n , 0 )
 # so one (K,) kernel emits the result. Same f64 ops -> bit-identical.
 _CMI_ASSEMBLE_SRC = render(r"""
@@ -779,9 +757,8 @@ _CMI_ASSEMBLE_KERNEL = None
 
 
 def _cmi_assemble(he1, he2, hc, kc1, kc2, kc, inv2n):
-    """out = max((he1 - he2 + hc) - ((kc1 - kc2) + kc)*inv2n, 0) per column, in ONE launch. he1/he2 are (K,)
-    f64 entropy terms, kc1/kc2 (K,) int64 occupied-cell counts, hc/kc/inv2n scalars. Bit-identical to the
-    cupy assembly. Falls back to the cupy chain on any kernel error."""
+    """out = max((he1 - he2 + hc) - ((kc1 - kc2) + kc)*inv2n, 0) per column, in ONE launch. he1/he2 are (K,) f64 entropy terms, kc1/kc2 (K,) int64 occupied-cell
+    counts, hc/kc/inv2n scalars. Bit-identical to the cupy assembly. Falls back to the cupy chain on any kernel error."""
     import cupy as cp
 
     global _CMI_ASSEMBLE_KERNEL
@@ -829,10 +806,9 @@ def _get_joint_nnz_kernels():
 
 
 def joint_nnz_gpu(codes: Any, cards: Any) -> int:
-    """Occupied-cell COUNT (cardinality) of the joint of 1-3 device code arrays in ONE launch - the
-    histogram atomicAdd and the nonzero count fuse via the atomicAdd-returns-old 0->1 trick, so no separate
-    cp.bincount / _nnz reduction. ``codes`` cupy int64 (n,); ``cards`` the matching cardinalities. Returns a
-    Python int. The count is exact (integer) -> identical to ``_nnz_from_counts(joint_counts_gpu(...))``."""
+    """Occupied-cell COUNT (cardinality) of the joint of 1-3 device code arrays in ONE launch - the histogram atomicAdd and the nonzero count fuse via the
+    atomicAdd-returns-old 0->1 trick, so no separate cp.bincount / _nnz reduction. ``codes`` cupy int64 (n,); ``cards`` the matching cardinalities. Returns a Python
+    int. The count is exact (integer) -> identical to ``_nnz_from_counts(joint_counts_gpu(...))``."""
     import cupy as cp
 
     n = int(codes[0].size)

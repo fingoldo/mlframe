@@ -1,16 +1,12 @@
 """Tests for ``mlframe.reporting.charts.regression``.
 
-Covers the panel-token composer (SCATTER / RESID_HIST / RESID_VS_PRED /
-ERR_BY_DECILE), token routing, the legacy adapter, the density-scatter
-threshold, extremes-preserving sampling, the "showing X / N" title note,
-and matplotlib + plotly render smoke. Includes biz_value tests for the
-two diagnostics that must produce a known verdict:
+Covers the panel-token composer (SCATTER / RESID_HIST / RESID_VS_PRED / ERR_BY_DECILE), token routing, the legacy adapter, the density-scatter threshold,
+extremes-preserving sampling, the "showing X / N" title note, and matplotlib + plotly render smoke. Includes biz_value tests for the two diagnostics that must
+produce a known verdict:
 
-* ERR_BY_DECILE bias -- a model that under-predicts the top decile MUST
-  show a clearly positive mean-signed-residual bar there.
-* RESID_VS_PRED funnel -- a heteroscedastic synth (variance grows with
-  y_hat) MUST widen the IQR band toward high predictions even though the
-  running median stays ~flat (Spearman of signed resid ~ 0).
+* ERR_BY_DECILE bias -- a model that under-predicts the top decile MUST show a clearly positive mean-signed-residual bar there.
+* RESID_VS_PRED funnel -- a heteroscedastic synth (variance grows with y_hat) MUST widen the IQR band toward high predictions even though the running median
+  stays ~flat (Spearman of signed resid ~ 0).
 """
 
 from __future__ import annotations
@@ -57,10 +53,9 @@ def synth_reg():
 def test_allowed_tokens_include_core_and_diagnostics():
     """Allowed tokens include core and diagnostics."""
     assert ALLOWED_REGRESSION_PANEL_TOKENS == frozenset({"PRED_SAMPLE", "SCATTER", "RESID_HIST", "RESID_VS_PRED", "ERR_BY_DECILE", "WORM", "RESID_ACF"})
-    # ERR_BY_DECILE is intentionally NOT in the default (dropped from the default report per explicit user
-    # feedback); it stays reachable via an explicit panels_template. The production default report is now
-    # THREE separate figures (compose_regression_report_figures), not this single-figure default string --
-    # see test_default_panels_e2e.py's TestDefaultRegressionPanels for that behaviour.
+    # ERR_BY_DECILE is intentionally NOT in the default (dropped from the default report per explicit user feedback); it stays reachable via an explicit
+    # panels_template. The production default report is now THREE separate figures (compose_regression_report_figures), not this single-figure default string -- see
+    # test_default_panels_e2e.py's TestDefaultRegressionPanels for that behaviour.
     assert DEFAULT_REGRESSION_PANELS == "SCATTER RESID_HIST RESID_VS_PRED"
 
 
@@ -100,9 +95,8 @@ def test_scatter_subsample_keeps_max_error_and_shows_count():
     fig = compose_regression_figure(yt, yp, panels_template="SCATTER", metrics_str="MAE=0.2")
     sc = _flat(fig)[0]
     assert isinstance(sc, ScatterPanelSpec)
-    # The caption counts what is ON THE CANVAS, not what the sampler was asked for: the extremes-preserving draw
-    # returns slightly under the cap (4,995 here) once its extreme rows overlap the random fill, and the worst-K
-    # append no longer adds rows that are already present. Pin the caption AGAINST the plotted length.
+    # The caption counts what is ON THE CANVAS, not what the sampler was asked for: the extremes-preserving draw returns slightly under the cap (4,995 here) once its
+    # extreme rows overlap the random fill, and the worst-K append no longer adds rows that are already present. Pin the caption AGAINST the plotted length.
     assert f"showing {len(sc.y):,} / 12,000 sampled" in sc.title
     assert len(sc.y) <= 5_000
     assert float(np.max(sc.y)) > 40.0  # the extreme is plotted, not dropped
@@ -222,9 +216,8 @@ def test_biz_val_resid_vs_pred_funnel_widens_band_under_heteroscedasticity():
 def test_decile_vectorization_parity_vs_rank_reference():
     """The quantile-cut + bincount decile means must match the plain full-argsort rank reference on continuous data.
 
-    Pins the parity of the perf vectorization (full argsort -> np.quantile cut-points; per-bin loop -> weighted
-    bincount). Ties at decile boundaries can shift a row between adjacent buckets, so this uses continuous (all-distinct)
-    data where both methods produce identical bucket populations -> bit-identical means.
+    Pins the parity of the perf vectorization (full argsort -> np.quantile cut-points; per-bin loop -> weighted bincount). Ties at decile boundaries can shift a row
+    between adjacent buckets, so this uses continuous (all-distinct) data where both methods produce identical bucket populations -> bit-identical means.
     """
 
     rng = np.random.default_rng(7)

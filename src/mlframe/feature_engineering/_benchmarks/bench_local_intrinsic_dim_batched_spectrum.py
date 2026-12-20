@@ -4,14 +4,12 @@ OLD: Python `for q in range(n_q)` loop -- each iter builds a (d,d) covariance vi
 `deviations[q].T @ deviations[q]` and calls `np.linalg.eigvalsh` on one matrix.
 
 NEW: build the whole (n_q, d, d) covariance stack once via `np.einsum`, then call
-`np.linalg.eigvalsh` on the stack (numpy batches over the leading axis in C, one
-dispatch instead of n_q). The downstream spectrum math is vectorized over rows.
+`np.linalg.eigvalsh` on the stack (numpy batches over the leading axis in C, one dispatch instead of n_q). The downstream spectrum math is vectorized over rows.
 
 Identity: eigvalsh on each (d,d) slice is computed by the SAME LAPACK routine whether
-called per-slice or on the stack -> eigenvalues are bit-identical; the einsum covariance
-equals `dev.T @ dev` exactly (same float32 accumulation pattern up to reduction order;
-we keep float32 in/out as the prod code does). We assert max-abs identity <= 1e-5 on the
-final 5 features (float32 tolerance) and selection-equivalence is trivially satisfied.
+called per-slice or on the stack -> eigenvalues are bit-identical; the einsum covariance equals `dev.T @ dev` exactly (same float32 accumulation pattern up to
+reduction order; we keep float32 in/out as the prod code does). We assert max-abs identity <= 1e-5 on the final 5 features (float32 tolerance) and
+selection-equivalence is trivially satisfied.
 
 Run:
   CUDA_VISIBLE_DEVICES="" python bench_local_intrinsic_dim_batched_spectrum.py
@@ -53,9 +51,8 @@ def _old_loop(deviations: np.ndarray, k_eff: int) -> np.ndarray:
 
 def _new_batched(deviations: np.ndarray, k_eff: int) -> np.ndarray:
     n_q, _, d = deviations.shape
-    # (n_q, d, d) covariance stack via batched matmul (dev^T @ dev per row) in one C
-    # dispatch. matmul on the transposed stack is far faster than einsum here (BLAS gemm
-    # batched path vs einsum's generic loop) -- ~10x at small d, ~6x at d=50.
+    # (n_q, d, d) covariance stack via batched matmul (dev^T @ dev per row) in one C dispatch. matmul on the transposed stack is far faster than einsum here (BLAS
+    # gemm batched path vs einsum's generic loop) -- ~10x at small d, ~6x at d=50.
     cov = np.matmul(deviations.transpose(0, 2, 1), deviations) / np.float32(k_eff)
     lambdas = np.linalg.eigvalsh(cov)  # (n_q, d) ascending, batched in C
     lambdas = np.clip(lambdas, 0.0, None) + 1e-9

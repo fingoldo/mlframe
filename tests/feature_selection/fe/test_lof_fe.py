@@ -1,37 +1,30 @@
 """Local Outlier Factor / k-NN local density-ratio feature, wired into MRMR.fit()
 (mrmr_audit_2026-07-20 fe_expansion.md "Local Outlier Factor / k-NN local density-ratio feature").
 
-Breunig et al. (2000): local, non-parametric density-ratio anomaly score -- distinct from a
-global elliptical/Gaussian anomaly score (Mahalanobis distance), LOF catches anomalies in a
-MULTI-MODAL joint distribution: a row sitting in a locally-sparse gap BETWEEN well-separated
-clusters, even though its raw distance to the global mean/covariance is unremarkable.
+Breunig et al. (2000): local, non-parametric density-ratio anomaly score -- distinct from a global elliptical/Gaussian anomaly score (Mahalanobis distance), LOF
+catches anomalies in a MULTI-MODAL joint distribution: a row sitting in a locally-sparse gap BETWEEN well-separated clusters, even though its raw distance to
+the global mean/covariance is unremarkable.
 
-Out-of-sample replay is inherently instance-based (unlike a closed-form recipe): the recipe
-freezes a BOUNDED reference sample (never the whole fit frame -- RAM discipline) plus that
-reference's own precomputed local-density internals, and scores new rows against it.
+Out-of-sample replay is inherently instance-based (unlike a closed-form recipe): the recipe freezes a BOUNDED reference sample (never the whole fit frame -- RAM
+discipline) plus that reference's own precomputed local-density internals, and scores new rows against it.
 
 Contracts pinned (never xfail):
 
 UNIT
-* the emitted LOF score matches a closed-form recompute (``_lof_transform``) against the frozen
-  reference;
+* the emitted LOF score matches a closed-form recompute (``_lof_transform``) against the frozen reference;
 * recipe replay (``apply_recipe``) reads only X (no ``y`` in the payload) and is deterministic;
 * recipe pickle round-trips.
 
 BIZ_VALUE
-* the audit's own multi-modal scenario (4 well-separated Gaussian clusters + a handful of sparse
-  points scattered in the gaps between them, all near the GLOBAL mean): the LOF score's MI with a
-  "is a gap point" target must beat every single raw column's own MI -- the global-Mahalanobis-style
-  screen cannot see this structure, LOF can;
-* a single-cluster (unimodal) control with no gap structure: the MI gate must not admit a spurious
-  LOF column;
-* canonical pair-FE fixture with the flag OFF (its shipped default): support_ is unaffected by the
-  module even being importable.
+* the audit's own multi-modal scenario (4 well-separated Gaussian clusters + a handful of sparse points scattered in the gaps between them, all near the GLOBAL
+  mean): the LOF score's MI with a "is a gap point" target must beat every single raw column's own MI -- the global-Mahalanobis-style screen cannot see this
+  structure, LOF can;
+* a single-cluster (unimodal) control with no gap structure: the MI gate must not admit a spurious LOF column;
+* canonical pair-FE fixture with the flag OFF (its shipped default): support_ is unaffected by the module even being importable.
 
 E2E
-* ``MRMR(fe_lof_enable=True)`` on the multi-modal fixture (mi_gate off, matching the family's own
-  top_k truncation contract) appends a ``lof__`` column, survives ``transform()`` on held-out rows
-  (replay against the frozen reference, not refit), and round-trips through pickle.
+* ``MRMR(fe_lof_enable=True)`` on the multi-modal fixture (mi_gate off, matching the family's own top_k truncation contract) appends a ``lof__`` column,
+  survives ``transform()`` on held-out rows (replay against the frozen reference, not refit), and round-trips through pickle.
 """
 
 from __future__ import annotations
@@ -58,10 +51,9 @@ def _mi_one(col, y, nbins: int = 10) -> float:
 
 
 def _multimodal_gap_fixture(seed: int = 0, n_per_cluster: int = 400, n_gap: int = 25):
-    """4 well-separated Gaussian clusters (all with the SAME per-cluster spread) plus a handful of
-    sparse points scattered independently across the whole area between them -- the gap points sit
-    in locally-sparse regions (LOF-detectable) while their distance to the GLOBAL mean is
-    unremarkable (a global Mahalanobis-style screen cannot separate them from cluster edges)."""
+    """4 well-separated Gaussian clusters (all with the SAME per-cluster spread) plus a handful of sparse points scattered independently across the whole area between
+    them -- the gap points sit in locally-sparse regions (LOF-detectable) while their distance to the GLOBAL mean is unremarkable (a global Mahalanobis-style screen
+    cannot separate them from cluster edges)."""
     rng = np.random.default_rng(seed)
     centers = [(-5, -5), (5, 5), (-5, 5), (5, -5)]
     pts = [rng.standard_normal((n_per_cluster, 2)) * 0.5 + [cx, cy] for cx, cy in centers]
@@ -93,8 +85,7 @@ class TestLofUnit:
         np.testing.assert_allclose(replay.to_numpy(), enc.to_numpy(), rtol=0, atol=0)
 
     def test_recipe_replay_reads_only_x_and_is_deterministic(self):
-        """apply_recipe (dispatch) must recompute the score from X + the frozen bounded reference
-        alone (no y anywhere in the payload) and be exactly reproducible."""
+        """apply_recipe (dispatch) must recompute the score from X + the frozen bounded reference alone (no y anywhere in the payload) and be exactly reproducible."""
         X, _y = _multimodal_gap_fixture()
         enc, payload = generate_lof_features(X, ["x0", "x1"], k=20, max_ref=1000)
         name = engineered_name_lof(["x0", "x1"])
@@ -122,9 +113,8 @@ class TestLofBizValue:
     """The operator must earn its keep: strong on the multi-modal gap fixture, non-abusive elsewhere."""
 
     def test_multimodal_gap_fixture_beats_every_raw_column(self):
-        """On the audit's own multi-modal-clusters-plus-gap scenario, the LOF score's MI must beat
-        every single raw column's own MI -- the global-distance-style screen the raw columns
-        provide cannot see the local-sparsity structure LOF is built to catch."""
+        """On the audit's own multi-modal-clusters-plus-gap scenario, the LOF score's MI must beat every single raw column's own MI -- the global-distance-style screen the
+        raw columns provide cannot see the local-sparsity structure LOF is built to catch."""
         X, y = _multimodal_gap_fixture()
         enc, _payload = generate_lof_features(X, ["x0", "x1"], k=20, max_ref=1000)
         name = engineered_name_lof(["x0", "x1"])
@@ -134,9 +124,8 @@ class TestLofBizValue:
         assert mi_lof > mi_raw, f"LOF score MI ({mi_lof:.4f}) should beat the best raw column's MI ({mi_raw:.4f}) on the multi-modal gap fixture"
 
     def test_unimodal_control_is_self_limiting(self):
-        """A single well-behaved Gaussian cluster (no multi-modal gap structure) must not admit a
-        spurious LOF column when the MI gate is on -- the family should not fabricate signal on
-        genuinely homogeneous data."""
+        """A single well-behaved Gaussian cluster (no multi-modal gap structure) must not admit a spurious LOF column when the MI gate is on -- the family should not
+        fabricate signal on genuinely homogeneous data."""
         rng = np.random.default_rng(9)
         n = 3000
         X = pd.DataFrame({"x0": rng.standard_normal(n), "x1": rng.standard_normal(n)})
@@ -172,9 +161,8 @@ class TestLofE2E:
     """End-to-end: MRMR.fit() with the flag enabled appends the feature and replays it correctly."""
 
     def test_enabled_flag_appends_feature_and_replays_on_holdout(self):
-        """Enabling the flag (with the local MI gate off, matching the top_k-truncation contract
-        the family documents) must append at least one lof_features_ column, and transform() on
-        held-out rows must replay against the frozen reference (not refit)."""
+        """Enabling the flag (with the local MI gate off, matching the top_k-truncation contract the family documents) must append at least one lof_features_ column, and
+        transform() on held-out rows must replay against the frozen reference (not refit)."""
         X, y = _multimodal_gap_fixture(seed=1, n_per_cluster=300, n_gap=20)
         rng = np.random.default_rng(3)
         perm = rng.permutation(len(X))

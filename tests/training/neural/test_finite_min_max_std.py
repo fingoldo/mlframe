@@ -1,6 +1,4 @@
-"""Unit test for the single-pass finite-min/max/std helper used by the
-``output_activation='tanh_train_range'`` auto-derive path.
-"""
+"""Unit test for the single-pass finite-min/max/std helper used by the ``output_activation='tanh_train_range'`` auto-derive path."""
 
 from __future__ import annotations
 
@@ -56,9 +54,7 @@ class TestFiniteMinMaxStd:
         assert sd == 0.0
 
     def test_high_range_target_no_catastrophic_cancellation(self):
-        """Welford's algorithm stays accurate on y values shifted by a
-        large offset; the naive ``E[X^2] - E[X]^2`` formula would lose
-        precision on this input."""
+        """Welford's algorithm stays accurate on y values shifted by a large offset; the naive ``E[X^2] - E[X]^2`` formula would lose precision on this input."""
         rng = np.random.default_rng(42)
         offset = 1e7
         y = (offset + rng.standard_normal(10_000)).astype(np.float64)
@@ -80,8 +76,7 @@ class TestFiniteMinMaxStd:
         np.testing.assert_allclose(sd, np.sqrt(2.0))
 
     def test_python_fallback_matches_njit(self):
-        """The pure-Python fallback used on hosts without numba must
-        return the SAME tuple as the @njit kernel."""
+        """The pure-Python fallback used on hosts without numba must return the SAME tuple as the @njit kernel."""
         rng = np.random.default_rng(7)
         y = rng.standard_normal(2000)
         y[::30] = np.nan

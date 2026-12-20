@@ -1,11 +1,9 @@
 """Regression: the CorrelatedFeaturesSelector cluster-medoid pre-reduction wrap (default-ON for
 both RFECV and BorutaShap) must be configurable through the public FeatureSelectionConfig.
 
-``registry._instantiate_rfecv`` / ``_instantiate_boruta_shap`` pop ``cluster_reduce`` /
-``cluster_corr_threshold`` / ``cluster_min_reduction`` from the kwargs to drive the wrap.
-Pre-fix the FeatureSelectionConfig kwargs validators rejected those keys (they aren't
-RFECV/BorutaShap ``__init__`` params), so the default-ON wrap was unreachable AND
-un-fuzzable through the public path. The selector sub-configs carry them as a typed ``cluster`` group.
+``registry._instantiate_rfecv`` / ``_instantiate_boruta_shap`` pop ``cluster_reduce`` / ``cluster_corr_threshold`` / ``cluster_min_reduction`` from the kwargs
+to drive the wrap. Pre-fix the FeatureSelectionConfig kwargs validators rejected those keys (they aren't RFECV/BorutaShap ``__init__`` params), so the
+default-ON wrap was unreachable AND un-fuzzable through the public path. The selector sub-configs carry them as a typed ``cluster`` group.
 """
 
 from __future__ import annotations

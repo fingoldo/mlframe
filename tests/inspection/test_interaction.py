@@ -88,10 +88,9 @@ def test_matrix_shape_and_symmetry():
 
 # ---------------------------------------------------------------- biz_value
 def test_biz_val_h_statistic_ranks_true_interaction_above_additive_on_fitted_model():
-    """On a REAL fitted model: target has a genuine x0*x1 interaction plus an additive x2 main effect. The H-statistic
-    must rank the interacting pair (0,1) far above the additive-only pair (0,2) and (1,2), recovering which pair a
-    feature-engineer should build an explicit interaction term for. Uses a gradient-boosted model, not the analytic
-    predictor -- so the test guards the whole PDP->H pipeline against regressions."""
+    """On a REAL fitted model: target has a genuine x0*x1 interaction plus an additive x2 main effect. The H-statistic must rank the interacting pair (0,1) far above
+    the additive-only pair (0,2) and (1,2), recovering which pair a feature-engineer should build an explicit interaction term for. Uses a gradient-boosted model,
+    not the analytic predictor -- so the test guards the whole PDP->H pipeline against regressions."""
     from sklearn.ensemble import GradientBoostingRegressor
 
     rng = np.random.default_rng(1)

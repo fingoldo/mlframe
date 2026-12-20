@@ -1,10 +1,8 @@
-"""Regression sensor for S49: when a polars-side ``estimated_size()`` is already cached on a
-``was_polars_input`` run, ``_phase_helpers`` must NOT recompute the size via the very expensive
-``pd.DataFrame.memory_usage(deep=True)`` call (which scans every cell of every object-dtype
-column -- multi-minute on 4M-row x 25-col frames per the original observability log).
+"""Regression sensor for S49: when a polars-side ``estimated_size()`` is already cached on a ``was_polars_input`` run, ``_phase_helpers`` must NOT recompute the
+size via the very expensive ``pd.DataFrame.memory_usage(deep=True)`` call (which scans every cell of every object-dtype column -- multi-minute on 4M-row x
+25-col frames per the original observability log).
 
-On a non-polars input the fallback uses ``deep=False`` (buffer-block read, <1ms) instead of
-``deep=True`` (per-cell scan, ~17s on a 4M-row object-heavy frame).
+On a non-polars input the fallback uses ``deep=False`` (buffer-block read, <1ms) instead of ``deep=True`` (per-cell scan, ~17s on a 4M-row object-heavy frame).
 """
 
 from __future__ import annotations
@@ -42,10 +40,9 @@ def _deep_true_call_lines(src: str) -> list[int]:
 def test_S49_no_deep_memory_usage_call_in_phase_helpers():
     """``df.memory_usage(deep=True, ...)`` must not appear as an executable call in _phase_helpers.py.
 
-    The deep=True scan on object-dtype columns is the multi-minute hot point that motivated S49.
-    The fix uses ``memory_usage(deep=False, ...)`` and skips when a polars ``estimated_size()``
-    has already populated the cached size. Docstring/comment references to the retired pattern
-    are intentional (they explain why deep=True was retired) and are excluded via AST walking.
+    The deep=True scan on object-dtype columns is the multi-minute hot point that motivated S49. The fix uses ``memory_usage(deep=False, ...)`` and skips when a
+    polars ``estimated_size()`` has already populated the cached size. Docstring/comment references to the retired pattern are intentional (they explain why
+    deep=True was retired) and are excluded via AST walking.
     """
     hits = _deep_true_call_lines(_read_phase_helpers())
     assert not hits, (

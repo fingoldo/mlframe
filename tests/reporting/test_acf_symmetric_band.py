@@ -1,9 +1,8 @@
 """A band labelled "+-x" must be drawn on both sides of zero.
 
 The ACF and PACF panels count significant lags with ``|acf| > band`` and label the reference line
-``+-1.96/sqrt(n)``, but drew only the POSITIVE bound. On a series whose structure is in the negative lags --
-an AR(1) with a negative coefficient, where the strongest lag is around -0.6 -- the title claimed twelve
-significant lags while the reader had no line to judge any of them against.
+``+-1.96/sqrt(n)``, but drew only the POSITIVE bound. On a series whose structure is in the negative lags -- an AR(1) with a negative coefficient, where the
+strongest lag is around -0.6 -- the title claimed twelve significant lags while the reader had no line to judge any of them against.
 """
 
 from __future__ import annotations

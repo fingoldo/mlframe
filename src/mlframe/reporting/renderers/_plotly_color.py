@@ -51,14 +51,12 @@ def _rgba(color: str, alpha: float) -> str:
 
 
 def _discrete_step_colorscale(colors: "tuple[str, ...]") -> list:
-    """Build a plotly ``colorscale`` (a ``[[pos, color], ...]`` list) with HARD color bands, no gradient,
-    from a fixed sequence of colors.
+    """Build a plotly ``colorscale`` (a ``[[pos, color], ...]`` list) with HARD color bands, no gradient, from a fixed sequence of colors.
 
-    Matplotlib's ``tab10`` (and the family it belongs to, ``ListedColormap``) is a fixed set of N
-    DISTINCT colors, not a continuous gradient -- routing it through a smooth named colorscale like
-    'Viridis' (the prior fallback) loses that discreteness, so adjacent classes can render as similar
-    shades instead of maximally distinct hues. This builds the step-function equivalent plotly needs for
-    its continuous ``colorscale=`` parameter to render the SAME N flat color bands matplotlib would.
+    Matplotlib's ``tab10`` (and the family it belongs to, ``ListedColormap``) is a fixed set of N DISTINCT colors, not a continuous gradient -- routing it through a
+    smooth named colorscale like 'Viridis' (the prior fallback) loses that discreteness, so adjacent classes can render as similar shades instead of maximally
+    distinct hues. This builds the step-function equivalent plotly needs for its continuous ``colorscale=`` parameter to render the SAME N flat color bands
+    matplotlib would.
     """
     n = len(colors)
     scale: list = []
@@ -82,12 +80,10 @@ def _mpl_to_plotly_cmap(name: str) -> "str | list":
         key = key[:-2]
         reversed_suffix = "_r"
     if key == "tab10" or key.startswith("tab10:"):
-        # LINE_PALETTE is mlframe's own committed tab10 hex sequence (reporting/colors.py) -- reused here
-        # instead of hand-rolling a second copy, and it is deliberately colorblind-accessible per that
-        # module's own docstring (tab20's lightness variants were dropped for exactly this reason).
-        # ``"tab10:<N>"`` (matching the matplotlib twin's ``_resolve_discrete_cmap``) takes only the first N
-        # colors: a caller with fewer than 10 categories already pins color_vmin/vmax to that narrower span, and
-        # spreading all 10 bands across it would sample only N of them at arbitrary, non-first-N positions.
+        # LINE_PALETTE is mlframe's own committed tab10 hex sequence (reporting/colors.py) -- reused here instead of hand-rolling a second copy, and it is deliberately
+        # colorblind-accessible per that module's own docstring (tab20's lightness variants were dropped for exactly this reason). ``"tab10:<N>"`` (matching the
+        # matplotlib twin's ``_resolve_discrete_cmap``) takes only the first N colors: a caller with fewer than 10 categories already pins color_vmin/vmax to that
+        # narrower span, and spreading all 10 bands across it would sample only N of them at arbitrary, non-first-N positions.
         from mlframe.reporting.colors import LINE_PALETTE
 
         colors = LINE_PALETTE[: int(key.split(":", 1)[1])] if ":" in key else LINE_PALETTE

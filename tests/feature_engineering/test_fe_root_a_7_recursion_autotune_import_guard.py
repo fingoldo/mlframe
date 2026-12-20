@@ -1,7 +1,6 @@
-"""FE_ROOT_A-7: _recursion_autotune's module-level kernel_tuner registration loop claimed (in an adjacent
-comment) to be 'wrapped so a missing pyutilz / circular import never breaks the dispatcher', but had no
-actual try/except -- a missing/broken pyutilz.performance.kernel_tuning.registry would abort the whole
-module import instead of degrading gracefully."""
+"""FE_ROOT_A-7: _recursion_autotune's module-level kernel_tuner registration loop claimed (in an adjacent comment) to be 'wrapped so a missing pyutilz / circular
+import never breaks the dispatcher', but had no actual try/except -- a missing/broken pyutilz.performance.kernel_tuning.registry would abort the whole module
+import instead of degrading gracefully."""
 
 from __future__ import annotations
 

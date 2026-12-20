@@ -25,8 +25,7 @@ logger = logging.getLogger("mlframe.training.pipeline._pipeline_helpers")
 def _extract_feature_selector(pre_pipeline: Any) -> Any:
     """Extract the feature selector ('pre' step) from a sklearn Pipeline.
 
-    Feature selectors are added as the 'pre' step in pipelines built by
-    ModelPipelineStrategy.build_pipeline() in strategies.py.
+    Feature selectors are added as the 'pre' step in pipelines built by ModelPipelineStrategy.build_pipeline() in strategies.py.
 
     Args:
         pre_pipeline: The preprocessing pipeline (sklearn Pipeline or transformer)
@@ -48,10 +47,8 @@ def _extract_feature_selector(pre_pipeline: Any) -> Any:
 def _is_fitted(estimator: Any) -> bool:
     """Check if an sklearn estimator is already fitted.
 
-    Uses sklearn's check_is_fitted() to determine if the estimator has been
-    fitted. This is useful for determining whether to call fit_transform()
-    or just transform() on a pipeline/feature selector that may have been
-    loaded from cache.
+    Uses sklearn's check_is_fitted() to determine if the estimator has been fitted. This is useful for determining whether to call fit_transform() or just
+    transform() on a pipeline/feature selector that may have been loaded from cache.
 
     Args:
         estimator: An sklearn-compatible estimator (Pipeline, RFECV, etc.)
@@ -61,14 +58,10 @@ def _is_fitted(estimator: Any) -> bool:
     """
     if estimator is None:
         return False
-    # For a sklearn Pipeline, ``check_is_fitted`` passes as long as ANY step
-    # has fitted state -- even if later steps are still unfitted. That bit
-    # us in fuzz testing: LinearModelStrategy's pre_pipeline had
-    # a fitted MRMR step (reused from a prior CB iteration) but un-fitted
-    # encoder/imputer/scaler. _is_fitted returned True -> code took the
-    # ".transform only" branch -> imputer.transform raised ValueError 'The
-    # feature names should match those that were passed during fit'.
-    # Require every non-trivial step to be fitted.
+    # For a sklearn Pipeline, ``check_is_fitted`` passes as long as ANY step has fitted state -- even if later steps are still unfitted. That bit us in fuzz testing:
+    # LinearModelStrategy's pre_pipeline had a fitted MRMR step (reused from a prior CB iteration) but un-fitted encoder/imputer/scaler. _is_fitted returned True ->
+    # code took the ".transform only" branch -> imputer.transform raised ValueError 'The feature names should match those that were passed during fit'. Require every
+    # non-trivial step to be fitted.
     try:
         from sklearn.pipeline import Pipeline
 
@@ -88,10 +81,9 @@ def _is_fitted(estimator: Any) -> bool:
 def _step_is_fitted(step) -> bool:
     """``check_is_fitted`` for a single estimator, ignoring mlframe-private markers.
 
-    The suite stamps selectors with trailing-underscore markers (``_mlframe_use_sample_weights_in_fs_`` etc.). sklearn's
-    default ``check_is_fitted`` heuristic treats ANY trailing-underscore attribute as fitted state, so a freshly-cloned
-    selector carrying only those markers would be misreported as fitted -> the suite skips the fit -> NotFittedError on
-    transform. Restrict the fitted check to genuine sklearn-fitted attributes by excluding the ``_mlframe_*`` markers.
+    The suite stamps selectors with trailing-underscore markers (``_mlframe_use_sample_weights_in_fs_`` etc.). sklearn's default ``check_is_fitted`` heuristic
+    treats ANY trailing-underscore attribute as fitted state, so a freshly-cloned selector carrying only those markers would be misreported as fitted -> the suite
+    skips the fit -> NotFittedError on transform. Restrict the fitted check to genuine sklearn-fitted attributes by excluding the ``_mlframe_*`` markers.
     """
     if step is None:
         return False
@@ -134,23 +126,18 @@ def _step_is_fitted(step) -> bool:
 
 
 def _is_stale_fit_state_value_error(exc) -> bool:
-    """True for the sklearn ValueErrors that signal a transformer was fitted on a
-    DIFFERENT feature schema than the frame now being transformed -- the two
-    variants are a width/count mismatch and a feature-name mismatch:
+    """True for the sklearn ValueErrors that signal a transformer was fitted on a DIFFERENT feature schema than the frame now being transformed -- the two variants are
+    a width/count mismatch and a feature-name mismatch:
 
       * ``Unexpected input dimension N, expected M`` (_SetOutputMixin)
       * ``X has N features, but ... is expecting M features``
-      * ``The feature names should match those that were passed during fit ...``
-        / ``Feature names seen at fit time, yet now missing: ...`` /
-        ``Feature names unseen at fit time: ...``
+      * ``The feature names should match those that were passed during fit ...`` / ``Feature names seen at fit time, yet now missing: ...`` / ``Feature names unseen
+        at fit time: ...``
 
     Both are the same stale-fit-state failure mode as NotFittedError /
     AttributeError: a pipeline / feature-selector object reused across rounds
-    carries fit state for a different input schema (e.g. fitted on the FS-reduced
-    output of a prior model and now handed the raw frame). They warrant the same
-    fit_transform recovery rather than crashing the run. Unrelated data
-    ValueErrors (NaN, string-to-float, etc.) do NOT match, so they still
-    propagate.
+    carries fit state for a different input schema (e.g. fitted on the FS-reduced output of a prior model and now handed the raw frame). They warrant the same
+    fit_transform recovery rather than crashing the run. Unrelated data ValueErrors (NaN, string-to-float, etc.) do NOT match, so they still propagate.
     """
     msg = str(exc).lower()
     return (
@@ -166,19 +153,14 @@ def _is_stale_fit_state_value_error(exc) -> bool:
 def _multilabel_target_to_1d_for_supervised_encoders(target):
     """Collapse a 2-D multilabel target to a 1-D signal for supervised encoders.
 
-    Many supervised feature transformers (category_encoders TargetEncoder,
-    sklearn TargetEncoder, polars-ds supervised steps) only accept 1-D y.
-    For multilabel data the natural reduction is "any positive label", which
-    keeps a useful signal for target-mean encoders without crashing the fit.
+    Many supervised feature transformers (category_encoders TargetEncoder, sklearn TargetEncoder, polars-ds supervised steps) only accept 1-D y. For multilabel data
+    the natural reduction is "any positive label", which keeps a useful signal for target-mean encoders without crashing the fit.
 
     Handles three input shapes:
       - 2-D ndarray (N, K): canonical multilabel
-      - 1-D object ndarray of per-row arrays: stacked first, then collapsed
-        (the polars ``pl.List(pl.Int8)`` -> pandas object roundtrip lands
-        here; surfaced 3-way fuzz c0008 (cb_linear / multilabel target)
-        where the encoder rejected the object-cell column with
-        ``Encoders require their input argument must be uniformly strings
-        or numbers. Got ['ndarray']``)
+      - 1-D object ndarray of per-row arrays: stacked first, then collapsed (the polars ``pl.List(pl.Int8)`` -> pandas object roundtrip lands here; surfaced 3-way
+        fuzz c0008 (cb_linear / multilabel target) where the encoder rejected the object-cell column with ``Encoders require their input argument must be uniformly
+        strings or numbers. Got ['ndarray']``)
       - Anything else: returned unchanged.
     """
     if target is None:
@@ -197,12 +179,9 @@ def _multilabel_target_to_1d_for_supervised_encoders(target):
     _collapsed = (arr.sum(axis=1) > 0).astype(np.int8)
     if len(np.unique(_collapsed)) > 1:
         return _collapsed
-    # "Any positive label" degenerates to all-1 (or all-0) when every row has at
-    # least one positive across K labels - happens for sparse multilabel with
-    # K>=3 and base rates ~50%. Fall back to the per-label signal that itself
-    # has the most variation (closest to 50/50 split). MRMR / TargetEncoder both
-    # need at least 2 unique values; degrading to per-label is the smallest
-    # information loss vs raising or returning a constant column.
+    # "Any positive label" degenerates to all-1 (or all-0) when every row has at least one positive across K labels - happens for sparse multilabel with K>=3 and base
+    # rates ~50%. Fall back to the per-label signal that itself has the most variation (closest to 50/50 split). MRMR / TargetEncoder both need at least 2 unique
+    # values; degrading to per-label is the smallest information loss vs raising or returning a constant column.
     for _j in np.argsort(np.abs(arr.mean(axis=0) - 0.5)):  # most-balanced first
         _col = arr[:, _j].astype(np.int8)
         if len(np.unique(_col)) > 1:
@@ -258,18 +237,13 @@ def _accepts_kwarg(fn, name: str) -> bool:
 def _fit_with_optional_kwargs(_fn, _arg, _target_arg, *, groups, sample_weight, wants_sw, sw_kwarg):
     """Invoke fit/fit_transform with ``groups`` / ``sample_weight`` when supported.
 
-    sklearn feature selectors that consume groups (RFECV(cv=GroupKFold()), MRMR)
-    accept ``groups`` as a kwarg on ``fit`` / ``fit_transform``. MRMR.fit and
-    RFECV.fit also accept ``sample_weight``; the marker
-    ``_mlframe_use_sample_weights_in_fs_`` gates whether to forward it.
-    Best-effort: if the underlying transformer does not accept a kwarg we retry
-    without it instead of failing.
+    sklearn feature selectors that consume groups (RFECV(cv=GroupKFold()), MRMR) accept ``groups`` as a kwarg on ``fit`` / ``fit_transform``. MRMR.fit and RFECV.fit
+    also accept ``sample_weight``; the marker ``_mlframe_use_sample_weights_in_fs_`` gates whether to forward it. Best-effort: if the underlying transformer does
+    not accept a kwarg we retry without it instead of failing.
 
-    sklearn Pipeline.fit raises ``ValueError`` (not ``TypeError``) when an
-    unrecognised kwarg like ``groups`` is passed; the routing layer rejects
-    non-step-namespaced parameters with a "Pipeline.fit does not accept"
-    message. Treat that as the same "does not consume groups" signal as
-    a plain ``TypeError`` from a bare transformer.
+    sklearn Pipeline.fit raises ``ValueError`` (not ``TypeError``) when an unrecognised kwarg like ``groups`` is passed; the routing layer rejects
+    non-step-namespaced parameters with a "Pipeline.fit does not accept" message. Treat that as the same "does not consume groups" signal as a plain ``TypeError``
+    from a bare transformer.
     """
     _kwargs = {}
     if groups is not None:
@@ -313,9 +287,7 @@ def _run_and_empty_check(_fn, _arg, _target_arg, *, fit, fit_kwargs):
     except ValueError as _exc:
         _m = str(_exc)
         if "need at least one array to concatenate" in _m or "at least one array or dtype is required" in _m:
-            # Empty output (0 features); return an empty DataFrame of
-            # matching shape so the suite's downstream 0-feature guard
-            # catches it.
+            # Empty output (0 features); return an empty DataFrame of matching shape so the suite's downstream 0-feature guard catches it.
             return _empty_selection_output(_arg)
         raise
 
@@ -326,31 +298,21 @@ def _passthrough_cols_fit_transform(fn, df, *args, passthrough_cols=None, fit=Fa
     Feature selectors (MRMR, RFECV) can't encode text or list-of-float embedding columns;
     catboost needs them back intact for fit. Hide - run - re-attach preserves both.
 
-    Numpy-output fallback: if the inner ``fn`` is a default sklearn
-    Pipeline (no ``set_output(transform="pandas")``), ``out`` comes back as a numpy
-    array. The original code detected this via ``hasattr(out, "columns")`` and
-    silently returned numpy - dropping ``passthrough_cols`` and, worse, collapsing
-    pd.Categorical dtypes in the selected columns to numpy object strings, which
-    crashes LGB's Dataset construction on the ``'HOURLY'`` path. We now rebuild a
-    pd.DataFrame from the reduced-input column names so passthrough_cols re-attach
-    and downstream models take the native-pandas fastpath.
+    Numpy-output fallback: if the inner ``fn`` is a default sklearn Pipeline (no ``set_output(transform="pandas")``), ``out`` comes back as a numpy array. The
+    original code detected this via ``hasattr(out, "columns")`` and silently returned numpy - dropping ``passthrough_cols`` and, worse, collapsing pd.Categorical
+    dtypes in the selected columns to numpy object strings, which crashes LGB's Dataset construction on the ``'HOURLY'`` path. We now rebuild a pd.DataFrame from
+    the reduced-input column names so passthrough_cols re-attach and downstream models take the native-pandas fastpath.
 
-    ``groups`` is threaded through fit/fit_transform so GroupKFold-aware feature
-    selectors (RFECV with cv=GroupKFold(), MRMR with grouped CV) receive the
+    ``groups`` is threaded through fit/fit_transform so GroupKFold-aware feature selectors (RFECV with cv=GroupKFold(), MRMR with grouped CV) receive the
     sample-grouping signal.
 
-    ``sample_weight`` is threaded analogously into fit/fit_transform when the
-    underlying selector is stamped with ``_mlframe_use_sample_weights_in_fs_ = True``
-    (set by ``_build_pre_pipelines`` when ``FeatureSelectionConfig.use_sample_weights_in_fs``
-    is True). MRMR.fit and RFECV.fit both accept ``sample_weight`` as a kwarg; the
-    selector receives the active suite-level weights so selected features reflect
-    the weight schema (recency / fairness / class balance).
+    ``sample_weight`` is threaded analogously into fit/fit_transform when the underlying selector is stamped with ``_mlframe_use_sample_weights_in_fs_ = True`` (set
+    by ``_build_pre_pipelines`` when ``FeatureSelectionConfig.use_sample_weights_in_fs`` is True). MRMR.fit and RFECV.fit both accept ``sample_weight`` as a kwarg;
+    the selector receives the active suite-level weights so selected features reflect the weight schema (recency / fairness / class balance).
     """
 
-    # Convert sklearn/polars "empty output" errors into
-    # an empty-frame return so the downstream ``train_df.shape[1] == 0``
-    # guard in train_and_evaluate_model (_trainer_train_and_evaluate.py) fires cleanly. Triggered by MRMR / RFECV
-    # confirming 0 predictors: ``fit_transform`` returns ``(N, 0)`` which
+    # Convert sklearn/polars "empty output" errors into an empty-frame return so the downstream ``train_df.shape[1] == 0`` guard in train_and_evaluate_model
+    # (_trainer_train_and_evaluate.py) fires cleanly. Triggered by MRMR / RFECV confirming 0 predictors: ``fit_transform`` returns ``(N, 0)`` which
     # crashes in either:
     #   - SimpleImputer / scaler: ``ValueError: need at least one array
     #     or dtype is required`` (numpy.find_common_type on empty list).
@@ -359,13 +321,11 @@ def _passthrough_cols_fit_transform(fn, df, *args, passthrough_cols=None, fit=Fa
     #     (polars.to_numpy -> vstack on empty list).
     # Surfaced by MRMR fuzz axes (c0008 with interactions_max_order=3
     # + fe_max_steps=2 confirming 0 predictors).
-    # Resolve the underlying selector instance so we can read the weight-aware marker.
-    # ``fn`` is typically a bound method (``selector.fit_transform``); fall back to None when not applicable.
-    # When the selector is wrapped in an sklearn Pipeline (the common case: any preprocessing step wraps MRMR /
-    # RFECV under the ``'pre'`` step), ``fn.__self__`` is the WRAPPING Pipeline -- which is never stamped -- so the
-    # marker must be read off the inner ``'pre'`` step. A bare ``sample_weight`` kwarg also will not reach the inner
-    # step through ``Pipeline.fit``; sklearn routes per-step fit_params via the ``<step>__param`` namespace, so the
-    # kwarg key becomes ``pre__sample_weight`` when forwarding through a Pipeline.
+    # Resolve the underlying selector instance so we can read the weight-aware marker. ``fn`` is typically a bound method (``selector.fit_transform``); fall back to
+    # None when not applicable. When the selector is wrapped in an sklearn Pipeline (the common case: any preprocessing step wraps MRMR / RFECV under the ``'pre'``
+    # step), ``fn.__self__`` is the WRAPPING Pipeline -- which is never stamped -- so the marker must be read off the inner ``'pre'`` step. A bare ``sample_weight``
+    # kwarg also will not reach the inner step through ``Pipeline.fit``; sklearn routes per-step fit_params via the ``<step>__param`` namespace, so the kwarg key
+    # becomes ``pre__sample_weight`` when forwarding through a Pipeline.
     _bound = getattr(fn, "__self__", None)
     _selector = _extract_feature_selector(_bound) if _bound is not None else None
     _sw_via_pipeline = isinstance(_bound, Pipeline)
@@ -400,30 +360,22 @@ def _reattach_passthrough_to_frame(out, present, held, is_polars, reduced):
         if isinstance(out, pl.DataFrame):
             out = out.with_columns([held[c] for c in present])
         else:
-            # Bare ``held.to_pandas()`` consolidates Arrow buffers (~30x slower on wide frames + degrades pl.Enum
-            # to object dtype). Route through the project's Arrow split-blocks bridge so passthrough columns
-            # preserve their CategoricalDtype / DatetimeTZDtype etc.
+            # Bare ``held.to_pandas()`` consolidates Arrow buffers (~30x slower on wide frames + degrades pl.Enum to object dtype). Route through the project's Arrow
+            # split-blocks bridge so passthrough columns preserve their CategoricalDtype / DatetimeTZDtype etc.
             if is_polars:
                 from mlframe.training.utils import get_pandas_view_of_polars_df as _get_pandas_view
 
                 held_pd = _get_pandas_view(held)
             else:
                 held_pd = held
-            # Single ``pd.concat`` instead of per-column
-            # ``out.loc[:, c] = ...`` assignment loop. Each column write
-            # triggers a full-DataFrame copy; concat does one allocation
-            # and copies all columns in one pass.
-            # ``out`` may be a view/slice of an inner sklearn pipeline
-            # result (e.g. SelectorMixin returning ``X.iloc[:, support_]``);
-            # ``pd.concat`` semantics consume views cleanly, no
-            # SettingWithCopyWarning. The original ``out.copy()`` is NOT
-            # needed before concat -- concat returns a new frame regardless.
+            # Single ``pd.concat`` instead of per-column ``out.loc[:, c] = ...`` assignment loop. Each column write triggers a full-DataFrame copy; concat does one allocation
+            # and copies all columns in one pass. ``out`` may be a view/slice of an inner sklearn pipeline result (e.g. SelectorMixin returning ``X.iloc[:, support_]``);
+            # ``pd.concat`` semantics consume views cleanly, no SettingWithCopyWarning. The original ``out.copy()`` is NOT needed before concat -- concat returns a new frame
+            # regardless.
             out = pd.concat([out, held_pd], axis=1)
     elif isinstance(out, np.ndarray) and out.ndim == 2:
-        # Reconstruct a DataFrame using the reduced-input column names when the
-        # transformer preserved the column count. If the shape differs (e.g. a
-        # feature selector dropped columns), we can't safely name them -- fall
-        # back to positional names and warn via debug log.
+        # Reconstruct a DataFrame using the reduced-input column names when the transformer preserved the column count. If the shape differs (e.g. a feature selector
+        # dropped columns), we can't safely name them -- fall back to positional names and warn via debug log.
         reduced_cols = list(reduced.columns)
         if out.shape[1] == len(reduced_cols):
             col_names = reduced_cols

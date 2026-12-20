@@ -1,17 +1,12 @@
 """Microbench: per-suite cache for near_collinear_keep_mask on a shared featureset.
 
-near_collinear_keep_mask_fast is already njit + KTC-dispatched (at the compute
-floor for a single call). But the per-base keep-mask is a pure function of the
-(base-dropped) feature matrix + threshold. When several targets share the SAME
-feature matrix per base (same df / train_idx / sample_idx / surviving features),
-discovery recomputes the identical mask once per target. A content-signature
-cache returns the stored mask for targets 2..N.
+near_collinear_keep_mask_fast is already njit + KTC-dispatched (at the compute floor for a single call). But the per-base keep-mask is a pure function of the
+(base-dropped) feature matrix + threshold. When several targets share the SAME feature matrix per base (same df / train_idx / sample_idx / surviving features),
+discovery recomputes the identical mask once per target. A content-signature cache returns the stored mask for targets 2..N.
 
 CAVEAT (measured here): in discovery the surviving feature subset comes from a
-per-target y-correlation LEAKAGE filter (_filter_features), so the matrix is
-target-DEPENDENT in general -- the cache only hits when two targets happen to
-produce the byte-identical matrix for a base. This bench measures BOTH the
-kernel cost (to size the win) AND the cache key cost (to confirm the key is far
+per-target y-correlation LEAKAGE filter (_filter_features), so the matrix is target-DEPENDENT in general -- the cache only hits when two targets happen to
+produce the byte-identical matrix for a base. This bench measures BOTH the kernel cost (to size the win) AND the cache key cost (to confirm the key is far
 cheaper than a recompute, so a miss never regresses).
 
 Run:
@@ -69,9 +64,8 @@ def main() -> None:
             ),
             iters=20,
         )
-        # Collision-safe content key: shape + dtype + threshold + blake2b of the
-        # full contiguous buffer. A miss pays this once; the kernel would have
-        # run anyway, so the only net cost on a miss is the hash.
+        # Collision-safe content key: shape + dtype + threshold + blake2b of the full contiguous buffer. A miss pays this once; the kernel would have run anyway, so the
+        # only net cost on a miss is the hash.
         mc = np.ascontiguousarray(m, dtype=np.float64)
 
         def _key():

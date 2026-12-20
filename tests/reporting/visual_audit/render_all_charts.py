@@ -1,9 +1,7 @@
 """Render every mlframe chart type x both backends for visual inspection.
 
-This is NOT a pytest test -- visual inspection cannot be automated
-reliably. The script generates one PNG per (chart_type, backend) pair
-into the output directory, with realistic synthetic data + a multiline
-suptitle that mimics the prod log header (model identity / iter / rows).
+This is NOT a pytest test -- visual inspection cannot be automated reliably. The script generates one PNG per (chart_type, backend) pair into the output
+directory, with realistic synthetic data + a multiline suptitle that mimics the prod log header (model identity / iter / rows).
 
 Run manually before shipping any change to:
 - ``mlframe.reporting.charts.*`` (chart spec builders)
@@ -15,8 +13,7 @@ Usage::
     python -m mlframe.tests.reporting.visual_audit.render_all_charts
     python -m mlframe.tests.reporting.visual_audit.render_all_charts --out <output-dir>
 
-Default output dir is the OS temp dir + chart_audit (Windows: ``%TEMP%/chart_audit``,
-Linux/macOS: ``/tmp/chart_audit``).
+Default output dir is the OS temp dir + chart_audit (Windows: ``%TEMP%/chart_audit``, Linux/macOS: ``/tmp/chart_audit``).
 
 What gets rendered (one matplotlib + one plotly PNG each):
 
@@ -45,11 +42,8 @@ from collections.abc import Sequence
 
 import numpy as np
 
-# Production chart headers go through ``_strip_internal_model_suffixes``
-# in training/trainer.py so internal mixin class names
-# (XGBClassifierWithDMatrixReuse / LGBMClassifierWithDatasetReuse /
-# *WithFastpath) get reduced to the canonical upstream name.
-# Mirror that here so the audit reflects what real users see.
+# Production chart headers go through ``_strip_internal_model_suffixes`` in training/trainer.py so internal mixin class names (XGBClassifierWithDMatrixReuse /
+# LGBMClassifierWithDatasetReuse / *WithFastpath) get reduced to the canonical upstream name. Mirror that here so the audit reflects what real users see.
 PROD_HEADER = "TEST XGBClassifier-recency_07 [114F+11491.3506 trained on 4.1M rows @iter=37/125F/527.4K rows]"
 
 
@@ -189,9 +183,7 @@ def audit_quantile(out_dir: str) -> None:
     K = len(alphas)
     y_true = rng.standard_normal(n) * 50 + 1000
     base_pred = y_true + rng.standard_normal(n) * 30
-    # Per-row sigma so widths vary across samples; otherwise all
-    # ``q_hi - q_lo`` values collapse to a constant and the WIDTH_DIST
-    # histogram has zero data range.
+    # Per-row sigma so widths vary across samples; otherwise all ``q_hi - q_lo`` values collapse to a constant and the WIDTH_DIST histogram has zero data range.
     per_row_sigma = 30 + rng.uniform(-5, 5, n)
     preds_NK = np.empty((n, K))
     for j, a in enumerate(alphas):
@@ -212,11 +204,8 @@ def audit_temporal(out_dir: str) -> None:
     print("[7/7] temporal audit (line)...")
     from mlframe.reporting.charts.temporal import build_temporal_audit_spec
 
-    # The spec builder reads from a TemporalAuditResult duck-typed object
-    # (``bins`` list with ``bin_start`` / ``target_rate`` / ``kept``,
-    # plus ``target_name`` / ``granularity`` / ``segments``). Fake the
-    # shape with a SimpleNamespace -- we don't depend on the audit
-    # module here.
+    # The spec builder reads from a TemporalAuditResult duck-typed object (``bins`` list with ``bin_start`` / ``target_rate`` / ``kept``, plus ``target_name`` /
+    # ``granularity`` / ``segments``). Fake the shape with a SimpleNamespace -- we don't depend on the audit module here.
     from types import SimpleNamespace
 
     rng = np.random.default_rng(6)
@@ -232,8 +221,7 @@ def audit_temporal(out_dir: str) -> None:
         segments=[],
     )
     spec = build_temporal_audit_spec(audit)
-    # spec_builder doesn't take a suptitle; figure title is built from
-    # audit attributes. Replace it with the prod-style header for parity.
+    # spec_builder doesn't take a suptitle; figure title is built from audit attributes. Replace it with the prod-style header for parity.
     spec_with_title = spec.__class__(
         suptitle=PROD_HEADER + "\ntarget rate over time",
         panels=spec.panels,

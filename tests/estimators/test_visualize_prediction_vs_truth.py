@@ -1,7 +1,6 @@
 """CORE_INFRA_MISC-4: visualize_prediction_vs_truth must handle a single-sample plot.
 
-plt.subplots(1, len(samples)) returns a bare Axes (not an array) when len(samples)==1; axs[i] indexing
-must not crash in that case."""
+plt.subplots(1, len(samples)) returns a bare Axes (not an array) when len(samples)==1; axs[i] indexing must not crash in that case."""
 
 from __future__ import annotations
 

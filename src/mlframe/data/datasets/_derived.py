@@ -1,22 +1,18 @@
 """Columns generated FROM other columns, so a declared graph is the data rather than a claim about it.
 
-A spec's edges are not documentation. If a bed declares ``Y -> C <- S`` and then draws ``C`` as an
-independent normal, the truth record says "collider" while the data says "noise": every structural test
-passes -- the blanket is computed from the edges -- and the bed silently tests nothing. The spouse is
-marginally invisible in that bed for the wrong reason, and a method that fails to find it fails a test that
-was never administered.
+A spec's edges are not documentation. If a bed declares ``Y -> C <- S`` and then draws ``C`` as an independent normal, the truth record says "collider" while
+the data says "noise": every structural test passes -- the blanket is computed from the edges -- and the bed silently tests nothing. The spouse is marginally
+invisible in that bed for the wrong reason, and a method that fails to find it fails a test that was never administered.
 
 This module closes that gap. Any observed column with parents in the graph is REALISED from those parents:
 a weighted sum plus an independent residual, then standardised like every other column. Which parents are
 available depends on where the column sits relative to the target, so the work splits in two:
 
 * ancestors of the target are built BEFORE it, because the link consumes them;
-* descendants of the target -- children like a collider, and their own descendants -- are built AFTER it,
-  from the realised label.
+* descendants of the target -- children like a collider, and their own descendants -- are built AFTER it, from the realised label.
 
-A child of the label is built from the realised ``y`` rather than from ``true_prob`` on purpose: a real
-downstream measurement reflects the outcome that happened, not the probability that produced it, and using
-the probability would make the collider cleaner than any observable of its kind can be.
+A child of the label is built from the realised ``y`` rather than from ``true_prob`` on purpose: a real downstream measurement reflects the outcome that
+happened, not the probability that produced it, and using the probability would make the collider cleaner than any observable of its kind can be.
 """
 
 from __future__ import annotations
@@ -34,22 +30,19 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["derived_order", "realize_derived"]
 
-# Residual scale for a derived column, relative to its parents' contribution. Large enough that a child is
-# not a deterministic copy of its parents -- which would make it an exact duplicate and change what the bed
-# tests -- and small enough that the declared edge is the dominant term.
+# Residual scale for a derived column, relative to its parents' contribution. Large enough that a child is not a deterministic copy of its parents -- which would
+# make it an exact duplicate and change what the bed tests -- and small enough that the declared edge is the dominant term.
 DEFAULT_RESIDUAL_SD = 0.6
 
 
 def _feature_parents(graph: CausalGraph, node: str, observed: Set[str], target: str, latents: Optional[Set[str]] = None) -> Tuple[str, ...]:
     """Return the parents of ``node`` that are realisable: observed columns, latent factors, or the target.
 
-    Latents count as parents even though they are never emitted as columns. A column with TWO latent
-    parents is the only way to express a collider whose confounders are unobserved -- the M-bias shape,
-    where conditioning on the collider creates an association the graph does not contain. Expressing it
-    through ``LatentSpec.reflections`` does not work: a reflection OVERWRITES its column, so a column named
-    by two latents ends up a reflection of whichever ran last, and the first arm of the M disappears
-    silently. Measured on the first attempt: the collider came out correlated 0.35 with the target instead
-    of 0.00, and uncorrelated with the cause instead of 0.5.
+    Latents count as parents even though they are never emitted as columns. A column with TWO latent parents is the only way to express a collider whose confounders
+    are unobserved -- the M-bias shape, where conditioning on the collider creates an association the graph does not contain. Expressing it through
+    ``LatentSpec.reflections`` does not work: a reflection OVERWRITES its column, so a column named by two latents ends up a reflection of whichever ran last, and
+    the first arm of the M disappears silently. Measured on the first attempt: the collider came out correlated 0.35 with the target instead of 0.00, and
+    uncorrelated with the cause instead of 0.5.
     """
     latent_names = latents or set()
     parents = tuple(graph.parents(node))
@@ -77,8 +70,7 @@ def derived_order(graph: CausalGraph, observed: Sequence[str], target: str, late
         reflections: Columns the latent layer already built. They are never rebuilt here.
 
     Returns:
-        Two tuples of column names. The first holds columns the target's link depends on, the second holds
-        columns that depend on the target.
+        Two tuples of column names. The first holds columns the target's link depends on, the second holds columns that depend on the target.
 
     Raises:
         ValueError: If the derived columns cannot be ordered, which means a cycle survived the graph's own
@@ -86,10 +78,9 @@ def derived_order(graph: CausalGraph, observed: Sequence[str], target: str, late
     """
     observed_set = set(observed)
     latent_set = set(latents)
-    # A latent's REFLECTION is built by the latent layer, with its own loading and noise. An edge from that
-    # latent into the same column documents the structure for the truth record; it is not a second
-    # instruction to build it. Rebuilding one here would silently discard the loading, which is how a bed
-    # made entirely of an asymmetry between two reflections came out symmetric.
+    # A latent's REFLECTION is built by the latent layer, with its own loading and noise. An edge from that latent into the same column documents the structure for
+    # the truth record; it is not a second instruction to build it. Rebuilding one here would silently discard the loading, which is how a bed made entirely of an
+    # asymmetry between two reflections came out symmetric.
     built_by_the_latent_layer = set(reflections)
     derived = [name for name in observed if name not in built_by_the_latent_layer and _feature_parents(graph, name, observed_set, target, latent_set)]
     after = {name for name in derived if target in graph.ancestors(name)}
@@ -132,14 +123,12 @@ def realize_derived(
         scales: Pre-standardisation scales, updated for each column realised here.
         target: The target's name.
         target_values: Mapping holding the realised target under its own name; empty before the target
-            exists, which is what makes a pre-target column with a target parent a spec error rather than a
-            silent zero.
+            exists, which is what makes a pre-target column with a target parent a spec error rather than a silent zero.
         root_seed: Dataset root seed.
         spec_name: Dataset name, namespacing the streams.
         residual_sd: Residual scale relative to the parents' contribution.
         latent_values: Realised latent factors, so a column can declare an unobserved parent. They are
-            never emitted as columns; a bed that put them in the frame would let a method condition on the
-            very thing the structure depends on being hidden.
+            never emitted as columns; a bed that put them in the frame would let a method condition on the very thing the structure depends on being hidden.
 
     Raises:
         KeyError: If a parent has not been realised yet, which means the ordering was bypassed.
@@ -159,8 +148,7 @@ def realize_derived(
             if parent == target:
                 if target not in target_values:
                     raise KeyError(f"column {name!r} declares the target {target!r} as a parent but the target is not realised yet")
-                # Centred, so a child of the label carries the label's information without its base rate,
-                # which would otherwise show up as an offset rather than as association.
+                # Centred, so a child of the label carries the label's information without its base rate, which would otherwise show up as an offset rather than as association.
                 values = np.asarray(target_values[target], dtype=np.float64)
                 contribution = contribution + (values - float(values.mean()))
             else:

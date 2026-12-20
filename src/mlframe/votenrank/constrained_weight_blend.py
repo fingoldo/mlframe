@@ -1,10 +1,9 @@
 """Simplex-constrained (non-negative, sum-to-one) weight blending via constrained optimization.
 
-Distinct from ``hill_climb_ensemble`` (discrete greedy forward selection, with-replacement weights implicit
-in selection counts): this solves for CONTINUOUS blend weights directly via ``scipy.optimize.minimize`` under
-the simplex constraint (weights >= 0, sum to 1), minimizing a chosen CV metric across a pool of OOF
-predictions -- the technique a DrivenData Pover-T-Tests team used to blend ~100 cheap model variants, a
-lower-variance alternative to a trained stacker when the pool is many cheap variants of few model families.
+Distinct from ``hill_climb_ensemble`` (discrete greedy forward selection, with-replacement weights implicit in selection counts): this solves for CONTINUOUS
+blend weights directly via ``scipy.optimize.minimize`` under the simplex constraint (weights >= 0, sum to 1), minimizing a chosen CV metric across a pool of OOF
+predictions -- the technique a DrivenData Pover-T-Tests team used to blend ~100 cheap model variants, a lower-variance alternative to a trained stacker when the
+pool is many cheap variants of few model families.
 """
 from __future__ import annotations
 
@@ -54,11 +53,9 @@ def _solve_simplex_weights(
             best_weights = w
 
     if best_weights is None:
-        # A raise, not a bare `assert`. Under `python -O` the assertion vanished and this returned `None`, so
-        # the caller crashed somewhere far from the cause with no indication of what had happened; and even with
-        # assertions on, a bare AssertionError said nothing about WHY. Every restart failing means the objective
-        # never returned a finite loss -- typically a NaN in the predictions reaching `log_loss`, or an SLSQP run
-        # that diverged -- which is worth saying out loud.
+        # A raise, not a bare `assert`. Under `python -O` the assertion vanished and this returned `None`, so the caller crashed somewhere far from the cause with no
+        # indication of what had happened; and even with assertions on, a bare AssertionError said nothing about WHY. Every restart failing means the objective never
+        # returned a finite loss -- typically a NaN in the predictions reaching `log_loss`, or an SLSQP run that diverged -- which is worth saying out loud.
         raise ValueError(
             f"_solve_simplex_weights: none of the {n_restarts} restarts produced a finite loss, so no weights "
             "could be chosen. The objective returned non-finite values throughout -- check the predictions for "
@@ -93,18 +90,15 @@ def constrained_weight_blend(
     max_nonzero_weights
         Opt-in sparsity cap. When set (and below ``n_models``), a plain L1 penalty is useless here because
         every feasible simplex point already has L1 norm 1 -- instead this does dense-solve-then-prune-then-refit:
-        solve the unconstrained-sparsity (dense) simplex problem first, keep the ``max_nonzero_weights`` models
-        with the largest dense weight, then re-solve the same simplex problem restricted to just that subset.
-        Discarding near-zero-weight models rarely hurts quality (that's exactly what near-zero weight means),
-        and the subset refit recovers most of what the drop cost. Leave ``None`` for the original dense behavior
-        (bit-identical to omitting this parameter).
+        solve the unconstrained-sparsity (dense) simplex problem first, keep the ``max_nonzero_weights`` models with the largest dense weight, then re-solve the same
+        simplex problem restricted to just that subset. Discarding near-zero-weight models rarely hurts quality (that's exactly what near-zero weight means), and the
+        subset refit recovers most of what the drop cost. Leave ``None`` for the original dense behavior (bit-identical to omitting this parameter).
 
     Returns
     -------
     dict
-        ``weights`` ``(n_models,)`` (non-negative, sums to 1; zero for models pruned by ``max_nonzero_weights``),
-        ``ensemble_pred`` ``(n_samples,)``, ``loss`` (the achieved ``loss_fn`` value),
-        ``selected_indices`` (indices of models with nonzero weight), ``n_nonzero`` (count of nonzero weights).
+        ``weights`` ``(n_models,)`` (non-negative, sums to 1; zero for models pruned by ``max_nonzero_weights``), ``ensemble_pred`` ``(n_samples,)``, ``loss`` (the
+        achieved ``loss_fn`` value), ``selected_indices`` (indices of models with nonzero weight), ``n_nonzero`` (count of nonzero weights).
     """
     n_models = len(oof_preds)
     if n_models == 0:
@@ -122,7 +116,7 @@ def constrained_weight_blend(
         best_weights[top_idx] = sub_weights
         best_loss = sub_loss
 
-    selected_indices = np.flatnonzero(best_weights > 0.0)
+    selected_indices = np.flatnonzero(best_weights > 1e-8)  # SLSQP leaves pruned models at ~1e-17, not exactly 0
     ensemble_pred = np.tensordot(best_weights, preds, axes=(0, 0))
     return {
         "weights": best_weights,

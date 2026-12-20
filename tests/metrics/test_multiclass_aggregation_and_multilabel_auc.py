@@ -1,8 +1,7 @@
 """Tests for the 2026-05-28 follow-up additions:
 - Multiclass macro / weighted aggregation across per-class metric blocks.
 - Multilabel per-label AUC + macro / weighted reductions.
-- MASE seasonality knob in ReportingConfig + ``mase_naive_mae`` plumbing
-  through report_regression_model_perf.
+- MASE seasonality knob in ReportingConfig + ``mase_naive_mae`` plumbing through report_regression_model_perf.
 """
 
 from __future__ import annotations
@@ -56,8 +55,7 @@ def test_multilabel_auc_weighted_matches_sklearn():
 
 
 def test_multilabel_auc_single_class_label_yields_nan():
-    """A label with no positives (or no negatives) cannot have AUC.
-    Per-label kernel returns NaN; macro skips it cleanly."""
+    """A label with no positives (or no negatives) cannot have AUC. Per-label kernel returns NaN; macro skips it cleanly."""
     from mlframe.metrics.core import multilabel_auc_per_label, multilabel_auc_macro
 
     y = np.array(
@@ -101,8 +99,7 @@ def test_multilabel_auc_registered_in_registry():
 
 
 def test_multiclass_aggregation_macro_keys_present_in_metrics():
-    """When report_probabilistic_model_perf runs on a 4-class target it
-    should stamp per-class blocks AND macro_/weighted_ aggregates."""
+    """When report_probabilistic_model_perf runs on a 4-class target it should stamp per-class blocks AND macro_/weighted_ aggregates."""
     from mlframe.training.reporting._reporting_probabilistic import report_probabilistic_model_perf
     from sklearn.linear_model import LogisticRegression
 
@@ -128,12 +125,10 @@ def test_multiclass_aggregation_macro_keys_present_in_metrics():
         print_report=False,
         metrics=metrics,
     )
-    # Expect 4 per-class dicts + macro_/weighted_ aggregations for at least
-    # ROC_AUC and other standard scalars.
+    # Expect 4 per-class dicts + macro_/weighted_ aggregations for at least ROC_AUC and other standard scalars.
     per_class_keys = [k for k in metrics.keys() if isinstance(k, (int, np.integer))]
     assert len(per_class_keys) == K, f"expected {K} per-class dicts, got {len(per_class_keys)}"
-    # New aggregation keys: at least one macro_* and one weighted_* per
-    # numeric scalar across per-class blocks.
+    # New aggregation keys: at least one macro_* and one weighted_* per numeric scalar across per-class blocks.
     macro_keys = [k for k in metrics.keys() if isinstance(k, str) and k.startswith("macro_")]
     weighted_keys = [k for k in metrics.keys() if isinstance(k, str) and k.startswith("weighted_")]
     assert len(macro_keys) > 5
@@ -180,9 +175,8 @@ def test_multiclass_aggregation_macro_equals_mean_of_per_class():
 
 
 def test_multiclass_aggregation_weighted_uses_support():
-    """The weighted aggregate must use class supports as weights, not equal
-    weighting (otherwise it would match macro and the test below would be
-    vacuous). Build a SKEWED multiclass target where one class dominates."""
+    """The weighted aggregate must use class supports as weights, not equal weighting (otherwise it would match macro and the test below would be vacuous). Build a
+    SKEWED multiclass target where one class dominates."""
     from mlframe.training.reporting._reporting_probabilistic import report_probabilistic_model_perf
     from sklearn.linear_model import LogisticRegression
 
@@ -224,8 +218,7 @@ def test_multiclass_aggregation_weighted_uses_support():
 
 
 def test_multiclass_aggregation_skipped_on_binary():
-    """Binary classification path should NOT emit macro_/weighted_ rows
-    (collapses to the single positive-class scalar; no new info)."""
+    """Binary classification path should NOT emit macro_/weighted_ rows (collapses to the single positive-class scalar; no new info)."""
     from mlframe.training.reporting._reporting_probabilistic import report_probabilistic_model_perf
     from sklearn.linear_model import LogisticRegression
 
@@ -274,8 +267,7 @@ def test_mase_knob_validates_int():
 
 
 def test_mase_stamped_when_naive_mae_supplied():
-    """When the caller passes ``mase_naive_mae`` to the regression report
-    we expect MASE = MAE / naive_mae stamped into the metrics dict."""
+    """When the caller passes ``mase_naive_mae`` to the regression report we expect MASE = MAE / naive_mae stamped into the metrics dict."""
     from mlframe.training.reporting._reporting_regression import report_regression_model_perf
 
     rng = np.random.default_rng(30)

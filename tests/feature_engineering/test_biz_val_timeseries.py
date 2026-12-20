@@ -1,8 +1,6 @@
-"""biz_val tests for ``mlframe.feature_engineering.timeseries`` --
-``find_next_cumsum_*``, ``general_acf``, ``compute_corr``.
+"""biz_val tests for ``mlframe.feature_engineering.timeseries`` -- ``find_next_cumsum_*``, ``general_acf``, ``compute_corr``.
 
-Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN that
-locks in the timeseries-feature contract. Naming:
+Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN that locks in the timeseries-feature contract. Naming:
 ``test_biz_val_timeseries_<fn>_<scenario>``.
 """
 
@@ -22,10 +20,8 @@ warnings.filterwarnings("ignore")
 
 
 def test_biz_val_timeseries_find_next_cumsum_right_index_basic():
-    """``find_next_cumsum_right_index(values, amount=N, left_index=0)``
-    must return the right-index at which cumsum from ``left_index``
-    first reaches/exceeds ``amount``. With all-ones, amount=5,
-    left=0 -> right_index should be ~5."""
+    """``find_next_cumsum_right_index(values, amount=N, left_index=0)`` must return the right-index at which cumsum from ``left_index`` first reaches/exceeds
+    ``amount``. With all-ones, amount=5, left=0 -> right_index should be ~5."""
     from mlframe.feature_engineering.timeseries import find_next_cumsum_right_index
 
     arr = np.ones(20, dtype=np.float64)
@@ -33,14 +29,12 @@ def test_biz_val_timeseries_find_next_cumsum_right_index_basic():
     # Returns a tuple; first element is the right-index.
     right_idx = result[0] if isinstance(result, tuple) else result
     assert right_idx is not None
-    # Cumsum from 0 reaches 5.0 at index 4 (sum=5 after 5 values, indices 0..4)
-    # depending on inclusive/exclusive semantics.
+    # Cumsum from 0 reaches 5.0 at index 4 (sum=5 after 5 values, indices 0..4) depending on inclusive/exclusive semantics.
     assert 3 <= right_idx <= 6, f"cumsum to 5 from all-ones should converge near index 5; got {right_idx}"
 
 
 def test_biz_val_timeseries_find_next_cumsum_left_index_basic():
-    """Symmetric to right_index: scan from ``right_index`` leftward
-    until cumsum reaches ``amount``."""
+    """Symmetric to right_index: scan from ``right_index`` leftward until cumsum reaches ``amount``."""
     from mlframe.feature_engineering.timeseries import find_next_cumsum_left_index
 
     arr = np.ones(20, dtype=np.float64)
@@ -52,8 +46,7 @@ def test_biz_val_timeseries_find_next_cumsum_left_index_basic():
 
 @pytest.mark.parametrize("amount", [1.0, 3.0, 8.0, 15.0])
 def test_biz_val_timeseries_find_next_cumsum_right_amount_monotone(amount):
-    """Larger ``amount`` must require a larger or equal right_index
-    on a monotone-positive series. Parametrize over {1, 3, 8, 15}."""
+    """Larger ``amount`` must require a larger or equal right_index on a monotone-positive series. Parametrize over {1, 3, 8, 15}."""
     from mlframe.feature_engineering.timeseries import find_next_cumsum_right_index
 
     arr = np.ones(30, dtype=np.float64)
@@ -65,8 +58,7 @@ def test_biz_val_timeseries_find_next_cumsum_right_amount_monotone(amount):
 
 
 def test_biz_val_timeseries_find_next_cumsum_use_abs_handles_all_negative():
-    """``use_abs=True`` applies abs to the running cumsum (NOT to the
-    elements). On all-negative input, cumsum is -1, -2, ..., -N; with
+    """``use_abs=True`` applies abs to the running cumsum (NOT to the elements). On all-negative input, cumsum is -1, -2, ..., -N; with
     use_abs=True the abs|cumsum| reaches the target ``amount``.
 
     On all-negative ones, amount=5: |cumsum| reaches 5 at index 5
@@ -96,14 +88,12 @@ def test_biz_val_timeseries_find_next_cumsum_use_abs_alternating_signal_stays_lo
 
 
 def test_biz_val_timeseries_find_next_cumsum_min_samples_floor():
-    """``min_samples=N`` must prevent returning a right_index <= N
-    even if the cumsum has been reached earlier. Catches regressions
-    where min_samples is silently ignored."""
+    """``min_samples=N`` must prevent returning a right_index <= N even if the cumsum has been reached earlier. Catches regressions where min_samples is silently
+    ignored."""
     from mlframe.feature_engineering.timeseries import find_next_cumsum_right_index
 
     arr = np.ones(30, dtype=np.float64)
-    # min_samples=10 should make right_idx >= 10 even if amount=2
-    # would normally converge by index 2.
+    # min_samples=10 should make right_idx >= 10 even if amount=2 would normally converge by index 2.
     result = find_next_cumsum_right_index(arr, amount=2.0, left_index=0, min_samples=10)
     right_idx = result[0] if isinstance(result, tuple) else result
     assert right_idx is not None and right_idx >= 10, f"min_samples=10 must floor right_idx; got {right_idx}"
@@ -150,8 +140,7 @@ def test_biz_val_timeseries_compute_corr_zero_correlation_on_independent():
 
 
 def test_biz_val_timeseries_general_acf_strong_signal_present():
-    """``general_acf`` on an AR(1)-like series y[t] = 0.9*y[t-1] +
-    noise should reveal positive auto-correlation at small lags."""
+    """``general_acf`` on an AR(1)-like series y[t] = 0.9*y[t-1] + noise should reveal positive auto-correlation at small lags."""
     from mlframe.feature_engineering.timeseries import general_acf
 
     rng = np.random.default_rng(42)

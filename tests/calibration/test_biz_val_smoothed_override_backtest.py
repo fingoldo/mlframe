@@ -1,10 +1,8 @@
 """biz_value test for ``calibration.smoothed_override_backtest.backtest_override``.
 
-The win: an override source can be genuinely good at high confidence (a tight, near-exact match) but
-noisy/wrong at low confidence (a loose fuzzy match) -- a caller who blends it in everywhere loses money
-in the low-confidence tail even though the source looks great on average. ``backtest_override`` must
-recover a safe confidence threshold from history such that blending ONLY at/above that threshold beats
-both blending everywhere and the model alone.
+The win: an override source can be genuinely good at high confidence (a tight, near-exact match) but noisy/wrong at low confidence (a loose fuzzy match) -- a
+caller who blends it in everywhere loses money in the low-confidence tail even though the source looks great on average. ``backtest_override`` must recover a
+safe confidence threshold from history such that blending ONLY at/above that threshold beats both blending everywhere and the model alone.
 """
 
 from __future__ import annotations
@@ -22,8 +20,7 @@ def _make_confidence_gated_scenario(n: int, seed: int):
     model_pred = y_true + rng.normal(scale=0.15, size=n)
 
     confidence = rng.random(n)
-    # override is near-exact at high confidence, badly noisy at low confidence -- a realistic
-    # fuzzy-match-degrades-gracefully shape.
+    # override is near-exact at high confidence, badly noisy at low confidence -- a realistic fuzzy-match-degrades-gracefully shape.
     is_high_conf = confidence >= 0.5
     override_pred = np.where(is_high_conf, y_true + rng.normal(scale=0.01, size=n), y_true + rng.normal(scale=0.8, size=n))
 

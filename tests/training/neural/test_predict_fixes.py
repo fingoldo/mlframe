@@ -69,8 +69,7 @@ def test_multilabel_predict_returns_indicator_matrix_not_argmax():
 
 def test_setup_predict_batch_size_overrides_dataloader_auto():
     """#8: setup_predict(batch_size=N) must win over a dataloader_params
-    'batch_size' default (the suite seeds 'auto'), so the predict dataloader
-    uses the resolved predict batch instead of the train resolver."""
+    'batch_size' default (the suite seeds 'auto'), so the predict dataloader uses the resolved predict batch instead of the train resolver."""
     dm = TorchDataModule(
         read_fcn=None,
         data_placement_device=None,
@@ -88,8 +87,7 @@ def test_setup_predict_batch_size_overrides_dataloader_auto():
 
 def test_predict_device_arg_honored_in_post_fit_path():
     """#7: after fit (self.trainer reset to None), predict(device='cpu') must
-    still route the trainer to the cpu accelerator -- pre-fix the device arg was
-    only read in the unreachable live-trainer branch."""
+    still route the trainer to the cpu accelerator -- pre-fix the device arg was only read in the unreachable live-trainer branch."""
     import mlframe.training.neural.base._base_predict as _bp
 
     rng = np.random.default_rng(0)

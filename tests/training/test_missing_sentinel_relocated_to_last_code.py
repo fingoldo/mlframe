@@ -1,8 +1,7 @@
-"""Regression test: the "__MISSING__" sentinel injected by prepare_dfs_for_catboost_joint must land at the LAST code
-(max+1) of the resulting CategoricalDtype, NOT at code 0 (the alphabetical-sort artifact, since "_" precedes letters
-and digits in ASCII). Tree libs that pre-pass CTR / one-hot under "low integer codes ~ frequent" heuristics get
-distorted when the synthetic null bucket sits at code 0, and a plain ``sorted(cats)`` would otherwise let the
-sentinel's code position shift silently as soon as the real-category set is reshuffled.
+"""Regression test: the "__MISSING__" sentinel injected by prepare_dfs_for_catboost_joint must land at the LAST code (max+1) of the resulting CategoricalDtype, NOT
+at code 0 (the alphabetical-sort artifact, since "_" precedes letters and digits in ASCII). Tree libs that pre-pass CTR / one-hot under "low integer codes ~
+frequent" heuristics get distorted when the synthetic null bucket sits at code 0, and a plain ``sorted(cats)`` would otherwise let the sentinel's code position
+shift silently as soon as the real-category set is reshuffled.
 """
 
 import numpy as np
@@ -93,9 +92,8 @@ def test_missing_sentinel_no_sentinel_when_no_nulls():
 
 
 def test_missing_sentinel_at_last_code_with_val_union():
-    """Joint train+val union path: sentinel still at last code; val contributes categories that may be ASCII-larger
-    or smaller than train's; held-out test (with OOV string) must not enlarge the union and its OOV cells should
-    surface as NaN (pandas Categorical.astype maps OOV to NaN).
+    """Joint train+val union path: sentinel still at last code; val contributes categories that may be ASCII-larger or smaller than train's; held-out test (with OOV
+    string) must not enlarge the union and its OOV cells should surface as NaN (pandas Categorical.astype maps OOV to NaN).
     """
     train_df = _build_train_df(["foo"], with_missing=True)
     val_df = _build_train_df(["bar", "qux"], with_missing=False)

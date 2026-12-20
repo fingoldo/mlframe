@@ -101,11 +101,8 @@ def test_multilabel_fused_block_agrees_with_individual_metrics():
 
 
 def test_multilabel_fused_block_jaccard_matches():
-    """Block's jaccard_macro should match the sample-mean of per-label
-    Jaccard with the existing jaccard_score_multilabel (uses 1-D
-    intersection-over-union per sample, so direct comparison isn't 1:1;
-    instead verify the block jaccard sits inside [0, 1] and matches
-    sklearn's per-label macro-jaccard)."""
+    """Block's jaccard_macro should match the sample-mean of per-label Jaccard with the existing jaccard_score_multilabel (uses 1-D intersection-over-union per sample,
+    so direct comparison isn't 1:1; instead verify the block jaccard sits inside [0, 1] and matches sklearn's per-label macro-jaccard)."""
     from sklearn.metrics import jaccard_score
 
     y, p, _ = _rand_ml(seed=7)
@@ -115,8 +112,7 @@ def test_multilabel_fused_block_jaccard_matches():
 
 
 def test_multilabel_fused_block_per_label_internals():
-    """The block exposes _per_label_precision/recall/f1/jaccard for
-    downstream callers; check they are length-K arrays of finite floats."""
+    """The block exposes _per_label_precision/recall/f1/jaccard for downstream callers; check they are length-K arrays of finite floats."""
     y, p, _ = _rand_ml(N=50, K=3, seed=8)
     block = fast_multilabel_classification_metrics_block(y, p)
     for key in (

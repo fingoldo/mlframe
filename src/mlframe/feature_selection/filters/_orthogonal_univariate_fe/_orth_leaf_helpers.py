@@ -18,30 +18,22 @@ logger = logging.getLogger("mlframe.feature_selection.filters._orthogonal_univar
 def _source_from_engineered_name(name: str, raw_names) -> str:
     """Recover the TRUE source column of an engineered name ``"{src}__{suffix}"``.
 
-    The engineered-name grammar is ``"{src}__{basis_code}{degree}"`` - but blindly
-    splitting on the FIRST ``"__"`` (``name.split("__", 1)[0]``) MISPARSES any raw
+    The engineered-name grammar is ``"{src}__{basis_code}{degree}"`` - but blindly splitting on the FIRST ``"__"`` (``name.split("__", 1)[0]``) MISPARSES any raw
     input whose own name contains ``"__"`` (one-hot / dummy names like ``"city__NY"``):
-    it stems ``"city__NY__He2"`` to ``"city"`` instead of ``"city__NY"``, so the
-    per-source raw-MI baseline lookup misses, the uplift denominator collapses to the
+    it stems ``"city__NY__He2"`` to ``"city"`` instead of ``"city__NY"``, so the per-source raw-MI baseline lookup misses, the uplift denominator collapses to the
     ``1e-12`` floor, and EVERY such engineered column clears the uplift gate spuriously.
 
     FIX (D1, 2026-06-22): the true source is always a member of the known raw-column
-    set ``raw_names``. Recover it by LONGEST matching ``"{raw}__"`` prefix (longest so
-    a raw ``"city"`` cannot shadow a raw ``"city__NY"``). Fall back to the legacy
-    first-``"__"`` split only when no raw name prefixes the engineered name (defensive;
-    keeps standalone callers that never pass a raw set working).
+    set ``raw_names``. Recover it by LONGEST matching ``"{raw}__"`` prefix (longest so a raw ``"city"`` cannot shadow a raw ``"city__NY"``). Fall back to the legacy
+    first-``"__"`` split only when no raw name prefixes the engineered name (defensive; keeps standalone callers that never pass a raw set working).
 
     PERF (2026-07-16, cProfile-driven): a caller that already has a hashable
-    ``set``/``frozenset`` of raw names gets the O(1)-lookup FAST PATH - every valid
-    ``raw`` (where ``name.startswith(raw + "__")``) ends exactly at a ``"__"`` boundary
-    in ``name``, so splitting ``name`` on ``"__"`` and testing successively SHORTER
-    joined prefixes against the set is an EXACT (fuzz-verified, 20000 cases, 0
-    mismatches) replacement for the O(R) linear scan below - just via a handful of set
-    lookups instead of scanning every raw name. Measured: 2499 calls / 0.62s tottime
-    (score_features_by_mi_uplift's per-engineered-column loop, same fixed raw_cols every
-    call) collapsed once callers pass a pre-built set. List/other iterable ``raw_names``
-    keeps the original O(R) scan (safe default, unchanged behaviour) - callers on a hot
-    loop should pass ``frozenset(raw_names)`` built ONCE outside the loop."""
+    ``set``/``frozenset`` of raw names gets the O(1)-lookup FAST PATH - every valid ``raw`` (where ``name.startswith(raw + "__")``) ends exactly at a ``"__"``
+    boundary in ``name``, so splitting ``name`` on ``"__"`` and testing successively SHORTER joined prefixes against the set is an EXACT (fuzz-verified, 20000
+    cases, 0 mismatches) replacement for the O(R) linear scan below - just via a handful of set lookups instead of scanning every raw name. Measured: 2499 calls /
+    0.62s tottime (score_features_by_mi_uplift's per-engineered-column loop, same fixed raw_cols every call) collapsed once callers pass a pre-built set. List/other
+    iterable ``raw_names`` keeps the original O(R) scan (safe default, unchanged behaviour) - callers on a hot loop should pass ``frozenset(raw_names)`` built ONCE
+    outside the loop."""
     if isinstance(raw_names, (set, frozenset)):
         if name in raw_names:
             return name
@@ -64,10 +56,9 @@ def _source_from_engineered_name(name: str, raw_names) -> str:
 def _target_entropy_nats(y: np.ndarray) -> float:
     """Plug-in Shannon entropy of the target, in nats -- the hard ceiling on any ``MI(X; y)``.
 
-    Used to detect an MAD-derived MI floor that has drifted above what any column could possibly score
-    (which makes the gate unsatisfiable rather than selective). Continuous ``y`` is quantile-binned to the
-    same 10 bins the MI scorer uses, so the ceiling is the one that actually applies. Returns 0.0 when the
-    entropy cannot be established, which disables the bound rather than guessing.
+    Used to detect an MAD-derived MI floor that has drifted above what any column could possibly score (which makes the gate unsatisfiable rather than selective).
+    Continuous ``y`` is quantile-binned to the same 10 bins the MI scorer uses, so the ceiling is the one that actually applies. Returns 0.0 when the entropy cannot
+    be established, which disables the bound rather than guessing.
     """
     try:
         arr = np.asarray(y).ravel()

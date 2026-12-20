@@ -1,9 +1,7 @@
 """Self-contained pre-screen helpers for ``screen_predictors``.
 
-Two pure passes lifted out of the screening spine so the parent stays under the
-1k-LOC ceiling. Neither snapshots / restores the global RNG - that stays on the
-``screen_predictors`` try/finally spine; ``compute_fdr_gain_floor`` only forwards
-the already-seeded ``random_seed`` into the permutation-null kernel.
+Two pure passes lifted out of the screening spine so the parent stays under the 1k-LOC ceiling. Neither snapshots / restores the global RNG - that stays on the
+``screen_predictors`` try/finally spine; ``compute_fdr_gain_floor`` only forwards the already-seeded ``random_seed`` into the permutation-null kernel.
 """
 
 from __future__ import annotations
@@ -31,24 +29,18 @@ def cardinality_prescreen(
     """Drop high-cardinality columns before candidate enumeration.
 
     The Miller-Madow bias on plug-in MI is ~(|X|-1)*(|Y|-1)/(2n) nats; columns with
-    ``nbins_x > 2*sqrt(n)`` are too cardinality-biased to score honestly (user_id-style
-    high-level categoricals), so they are removed from the active factor index set ``x``.
-    Returns ``(x, refused_set)`` where ``x`` matches the caller's container type (set or list)
-    minus the refused indices.
+    ``nbins_x > 2*sqrt(n)`` are too cardinality-biased to score honestly (user_id-style high-level categoricals), so they are removed from the active factor index
+    set ``x``. Returns ``(x, refused_set)`` where ``x`` matches the caller's container type (set or list) minus the refused indices.
 
-    ``raw_cardinality_cols`` is the set of column NAMES whose bin count really is a raw level count. Only those
-    are eligible for the ceiling. A numeric column discretised by a SUPERVISED strategy (MDLP, the MRMR
-    default) earns more bins the better it explains the target, so judging it by bin count inverts this
+    ``raw_cardinality_cols`` is the set of column NAMES whose bin count really is a raw level count. Only those are eligible for the ceiling. A numeric column
+    discretised by a SUPERVISED strategy (MDLP, the MRMR default) earns more bins the better it explains the target, so judging it by bin count inverts this
     guard: measured on a 500-row fixture whose feature A drives the target on 80% of rows, MDLP gave A 50
-    bins against 2-5 for the pure-noise columns, A tripped the 2*sqrt(500)=44.7 ceiling, and MRMR returned a
-    noise column with ``fallback_used_=False`` -- a confident wrong answer. The plug-in bias those columns do
-    carry is already handled downstream by the permutation-null debiasing and its significance gate, and by
-    MDLP's own MDL stopping rule. ``None`` -- or any column this set cannot name -- keeps the legacy behaviour of
-    judging by bin count. ``verbose`` no longer gates the refusal warning: dropping a column from selection is
-    reported unconditionally.
+    bins against 2-5 for the pure-noise columns, A tripped the 2*sqrt(500)=44.7 ceiling, and MRMR returned a noise column with ``fallback_used_=False`` -- a
+    confident wrong answer. The plug-in bias those columns do carry is already handled downstream by the permutation-null debiasing and its significance gate, and
+    by MDLP's own MDL stopping rule. ``None`` -- or any column this set cannot name -- keeps the legacy behaviour of judging by bin count. ``verbose`` no longer
+    gates the refusal warning: dropping a column from selection is reported unconditionally.
 
-    Caller gates on ``cardinality_bias_correction`` and ``factors_data.shape[1] > 0`` before
-    invoking; this helper assumes both hold.
+    Caller gates on ``cardinality_bias_correction`` and ``factors_data.shape[1] > 0`` before invoking; this helper assumes both hold.
     """
     _n_for_screen = int(factors_data.shape[0])
     _y_idx_for_screen = _single_int(y)
@@ -108,15 +100,11 @@ def compute_fdr_gain_floor(
     cardinality_bias_correction: bool,
     random_seed: int | None,
     verbose: int,
-    # fix: optional cross-round cache, keyed on the candidate-pool identity + all inputs
-    # that affect the result. ``pooled_permutation_null_gain_floor`` recomputes a full (n_permutations
-    # x n_candidates x n_rows) histogram+MI pass on EVERY call; when the SAME raw-column pool recurs
-    # across screen_predictors rounds (the common case - data only grows via appended engineered
-    # columns, existing column content never changes), the earlier round's floor is mathematically
-    # identical, not approximate, so a hit skips that whole pass. Threaded the same way as
-    # screen_predictors' ``seed_caches``: the CALLER owns the dict's lifetime (must be scoped to one
-    # fit, never shared across separate ``.fit()`` calls or concurrent fits). ``None`` (default)
-    # disables caching entirely - legacy behaviour, always recompute.
+    # fix: optional cross-round cache, keyed on the candidate-pool identity + all inputs that affect the result. ``pooled_permutation_null_gain_floor`` recomputes a
+    # full (n_permutations x n_candidates x n_rows) histogram+MI pass on EVERY call; when the SAME raw-column pool recurs across screen_predictors rounds (the common
+    # case - data only grows via appended engineered columns, existing column content never changes), the earlier round's floor is mathematically identical, not
+    # approximate, so a hit skips that whole pass. Threaded the same way as screen_predictors' ``seed_caches``: the CALLER owns the dict's lifetime (must be scoped to
+    # one fit, never shared across separate ``.fit()`` calls or concurrent fits). ``None`` (default) disables caching entirely - legacy behaviour, always recompute.
     maxt_floor_cache: "dict | None" = None,
     honest_null_codes_fn: Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]] | None = None,
     honest_full_factors: np.ndarray | None = None,
@@ -124,9 +112,8 @@ def compute_fdr_gain_floor(
 ) -> float:
     """Westfall-Young maxT permutation-null gain floor over the finalised order-1 pool.
 
-    Fires on a WIDE pool (>= ``screen_fdr_min_features``, best-of-p selection bias) OR a NARROW pool
-    meeting the target-over-split gate (MDLP-over-split heavy-tailed regression target whose plug-in
-    MI bias lifts pure-noise columns past the gain floors). Returns the gain floor (0.0 = no-op).
+    Fires on a WIDE pool (>= ``screen_fdr_min_features``, best-of-p selection bias) OR a NARROW pool meeting the target-over-split gate (MDLP-over-split
+    heavy-tailed regression target whose plug-in MI bias lifts pure-noise columns past the gain floors). Returns the gain floor (0.0 = no-op).
 
     Does NOT touch the global RNG: ``random_seed`` is forwarded to the permutation-null kernel, which
     runs after the screening spine already seeded + snapshotted the process RNG.

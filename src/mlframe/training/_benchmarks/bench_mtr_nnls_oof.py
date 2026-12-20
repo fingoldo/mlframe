@@ -14,8 +14,7 @@ Decision rule (project policy): keep ``equal_mean`` default unless honest-OOF NN
 MAJORITY of seeds; also report whether val-fit is optimistically biased (looks good in-fold, worse on test).
 
 Synthetic: correlated K-target regression with K=3; components are boosted-tree-like learners that overfit the
-fold they are scored on (a DecisionTree at full depth makes the val/oof distinction sharp, mirroring the
-early-stopping overfit of real boosters on val).
+fold they are scored on (a DecisionTree at full depth makes the val/oof distinction sharp, mirroring the early-stopping overfit of real boosters on val).
 
 Usage::
 

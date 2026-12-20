@@ -1,11 +1,9 @@
 """Unit + biz_value for the per-row OOD-lag router.
 
-After the val cross-check deploys the trained model (it wins overall), unseen groups whose target level is OUTSIDE the
-train range still make the model extrapolate/clamp catastrophically while lag_predict (the row's own previous value) is
-exact there (prod TVT: 21/71 groups, group 17 raw RMSE 22.4 vs lag 2.58). The router routes such rows -- lag outside the
-train target range -- to lag, transferably (a fixed train-range rule, not per-group-id), and only when it improves the
-honest val RMSE. biz_value asserts the router beats BOTH all-raw and all-lag on a held-out mix of in-range and
-out-of-range groups.
+After the val cross-check deploys the trained model (it wins overall), unseen groups whose target level is OUTSIDE the train range still make the model
+extrapolate/clamp catastrophically while lag_predict (the row's own previous value) is exact there (prod TVT: 21/71 groups, group 17 raw RMSE 22.4 vs lag 2.58).
+The router routes such rows -- lag outside the train target range -- to lag, transferably (a fixed train-range rule, not per-group-id), and only when it
+improves the honest val RMSE. biz_value asserts the router beats BOTH all-raw and all-lag on a held-out mix of in-range and out-of-range groups.
 """
 
 from __future__ import annotations
@@ -91,9 +89,8 @@ class TestOODLagRouterUnit:
 class TestOODLagRouterBizValue:
     """Groups tests covering o o d lag router biz value."""
     def test_biz_val_router_beats_both_all_raw_and_all_lag(self):
-        """Held-out val: in-range groups where the trained model is accurate and lag is noisy, PLUS out-of-range groups
-        where the trained model extrapolates badly and lag is exact. The router (raw in-range, lag out-of-range) must
-        beat BOTH all-raw and all-lag on pooled RMSE."""
+        """Held-out val: in-range groups where the trained model is accurate and lag is noisy, PLUS out-of-range groups where the trained model extrapolates badly and lag
+        is exact. The router (raw in-range, lag out-of-range) must beat BOTH all-raw and all-lag on pooled RMSE."""
         rng = np.random.default_rng(0)
         lo, hi = 0.0, 100.0
         y_train = rng.uniform(lo, hi, 2000)

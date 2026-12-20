@@ -1,8 +1,7 @@
 """PROP1: accuracy_ratio must be row-permutation-invariant on tied scores and
 satisfy its documented identity AR == 2*AUC-1 on both tied and distinct data.
 
-Pre-fix the naive cumsum over -score argsort made the CAP area depend on the
-arbitrary intra-tie row order, breaking both properties on tie-heavy inputs.
+Pre-fix the naive cumsum over -score argsort made the CAP area depend on the arbitrary intra-tie row order, breaking both properties on tie-heavy inputs.
 """
 
 from __future__ import annotations
@@ -58,10 +57,9 @@ def test_accuracy_ratio_equals_2auc_minus_1_on_distinct(seed):
 
 
 def test_accuracy_ratio_vectorised_tiefold_matches_reference_loop():
-    """The tie-fold (spread each equal-score block's TP contribution to its block mean) is vectorised via reduceat over
-    sorted-score block starts instead of a per-row Python loop (56x at n=60k). Regression sensor: the vectorised fold
-    must be bit-identical to the explicit reference loop across tie-heavy and distinct inputs, and AR == 2*AUC-1 must
-    still hold to fp tolerance."""
+    """The tie-fold (spread each equal-score block's TP contribution to its block mean) is vectorised via reduceat over sorted-score block starts instead of a per-row
+    Python loop (56x at n=60k). Regression sensor: the vectorised fold must be bit-identical to the explicit reference loop across tie-heavy and distinct inputs,
+    and AR == 2*AUC-1 must still hold to fp tolerance."""
 
     def _ref_ar(yt, ys):
         """Helper: Ref ar."""

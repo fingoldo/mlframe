@@ -1,8 +1,7 @@
 """Three ways the same FigureSpec used to print at two visual densities on the two backends.
 
-* A bar chart's CATEGORY axis carried gridlines on plotly and never on matplotlib, so the HTML had vertical
-  rules running between every category that the PNG did not -- and plotly's gridlines are drawn at full
-  strength against matplotlib's ``alpha=0.3``.
+* A bar chart's CATEGORY axis carried gridlines on plotly and never on matplotlib, so the HTML had vertical rules running between every category that the PNG
+  did not -- and plotly's gridlines are drawn at full strength against matplotlib's ``alpha=0.3``.
 * PSI threshold contours carry a triage name ("moderate 0.1"). matplotlib draws it with ``clabel``; the
   plotly loop unpacked only level/colour/dash, leaving two anonymous coloured squiggles in the HTML.
 * The scatter overlay band hardcoded the literal RGB of ``colors.OVERLAY_LINE`` on plotly only, so the next

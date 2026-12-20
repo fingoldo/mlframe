@@ -1,18 +1,14 @@
-"""Local Outlier Factor / k-NN local density-ratio feature (mrmr_audit_2026-07-20
-fe_expansion.md "Local Outlier Factor / k-NN local density-ratio feature").
+"""Local Outlier Factor / k-NN local density-ratio feature (mrmr_audit_2026-07-20 fe_expansion.md "Local Outlier Factor / k-NN local density-ratio feature").
 
-Breunig et al. (2000, "LOF: Identifying Density-Based Local Outliers"): for each row, compute the
-ratio of its local k-NN density to the AVERAGE local density of its k neighbors (reachability-
-distance based); rows in locally sparse regions relative to their neighborhood score high even
-when the neighborhood itself is not globally extreme.
+Breunig et al. (2000, "LOF: Identifying Density-Based Local Outliers"): for each row, compute the ratio of its local k-NN density to the AVERAGE local density
+of its k neighbors (reachability-distance based); rows in locally sparse regions relative to their neighborhood score high even when the neighborhood itself is
+not globally extreme.
 
-Why this catches a shape the catalog misses: distinct from a global elliptical/Gaussian anomaly
-score (Mahalanobis distance, which assumes a single global covariance shape), LOF is LOCAL and
-non-parametric - it catches anomalies in a MULTI-MODAL joint distribution (e.g. several
-well-separated Gaussian clusters of normal behavior, where a row is anomalous for sitting in a
-locally-sparse gap BETWEEN clusters even though its raw distance to the GLOBAL mean/covariance is
-unremarkable, since the global Mahalanobis ellipsoid straddles all clusters and a between-cluster
-point can have a perfectly ordinary global Mahalanobis distance).
+Why this catches a shape the catalog misses: distinct from a global elliptical/Gaussian anomaly score (Mahalanobis distance, which assumes a single global
+covariance shape), LOF is LOCAL and non-parametric - it catches anomalies in a MULTI-MODAL joint distribution (e.g. several well-separated Gaussian clusters of
+normal behavior, where a row is anomalous for sitting in a locally-sparse gap BETWEEN clusters even though its raw distance to the GLOBAL mean/covariance is
+unremarkable, since the global Mahalanobis ellipsoid straddles all clusters and a between-cluster point can have a perfectly ordinary global Mahalanobis
+distance).
 """
 
 from __future__ import annotations
@@ -23,6 +19,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from numba import njit, prange
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 import pandas as pd
@@ -46,7 +43,8 @@ def _lof_density_njit(X: np.ndarray, k: int) -> tuple:
     """``(lrd, k_distance, nn_idx)`` of the rows of ``X`` against the rows of ``X`` itself, one pass per row in parallel and no ``(n, n)`` matrix.
 
     Each row keeps its ``k`` nearest other rows in a small sorted buffer (insertion on a smaller squared distance); the distances are differences summed in double, so nothing cancels as the matmul
-    expansion does. ``k_distance`` is the distance to the ``k``-th neighbour, ``lrd`` the inverse mean reachability distance ``max(k_distance[o], dist(p, o))`` over the neighbours ``o``."""
+    expansion does. ``k_distance`` is the distance to the ``k``-th neighbour, ``lrd`` the inverse mean reachability distance ``max(k_distance[o], dist(p, o))`` over the neighbours ``o``.
+    """
     n, p = X.shape
     nn_idx = np.empty((n, k), dtype=np.int64)
     nn_dist = np.empty((n, k), dtype=np.float64)  # Intentional float64: distances are summed and rooted in double, so the density ratio does not cancel
@@ -87,7 +85,7 @@ def lof_scores_host(X: np.ndarray, *, k: int = 20) -> np.ndarray:
     if X.ndim == 1:
         X = X[:, None]
     n = X.shape[0]
-    if n < 3 or not np.isfinite(X).all():
+    if n < 3 or not all_finite(X):
         return np.full(n, np.nan, dtype=X.dtype)
     k_eff = min(k, n - 1)
     if k_eff < 1:
@@ -110,10 +108,8 @@ def lof_scores(X: np.ndarray, *, k: int = 20) -> np.ndarray:
 
     Returns
     -------
-    (n,) float array of LOF scores. ``LOF ~= 1`` means a row's local density matches its
-    neighbors' (ordinary); ``LOF >> 1`` means a row sits in a locally sparse region relative to its
-    neighborhood (a local outlier). Degenerate input (n < 3, non-finite X) returns an all-NaN
-    ``(n,)`` array rather than raising.
+    (n,) float array of LOF scores. ``LOF ~= 1`` means a row's local density matches its neighbors' (ordinary); ``LOF >> 1`` means a row sits in a locally sparse
+    region relative to its neighborhood (a local outlier). Degenerate input (n < 3, non-finite X) returns an all-NaN ``(n,)`` array rather than raising.
 
     Cost: brute-force O(n^2 p) distances, parallel over rows with no ``(n, n)`` matrix on the host
     (:func:`lof_scores_host`) or fused on the device; the kernel-tuning entry ``lof_scores_backend``
@@ -132,9 +128,8 @@ def _lof_fit_reference(X_ref: np.ndarray, k: int) -> "tuple[np.ndarray, np.ndarr
 
 
 def _lof_fit_reference_host(X_ref: np.ndarray, k: int) -> "tuple[np.ndarray, np.ndarray, int]":
-    """Fit the reference-set internals LOF needs to score OUT-OF-SAMPLE rows later: each
-    reference point's own local reachability density ``lrd_ref`` and ``k-distance_ref``. Returns
-    ``(lrd_ref, k_distance_ref, k_eff)``."""
+    """Fit the reference-set internals LOF needs to score OUT-OF-SAMPLE rows later: each reference point's own local reachability density ``lrd_ref`` and
+    ``k-distance_ref``. Returns ``(lrd_ref, k_distance_ref, k_eff)``."""
     k_eff = min(k, X_ref.shape[0] - 1)
     lrd, k_distance, _ = _lof_density_njit(np.ascontiguousarray(X_ref), int(k_eff))
     return lrd.astype(X_ref.dtype, copy=False), k_distance.astype(X_ref.dtype, copy=False), k_eff
@@ -221,16 +216,15 @@ def engineered_name_lof(cols: Sequence[str]) -> str:
 
 @fe_timed("lof")
 def generate_lof_features(X: "pd.DataFrame", cols: Sequence[str], *, k: int = 20, max_ref: int = 2000, random_state: int = 0) -> "tuple[pd.DataFrame, dict]":
-    """Fit one joint LOF score over ``cols``: subsample up to ``max_ref`` rows as the frozen
-    reference set (RAM discipline - a bounded reference, never the whole fit frame), compute the
-    LOF score of every fit row against that reference, and freeze the reference internals for
-    leak-safe replay. Returns ``(enc_df, payload)``."""
+    """Fit one joint LOF score over ``cols``: subsample up to ``max_ref`` rows as the frozen reference set (RAM discipline - a bounded reference, never the whole fit
+    frame), compute the LOF score of every fit row against that reference, and freeze the reference internals for leak-safe replay. Returns ``(enc_df,
+    payload)``."""
     cols = [c for c in cols if c in X.columns]
     if len(cols) < 1:
         return pd.DataFrame(index=X.index), {}
     X_cols = X[cols].to_numpy(dtype=_crit_np_dtype())
     n, p = X_cols.shape
-    if n < 3 or p < 1 or not np.isfinite(X_cols).all():
+    if n < 3 or p < 1 or not all_finite(X_cols):
         return pd.DataFrame(index=X.index), {}
 
     rng = np.random.default_rng(random_state)
@@ -252,8 +246,7 @@ def generate_lof_features(X: "pd.DataFrame", cols: Sequence[str], *, k: int = 20
 
 
 def apply_lof_block(X_test: "pd.DataFrame", payload: dict) -> "pd.DataFrame":
-    """Replay a fitted LOF score on new rows: score against the frozen reference set only -
-    reads the raw source columns, no ``y``."""
+    """Replay a fitted LOF score on new rows: score against the frozen reference set only - reads the raw source columns, no ``y``."""
     cols = list(payload["cols"])
     missing = [c for c in cols if c not in X_test.columns]
     if missing:
@@ -315,10 +308,9 @@ def hybrid_lof_fe(
     random_state: int = 0,
     reject_sink: Optional[Callable[..., None]] = None,
 ) -> "tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]":
-    """End-to-end joint LOF anomaly-score feature: bound the column pool by top raw-MI (LOF's
-    O(n^2)-in-the-reference cost and its own multi-modal-density point are both about a JOINT
-    score over a bounded set of columns, not a per-column or combinatorial-pair enumeration),
-    compute one LOF score column, MI-gate it against the raw baseline.
+    """End-to-end joint LOF anomaly-score feature: bound the column pool by top raw-MI (LOF's O(n^2)-in-the-reference cost and its own multi-modal-density point are
+    both about a JOINT score over a bounded set of columns, not a per-column or combinatorial-pair enumeration), compute one LOF score column, MI-gate it against
+    the raw baseline.
 
     Returns ``(X_aug, appended, recipes, enc_df)``. ``y`` is consumed only by the column-pool
     ranking + the MI gate; recipes carry the frozen bounded reference set, never ``y``.

@@ -3,26 +3,18 @@
 COMPETITION / EXPLORATORY ONLY — NEVER wire this into production defaults.
 
 Source: 2nd_santander-customer-transaction-prediction.md. Several top solutions
-to that competition fit one calibrated probabilistic model per feature, then
-combined predictions by SUMMING LOG-ODDS instead of averaging probabilities:
+to that competition fit one calibrated probabilistic model per feature, then combined predictions by SUMMING LOG-ODDS instead of averaging probabilities:
 
     P(Y=1|X) / P(Y=0|X)  ~  prod_i ( P(Y=1|x_i) / P(Y=0|x_i) )
 
-This is only valid under CONDITIONAL independence of the features given the
-label (not mere marginal/pairwise independence) -- a strong assumption. That
-particular competition's synthetic data was engineered to have close-to-
-conditionally-independent features, which is why the trick worked there.
-Real production tabular data almost never satisfies conditional independence
-(features are typically derived from overlapping underlying processes), so
-naively combining per-feature models via log-odds summation on production
-data will typically UNDER-perform (or at best match) simple probability
-averaging, and can be badly overconfident/miscalibrated when features are
-correlated. See the "honest negative" test in
-``tests/competition/test_biz_val_naive_bayes_log_odds.py`` for a concrete
-demonstration of this failure mode.
+This is only valid under CONDITIONAL independence of the features given the label (not mere marginal/pairwise independence) -- a strong assumption. That
+particular competition's synthetic data was engineered to have close-to-conditionally-independent features, which is why the trick worked there. Real production
+tabular data almost never satisfies conditional independence (features are typically derived from overlapping underlying processes), so naively combining
+per-feature models via log-odds summation on production data will typically UNDER-perform (or at best match) simple probability averaging, and can be badly
+overconfident/miscalibrated when features are correlated. See the "honest negative" test in ``tests/competition/test_biz_val_naive_bayes_log_odds.py`` for a
+concrete demonstration of this failure mode.
 
-This module lives under ``mlframe.competition`` and must never be imported by
-production mlframe modules or exported from mlframe's top-level ``__init__.py``.
+This module lives under ``mlframe.competition`` and must never be imported by production mlframe modules or exported from mlframe's top-level ``__init__.py``.
 """
 
 from __future__ import annotations
@@ -60,31 +52,21 @@ def _from_log_odds(logit: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
 class NaiveBayesLogOddsEnsembler(ClassifierMixin, BaseEstimator):
     """Combine one calibrated model per feature (or feature block) via log-odds summation.
 
-    COMPETITION / EXPLORATORY ONLY -- see module docstring. Valid only under
-    CONDITIONAL feature independence given the label, an assumption almost
-    never true for real production tabular data. Use only after an explicit
-    feature-independence audit (e.g. mlframe's MI/redundancy tooling in
-    ``mlframe.feature_selection``) confirms features are close to
-    conditionally independent given the target -- otherwise prefer plain
-    probability averaging or a joint model.
+    COMPETITION / EXPLORATORY ONLY -- see module docstring. Valid only under CONDITIONAL feature independence given the label, an assumption almost never true for
+    real production tabular data. Use only after an explicit feature-independence audit (e.g. mlframe's MI/redundancy tooling in ``mlframe.feature_selection``)
+    confirms features are close to conditionally independent given the target -- otherwise prefer plain probability averaging or a joint model.
 
     Parameters
     ----------
     base_estimator:
-        A binary-classification estimator prototype implementing
-        ``fit``/``predict_proba``. Cloned once per feature (or feature block).
-        Defaults to a calibrated logistic regression.
+        A binary-classification estimator prototype implementing ``fit``/``predict_proba``. Cloned once per feature (or feature block). Defaults to a calibrated
+        logistic regression.
     feature_blocks:
-        Optional grouping of column indices into blocks; one model is fit per
-        block instead of per single feature. ``None`` fits one model per
-        feature (the standard "one column at a time" setup from the source
-        writeup).
+        Optional grouping of column indices into blocks; one model is fit per block instead of per single feature. ``None`` fits one model per feature (the standard
+        "one column at a time" setup from the source writeup).
     prior_correction:
-        If True (default), subtracts ``(n_models - 1)`` times the class-prior
-        log-odds from the summed log-odds before converting back to a
-        probability. This is the standard Naive-Bayes prior-correction term
-        that keeps the combined log-odds calibrated to the base rate instead
-        of drifting with the number of feature models.
+        If True (default), subtracts ``(n_models - 1)`` times the class-prior log-odds from the summed log-odds before converting back to a probability. This is the
+        standard Naive-Bayes prior-correction term that keeps the combined log-odds calibrated to the base rate instead of drifting with the number of feature models.
     """
 
     def __init__(
@@ -180,8 +162,7 @@ class NaiveBayesLogOddsEnsembler(ClassifierMixin, BaseEstimator):
     def predict_proba_average_baseline(self, X: npt.ArrayLike) -> npt.NDArray[np.float64]:
         """Companion baseline: plain probability averaging over the same fitted per-feature models.
 
-        Exposed to make the log-odds-vs-averaging comparison trivial to run
-        against the exact same fitted models (see biz_value tests).
+        Exposed to make the log-odds-vs-averaging comparison trivial to run against the exact same fitted models (see biz_value tests).
         """
         X_arr = np.asarray(X, dtype=np.float64)
         n_samples = X_arr.shape[0]

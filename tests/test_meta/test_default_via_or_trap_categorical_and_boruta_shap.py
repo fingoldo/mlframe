@@ -3,8 +3,7 @@ was silently rewritten to the fallback default via ``getattr(obj, "attr", defaul
 
 - ``training/pipeline/_categorical_composite_fe.py``: ``categorical_composite_max_source_columns``
   -- ``0`` is a legitimate "never run the categorical composite step" sentinel.
-- ``training/pipeline/_nearest_past_join_composite_fe.py``: ``nearest_past_join_min_group_size``
-  -- ``0`` (no minimum group size) is a legitimate value.
+- ``training/pipeline/_nearest_past_join_composite_fe.py``: ``nearest_past_join_min_group_size`` -- ``0`` (no minimum group size) is a legitimate value.
 - ``feature_selection/boruta_shap/_fit_explain.py``: ``stability_threshold`` -- ``0.0`` (every
   feature counts as "stable") is a legitimate, if permissive, value.
 """
@@ -16,8 +15,7 @@ import pandas as pd
 
 
 def test_categorical_composite_max_source_columns_zero_disables_step():
-    """categorical_composite_max_source_columns=0 must be honored (skip every column count > 0),
-    not silently rewritten to 12."""
+    """categorical_composite_max_source_columns=0 must be honored (skip every column count > 0), not silently rewritten to 12."""
     from mlframe.training.pipeline._categorical_composite_fe import apply_categorical_composite_fe
 
     train_df = pd.DataFrame({"c1": ["a", "b"] * 5, "c2": ["x", "y"] * 5})

@@ -1,8 +1,7 @@
 """Sensor tests for the unified FeatureSelectorSpec registry (A-Arch-002).
 
-Verifies MRMR / RFECV / BorutaShap are registered, instantiation routes via the registry,
-and unknown names raise KeyError. The registry is the single edit point for adding new
-selectors so adding sklearn RFE / boruta-py later is one class registration.
+Verifies MRMR / RFECV / BorutaShap are registered, instantiation routes via the registry, and unknown names raise KeyError. The registry is the single edit
+point for adding new selectors so adding sklearn RFE / boruta-py later is one class registration.
 """
 
 from __future__ import annotations
@@ -23,10 +22,8 @@ def test_builtin_registrations_present():
 
 def test_every_registered_selector_has_contract_spec():
     """Tripwire: every production-registered selector MUST have a contract spec in
-    tests/feature_selection/_selector_factories.SELECTOR_SPECS, so registration
-    implies shared-contract coverage (a 5th registry entry without a spec fails
-    here instead of silently escaping the cross-selector battery). Closes the
-    "two hand-rolled factory lists can drift" gap (shared_lift-02)."""
+    tests/feature_selection/_selector_factories.SELECTOR_SPECS, so registration implies shared-contract coverage (a 5th registry entry without a spec fails here
+    instead of silently escaping the cross-selector battery). Closes the "two hand-rolled factory lists can drift" gap (shared_lift-02)."""
     from tests.feature_selection._selector_factories import SELECTOR_SPECS
 
     missing = set(fs_registry.available()) - set(SELECTOR_SPECS)
@@ -37,8 +34,7 @@ def test_every_registered_selector_has_contract_spec():
 
 
 def test_rfecv_and_shap_proxied_specs_instantiate_real_types():
-    """The RFECV / ShapProxiedFS specs build the real classes via the registry
-    (only MRMR had an instantiate-type sensor before)."""
+    """The RFECV / ShapProxiedFS specs build the real classes via the registry (only MRMR had an instantiate-type sensor before)."""
     from mlframe.feature_selection.wrappers import RFECV
     from sklearn.linear_model import LogisticRegression
 
@@ -112,15 +108,13 @@ def test_every_builtin_spec_satisfies_protocol():
 
 
 def test_register_rejects_non_protocol_object():
-    """A bare object missing the required attribute set must not slip through ``register``. ``register`` already
-    validates name; this pins that ``getattr`` access on a non-conforming type fails the contract rather than silently
-    storing a broken spec."""
+    """A bare object missing the required attribute set must not slip through ``register``. ``register`` already validates name; this pins that ``getattr`` access on a
+    non-conforming type fails the contract rather than silently storing a broken spec."""
 
     class _NoInstantiate:
         """Groups tests covering NoInstantiate."""
         name = "broken_spec"
 
     with pytest.raises(AttributeError):
-        # Accessing .instantiate must blow up; if a future register() refactor uses getattr with a default and
-        # silently stores None, this test surfaces it.
+        # Accessing .instantiate must blow up; if a future register() refactor uses getattr with a default and silently stores None, this test surfaces it.
         fs_registry.register(_NoInstantiate())  # type: ignore[arg-type]

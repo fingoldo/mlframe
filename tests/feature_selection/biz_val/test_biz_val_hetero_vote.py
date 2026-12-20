@@ -1,15 +1,13 @@
 """biz_value + behavioral coverage for ``heterogeneous_relevance_vote`` (hetero_vote).
 
 Closes the hetero_vote gaps flagged by the 2026-06-10 FS-tests audit:
-param_axes-07 (regression panel + R2 skill dark), coverage_asymmetry_wrappers-08/09/10/11
-(regression path, models=/percentile=/per_model_hit_frac=/vote_threshold boundary/ndarray input,
-the discriminating skill-weighting flip, and the permutation-importance fallback) and
-gaps_selection_masking-17 (regression-target path entirely untested).
+param_axes-07 (regression panel + R2 skill dark), coverage_asymmetry_wrappers-08/09/10/11 (regression path,
+models=/percentile=/per_model_hit_frac=/vote_threshold boundary/ndarray input, the discriminating skill-weighting flip, and the permutation-importance fallback)
+and gaps_selection_masking-17 (regression-target path entirely untested).
 
-All quantitative floors are calibrated from a measured dev run and pinned 5-15% below the
-measured value per CLAUDE.md. Seeds are fixed everywhere; the default 3-member panel fit is a
-few seconds, so heavier multi-call legs carry @pytest.mark.slow with a fast representative kept
-via MLFRAME_FAST=1 (the conftest fast-mode collection hook skips slow-marked tests).
+All quantitative floors are calibrated from a measured dev run and pinned 5-15% below the measured value per CLAUDE.md. Seeds are fixed everywhere; the default
+3-member panel fit is a few seconds, so heavier multi-call legs carry @pytest.mark.slow with a fast representative kept via MLFRAME_FAST=1 (the conftest
+fast-mode collection hook skips slow-marked tests).
 """
 
 from __future__ import annotations
@@ -30,8 +28,7 @@ from mlframe.feature_selection.hetero_vote import heterogeneous_relevance_vote, 
 from tests.conftest import fast_n_estimators
 
 # ---------------------------------------------------------------------------
-# Synthetic data: continuous (regression) and binary (classification) targets.
-# Both share the canonical hetero_vote architecture: 4 marginally-strong signals
+# Synthetic data: continuous (regression) and binary (classification) targets. Both share the canonical hetero_vote architecture: 4 marginally-strong signals
 # + p_noise pure-noise columns, signal weights [1.5, -1.2, 1.0, 0.9].
 # ---------------------------------------------------------------------------
 
@@ -88,11 +85,9 @@ def _clf_data_ndarray(seed: int = 0, n: int = 1200, p_sig: int = 4, p_noise: int
 class _StubFI(BaseEstimator):
     """Estimator whose post-fit ``feature_importances_`` is 1.0 on ``hit_cols``, 0.0 elsewhere.
 
-    Cloneable (sklearn ``clone`` reads ``get_params``). With ``percentile=100`` the shadow
-    bar is ``max(shadow_importances) == 0``, so a real column with importance 1.0 strictly
-    exceeds it (hits) and a 0.0 column does not. This lets a test construct an EXACT panel
-    vote fraction independent of any learned model, pinning the vote_threshold / per_model_hit_frac
-    boundary numerics directly.
+    Cloneable (sklearn ``clone`` reads ``get_params``). With ``percentile=100`` the shadow bar is ``max(shadow_importances) == 0``, so a real column with importance
+    1.0 strictly exceeds it (hits) and a 0.0 column does not. This lets a test construct an EXACT panel vote fraction independent of any learned model, pinning the
+    vote_threshold / per_model_hit_frac boundary numerics directly.
     """
 
     def __init__(self, hit_cols=()):
@@ -112,10 +107,9 @@ class _StubFI(BaseEstimator):
 class _BlindFI(DummyClassifier):
     """A near-chance ("blind") panel member exposing UNIFORM feature_importances_.
 
-    It predicts the prior (CV ROC-AUC ~ 0.5 -> cv_skill clamps to the floor) and, because its
-    importances are uniform, with ``percentile=100`` the shadow max equals every feature's
-    importance, so ``imp > thr`` is never strictly true and the member hits nothing. Both make it
-    the exact "structurally-blind voter" the skill-weighting option exists to downweight.
+    It predicts the prior (CV ROC-AUC ~ 0.5 -> cv_skill clamps to the floor) and, because its importances are uniform, with ``percentile=100`` the shadow max equals
+    every feature's importance, so ``imp > thr`` is never strictly true and the member hits nothing. Both make it the exact "structurally-blind voter" the
+    skill-weighting option exists to downweight.
     """
 
     def fit(self, X, y, sample_weight=None):
@@ -127,8 +121,7 @@ class _BlindFI(DummyClassifier):
 
 
 # ===========================================================================
-# (a) REGRESSION path: classification=False -> regressor panel + R2 skill.
-#     Findings param_axes-07, coverage_asymmetry_wrappers-08, gaps_selection_masking-17.
+# (a) REGRESSION path: classification=False -> regressor panel + R2 skill. Findings param_axes-07, coverage_asymmetry_wrappers-08, gaps_selection_masking-17.
 # ===========================================================================
 
 
@@ -136,8 +129,7 @@ def test_hetero_vote_regression_keeps_signal_drops_noise():
     """classification=False fits the RF/Ridge/kNN REGRESSOR panel + KFold-R2 skill.
 
     Measured (seed=0, n=1500): all 4 signals accepted, 0 noise columns admitted.
-    Floor pins all-4-signal recovery and noise admission <= 1 (5-15% headroom over the
-    measured 0 noise)."""
+    Floor pins all-4-signal recovery and noise admission <= 1 (5-15% headroom over the measured 0 noise)."""
     X, y, signal, noise = _reg_data(seed=0)
     accepted, info = heterogeneous_relevance_vote(X, y, classification=False, n_shadow_trials=3, vote_threshold=0.5, random_state=0)
     acc = set(accepted)
@@ -152,10 +144,8 @@ def test_hetero_vote_regression_keeps_signal_drops_noise():
 
 
 def test_hetero_vote_regression_skill_weights_are_r2_derived():
-    """weight_by_cv_skill=True on the regression panel weights members by (R2 - 0), clamped to
-    the floor. Measured (seed=0): weights {tree~0.896, linear~0.983, distance~0.576} -- every one
-    lands strictly inside [cv_skill_floor=0.05, 1.0] (R2 <= 1 by construction), and the strong
-    signals still survive."""
+    """weight_by_cv_skill=True on the regression panel weights members by (R2 - 0), clamped to the floor. Measured (seed=0): weights {tree~0.896, linear~0.983,
+    distance~0.576} -- every one lands strictly inside [cv_skill_floor=0.05, 1.0] (R2 <= 1 by construction), and the strong signals still survive."""
     X, y, signal, _ = _reg_data(seed=0)
     accepted, info = heterogeneous_relevance_vote(
         X,
@@ -218,8 +208,7 @@ def test_hetero_vote_custom_two_model_panel():
 
 
 # ===========================================================================
-# (d) percentile monotonicity: pct=50 accepts a superset of pct=100.
-#     Finding coverage_asymmetry_wrappers-09.
+# (d) percentile monotonicity: pct=50 accepts a superset of pct=100. Finding coverage_asymmetry_wrappers-09.
 # ===========================================================================
 
 
@@ -237,8 +226,7 @@ def test_hetero_vote_percentile_monotonicity():
 
 
 # ===========================================================================
-# (e) per_model_hit_frac and vote_threshold >= boundary with a deterministic stub panel.
-#     Finding coverage_asymmetry_wrappers-09.
+# (e) per_model_hit_frac and vote_threshold >= boundary with a deterministic stub panel. Finding coverage_asymmetry_wrappers-09.
 # ===========================================================================
 
 
@@ -286,12 +274,10 @@ def test_hetero_vote_vote_threshold_ge_boundary_is_inclusive():
 class _AltTrialFI(BaseEstimator):
     """Hits x0 on a deterministic per-trial parity, 0.0 on everything else (incl. shadows).
 
-    hetero_vote rebuilds shadows per trial with ``default_rng(random_state + tr)``, so the shadow
-    block [P:] is a deterministic function of the trial. The stub hits x0 iff ``argmax`` of the first
-    shadow column is even -- a stable per-(data, trial) fingerprint. At random_state=2 / n_shadow_trials=2
-    this realizes a hit-rate of exactly 1/2 for x0 (verified below), the discriminating point for the
-    ``>= per_model_hit_frac`` boundary. ``feature_importances_`` is ALWAYS set (0.0 on a miss) so the
-    estimator never falls through to permutation_importance."""
+    hetero_vote rebuilds shadows per trial with ``default_rng(random_state + tr)``, so the shadow block [P:] is a deterministic function of the trial. The stub hits
+    x0 iff ``argmax`` of the first shadow column is even -- a stable per-(data, trial) fingerprint. At random_state=2 / n_shadow_trials=2 this realizes a hit-rate
+    of exactly 1/2 for x0 (verified below), the discriminating point for the ``>= per_model_hit_frac`` boundary. ``feature_importances_`` is ALWAYS set (0.0 on a
+    miss) so the estimator never falls through to permutation_importance."""
 
     def fit(self, X, y):
         """Helper that fit."""
@@ -306,9 +292,8 @@ class _AltTrialFI(BaseEstimator):
 
 
 def test_hetero_vote_per_model_hit_frac_boundary_is_inclusive():
-    """A member PASSES a feature when its hit-rate ``>= per_model_hit_frac`` (inclusive). The stub
-    hits x0 in exactly 1 of 2 trials (rate 0.5): the member passes x0 at per_model_hit_frac=0.5
-    (vote_frac 1.0) but fails it at 0.6 (vote_frac 0.0)."""
+    """A member PASSES a feature when its hit-rate ``>= per_model_hit_frac`` (inclusive). The stub hits x0 in exactly 1 of 2 trials (rate 0.5): the member passes x0 at
+    per_model_hit_frac=0.5 (vote_frac 1.0) but fails it at 0.6 (vote_frac 0.0)."""
     rng = np.random.default_rng(0)
     X = pd.DataFrame(rng.standard_normal((200, 3)), columns=["x0", "x1", "x2"])
     y = pd.Series((rng.random(200) < 0.5).astype(int))
@@ -325,8 +310,7 @@ def test_hetero_vote_per_model_hit_frac_boundary_is_inclusive():
         vote_threshold=0.5,
         random_state=2,
     )
-    # Single-member panel -> vote_frac == member pass (0 or 1). At hit-rate 0.5 with the inclusive
-    # >= boundary the member passes, so vote_frac is 1.0.
+    # Single-member panel -> vote_frac == member pass (0 or 1). At hit-rate 0.5 with the inclusive >= boundary the member passes, so vote_frac is 1.0.
     assert (
         info_half["vote_fraction"]["x0"] == 1.0
     ), f"a 1-of-2 hit-rate must PASS per_model_hit_frac=0.5 (>= is inclusive); got {info_half['vote_fraction']['x0']}"
@@ -345,8 +329,7 @@ def test_hetero_vote_per_model_hit_frac_boundary_is_inclusive():
 
 
 # ===========================================================================
-# (f) skill-weighting discriminator: a blind member is downweighted to the floor, flipping
-#     a vote_threshold=0.7 decision from REJECT (equal) to ACCEPT (skill).
+# (f) skill-weighting discriminator: a blind member is downweighted to the floor, flipping a vote_threshold=0.7 decision from REJECT (equal) to ACCEPT (skill).
 #     Findings coverage_asymmetry_wrappers-10 (the biz_value win) + param_axes-07.
 # ===========================================================================
 
@@ -452,15 +435,13 @@ def test_biz_val_hetero_vote_skill_weighting_rescues_blind_vetoed_signal_fast():
 
 
 # ===========================================================================
-# (g) _importance permutation-fallback (Pipeline exposes neither FI nor coef_).
-#     Finding coverage_asymmetry_wrappers-11.
+# (g) _importance permutation-fallback (Pipeline exposes neither FI nor coef_). Finding coverage_asymmetry_wrappers-11.
 # ===========================================================================
 
 
 def test_importance_permutation_fallback_ranks_signal_first():
-    """A Pipeline(StandardScaler, Ridge) exposes neither feature_importances_ nor coef_, so
-    ``_importance`` routes through permutation_importance. On ``y = 3*x0 + noise`` the permutation
-    importance of x0 strictly exceeds every other column (measured x0~1.97 vs <=3e-4 elsewhere)."""
+    """A Pipeline(StandardScaler, Ridge) exposes neither feature_importances_ nor coef_, so ``_importance`` routes through permutation_importance. On ``y = 3*x0 +
+    noise`` the permutation importance of x0 strictly exceeds every other column (measured x0~1.97 vs <=3e-4 elsewhere)."""
     est = make_pipeline(StandardScaler(), Ridge())
     assert not hasattr(est, "feature_importances_")
     assert not hasattr(est, "coef_")
@@ -510,15 +491,13 @@ def test_importance_coef_branch_collapses_multiclass():
 
 
 # ===========================================================================
-# (h) determinism: same seed -> identical accepted + bit-equal vote_fraction;
-#     different seed -> vote_fraction differs on >=1 column.
-#     Finding coverage_asymmetry_wrappers-13 (seed-sensitivity guard).
+# (h) determinism: same seed -> identical accepted + bit-equal vote_fraction; different seed -> vote_fraction differs on >=1 column. Finding
+#     coverage_asymmetry_wrappers-13 (seed-sensitivity guard).
 # ===========================================================================
 
 
 def test_hetero_vote_same_seed_bit_identical():
-    """Two fits with the same random_state produce identical accepted lists and bit-equal
-    vote_fraction dicts (the shadow rng is fully seeded)."""
+    """Two fits with the same random_state produce identical accepted lists and bit-equal vote_fraction dicts (the shadow rng is fully seeded)."""
     X, y, _, _ = _clf_data(seed=0)
     a1, i1 = heterogeneous_relevance_vote(X, y, classification=True, n_shadow_trials=3, random_state=0)
     a2, i2 = heterogeneous_relevance_vote(X, y, classification=True, n_shadow_trials=3, random_state=0)
@@ -527,10 +506,9 @@ def test_hetero_vote_same_seed_bit_identical():
 
 
 def test_hetero_vote_different_seed_changes_vote_fraction():
-    """A different random_state redraws the shadows, so the borderline-column vote fractions must
-    differ on at least one column (guards against an ignored random_state). Using percentile=50
-    (a low shadow bar -> many borderline noise columns) the seed change reliably moves several
-    fractions; measured: seed 0 vs seed 42 differ on multiple columns at percentile=100 too."""
+    """A different random_state redraws the shadows, so the borderline-column vote fractions must differ on at least one column (guards against an ignored
+    random_state). Using percentile=50 (a low shadow bar -> many borderline noise columns) the seed change reliably moves several fractions; measured: seed 0 vs
+    seed 42 differ on multiple columns at percentile=100 too."""
     X, y, _, _ = _clf_data(seed=0)
     _, i0 = heterogeneous_relevance_vote(X, y, classification=True, n_shadow_trials=3, percentile=50, vote_threshold=0.5, random_state=0)
     _, i42 = heterogeneous_relevance_vote(X, y, classification=True, n_shadow_trials=3, percentile=50, vote_threshold=0.5, random_state=42)

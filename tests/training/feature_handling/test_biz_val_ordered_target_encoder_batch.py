@@ -1,11 +1,9 @@
 """biz_value test for ``ordered_target_encode_batch``.
 
-The win: ``categorical_powerset_concat``'s ``prune_against_target`` (and any other caller scoring many
-composite/candidate categorical columns against the SAME ``(y, order)`` pair) previously called
-``ordered_target_encode`` once per column, redoing the causal ``argsort`` of ``order`` and the global-prior
-reduction every time even though both are column-independent. ``ordered_target_encode_batch`` computes that
-shared work exactly once and reuses it across every column, which should measurably speed up the many-columns
-case while producing bit-identical per-column results (when ``noise_std == 0.0``, the default).
+The win: ``categorical_powerset_concat``'s ``prune_against_target`` (and any other caller scoring many composite/candidate categorical columns against the SAME
+``(y, order)`` pair) previously called ``ordered_target_encode`` once per column, redoing the causal ``argsort`` of ``order`` and the global-prior reduction
+every time even though both are column-independent. ``ordered_target_encode_batch`` computes that shared work exactly once and reuses it across every column,
+which should measurably speed up the many-columns case while producing bit-identical per-column results (when ``noise_std == 0.0``, the default).
 """
 
 from __future__ import annotations

@@ -2,11 +2,9 @@
 
 WHAT IT PROFILES
     ``run_cluster_aggregate_step`` (filters/_cluster_aggregate.py) on a representative frame:
-    ~5 correlated reflection clusters of ~4 cols each + independent noise, n~2000, running the
-    full cluster discovery (pairwise corr + MI edges + PC1 homogeneity gate) AND all 9 aggregation
-    methods (mean_z / mean_inv_var / median / pca_pc1 / pca_pc2 / factor_score / median_z /
-    signed_max_abs / signed_l2_sum). Also a SMALL shape (n=600, 3 clusters) so attribution-overhead
-    skew is visible.
+    ~5 correlated reflection clusters of ~4 cols each + independent noise, n~2000, running the full cluster discovery (pairwise corr + MI edges + PC1 homogeneity
+    gate) AND all 9 aggregation methods (mean_z / mean_inv_var / median / pca_pc1 / pca_pc2 / factor_score / median_z / signed_max_abs / signed_l2_sum). Also a
+    SMALL shape (n=600, 3 clusters) so attribution-overhead skew is visible.
 
 HOW TO RUN
     CUDA_VISIBLE_DEVICES="" NUMBA_DISABLE_CUDA=1 PYTHONPATH=src python \
@@ -29,25 +27,21 @@ FINDINGS (2026-06-11, store-py3.14, CPU-only, warmed numba):
 
     THE WINS SHIPPED (both bit-identical, default-on):
       A) Discarded-work prune (dominant). The fit loop already holds ``_agg_continuous`` (the exact
-         pre-bin aggregate) AND the fit-time quantile ``edges``; ``apply_recipe(recipe, X)`` was
-         re-extracting every member column from ``X``, re-nan_to_num-ing, re-standardizing with the
-         stored mean/std/signs, re-combining into the SAME ``_agg_continuous``, then binning it.
-         Replaced with a direct ``searchsorted(edges[1:-1], _agg_continuous, side="right")`` -- the
-         IDENTICAL reduction ``_apply_cluster_aggregate`` uses -- skipping the full member round trip
-         (9 methods x k cols of pandas getitem + nan_to_num + column_stack per cluster). The
-         no-quantization / no-edges branch still defers to ``apply_recipe`` for exact behaviour.
+         pre-bin aggregate) AND the fit-time quantile ``edges``; ``apply_recipe(recipe, X)`` was re-extracting every member column from ``X``, re-nan_to_num-ing,
+         re-standardizing with the stored mean/std/signs, re-combining into the SAME ``_agg_continuous``, then binning it. Replaced with a direct
+         ``searchsorted(edges[1:-1], _agg_continuous, side="right")`` -- the IDENTICAL reduction ``_apply_cluster_aggregate`` uses -- skipping the full member round trip
+         (9 methods x k cols of pandas getitem + nan_to_num + column_stack per cluster). The no-quantization / no-edges branch still defers to ``apply_recipe`` for exact
+         behaviour.
       B) SVD-reuse. Thread ONE svd_cache dict per cluster through the method loop so the SVD of Z is
-         computed once and reused by mean_inv_var/pca_pc1/pca_pc2/factor_score, and communalities once
-         (reused by mean_inv_var+factor_score). The Layer-50 cache existed but the orchestration loop
-         passed svd_cache=None, re-SVDing the same Z up to 4x/cluster.
+         computed once and reused by mean_inv_var/pca_pc1/pca_pc2/factor_score, and communalities once (reused by mean_inv_var+factor_score). The Layer-50 cache existed
+         but the orchestration loop passed svd_cache=None, re-SVDing the same Z up to 4x/cluster.
 
     MEASURED (warm, 20 reps, median): rep n=2000 5x4  47.66ms -> 26.24ms (1.82x); small n=600 3x4
     16.75ms -> 10.69ms (1.57x). cProfile total 0.880s -> 0.586s; svd calls 375 -> 150, nan_to_num
     5205 -> 1755, frame.__getitem__ 7380 -> 1980. Both wins bit-identical BY CONSTRUCTION; pinned by
     tests/feature_selection/test_cluster_aggregate.py::
-    test_fit_binned_column_is_bit_identical_to_apply_recipe_replay (PASS on the fast path; FAILS under
-    a simulated 1% aggregate drift -> a genuine selection-shift sensor, not a tautology). Full
-    cluster_aggregate selector test set green (67 + adversarial/knobs 86).
+    test_fit_binned_column_is_bit_identical_to_apply_recipe_replay (PASS on the fast path; FAILS under a simulated 1% aggregate drift -> a genuine selection-shift
+    sensor, not a tautology). Full cluster_aggregate selector test set green (67 + adversarial/knobs 86).
 """
 from __future__ import annotations
 
@@ -143,9 +137,8 @@ def _warm_bench(label, kw, reps=20):
 
 
 def _bitident_check(seeds=(0, 1, 7)):
-    """Bit-identity gate: the orchestration's direct-bin fast path must reproduce ``apply_recipe``'s
-    replay column EXACTLY for every (cluster, method). Rebuilds each accepted recipe and compares the
-    stored summary's selection to a from-scratch apply_recipe replay over the same X."""
+    """Bit-identity gate: the orchestration's direct-bin fast path must reproduce ``apply_recipe``'s replay column EXACTLY for every (cluster, method). Rebuilds each
+    accepted recipe and compares the stored summary's selection to a from-scratch apply_recipe replay over the same X."""
     from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
 
     ok = True

@@ -1,8 +1,7 @@
 """biz_value test for ``feature_engineering.windowed_edge_diff.windowed_edge_aggregate_diff``.
 
-The win: an entity's OVERALL mean value can be identical whether its behavior is trending up or trending
-down over its observed history -- a plain groupby-mean aggregate carries zero signal about trend direction.
-``windowed_edge_aggregate_diff``'s first-N-vs-last-N diff/ratio directly captures that trend, giving a
+The win: an entity's OVERALL mean value can be identical whether its behavior is trending up or trending down over its observed history -- a plain groupby-mean
+aggregate carries zero signal about trend direction. ``windowed_edge_aggregate_diff``'s first-N-vs-last-N diff/ratio directly captures that trend, giving a
 downstream classifier real separating power a level-only aggregate cannot provide.
 """
 
@@ -26,9 +25,8 @@ def _make_trending_entities_dataset(n_entities: int, seed: int):
         labels[entity] = label
         n_obs = rng.integers(8, 15)
         base = rng.uniform(5, 15)
-        # "growing" (label=1): values ramp up from base-delta to base+delta; "shrinking" (label=0): ramp down.
-        # The overall MEAN across the whole trajectory is ~base regardless of label -- the trend direction is
-        # invisible to a plain mean, only visible by comparing early vs late records.
+        # "growing" (label=1): values ramp up from base-delta to base+delta; "shrinking" (label=0): ramp down. The overall MEAN across the whole trajectory is ~base
+        # regardless of label -- the trend direction is invisible to a plain mean, only visible by comparing early vs late records.
         delta = 4.0
         trend = np.linspace(-delta, delta, n_obs) if label == 1 else np.linspace(delta, -delta, n_obs)
         values = base + trend + rng.normal(scale=0.5, size=n_obs)

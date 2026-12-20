@@ -8,28 +8,22 @@ Pure VERIFICATION layer (no new prod features). Layers 1..51 shipped
 ~1430 biz_value tests across 51 dedicated test modules. Layer 52 pins:
 
 C1. Cumulative roster discovery: every prior layer's primary entry-point
-    module imports cleanly via ``importlib.import_module``. Catches the
-    "Layer N renames a public sibling module, downstream importer of the
-    old name silently lives behind a try/except" failure mode.
+    module imports cleanly via ``importlib.import_module``. Catches the "Layer N renames a public sibling module, downstream importer of the old name silently lives
+    behind a try/except" failure mode.
 
 C2. Roster size: at least 50 distinct prod modules across L1..L51 are
-    discoverable from a single sweep. Guards against silent removal of a
-    sibling under a refactor.
+    discoverable from a single sweep. Guards against silent removal of a sibling under a refactor.
 
 C3. Composite all-FE-on kitchen-sink benchmark: every FE switch on the
-    MRMR estimator enabled simultaneously + DCD on (auto tau + auto
-    distance) + cluster_aggregate on, fit on a 12-column kitchen-sink
-    with categorical + numeric + cross-feature signal, then verify:
+    MRMR estimator enabled simultaneously + DCD on (auto tau + auto distance) + cluster_aggregate on, fit on a 12-column kitchen-sink with categorical + numeric +
+    cross-feature signal, then verify:
 
       (a) fit completes without raise within a generous wall-clock budget
-      (b) LogReg AUC on a 70/30 holdout >= 0.85 (kitchen-sink is
-          intentionally rich; a passing L1..L51 stack must clear this)
-      (c) ``_engineered_features_`` is populated AND every name has a
-          matching recipe (Layer 39 parity contract holds under the
-          fully-enabled composite, not only under Layer 35's subset)
+      (b) LogReg AUC on a 70/30 holdout >= 0.85 (kitchen-sink is intentionally rich; a passing L1..L51 stack must clear this)
+      (c) ``_engineered_features_`` is populated AND every name has a matching recipe (Layer 39 parity contract holds under the fully-enabled composite, not only
+          under Layer 35's subset)
 
-NEVER xfail. If the composite fit raises or under-fits, fix prod / the
-fixture / the import surface -- do not relax the contract.
+NEVER xfail. If the composite fit raises or under-fits, fix prod / the fixture / the import surface -- do not relax the contract.
 """
 
 from __future__ import annotations
@@ -46,10 +40,8 @@ warnings.filterwarnings("ignore")
 # ---------------------------------------------------------------------------
 # Roster: (layer_no, primary module dotted-path)
 #
-# One entry per shipped layer. Each module name is the most representative
-# primary entry-point for that layer (i.e. the module whose imports drive
-# the layer's biz_value test file). MRMR + adjacent sibling modules so the
-# discovery sweep covers the whole filters/ surface that L1..L51 touch.
+# One entry per shipped layer. Each module name is the most representative primary entry-point for that layer (i.e. the module whose imports drive the layer's
+# biz_value test file). MRMR + adjacent sibling modules so the discovery sweep covers the whole filters/ surface that L1..L51 touch.
 # ---------------------------------------------------------------------------
 LAYER_PRIMARY_MODULES: tuple[tuple[int, str], ...] = (
     (1, "mlframe.feature_selection.filters.mrmr"),
@@ -107,9 +99,8 @@ LAYER_PRIMARY_MODULES: tuple[tuple[int, str], ...] = (
 
 
 def _kitchen_sink(seed: int = 42, n: int = 3000):
-    """12-column kitchen-sink with cat + num + cross-feature + threshold
-    signal. Sized so LogReg on the engineered output materially clears
-    AUC=0.85 once any reasonable subset of L1..L51 FE switches engages.
+    """12-column kitchen-sink with cat + num + cross-feature + threshold signal. Sized so LogReg on the engineered output materially clears AUC=0.85 once any
+    reasonable subset of L1..L51 FE switches engages.
     """
     rng = np.random.default_rng(seed)
     n_users = 60
@@ -182,9 +173,8 @@ def _train_holdout_split(X: pd.DataFrame, y: pd.Series, *, train_frac: float = 0
 def _all_fe_kwargs():
     """Enable every FE switch on MRMR simultaneously.
 
-    Mirrors Layer 39's ``_all_fe_kwargs`` plus Layer 38's three ratio /
-    grouped_delta / lagged_diff additions. Every switch the public
-    ``MRMR.__init__`` exposes is set ``True`` here.
+    Mirrors Layer 39's ``_all_fe_kwargs`` plus Layer 38's three ratio / grouped_delta / lagged_diff additions. Every switch the public ``MRMR.__init__`` exposes is
+    set ``True`` here.
     """
     return dict(
         # Layer 21+22+25+30+31: orth-poly univariate + cross-basis pair
@@ -217,8 +207,7 @@ def _all_fe_kwargs():
         fe_cat_num_interaction_num_cols=("price",),
         fe_cat_num_interaction_folds=5,
         fe_cat_num_interaction_smoothing=10.0,
-        # Layer 37: missingness-aware FE (no NaN in fixture, but switches must
-        # tolerate clean data)
+        # Layer 37: missingness-aware FE (no NaN in fixture, but switches must tolerate clean data)
         fe_missingness_indicator_enable=True,
         fe_missingness_count_enable=True,
         fe_missingness_pattern_enable=True,
@@ -256,15 +245,12 @@ class TestLayer52_RosterImportSmoke:
     def test_at_least_50_distinct_modules_discoverable(self):
         """The discoverable roster is at least 50 distinct prod modules.
 
-        Several layers share an entry-point (e.g. L41/43/45/46/49 all sit
-        in ``_dynamic_cluster_discovery``); the contract is on UNIQUE
-        sibling-module count, not on layer count.
+        Several layers share an entry-point (e.g. L41/43/45/46/49 all sit in ``_dynamic_cluster_discovery``); the contract is on UNIQUE sibling-module count, not on
+        layer count.
         """
         distinct = {mp for _, mp in LAYER_PRIMARY_MODULES}
-        # Roster covers L1..L51 across the filters/ surface. The de-duped
-        # entry-point set must clear 25 distinct modules (50% of layers)
-        # AND the raw entry list must clear 50 layers - so a silent prune
-        # of either trips the floor.
+        # Roster covers L1..L51 across the filters/ surface. The de-duped entry-point set must clear 25 distinct modules (50% of layers) AND the raw entry list must clear
+        # 50 layers - so a silent prune of either trips the floor.
         assert len(LAYER_PRIMARY_MODULES) >= 50, f"raw roster size dropped below 50: {len(LAYER_PRIMARY_MODULES)}"
         assert len(distinct) >= 25, f"distinct prod-module count dropped below 25: {len(distinct)}; modules={sorted(distinct)}"
 
@@ -275,9 +261,7 @@ class TestLayer52_RosterImportSmoke:
 
 
 class TestLayer52_CompositeAllFEOnBenchmark:
-    """Enable every FE switch + DCD-auto on a kitchen-sink and verify
-    the L1..L51 stack composes end-to-end.
-    """
+    """Enable every FE switch + DCD-auto on a kitchen-sink and verify the L1..L51 stack composes end-to-end."""
 
     def test_composite_fit_completes_and_logreg_auc_at_least_0_85(self):
         """The all-FE-on composite fits within budget, clears AUC>=0.85, and holds the L39 recipe-parity contract."""
@@ -291,18 +275,14 @@ class TestLayer52_CompositeAllFEOnBenchmark:
         kwargs = dict(
             verbose=0,
             interactions_max_order=1,
-            # An all-FE-on composite needs an FE budget: fe_max_steps=0 is the unconditional "no feature
-            # engineering at all" contract and outranks every family flag merged in below, so this fit was
-            # raw-only and the assertions about engineered columns / provenance had nothing to measure.
+            # An all-FE-on composite needs an FE budget: fe_max_steps=0 is the unconditional "no feature engineering at all" contract and outranks every family flag merged in
+            # below, so this fit was raw-only and the assertions about engineered columns / provenance had nothing to measure.
             fe_max_steps=1,
             random_seed=0,
             fe_ntop_features=100,
             quantization_nbins=10,
-            # DCD on (Layer 41+) at its production-default tau, cluster
-            # aggregate on (Layer 42+44+50). dcd_tau_cluster='auto' (L47)
-            # is a domain-specific opt-in for bimodal SU fixtures -- the
-            # kitchen-sink does not present a bimodal SU histogram, so
-            # the production default tau is the correct "auto-DCD" path.
+            # DCD on (Layer 41+) at its production-default tau, cluster aggregate on (Layer 42+44+50). dcd_tau_cluster='auto' (L47) is a domain-specific opt-in for bimodal SU
+            # fixtures -- the kitchen-sink does not present a bimodal SU histogram, so the production default tau is the correct "auto-DCD" path.
             dcd_enable=True,
             cluster_aggregate_enable=True,
             cat_fe_config=None,
@@ -318,8 +298,7 @@ class TestLayer52_CompositeAllFEOnBenchmark:
         # (a) holdout AUC contract.
         X_tr_t = m.transform(X_tr)
         X_ho_t = m.transform(X_ho)
-        # Numeric subset only for LogReg (cat columns are passed through
-        # as-is when not consumed by an FE recipe).
+        # Numeric subset only for LogReg (cat columns are passed through as-is when not consumed by an FE recipe).
         num_tr = X_tr_t.select_dtypes(include=[np.number]).fillna(0.0)
         num_ho = X_ho_t.select_dtypes(include=[np.number]).fillna(0.0)
         common = [c for c in num_tr.columns if c in num_ho.columns]

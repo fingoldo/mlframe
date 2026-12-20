@@ -1,11 +1,9 @@
 """biz_value test for ``feature_engineering.boolean_pair_interactions.boolean_pair_interactions``.
 
-The win: XOR has no continuous-arithmetic equivalent already in mlframe's pairwise recipe set (``mul``/
-``maxab``/``minab`` coincide with AND/OR for {0,1} inputs by coincidence, but nothing computes XOR). A target
-that depends on the XOR of two binary symptom flags (present precisely when EXACTLY ONE of two conditions
-holds -- a classic "exclusive or" diagnostic pattern) is UNLEARNABLE by a linear model from the two raw binary
-columns alone (their individual coefficients can't express the interaction), but trivially learnable once the
-XOR interaction column is added.
+The win: XOR has no continuous-arithmetic equivalent already in mlframe's pairwise recipe set (``mul``/ ``maxab``/``minab`` coincide with AND/OR for {0,1}
+inputs by coincidence, but nothing computes XOR). A target that depends on the XOR of two binary symptom flags (present precisely when EXACTLY ONE of two
+conditions holds -- a classic "exclusive or" diagnostic pattern) is UNLEARNABLE by a linear model from the two raw binary columns alone (their individual
+coefficients can't express the interaction), but trivially learnable once the XOR interaction column is added.
 """
 
 from __future__ import annotations
@@ -73,9 +71,8 @@ def test_boolean_pair_interactions_auto_detects_binary_columns():
 def _make_pruning_dataset(n: int, n_noise_cols: int, seed: int):
     """A few informative binary flags whose XOR/AND drive the target, plus many independent noise flags.
 
-    With ``n_noise_cols`` independent noise columns, ``n choose 2`` per operator explodes combinatorially
-    while only the pairs involving the informative flags carry any target signal -- almost every generated
-    AND/OR/XOR column pairs two noise flags together and is indistinguishable from chance.
+    With ``n_noise_cols`` independent noise columns, ``n choose 2`` per operator explodes combinatorially while only the pairs involving the informative flags carry
+    any target signal -- almost every generated AND/OR/XOR column pairs two noise flags together and is indistinguishable from chance.
     """
     rng = np.random.default_rng(seed)
     symptom_a = rng.integers(0, 2, n)

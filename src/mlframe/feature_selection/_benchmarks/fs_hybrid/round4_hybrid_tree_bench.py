@@ -1,9 +1,8 @@
 """Round-4: does ADDING the tree-importance member lift the hybrid on madelon WITHOUT regressing synth/hard_synth?
 
-The standalone tree_top20+cooccur_fe beat the production hybrid on madelon (3-seed 0.840 vs 0.805) but LOST on the
-FE-saturated synth (0.745 vs mrmr_fe 0.834) -- the two FE styles fail oppositely. The fix is to add the tree signal
-as a MEMBER so the composition keeps both. The incremental madelon win came from the co-occurrence PRODUCTS, not the
-top-k raw votes (the hybrid's existing members already match tree-selection), so test products-only too.
+The standalone tree_top20+cooccur_fe beat the production hybrid on madelon (3-seed 0.840 vs 0.805) but LOST on the FE-saturated synth (0.745 vs mrmr_fe 0.834)
+-- the two FE styles fail oppositely. The fix is to add the tree signal as a MEMBER so the composition keeps both. The incremental madelon win came from the
+co-occurrence PRODUCTS, not the top-k raw votes (the hybrid's existing members already match tree-selection), so test products-only too.
 
 Variants (all else equal; the products-only gate variants are the ones this bench has run since the raw-vote member
 was shown to add nothing, so the vote arm ``tree_top_k=20`` is NOT part of this bench -- 12-F60):

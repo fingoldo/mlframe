@@ -1,16 +1,13 @@
 """Mutation teeth over the production lines a commit changed.
 
-For every ``src/mlframe`` module the diff against ``MLFRAME_MUTATION_BASE`` (default ``HEAD~1``) touched, the shared
-harness mutates only the changed lines and checks that the module's own test files notice each mutant. A surviving
-mutant is a change the tests do not observe; it is either fixed by an assertion or accepted in ``mutation_survivors.json``
-with a note saying why it cannot be observed. The baseline is a ratchet: a new survivor fails, an accepted one passes.
+For every ``src/mlframe`` module the diff against ``MLFRAME_MUTATION_BASE`` (default ``HEAD~1``) touched, the shared harness mutates only the changed lines and
+checks that the module's own test files notice each mutant. A surviving mutant is a change the tests do not observe; it is either fixed by an assertion or
+accepted in ``mutation_survivors.json`` with a note saying why it cannot be observed. The baseline is a ratchet: a new survivor fails, an accepted one passes.
 
-A module with no ``test_<stem>.py`` anywhere under ``tests/`` is skipped here, since the test-source parity gate already
-demands that a suite exists for it.
+A module with no ``test_<stem>.py`` anywhere under ``tests/`` is skipped here, since the test-source parity gate already demands that a suite exists for it.
 
-The sweep is slow (minutes per mutant), so it runs only when ``MLFRAME_RUN_MUTATION=1`` is set. Run one module by hand
-the same way as in pyutilz: see the mutation section of CLAUDE.md. Use a non-editable install, or every mutant reads as a
-survivor, and a relative path, since the harness refuses absolute ones.
+The sweep is slow (minutes per mutant), so it runs only when ``MLFRAME_RUN_MUTATION=1`` is set. Run one module by hand the same way as in pyutilz: see the
+mutation section of CLAUDE.md. Use a non-editable install, or every mutant reads as a survivor, and a relative path, since the harness refuses absolute ones.
 """
 
 from __future__ import annotations

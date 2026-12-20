@@ -1,15 +1,11 @@
 """Degenerate-frame robustness audit + diagnostic surface for MRMR.
 
-MRMR already tolerates pathological input columns without crashing (an all-NaN /
-constant column lands at MI ~ 0 and is silently dropped by the relevance gate; an
-exact-duplicate / perfectly-collinear column is dropped by the conditional-MI
-redundancy gate). What was MISSING is a DIAGNOSTIC SURFACE telling the user WHICH
-columns were degenerate and WHY - mirroring the sibling selectors' diagnostic
-attributes (RFECV's suspicious-column logs, ShapProxied's cluster reports).
+MRMR already tolerates pathological input columns without crashing (an all-NaN / constant column lands at MI ~ 0 and is silently dropped by the relevance gate;
+an exact-duplicate / perfectly-collinear column is dropped by the conditional-MI redundancy gate). What was MISSING is a DIAGNOSTIC SURFACE telling the user
+WHICH columns were degenerate and WHY - mirroring the sibling selectors' diagnostic attributes (RFECV's suspicious-column logs, ShapProxied's cluster reports).
 
-``audit_degenerate_columns`` runs a cheap O(p) scan (one variance / NaN check per
-column + an O(p) hashed-content pass for exact duplicates + a correlation pass over
-the numeric columns for perfect collinearity) and returns a dict
+``audit_degenerate_columns`` runs a cheap O(p) scan (one variance / NaN check per column + an O(p) hashed-content pass for exact duplicates + a correlation pass
+over the numeric columns for perfect collinearity) and returns a dict
 ``column -> reason`` where reason is one of::
 
     "all_nan"  - every value is NaN/null
@@ -18,13 +14,10 @@ the numeric columns for perfect collinearity) and returns a dict
     "collinear_with:<col>"-- |Pearson| == 1 with an earlier numeric column (perfect
                             linear dependence, e.g. 2*x+3)
 
-The scan is PURELY DIAGNOSTIC: it does NOT remove columns or alter which features
-MRMR selects (the existing relevance / redundancy gates already handle that, byte
--identically). The result is stored on ``MRMR.degenerate_columns_`` after fit so a
-downstream report / UI can show what the frame contained.
+The scan is PURELY DIAGNOSTIC: it does NOT remove columns or alter which features MRMR selects (the existing relevance / redundancy gates already handle that,
+byte -identically). The result is stored on ``MRMR.degenerate_columns_`` after fit so a downstream report / UI can show what the frame contained.
 
-The y-NaN/inf clean ValueError parity with the sibling selectors lives in
-``MRMR.fit`` directly (it must raise BEFORE any work); this module only handles the
+The y-NaN/inf clean ValueError parity with the sibling selectors lives in ``MRMR.fit`` directly (it must raise BEFORE any work); this module only handles the
 column-side diagnostic.
 """
 from __future__ import annotations
@@ -32,21 +25,31 @@ from __future__ import annotations
 from mlframe.system import host_memory
 from typing import Any, Iterator
 import logging
+import threading
 from typing import Callable, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from numba import njit, prange
 
 from ._xxh3_hash import resolve_xxh3_64
 from ._fe_usability_signal import _crit_np_dtype
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
+from ._mrmr_degenerate_collinear import (  # noqa: F401  re-exported: the streamed collinearity pass lives beside the audit
+    _COLLINEAR_TOL,
+    _candidate_corrs_batch,
+    _candidate_corrs_rows,
+    _collinear_hits_streaming,
+    _column_values,
+    _projection_candidates_njit,
+    _unit_column,
+    _unit_projections,
+)
 
 logger = logging.getLogger(__name__)
 
-# Perfect-collinearity tolerance. |Pearson| within this of 1.0 counts as a perfect
-# linear dependence (covers float round-off in an exact 2*x+3 relationship).
-_COLLINEAR_TOL = 1e-9
 
 def _resolve_xxh3_64() -> Optional[Callable]:
     """Return ``xxhash.xxh3_64_intdigest``, or ``None`` when duplicate-column detection must use pandas ``hash_array`` instead."""
@@ -62,8 +65,10 @@ def _column_arrays(X):
     Returns names as the caller's column labels for a DataFrame, else integer positions.
     """
     if isinstance(X, pd.DataFrame):
+        from ._fe_frame_ops import fe_column_values
+
         for name in X.columns:
-            yield name, X[name].to_numpy()
+            yield name, fe_column_values(X, name)  # a read-only view of the block, without the Series ``X[name]`` built per column
         return
     # polars: one column at a time; X.to_numpy() would materialise the whole frame as one dense array first.
     if hasattr(X, "columns") and hasattr(X, "get_column") and not isinstance(X, np.ndarray):
@@ -83,6 +88,8 @@ def _column_arrays(X):
 def _is_all_nan(values: np.ndarray) -> bool:
     """True iff every entry is missing (NaN for numeric/complex dtypes, ``pd.isna`` for object dtype); empty arrays are not considered all-NaN."""
     if values.dtype.kind in "fc":
+        if values.size and values.ndim == 1 and values[0] == values[0]:
+            return False  # a present first entry settles it without a pass and a mask of the whole column
         return bool(values.size) and bool(np.all(np.isnan(values)))
     # object / other: treat None / NaN-like as missing
     try:
@@ -110,8 +117,7 @@ def _float_is_constant_kernel(values: np.ndarray) -> bool:
 
 
 def _is_constant(values: np.ndarray) -> bool:
-    """True iff at most one distinct NON-NULL value (zero variance). All-null is
-    handled separately as ``all_nan``; a single non-null distinct value is constant."""
+    """True iff at most one distinct NON-NULL value (zero variance). All-null is handled separately as ``all_nan``; a single non-null distinct value is constant."""
     try:
         if values.dtype.kind == "f":
             # the typical column differs from its first value within a few rows: one compiled pass that stops there, not a mask, a copy and a range of the whole column (6 ms at 100000 rows)
@@ -123,7 +129,7 @@ def _is_constant(values: np.ndarray) -> bool:
             if non_nan.size == 0:
                 return False  # all-nan -> not "constant" (reported as all_nan)
             # np.ptp on an all-+inf (or all--inf) column is inf - inf = nan, so a zero-variance infinite column read as non-constant.
-            if not np.isfinite(non_nan).all():
+            if not all_finite(non_nan):
                 return bool(np.unique(non_nan).size == 1)
             return bool(np.ptp(non_nan) == 0)
         # object / int / bool / datetime
@@ -136,26 +142,18 @@ def _is_constant(values: np.ndarray) -> bool:
 
 
 def _content_key(values: np.ndarray):
-    """A hashable, NaN-aware fingerprint of a column's content for exact-duplicate
-    detection. Two columns fingerprint equal iff they are element-wise identical
-    (NaN bit patterns included) - standard IEEE NaN encodings are consistent within
-    one numpy/pandas process, so a raw byte-content hash preserves the same equality
-    contract ``pandas.util.hash_array`` gave, without allocating a fresh (n,) hash
-    array + its own ``.tobytes()`` copy per column (measured ~17ms/column on a
-    99401-row wellbore-shaped frame -> the #1 self-time line of this whole scan at
-    ~500 raw columns). ``xxh3_64_intdigest`` reads the array's own buffer directly
-    (copy-free for C-contiguous arrays - the same technique already used by
-    ``_fe_resident_operands._content_hash``), falling back to pandas' hash_array
-    (numeric/object-safe, handles non-contiguous input) when xxhash is unavailable
-    or the fast path errors for any reason.
+    """A hashable, NaN-aware fingerprint of a column's content for exact-duplicate detection. Two columns fingerprint equal iff they are element-wise identical (NaN
+    bit patterns included) - standard IEEE NaN encodings are consistent within one numpy/pandas process, so a raw byte-content hash preserves the same equality
+    contract ``pandas.util.hash_array`` gave, without allocating a fresh (n,) hash array + its own ``.tobytes()`` copy per column (measured ~17ms/column on a
+    99401-row wellbore-shaped frame -> the #1 self-time line of this whole scan at ~500 raw columns). ``xxh3_64_intdigest`` reads the array's own buffer directly
+    (copy-free for C-contiguous arrays - the same technique already used by ``_fe_resident_operands._content_hash``), falling back to pandas' hash_array
+    (numeric/object-safe, handles non-contiguous input) when xxhash is unavailable or the fast path errors for any reason.
 
     USABILITY_B (found while adding coverage): two bit-identical columns
-    could previously get DIFFERENT-TYPED keys (xxhash int vs pandas hash_array bytes) whenever their
-    underlying memory layout differed (e.g. ``df['b'] = df['a']`` can leave one C-contiguous and the
-    other not, depending on pandas' block-manager consolidation) - an int key and a bytes key never
-    compare equal, so the duplicate silently went undetected. Force contiguity first (a no-op copy when
-    already contiguous) so the fast path's OWN dtype/contiguity gate always sees the same answer for
-    equal content, regardless of the caller's original array layout."""
+    could previously get DIFFERENT-TYPED keys (xxhash int vs pandas hash_array bytes) whenever their underlying memory layout differed (e.g. ``df['b'] = df['a']``
+    can leave one C-contiguous and the other not, depending on pandas' block-manager consolidation) - an int key and a bytes key never compare equal, so the
+    duplicate silently went undetected. Force contiguity first (a no-op copy when already contiguous) so the fast path's OWN dtype/contiguity gate always sees the
+    same answer for equal content, regardless of the caller's original array layout."""
     arr = np.ascontiguousarray(values)
     if _xxh3_64 is not None and arr.dtype.kind in "fiub" and arr.flags["C_CONTIGUOUS"]:
         try:
@@ -213,24 +211,25 @@ def _standardise_rows(M: np.ndarray) -> np.ndarray:
     return stds
 
 
+@oom_resilient
 def _gram_matrix(M: np.ndarray) -> np.ndarray:
     """``M @ M.T`` for the row-standardised candidate block, dispatched to cupy under GPU-strict.
 
-    cProfile on the wellbore-100k GPU-strict fit attributed 43.0s tottime to ``audit_degenerate_columns``'s
-    single call (p~518 raw columns) - entirely this one BLAS GEMM, hardcoded to CPU numpy regardless of
-    STRICT mode (this scan is PURELY DIAGNOSTIC, see module docstring, so it never had a GPU twin like the
-    selection-critical kernels). Routing through the same ``fe_gpu_strict_enabled`` work-floor gate used
-    elsewhere keeps tiny frames on CPU (upload overhead would dominate) and only engages cupy once the GEMM
-    itself is worth the H2D/D2H round trip - the matrix is (p, p), a few MB at most, so the download back is
+    cProfile on the wellbore-100k GPU-strict fit attributed 43.0s tottime to ``audit_degenerate_columns``'s single call (p~518 raw columns) - entirely this one BLAS
+    GEMM, hardcoded to CPU numpy regardless of STRICT mode (this scan is PURELY DIAGNOSTIC, see module docstring, so it never had a GPU twin like the
+    selection-critical kernels). Routing through the same ``fe_gpu_strict_enabled`` work-floor gate used elsewhere keeps tiny frames on CPU (upload overhead would
+    dominate) and only engages cupy once the GEMM itself is worth the H2D/D2H round trip - the matrix is (p, p), a few MB at most, so the download back is
     negligible next to the O(n*p^2) contraction it replaces."""
     p, n_rows = M.shape
     try:
         from ._fe_gpu_strict import fe_gpu_strict_enabled
+        from ._gram_ktc import use_device_gram
 
-        if not fe_gpu_strict_enabled(n=n_rows, p=p):
+        # the strict switch says the fit is on the device path; the product itself goes there only where the swept verdict for its size and element type says it wins
+        if not (fe_gpu_strict_enabled(n=n_rows, p=p) and use_device_gram(p, n_rows, M.dtype)):
             return np.asarray(M @ M.T)
     except Exception as e:  # nosec B110 - strict-gate probe failure must never break the diagnostic scan
-        logger.debug("fe_gpu_strict_enabled probe failed (%s: %s) -- falling back to CPU GEMM for the diagnostic scan", type(e).__name__, e)
+        logger.debug("gram backend probe failed (%s: %s) -- falling back to CPU GEMM for the diagnostic scan", type(e).__name__, e)
         return np.asarray(M @ M.T)
     try:
         import cupy as cp
@@ -238,14 +237,17 @@ def _gram_matrix(M: np.ndarray) -> np.ndarray:
         Md = cp.asarray(M)
         return np.asarray(cp.asnumpy(Md @ Md.T))
     except Exception as exc:  # cupy missing / OOM / driver error -> safe CPU fallback
+        reraise_oom(exc)
         logger.warning("[degenerate-audit] cupy Gram-matrix backend failed (%s); falling back to numpy.", type(exc).__name__)
         return np.asarray(M @ M.T)
 
 
+@oom_resilient
 def _gram_on_device(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.ndarray] | None":
     """``(corr, good)`` of the columns ``names`` of the pandas frame ``X`` computed on the device from the frame store's columns: the standardisation of ``_standardise_rows`` (a non-finite value takes the
     row's finite mean, the row is centred and divided by the root of its sum of squares, a row with no spread is zeroed, sums in double precision) and the GEMM of ``_gram_matrix``, so the ``(K, n)``
-    matrix is neither built on the host nor uploaded. ``None`` when the store does not hold the columns or the device declines (the host path builds the matrix)."""
+    matrix is neither built on the host nor uploaded. ``None`` when the store does not hold the columns or the device declines (the host path builds the matrix).
+    """
     if not isinstance(X, pd.DataFrame):
         return None
     try:
@@ -260,7 +262,26 @@ def _gram_on_device(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.n
         dev = frame_matrix(X, names, _crit_np_dtype())
         if dev is None:
             return None
-        k = len(names)
+        return _gram_of_device_matrix(cp, dev, n_rows)
+    except (
+        Exception
+    ) as exc:  # cupy missing / OOM / driver error: the host builds the matrix  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+        reraise_oom(exc)
+        logger.debug("[degenerate-audit] device Gram matrix not used (%s: %s)", type(exc).__name__, exc)
+        return None
+
+
+def _gram_of_device_matrix(cp: Any, dev: Any, n_rows: int) -> "tuple[np.ndarray, np.ndarray] | None":
+    """``(corr, good)`` of the columns of the ``(n, k)`` device matrix ``dev`` (the standardisation and the GEMM of :func:`_gram_on_device`); ``None`` when the standardised copy does not fit the room."""
+    try:
+        from ._device_budget import fits
+
+        k = int(dev.shape[1])
+        if not fits(cp, k * n_rows * int(dev.dtype.itemsize) + k * k * int(dev.dtype.itemsize) + (64 << 20)):
+            return None
+        # Intentional float64: unit columns are standardised from double moments; dtype dispatch
+        if dev.dtype in (cp.float32, cp.float64) and bool(cp.isfinite(dev).all()):
+            return _gram_of_finite_device_matrix(cp, dev, n_rows)
         std = cp.empty((k, n_rows), dtype=dev.dtype)
         good = cp.empty(k, dtype=bool)
         block = max(1, (64 << 20) // (8 * max(1, n_rows)))  # rows per pass: the double-precision temporaries stay within a few 64 MB
@@ -280,19 +301,59 @@ def _gram_on_device(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.n
             del x, finite
         del dev
         return np.asarray(cp.asnumpy(std @ std.T)), cp.asnumpy(good)
-    except Exception as exc:  # cupy missing / OOM / driver error: the host builds the matrix  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+    except (
+        Exception
+    ) as exc:  # OOM / driver error: the host builds the matrix  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
+        reraise_oom(exc)
         logger.debug("[degenerate-audit] device Gram matrix not used (%s: %s)", type(exc).__name__, exc)
         return None
 
 
-def _gram_and_good(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.ndarray]":
-    """``(correlation matrix, well-defined flags)`` of the columns ``names``: from the frame store's device columns when it holds them, else from the row-major host matrix."""
-    got = _gram_on_device(X, names, n_rows)
-    if got is not None:
-        return got
-    M = np.empty((len(names), n_rows), dtype=_crit_np_dtype())
-    for k, name in enumerate(names):
-        M[k, :] = _column_values(X, name)  # casts into the row; no separate dtype copy of the column
+_UNIT_COLUMNS: dict = {}  # dtype name -> the unit-column ElementwiseKernel
+_UNIT_COLUMNS_LOCK = threading.Lock()
+
+
+def _gram_of_finite_device_matrix(cp: Any, dev: Any, n_rows: int) -> "tuple[np.ndarray, np.ndarray]":
+    """``(corr, good)`` of a finite ``(n, k)`` device matrix: the column means and standard deviations in double from one fused pass, each value centred and scaled to a unit column in double and
+    written in the matrix dtype (the rounding of the fill-and-standardise path), and one GEMM of the unit columns (a chain of about ten double-precision passes per 64 MB slice before: 0.31 s of a
+    100000 x 500 audit)."""
+    from ._column_moments_fused_gpu import column_moments
+
+    # Intentional float64: unit columns are standardised from double moments; dtype dispatch
+    real = "float32" if dev.dtype == cp.float32 else "float64"
+    with _UNIT_COLUMNS_LOCK:
+        kern = _UNIT_COLUMNS.get(real)
+        if kern is None:
+            kern = _UNIT_COLUMNS[real] = cp.ElementwiseKernel(
+                # Intentional float64: unit columns are standardised from double moments; dtype dispatch
+                f"{real} x, raw float64 mean, raw float64 inv, int32 k",
+                f"{real} u",
+                "u = (((double)x - mean[i % k]) * inv[i % k])",
+                f"mlframe_degenerate_unit_columns_{real}",
+            )
+    dev = cp.ascontiguousarray(dev)
+    k = int(dev.shape[1])
+    mean, sd, _mn, _mx = column_moments(cp, dev)
+    norm = sd * float(np.sqrt(n_rows))  # the root of the column's centred sum of squares
+    good = norm > 0.0
+    inv = cp.where(good, 1.0 / cp.where(good, norm, 1.0), 0.0)  # a column without spread is zeroed
+    unit = kern(dev, mean, inv, np.int32(k))
+    return np.asarray(cp.asnumpy(unit.T @ unit)), cp.asnumpy(good)
+
+
+def _gram_and_good_host(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.ndarray]":
+    """``(correlation matrix, well-defined flags)`` of the columns ``names`` from the row-major host matrix."""
+    dt = np.dtype(_crit_np_dtype())
+    cols = [np.asarray(_column_values(X, name)) for name in names]
+    if cols and all(c.dtype == dt and c.ndim == 1 for c in cols):
+        from ._fast_host_ops import rows_of_columns
+
+        M = rows_of_columns(cols)  # views of one row-major frame matrix: tiled transpose (100000 x 1000 float32: 1.5 s per-column copy)
+    else:
+        M = np.empty((len(names), n_rows), dtype=dt)
+        for k, c in enumerate(cols):
+            M[k, :] = c  # casts into the row; no separate dtype copy of the column
+    del cols
     # standardised by one parallel pass per row; zero-variance columns (shouldn't reach here - caught as constant) get scale 0 and are zeroed, so they cannot spuriously read |corr|=1
     good = _standardise_rows(M) > 0
     return _gram_matrix(M), good  # unit-norm rows -> Gram matrix == correlation matrix
@@ -301,15 +362,6 @@ def _gram_and_good(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, np.nd
 _COLLINEARITY_PASS_MAX_COLS = 4000
 # The collinearity pass builds one (K, n) float64 matrix; above this many bytes the diagnostic pass is skipped rather than allocated.
 _COLLINEARITY_PASS_MAX_BYTES = 2 * 1024**3
-
-
-def _column_values(X, name):
-    """One column of ``X`` as an ndarray, by the label ``_column_arrays`` yielded for it."""
-    if isinstance(X, pd.DataFrame):
-        return X[name].to_numpy()
-    if hasattr(X, "get_column") and not isinstance(X, np.ndarray):
-        return X.get_column(name).to_numpy()
-    return np.asarray(X)[:, name]
 
 
 def _flag_collinear(names: list, good: Any, hits_of: Any, degenerate: dict) -> None:
@@ -324,256 +376,110 @@ def _flag_collinear(names: list, good: Any, hits_of: Any, degenerate: dict) -> N
                 break
 
 
-#: Unit columns kept by the collinearity confirmation: at most this many, and at most this many bytes together.
-_UNIT_CACHE_MAX_COLUMNS = 128
-_UNIT_CACHE_BYTES = 256 * 1024 * 1024
+@njit(cache=True, nogil=True)
+def _finite_count_njit(values: np.ndarray) -> int:
+    """Number of finite entries of a 1-D float column in one pass without the boolean mask ``np.isfinite`` builds; nogil so the scan pool counts columns in parallel."""
+    n = 0
+    for i in range(values.size):
+        v = values[i]
+        if v - v == 0.0:
+            n += 1
+    return n
 
 
-def _unit_column(X: Any, name: Any) -> "np.ndarray | None":
-    """The column as a zero-mean unit-norm vector at the crit dtype (non-finite values replaced by the column mean, as the Gram path does), or ``None`` for a zero-variance column."""
-    # one contiguous copy first: every pass below over a strided column of a frame matrix costs a cache line an element (17.8 ms for 500000 rows against 2.3 ms on a contiguous one, 9 ms with the copy)
-    v = np.ascontiguousarray(np.asarray(_column_values(X, name), dtype=_crit_np_dtype()))
-    fin = np.isfinite(v)
-    if not fin.all():
-        v = np.where(fin, v, float(v[fin].mean()) if fin.any() else 0.0)
-    v = v - v.mean()
-    norm = float(np.sqrt(v @ v))
-    return v / norm if norm > 0 else None
+_H_P1 = np.uint64(0x9E3779B185EBCA87)
+_H_P2 = np.uint64(0xC2B2AE3D27D4EB4F)
+_H_P5 = np.uint64(0x27D4EB2F165667C5)
 
 
-#: Bytes of columns stacked for one parallel pass of the unit projections.
-_UNIT_PROJECTION_BLOCK_BYTES = 32 << 20
+@njit(cache=True, nogil=True)
+def _column_scan_njit(M, B, j0, j1, n_nan, n_fin, varies, lanes):
+    """Columns ``j0 .. j1 - 1`` of the row-major ``(n, k)`` float matrix ``M`` (``B`` is the same memory as unsigned integers of its width), one pass over their rows in order: the NaN count,
+    the finite count, whether a non-NaN value differs from the first one (as floats: ``-0.0 == 0.0``, an infinity equals itself), and two 64-bit hash lanes of the bit patterns."""
+    n = M.shape[0]
+    w = j1 - j0
+    first = np.zeros(w)
+    seen = np.zeros(w, dtype=np.bool_)
+    var = np.zeros(w, dtype=np.bool_)
+    cn = np.zeros(w, dtype=np.int64)
+    cf = np.zeros(w, dtype=np.int64)
+    a = np.empty(w, dtype=np.uint64)
+    b = np.empty(w, dtype=np.uint64)
+    for q in range(w):
+        a[q] = _H_P5
+        b[q] = _H_P1
+    # rows in order, the columns of the range across each row with their state in arrays: 128 independent hash chains a row. Rejected: row tiles of 64 with each column's state in
+    # registers (83 ms against 63 ms for 128 columns x 100000 rows), latency-bound on the multiply chain of one column
+    for i in range(n):
+        for q in range(w):
+            x = M[i, j0 + q]
+            if x != x:
+                cn[q] += 1
+            else:
+                if x - x == 0.0:
+                    cf[q] += 1
+                if not seen[q]:
+                    first[q] = x
+                    seen[q] = True
+                elif x != first[q]:
+                    var[q] = True
+            u = np.uint64(B[i, j0 + q])
+            ta = a[q] + u * _H_P2
+            a[q] = ((ta << np.uint64(31)) | (ta >> np.uint64(33))) * _H_P1
+            tb = b[q] ^ (u * _H_P1)
+            b[q] = ((tb << np.uint64(27)) | (tb >> np.uint64(37))) * _H_P2 + _H_P5
+    for q in range(w):
+        n_nan[j0 + q] = cn[q]
+        n_fin[j0 + q] = cf[q]
+        varies[j0 + q] = var[q]
+        lanes[j0 + q, 0] = a[q]
+        lanes[j0 + q, 1] = b[q]
 
 
-@njit(cache=True, nogil=True, parallel=True)
-def _unit_projections_njit(block, basis, good, proj):
-    """For each row ``j`` of ``block`` (one column of the data): whether it has variance (``good[j]``) and the projections ``proj[j]`` of its unit vector on the three columns of ``basis``.
-
-    The unit vector is :func:`_unit_column`'s: non-finite values replaced by the mean of the finite ones, centred, divided by the norm; two passes over the column and no temporary (the numpy chain made
-    six passes and as many 2 MB arrays per column, 8.3 s for 1000 columns of 500000 rows)."""
-    m, n = block.shape
-    for j in prange(m):
-        total = 0.0
-        count = 0
-        for i in range(n):
-            x = float(block[j, i])  # the sums of a column are accumulated in double whatever the data dtype: under numba float() keeps a float32, but it only ever meets the double accumulators, which widen it exactly
-            if np.isfinite(x):
-                total += x
-                count += 1
-        mean = total / count if count > 0 else 0.0
-        ss = 0.0
-        p0 = 0.0
-        p1 = 0.0
-        p2 = 0.0
-        for i in range(n):
-            x = float(block[j, i])  # the centred sums and the projections are accumulated in double: the float32 value only ever meets double operands, which widen it exactly
-            d = (x - mean) if np.isfinite(x) else 0.0
-            ss += d * d
-            p0 += d * basis[i, 0]
-            p1 += d * basis[i, 1]
-            p2 += d * basis[i, 2]
-        norm = np.sqrt(ss)
-        good[j] = norm > 0.0
-        if norm > 0.0:
-            proj[j, 0] = p0 / norm
-            proj[j, 1] = p1 / norm
-            proj[j, 2] = p2 / norm
-        else:
-            proj[j, 0] = 0.0
-            proj[j, 1] = 0.0
-            proj[j, 2] = 0.0
-
-
-def _unit_projections(X: Any, live: list, basis: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
-    """``(good, proj)``: which of the ``live`` columns have variance and the projections of their unit vectors on the three columns of ``basis``, a block of columns at a time on every core."""
-    from mlframe._numba_parallel_guard import parallel_kernel_entry
-
-    dtype = _crit_np_dtype()
-    n_rows = int(basis.shape[0])
-    good = np.zeros(len(live), dtype=bool)
-    proj = np.zeros((len(live), 3), dtype=dtype)
-    step = max(1, min(64, _UNIT_PROJECTION_BLOCK_BYTES // max(1, n_rows * np.dtype(dtype).itemsize)))
-    for j0 in range(0, len(live), step):
-        names = live[j0 : j0 + step]
-        # the block's rows are the columns: a strided column of a frame matrix is copied by the tiled transpose (``rows_of_columns``), not gathered one at a time (10 s of 13 at 500000 x 1000)
-        from ._fast_host_ops import rows_of_columns
-
-        block = rows_of_columns([np.asarray(_column_values(X, name)) for name in names])
-        if block.dtype != dtype:
-            block = block.astype(dtype)
-        g = np.zeros(len(names), dtype=bool)
-        pr = np.zeros((len(names), 3), dtype=np.float64)  # Intentional float64: the projections are accumulated and kept in double, as the matrix product with the double basis was
-        with parallel_kernel_entry():
-            _unit_projections_njit(block, basis, g, pr)
-        good[j0 : j0 + len(names)] = g
-        proj[j0 : j0 + len(names)] = pr
-    return good, proj
-
-
-@njit(cache=True, nogil=True, parallel=True)
-def _candidate_corrs_njit(base, cols, pa, pb, out):
-    """``out[p]`` = the Pearson correlation of the columns ``cols[pa[p]]`` and ``cols[pb[p]]`` of the row-major matrix ``base``, every needed column read once per row block.
-
-    The unit column is :func:`_unit_column`'s: non-finite values count as the mean of the finite ones (zero after centring), the sums are accumulated in double, the mean comes from a first pass and the
-    centred sums from a second, so the value is the two-pass dot product of two unit vectors. The rows are cut in blocks over the threads; a block keeps its partial sums, added in a fixed order."""
-    n = base.shape[0]
-    m = cols.shape[0]
-    npair = pa.shape[0]
-    nb = (n + 2047) // 2048
-    tot = np.zeros((nb, m))
-    cnt = np.zeros((nb, m))
-    for b in prange(nb):
-        for i in range(b * 2048, min(n, b * 2048 + 2048)):
-            for c in range(m):
-                x = float(base[i, cols[c]])
-                if np.isfinite(x):
-                    tot[b, c] += x
-                    cnt[b, c] += 1.0
-    mean = np.zeros(m)
-    for c in range(m):
-        t = 0.0
-        k = 0.0
-        for b in range(nb):
-            t += tot[b, c]
-            k += cnt[b, c]
-        mean[c] = t / k if k > 0.0 else 0.0
-    ssb = np.zeros((nb, m))
-    dotb = np.zeros((nb, npair))
-    for b in prange(nb):
-        d = np.zeros(m)
-        for i in range(b * 2048, min(n, b * 2048 + 2048)):
-            for c in range(m):
-                x = float(base[i, cols[c]])
-                if np.isfinite(x):
-                    d[c] = x - mean[c]
-                else:
-                    d[c] = 0.0
-                ssb[b, c] += d[c] * d[c]
-            for p in range(npair):
-                dotb[b, p] += d[pa[p]] * d[pb[p]]
-    for p in range(npair):
-        ssa = 0.0
-        ssc = 0.0
-        dot = 0.0
-        for b in range(nb):
-            ssa += ssb[b, pa[p]]
-            ssc += ssb[b, pb[p]]
-            dot += dotb[b, p]
-        den = np.sqrt(ssa) * np.sqrt(ssc)
-        out[p] = dot / den if den > 0.0 else 0.0
-
-
-def _candidate_corrs_batch(X: Any, live: list, candidates: "list[tuple[int, int]]") -> "np.ndarray | None":
-    """The correlation of every candidate pair (indices into ``live``) whose two columns are views of ONE row-major float matrix (a frame built from a 2-D array), from one row-blocked pass over that
-    matrix; ``nan`` for a pair with another kind of column, and ``None`` when no pair can be done this way (the caller confirms those one by one). A unit column per candidate rebuilt from a strided
-    frame column cost 11 ms each (1612 of them, 18 s of the audit at 500000 x 1000)."""
-    from ._fast_host_ops import _column_in_matrix
-
-    if not candidates or not hasattr(X, "columns"):
+def _scan_float_block(M: np.ndarray) -> "tuple | None":
+    """``(n_nan, n_finite, varies, lanes)`` per column of the C-contiguous ``(n, k)`` float32 / double-precision matrix ``M`` (a 1-D array is one column): :func:`_column_scan_njit` over it in place,
+    column ranges on the edge-jobs pool. ``None`` for another dtype or layout."""
+    A = M.reshape(-1, 1) if M.ndim == 1 else M
+    if A.ndim != 2 or A.dtype not in (np.float32, np.float64) or not A.flags.c_contiguous:  # Intentional float64: the two float widths the scan kernel reads
         return None
-    where: dict = {}
-    base = None
-    unreadable: list = []
-    for k in sorted({k for pair in candidates for k in pair}):
-        try:
-            w = _column_in_matrix(np.asarray(_column_values(X, live[k])))
-        except Exception as exc:  # a column that cannot be read as an array: one by one
-            logger.debug("degenerate audit: column %r cannot be read as an array (%s: %s)", live[k], type(exc).__name__, exc)
-            unreadable.append(k)
-            continue
-        if w is None or w[0].dtype.kind != "f" or (base is not None and w[0] is not base):
-            continue
-        base = w[0]
-        where[k] = w[1]
-    if unreadable:
-        logger.warning("degenerate audit: %d candidate column(s) could not be read as an array and are confirmed one by one (slower path)", len(unreadable))
-    ok = [p for p, (a, b) in enumerate(candidates) if a in where and b in where]
-    if not ok:
-        return None
-    need = sorted(where)
-    pos = {k: c for c, k in enumerate(need)}
-    cols = np.asarray([where[k] for k in need], dtype=np.int64)
-    pa = np.asarray([pos[candidates[p][0]] for p in ok], dtype=np.int64)
-    pb = np.asarray([pos[candidates[p][1]] for p in ok], dtype=np.int64)
-    got = np.empty(len(ok), dtype=np.float64)  # Intentional float64: the correlations are summed and kept in double
-    from mlframe._numba_parallel_guard import parallel_kernel_entry
+    from ._edge_pool import map_on_edge_pool
 
-    with parallel_kernel_entry():
-        _candidate_corrs_njit(base, cols, pa, pb, got)
-    out = np.full(len(candidates), np.nan)  # Intentional float64: the correlations are kept in double
-    out[np.asarray(ok, dtype=np.int64)] = got
-    return out
+    k = int(A.shape[1])
+    bits = A.view(np.uint32 if A.dtype == np.float32 else np.uint64)
+    n_nan = np.empty(k, dtype=np.int64)
+    n_fin = np.empty(k, dtype=np.int64)
+    varies = np.empty(k, dtype=np.bool_)
+    lanes = np.empty((k, 2), dtype=np.uint64)
+    ranges = [(j, min(k, j + _FUSED_SCAN_COLUMNS)) for j in range(0, k, _FUSED_SCAN_COLUMNS)]
+    map_on_edge_pool(lambda r: _column_scan_njit(A, bits, r[0], r[1], n_nan, n_fin, varies, lanes), ranges, min_items=2)
+    return n_nan, n_fin, varies, lanes
 
 
-def _collinear_hits_streaming(X: Any, live: list, n_rows: int, tol: float = _COLLINEAR_TOL) -> "tuple[np.ndarray, dict]":
-    """``(good, hits)``: which of the ``live`` columns have variance, and for each column ``j`` the earlier columns ``i`` with ``| |corr| - 1 | <= tol``.
-
-    Memory is a few vectors of length ``n_rows``. Three Gaussian projections of every unit column give a signature that two columns equal up to sign share to within ``8 * sqrt(2 * tol)``
-    (a difference of unit vectors of squared norm ``2 * tol`` moves a projection by at most six standard deviations of that norm, with probability ~1 - 1e-9 per projection); the columns are
-    sorted by the first projection's magnitude, neighbours inside the window are candidates, and each candidate is confirmed by the exact dot product of the two unit columns."""
-    from collections import OrderedDict
-
-    # the unit columns are built at the crit dtype: a tolerance below that dtype's rounding (1e-9 against float32's 1.2e-7) rejected an exact sign-flipped copy, so the
-    # tolerance is at least 16 epsilons of it (about 1.9e-6 for float32; |corr| above 0.999998 is collinear for this diagnostic)
-    tol = max(float(tol), 16.0 * float(np.finfo(_crit_np_dtype()).eps))
-    basis = np.random.default_rng(0).standard_normal((n_rows, 3))
-    good, proj = _unit_projections(X, live, basis)
-    window = 8.0 * float(np.sqrt(2.0 * tol)) + 1e-12
-    idx = np.flatnonzero(good)
-    order = idx[np.argsort(np.abs(proj[idx, 0]), kind="stable")]
-    mag = np.abs(proj[order, 0])
-    candidates: "list[tuple[int, int]]" = []
-    for pos, a in enumerate(order):
-        hi = int(np.searchsorted(mag, mag[pos] + window, side="right"))
-        near = order[pos + 1 : hi]
-        if near.size == 0:
-            continue
-        # the sign relating the two columns is read from the first projection; near zero that sign is not reliable, so both are tried
-        ambiguous = np.minimum(abs(proj[a, 0]), np.abs(proj[near, 0])) <= window
-        product = proj[a, 0] * proj[near, 0]
-        same = (np.abs(proj[a, 0] - proj[near, 0]) <= window) & (np.max(np.abs(proj[a, 1:] - proj[near, 1:]), axis=1) <= window) & (ambiguous | (product >= 0))
-        flip = (np.abs(proj[a, 0] + proj[near, 0]) <= window) & (np.max(np.abs(proj[a, 1:] + proj[near, 1:]), axis=1) <= window) & (ambiguous | (product <= 0))
-        for b in near[same | flip]:
-            candidates.append((min(int(a), int(b)), max(int(a), int(b))))
-    cache: "OrderedDict[int, np.ndarray]" = OrderedDict()
-    # the cache is bounded in bytes, not in columns: 128 unit columns were 50 MB at 100000 rows but 5 GB at 10 million, which ran a 10M x 80 fit out of RAM in this diagnostic pass
-    max_cached = int(max(2, min(_UNIT_CACHE_MAX_COLUMNS, _UNIT_CACHE_BYTES // max(1, n_rows * np.dtype(_crit_np_dtype()).itemsize))))
-
-    def unit_of(k: int) -> "np.ndarray":
-        """The unit column ``k``, from a small least-recently-used cache (a confirmed candidate is rebuilt from the frame only when it fell out)."""
-        if k in cache:
-            cache.move_to_end(k)
-            return cache[k]
-        unit = _unit_column(X, live[k])
-        assert unit is not None
-        cache[k] = unit
-        if len(cache) > max_cached:
-            cache.popitem(last=False)
-        return unit
-
-    hits: dict = {}
-    ordered = sorted(candidates, key=lambda ij: (ij[1], ij[0]))
-    corrs = _candidate_corrs_batch(X, live, ordered)  # one pass over the matrix for every candidate; None: confirm them one by one below
-    done = corrs.tolist() if corrs is not None else [float("nan")] * len(ordered)
-    for (i, j), c in zip(ordered, done):
-        if c != c:  # a pair with a column outside the frame matrix: the exact dot product of the two unit columns
-            c = float(unit_of(i) @ unit_of(j))
-        if abs(abs(c) - 1.0) <= tol:
-            hits.setdefault(j, []).append(i)
-    return good, hits
+def _lanes_key(values: np.ndarray):
+    """The content key of the fused block scan for one column: the two hash lanes of :func:`_column_scan_njit` over its bit patterns (the same key a block column with the same bytes gets), for
+    a 1-D float, integer or boolean column; :func:`_content_key` for any other."""
+    arr = np.ascontiguousarray(values)
+    if arr.ndim != 1 or arr.dtype.kind not in "fiub" or arr.dtype.itemsize not in (1, 2, 4, 8) or arr.shape[0] == 0:
+        return _content_key(values)
+    bits = arr.view(np.dtype(f"uint{8 * arr.dtype.itemsize}"))
+    vals = bits if arr.dtype.kind == "b" else arr
+    lanes = np.empty((1, 2), dtype=np.uint64)
+    _column_scan_njit(vals.reshape(-1, 1), bits.reshape(-1, 1), 0, 1, np.empty(1, dtype=np.int64), np.empty(1, dtype=np.int64), np.empty(1, dtype=np.bool_), lanes)
+    return int(lanes[0, 0]), int(lanes[0, 1])
 
 
-def _scan_one_column(item: tuple) -> tuple:
-    """``(name, values, verdict, content key, finite count)`` of one column: ``verdict`` is ``"all_nan"`` / ``"constant"`` or ``None``; the finite count is -1 for a non-numeric column."""
+def _scan_one_column(item: tuple, key_of: "Callable[[np.ndarray], Any] | None" = None) -> tuple:
+    """``(name, values, verdict, content key, finite count)`` of one column: ``verdict`` is ``"all_nan"`` / ``"constant"`` or ``None``; the finite count is -1 for a non-numeric column.
+    ``key_of`` makes the content key (:func:`_content_key` when not given; :func:`_lanes_key` beside the fused block scan, whose keys it must match)."""
     name, values = item
     if _is_all_nan(values):
         return name, values, "all_nan", None, -1
     if _is_constant(values):
         return name, values, "constant", None, -1
-    key = _content_key(values)
+    key = (key_of or _content_key)(values)
     n_finite = -1
     if values.dtype.kind in "fiu":
-        n_finite = int(np.isfinite(values).sum()) if values.dtype.kind == "f" else int(values.shape[0])
+        n_finite = (_finite_count_njit(values) if values.ndim == 1 else int(np.isfinite(values).sum())) if values.dtype.kind == "f" else int(values.shape[0])
     return name, values, None, key, n_finite
 
 
@@ -598,9 +504,11 @@ def _contiguous_chunk(chunk: list) -> list:
     return [(name, block[i]) for i, (name, _v) in enumerate(chunk)]
 
 
-def _scan_columns(columns: Any) -> "Iterator[tuple]":
+def _scan_columns(columns: Any, key_of: "Callable[[np.ndarray], Any] | None" = None) -> "Iterator[tuple]":
     """:func:`_scan_one_column` of every column, in column order; the columns are independent reductions that release the GIL, so each chunk of ``_SCAN_CHUNK_COLUMNS`` columns is scanned on the edge-jobs pool
-    (the serial scan was 12 s of a 100000 x 1000 fit's start). Chunks keep the memory of a column-at-a-time source (polars copies each column on extraction) bounded."""
+    (the serial scan was 12 s of a 100000 x 1000 fit's start). Chunks keep the memory of a column-at-a-time source (polars copies each column on extraction) bounded.
+    """
+    from functools import partial
     from itertools import islice
 
     from ._edge_pool import map_on_edge_pool
@@ -610,24 +518,84 @@ def _scan_columns(columns: Any) -> "Iterator[tuple]":
         chunk = list(islice(it, _SCAN_CHUNK_COLUMNS))
         if not chunk:
             return
-        yield from map_on_edge_pool(_scan_one_column, _contiguous_chunk(chunk), min_items=16)
+        one = _scan_one_column if key_of is None else partial(_scan_one_column, key_of=key_of)
+        yield from map_on_edge_pool(one, _contiguous_chunk(chunk), min_items=16)
+
+
+#: Columns of a block per task of the fused block scan (:func:`_fused_block_scan`).
+_FUSED_SCAN_COLUMNS = 128
+
+
+def _fused_block_scan(X: Any) -> dict:
+    """``{column position: (verdict, content key, finite count)}`` for the columns of a pandas frame (unique names) that sit in a float32 / double-precision numpy block of at least 16 columns, laid out
+    row-major: :func:`_column_scan_njit` over the block in place, column ranges on the edge-jobs pool. The verdicts and finite counts are :func:`_scan_one_column`'s; the key is
+    :func:`_lanes_key`'s. The per-column scan copied each run of 64 columns out of the row-major matrix and hashed and tested the copies one by one (4.4 s at 100000 x 10000, the block read in
+    1.5 s here). Other columns are not in the result."""
+    if not isinstance(X, pd.DataFrame) or X.shape[0] == 0 or not X.columns.is_unique:
+        return {}
+    from ._fe_frame_ops import fe_numpy_blocks
+
+    out: dict = {}
+    for locs, M in fe_numpy_blocks(X) or ():
+        if len(locs) < 16:
+            continue
+        got = _scan_float_block(M)
+        if got is None:
+            continue
+        n = M.shape[0]
+        n_nan, n_fin, varies, lanes = got
+        for q, j in enumerate(locs.tolist()):
+            if n_nan[q] == n:
+                out[j] = ("all_nan", None, -1)
+            elif not varies[q]:
+                out[j] = ("constant", None, -1)
+            else:
+                out[j] = (None, (int(lanes[q, 0]), int(lanes[q, 1])), int(n_fin[q]))
+    return out
+
+
+def _scan_items(X: Any) -> "Iterator[tuple]":
+    """``(name, verdict, content key, finite count, length)`` of every column of ``X`` in column order: the fused block scan for the columns of wide float blocks, the per-column scan for the rest
+    (with the fused scan's keys, so a column outside a block still matches its byte-identical copy inside one)."""
+    fused = _fused_block_scan(X)
+    if not fused:
+        for item in _scan_columns(_column_arrays(X)):
+            yield item[0], item[2], item[3], item[4], int(item[1].shape[0])
+        return
+    from ._fe_frame_ops import fe_column_values
+
+    n = int(X.shape[0])
+    names = list(X.columns)
+    rest = _scan_columns(((names[j], fe_column_values(X, names[j])) for j in range(len(names)) if j not in fused), key_of=_lanes_key)
+    for j, name in enumerate(names):
+        if j in fused:
+            verdict, key, n_finite = fused[j]
+            yield name, verdict, key, n_finite, n
+        else:
+            item = next(rest)
+            yield item[0], item[2], item[3], item[4], int(item[1].shape[0])
 
 
 def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_PASS_MAX_COLS, max_collinearity_bytes: "int | None" = None) -> dict:
-    """Cheap O(p) degenerate-column scan. Returns ``{column: reason}``.
+    """Cheap O(p) degenerate-column scan. Returns ``{column: reason}``: :func:`_audit_degenerate_columns_split` with its streamed collinearity pass run here."""
+    degenerate, streamed = _audit_degenerate_columns_split(X, max_collinearity_cols, max_collinearity_bytes)
+    if streamed is not None:
+        degenerate.update(streamed())
+    return degenerate
 
-    Order of precedence per column: all_nan > constant > duplicate_of > collinear_with.
-    A column flagged for an earlier reason is NOT also tested for a later one (an
-    all-NaN column is reported as ``all_nan``, never as a duplicate of another all-NaN
-    column). Duplicate / collinear are reported relative to the FIRST (earliest)
-    matching column.
 
-    ``max_collinearity_cols``: the O(p) all_nan/constant/
-    duplicate checks above always run regardless of width, but the collinearity pass below allocates a
-    dense ``(p, n)`` Gram-matrix input - unbounded on a genuinely wide raw frame (tens of thousands of
-    columns), a multi-GB-to-tens-of-GB allocation purely for a PURELY DIAGNOSTIC scan that never
-    influences selection. Above this many numeric candidate columns, the collinearity pass is skipped
-    (``collinear_with`` reasons simply won't be reported that fit; all_nan/constant/duplicate still are).
+def _audit_degenerate_columns_split(X: Any, max_collinearity_cols: int = _COLLINEARITY_PASS_MAX_COLS, max_collinearity_bytes: "int | None" = None) -> "tuple[dict, Callable[[], dict] | None]":
+    """The degenerate-column scan as ``(verdicts, streamed)``: ``streamed`` is ``None``, or the streamed collinearity pass still to run, which returns the ``collinear_with`` verdicts
+    to append to ``verdicts`` in order (the pass only flags live columns, none of which has a verdict yet, so it reads nothing ``verdicts`` holds and the merged dict is the one-pass result).
+
+    Order of precedence per column: all_nan > constant > duplicate_of > collinear_with. A column flagged for an earlier reason is NOT also tested for a later one
+    (an all-NaN column is reported as ``all_nan``, never as a duplicate of another all-NaN column). Duplicate / collinear are reported relative to the FIRST
+    (earliest) matching column.
+
+    ``max_collinearity_cols``: the O(p) all_nan/constant/ duplicate checks above always run regardless of width, but the collinearity pass below allocates a dense
+    ``(p, n)`` Gram-matrix input - unbounded on a genuinely wide raw frame (tens of thousands of columns), a multi-GB-to-tens-of-GB allocation purely for a PURELY
+    DIAGNOSTIC scan that never influences selection. Above this many numeric candidate columns, the collinearity pass is skipped (``collinear_with`` reasons simply
+    won't be reported that fit; all_nan/constant/duplicate still are).
     """
     if max_collinearity_bytes is None:
         # the dense pass holds the (K, n) matrix and the BLAS call takes about as much again: the share of the free RAM it may use is a tenth, so a frame that does not fit
@@ -641,11 +609,16 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
     seen_content: dict = {}  # content_key -> first column name
     numeric_cols: list = []  # names of numeric candidates for the collinearity pass; values are re-read from X when the matrix is filled
     n_rows = 0
+    from ._mrmr_degenerate_scan_gpu import device_audit
 
-    for item in _scan_columns(_column_arrays(X)):
-        # only the scalars are kept: a column is a view of its chunk's contiguous block, and holding the last one would keep that block alive while the next chunk's is built
-        name, verdict, key, n_finite, length = item[0], item[2], item[3], item[4], int(item[1].shape[0])
-        del item
+    # the device scan (one fused pass over the frame store's matrix) when the frame is one float dtype and STRICT GPU mode is on for its shape; the host scan otherwise
+    dev_scan = device_audit(X, _crit_np_dtype())
+    if dev_scan is not None:
+        degenerate, numeric_cols, n_rows, dev_matrix = dev_scan
+        dev_names = list(X.columns)
+
+    # only the scalars are kept: a column is a view of its chunk's contiguous block, and holding the last one would keep that block alive while the next chunk's is built
+    for name, verdict, key, n_finite, length in (() if dev_scan is not None else _scan_items(X)):
         if verdict is not None:
             degenerate[name] = verdict
             continue
@@ -659,16 +632,27 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
             numeric_cols.append(name)
             n_rows = length
 
-    # Perfect-collinearity pass - VECTORISED so the whole correlation matrix is one
-    # BLAS GEMM (O(n*p^2) in optimised C) instead of a Python O(p^2) loop of np.corrcoef
-    # calls (which on p=200 / n=20k cost ~8 s; the GEMM is ~tens of ms). NaNs are filled
-    # with the per-column mean (so they contribute zero deviation) - exact for an honest
+    # Perfect-collinearity pass - VECTORISED so the whole correlation matrix is one BLAS GEMM (O(n*p^2) in optimised C) instead of a Python O(p^2) loop of np.corrcoef
+    # calls (which on p=200 / n=20k cost ~8 s; the GEMM is ~tens of ms). NaNs are filled with the per-column mean (so they contribute zero deviation) - exact for an
+    # honest
     # complete linear relationship, which is the only case |corr| reaches 1.0. Only the
-    # numeric, non-degenerate columns participate; the first column of each collinear
-    # group is the reference.
+    # numeric, non-degenerate columns participate; the first column of each collinear group is the reference.
     live = [n for n in numeric_cols if n not in degenerate]
     gram_bytes = len(live) * n_rows * np.dtype(_crit_np_dtype()).itemsize
-    if len(live) >= 2 and (len(live) > max_collinearity_cols or gram_bytes > max_collinearity_bytes):
+    got = None
+    if 2 <= len(live) <= max_collinearity_cols:
+        # the device Gram matrix holds no host matrix, so the host-memory cap below does not apply to it (that cap sent a 100000 x 500 audit to the streamed host pass, 10 s cold, when free RAM was low)
+        if dev_scan is not None:
+            import cupy as cp
+
+            pos = {nm: j for j, nm in enumerate(dev_names)}
+            idx = [pos[nm] for nm in live]
+            got = _gram_of_device_matrix(cp, dev_matrix if len(idx) == dev_matrix.shape[1] else dev_matrix[:, cp.asarray(idx)], n_rows)
+        else:
+            got = _gram_on_device(X, live, n_rows)
+    if dev_scan is not None:
+        del dev_matrix, dev_scan
+    if got is None and len(live) >= 2 and (len(live) > max_collinearity_cols or gram_bytes > max_collinearity_bytes):
         # Too wide for the dense Gram matrix (max_collinearity_cols / max_collinearity_bytes): the pass does not stop, it streams. A column that is a +-linear copy of another is the same unit-norm
         # vector up to its sign, so random projections find the candidates in O(p * n) and an exact dot product confirms them; no (p, n) matrix and no p x p Gram matrix is held.
         logger.info(
@@ -677,17 +661,22 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
         )
         # the tolerance of the Gram branch: an exact linear copy reads |corr| = 1 within the rounding of the criterion dtype
         stream_tol = max(_COLLINEAR_TOL, 4.0 * float(np.finfo(_crit_np_dtype()).eps) * float(np.sqrt(n_rows)))
-        good_stream, hits_stream = _collinear_hits_streaming(X, live, n_rows, stream_tol)
-        _flag_collinear(live, good_stream, lambda j: hits_stream.get(j, ()), degenerate)
+
+        def _streamed() -> dict:
+            """The ``collinear_with`` verdicts of the live columns."""
+            good_stream, hits_stream = _collinear_hits_streaming(X, live, n_rows, stream_tol)
+            found: dict = {}
+            _flag_collinear(live, good_stream, lambda j: hits_stream.get(j, ()), found)
+            return found
+
+        return degenerate, _streamed
     elif len(live) >= 2:
         names = live
-        # ROW-major (K, n_rows), not (n_rows, K): writing ``M[k, :] = col`` fills a CONTIGUOUS row,
-        # while the previous ``M[:, k] = col`` wrote a column of a C-order (n_rows, K) array -
-        # every element strided by K*8 bytes, the classic column-into-row-major antipattern (measured
-        # ~13ms/column on a 99401x~500 wellbore-shaped frame, 15% of this whole scan's wall). The GEMM
-        # below is transposed to match (``M @ M.T`` instead of ``M.T @ M``) - same Gram matrix, same
-        # BLAS call, just the operand layout that lets each per-column write stay contiguous.
-        corr, good = _gram_and_good(X, names, n_rows)
+        # ROW-major (K, n_rows), not (n_rows, K): writing ``M[k, :] = col`` fills a CONTIGUOUS row, while the previous ``M[:, k] = col`` wrote a column of a C-order
+        # (n_rows, K) array - every element strided by K*8 bytes, the classic column-into-row-major antipattern (measured ~13ms/column on a 99401x~500 wellbore-shaped
+        # frame, 15% of this whole scan's wall). The GEMM below is transposed to match (``M @ M.T`` instead of ``M.T @ M``) - same Gram matrix, same BLAS call, just the
+        # operand layout that lets each per-column write stay contiguous.
+        corr, good = got if got is not None else _gram_and_good_host(X, names, n_rows)
         np.fill_diagonal(corr, 0.0)
         abs_corr = np.abs(corr)
         # the Gram matrix carries the rounding of the dtype it was accumulated in: an exact linear duplicate reads |corr| = 1 within about eps * sqrt(n), so the tolerance is the
@@ -695,7 +684,52 @@ def audit_degenerate_columns(X: Any, max_collinearity_cols: int = _COLLINEARITY_
         collinear_tol = max(_COLLINEAR_TOL, 4.0 * float(np.finfo(_crit_np_dtype()).eps) * float(np.sqrt(n_rows)))
         _flag_collinear(names, good, lambda j: np.where(np.abs(abs_corr[j, :j] - 1.0) <= collinear_tol)[0], degenerate)
 
-    return degenerate
+    return degenerate, None
+
+
+#: ``MRMR.__dict__`` key of the streamed collinearity pass still running beside the fit (see :func:`record_degenerate_column_audit`).
+PENDING_DEGENERATE_KEY = "_degenerate_audit_pending_"
+
+
+class _PendingCollinearPass:
+    """The streamed collinearity pass of one audit on its own thread: :meth:`result` waits for it and returns its verdicts, or the exception it raised."""
+
+    def __init__(self, streamed: "Callable[[], dict]") -> None:
+        import contextvars
+
+        self._out: list = []
+        ctx = contextvars.copy_context()  # the fit's context variables, as the inline pass saw them
+        self._thread = threading.Thread(target=ctx.run, args=(self._run, streamed), name="mrmr_degenerate_collinear", daemon=True)
+        self._thread.start()
+
+    def _run(self, streamed: "Callable[[], dict]") -> None:
+        """Runs the pass and keeps its verdicts or its exception."""
+        try:
+            self._out.append(streamed())
+        except Exception as exc:  # audit-exempt: broad_except_swallow -- kept and handed to the reader by ``result``, which records the failure on the estimator
+            logger.debug("degenerate audit: the streamed collinearity pass failed (%r); handed to the reader", exc)
+            self._out.append(exc)
+
+    def result(self) -> "dict | BaseException":
+        """The verdicts (or the exception) once the thread has finished."""
+        if self._thread is not None:
+            self._thread.join()
+        return self._out[0] if self._out else RuntimeError("the collinearity pass thread ended without a result")
+
+    def __getstate__(self) -> dict:
+        """A pickle waits for the pass and keeps its outcome, not the thread (an estimator pickled while the pass runs is restored with the finished verdicts)."""
+        return {"_out": [self.result()], "_thread": None}
+
+    def __setstate__(self, state: dict) -> None:
+        """Restore a finished pass: :meth:`result` returns the kept outcome without a thread to wait for."""
+        self.__dict__.update(state)
+
+
+def _background_collinear_pass() -> bool:
+    """Whether the streamed collinearity pass runs beside the fit (``MLFRAME_DEGENERATE_AUDIT_BACKGROUND=0`` runs it inline, before the fit goes on)."""
+    import os
+
+    return os.environ.get("MLFRAME_DEGENERATE_AUDIT_BACKGROUND", "1").strip() != "0"
 
 
 def record_degenerate_column_audit(self: Any, X: Any) -> None:
@@ -705,12 +739,25 @@ def record_degenerate_column_audit(self: Any, X: Any) -> None:
     column and changes no selection, so a failure inside it must never break a fit that would otherwise succeed. What the failure must
     NOT do is look like a clean result, which is why the flag is recorded alongside the (empty) mapping.
 
+    The streamed collinearity pass of a wide frame (5.9 s of a 100000 x 10000 fit's start, the fit waiting on it) runs on its own thread beside the fit: the scan's verdicts are recorded
+    at once, and the first read of ``degenerate_columns_`` (or the end of the fit, :func:`finish_degenerate_column_audit`) waits for the pass and appends its ``collinear_with`` verdicts.
+    The fit's only earlier reader takes the constant / all-NaN verdicts (:func:`degenerate_verdicts_so_far`), which the pass never adds.
+
     Args:
         self: the estimator the results are recorded on.
         X: the input frame the audit scans.
     """
+    from ._fe_gpu_strict import auto_fit_shape_unless_set
+
+    shape = getattr(X, "shape", None)
     try:
-        self.degenerate_columns_ = audit_degenerate_columns(X)
+        # the audit runs before the fit records its shape, so the AUTO STRICT gate is given the frame's own (else the device scan never ran on an unforced fit)
+        with auto_fit_shape_unless_set(int(shape[0]) if shape else None, int(shape[1]) if shape is not None and len(shape) > 1 else None):
+            degenerate, streamed = _audit_degenerate_columns_split(X, _COLLINEARITY_PASS_MAX_COLS)  # read when called, so a test can lower it
+            if streamed is not None and not _background_collinear_pass():
+                degenerate.update(streamed())
+                streamed = None
+        self.degenerate_columns_ = degenerate
         self.degenerate_audit_failed_ = False
     except Exception as exc:
         # WARNING, not DEBUG: an empty mapping alone cannot be told apart from "audited, found nothing", which is the answer a reader
@@ -718,3 +765,35 @@ def record_degenerate_column_audit(self: Any, X: Any) -> None:
         logger.warning("mrmr: degenerate-column audit failed, so degenerate_columns_ is empty for lack of a result: %r", exc, exc_info=True)
         self.degenerate_columns_ = {}
         self.degenerate_audit_failed_ = True
+        return
+    if streamed is not None:
+        self.__dict__[PENDING_DEGENERATE_KEY] = _PendingCollinearPass(streamed)
+
+
+def resolve_degenerate_columns(self: Any) -> dict:
+    """``degenerate_columns_`` with a pending collinearity pass waited for and merged (``AttributeError`` on an estimator that has none, as an unfitted one reads)."""
+    d = self.__dict__
+    pending = d.pop(PENDING_DEGENERATE_KEY, None)
+    if pending is not None:
+        got = pending.result()
+        if isinstance(got, BaseException):
+            # as an inline audit failure: logged and flagged, never raised, since the diagnostic must not fail the fit
+            logger.warning("mrmr: the degenerate-column collinearity pass failed, so degenerate_columns_ holds no collinear_with verdicts: %r", got, exc_info=got)
+            d["degenerate_audit_failed_"] = True
+        else:
+            d.setdefault("degenerate_columns_", {}).update(got)
+    if "degenerate_columns_" not in d:
+        raise AttributeError("degenerate_columns_")
+    out: dict = d["degenerate_columns_"]
+    return out
+
+
+def finish_degenerate_column_audit(self: Any) -> None:
+    """Wait for a pending collinearity pass and merge it (nothing to do without one): the fit ends with the audit complete, so no thread outlives it."""
+    if PENDING_DEGENERATE_KEY in getattr(self, "__dict__", {}):
+        resolve_degenerate_columns(self)
+
+
+def degenerate_verdicts_so_far(self: Any) -> dict:
+    """The verdicts recorded so far, without waiting for a pending collinearity pass: complete for ``all_nan``, ``constant`` and ``duplicate_of`` (the pass adds only ``collinear_with``)."""
+    return self.__dict__.get("degenerate_columns_") or {}

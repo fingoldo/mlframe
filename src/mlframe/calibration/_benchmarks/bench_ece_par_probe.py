@@ -3,11 +3,10 @@
 The serial kernel's docstring rejected `parallel=True` (naive prange overhead). This re-tests a
 per-thread manual-chunk histogram reduction at the sizes the bootstrap-ECE loop actually sees.
 
-bench-attempt-rejected (2026-07-05): chunked-parallel ECE = 0.58x@200k, 0.79x@1M (22 threads) --
-SLOWER than serial at every size AND not bit-identical (per-thread partials reduce in a different
-order -> FP divergence that can move the reported ECE). The kernel streams 2x8MB float64 arrays into
-10 bins: it is memory-bandwidth bound, so extra threads add overhead + false-sharing with no compute
-to amortise. Serial single-pass stays the default. Do not re-ship parallel ECE without a bandwidth win.
+bench-attempt-rejected (2026-07-05): chunked-parallel ECE = 0.58x@200k, 0.79x@1M (22 threads) -- SLOWER than serial at every size AND not bit-identical
+(per-thread partials reduce in a different order -> FP divergence that can move the reported ECE). The kernel streams 2x8MB float64 arrays into 10 bins: it is
+memory-bandwidth bound, so extra threads add overhead + false-sharing with no compute to amortise. Serial single-pass stays the default. Do not re-ship parallel
+ECE without a bandwidth win.
 """
 from __future__ import annotations
 from typing import Any

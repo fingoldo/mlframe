@@ -1,18 +1,12 @@
 """Unit + biz_value tests for MRMR base-candidate ranking in composite discovery.
 
-Covers ``_mrmr_base_rank.mrmr_rank_bases`` (the pure greedy selector) and its
-opt-in hook in ``_auto_base`` behind ``base_ranking_criterion="mrmr"``:
+Covers ``_mrmr_base_rank.mrmr_rank_bases`` (the pure greedy selector) and its opt-in hook in ``_auto_base`` behind ``base_ranking_criterion="mrmr"``:
 
-- Greedy MRMR picks the most-relevant candidate first, then a diverse one even
-  when a redundant candidate has marginally higher relevance; ``beta=0`` reduces
-  to pure relevance ordering; degenerate pools (1 candidate, all-identical,
-  ``k>=n``) behave.
-- Flag OFF -> ``_auto_base`` output is byte-identical to the legacy MI path (a
-  pin that FAILS if the MRMR branch ever leaks into the default).
-- biz_value: with 3 near-duplicate strong bases + 1 independent slightly-weaker
-  base, MRMR's top-K includes the independent base (diversity) while pure MI
-  fills with duplicates, giving lower ensemble correlation AND better held-out
-  RMSE by a quantitative margin.
+- Greedy MRMR picks the most-relevant candidate first, then a diverse one even when a redundant candidate has marginally higher relevance; ``beta=0`` reduces to
+  pure relevance ordering; degenerate pools (1 candidate, all-identical, ``k>=n``) behave.
+- Flag OFF -> ``_auto_base`` output is byte-identical to the legacy MI path (a pin that FAILS if the MRMR branch ever leaks into the default).
+- biz_value: with 3 near-duplicate strong bases + 1 independent slightly-weaker base, MRMR's top-K includes the independent base (diversity) while pure MI fills
+  with duplicates, giving lower ensemble correlation AND better held-out RMSE by a quantitative margin.
 """
 
 from __future__ import annotations
@@ -33,8 +27,7 @@ from mlframe.training._composite_target_discovery_config import (
 # 1. Unit: the pure greedy selector.
 # --------------------------------------------------------------------------- #
 def test_mrmr_picks_relevant_first_then_diverse_second():
-    """b has marginally higher relevance than c but is highly redundant with
-    the top pick a; MRMR must pick the diverse c second, not the redundant b."""
+    """b has marginally higher relevance than c but is highly redundant with the top pick a; MRMR must pick the diverse c second, not the redundant b."""
     names = ["a", "b", "c"]
     rel = [1.0, 0.95, 0.60]
     # a~b strongly redundant; a~c and b~c nearly independent.
@@ -65,8 +58,7 @@ def test_mrmr_beta_zero_is_pure_relevance_order():
 
 
 def test_mrmr_callable_redundancy_matches_matrix():
-    """The callable redundancy source must produce the same order as the
-    equivalent matrix (the ``_auto_base`` hook passes a memoised callable)."""
+    """The callable redundancy source must produce the same order as the equivalent matrix (the ``_auto_base`` hook passes a memoised callable)."""
     names = ["a", "b", "c"]
     rel = [1.0, 0.95, 0.60]
     red = np.array(
@@ -85,8 +77,7 @@ def test_mrmr_degenerate_pools():
     assert mrmr_rank_bases(["only"], [0.5], np.zeros((1, 1)), 3) == ["only"]
     assert mrmr_rank_bases([], [], np.zeros((0, 0)), 3) == []
     assert mrmr_rank_bases(["a", "b"], [0.4, 0.4], np.ones((2, 2)), 0) == []
-    # All-identical relevance + redundancy: still returns min(k, n) items,
-    # ties broken by original order.
+    # All-identical relevance + redundancy: still returns min(k, n) items, ties broken by original order.
     ident = mrmr_rank_bases(
         ["a", "b", "c"],
         [0.7, 0.7, 0.7],
@@ -147,8 +138,7 @@ def _base_config(**overrides):
 
 
 def _redundant_plus_independent(n: int, rng: np.random.Generator):
-    """3 near-duplicate strong bases (share ``sig1``) + 1 independent base
-    (``sig2``, slightly weaker relevance). y depends on BOTH signals."""
+    """3 near-duplicate strong bases (share ``sig1``) + 1 independent base (``sig2``, slightly weaker relevance). y depends on BOTH signals."""
     sig1 = rng.normal(size=n)
     sig2 = rng.normal(size=n)
     y = 3.0 * sig1 + 1.5 * sig2 + rng.normal(size=n) * 0.3
@@ -187,10 +177,8 @@ def _mean_abs_corr(X: np.ndarray, cols: list[str], names: list[str]) -> float:
 # 3. Byte-identity pin: flag OFF == legacy MI path.
 # --------------------------------------------------------------------------- #
 def test_auto_base_default_byte_identical_to_mi_and_mrmr_differs():
-    """Default (no criterion) == explicit "mi", and MRMR yields a DIFFERENT
-    top-K on the redundant scenario -- so if the MRMR branch ever leaked into
-    the default, ``default == mi`` would still hold but ``mrmr != mi`` would
-    make ``default == mrmr`` (this test would then fail)."""
+    """Default (no criterion) == explicit "mi", and MRMR yields a DIFFERENT top-K on the redundant scenario -- so if the MRMR branch ever leaked into the default,
+    ``default == mi`` would still hold but ``mrmr != mi`` would make ``default == mrmr`` (this test would then fail)."""
     rng = np.random.default_rng(20260702)
     names, X, y = _redundant_plus_independent(4000, rng)
     train_idx = np.arange(len(y))
@@ -212,9 +200,8 @@ def test_auto_base_default_byte_identical_to_mi_and_mrmr_differs():
 # 4. biz_value: MRMR shortlist is more diverse AND predicts better.
 # --------------------------------------------------------------------------- #
 def test_biz_val_mrmr_shortlist_diverse_and_lower_rmse():
-    """Pure MI fills the top-2 with sig1 duplicates; MRMR swaps in the
-    independent sig2 base. Assert: MRMR top-2 contains ``indep``, MI does NOT;
-    MRMR shortlist has lower mean pairwise corr AND lower held-out RMSE."""
+    """Pure MI fills the top-2 with sig1 duplicates; MRMR swaps in the independent sig2 base. Assert: MRMR top-2 contains ``indep``, MI does NOT; MRMR shortlist has
+    lower mean pairwise corr AND lower held-out RMSE."""
     rng = np.random.default_rng(7)
     names, X, y = _redundant_plus_independent(6000, rng)
     train_idx = np.arange(len(y))
@@ -243,6 +230,5 @@ def test_biz_val_mrmr_shortlist_diverse_and_lower_rmse():
 
     rmse_mi = _holdout_rmse(X, top_mi, names, y)
     rmse_mrmr = _holdout_rmse(X, top_mrmr, names, y)
-    # sig2 carries ~1.5x of y's variance the dups cannot explain; adding it
-    # measurably cuts held-out error. Floor 15% below the measured ~40% gain.
+    # sig2 carries ~1.5x of y's variance the dups cannot explain; adding it measurably cuts held-out error. Floor 15% below the measured ~40% gain.
     assert rmse_mrmr < 0.85 * rmse_mi, f"MRMR shortlist must predict better: mi={rmse_mi:.4f} mrmr={rmse_mrmr:.4f}"

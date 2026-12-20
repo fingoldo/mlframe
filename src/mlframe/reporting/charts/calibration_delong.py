@@ -90,14 +90,12 @@ def delong_auc_ci(
 ) -> Tuple[float, float, float]:
     """ROC-AUC with a two-sided ``1-alpha`` DeLong confidence interval, on the LOGIT scale.
 
-    Returns ``(auc, lower, upper)``. The interval is built on the logit-transformed AUC -- ``logit(auc) +- z *
-    sqrt(var)/(auc*(1-auc))`` (delta-method SE of the transform) -- then mapped back through the sigmoid. This is
-    the bounded-transform DeLong CI (Cortes & Mohri 2005; pROC's ``method="logit"``). The naive normal-theory
-    interval ``auc +- z*sqrt(var)`` clipped to [0,1] UNDER-COVERS near AUC≈1: the symmetric bar pokes past 1 and the
-    clip truncates the upper tail, so the realised coverage drops below ``1-alpha`` exactly where AUCs cluster in
-    practice. The logit interval is asymmetric, stays strictly inside (0,1) by construction, and never hits the
-    clip, restoring coverage near the boundary. It still narrows as ``~1/sqrt(n)``. ``(nan, nan, nan)`` when a class
-    is empty; the degenerate ``auc in {0,1}`` (zero var or undefined logit) falls back to the point.
+    Returns ``(auc, lower, upper)``. The interval is built on the logit-transformed AUC -- ``logit(auc) +- z * sqrt(var)/(auc*(1-auc))`` (delta-method SE of the
+    transform) -- then mapped back through the sigmoid. This is the bounded-transform DeLong CI (Cortes & Mohri 2005; pROC's ``method="logit"``). The naive
+    normal-theory interval ``auc +- z*sqrt(var)`` clipped to [0,1] UNDER-COVERS near AUC≈1: the symmetric bar pokes past 1 and the clip truncates the upper tail, so
+    the realised coverage drops below ``1-alpha`` exactly where AUCs cluster in practice. The logit interval is asymmetric, stays strictly inside (0,1) by
+    construction, and never hits the clip, restoring coverage near the boundary. It still narrows as ``~1/sqrt(n)``. ``(nan, nan, nan)`` when a class is empty; the
+    degenerate ``auc in {0,1}`` (zero var or undefined logit) falls back to the point.
     """
     auc, var = delong_auc_variance(y_true, y_score)
     if not np.isfinite(auc) or not np.isfinite(var):

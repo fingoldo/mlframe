@@ -1,14 +1,12 @@
 """Round-5 lever: RFECV ``smooth_perf`` default for ``select_optimal_nfeatures_``.
 
-Production default path: ``RFECV.smooth_perf`` flat default = 0 (no smoothing) -> ``_fit.py`` reads ``self.smooth_perf``
--> ``_finalize_fit_results`` -> ``select_optimal_nfeatures_(..., smooth_perf=...)``. The function-signature default 3 is
-overridden by the flat 0, so the REAL default reaching the rule is 0.
+Production default path: ``RFECV.smooth_perf`` flat default = 0 (no smoothing) -> ``_fit.py`` reads ``self.smooth_perf`` -> ``_finalize_fit_results`` ->
+``select_optimal_nfeatures_(..., smooth_perf=...)``. The function-signature default 3 is overridden by the flat 0, so the REAL default reaching the rule is 0.
 
-Lever question: rolling-mean smoothing the CV-mean-vs-N curve BEFORE the 1-SE selection rule reduces sampling noise in
-the N pick. HONEST metric = TRUE (noise-free) score at the SELECTED N, averaged over many noisy realisations of a known
-score-vs-N curve. We sweep smooth_perf in {0,1,3,5} across 5 curve shapes x many seeds on a DENSE N grid (rolling mean is
-by-index, so it is only meaningful when N is densely+evenly sampled -- the regime the RFECV dichotomic search produces on
-small p). Higher TRUE-score-at-pick = better. REJECTED != DELETED: smooth_perf stays a tunable; only the default is at stake.
+Lever question: rolling-mean smoothing the CV-mean-vs-N curve BEFORE the 1-SE selection rule reduces sampling noise in the N pick. HONEST metric = TRUE
+(noise-free) score at the SELECTED N, averaged over many noisy realisations of a known score-vs-N curve. We sweep smooth_perf in {0,1,3,5} across 5 curve shapes
+x many seeds on a DENSE N grid (rolling mean is by-index, so it is only meaningful when N is densely+evenly sampled -- the regime the RFECV dichotomic search
+produces on small p). Higher TRUE-score-at-pick = better. REJECTED != DELETED: smooth_perf stays a tunable; only the default is at stake.
 
 Run: python round5_smooth_perf_bench.py
 """

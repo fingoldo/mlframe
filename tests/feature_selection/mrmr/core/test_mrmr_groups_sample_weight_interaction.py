@@ -1,6 +1,5 @@
-"""mrmr_audit_2026-07-20 edge_cases.md #187: groups= combined with non-uniform sample_weight must
-disable group_aware_mi with a clear, guaranteed-visible warning (not a logger.warning a plain-script
-user would never see), rather than silently resampling rows and misaligning them against groups."""
+"""mrmr_audit_2026-07-20 edge_cases.md #187: groups= combined with non-uniform sample_weight must disable group_aware_mi with a clear, guaranteed-visible warning
+(not a logger.warning a plain-script user would never see), rather than silently resampling rows and misaligning them against groups."""
 
 from __future__ import annotations
 
@@ -31,9 +30,8 @@ def _dataset(n=300, seed=0):
 
 
 def test_group_aware_mi_disabled_with_warning_under_non_uniform_sample_weight():
-    """group_aware_mi=True + groups= + non-uniform sample_weight must fire the documented UserWarning
-    naming exactly this reason, and the fit must still complete (group-aware MI silently skipped for
-    this fit rather than crashing or silently misaligning rows against groups)."""
+    """group_aware_mi=True + groups= + non-uniform sample_weight must fire the documented UserWarning naming exactly this reason, and the fit must still complete
+    (group-aware MI silently skipped for this fit rather than crashing or silently misaligning rows against groups)."""
     X, y, groups, sample_weight = _dataset()
     m = MRMR(**_kw(group_aware_mi=True, strict_groups=False))
     with pytest.warns(UserWarning, match="group_aware_mi disabled this fit"):

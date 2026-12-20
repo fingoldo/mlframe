@@ -118,14 +118,11 @@ def apply_diversity_drop(
             diversity_corr_warn_threshold,
             _would_drop_msg,
         )
-    # Auto-drop one member from each high-corr pair when the knob is set. The docstring on the
-    # ``auto_drop_diversity_above`` kwarg promises "MEMBER WITH HIGHER MEAN ABSOLUTE GATE-METRIC
-    # (mae from the gate) is dropped, so the surviving member is the one closer to the median".
-    # Pre-fix the implementation picked by ``_ensemble_member_tags.index(...)`` -- purely the
-    # member's POSITION in the suite, with no quality signal. Now use the per-member MAE stamped
-    # by ``compute_member_quality_gate`` earlier when available; the higher-MAE member loses.
-    # When two members have identical MAE (or stats are unavailable), fall back to alphabetical
-    # tag order so the tiebreak is deterministic across runs / BLAS thread counts.
+    # Auto-drop one member from each high-corr pair when the knob is set. The docstring on the ``auto_drop_diversity_above`` kwarg promises "MEMBER WITH HIGHER MEAN
+    # ABSOLUTE GATE-METRIC (mae from the gate) is dropped, so the surviving member is the one closer to the median". Pre-fix the implementation picked by
+    # ``_ensemble_member_tags.index(...)`` -- purely the member's POSITION in the suite, with no quality signal. Now use the per-member MAE stamped by
+    # ``compute_member_quality_gate`` earlier when available; the higher-MAE member loses. When two members have identical MAE (or stats are unavailable), fall back
+    # to alphabetical tag order so the tiebreak is deterministic across runs / BLAS thread counts.
     if _drop_floor is not None and _high_corr_pairs:
         _drop_idx = _select_drop_indices(_high_corr_pairs, _ensemble_member_tags, _gate_stats, float(_drop_floor))
         _to_drop_tags = {_ensemble_member_tags[i] for i in _drop_idx}
@@ -214,14 +211,17 @@ def collapse_to_single_flavour_if_identical(
     _gate_source_split: Any,
     res: dict,
     verbose: bool,
+    members_auto_dropped: bool = False,
 ) -> list:
     """Collapse to a single 'arithm' flavour when every kept member's gate-source predictions are numerically identical.
 
     NO-GUARD-IDENTICAL: if every kept member's gate-source predictions are numerically identical (Pearson corr == 1.0 within atol AND elementwise close), every flavour collapses to the same arithmetic-mean output. Run just one flavour (arithm) and return early when explicitly enabled.
 
+    ``members_auto_dropped``: the diversity auto-drop already removed duplicate members. When it left a single survivor (the members were all copies of one prediction) there is nothing left to compare, yet every flavour of one member is the same output, so that case collapses too instead of building each flavour for nothing.
+
     P2-7: surface the collapse into res["_diversity"] so finalize can persist it. Operators reading ``ensembles_chosen[tt][tname]=='arithm'`` can then distinguish "arithm won by metric" from "all members were duplicates and arithm was the only viable flavour".
     """
-    if not (early_exit_if_identical and _gate_preds_for_check is not None and len(level_models_and_predictions) > 1):
+    if not (early_exit_if_identical and _gate_preds_for_check is not None and (len(level_models_and_predictions) > 1 or members_auto_dropped)):
         return ensembling_methods
     try:
         _stack = np.vstack([np.asarray(p, dtype=np.float64).ravel() for p in _gate_preds_for_check])
@@ -234,9 +234,8 @@ def collapse_to_single_flavour_if_identical(
         if verbose:
             logger.info("[ensemble] all members produce numerically identical predictions on split=%s; collapsing to a single 'arithm' flavour.", _gate_source_split)
         ensembling_methods = ["arithm"] if "arithm" in ensembling_methods else (ensembling_methods[:1] if ensembling_methods else [])
-        # P2-7: surface the collapse into res["_diversity"] so finalize can persist it. Operators
-        # reading ``ensembles_chosen[tt][tname]=='arithm'`` can then distinguish "arithm won by
-        # metric" from "all members were duplicates and arithm was the only viable flavour".
+        # P2-7: surface the collapse into res["_diversity"] so finalize can persist it. Operators reading ``ensembles_chosen[tt][tname]=='arithm'`` can then distinguish
+        # "arithm won by metric" from "all members were duplicates and arithm was the only viable flavour".
         _div_block = res.setdefault("_diversity", {})
         _div_block["all_members_identical"] = True
         _div_block["collapsed_to_single_flavour"] = ensembling_methods[0] if ensembling_methods else None
@@ -247,11 +246,10 @@ def collapse_to_single_flavour_if_identical(
 def _stamp_surviving_members(res: dict, members) -> None:
     """Record the member set that survived the quality / catastrophic / diversity gates under ``res["_surviving_members"]``.
 
-    Members are named by ``model.model_name``, which is the .dump basename predict loads them by. Predict used to
-    re-blend every model file it found for the target, including the member training deliberately dropped - a
-    4-member mean with an R2=-4.75 MLP whose metrics were never measured. Recorded only when every survivor has a name,
-    so an unnamed member cannot make a partial list look complete. The persisted blend weights
-    (``_stacking_gate.aligned_weights``) are aligned with this order.
+    Members are named by ``model.model_name``, which is the .dump basename predict loads them by. Predict used to re-blend every model file it found for the target,
+    including the member training deliberately dropped - a 4-member mean with an R2=-4.75 MLP whose metrics were never measured. Recorded only when every survivor
+    has a name, so an unnamed member cannot make a partial list look complete. The persisted blend weights (``_stacking_gate.aligned_weights``) are aligned with
+    this order.
     """
     names = [getattr(m, "model_name", None) for m in members]
     if names and all(isinstance(n, str) and n for n in names):
@@ -305,11 +303,10 @@ def run_stacking_aware_gate(
 ) -> Optional[np.ndarray]:
     """Run the composite_stacking weight gate observationally; persist survivors/weights to ``res["_stacking_gate"]``.
 
-    Returns the aligned weight vector for the downstream blend when ``use_nnls_weights`` OR ``use_caruana_weights`` is
-    True (else None). Two weight-fit methods share the same alignment path: NNLS (squared-error fit, the default) and
-    Caruana greedy selection (``use_caruana_weights`` takes precedence when set) which hill-climbs the ACTUAL metric
-    (AUC) on the OOF member preds. AP7: assemble length-M weight vector aligned with ``level_models_and_predictions``;
-    members not in the survivor set (or whose gate-source was missing) get weight 0.
+    Returns the aligned weight vector for the downstream blend when ``use_nnls_weights`` OR ``use_caruana_weights`` is True (else None). Two weight-fit methods
+    share the same alignment path: NNLS (squared-error fit, the default) and Caruana greedy selection (``use_caruana_weights`` takes precedence when set) which
+    hill-climbs the ACTUAL metric (AUC) on the OOF member preds. AP7: assemble length-M weight vector aligned with ``level_models_and_predictions``; members not in
+    the survivor set (or whose gate-source was missing) get weight 0.
 
     ``gate_source_split``: the split the gate predictions came from. Fitted weights are applied to the blend only when it is ``oof`` or ``calib``
     (or None, meaning unrestricted); on val/test/train the members were early-stopped or fitted on those rows, so the weights are biased
@@ -324,11 +321,9 @@ def run_stacking_aware_gate(
         from mlframe.training.composite import stacking_aware_gate as _saw_gate
 
         _saw_y = np.asarray(target_arr).reshape(-1)
-        # Keep two parallel views: a member-tag -> array dict for the gate, plus a list of
-        # tags in the same order as ``level_models_and_predictions`` so we can later assemble
-        # a length-M weight vector. Duplicate tags fall back to suffix-disambiguation (rare;
-        # short_model_tag collapses CB+CB_v2 to "cb" but the underlying tags from the suite
-        # builder are typically unique).
+        # Keep two parallel views: a member-tag -> array dict for the gate, plus a list of tags in the same order as ``level_models_and_predictions`` so we can later
+        # assemble a length-M weight vector. Duplicate tags fall back to suffix-disambiguation (rare; short_model_tag collapses CB+CB_v2 to "cb" but the underlying tags
+        # from the suite builder are typically unique).
         _ordered_tags: list[str] = []
         _seen_tags: set[str] = set()
         _saw_preds: dict[str, np.ndarray] = {}
@@ -375,9 +370,8 @@ def run_stacking_aware_gate(
         if _saw_preds:
             _y_fit = _y_pooled if _y_pooled is not None and any(a.shape[0] == _y_pooled.shape[0] for a in _saw_preds.values()) else _saw_y
             if use_caruana_weights:
-                # Caruana greedy: metric-direct (AUC) convex weights over the OOF member preds -- an alternative to the
-                # NNLS squared-error fit. Emits the SAME survivor/weight-dict shape so the alignment-and-apply path below
-                # is shared. Survivors = members whose greedy weight clears ``stacking_gate_min_weight``.
+                # Caruana greedy: metric-direct (AUC) convex weights over the OOF member preds -- an alternative to the NNLS squared-error fit. Emits the SAME
+                # survivor/weight-dict shape so the alignment-and-apply path below is shared. Survivors = members whose greedy weight clears ``stacking_gate_min_weight``.
                 from .selection import caruana_greedy_selection
                 _car_tags = list(_saw_preds.keys())
                 _car_stacked = np.asarray([_saw_preds[t] for t in _car_tags], dtype=np.float64)
@@ -394,10 +388,8 @@ def run_stacking_aware_gate(
                 "min_weight": float(stacking_gate_min_weight),
                 "weight_method": _weight_method,
             }
-            # AP7: assemble length-M weight vector aligned with ``level_models_and_predictions``.
-            # Members not in the survivor set get weight 0. Members whose gate-source was missing
-            # also get 0. When use_nnls_weights=False this is computed but unused (stamped only
-            # for the observational report).
+            # AP7: assemble length-M weight vector aligned with ``level_models_and_predictions``. Members not in the survivor set get weight 0. Members whose gate-source was
+            # missing also get 0. When use_nnls_weights=False this is computed but unused (stamped only for the observational report).
             _weights_trustworthy = gate_source_split is None or gate_source_split in _WEIGHT_FIT_SOURCES
             if (use_nnls_weights or use_caruana_weights) and _saw_survivors and not _weights_trustworthy:
                 _record_weights_not_applied(res, gate_source_split)
@@ -467,8 +459,7 @@ def apply_quality_gate_kn(
             ("; excluded: " + ", ".join(_excl_lbls)) if _excl_lbls else "",
         )
         if _excluded:
-            # Approximate downstream-saved-work reporting so the user
-            # sees ROI of the gate.
+            # Approximate downstream-saved-work reporting so the user sees ROI of the gate.
             _est_skipped_iters = len(_excluded) * len(ensembling_methods) * 2
             logger.info(
                 "[ensemble] gate saves ~%d redundant per-flavor x per-split ensemble computations on these excluded members",
@@ -476,9 +467,8 @@ def apply_quality_gate_kn(
             )
         if _gate_stats.get("filter_too_restrictive"):
             logger.warning("[ensemble] gate would have excluded ALL members; falling back to original list (filter too restrictive for this combo)")
-            # Low-5: stamp the bypass into the returned res so finalize / metadata reflect that
-            # the gate was bypassed -- operators reading "all members kept" can now distinguish
-            # the "all members within threshold" case from the "filter too restrictive" case.
+            # Low-5: stamp the bypass into the returned res so finalize / metadata reflect that the gate was bypassed -- operators reading "all members kept" can now
+            # distinguish the "all members within threshold" case from the "filter too restrictive" case.
             res["_gate_bypassed"] = {
                 "reason": "filter_too_restrictive",
                 "source_split": _gate_source_split,
@@ -486,35 +476,25 @@ def apply_quality_gate_kn(
             }
     if _excluded and not _gate_stats.get("filter_too_restrictive"):
         level_models_and_predictions = [level_models_and_predictions[i] for i in _kept_idx]
-        # Slice the tag lists the SAME way: downstream consumers (compute_high_correlation_pairs ->
-        # _emit_pairs_above_threshold) index member_tags[i] by POSITION against the member list, not
-        # by any .index()-based realignment -- leaving these unsliced silently paired the wrong tag
-        # name with each surviving member's correlation stats once earlier members had been dropped.
+        # Slice the tag lists the SAME way: downstream consumers (compute_high_correlation_pairs -> _emit_pairs_above_threshold) index member_tags[i] by POSITION against
+        # the member list, not by any .index()-based realignment -- leaving these unsliced silently paired the wrong tag name with each surviving member's correlation
+        # stats once earlier members had been dropped.
         _ensemble_member_tags = [_ensemble_member_tags[i] for i in _kept_idx]
         _ensemble_short_tags = [_ensemble_short_tags[i] for i in _kept_idx]
-        # refresh ``ensemble_name`` to reflect the kept
-        # members so downstream model_name_prefix / report titles
-        # show [cb+xgb+lgb] (gate-survivors) instead of the original
-        # [cb+xgb+lgb+linear] which advertises members that didn't
-        # actually contribute to the ensemble. The caller stamped
-        # the label assuming all members participate; we rebuild it
-        # from the surviving tag list using the same caller-side
-        # format ([cb+xgb+lgb] for <=4, [N=K] otherwise).
+        # refresh ``ensemble_name`` to reflect the kept members so downstream model_name_prefix / report titles show [cb+xgb+lgb] (gate-survivors) instead of the original
+        # [cb+xgb+lgb+linear] which advertises members that didn't actually contribute to the ensemble. The caller stamped the label assuming all members participate; we
+        # rebuild it from the surviving tag list using the same caller-side format ([cb+xgb+lgb] for <=4, [N=K] otherwise).
         try:
             # F2 fix: use the SHORT tag list (cb / xgb / lgb / ...) for the rebuilt ensemble label rather than the full class names; matches the original short-label contract from core.py:5483 and keeps chart titles compact.
             # _ensemble_short_tags is already sliced to the kept members above -- use it directly.
             _kept_tags = list(_ensemble_short_tags)
             _re_label = "[" + "+".join(_kept_tags) + "]" if len(_kept_tags) <= 4 else f"[N={len(_kept_tags)}]"
-            # Replace any [...] / [N=k] in ``ensemble_name`` with
-            # the new label. The caller pattern is
-            # ``f"{pre_pipeline}{_members_label} "`` so we look for
-            # the first bracketed substring and substitute.
+            # Replace any [...] / [N=k] in ``ensemble_name`` with the new label. The caller pattern is ``f"{pre_pipeline}{_members_label} "`` so we look for the first
+            # bracketed substring and substitute.
             if _re_mod.search(r"\[[^\]]+\]", ensemble_name):
-                # Callable replacement -- re.sub does NOT interpret backreferences in
-                # the return value of a callable, so any incidental ``\1`` / ``\g<...>`` /
-                # backslash inside a model tag round-trips verbatim. A plain string
-                # replacement would either crash on "invalid group reference" or silently
-                # inject backslashes into the ensemble label.
+                # Callable replacement -- re.sub does NOT interpret backreferences in the return value of a callable, so any incidental ``\1`` / ``\g<...>`` / backslash inside a
+                # model tag round-trips verbatim. A plain string replacement would either crash on "invalid group reference" or silently inject backslashes into the ensemble
+                # label.
                 _label_value: str = _re_label
 
                 def _replace_bracket(_m: "_re_mod.Match[str]", _v: str = _label_value) -> str:
@@ -528,23 +508,20 @@ def apply_quality_gate_kn(
                     count=1,
                 )
             else:
-                # REGEX-RELABEL: caller passed an unbracketed name (or already-stripped one);
-                # don't silently lose the new short label -- prepend it so log lines show the
+                # REGEX-RELABEL: caller passed an unbracketed name (or already-stripped one); don't silently lose the new short label -- prepend it so log lines show the
                 # surviving members instead of advertising the original full member list.
                 ensemble_name = f"{_re_label} {ensemble_name}".rstrip() if ensemble_name else _re_label
         except Exception as e:  # pragma: no cover -- defensive
             logger.warning("swallowed exception in score_flavours.py: %s", e)
             pass
-        # Disable the embedded per-flavor filter -- members are already
-        # gated, so re-running it would just reprint the same exclusion
-        # line per flavor (the noise this commit set out to eliminate).
+        # Disable the embedded per-flavor filter -- members are already gated, so re-running it would just reprint the same exclusion line per flavor (the noise this
+        # commit set out to eliminate).
         max_mae = 0.0
         max_std = 0.0
         max_mae_relative = 0.0
         max_std_relative = 0.0
-    # Tag lists left unchanged when the gate didn't fire (caller's references stay valid); sliced
-    # in lockstep with level_models_and_predictions above when it did (downstream consumers like
-    # compute_high_correlation_pairs index member_tags by POSITION, not by identity lookup).
+    # Tag lists left unchanged when the gate didn't fire (caller's references stay valid); sliced in lockstep with level_models_and_predictions above when it did
+    # (downstream consumers like compute_high_correlation_pairs index member_tags by POSITION, not by identity lookup).
     return (
         level_models_and_predictions,
         _ensemble_member_tags,

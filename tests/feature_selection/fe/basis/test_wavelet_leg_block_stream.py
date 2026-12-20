@@ -1,8 +1,7 @@
 """The batched wavelet leg selection gives the same admitted legs whatever the leg block size.
 
-The leg code matrices are stacked and scored in blocks bounded by ``_LEG_BLOCK_BYTES``. A leg's MI depends on that leg alone, so a block of one leg
-and a single stack of all legs must admit the same ``(j, k)`` legs in the same order. The device-born route stacks on the device, so the test forces
-the host body.
+The leg code matrices are stacked and scored in blocks bounded by ``_LEG_BLOCK_BYTES``. A leg's MI depends on that leg alone, so a block of one leg and a single
+stack of all legs must admit the same ``(j, k)`` legs in the same order. The device-born route stacks on the device, so the test forces the host body.
 """
 
 from __future__ import annotations

@@ -1,9 +1,8 @@
 """Unit + biz_value coverage for ``mlframe.training.pipeline._cross_sectional_composite_fe``.
 
-The underlying trick (``compute_cross_sectional_neighbor_features``) already has its own biz_value
-test at the function level. This file covers the suite-wiring layer: no-op gate, schema alignment,
-predict-time replay -- plus one biz_value test proving the WIRED module recovers a cross-sectional
-outlier signal a raw-feature baseline can't.
+The underlying trick (``compute_cross_sectional_neighbor_features``) already has its own biz_value test at the function level. This file covers the suite-wiring
+layer: no-op gate, schema alignment, predict-time replay -- plus one biz_value test proving the WIRED module recovers a cross-sectional outlier signal a
+raw-feature baseline can't.
 """
 
 from __future__ import annotations
@@ -106,11 +105,9 @@ def test_replay_cross_sectional_composite_fe_noop_without_persisted_metadata():
 
 
 def test_biz_val_cross_sectional_composite_wiring_isolation_signal():
-    """A minority of snapshots are OUTLIERS (their feature vector sits far from every other
-    snapshot's); the label is "is this row's snapshot an outlier". Raw per-row features carry no
-    such signal (each row's own value is drawn from the SAME distribution as everyone else's,
-    only the outlier SNAPSHOTS differ) -- only the wired distance-ratio feature (relative to the
-    OTHER snapshots) can recover it."""
+    """A minority of snapshots are OUTLIERS (their feature vector sits far from every other snapshot's); the label is "is this row's snapshot an outlier". Raw per-row
+    features carry no such signal (each row's own value is drawn from the SAME distribution as everyone else's, only the outlier SNAPSHOTS differ) -- only the wired
+    distance-ratio feature (relative to the OTHER snapshots) can recover it."""
     rng = np.random.default_rng(3)
     n_snapshots = 80
     rows_per_snapshot = 15
@@ -119,9 +116,8 @@ def test_biz_val_cross_sectional_composite_wiring_isolation_signal():
     is_outlier_snapshot = np.zeros(n_snapshots, dtype=bool)
     outlier_snap_ids = rng.choice(n_snapshots, size=8, replace=False)
     is_outlier_snapshot[outlier_snap_ids] = True
-    # Per-row noise (std=10) is much larger than the between-snapshot shift (6), so a SINGLE row's
-    # raw features barely separate outlier from normal -- only averaging many rows of the same
-    # snapshot (what the xsnn distance-ratio feature does internally) recovers the true separation.
+    # Per-row noise (std=10) is much larger than the between-snapshot shift (6), so a SINGLE row's raw features barely separate outlier from normal -- only averaging
+    # many rows of the same snapshot (what the xsnn distance-ratio feature does internally) recovers the true separation.
     snap_center = rng.normal(size=(n_snapshots, 2))
     snap_center[outlier_snap_ids] += rng.normal(loc=6.0, scale=0.5, size=(8, 2))
     f = snap_center[snapshot_ids] + 10.0 * rng.normal(size=(n, 2))

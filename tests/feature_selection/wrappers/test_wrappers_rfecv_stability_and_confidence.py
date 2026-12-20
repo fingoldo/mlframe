@@ -1,5 +1,4 @@
-"""Phase 4 feature tests for RFECV: stability metrics (N1), 1-SE confidence
-interval on best N (N2), get_feature_names_out (N4), must_include hybrid (N5)."""
+"""Phase 4 feature tests for RFECV: stability metrics (N1), 1-SE confidence interval on best N (N2), get_feature_names_out (N4), must_include hybrid (N5)."""
 
 from __future__ import annotations
 
@@ -117,8 +116,7 @@ class TestN1_SelectionStability:
 class TestN2_OneSeRule:
     """Groups tests covering TestN2_OneSeRule."""
     def test_one_se_at_most_optimal(self, fitted_rfecv):
-        """1-SE rule must return a count <= the variance-blind optimum, since
-        it picks the SMALLEST N within the SE band."""
+        """1-SE rule must return a count <= the variance-blind optimum, since it picks the SMALLEST N within the SE band."""
         rfecv, _X, _y = fitted_rfecv
         n_one_se = rfecv.n_features_one_se_()
         # Find the variance-blind argmax of cv_mean_perf
@@ -173,9 +171,8 @@ class TestN5_MustInclude:
             rfecv.fit(X, y)
 
     def test_must_include_doesnt_break_voting(self):
-        """The voting / FI aggregation must still work with must_include
-        active. If FI runs are all empty (because must_include exhausted
-        the search universe) we expect graceful degradation."""
+        """The voting / FI aggregation must still work with must_include active. If FI runs are all empty (because must_include exhausted the search universe) we expect
+        graceful degradation."""
         rng = np.random.default_rng(0)
         n, p = 150, 6
         X = pd.DataFrame(rng.standard_normal((n, p)), columns=[f"g{i}" for i in range(p)])

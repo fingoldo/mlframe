@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from ._cmi_null_strata_gpu import partials_sum
 from ._kernel_types import render
 
 #: Rows of a stratum up to which a thread sorts it itself; the key array of a thread is this long.
@@ -143,23 +144,27 @@ def _long_strata(cp: Any, starts: Any) -> Any:
 
 def wide_joint_entropy(cp: Any, xs: Any, ys: Any, starts: Any, kx: int, ky: int, ent: Any) -> "tuple[Any, Any]":
     """``(h, k)`` device vectors of the ``(x, y, stratum)`` joint of every row of ``xs`` ``(P, n)`` uint8, for tables of up to ``MAX_CELLS_WIDE`` cells: entropy in nats (``ent`` is the table
-    ``-(v / n) ln(v / n)``) and the occupied-cell count, summed over the strata ``starts`` delimits."""
+    ``-(v / n) ln(v / n)``) and the occupied-cell count, summed over the strata ``starts`` delimits. ``ys=None`` gives the ``(x, stratum)`` joint of a single row (the row is read as its own
+    cell with a zero ``y`` stride), for an ``x`` too wide for the private histograms of ``_cmi_null_strata_gpu``."""
     P, n = int(xs.shape[0]), int(xs.shape[1])
     S = int(starts.shape[0]) - 1
+    if ys is None:
+        if P != 1:
+            raise ValueError("the (x, stratum) joint without y reads one row")
+        ys, ky, cells_x = xs, 0, int(kx)  # cell = x * 0 + x
+    else:
+        cells_x = int(kx) * int(ky)
     blocks = (S + _THREADS - 1) // _THREADS
     # Intentional float64: the kernels write double entropy partials
     h_part = cp.empty((P, blocks), dtype=cp.float64)
     k_part = cp.empty((P, blocks), dtype=cp.int32)
     kernel_short(cp)((blocks, P), (_THREADS,), (xs, ys, starts, np.int32(S), np.int32(n), np.int32(ky), ent, h_part, k_part))  # launch-ok: 128 threads each own a stratum
-    h = h_part.sum(axis=1)
-    k = k_part.sum(axis=1, dtype=cp.int64)
     which = _long_strata(cp, starts)
     n_long = int(which.shape[0])
     if n_long:
-        cells = int(kx) * int(ky)
+        cells = cells_x
         h_long = cp.empty((P, n_long), dtype=cp.float64)  # Intentional float64: double entropy partials
         k_long = cp.empty((P, n_long), dtype=cp.int32)
         kernel_long(cp)((n_long, P), (_THREADS,), (xs, ys, starts, which, np.int32(n), np.int32(ky), np.int32(cells), ent, h_long, k_long), shared_mem=cells * 4)  # launch-ok: one block per long stratum
-        h = h + h_long.sum(axis=1)
-        k = k + k_long.sum(axis=1, dtype=cp.int64)
-    return h, k
+        return partials_sum(cp, h_part, k_part, h_long, k_long)
+    return partials_sum(cp, h_part, k_part)

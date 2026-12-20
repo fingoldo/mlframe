@@ -2,24 +2,17 @@
 
 Two claims under test against ``ranking.py``:
 
-(a) ``_ndcg_one_query`` sorts twice per call: ``np.argsort(-score)`` for the
-    predicted order and ``-np.sort(-true)`` for the ideal order. The concern
-    is that when the SAME query is evaluated at several k values, both sorts
-    are recomputed per k.
-(b) ``n_rel_total`` (count of relevant items) is loop-invariant per query but
-    might be recounted inside the per-k loop.
+(a) ``_ndcg_one_query`` sorts twice per call: ``np.argsort(-score)`` for the predicted order and ``-np.sort(-true)`` for the ideal order. The concern is that
+    when the SAME query is evaluated at several k values, both sorts are recomputed per k.
+(b) ``n_rel_total`` (count of relevant items) is loop-invariant per query but might be recounted inside the per-k loop.
 
-Reality in the multi-k hot path (``_summary_batched_kernel``): the sort of
-each group is done ONCE per group (argsort of score + sort of true), the
-results ``rels_pred`` / ``rels_ideal`` are reused across every k, and
-``n_rel_total`` is counted ONCE before the ``for kj in range(K)`` loop. So
-both (a) and (b) are already hoisted/cached in production.
+Reality in the multi-k hot path (``_summary_batched_kernel``): the sort of each group is done ONCE per group (argsort of score + sort of true), the results
+``rels_pred`` / ``rels_ideal`` are reused across every k, and ``n_rel_total`` is counted ONCE before the ``for kj in range(K)`` loop. So both (a) and (b) are
+already hoisted/cached in production.
 
-This bench measures the WIN that hoisting buys, by A/B-ing the current
-production kernel against a deliberately de-optimised "naive" kernel that
-re-sorts and re-counts inside the per-k loop (the shape the prompt feared).
-That quantifies what the existing code already saves, and confirms there is
-no further win to extract -- the optimization is already present.
+This bench measures the WIN that hoisting buys, by A/B-ing the current production kernel against a deliberately de-optimised "naive" kernel that re-sorts and
+re-counts inside the per-k loop (the shape the prompt feared). That quantifies what the existing code already saves, and confirms there is no further win to
+extract -- the optimization is already present.
 
 Run:  python -m mlframe.metrics._benchmarks.bench_ndcg_sort_count_hoist_cpx23
 """
@@ -36,8 +29,7 @@ from mlframe.metrics.ranking import _summary_batched_kernel
 
 
 # --------------------------------------------------------------------------
-# Naive baseline kernel: re-sort + re-count INSIDE the per-k loop (the shape
-# the prompt worried the code might be in). Used only as the slow A side.
+# Naive baseline kernel: re-sort + re-count INSIDE the per-k loop (the shape the prompt worried the code might be in). Used only as the slow A side.
 # --------------------------------------------------------------------------
 @numba.njit(fastmath=False, cache=True, nogil=True, parallel=True)
 def _summary_naive_resort_per_k(sorted_y_true, sorted_y_score, group_starts, eval_ks):

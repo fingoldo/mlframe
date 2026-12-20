@@ -1,8 +1,7 @@
 """Thread-scaling / memory-bandwidth probe for the pruned hoisted CPU-CMI loop.
 
-Set NUMBA_NUM_THREADS before import and time _cpu_cmi_loop_hoisted_parallel at the
-wellbore redundancy shape. If wall stops improving well below the core count the
-per-candidate melt is memory-bandwidth-gated (documents the prange verdict).
+Set NUMBA_NUM_THREADS before import and time _cpu_cmi_loop_hoisted_parallel at the wellbore redundancy shape. If wall stops improving well below the core count
+the per-candidate melt is memory-bandwidth-gated (documents the prange verdict).
 
 Run:  NUMBA_NUM_THREADS=<k> python -m ...bench_cmi_thread_scaling
 """

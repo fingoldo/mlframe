@@ -1,14 +1,10 @@
 """Microbench: target-invariant z-stats cache in compute_feature_distribution_drift.
 
-The per-feature train/val/test z-stats + categorical PSI are functions of the
-(train, val, test) frames ONLY -- they do NOT depend on feature_importance /
-target_type / linear_shape. Only the FI-weighted aggregate + override decision
-vary per target. compute_feature_distribution_drift is called once per target
-(_phase_diagnostics.run_per_target_diagnostics), so the z-stats are recomputed
-N times for N targets on the SAME filtered frames.
+The per-feature train/val/test z-stats + categorical PSI are functions of the (train, val, test) frames ONLY -- they do NOT depend on feature_importance /
+target_type / linear_shape. Only the FI-weighted aggregate + override decision vary per target. compute_feature_distribution_drift is called once per target
+(_phase_diagnostics.run_per_target_diagnostics), so the z-stats are recomputed N times for N targets on the SAME filtered frames.
 
-This bench measures wall for 1 vs 3 vs 5 targets with and without the cache to
-quantify the per-target-multiplied recompute. Run:
+This bench measures wall for 1 vs 3 vs 5 targets with and without the cache to quantify the per-target-multiplied recompute. Run:
 
     CUDA_VISIBLE_DEVICES="" python -m mlframe.training._benchmarks.bench_feature_drift_zstats_cache
 """
@@ -44,9 +40,8 @@ def _fi_for_target(cols, seed):
 def _time_n_targets(train, val, test, n_targets: int, iters: int, *, cache: bool) -> float:
     """Wall for one suite run = N per-target drift calls on the SAME frames.
 
-    Each iter starts cold (cache cleared) so the measurement is 1 cold target +
-    (N-1) warm targets -- exactly what one suite run sees. ``cache=False`` clears
-    before EVERY call to emulate the pre-cache all-fresh path.
+    Each iter starts cold (cache cleared) so the measurement is 1 cold target + (N-1) warm targets -- exactly what one suite run sees. ``cache=False`` clears before
+    EVERY call to emulate the pre-cache all-fresh path.
     """
     num_cols = [c for c in train.columns if c.startswith("num_")]
     fis = [_fi_for_target(num_cols, t) for t in range(n_targets)]

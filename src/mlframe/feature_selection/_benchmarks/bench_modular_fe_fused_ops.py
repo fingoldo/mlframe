@@ -3,9 +3,8 @@
 OLD path: for each (col, period) calls apply_modular() three times (mod / sin / cos). Each call re-runs
 np.ascontiguousarray + a full njit pass that recomputes the residue r = v - p*floor(v/p) independently.
 
-NEW path: _modular_all_ops_njit() computes the residue ONCE per element and emits all three outputs in a
-single pass per (col, period). Bit-identical by construction (same residue formula, same NaN/inf scrub,
-same trig of the same phase).
+NEW path: _modular_all_ops_njit() computes the residue ONCE per element and emits all three outputs in a single pass per (col, period). Bit-identical by
+construction (same residue formula, same NaN/inf scrub, same trig of the same phase).
 
 Run: python -m mlframe.feature_selection._benchmarks.bench_modular_fe_fused_ops
 """

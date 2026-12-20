@@ -18,6 +18,7 @@ from typing import Any, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 
 from ._fe_usability_signal import _crit_np_dtype
@@ -57,7 +58,7 @@ class HostCandidates:
         except Exception as exc:  # no probe: take the per-column path
             logger.warning("binned_numeric_agg: the strict-resident probe failed (%s: %s); taking the per-column path", type(exc).__name__, exc)
             resident = True
-        if resident or not np.isfinite(col).all() or name not in self.names:
+        if resident or not all_finite(col) or name not in self.names:
             return self._codes(col, nbins, self._qbin)
         from ._mi_greedy_cmi_fe import quantile_bin_columns
 
@@ -113,7 +114,7 @@ class DeviceOofCandidates:
         self._chunk_start = start
 
     def codes(self, name: str, nbins: int) -> Any:
-        """Resident equi-frequency codes of the candidate *name*, binned on the device (an out-of-fold column is finite by construction)."""
+        """Resident equi-frequency codes of the candidate *name*, binned on the device (an out-of-fold column is finite by construction): a read-only view into the cached chunk codes."""
         import cupy as cp
 
         from ._mi_greedy_cmi_fe_binning import _qbin_float_dtype
@@ -133,7 +134,7 @@ class DeviceOofCandidates:
             if self._codes_bytes + int(block.nbytes) <= _CODES_CACHE_BYTES:
                 self._codes_by_chunk[key] = block
                 self._codes_bytes += int(block.nbytes)
-        return block[i - start].copy()
+        return block[i - start]  # a row view of the chunk's codes (no copy launch): the callers stack, shift and index it, none writes into it
 
 
 def _release_device_caches() -> None:

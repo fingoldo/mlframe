@@ -1,9 +1,8 @@
 """The FE step scores its CMI-gate candidates and escalation pool with one batched device workload, equal to the per-candidate path.
 
-Each candidate used to be binned and scored separately (one upload, one binning, one MI kernel launch per candidate) although batched
-twins of both stages already existed. The batched helper must return the same marginal MI as the host per-candidate computation, split
-its upload into chunks without changing a value, and hand back ``None`` (so the caller keeps the per-candidate loop) whenever a column is
-not all-finite or the device path fails.
+Each candidate used to be binned and scored separately (one upload, one binning, one MI kernel launch per candidate) although batched twins of both stages
+already existed. The batched helper must return the same marginal MI as the host per-candidate computation, split its upload into chunks without changing a
+value, and hand back ``None`` (so the caller keeps the per-candidate loop) whenever a column is not all-finite or the device path fails.
 """
 
 from __future__ import annotations

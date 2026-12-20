@@ -21,28 +21,23 @@ def validate_fit_inputs(est: Any, X: Any, y: Any) -> None:
     if est.base_estimator is None:
         raise ValueError("CompositeTargetEstimator: base_estimator must not be None.")
 
-    # sklearn's `check_requires_y_none` looks for this wording specifically; without it a supervised
-    # estimator handed y=None surfaced as "coerce_to_numpy: input is None", which names an internal helper
-    # rather than the contract the caller broke.
+    # sklearn's `check_requires_y_none` looks for this wording specifically; without it a supervised estimator handed y=None surfaced as "coerce_to_numpy: input is
+    # None", which names an internal helper rather than the contract the caller broke.
     if y is None:
         raise ValueError("CompositeTargetEstimator requires y to be passed, but the target y is None.")
 
-    # Validate the X/y pairing BEFORE any transform or base-column work. The length check further down only
-    # runs on the requires_base path and compares y against the extracted base column, so a unary
-    # y-transform accepted a y of the wrong length outright, and a non-finite y was never rejected at all:
-    # it flowed into the transform, and `diff` on an inf produced an inf target the inner estimator then
-    # fitted, so the failure surfaced as a nonsense model rather than an error. sklearn's
-    # `check_regressors_train` and `check_supervised_y_no_nan` both pin exactly these two contracts.
+    # Validate the X/y pairing BEFORE any transform or base-column work. The length check further down only runs on the requires_base path and compares y against the
+    # extracted base column, so a unary y-transform accepted a y of the wrong length outright, and a non-finite y was never rejected at all:
+    # it flowed into the transform, and `diff` on an inf produced an inf target the inner estimator then fitted, so the failure surfaced as a nonsense model rather
+    # than an error. sklearn's `check_regressors_train` and `check_supervised_y_no_nan` both pin exactly these two contracts.
     _y_check = _to_1d_numpy(y).astype(np.float64)
     _n_x = getattr(X, "shape", (None,))[0] if hasattr(X, "shape") else (len(X) if hasattr(X, "__len__") else None)
     if _n_x is not None and _n_x != len(_y_check):
         raise ValueError(f"CompositeTargetEstimator.fit: X has {_n_x} rows but y has {len(_y_check)} -- " f"caller passed misaligned inputs.")
-    # NO non-finite-y guard here, deliberately. sklearn's `check_supervised_y_no_nan` wants one, and an
-    # earlier version of this validation added it -- wrongly. The recurrent transforms (EWMA residual,
-    # frac-diff, seasonal residual) produce NaN warm-up rows in the TARGET by construction, and the fit
-    # below carry-forward-fills them (`_carry_forward_fill(y_arr, np.isfinite(y_arr))`). Rejecting a
-    # non-finite y therefore refuses a supported capability, and the check is pinned as an expected sklearn
-    # failure with that reason rather than satisfied by breaking the feature.
+    # NO non-finite-y guard here, deliberately. sklearn's `check_supervised_y_no_nan` wants one, and an earlier version of this validation added it -- wrongly. The
+    # recurrent transforms (EWMA residual, frac-diff, seasonal residual) produce NaN warm-up rows in the TARGET by construction, and the fit below carry-forward-fills
+    # them (`_carry_forward_fill(y_arr, np.isfinite(y_arr))`). Rejecting a non-finite y therefore refuses a supported capability, and the check is pinned as an
+    # expected sklearn failure with that reason rather than satisfied by breaking the feature.
 
 
 def resolve_fit_sample_weight(est: Any, sample_weight: np.ndarray | None, valid: np.ndarray, base_train: np.ndarray) -> np.ndarray | None:
@@ -53,8 +48,7 @@ def resolve_fit_sample_weight(est: Any, sample_weight: np.ndarray | None, valid:
         # Variance-stabilising weights for ratio/logratio: under a
         # multiplicative DGP residual variance scales with |base|, so
         # weight ~ 1/|base| (floored at the 5th percentile to avoid blow-up
-        # on near-zero base) flattens it. ``base_train`` is already filtered
-        # to valid rows, so re-applying ``valid`` here would IndexError.
+        # on near-zero base) flattens it. ``base_train`` is already filtered to valid rows, so re-applying ``valid`` here would IndexError.
         base_valid = base_train.astype(np.float64)
         abs_base = np.abs(base_valid)
         floor_q = (
@@ -77,21 +71,16 @@ def resolve_fit_sample_weight(est: Any, sample_weight: np.ndarray | None, valid:
 
 def fit_inner_estimator(est: Any, X_valid: Any, t_train: np.ndarray, sample_weight: np.ndarray | None, fit_kwargs: dict[str, Any]) -> tuple[Any, Any]:
     """Clone and fit the inner estimator on the T-scale target; returns ``(fitted_estimator, X_valid_as_seen_by_inner)``."""
-    # Fit the inner estimator. Clone first so the unfitted
-    # prototype passed in stays untouched and sklearn.clone() of
-    # the wrapper produces a fresh inner.
+    # Fit the inner estimator. Clone first so the unfitted prototype passed in stays untouched and sklearn.clone() of the wrapper produces a fresh inner.
     estimator = clone(est.base_estimator)
     X_valid = frame_for_inner(estimator, X_valid)  # a polars frame only for an inner that reads polars
     # Monotonic-constraint passthrough. ``X_valid`` is the exact frame the inner trains on (group_column already dropped), so its width is the post-drop feature count the constraint must match. Validated here (not in __init__) because the dropped-column set is only known once transform / group_column resolve at fit. See the class docstring for the T-scale semantics.
     if est.monotone_constraints is not None:
         est._apply_monotone_constraints(estimator, est._count_feature_columns(X_valid))
     if sample_weight is not None:
-        # Signature-gate sample_weight rather than an ``except TypeError``
-        # retry. The retry mis-attributed a TypeError raised deep inside a
-        # weight-AWARE inner fit (e.g. a downstream dtype/shape bug) to "no
-        # sample_weight support", silently dropping the weighting on a
-        # re-fit. ``has_fit_parameter`` (sklearn) is the canonical check and
-        # also resolves metadata-routed / delegated fits.
+        # Signature-gate sample_weight rather than an ``except TypeError`` retry. The retry mis-attributed a TypeError raised deep inside a weight-AWARE inner fit (e.g. a
+        # downstream dtype/shape bug) to "no sample_weight support", silently dropping the weighting on a re-fit. ``has_fit_parameter`` (sklearn) is the canonical check
+        # and also resolves metadata-routed / delegated fits.
         if _estimator_fit_accepts_sample_weight(estimator):
             estimator.fit(X_valid, t_train, sample_weight=sample_weight, **fit_kwargs)
         else:
@@ -107,11 +96,8 @@ def fit_inner_estimator(est: Any, X_valid: Any, t_train: np.ndarray, sample_weig
 
 def compute_clip_bounds(y_train: np.ndarray, t_train: np.ndarray) -> tuple[float, float, float, float, float]:
     """Return ``(y_clip_low, y_clip_high, y_train_median, t_clip_low, t_clip_high)`` for the fitted-params dict."""
-    # Stash post-inverse y-clip bounds + train median for fallback. Use
-    # np.nanmedian so a NaN-bearing y_train doesn't silently make
-    # y_train_median == NaN -- the fallback constant is used at predict time
-    # when the transform is unsafe, and a NaN there would poison every row
-    # that triggered the fallback.
+    # Stash post-inverse y-clip bounds + train median for fallback. Use np.nanmedian so a NaN-bearing y_train doesn't silently make y_train_median == NaN -- the
+    # fallback constant is used at predict time when the transform is unsafe, and a NaN there would poison every row that triggered the fallback.
     y_clip_low, y_clip_high = _y_train_clip_bounds(y_train)
     y_train_median = float(np.nanmedian(y_train))
     if not np.isfinite(y_train_median):
@@ -122,12 +108,9 @@ def compute_clip_bounds(y_train: np.ndarray, t_train: np.ndarray) -> tuple[float
         )
         y_train_median = 0.0
 
-    # T-scale clip bounds. Inner predict() can blow out far past the T-train
-    # envelope on heavy-tail residual targets (prod: un-calibrated XGB Huber
-    # produced T_hat in [-50,+340] for T_train in [-50,+50]; the y-clip only
-    # catches the part outside [y_min,y_max], not the extrapolated middle).
-    # T-clip BEFORE inverse uses MAD-scaled bounds (median(T) +/- 10*MAD), so
-    # in-distribution mass is unaffected while gross blow-up is bounded.
+    # T-scale clip bounds. Inner predict() can blow out far past the T-train envelope on heavy-tail residual targets (prod: un-calibrated XGB Huber produced T_hat in
+    # [-50,+340] for T_train in [-50,+50]; the y-clip only catches the part outside [y_min,y_max], not the extrapolated middle). T-clip BEFORE inverse uses MAD-scaled
+    # bounds (median(T) +/- 10*MAD), so in-distribution mass is unaffected while gross blow-up is bounded.
     t_finite = t_train[np.isfinite(t_train)]
     if t_finite.size >= 10:
         t_med = float(np.median(t_finite))
@@ -153,22 +136,16 @@ def stamp_feature_counts_and_stats(est: Any, X: Any, estimator: Any, transform: 
         est.feature_names_in_ = list(X.columns)
     except AttributeError:
         pass
-    # Stamp the feature count the WRAPPER saw at the X boundary so the
-    # class-level ``n_features_in_`` property reports a value consistent
-    # with ``feature_names_in_``. For grouped transforms the inner is fit on
-    # F-1 columns (group_column dropped), so delegating to ``inner.n_features_in_``
-    # would under-count by one and break the sklearn
-    # ``n_features_in_ == len(feature_names_in_)`` invariant. Prefer the
-    # column count when available; else fall back to the inner's count.
+    # Stamp the feature count the WRAPPER saw at the X boundary so the class-level ``n_features_in_`` property reports a value consistent with ``feature_names_in_``.
+    # For grouped transforms the inner is fit on F-1 columns (group_column dropped), so delegating to ``inner.n_features_in_`` would under-count by one and break the
+    # sklearn ``n_features_in_ == len(feature_names_in_)`` invariant. Prefer the column count when available; else fall back to the inner's count.
     _names = getattr(est, "feature_names_in_", None)
     if _names is not None:
         est._n_features_in_wrapper = len(_names)
     else:
         _inner_n = getattr(estimator, "n_features_in_", None)
         if _inner_n is not None:
-            # ndarray X with grouped transform: inner saw F-1 (group col was
-            # dropped); add it back so the count matches what the wrapper
-            # ingested.
+            # ndarray X with grouped transform: inner saw F-1 (group col was dropped); add it back so the count matches what the wrapper ingested.
             _extra = 1 if (transform.requires_groups and est.group_column) else 0
             est._n_features_in_wrapper = int(_inner_n) + _extra
     # Live counters initialised lazily by predict.

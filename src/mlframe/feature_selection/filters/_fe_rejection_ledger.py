@@ -1,20 +1,15 @@
 """Per-gate FE REJECTION LEDGER (the rejection side of the Layer-54 provenance surface).
 
-User-facing question this layer answers: "WHY was this engineered candidate dropped?".
-``_mrmr_fe_provenance.py`` records the SURVIVING FE recipes (and - via
-``_produced_recipes_`` - the produced-but-screened survivors with their origin). The
-FE pair / candidate search, however, runs every candidate through ~6 GATES and SILENTLY
-discards the ones that miss; the session has repeatedly had to hand-instrument the search
-to recover which gate killed a given candidate and by how much. This layer makes that
-self-diagnosing: for every candidate a gate kills, it records the candidate (operands +
-operator/kind), WHICH gate killed it, the observed value, the threshold, and the MARGIN
-(how far it missed), plus the FE step index.
+User-facing question this layer answers: "WHY was this engineered candidate dropped?". ``_mrmr_fe_provenance.py`` records the SURVIVING FE recipes (and - via
+``_produced_recipes_`` - the produced-but-screened survivors with their origin). The FE pair / candidate search, however, runs every candidate through ~6 GATES
+and SILENTLY discards the ones that miss; the session has repeatedly had to hand-instrument the search to recover which gate killed a given candidate and by how
+much. This layer makes that self-diagnosing: for every candidate a gate kills, it records the candidate (operands + operator/kind), WHICH gate killed it, the
+observed value, the threshold, and the MARGIN (how far it missed), plus the FE step index.
 
 DESIGN
 ------
-``fe_rejection_ledger_`` is a pandas DataFrame populated at the very end of ``fit()`` from
-the raw records appended to ``self._fe_rejection_records_`` during the FE loop. One row per
-rejected candidate-per-gate. Columns:
+``fe_rejection_ledger_`` is a pandas DataFrame populated at the very end of ``fit()`` from the raw records appended to ``self._fe_rejection_records_`` during
+the FE loop. One row per rejected candidate-per-gate. Columns:
 
 - ``candidate``    : engineered-column name / pair label the gate rejected.
 - ``operands``     : tuple-as-string of the source column names / indices.
@@ -30,33 +25,29 @@ rejected candidate-per-gate. Columns:
 
 PURE ADDITIVE
 -------------
-This layer touches NO gate decision logic. Every record is built from values the gate
-ALREADY computed at its drop site (the ratio it compared, the floor it compared against,
-the per-name diagnostics the CMI gate already returns, the per-recipe fold pass-counts the
-stability vote already counts). The ledger only RECORDS - it never recomputes an MI, a
-permutation null, or a CMI. Cost is one ``list.append`` of a small dict per rejected
-candidate.
+This layer touches NO gate decision logic. Every record is built from values the gate ALREADY computed at its drop site (the ratio it compared, the floor it
+compared against, the per-name diagnostics the CMI gate already returns, the per-recipe fold pass-counts the stability vote already counts). The ledger only
+RECORDS - it never recomputes an MI, a permutation null, or a CMI. Cost is one ``list.append`` of a small dict per rejected candidate.
 
 DEFAULT-ON, MEMORY-CAPPED
 -------------------------
-Every fitted MRMR carries ``fe_rejection_ledger_`` - there is no opt-in flag (mirrors
-``fe_provenance_``). To bound memory on pathological wide frames (hundreds of thousands of
-rejected pair candidates on very-wide-p fits) the raw record list is capped at
-``FE_REJECTION_LEDGER_CAP`` records (or ``MRMR(fe_rejection_ledger_cap=...)`` when set on the
-instance); once the cap is hit further records are dropped and a single ``_capped`` marker
-row is recorded so the truncation is never silent (per the no-silent-truncation rule). The
-default cap is 500k records (~100-200 MB worst case) so realistic fits, including very-wide-p
-ones, keep the full ledger; raise it further via the constructor param if needed.
+Every fitted MRMR carries ``fe_rejection_ledger_`` - there is no opt-in flag (mirrors ``fe_provenance_``). To bound memory on pathological wide frames (hundreds
+of thousands of rejected pair candidates on very-wide-p fits) the raw record list is capped at ``FE_REJECTION_LEDGER_CAP`` records (or
+``MRMR(fe_rejection_ledger_cap=...)`` when set on the instance); once the cap is hit further records are dropped and a single ``_capped`` marker row is recorded
+so the truncation is never silent (per the no-silent-truncation rule). The default cap is 500k records (~100-200 MB worst case) so realistic fits, including
+very-wide-p ones, keep the full ledger; raise it further via the constructor param if needed.
 """
 from __future__ import annotations
 
 import logging as _logging
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Optional
 
 import numpy as np
 import pandas as pd
+import itertools
 import logging
+import re
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
 from mlframe.utils.log_throttle import log_throttle
 
@@ -88,21 +79,20 @@ FE_GATE_LABELS = (
     "final_subsumption",  # end-of-fit pass: a column carrying no information beyond the compounds
     "raw_redundancy_drop",  # raw operand conditionally subsumed by a surviving engineered child
     "selection_compaction",  # end-of-fit selection compaction: an engineered column that was redundant, or replaced by another one the reason names
+    "sir_additive_baseline",  # SIR direction whose MI does not beat the additive fit of its own source columns
     "family_failed",  # a whole FE family raised and the fit went on without its columns (the exception type and message are in ``reason``)
     "ledger_capped",  # synthetic marker: records dropped past the memory cap
 )
 
 
-# Raw-record list memory cap (module-level fallback; override per-instance via
-# ``MRMR(fe_rejection_ledger_cap=...)``). Realistic fits stay far below this; the cap only
-# guards a pathological wide-frame fit from accumulating an unbounded ledger. When exceeded a
-# single ``ledger_capped`` marker row is recorded so the truncation is visible (never silent).
+# Raw-record list memory cap (module-level fallback; override per-instance via ``MRMR(fe_rejection_ledger_cap=...)``). Realistic fits stay far below this; the cap
+# only guards a pathological wide-frame fit from accumulating an unbounded ledger. When exceeded a single ``ledger_capped`` marker row is recorded so the
+# truncation is visible (never silent).
 FE_REJECTION_LEDGER_CAP: int = 500_000
 
 
-# Ledger DataFrame schema. ``compute_fe_rejection_ledger`` returns an empty frame with this
-# column order when there are no records, so downstream callers can ``.iterrows()`` without a
-# column-existence check (mirrors the provenance helper).
+# Ledger DataFrame schema. ``compute_fe_rejection_ledger`` returns an empty frame with this column order when there are no records, so downstream callers can
+# ``.iterrows()`` without a column-existence check (mirrors the provenance helper).
 _LEDGER_COLUMNS: tuple[str, ...] = (
     "candidate",
     "operands",
@@ -185,8 +175,16 @@ def drain_pair_records(mrmr_self: Any, records: Any, step: int) -> None:
             )
 
 
-def record_raw_redundancy_drop(mrmr_self: Any, name: str, cmi: float, floor: float, excess: float, marginal_excess: float) -> None:
-    """Ledger row for a raw operand the redundancy sweep dropped: ``observed`` is its debiased conditional excess, ``threshold`` the share of its own marginal excess it had to retain."""
+def record_raw_redundancy_drop(
+    mrmr_self: Any, name: str, cmi: float, floor: float, excess: float, marginal_excess: float, subsumers: "Optional[list[str]]" = None
+) -> None:
+    """Ledger row for a raw operand the redundancy sweep dropped: ``observed`` is its debiased conditional excess, ``threshold`` the share of its own marginal excess it had to retain.
+
+    ``subsumers`` (the engineered children the verdict rests on) are kept in ``_raw_redundancy_subsumers_``: when a later pass removes all of them, the verdict no longer holds."""
+    if subsumers:
+        held = dict(getattr(mrmr_self, "_raw_redundancy_subsumers_", None) or {})
+        held[str(name)] = [str(s) for s in subsumers]
+        mrmr_self._raw_redundancy_subsumers_ = held
     record_fe_rejection(
         mrmr_self, gate="raw_redundancy_drop", candidate=name, operator="raw", observed=excess, threshold=marginal_excess,
         reason=f"conditional MI {cmi:.5f} against permutation floor {floor:.5f}: subsumed by a surviving engineered child",
@@ -208,18 +206,6 @@ def record_family_failure(mrmr_self: Any, family: str, exc: BaseException) -> No
     )
 
 
-def fe_rejection_ledger_saturated(mrmr_self: Any) -> bool:
-    """Whether the rejection ledger is past its cap AND already holds its ``ledger_capped`` marker, so a further :func:`record_fe_rejection` call returns at once and records nothing.
-
-    A caller that builds its arguments (the candidate string, the operand names) for every candidate of a wide pool can ask first and skip that work: at 1000 columns the pair screen alone fills the
-    500000-record ledger, and the rest of the pairs formatted their arguments for a call that dropped them. The state at exactly the cap is not saturated: the next call appends the marker."""
-    records = getattr(mrmr_self, "_fe_rejection_records_", None)
-    if records is None:
-        return False
-    _cap_cfg = getattr(mrmr_self, "fe_rejection_ledger_cap", None)
-    return len(records) > int(FE_REJECTION_LEDGER_CAP if _cap_cfg is None else _cap_cfg)
-
-
 def record_fe_rejection(
     mrmr_self: Any,
     *,
@@ -236,23 +222,19 @@ def record_fe_rejection(
 ) -> None:
     """Append ONE rejection record to ``mrmr_self._fe_rejection_records_``.
 
-    Pure-record: never recomputes anything. ``margin`` defaults to ``observed - threshold``
-    when both are finite and ``margin`` is not supplied. Memory-capped: once the list reaches
-    the effective cap (``mrmr_self.fe_rejection_ledger_cap`` if set, else module-default
-    ``FE_REJECTION_LEDGER_CAP``) a single ``ledger_capped`` marker is appended (so the cap is
-    never silent) and subsequent records are dropped. Swallows its OWN errors - an
-    instrumentation failure must never break the FE search.
+    Pure-record: never recomputes anything. ``margin`` defaults to ``observed - threshold`` when both are finite and ``margin`` is not supplied. Memory-capped: once
+    the list reaches the effective cap (``mrmr_self.fe_rejection_ledger_cap`` if set, else module-default ``FE_REJECTION_LEDGER_CAP``) a single ``ledger_capped``
+    marker is appended (so the cap is never silent) and subsequent records are dropped. Swallows its OWN errors - an instrumentation failure must never break the FE
+    search.
     """
     try:
         records = getattr(mrmr_self, "_fe_rejection_records_", None)
         if records is None:
             records = []
             mrmr_self._fe_rejection_records_ = records
-        # Configurable per-instance (``fe_rejection_ledger_cap``, default None -> module default). At
-        # very wide p (hundreds-of-thousands-of-columns use case) a fixed 50k cap is reached
-        # after tens of thousands of ALREADY-expensive candidate evaluations, losing FE debugging
-        # visibility for the rest of the fit even though each record is small (~200-400 bytes): raising
-        # the cap 10x costs low-single-digit-MB extra, cheap on any real host.
+        # Configurable per-instance (``fe_rejection_ledger_cap``, default None -> module default). At very wide p (hundreds-of-thousands-of-columns use case) a fixed 50k
+        # cap is reached after tens of thousands of ALREADY-expensive candidate evaluations, losing FE debugging visibility for the rest of the fit even though each
+        # record is small (~200-400 bytes): raising the cap 10x costs low-single-digit-MB extra, cheap on any real host.
         _cap_cfg = getattr(mrmr_self, "fe_rejection_ledger_cap", None)
         effective_cap = int(FE_REJECTION_LEDGER_CAP if _cap_cfg is None else _cap_cfg)
         n = len(records)
@@ -302,14 +284,26 @@ def record_fe_rejection(
         log_throttle(logger, "_fe_rejection_ledger.rejection_failed", logging.WARNING, "MRMR FE rejection ledger record failed (%s); skipping.", exc)
 
 
-class PairRejection:
+class PairRejection(tuple):
     """A pair-screen rejection kept as raw values and written out as a ledger row only when the ledger is read. The screen of a wide pool rejects hundreds of thousands of pairs; formatting
-    the candidate, operand and name strings of each as it happens took seconds of Python (about 25 us a record at 500000 x 1000) for rows nobody reads in most fits."""
+    the candidate, operand and name strings of each as it happens took seconds of Python (about 25 us a record at 500000 x 1000) for rows nobody reads in most fits. A tuple subclass: building one
+    is a single C call (an ``__init__`` assigning seven slots cost 2.6 us a record)."""
 
-    __slots__ = ("cols", "gate", "observed", "pair", "reason", "step", "threshold")
+    __slots__ = ()
 
-    def __init__(self, pair: Any, gate: str, observed: Any, threshold: Any, reason: str, step: int, cols: Any) -> None:
-        self.pair, self.gate, self.observed, self.threshold, self.reason, self.step, self.cols = pair, gate, observed, threshold, reason, step, cols
+    def __new__(cls, pair: Any, gate: str, observed: Any, threshold: Any, reason: str, step: int, cols: Any) -> "PairRejection":
+        return tuple.__new__(cls, (pair, gate, observed, threshold, reason, step, cols))
+
+    def __getnewargs__(self) -> tuple:
+        return tuple(self)
+
+    pair = property(lambda self: self[0])
+    gate = property(lambda self: self[1])
+    observed = property(lambda self: self[2])
+    threshold = property(lambda self: self[3])
+    reason = property(lambda self: self[4])
+    step = property(lambda self: self[5])
+    cols = property(lambda self: self[6])
 
     def as_row(self) -> dict:
         """The full ledger row (the dict ``record_fe_rejection`` would have appended for the same arguments)."""
@@ -327,9 +321,13 @@ def record_pair_rejection(mrmr_self: Any, pair: Any, gate: str, observed: Any, t
     records = getattr(mrmr_self, "_fe_rejection_records_", None)
     if records is not None:
         _cap_cfg = getattr(mrmr_self, "fe_rejection_ledger_cap", None)
-        if len(records) < int(FE_REJECTION_LEDGER_CAP if _cap_cfg is None else _cap_cfg):
-            records.append(PairRejection(pair, gate, observed, threshold, reason, step, cols))
+        _cap = int(FE_REJECTION_LEDGER_CAP if _cap_cfg is None else _cap_cfg)
+        _len = len(records)
+        if _len < _cap:
+            records.append(tuple.__new__(PairRejection, (pair, gate, observed, threshold, reason, step, cols)))
             return
+        if _len > _cap:
+            return  # past the cap marker: nothing more is recorded
     record_fe_rejection(
         mrmr_self, gate=gate, candidate=str(pair), operands=pair, operator="pair", operand_names="(" + ", ".join(str(cols[i]) for i in pair) + ")",
         observed=observed, threshold=threshold, reason=reason, step=step,
@@ -339,6 +337,153 @@ def record_pair_rejection(mrmr_self: Any, pair: Any, gate: str, observed: Any, t
 def ledger_rows(records: Any) -> list:
     """``records`` with every :class:`PairRejection` written out as its row (other records are rows already)."""
     return [r.as_row() if isinstance(r, PairRejection) else r for r in (records or ())]
+
+
+_INT_TUPLE_TEXT = re.compile(r"\((-?\d+(?:, -?\d+)*),?\)")
+
+
+def _wanted_int_tuples(wanted: "set[str]") -> "set[tuple] | None":
+    """The tuples of integers whose ``str`` is a wanted text, or ``None`` when some wanted text could be the ``str`` of a plain tuple of other values.
+
+    A text no plain tuple prints is skipped: a tuple of two or more items prints ", " between them, a 1-tuple ends in ",)", the empty one is "()"; ``(c__add__a)`` is none of them.
+    """
+    out = set()
+    for w in wanted:
+        if not w.startswith("(") or (", " not in w and not w.endswith(",)") and w != "()"):
+            continue
+        m = _INT_TUPLE_TEXT.fullmatch(w)
+        if m is None:
+            return None
+        t = tuple(int(v) for v in m.group(1).split(", "))
+        if repr(t) != w:  # the canonical text only ("(01, 2)" is not one)
+            return None
+        out.add(t)
+    return out
+
+
+def last_gate_by_candidate(records: Any, wanted: "set[str] | None" = None) -> "dict[str, str]":
+    """``{candidate: last gate that rejected it}`` over ``records``; a :class:`PairRejection` contributes its candidate and gate without writing out the rest of its row.
+
+    ``wanted``: the only candidates the caller will look up (the map then holds no others). A pair rejection's candidate is the text of a tuple of column positions (``"(12, 45)"``), so it is
+    formatted only when a wanted name could be one: formatting every pair of a wide screen (hundreds of thousands) was a second of host time at the end of a 100000 x 1000 fit, for keys
+    no output name matches."""
+    last: "dict[str, str]" = {}
+    pairs_wanted = wanted is None or any(w.startswith("(") for w in wanted)
+    # a wanted text that is a printed tuple of integers is matched by the tuple first (a hash lookup), so a pair is formatted only when it can be one: the names of engineered columns
+    # also start with "(" (``(c__add__a)``) and made every pair of the screen formatted; ``None`` when some wanted text could print a tuple of other values (every pair is formatted then)
+    pair_tuples = _wanted_int_tuples(wanted) if wanted is not None and pairs_wanted else None
+    if pair_tuples is not None and not pair_tuples:
+        pairs_wanted = False  # no wanted text is a printed tuple: no pair can be one, so the pair records are passed over without the tuple lookup
+    for r in records or ():
+        if type(r) is PairRejection:
+            if pairs_wanted and r[1]:
+                if pair_tuples is not None and type(r[0]) is tuple:  # a plain tuple prints as one of the wanted integer tuples only when it equals it
+                    try:
+                        if r[0] not in pair_tuples:
+                            continue
+                    except TypeError:  # an unhashable item: formatted below
+                        pass
+                key = str(r[0])
+                if wanted is None or key in wanted:
+                    last[key] = str(r[1])
+        elif isinstance(r, dict) and r.get("gate") and r.get("candidate") is not None:
+            key = str(r["candidate"])
+            if wanted is None or key in wanted:
+                last[key] = str(r["gate"])
+    return last
+
+
+def _pair_ledger_frame_build(mrmr_self: Any, records: Any, columns: "list[str]") -> "pd.DataFrame | None":
+    """:func:`_ledger_frame` for a ledger of :class:`PairRejection` rows (plus any plain row dicts, e.g. the cap marker) over plain non-negative integer positions and one shared column-name
+    list, built from whole columns (one comprehension per column, each distinct text formatted from the integers directly) instead of one Python pass per record: the operand names are
+    resolved here too, so the caller's :func:`_resolve_index_columns` pass is not needed. ``None`` when the records do not fit that shape (the per-record builder runs).
+    """
+    if not records:
+        return None
+    pr_idx = [i for i, r in enumerate(records) if type(r) is PairRejection]
+    if not pr_idx:
+        return None
+    d_idx = [i for i, r in enumerate(records) if type(r) is not PairRejection]
+    if any(type(records[i]) is not dict for i in d_idx):
+        return None
+    prs = [records[i] for i in pr_idx]
+    pairs, gates, obs_v, thr_v, reasons, steps, cols_v = zip(*prs)  # one C pass transposes the records into field columns
+    cols0 = cols_v[0]
+    if cols_v.count(cols0) != len(cols_v):  # identity first, so the shared list costs a pointer compare each
+        return None
+    if set(map(type, pairs)) != {tuple} or set(map(len, pairs)) != {2}:
+        return None
+    try:
+        ab = np.fromiter(itertools.chain.from_iterable(pairs), dtype=np.int64, count=2 * len(pairs)).reshape(-1, 2)  # a non-integer entry raises: the per-record builder runs
+    except (TypeError, ValueError, OverflowError) as exc:
+        logger.debug("pair ledger columnar build skipped (%s); per-record builder used", type(exc).__name__)
+        return None
+    if int(ab.min()) < 0 or any(type(v) is not int for v in pairs[0]):
+        return None
+    fni = getattr(mrmr_self, "feature_names_in_", None)
+    have_names = fni is not None
+    names = [str(n) for n in fni] if fni is not None else []
+    if have_names and not names:
+        return None
+    raw_names = [str(c) for c in cols0] if not have_names else []
+    if not have_names and int(ab.max()) >= len(raw_names):
+        return None  # the per-record builder raises the same IndexError and the caller returns the empty frame
+    # the strings below are built by whole-array concatenation of the per-index texts, not one f-string per record
+    ia, ib = ab[:, 0], ab[:, 1]
+    top = int(ab.max()) + 1
+    idx_txt = np.asarray([str(i) for i in range(top)], dtype=object)
+    texts = ["(%s, %s)" % ab_ for ab_ in zip(idx_txt[ia].tolist(), idx_txt[ib].tolist())]
+    try:
+        # Intentional float64: ledger statistics are reported as Python floats
+        obs_a = np.asarray(obs_v, dtype=np.float64)
+        # Intentional float64: ledger statistics are reported as Python floats
+        thr_a = np.asarray(thr_v, dtype=np.float64)
+    except (TypeError, ValueError):
+        # Intentional float64: ledger statistics are reported as Python floats
+        obs_a = np.asarray([_safe_float(v) for v in obs_v], dtype=np.float64)
+        # Intentional float64: ledger statistics are reported as Python floats
+        thr_a = np.asarray([_safe_float(v) for v in thr_v], dtype=np.float64)
+    ok = np.isfinite(obs_a) & np.isfinite(thr_a)
+    with np.errstate(invalid="ignore"):
+        mrg = np.where(ok, obs_a - thr_a, np.nan).tolist()
+    obs, thr = obs_a.tolist(), thr_a.tolist()
+    if have_names:
+        n_names = len(names)
+        nm_txt = np.asarray([names[i] if i < n_names else f"<engineered#{i}>" for i in range(top)], dtype=object)
+    else:
+        nm_txt = np.asarray([raw_names[i] for i in range(top)], dtype=object)
+    onames = ["(%s, %s)" % ab_ for ab_ in zip(nm_txt[ia].tolist(), nm_txt[ib].tolist())]
+    fast: "dict[str, list]" = {
+        "candidate": texts, "operands": texts, "operator": ["pair"] * len(prs), "gate": [str(g) for g in gates], "observed": obs, "threshold": thr, "margin": mrg,
+        "reason": [str(g) for g in reasons], "step": [int(g) for g in steps], "operand_names": onames,
+    }
+    if not d_idx:
+        return pd.DataFrame(fast, columns=columns)  # copy-ok: the columns are Python lists built just above, there is no shared buffer to copy
+    rows = [records[i] for i in d_idx]
+    render = _operand_renderer(names) if have_names else None
+    merged: dict = {}
+    for c in columns:
+        col = np.empty(len(pr_idx) + len(d_idx), dtype=object)
+        col[pr_idx] = np.asarray(fast[c], dtype=object) if len(fast[c]) else np.empty(0, dtype=object)
+        if c == "operand_names" and render is not None:
+            col[d_idx] = [render(r.get("operands")) for r in rows]
+        else:
+            col[d_idx] = [r.get(c) for r in rows]
+        merged[c] = col.tolist()
+    return pd.DataFrame(merged, columns=columns)  # copy-ok: the columns are Python lists built just above, there is no shared buffer to copy
+
+
+def _pair_ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> "pd.DataFrame | None":
+    """:func:`_pair_ledger_frame_build` with the cyclic collector paused: it builds half a million tuples and strings that hold no cycles, and the collections they trigger were a quarter of the time."""
+    import gc
+
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        return _pair_ledger_frame_build(mrmr_self, records, columns)
+    finally:
+        if was_enabled:
+            gc.enable()
 
 
 def _ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> pd.DataFrame:
@@ -368,17 +513,21 @@ def _ledger_frame(mrmr_self: Any, records: Any, columns: "list[str]") -> pd.Data
     return pd.DataFrame(out, columns=columns)  # copy-ok: the columns are Python lists built just above, there is no shared buffer to copy
 
 
-def compute_fe_rejection_ledger(mrmr_self: Any) -> pd.DataFrame:
-    """Build the ``fe_rejection_ledger_`` DataFrame from ``_fe_rejection_records_``.
+def compute_fe_rejection_ledger(mrmr_self: Any, records: Any = None) -> pd.DataFrame:
+    """Build the ``fe_rejection_ledger_`` DataFrame from ``records`` (default: ``_fe_rejection_records_``).
 
     Pure-read; returns an empty (correctly-shaped) frame when there are no records.
     """
     columns = list(_LEDGER_COLUMNS)
     empty = pd.DataFrame({col: pd.Series([], dtype=object) for col in columns}, copy=False)
-    records = getattr(mrmr_self, "_fe_rejection_records_", None)
+    if records is None:
+        records = getattr(mrmr_self, "_fe_rejection_records_", None)
     if not records:
         return empty
     try:
+        df = _pair_ledger_frame(mrmr_self, records, columns)
+        if df is not None:
+            return df
         df = _ledger_frame(mrmr_self, records, columns)
     except Exception as exc:
         logger.warning("MRMR fe_rejection_ledger_ build failed (%s); returning empty.", exc)
@@ -443,11 +592,10 @@ def _render_distinct(operands: Any, row: "Callable[[Any], str]") -> "list[str]":
 def _resolve_index_columns(mrmr_self: Any, df: pd.DataFrame) -> None:
     """Add readable ``operand_names`` beside the raw positional ``operands``, in place.
 
-    The pair-level gates record positions into the FE working matrix, not names, so a row reads
-    ``(2, 3)`` and the reader has to reconstruct the column order to learn it means ``(c, d)``. Worse, a
-    position at or beyond the raw column count is an ENGINEERED column appended to the pool, which is
-    indistinguishable from a raw one by looking at the number. Both cost real debugging time, so resolve
-    what can be resolved and leave the rest visibly marked rather than silently ambiguous.
+    The pair-level gates record positions into the FE working matrix, not names, so a row reads ``(2, 3)`` and the reader has to reconstruct the column order to
+    learn it means ``(c, d)``. Worse, a position at or beyond the raw column count is an ENGINEERED column appended to the pool, which is indistinguishable from a
+    raw one by looking at the number. Both cost real debugging time, so resolve what can be resolved and leave the rest visibly marked rather than silently
+    ambiguous.
     """
     try:
         # feature_names_in_ is an ndarray after fit; ``arr or []`` raised "truth value ... ambiguous".
@@ -474,16 +622,44 @@ def populate_fe_admission_ledger(mrmr_self: Any) -> None:
         mrmr_self.fe_admission_ledger_ = pd.DataFrame({c: pd.Series([], dtype=object) for c in _ADMISSION_COLUMNS}, copy=False)
 
 
+#: ``__dict__`` key of the records whose ledger frame is still to be built (see :func:`populate_fe_rejection_ledger` and :func:`pending_rejection_ledger`).
+PENDING_LEDGER_KEY = "_fe_rejection_ledger_src_"
+
+
+def pending_rejection_ledger(mrmr_self: Any) -> pd.DataFrame:
+    """The ``fe_rejection_ledger_`` read of an estimator whose frame is still pending: built from the kept records once, stored in ``__dict__`` and returned. Raises ``AttributeError`` when there is
+    neither a frame nor pending records (an unfitted estimator reads as one without the attribute, as before)."""
+    d = mrmr_self.__dict__
+    if "fe_rejection_ledger_" in d:
+        return d["fe_rejection_ledger_"]
+    if PENDING_LEDGER_KEY not in d:
+        raise AttributeError("fe_rejection_ledger_")
+    try:
+        led = compute_fe_rejection_ledger(mrmr_self, d[PENDING_LEDGER_KEY])
+    except Exception as exc:
+        logger.warning("MRMR: fe_rejection_ledger_ build failed (%s: %s); it is empty.", type(exc).__name__, exc)
+        led = pd.DataFrame({col: pd.Series([], dtype=object) for col in _LEDGER_COLUMNS}, copy=False)
+    d["fe_rejection_ledger_"] = led
+    d.pop(PENDING_LEDGER_KEY, None)
+    return led
+
+
 @fe_timed("stage:fe_rejection_ledger")
 def populate_fe_rejection_ledger(mrmr_self: Any) -> None:
     """Run ``compute_fe_rejection_ledger`` and stash the result on the estimator.
 
-    Mirrors ``populate_fe_provenance``: wrapped here so the parent module stays under its LOC
-    budget and the fallback schema is centralised. Never raises.
+    Mirrors ``populate_fe_provenance``: wrapped here so the parent module stays under its LOC budget and the fallback schema is centralised. Never raises.
     """
     try:
-        _led = compute_fe_rejection_ledger(mrmr_self)  # resolves the operand names itself: a second pass over the 500000 records of a large fit was 4 s
-        mrmr_self.fe_rejection_ledger_ = _led
+        if isinstance(getattr(type(mrmr_self), "fe_rejection_ledger_", None), property):
+            # the estimator builds the frame when the attribute is first read (pending_rejection_ledger): formatting the half a million rows of a wide fit was 1.5 s at the end of every fit
+            # with the card idle, for a frame most fits never read. The records list is kept by reference: the next fit starts a new list, so this one is not changed after the fit.
+            d = mrmr_self.__dict__
+            d.pop("fe_rejection_ledger_", None)
+            records = getattr(mrmr_self, "_fe_rejection_records_", None)
+            d[PENDING_LEDGER_KEY] = records if records is not None else []
+        else:
+            mrmr_self.fe_rejection_ledger_ = compute_fe_rejection_ledger(mrmr_self)  # resolves the operand names itself: a second pass over the 500000 records of a large fit was 4 s
         populate_fe_admission_ledger(mrmr_self)
     except Exception as exc:
         logger.warning(
@@ -497,8 +673,7 @@ def populate_fe_rejection_ledger(mrmr_self: Any) -> None:
 def get_fe_rejection_report(mrmr_self: Any) -> str:
     """Render ``fe_rejection_ledger_`` as a single human-readable string.
 
-    Header summarises rejection counts per gate; body is the full DataFrame. Returns an
-    explanatory message (never raises) when the ledger is empty / missing.
+    Header summarises rejection counts per gate; body is the full DataFrame. Returns an explanatory message (never raises) when the ledger is empty / missing.
     """
     led = getattr(mrmr_self, "fe_rejection_ledger_", None)
     if led is None or not isinstance(led, pd.DataFrame) or led.empty:

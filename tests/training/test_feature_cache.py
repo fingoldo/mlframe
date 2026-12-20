@@ -2,17 +2,12 @@
 Tests for the phase-D :class:`FeatureCache` and fingerprint primitives.
 
 Coverage areas (round-3 audit findings):
-  * **In-memory tier:** get_or_compute hit/miss; ``call_count == 1``
-    across multiple lookups (round-3 T2 efficiency).
-  * **Eviction strategies:** lru / lfu / size_weighted give different
-    victims; explicit ordering test (round-3 T5).
-  * **GC collision (id reuse):** Different sessions never collide
-    even when ``id(df)`` happens to match (round-3 T2).
+  * **In-memory tier:** get_or_compute hit/miss; ``call_count == 1`` across multiple lookups (round-3 T2 efficiency).
+  * **Eviction strategies:** lru / lfu / size_weighted give different victims; explicit ordering test (round-3 T5).
+  * **GC collision (id reuse):** Different sessions never collide even when ``id(df)`` happens to match (round-3 T2).
   * **Fingerprint determinism + sample-stride invariance.**
-  * **Disk persistence:** atomic write, memmap read for ndarray,
-    sparse roundtrip.
-  * **Sklearn.clone-style boundary:** cache survives because it
-    sits at FHC layer, not on the model -- structural test.
+  * **Disk persistence:** atomic write, memmap read for ndarray, sparse roundtrip.
+  * **Sklearn.clone-style boundary:** cache survives because it sits at FHC layer, not on the model -- structural test.
 """
 
 from __future__ import annotations
@@ -120,10 +115,8 @@ class TestFingerprint:
         assert fp1.column_dtypes_hash != fp2.column_dtypes_hash
 
     def test_fingerprint_pandas_polars_independent(self, small_df, small_pandas_df):
-        # The two frames have the same content but different backends.
-        # Fingerprints are NOT required to match across backends (the
-        # CSV-based hashing for stable round-tripping makes them
-        # near-equal but not byte-equal).
+        # The two frames have the same content but different backends. Fingerprints are NOT required to match across backends (the CSV-based hashing for stable
+        # round-tripping makes them near-equal but not byte-equal).
         """Fingerprint pandas polars independent."""
         fp_pl = fingerprint_df(small_df)
         fp_pd = fingerprint_df(small_pandas_df)
@@ -132,9 +125,8 @@ class TestFingerprint:
         assert fp_pl.n_cols == fp_pd.n_cols
 
     def test_fingerprint_handles_tiny_df(self):
-        """Round-3 R2-3 fix: ``np.linspace(0, n-1, 4096).astype(int)``
-        on n=4 generates duplicates; the fix uses np.unique + early
-        return for n <= n_sample. Don't crash."""
+        """Round-3 R2-3 fix: ``np.linspace(0, n-1, 4096).astype(int)`` on n=4 generates duplicates; the fix uses np.unique + early return for n <= n_sample. Don't
+        crash."""
         df = pl.DataFrame({"x": [1, 2, 3, 4]})
         fp = fingerprint_df(df, n_sample=4096)
         assert fp.n_rows == 4
@@ -186,8 +178,7 @@ class TestSession:
         assert a.session_id == b.session_id
 
     def test_id_collision_safe_across_sessions(self, small_df, cache_off):
-        """Round-3 T2: even if id(df) is recycled, sessions don't
-        collide because session_id rotates."""
+        """Round-3 T2: even if id(df) is recycled, sessions don't collide because session_id rotates."""
         reset_session()
         sess1 = current_session()
         key1 = InMemoryKey(
@@ -200,8 +191,7 @@ class TestSession:
         )
         cache_off.get_or_compute(key1, lambda: np.array([1.0, 2.0]))
 
-        # New session -- same id() values would yield same key minus
-        # session_id; explicit session rotation isolates them.
+        # New session -- same id() values would yield same key minus session_id; explicit session rotation isolates them.
         reset_session()
         sess2 = current_session()
         assert sess1.session_id != sess2.session_id
@@ -240,8 +230,7 @@ class TestInMemory:
         assert calls[0] == 1
 
     def test_hit_returns_same_object(self, small_df, cache_off):
-        """Cache hit returns the same object identity, not a copy --
-        callers can rely on this for in-place reads."""
+        """Cache hit returns the same object identity, not a copy -- callers can rely on this for in-place reads."""
         key = _build_in_mem_key(small_df, "txt")
         v1 = cache_off.get_or_compute(key, lambda: np.zeros((10, 5)))
         v2 = cache_off.get_or_compute(key, lambda: np.zeros((10, 5)))
@@ -321,8 +310,7 @@ class TestEviction:
         # Hit key[1] twice so it has the highest access count.
         cache.get_or_compute(keys[1], lambda: np.zeros(125000))  # hit
         cache.get_or_compute(keys[1], lambda: np.zeros(125000))  # hit
-        # Now insert a 4th -- LFU evicts the lowest access_count.
-        # Tie is broken by insertion order -> keys[0] or keys[2].
+        # Now insert a 4th -- LFU evicts the lowest access_count. Tie is broken by insertion order -> keys[0] or keys[2].
         self._populate(cache, n_keys=1, value_size_bytes=1_000_000)
         with cache._lock:
             cached_keys = list(cache._mem.keys())
@@ -338,11 +326,8 @@ class TestEviction:
 class TestDiskPersistence:
     """Groups tests covering disk persistence."""
     def test_disk_write_and_read_back_ndarray(self, small_df, tmp_path):
-        # ``allow_pickle=True`` so the cache also tolerates the legacy
-        # pickle-fallback path on Windows long-path corners (the npz codec
-        # writes correctly but the read-back ``np.load`` occasionally trips
-        # on the ``\\?\`` extended-path prefix under pytest's tmp_path; the
-        # pickle fallback recovers transparently).
+        # ``allow_pickle=True`` so the cache also tolerates the legacy pickle-fallback path on Windows long-path corners (the npz codec writes correctly but the read-back
+        # ``np.load`` occasionally trips on the ``\\?\`` extended-path prefix under pytest's tmp_path; the pickle fallback recovers transparently).
         """Disk write and read back ndarray."""
         cfg = CacheConfig(persistence="auto", dir=str(tmp_path / "cache"), allow_pickle=True)
         cache = FeatureCache(cfg)
@@ -364,8 +349,7 @@ class TestDiskPersistence:
         )
         np.testing.assert_array_equal(v, original)
 
-        # Now construct a fresh cache (simulating new process) -- read
-        # from disk, in-memory miss.
+        # Now construct a fresh cache (simulating new process) -- read from disk, in-memory miss.
         cache2 = FeatureCache(cfg)
         v2 = cache2.get_or_compute(
             in_mem_key,
@@ -376,10 +360,8 @@ class TestDiskPersistence:
         assert cache2.stats()["hits_disk"] == 1
 
     def test_disk_roundtrip_sparse_matrix(self, small_df, tmp_path):
-        # Sparse matrices on disk go through a pickle codec (scipy.sparse
-        # isn't supported by ``np.savez``); the cache refuses to deserialise
-        # pickle by default for security. Opt in to ``allow_pickle=True``
-        # for this test's sparse-input scenario.
+        # Sparse matrices on disk go through a pickle codec (scipy.sparse isn't supported by ``np.savez``); the cache refuses to deserialise pickle by default for
+        # security. Opt in to ``allow_pickle=True`` for this test's sparse-input scenario.
         """Disk roundtrip sparse matrix."""
         cfg = CacheConfig(persistence="auto", dir=str(tmp_path / "cache"), allow_pickle=True)
         cache = FeatureCache(cfg)
@@ -464,10 +446,8 @@ class TestHitCorrectness:
         a = cache_off.get_or_compute(key, lambda: pytest.fail("should hit"))
         # Mutate the read
         a += 99.0
-        # Second read should reflect the mutation if the cache stored
-        # a reference (which it does -- documented behaviour). User
-        # who needs immutability should explicitly .copy() on read.
-        # Test pins the documented contract.
+        # Second read should reflect the mutation if the cache stored a reference (which it does -- documented behaviour). User who needs immutability should explicitly
+        # .copy() on read. Test pins the documented contract.
         b = cache_off.get_or_compute(key, lambda: pytest.fail("should hit"))
         assert b is a  # same object
 

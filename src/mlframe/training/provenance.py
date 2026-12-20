@@ -1,19 +1,14 @@
 """Provenance trail helpers.
 
-Each producer step in the suite (pre_screen, MRMR, RFECV, scaler/imputer/encoder,
-calibration, analyzer, drift) is responsible for stamping a small record into
-``metadata["provenance"][<step_name>]`` describing the SOURCE split used to fit
-that step (train / train_only / train+val / oof / val / test), the number of
+Each producer step in the suite (pre_screen, MRMR, RFECV, scaler/imputer/encoder, calibration, analyzer, drift) is responsible for stamping a small record into
+``metadata["provenance"][<step_name>]`` describing the SOURCE split used to fit that step (train / train_only / train+val / oof / val / test), the number of
 rows seen, the seed (if any), and a UTC timestamp.
 
-The downstream honest-diagnostics aggregator (``training.honest_diagnostics``)
-emits the full trail as a report table so a reviewer can verify at a glance
-that every fit step touched only train-side data.
+The downstream honest-diagnostics aggregator (``training.honest_diagnostics``) emits the full trail as a report table so a reviewer can verify at a glance that
+every fit step touched only train-side data.
 
-The helper is intentionally tiny and defensive: callers that already populated
-the dict pass ``metadata=None`` shaped as ``{}`` and we no-op. Producers must
-not crash the suite when provenance recording fails -- the trail is observability,
-not correctness-critical.
+The helper is intentionally tiny and defensive: callers that already populated the dict pass ``metadata=None`` shaped as ``{}`` and we no-op. Producers must not
+crash the suite when provenance recording fails -- the trail is observability, not correctness-critical.
 """
 from __future__ import annotations
 
@@ -41,25 +36,20 @@ def record_provenance(
     Parameters
     ----------
     metadata
-        The suite-level metadata dict (mutated in place). When ``None`` the call is a no-op,
-        so producers can call ``record_provenance(metadata, ...)`` unconditionally without
-        an outer ``if metadata is not None`` gate.
+        The suite-level metadata dict (mutated in place). When ``None`` the call is a no-op, so producers can call ``record_provenance(metadata, ...)`` unconditionally
+        without an outer ``if metadata is not None`` gate.
     step_name
-        Stable producer identifier (e.g. ``"pre_screen"``, ``"mrmr"``, ``"rfecv"``,
-        ``"preprocessing_pipeline"``, ``"post_calibrate"``, ``"target_distribution_analyzer"``).
-        Re-stamping the same step replaces the prior record (last write wins).
+        Stable producer identifier (e.g. ``"pre_screen"``, ``"mrmr"``, ``"rfecv"``, ``"preprocessing_pipeline"``, ``"post_calibrate"``,
+        ``"target_distribution_analyzer"``). Re-stamping the same step replaces the prior record (last write wins).
     source
-        Which split the producer FIT against. Must be one of ``VALID_SOURCES``; an unknown value
-        is recorded verbatim under ``source`` with a warning so downstream readers surface the
-        anomaly instead of silently dropping it.
+        Which split the producer FIT against. Must be one of ``VALID_SOURCES``; an unknown value is recorded verbatim under ``source`` with a warning so downstream
+        readers surface the anomaly instead of silently dropping it.
     n_rows
-        Row count of the split actually consumed by ``.fit``. Optional but strongly recommended;
-        a missing count masks downstream "fit on tiny slice" warnings.
+        Row count of the split actually consumed by ``.fit``. Optional but strongly recommended; a missing count masks downstream "fit on tiny slice" warnings.
     seed
         Seed used by the producer (None when the producer is deterministic / not seeded).
     extra
-        Additional, step-specific fields. Common keys: ``"cv_folds"`` for cross-validated
-        producers, ``"n_features_in"`` for selectors.
+        Additional, step-specific fields. Common keys: ``"cv_folds"`` for cross-validated producers, ``"n_features_in"`` for selectors.
     """
     if metadata is None:
         return

@@ -3,34 +3,25 @@
 Three presets curated for tabular FE workloads under
 ``train_mlframe_models_suite`` -> ``PreprocessingExtensionsConfig.pysr_enabled``:
 
-- ``minimal`` -- legacy-compatible (``[log, inv]``), with ``log`` upgraded to
-  ``safe_log`` so the predict-time NaN leak (GA picks ``log(x)`` that turns
-  negative on val/test) is fixed.
-- ``standard`` -- new default. Adds the operators most often productive on
-  numeric tabular targets: ratio (``-, /``), bounding (``max, min``),
-  saturating nonlinearity (``tanh``), polynomial (``square``), signed-magnitude
-  (``sign``), exponential (``exp``) and safe ``sqrt``. ``complexity_of_operators``
+- ``minimal`` -- legacy-compatible (``[log, inv]``), with ``log`` upgraded to ``safe_log`` so the predict-time NaN leak (GA picks ``log(x)`` that turns negative
+  on val/test) is fixed.
+- ``standard`` -- new default. Adds the operators most often productive on numeric tabular targets: ratio (``-, /``), bounding (``max, min``), saturating
+  nonlinearity (``tanh``), polynomial (``square``), signed-magnitude (``sign``), exponential (``exp``) and safe ``sqrt``. ``complexity_of_operators``
   + ``nested_constraints`` block the GA from wasting budget on runaway
   ``exp(exp(x))`` / ``log(log(x))`` trees.
-- ``physics`` -- trig + power identities for oscillatory / wave / ODE-like
-  signals (geo / well-log / time-series with seasonality).
+- ``physics`` -- trig + power identities for oscillatory / wave / ODE-like signals (geo / well-log / time-series with seasonality).
 
-Custom operators follow PySR's "return NaN, never throw" rule
-([operators.md](https://github.com/MilesCranmer/PySR/blob/master/docs/src/operators.md))
-so ``turbo=True`` SIMD eval stays safe. The Julia source strings live in
-``OPERATOR_JULIA_SIGNATURES``; ``extra_sympy_mappings`` rebinds them at
-predict-time for materialised feature columns.
+Custom operators follow PySR's "return NaN, never throw" rule ([operators.md](https://github.com/MilesCranmer/PySR/blob/master/docs/src/operators.md)) so
+``turbo=True`` SIMD eval stays safe. The Julia source strings live in ``OPERATOR_JULIA_SIGNATURES``; ``extra_sympy_mappings`` rebinds them at predict-time for
+materialised feature columns.
 """
 from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Tuple
 
-# Julia source strings for custom unary operators. Each MUST be total on the
-# Float range (never throw) so ``turbo=True`` SIMD codegen stays valid; the
-# guarded ones (safe_log, harmonic_mean, xlogy) return NaN on bad input. ``inv``
-# is not guarded: at 0 it returns +/-Inf in Julia and sympy's ``zoo`` at predict
-# time, so train- and predict-time disagree there (audit 24-F52, documented, not
-# changed). ``T`` is generic so f32 / f64 paths both compile.
+# Julia source strings for custom unary operators. Each MUST be total on the Float range (never throw) so ``turbo=True`` SIMD codegen stays valid; the guarded
+# ones (safe_log, harmonic_mean, xlogy) return NaN on bad input. ``inv`` is not guarded: at 0 it returns +/-Inf in Julia and sympy's ``zoo`` at predict time, so
+# train- and predict-time disagree there (audit 24-F52, documented, not changed). ``T`` is generic so f32 / f64 paths both compile.
 OPERATOR_JULIA_SIGNATURES: Dict[str, str] = {
     "safe_log": "safe_log(x::T) where {T} = x > zero(T) ? log(x) : T(NaN)",
     "safe_sqrt": "safe_sqrt(x::T) where {T} = x >= zero(T) ? sqrt(x) : sqrt(-x)",
@@ -45,9 +36,8 @@ OPERATOR_JULIA_SIGNATURES: Dict[str, str] = {
 def _make_extra_sympy_mappings() -> Dict[str, Callable[..., Any]]:
     """Predict-time sympy mappings for the custom operators.
 
-    sympy is imported lazily so importing this module stays free of the
-    sympy dep when callers only need the Julia signatures (e.g. preset
-    string lookup at config-validation time).
+    sympy is imported lazily so importing this module stays free of the sympy dep when callers only need the Julia signatures (e.g. preset string lookup at
+    config-validation time).
     """
     import sympy as sp
 
@@ -66,10 +56,8 @@ def _make_extra_sympy_mappings() -> Dict[str, Callable[..., Any]]:
 def _operators_for_preset(preset: str) -> Tuple[List[str], List[str]]:
     """Return ``(binary_operators, unary_operators)`` for the given preset.
 
-    Unary operators that are PySR built-ins (``square``, ``sign``, ``tanh``,
-    ``exp``, ``sin``, ``cos``, ``tan``, ``cube``) are passed by string name;
-    custom ones (``safe_log``, ``safe_sqrt``, ``inv``) are passed by the full
-    Julia signature so PySR registers them in ``Main`` scope.
+    Unary operators that are PySR built-ins (``square``, ``sign``, ``tanh``, ``exp``, ``sin``, ``cos``, ``tan``, ``cube``) are passed by string name; custom ones
+    (``safe_log``, ``safe_sqrt``, ``inv``) are passed by the full Julia signature so PySR registers them in ``Main`` scope.
     """
     if preset == "minimal":
         binary = ["+", "*"]
@@ -110,9 +98,7 @@ def _operators_for_preset(preset: str) -> Tuple[List[str], List[str]]:
 
 
 def _complexity_for_preset(preset: str) -> Dict[str, int]:
-    """Per-operator complexity weights. Cheaper ops = 1; expensive (`exp`,
-    nested `log/sqrt`) = 2-3 so the GA explores simpler structure first.
-    """
+    """Per-operator complexity weights. Cheaper ops = 1; expensive (`exp`, nested `log/sqrt`) = 2-3 so the GA explores simpler structure first."""
     if preset == "minimal":
         return {"safe_log": 2, "inv": 2}
     if preset == "standard":
@@ -145,9 +131,8 @@ def _complexity_for_preset(preset: str) -> Dict[str, int]:
 
 
 def _nested_constraints_for_preset(preset: str) -> Dict[str, Dict[str, int]]:
-    """Block runaway sub-tree patterns (``log(log(x))``, ``exp(exp(x))``,
-    ``sin(cos(x))``) by constraining how operators can be nested inside each
-    other. 0 = forbidden; default unconstrained.
+    """Block runaway sub-tree patterns (``log(log(x))``, ``exp(exp(x))``, ``sin(cos(x))``) by constraining how operators can be nested inside each other. 0 =
+    forbidden; default unconstrained.
     """
     if preset == "minimal":
         return {"safe_log": {"safe_log": 0}}
@@ -173,10 +158,8 @@ VALID_PRESETS = ("minimal", "standard", "physics")
 def get_preset_kwargs(preset: str) -> Dict[str, Any]:
     """Bundle everything PySR needs for a named preset.
 
-    Returns a dict suitable for splatting into ``PySRRegressor(**preset_kwargs,
-    ...)``: ``binary_operators``, ``unary_operators``,
-    ``complexity_of_operators``, ``nested_constraints``,
-    ``extra_sympy_mappings``.
+    Returns a dict suitable for splatting into ``PySRRegressor(**preset_kwargs, ...)``: ``binary_operators``, ``unary_operators``, ``complexity_of_operators``,
+    ``nested_constraints``, ``extra_sympy_mappings``.
     """
     binary, unary = _operators_for_preset(preset)
     return {

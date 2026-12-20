@@ -1,15 +1,11 @@
 """Regression coverage for the 2026-05-21 io.py fixes:
 
-1. ``save_mlframe_model`` emits a WARN when the dump exceeds 50 MB
-   (catches DataLoader / trainer / optimizer-state bloat in production logs).
-2. The Lightning bloat strip nullifies ``LightningModule._trainer`` and
-   ``PytorchLightningEstimator.prediction_datamodule`` for the pickle pass,
-   then restores them on the caller's in-memory payload.
+1. ``save_mlframe_model`` emits a WARN when the dump exceeds 50 MB (catches DataLoader / trainer / optimizer-state bloat in production logs).
+2. The Lightning bloat strip nullifies ``LightningModule._trainer`` and ``PytorchLightningEstimator.prediction_datamodule`` for the pickle pass, then restores
+   them on the caller's in-memory payload.
 
-The Lightning-bloat test reproduces the TVT-2026-05-21 scenario: a
-LightningModule whose ``_trainer`` attribute carries a heavy DataLoader-ish
-graph; the dump should be small AND the post-save in-memory object should
-still have ``_trainer`` restored so predict() / continued training works.
+The Lightning-bloat test reproduces the TVT-2026-05-21 scenario: a LightningModule whose ``_trainer`` attribute carries a heavy DataLoader-ish graph; the dump
+should be small AND the post-save in-memory object should still have ``_trainer`` restored so predict() / continued training works.
 """
 
 from __future__ import annotations
@@ -28,10 +24,8 @@ class _HeavyBlob:
     """Picklable payload-stand-in that's deliberately large enough to trip the 50 MB sensor."""
 
     def __init__(self, n_floats: int) -> None:
-        # ~8 bytes per float64. 8 MB per 1M floats. We want >50 MB on disk,
-        # so use 8M floats raw (~64 MB) and disable compression effectiveness
-        # by filling with random bytes (zstd defaults to level 3; random data
-        # compresses ~1:1).
+        # ~8 bytes per float64. 8 MB per 1M floats. We want >50 MB on disk, so use 8M floats raw (~64 MB) and disable compression effectiveness by filling with random
+        # bytes (zstd defaults to level 3; random data compresses ~1:1).
         rng = np.random.default_rng(0)
         self.payload = rng.bytes(n_floats * 8)
 
@@ -100,12 +94,9 @@ class _FakeEstimator:
 
 
 def test_save_size_sensor_auto_lean_retry_shrinks_oversized_dump(caplog):
-    """E2.1 (2026-05-21): when a non-lean save exceeds the 50 MB sensor threshold
-    AND the payload is a SimpleNamespace (lean is a no-op otherwise), the save
-    auto-retries with ``lean=True`` and overwrites the file. Caller's payload
-    is untouched (lean operates on a shallow copy)."""
-    # Use 10M rows of random per-split arrays so the non-lean dump exceeds the 50 MB
-    # sensor threshold after zstd-level-4 compression on random float32 data (~1:1).
+    """E2.1 (2026-05-21): when a non-lean save exceeds the 50 MB sensor threshold AND the payload is a SimpleNamespace (lean is a no-op otherwise), the save
+    auto-retries with ``lean=True`` and overwrites the file. Caller's payload is untouched (lean operates on a shallow copy)."""
+    # Use 10M rows of random per-split arrays so the non-lean dump exceeds the 50 MB sensor threshold after zstd-level-4 compression on random float32 data (~1:1).
     n_train = 10_000_000
     rng = np.random.default_rng(42)
     model_entry = SimpleNamespace(
@@ -142,10 +133,8 @@ def test_save_size_sensor_auto_lean_retry_shrinks_oversized_dump(caplog):
             size_mb_after < 5.0
         ), f"E2.1 auto_lean_retry failed: final dump is {size_mb_after:.1f} MB; expected the auto-retry with lean=True to strip the per-split arrays."
         msgs = [r.getMessage() for r in caplog.records]
-        # The E2.2 pre-pickle pre-check landed 2026-05-22 and supersedes the
-        # post-save auto-retry on payloads it can detect upfront. Either path
-        # is acceptable -- the contract is "oversized non-lean save ends up
-        # small on disk", which the strict size assertion above already checks.
+        # The E2.2 pre-pickle pre-check landed 2026-05-22 and supersedes the post-save auto-retry on payloads it can detect upfront. Either path is acceptable -- the
+        # contract is "oversized non-lean save ends up small on disk", which the strict size assertion above already checks.
         assert any(
             "auto-retrying with lean=True" in m or "[save-size-precheck]" in m for m in msgs
         ), f"E2.1: expected either the auto-retry log OR the pre-check log; got: {msgs}"
@@ -158,16 +147,12 @@ def test_save_size_sensor_auto_lean_retry_shrinks_oversized_dump(caplog):
 
 
 def test_pre_pickle_size_precheck_flips_lean_upfront(caplog):
-    """E2.2 (2026-05-22): when ``pympler.asizeof`` on the in-memory payload
-    exceeds ``auto_lean_pre_check_mb`` AND ``auto_lean_retry`` is on AND the
-    caller didn't pin ``lean=`` already, the save flips lean=True BEFORE the
-    fat pickle -- saves the fat-then-lean retry double-dump.
+    """E2.2 (2026-05-22): when ``pympler.asizeof`` on the in-memory payload exceeds ``auto_lean_pre_check_mb`` AND ``auto_lean_retry`` is on AND the caller didn't pin
+    ``lean=`` already, the save flips lean=True BEFORE the fat pickle -- saves the fat-then-lean retry double-dump.
 
     Bench (`bench_pympler_pre_pickle_check.py`): asizeof=0.5ms vs fat save
-    ~160ms at N=5M -- pre-check is essentially free and the savings on the
-    naive case scale linearly with N."""
-    # 10M-row payload: in-memory asizeof should comfortably exceed 100 MB
-    # so the pre-check fires.
+    ~160ms at N=5M -- pre-check is essentially free and the savings on the naive case scale linearly with N."""
+    # 10M-row payload: in-memory asizeof should comfortably exceed 100 MB so the pre-check fires.
     n_train = 10_000_000
     rng = np.random.default_rng(42)
     model_entry = SimpleNamespace(
@@ -213,10 +198,8 @@ def test_pre_pickle_size_precheck_flips_lean_upfront(caplog):
 
 
 def test_pre_pickle_precheck_disabled_when_threshold_zero(caplog):
-    """E2.2 (negative): ``auto_lean_pre_check_mb=0`` disables the pre-check
-    entirely. The post-save sensor + auto-retry path still kicks in if the
-    fat dump exceeds 50 MB, so the user can keep the legacy 2-dump behaviour
-    when they want full traceability."""
+    """E2.2 (negative): ``auto_lean_pre_check_mb=0`` disables the pre-check entirely. The post-save sensor + auto-retry path still kicks in if the fat dump exceeds 50
+    MB, so the user can keep the legacy 2-dump behaviour when they want full traceability."""
     n_train = 10_000_000
     rng = np.random.default_rng(42)
     model_entry = SimpleNamespace(
@@ -253,8 +236,7 @@ def test_pre_pickle_precheck_disabled_when_threshold_zero(caplog):
 
 
 def test_save_size_sensor_no_auto_lean_when_disabled(caplog):
-    """E2.1 (negative): when auto_lean_retry=False, the sensor fires and warns
-    but does NOT overwrite the file with a lean variant."""
+    """E2.1 (negative): when auto_lean_retry=False, the sensor fires and warns but does NOT overwrite the file with a lean variant."""
     # Larger payload so the sensor actually fires (>50 MB).
     n_train = 10_000_000
     rng = np.random.default_rng(42)
@@ -295,11 +277,8 @@ def test_save_size_sensor_no_auto_lean_when_disabled(caplog):
 
 
 def test_lean_strip_covers_oof_preds_and_probs():
-    """P0 #2 follow-up: ``oof_preds`` / ``oof_probs`` are large per-row arrays
-    stamped on the model SimpleNamespace at trainer.py:955 when
-    ``oof_n_splits >= 2``. They must be in _LEAN_STRIP_FIELDS so lean saves
-    don't leak ~16-32 MB of OOF data per model on 4M-row training as soon as
-    the caller flips oof_n_splits >= 2."""
+    """P0 #2 follow-up: ``oof_preds`` / ``oof_probs`` are large per-row arrays stamped on the model SimpleNamespace at trainer.py:955 when ``oof_n_splits >= 2``. They
+    must be in _LEAN_STRIP_FIELDS so lean saves don't leak ~16-32 MB of OOF data per model on 4M-row training as soon as the caller flips oof_n_splits >= 2."""
     from mlframe.training.io import _LEAN_STRIP_FIELDS
 
     assert (
@@ -309,17 +288,13 @@ def test_lean_strip_covers_oof_preds_and_probs():
 
 
 def test_lean_save_strips_large_per_split_arrays_under_threshold():
-    """2026-05-21 P0 #2: TVT prod log MLP dump = 135.8 MB on 4M-row training.
-    Root cause: ``train_eval.py:895`` called save_mlframe_model WITHOUT
-    ``lean=True``, so train_preds + train_target + trainset_features_stats
-    (large per-row arrays at full-train cardinality) landed in the dump.
+    """2026-05-21 P0 #2: TVT prod log MLP dump = 135.8 MB on 4M-row training. Root cause: ``train_eval.py:895`` called save_mlframe_model WITHOUT ``lean=True``, so
+    train_preds + train_target + trainset_features_stats (large per-row arrays at full-train cardinality) landed in the dump.
 
-    Verifies the lean strip drops the documented field set so the saved file
-    fits under the 50 MB sensor threshold on a 4M-row scenario."""
+    Verifies the lean strip drops the documented field set so the saved file fits under the 50 MB sensor threshold on a 4M-row scenario."""
     n_train = 4_000_000
     rng = np.random.default_rng(42)
-    # Synthesise the exact attribute layout trainer._train_and_evaluate_helper returns
-    # (SimpleNamespace with the lean-stripped fields).
+    # Synthesise the exact attribute layout trainer._train_and_evaluate_helper returns (SimpleNamespace with the lean-stripped fields).
     model_entry = SimpleNamespace(
         model=SimpleNamespace(some_small_state=np.zeros(100, dtype=np.float32)),
         test_preds=rng.standard_normal(500_000).astype(np.float32),
@@ -347,8 +322,7 @@ def test_lean_save_strips_large_per_split_arrays_under_threshold():
         ok = save_mlframe_model(model_entry, fpath, verbose=0, lean=True)
         assert ok is True
         size_mb = os.path.getsize(fpath) / (1024 * 1024)
-        # With train/val/test preds + targets + features_stats stripped, only the
-        # tiny model + metrics + columns remain -- well under 1 MB on this synthetic.
+        # With train/val/test preds + targets + features_stats stripped, only the tiny model + metrics + columns remain -- well under 1 MB on this synthetic.
         assert size_mb < 1.0, (
             f"lean save did not strip the per-split arrays as expected; got {size_mb:.1f} MB. "
             f"Check that _LEAN_STRIP_FIELDS covers train_preds / train_target / trainset_features_stats."
@@ -363,9 +337,8 @@ def test_lean_save_strips_large_per_split_arrays_under_threshold():
 
 
 def test_lightning_bloat_strip_shrinks_dump_and_restores_payload():
-    """The bloat strip nullifies ``_trainer`` + ``prediction_datamodule`` during pickle, restoring
-    them on the in-memory payload afterward. Dump must be tiny (<5 MB) despite the in-memory
-    payload weighing ~120 MB."""
+    """The bloat strip nullifies ``_trainer`` + ``prediction_datamodule`` during pickle, restoring them on the in-memory payload afterward. Dump must be tiny (<5 MB)
+    despite the in-memory payload weighing ~120 MB."""
 
     net = _FakeLightningModule()
     est = _FakeEstimator(net)
@@ -381,9 +354,8 @@ def test_lightning_bloat_strip_shrinks_dump_and_restores_payload():
         ok = save_mlframe_model(payload, fpath, verbose=0)
         assert ok is True
         size_mb = os.path.getsize(fpath) / (1024 * 1024)
-        # In-memory the payload is ~120 MB. Strip should drop _trainer (80 MB) AND
-        # prediction_datamodule (40 MB), leaving only the tiny state-dict (~4 KB).
-        # zstd on random bytes is near-no-op, so without the strip we'd see ~120 MB on disk.
+        # In-memory the payload is ~120 MB. Strip should drop _trainer (80 MB) AND prediction_datamodule (40 MB), leaving only the tiny state-dict (~4 KB). zstd on random
+        # bytes is near-no-op, so without the strip we'd see ~120 MB on disk.
         assert (
             size_mb < 5.0
         ), f"Dump too big ({size_mb:.1f} MB): Lightning bloat strip didn't fire. Expected <5 MB after stripping ``_trainer`` + ``prediction_datamodule``."

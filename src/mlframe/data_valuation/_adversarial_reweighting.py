@@ -1,23 +1,18 @@
 """Distributionally Robust Optimization (DRO) as a two-player zero-sum game -- the ONE non-cooperative-
 game construction from gt_06 that concretely fits mlframe's plumbing.
 
-Scope honesty: this is NOT a GAN, NOT multi-agent RL, NOT mechanism design -- "Nash equilibria in ML"
-is a research area, and none of those constructions land in a tabular-ML framework. What DOES land: the
-model (player 1) minimizes weighted training loss; an adversary (player 2) chooses per-row weights
-within a chi-square uncertainty ball to MAXIMIZE that loss. The alternating-best-response equilibrium is
-robust to the worst reweighting the ball allows -- practically, robust to subpopulation shift, minority-
-group degradation, and mild covariate shift, WITHOUT requiring group labels. Reference: Namkoong & Duchi
-(NeurIPS 2016/2017), chi-square-ball DRO. When group labels ARE available, Group-DRO is strictly easier
-and stronger -- use that instead; this group-FREE variant exists because mlframe data generally has no
-group annotations.
+Scope honesty: this is NOT a GAN, NOT multi-agent RL, NOT mechanism design -- "Nash equilibria in ML" is a research area, and none of those constructions land
+in a tabular-ML framework. What DOES land: the model (player 1) minimizes weighted training loss; an adversary (player 2) chooses per-row weights within a
+chi-square uncertainty ball to MAXIMIZE that loss. The alternating-best-response equilibrium is robust to the worst reweighting the ball allows -- practically,
+robust to subpopulation shift, minority-group degradation, and mild covariate shift, WITHOUT requiring group labels. Reference: Namkoong & Duchi (NeurIPS
+2016/2017), chi-square-ball DRO. When group labels ARE available, Group-DRO is strictly easier and stronger -- use that instead; this group-FREE variant exists
+because mlframe data generally has no group annotations.
 
-MEASURED CAVEAT (see ``tests/data_valuation/test_biz_val_adversarial_reweighting.py``): this reweights
-by PER-ROW loss, not by group identity, so it does NOT reliably improve a SPECIFIC held-out subgroup's
-AUC (measured on a subpopulation-shift bed: worst-group AUC gains were inconsistent/marginal across a
-wide rho/step_mix/depth sweep, while overall AUC consistently paid a real cost). What it DOES reliably
-guarantee -- verified -- is a lower worst-case chi2-weighted held-out loss than ERM under the SAME ball,
-which is the actual quantity the minimax game optimizes for. If a specific known subgroup needs
-protecting, use Group-DRO (explicit group weights) instead of expecting this to find it unsupervised.
+MEASURED CAVEAT (see ``tests/data_valuation/test_biz_val_adversarial_reweighting.py``): this reweights by PER-ROW loss, not by group identity, so it does NOT
+reliably improve a SPECIFIC held-out subgroup's AUC (measured on a subpopulation-shift bed: worst-group AUC gains were inconsistent/marginal across a wide
+rho/step_mix/depth sweep, while overall AUC consistently paid a real cost). What it DOES reliably guarantee -- verified -- is a lower worst-case chi2-weighted
+held-out loss than ERM under the SAME ball, which is the actual quantity the minimax game optimizes for. If a specific known subgroup needs protecting, use
+Group-DRO (explicit group weights) instead of expecting this to find it unsupervised.
 """
 
 from __future__ import annotations
@@ -31,12 +26,10 @@ def project_chi2_ball(losses: np.ndarray, rho: float) -> np.ndarray:
     """Closed-form solution to the adversary's inner maximization: max_w sum(w*losses)/n s.t. w in the
     chi-square ball of radius ``rho`` around the uniform distribution, w >= 0, mean(w) == 1.
 
-    The chi2-ball constrained maximizer has the form ``w = max(0, losses - eta) / mean(max(0, losses -
-    eta))`` for the unique ``eta`` solving the ball's radius constraint
-    ``mean((w - 1)^2) == rho`` (equivalently, sum((max(0,losses-eta))^2)/n / mean(max(0,losses-eta))^2
+    The chi2-ball constrained maximizer has the form ``w = max(0, losses - eta) / mean(max(0, losses - eta))`` for the unique ``eta`` solving the ball's radius
+    constraint ``mean((w - 1)^2) == rho`` (equivalently, sum((max(0,losses-eta))^2)/n / mean(max(0,losses-eta))^2
     - 1 == rho after the mean-1 renormalization) -- found by 1-D bisection on ``eta`` over
-    ``[losses.min() - 1, losses.max()]`` (monotone: larger ``eta`` -> smaller/sparser weights ->
-    smaller chi2-divergence from uniform, so bisection is well-posed).
+    ``[losses.min() - 1, losses.max()]`` (monotone: larger ``eta`` -> smaller/sparser weights -> smaller chi2-divergence from uniform, so bisection is well-posed).
 
     ``rho=0`` returns uniform weights (mean 1, all equal) exactly -- the game degenerates to plain ERM.
     """
@@ -49,12 +42,10 @@ def project_chi2_ball(losses: np.ndarray, rho: float) -> np.ndarray:
     def _chi2_divergence_at(eta: float) -> float:
         """chi-square divergence from uniform of the mean-1-renormalized max(0, losses - eta) weights.
 
-        As eta -> losses.min() the surviving weights are nearly uniform (divergence -> 0); as eta ->
-        losses.max() only the top loss keeps nonzero raw mass, so the renormalized weight concentrates
-        entirely on that one point -- the maximum achievable divergence for n points, n-1 (verified:
-        w=[n,0,...,0] gives mean((w-1)^2) = ((n-1)^2 + (n-1))/n = n-1). eta AT losses.max() exactly is
-        the degenerate all-zero-raw case (undefined renormalization); its correct LIMIT is n-1, not 0
-        -- returning 0 there breaks monotonicity and makes the bisection converge to the wrong root.
+        As eta -> losses.min() the surviving weights are nearly uniform (divergence -> 0); as eta -> losses.max() only the top loss keeps nonzero raw mass, so the
+        renormalized weight concentrates entirely on that one point -- the maximum achievable divergence for n points, n-1 (verified:
+        w=[n,0,...,0] gives mean((w-1)^2) = ((n-1)^2 + (n-1))/n = n-1). eta AT losses.max() exactly is the degenerate all-zero-raw case (undefined renormalization); its
+        correct LIMIT is n-1, not 0 -- returning 0 there breaks monotonicity and makes the bisection converge to the wrong root.
         """
         raw = np.maximum(losses - eta, 0.0)
         s = raw.sum()
@@ -103,21 +94,15 @@ def dro_reweight_fit(
     a chi-square ball of radius ``rho`` to maximize it (closed-form inner step, see
     :func:`project_chi2_ball`).
 
-    ``fit_fn(X, y, sample_weight) -> fitted_model`` (model must expose ``.predict`` for regression or
-    ``.predict_proba`` for classification -- callers pick which via ``loss_fn``'s own convention,
-    e.g. ``loss_fn(y, model.predict_proba(X)[:, 1])``). ``loss_fn(y, pred) -> (n,)`` per-row losses,
-    higher = worse.
+    ``fit_fn(X, y, sample_weight) -> fitted_model`` (model must expose ``.predict`` for regression or ``.predict_proba`` for classification -- callers pick which
+    via ``loss_fn``'s own convention, e.g. ``loss_fn(y, model.predict_proba(X)[:, 1])``). ``loss_fn(y, pred) -> (n,)`` per-row losses, higher = worse.
 
-    OVERFITTING GUARD (mandatory, not optional): the adversary's losses are computed OUT-OF-FOLD
-    (``n_splits``-fold CV refit each round), never in-sample -- an in-sample adversary just upweights
-    rows the model already memorized (noise/outliers), which looks BETTER in-sample and is silently
-    wrong out-of-sample. This is the single most important correctness property of this function; do
-    not "optimize" it away by reusing the round's already-fit in-sample model's losses.
+    OVERFITTING GUARD (mandatory, not optional): the adversary's losses are computed OUT-OF-FOLD (``n_splits``-fold CV refit each round), never in-sample -- an
+    in-sample adversary just upweights rows the model already memorized (noise/outliers), which looks BETTER in-sample and is silently wrong out-of-sample. This is
+    the single most important correctness property of this function; do not "optimize" it away by reusing the round's already-fit in-sample model's losses.
 
-    ``step_mix`` (fictitious-play smoothing, mandatory not cosmetic): ``w_{t+1} = (1-step_mix)*w_t +
-    step_mix*w_raw``. Pure best-response dynamics (``step_mix=1.0``) oscillate (the classic matching-
-    pennies pathology of two simultaneous best-responses); smoothing damps this into converging
-    trajectories.
+    ``step_mix`` (fictitious-play smoothing, mandatory not cosmetic): ``w_{t+1} = (1-step_mix)*w_t + step_mix*w_raw``. Pure best-response dynamics
+    (``step_mix=1.0``) oscillate (the classic matching-pennies pathology of two simultaneous best-responses); smoothing damps this into converging trajectories.
 
     ``groups`` (per-row group ids) makes the adversary's OOF folds group-disjoint (``GroupKFold``); with correlated rows, i.i.d. folds let a row's
     group-mates sit in the training fold, so the OOF losses are optimistic and the adversary under-weights exactly the rows that would fail on a new group.

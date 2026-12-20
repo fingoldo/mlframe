@@ -4,10 +4,9 @@ Finding IDs, ``Wave N`` / ``loop iter N`` markers, bare date stamps and audit-di
 history and the PR description, not in the source. They are also actively misleading over time: an audit ID
 outlives the audit, and a date stamp on a guard tells the next reader nothing about WHY the guard exists.
 
-This ships as a RATCHET rather than a clean gate. A sweep already removed the unambiguous marker forms from
-``feature_selection`` and every stale ``suppressed in <file>:<line>`` self-citation repo-wide, but a large
-tail remains where a date sits INSIDE a prose sentence and deleting it by regex would destroy the meaning.
-Those are baselined; only NEW metadata fails. Drain the baseline by rewriting comments, then refresh it.
+This ships as a RATCHET rather than a clean gate. A sweep already removed the unambiguous marker forms from ``feature_selection`` and every stale ``suppressed
+in <file>:<line>`` self-citation repo-wide, but a large tail remains where a date sits INSIDE a prose sentence and deleting it by regex would destroy the
+meaning. Those are baselined; only NEW metadata fails. Drain the baseline by rewriting comments, then refresh it.
 
 Refresh with::
 
@@ -94,11 +93,10 @@ def _candidate_files() -> list[Path]:
 def _build_offending_set() -> set[str]:
     """``{"relpath::fingerprint:kind", ...}`` for every banned metadata marker in a comment.
 
-    Keyed on the COMMENT's own text, not on the line it sits at. A line-numbered key made this ratchet fail on
-    edits that added no finding whatsoever: inserting one constructor parameter shifted 26 comments and every
-    one of them read as brand new, while the file's marker count was unchanged at 27. That happened three
-    times in a single session, and each time the response is to refresh the baseline -- which is exactly the
-    motion through which a REAL new finding would eventually be waved through unexamined.
+    Keyed on the COMMENT's own text, not on the line it sits at. A line-numbered key made this ratchet fail on edits that added no finding whatsoever: inserting one
+    constructor parameter shifted 26 comments and every one of them read as brand new, while the file's marker count was unchanged at 27. That happened three times
+    in a single session, and each time the response is to refresh the baseline -- which is exactly the motion through which a REAL new finding would eventually be
+    waved through unexamined.
 
     The line number is not part of the identity of "this comment carries a date stamp"; the comment is.
     """

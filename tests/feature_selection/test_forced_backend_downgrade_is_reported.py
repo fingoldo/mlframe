@@ -1,15 +1,13 @@
 """A `force_backend` request that cannot be honoured must say so.
 
-`dispatch_batch_pair_mi(force_backend="cupy")` was gated as one condition -- `force_backend == "cupy" and
-_CUPY_AVAIL and _vram_ok` -- so a request that could not be honoured matched no branch and fell straight
-through to the njit return with no log line at all. A caller benchmarking or pinning a backend on a large
+`dispatch_batch_pair_mi(force_backend="cupy")` was gated as one condition -- `force_backend == "cupy" and _CUPY_AVAIL and _vram_ok` -- so a request that could
+not be honoured matched no branch and fell straight through to the njit return with no log line at all. A caller benchmarking or pinning a backend on a large
 frame got the CPU kernel, and only the returned `backend_name` said so, which many call sites discard.
 
 The adjacent forced-CUDA branch already warns on every downgrade, and the forced-cupy branch's own `except`
 logs too -- the silent path was the one where the branch was never entered.
 
-Two more requests disappeared the same way and are covered here: `force_backend="cuda"` on a host without
-numba.cuda, and a value that is neither.
+Two more requests disappeared the same way and are covered here: `force_backend="cuda"` on a host without numba.cuda, and a value that is neither.
 """
 
 from __future__ import annotations
@@ -40,9 +38,8 @@ def pair_inputs():
 def _gpu_not_globally_disabled(monkeypatch):
     """Reach the override block at all.
 
-    `gpu_globally_disabled()` is checked first and, by design, wins even over an explicit force_backend --
-    that is the whole point of MLFRAME_DISABLE_GPU / CUDA_VISIBLE_DEVICES="". The suite runs with the opt-out
-    set, so without this every test below would exercise that early return instead of the branch it names.
+    `gpu_globally_disabled()` is checked first and, by design, wins even over an explicit force_backend -- that is the whole point of MLFRAME_DISABLE_GPU /
+    CUDA_VISIBLE_DEVICES="". The suite runs with the opt-out set, so without this every test below would exercise that early return instead of the branch it names.
     The contract itself is pinned separately at the bottom of this file.
     """
     import mlframe.feature_selection.filters._gpu_policy as policy

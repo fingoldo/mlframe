@@ -1,11 +1,9 @@
 """Polars ``group_by_dynamic``-based rolling-window aggregation: a fast path for large panel/time-series data.
 
-pandas ``.rolling()`` (used internally by the composite-target ``rolling_quantile_ratio``/``ewma_residual``
-transforms) streams poorly at large row counts and pays per-group Python overhead when combined with an
-entity groupby. Polars' ``group_by_dynamic`` computes the same fixed-width rolling windows via its native
-streaming engine. This is a standalone, general-purpose fast-path utility -- NOT a modification of the
-existing composite-transform internals (a large, heavily-tested module) -- usable directly, or as a drop-in
-faster source for a caller building its own rolling features on big panel data.
+pandas ``.rolling()`` (used internally by the composite-target ``rolling_quantile_ratio``/``ewma_residual`` transforms) streams poorly at large row counts and
+pays per-group Python overhead when combined with an entity groupby. Polars' ``group_by_dynamic`` computes the same fixed-width rolling windows via its native
+streaming engine. This is a standalone, general-purpose fast-path utility -- NOT a modification of the existing composite-transform internals (a large,
+heavily-tested module) -- usable directly, or as a drop-in faster source for a caller building its own rolling features on big panel data.
 """
 from __future__ import annotations
 
@@ -61,8 +59,7 @@ def polars_dynamic_window_aggregate(
     Parameters
     ----------
     df
-        Frame with a time column and columns to aggregate; ``time_col`` must be datetime-like (parseable by
-        ``pd.to_datetime`` if not already).
+        Frame with a time column and columns to aggregate; ``time_col`` must be datetime-like (parseable by ``pd.to_datetime`` if not already).
     time_col
         The datetime column defining window boundaries.
     value_cols
@@ -73,18 +70,14 @@ def polars_dynamic_window_aggregate(
         Window width; defaults to ``every`` (non-overlapping tumbling windows). A wider ``period`` than
         ``every`` gives overlapping (rolling) windows. Ignored when ``periods`` is given.
     group_col
-        Optional entity/group column; when given, windows are computed independently per group (polars
-        ``group_by_dynamic(..., group_by=group_col)``).
+        Optional entity/group column; when given, windows are computed independently per group (polars ``group_by_dynamic(..., group_by=group_col)``).
     agg_funcs
-        Aggregation names applied to every ``value_cols`` column (``"mean"``, ``"sum"``, ``"min"``, ``"max"``,
-        ``"std"``, ``"median"``, ``"count"``).
+        Aggregation names applied to every ``value_cols`` column (``"mean"``, ``"sum"``, ``"min"``, ``"max"``, ``"std"``, ``"median"``, ``"count"``).
     periods
-        Opt-in multi-window mode: a list of window widths (polars duration strings, e.g.
-        ``["7d", "14d", "30d"]``) to compute the SAME aggregation at, in one call. The source frame is
-        converted from pandas, cast, and sorted exactly once and reused (via polars lazy evaluation +
-        ``pl.collect_all``) across all requested widths, rather than repeating that prep once per width as a
-        naive per-window loop calling this function would. When given, ``period`` is ignored and the return
-        value is a ``dict`` mapping each period string to its result frame, instead of a single frame.
+        Opt-in multi-window mode: a list of window widths (polars duration strings, e.g. ``["7d", "14d", "30d"]``) to compute the SAME aggregation at, in one call. The
+        source frame is converted from pandas, cast, and sorted exactly once and reused (via polars lazy evaluation + ``pl.collect_all``) across all requested widths,
+        rather than repeating that prep once per width as a naive per-window loop calling this function would. When given, ``period`` is ignored and the return value is
+        a ``dict`` mapping each period string to its result frame, instead of a single frame.
 
     label
         Which window boundary labels the row in ``time_col``: ``"right"`` (default, the exclusive END of the window) or ``"left"`` (its start). With the

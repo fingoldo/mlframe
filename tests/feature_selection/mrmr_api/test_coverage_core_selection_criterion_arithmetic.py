@@ -3,8 +3,7 @@
 Contracts of the greedy core:
 - ``support_`` is in SELECTION ORDER -- the first entry is the anchor (the single most relevant feature).
 - ``mrmr_gains_`` is aligned with selection order and is non-increasing (each greedy pick adds <= the prior gain).
-- Noise features (no marginal relevance) are excluded while genuine signals of decreasing strength are admitted
-  in decreasing-strength order.
+- Noise features (no marginal relevance) are excluded while genuine signals of decreasing strength are admitted in decreasing-strength order.
 - A feature that is a pure scaled copy of an already-selected one contributes no NEW relevance and is rejected
   by the redundancy criterion (its conditional relevance given the selected one is ~0).
 

@@ -5,8 +5,7 @@ high-cardinality conditioning sets. This module exposes alternatives that trade 
 
 * ``ksg_mi`` - k-Nearest-Neighbor estimator (Kraskov 2004), wraps ``sklearn.feature_selection.mutual_info_classif/regression``. Operates
   on continuous data without discretisation, asymptotically unbiased. ~2-5x slower than discretized plug-in on n=10k.
-* ``miller_madow_mi`` - discretized plug-in with Miller-Madow bias correction applied to all entropy terms in the MI decomposition.
-  Negligible speed cost.
+* ``miller_madow_mi`` - discretized plug-in with Miller-Madow bias correction applied to all entropy terms in the MI decomposition. Negligible speed cost.
 * ``nsb_mi`` (placeholder) - Bayesian (Nemenman-Shafee-Bialek) estimator. Best for small N. Implemented via optional dependency on
   ``ndd`` package; raises ``ImportError`` if not installed.
 
@@ -108,9 +107,8 @@ def ksg_mi_with_significance(
     Returns
     -------
     (mi_arr, p_arr, support) : tuple
-        ``mi_arr[i]`` - KSG MI of feature_i with target.
-        ``p_arr[i]`` - permutation-test p-value.
-        ``support`` - ndarray of feature indices that passed ``p_value <= alpha``, sorted by MI descending.
+        ``mi_arr[i]`` - KSG MI of feature_i with target. ``p_arr[i]`` - permutation-test p-value. ``support`` - ndarray of feature indices that passed ``p_value <=
+        alpha``, sorted by MI descending.
 
     Notes
     -----
@@ -149,12 +147,9 @@ def ksg_mi_with_significance(
     if n_jobs == 1:
         perm_mis = [_one_perm(s) for s in shuffle_seeds]
     else:
-        # backend="threading": mirrors MRMR.__init__ default flip
-        # (commit 0da27e0). The per-permutation worker reads ``X`` /
-        # ``y`` from the enclosing closure - with loky each worker
-        # process would deep-copy the entire frame, repeating the
-        # iter-371 OOM cascade. Threading shares the arrays zero-copy
-        # and the inner mi kernel releases the GIL.
+        # backend="threading": mirrors MRMR.__init__ default flip (commit 0da27e0). The per-permutation worker reads ``X`` / ``y`` from the enclosing closure - with loky
+        # each worker process would deep-copy the entire frame, repeating the iter-371 OOM cascade. Threading shares the arrays zero-copy and the inner mi kernel releases
+        # the GIL.
         perm_mis = Parallel(n_jobs=n_jobs, max_nbytes=int(1e7), backend="threading")(delayed(_one_perm)(s) for s in shuffle_seeds)
     perm_mi_arr = np.stack(perm_mis, axis=0)  # (n_permutations, n_features)
 
@@ -167,9 +162,7 @@ def ksg_mi_with_significance(
     p_values = perm_pvalues(n_failures, int(n_permutations))
 
     significant = np.where(p_values <= alpha)[0]
-    # Sort the surviving indices by their MI descending.
-    # Lexsort with significant-index tiebreaker for
-    # deterministic order across runs when MIs tie.
+    # Sort the surviving indices by their MI descending. Lexsort with significant-index tiebreaker for deterministic order across runs when MIs tie.
     _obs_sig = observed[significant]
     order = significant[np.lexsort((significant, -_obs_sig))]
     support = np.asarray([feature_indices[i] for i in order], dtype=np.int64)

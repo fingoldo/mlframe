@@ -1,31 +1,23 @@
 """Adaptive Conformal Inference (ACI) for ``CompositeTargetEstimator``.
 
-Split-conformal (``conformal.py``) freezes one radius from a held-out set and
-re-uses it forever. That radius is valid only while the test rows stay
-exchangeable with the calibration rows -- under DRIFT (the residual scale grows
-over time) the frozen band silently under-covers. ACI (Gibbs & Candes, 2021)
+Split-conformal (``conformal.py``) freezes one radius from a held-out set and re-uses it forever. That radius is valid only while the test rows stay
+exchangeable with the calibration rows -- under DRIFT (the residual scale grows over time) the frozen band silently under-covers. ACI (Gibbs & Candes, 2021)
 makes the level itself a feedback controller that tracks the realised coverage:
 
     err_t       = 1[ y_t not in interval_t ]            (1 = miss, 0 = hit)
     alpha_{t+1} = clip( alpha_t + gamma * (alpha - err_t),  0, 1 )
 
-When recent misses outnumber ``alpha`` the controller LOWERS ``alpha_t`` (wider
-band -> fewer misses); when it over-covers it RAISES ``alpha_t`` (tighter band).
-The long-run miss rate then tracks the target ``alpha`` regardless of how the
-residual distribution drifts -- a frozen split-conformal band cannot. With
+When recent misses outnumber ``alpha`` the controller LOWERS ``alpha_t`` (wider band -> fewer misses); when it over-covers it RAISES ``alpha_t`` (tighter band).
+The long-run miss rate then tracks the target ``alpha`` regardless of how the residual distribution drifts -- a frozen split-conformal band cannot. With
 ``gamma=0`` the update is inert and ACI reduces to static split-conformal.
 
-Per-step radius. Each step's radius is the empirical ``(1-alpha_t)`` quantile of
-a rolling buffer of recent absolute residuals (the same nonconformity score as
-split-conformal, just over a sliding window so the radius itself tracks scale
-drift on top of the alpha controller). The buffer is the last ``buffer_n``
-residuals; the quantile uses the finite-sample ``ceil((m+1)(1-a))`` rank so a
-short buffer yields a valid (possibly ``+inf``) radius rather than a too-tight
+Per-step radius. Each step's radius is the empirical ``(1-alpha_t)`` quantile of a rolling buffer of recent absolute residuals (the same nonconformity score as
+split-conformal, just over a sliding window so the radius itself tracks scale drift on top of the alpha controller). The buffer is the last ``buffer_n``
+residuals; the quantile uses the finite-sample ``ceil((m+1)(1-a))`` rank so a short buffer yields a valid (possibly ``+inf``) radius rather than a too-tight
 one.
 
-State lives in trailing-underscore runtime fields (``self._aci_state_``) so
-``sklearn.clone`` / pickle stay clean -- the controller is streaming state, not
-a constructor hyperparameter, exactly like the rolling-refit buffer.
+State lives in trailing-underscore runtime fields (``self._aci_state_``) so ``sklearn.clone`` / pickle stay clean -- the controller is streaming state, not a
+constructor hyperparameter, exactly like the rolling-refit buffer.
 """
 from __future__ import annotations
 
@@ -41,11 +33,9 @@ from numpy.typing import ArrayLike
 def _sorted_quantile_radius(r_sorted: Sequence[float], m: int, alpha: float) -> float:
     """Finite-sample ``(1-alpha)`` quantile from an already-sorted buffer.
 
-    ``r_sorted`` holds the ``m`` finite non-negative abs-residuals in ascending
-    order; the radius is the plain ``ceil((m+1)(1-alpha))`` rank (no
-    interpolation), so reading ``r_sorted[rank-1]`` is bit-identical to
-    ``np.sort(r)[rank-1]`` on the same float values. ``alpha`` is the adaptive
-    ``alpha_t``; the saturations match ``_rolling_quantile_radius`` exactly.
+    ``r_sorted`` holds the ``m`` finite non-negative abs-residuals in ascending order; the radius is the plain ``ceil((m+1)(1-alpha))`` rank (no interpolation), so
+    reading ``r_sorted[rank-1]`` is bit-identical to ``np.sort(r)[rank-1]`` on the same float values. ``alpha`` is the adaptive ``alpha_t``; the saturations match
+    ``_rolling_quantile_radius`` exactly.
     """
     if m == 0:
         return float("inf")
@@ -62,11 +52,9 @@ def _sorted_quantile_radius(r_sorted: Sequence[float], m: int, alpha: float) -> 
 def _rolling_quantile_radius(residuals: np.ndarray, alpha: float) -> float:
     """Finite-sample ``(1-alpha)`` quantile of absolute residuals in the buffer.
 
-    Mirrors ``conformal.conformal_quantile`` but operates on the live rolling
-    buffer. ``alpha`` here is the ADAPTIVE ``alpha_t`` (possibly driven to 0 or
-    1 by the controller); both saturations are handled: ``alpha_t<=0`` -> the
-    band must cover everything (``+inf``), ``alpha_t>=1`` -> a zero-width band
-    (radius 0, the controller has decided to stop covering).
+    Mirrors ``conformal.conformal_quantile`` but operates on the live rolling buffer. ``alpha`` here is the ADAPTIVE ``alpha_t`` (possibly driven to 0 or 1 by the
+    controller); both saturations are handled: ``alpha_t<=0`` -> the band must cover everything (``+inf``), ``alpha_t>=1`` -> a zero-width band (radius 0, the
+    controller has decided to stop covering).
     """
     r = np.abs(np.asarray(residuals, dtype=np.float64).reshape(-1))
     r = r[np.isfinite(r)]
@@ -108,20 +96,15 @@ def init_aci(self, alpha: float = 0.1, gamma: float = 0.05, buffer_n: int = 500,
     alpha
         Target miss rate; long-run coverage tracks ``1 - alpha``.
     gamma
-        Controller step size. ``0`` makes the controller inert (static
-        split-conformal on the rolling buffer); larger ``gamma`` reacts faster
-        to drift but is noisier. Typical 0.01 .. 0.1.
+        Controller step size. ``0`` makes the controller inert (static split-conformal on the rolling buffer); larger ``gamma`` reacts faster to drift but is noisier.
+        Typical 0.01 .. 0.1.
     buffer_n
-        Rolling-buffer length for the per-step quantile radius and the rolling
-        coverage estimate. Older residuals are evicted FIFO.
+        Rolling-buffer length for the per-step quantile radius and the rolling coverage estimate. Older residuals are evicted FIFO.
     warmup_residuals
-        Optional held-out absolute (or signed -- abs is taken) residuals to seed
-        the buffer so the very first ``predict_interval_online`` already has a
-        meaningful radius instead of ``+inf``. Pass the calibration-split
-        residuals here for a warm start.
+        Optional held-out absolute (or signed -- abs is taken) residuals to seed the buffer so the very first ``predict_interval_online`` already has a meaningful
+        radius instead of ``+inf``. Pass the calibration-split residuals here for a warm start.
 
-    State is stored under ``self._aci_state_`` (trailing underscore -> runtime
-    only, ignored by ``sklearn.clone``). Returns ``self``.
+    State is stored under ``self._aci_state_`` (trailing underscore -> runtime only, ignored by ``sklearn.clone``). Returns ``self``.
     """
     if not (0.0 < alpha < 1.0):
         raise ValueError(f"init_aci: alpha must be in (0, 1), got {alpha!r}")
@@ -152,14 +135,11 @@ def _aci_radius(state: Dict[str, Any]) -> float:
 def predict_interval_online(self, X: ArrayLike, clip: bool = True) -> Tuple[np.ndarray, np.ndarray]:
     """Return ``(lower, upper)`` using the CURRENT adaptive radius.
 
-    Uses the live ``alpha_t`` + rolling buffer (no per-call argument): the band
-    is ``predict(X) +/- radius_t``. Call :meth:`update_conformal` after each
-    observed ``(x, y)`` to let the controller adapt. Requires a prior
+    Uses the live ``alpha_t`` + rolling buffer (no per-call argument): the band is ``predict(X) +/- radius_t``. Call :meth:`update_conformal` after each observed
+    ``(x, y)`` to let the controller adapt. Requires a prior
     :meth:`init_aci`.
 
-    The band is clipped to the wrapper's train envelope (same as
-    ``predict_interval``) unless ``clip=False`` (diagnostics / coverage checks
-    that want the raw band).
+    The band is clipped to the wrapper's train envelope (same as ``predict_interval``) unless ``clip=False`` (diagnostics / coverage checks that want the raw band).
     """
     state = getattr(self, "_aci_state_", None)
     if state is None:
@@ -181,8 +161,7 @@ def predict_interval_online(self, X: ArrayLike, clip: bool = True) -> Tuple[np.n
 def _aci_step(state: Dict[str, Any], residual: float, in_interval: bool) -> None:
     """Apply one ACI update given a single observed residual + hit/miss.
 
-    Pushes the abs-residual into the rolling buffer, records the 0/1 miss, and
-    runs the alpha controller ``alpha_{t+1} = clip(alpha_t + gamma*(alpha-err), 0, 1)``.
+    Pushes the abs-residual into the rolling buffer, records the 0/1 miss, and runs the alpha controller ``alpha_{t+1} = clip(alpha_t + gamma*(alpha-err), 0, 1)``.
     """
     buffer_n = state["buffer_n"]
     ar = abs(float(residual))
@@ -191,9 +170,8 @@ def _aci_step(state: Dict[str, Any], residual: float, in_interval: bool) -> None
         buf_sorted = state["residuals_sorted"]
         buf.append(ar)
         bisect.insort(buf_sorted, ar)
-        # Evict oldest (FIFO) once over capacity; drop its exact value from the
-        # sorted mirror so the index-based quantile stays bit-identical to a
-        # full ``np.sort`` of the live FIFO window.
+        # Evict oldest (FIFO) once over capacity; drop its exact value from the sorted mirror so the index-based quantile stays bit-identical to a full ``np.sort`` of the
+        # live FIFO window.
         if len(buf) > buffer_n:
             n_evict = len(buf) - buffer_n
             for evicted in buf[:n_evict]:
@@ -207,23 +185,18 @@ def _aci_step(state: Dict[str, Any], residual: float, in_interval: bool) -> None
     state["n_miss"] += int(err)
     gamma = state["gamma"]
     alpha_t = state["alpha_t"] + gamma * (state["alpha_target"] - err)
-    # Keep alpha_t in [0, 1]; the radius helper maps the saturations to
-    # +inf / 0 so the band stays valid at the boundary.
+    # Keep alpha_t in [0, 1]; the radius helper maps the saturations to +inf / 0 so the band stays valid at the boundary.
     state["alpha_t"] = float(min(1.0, max(0.0, alpha_t)))
 
 
 def update_conformal(self, x: Any, y: Any) -> Dict[str, Any]:
     """Observe one (or a batch of) ``(x, y)`` and advance the ACI controller.
 
-    For each row: form the interval at the CURRENT ``alpha_t``, check whether
-    the true ``y`` fell inside, push the residual into the rolling buffer, and
-    update ``alpha_t`` by the ACI rule. ``x`` may be a single-row or multi-row
-    frame/array; ``y`` a scalar or 1-D array of the matching length. Rows are
-    consumed in order (online), so a multi-row call is equivalent to that many
-    sequential single-row updates.
+    For each row: form the interval at the CURRENT ``alpha_t``, check whether the true ``y`` fell inside, push the residual into the rolling buffer, and update
+    ``alpha_t`` by the ACI rule. ``x`` may be a single-row or multi-row frame/array; ``y`` a scalar or 1-D array of the matching length. Rows are consumed in order
+    (online), so a multi-row call is equivalent to that many sequential single-row updates.
 
-    Returns a small diagnostic dict (current ``alpha_t``, ``radius``, rolling
-    ``coverage``, counts). Requires a prior :meth:`init_aci`.
+    Returns a small diagnostic dict (current ``alpha_t``, ``radius``, rolling ``coverage``, counts). Requires a prior :meth:`init_aci`.
     """
     state = getattr(self, "_aci_state_", None)
     if state is None:
@@ -232,14 +205,12 @@ def update_conformal(self, x: Any, y: Any) -> Dict[str, Any]:
     n = y_arr.shape[0]
     if n == 0:
         return get_aci_state(self)
-    # One y-scale prediction per row. ``predict`` accepts the same frame flavour
-    # the wrapper was fit on; we never materialise / convert the frame here.
+    # One y-scale prediction per row. ``predict`` accepts the same frame flavour the wrapper was fit on; we never materialise / convert the frame here.
     point = np.asarray(self.predict(x), dtype=np.float64).reshape(-1)
     if point.shape[0] != n:
         raise ValueError(f"update_conformal: predict produced {point.shape[0]} rows but y has " f"{n} -- caller passed misaligned (x, y).")
     for i in range(n):
-        # Interval formed with the radius CURRENT as of this row (pre-update),
-        # then the controller steps for the next row -- the online contract.
+        # Interval formed with the radius CURRENT as of this row (pre-update), then the controller steps for the next row -- the online contract.
         radius = _aci_radius(state)
         yi = y_arr[i]
         in_interval = bool(np.isfinite(yi) and (point[i] - radius) <= yi <= (point[i] + radius))

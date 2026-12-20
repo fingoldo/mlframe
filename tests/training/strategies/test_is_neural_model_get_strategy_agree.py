@@ -1,10 +1,9 @@
 """TRAINING_FEATURE_HANDLING_TARGETS-5 regression test: every string alias is_neural_model() recognizes
 must also be a registered MODEL_STRATEGIES key routing to a neural/recurrent strategy.
 
-The bug (fixed): is_neural_model() included the literal 'recurrent' in its alias set, but
-MODEL_STRATEGIES had no 'recurrent' key -- get_strategy('recurrent') fell through to the
-unknown-alias branch (warns + mis-routes to TreeModelStrategy) even though is_neural_model('recurrent')
-reported True. Same bug class already fixed once in _helpers_training_configs.py.
+The bug (fixed): is_neural_model() included the literal 'recurrent' in its alias set, but MODEL_STRATEGIES had no 'recurrent' key -- get_strategy('recurrent')
+fell through to the unknown-alias branch (warns + mis-routes to TreeModelStrategy) even though is_neural_model('recurrent') reported True. Same bug class
+already fixed once in _helpers_training_configs.py.
 """
 
 from __future__ import annotations
@@ -33,8 +32,7 @@ def test_is_neural_model_true_for_every_declared_alias(alias):
 
 @pytest.mark.parametrize("alias", _NEURAL_ALIASES)
 def test_get_strategy_does_not_warn_and_routes_to_a_neural_strategy(alias):
-    """Every alias is_neural_model() recognizes must route to a real neural/recurrent strategy via
-    get_strategy, without the "Unknown model" fallback warning."""
+    """Every alias is_neural_model() recognizes must route to a real neural/recurrent strategy via get_strategy, without the "Unknown model" fallback warning."""
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         strategy = get_strategy(alias)

@@ -1,9 +1,8 @@
 """Bit-identity regression for the fused-prologue single-thread polynomial evaluators.
 
-hermite_fe single-thread _hermeval/_legval/_chebval/_lagval_njit had their prologue fused
-(2026-06-24): the x.copy() and the two separate out[i]=c[0] / out[i]+=c[1]*P_1[i] passes were
-collapsed into one pass (P_1==x is read-only for hermite/legendre/chebyshev; laguerre fuses the
-1-x build with the c[1] accumulation). 1.13-1.39x faster single-thread, must stay bit-identical.
+hermite_fe single-thread _hermeval/_legval/_chebval/_lagval_njit had their prologue fused (2026-06-24): the x.copy() and the two separate out[i]=c[0] /
+out[i]+=c[1]*P_1[i] passes were collapsed into one pass (P_1==x is read-only for hermite/legendre/chebyshev; laguerre fuses the 1-x build with the c[1]
+accumulation). 1.13-1.39x faster single-thread, must stay bit-identical.
 
 This test pins bit-identity vs. the LEGACY per-degree-allocation form (reproduced verbatim below
 from the pre-fix source). It must FAIL on a regression that changes the numerics.

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import time
 
+import orjson
 import pytest
 
 from mlframe.feature_selection._benchmarks.profiling import stage_idle_report as R
@@ -73,7 +73,7 @@ def test_a_path_in_the_variable_dumps_the_events_at_the_end_of_a_fit(monkeypatch
     with T.fe_family_timer("second"):
         pass
     T.log_fe_family_summary()
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    rows = [orjson.loads(line) for line in path.read_bytes().splitlines()]
     assert [r["name"] for r in rows] == ["first", "second"] and L.snapshot() == []
 
 
@@ -117,3 +117,11 @@ def test_the_timeline_summary_charges_the_idle_seconds_to_the_shortest_covering_
     seconds = dict(summary["by_stage"])
     assert seconds["inner"] > seconds["outer"] > 0.0 and "(no stage)" not in seconds
     assert "both devices idle" in R.render(R.analyse(events, samples), summary)
+
+
+def test_idle_report_runs_when_the_ledger_was_never_written(tmp_path, capsys):
+    """A fit that recorded no stage events leaves no ledger file: the report prints a note instead of raising after the fit."""
+    from mlframe.feature_selection._benchmarks.profiling import stage_idle_report
+
+    stage_idle_report.main([str(tmp_path / "absent.ledger.jsonl"), str(tmp_path / "absent.timeline.jsonl")])
+    assert "was not written" in capsys.readouterr().out

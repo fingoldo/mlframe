@@ -46,10 +46,8 @@ def test_categorical_psi_new_category_in_val_handled():
 
 
 def test_categorical_psi_vectorised_path_matches_python_loop_at_50_plus_cats():
-    """iter432 regression: the size-aware dispatcher routes n_cats >= 50
-    to the numpy-vectorised path. Both branches must produce bit-equal
-    PSI for the same inputs -- the vectorised form uses identical
-    dict.get + max-floor + log-ratio + sum math, just in numpy ufuncs."""
+    """iter432 regression: the size-aware dispatcher routes n_cats >= 50 to the numpy-vectorised path. Both branches must produce bit-equal PSI for the same inputs --
+    the vectorised form uses identical dict.get + max-floor + log-ratio + sum math, just in numpy ufuncs."""
     import numpy as np
 
     rng = np.random.default_rng(20260527)
@@ -63,8 +61,7 @@ def test_categorical_psi_vectorised_path_matches_python_loop_at_50_plus_cats():
     val_small = {i: int(rng.integers(1, 1000)) for i in range(10)}
     psi_loop = _compute_categorical_psi(train_small, val_small)
     assert math.isfinite(psi_loop)
-    # The two paths use the same dispatch internally for a given size;
-    # this test just pins that BOTH branches stay reachable / non-zero.
+    # The two paths use the same dispatch internally for a given size; this test just pins that BOTH branches stay reachable / non-zero.
     assert psi_vec > 0.0
     assert psi_loop > 0.0
 
@@ -128,9 +125,8 @@ def test_feature_names_restriction_honored_on_categorical_side_too():
     """TRAINING_LOOSE_C-6: a caller restricting compute_feature_distribution_drift's feature_names to
     only "num_a" must exclude "cat_b" from the categorical_psi payload too, not just the numeric side.
 
-    Pre-fix, _compute_drift_invariant forwarded feature_names to the numeric z-stat loop but called
-    compute_categorical_drift_psi with no feature_names, so it always fell back to _categorical_columns
-    (every categorical column) regardless of the caller's restriction.
+    Pre-fix, _compute_drift_invariant forwarded feature_names to the numeric z-stat loop but called compute_categorical_drift_psi with no feature_names, so it
+    always fell back to _categorical_columns (every categorical column) regardless of the caller's restriction.
     """
     train_df = pd.DataFrame(
         {

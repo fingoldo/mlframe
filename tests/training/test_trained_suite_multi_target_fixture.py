@@ -1,8 +1,7 @@
 """Consumer for the session-scoped ``trained_suite_multi_target`` fixture.
 
-Verifies the shared multi-target fixture trains both regression targets in one fit, so per-target
-inspection tests can consume it without re-fitting. Keeps the fixture exercised (a fixture no test
-requests never runs).
+Verifies the shared multi-target fixture trains both regression targets in one fit, so per-target inspection tests can consume it without re-fitting. Keeps the
+fixture exercised (a fixture no test requests never runs).
 """
 
 from __future__ import annotations

@@ -1,14 +1,9 @@
-"""Bench the uncapped OOF MDLP refit cost in ``generate_target_aware_group_bins``
-(CPX5, 2026-06-23).
+"""Bench the uncapped OOF MDLP refit cost in ``generate_target_aware_group_bins`` (CPX5, 2026-06-23).
 
-The OOF leak-safe binning fits one Fayyad-Irani MDLP per (fold, group) over
-``n_folds x n_groups`` qualifying groups, UNCAPPED. This bench measures the wall
-cost at a realistic shape (n=100k, n_groups in {50,100,200}, n_folds=5) to
-document how bad the explosion is, AND quantifies how often a group's per-group
-OOF edges DIFFER from the pooled global edges -- the evidence that any "cap to
-global fallback for most groups" approach would CHANGE the OOF bin values (and
-therefore is NOT identity- or selection-safe). See the FUTURE note at the call
-site in ``_grouped_quantile_fe.py``.
+The OOF leak-safe binning fits one Fayyad-Irani MDLP per (fold, group) over ``n_folds x n_groups`` qualifying groups, UNCAPPED. This bench measures the wall
+cost at a realistic shape (n=100k, n_groups in {50,100,200}, n_folds=5) to document how bad the explosion is, AND quantifies how often a group's per-group OOF
+edges DIFFER from the pooled global edges -- the evidence that any "cap to global fallback for most groups" approach would CHANGE the OOF bin values (and
+therefore is NOT identity- or selection-safe). See the FUTURE note at the call site in ``_grouped_quantile_fe.py``.
 
 Run:  python -m mlframe.feature_selection.filters._benchmarks.bench_grouped_quantile_fe
 """
@@ -51,9 +46,8 @@ def _median_time(fn, repeats=3):
 
 
 def _edges_differ_fraction(X, y, n_bins=5):
-    """Fraction of qualifying groups whose all-rows per-group MDLP edges differ
-    from the pooled global edges -- a lower bound on how many OOF assignments a
-    'use global for most groups' cap would change."""
+    """Fraction of qualifying groups whose all-rows per-group MDLP edges differ from the pooled global edges -- a lower bound on how many OOF assignments a 'use global
+    for most groups' cap would change."""
     x = X["num"].to_numpy(np.float64)
     fin = np.isfinite(x)
     glob = _fit_group_edges(x[fin], y[fin], n_bins)

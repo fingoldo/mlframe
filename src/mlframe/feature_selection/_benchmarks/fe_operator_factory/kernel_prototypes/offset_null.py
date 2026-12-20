@@ -80,7 +80,8 @@ if __name__ == "__main__":
         codes = build_codes(U, V, T, NB, DEFAULT_FINE_BINS)
         tb = time.perf_counter() - t0
         res = {}
-        for nt in (1, 8):
+        max_nt = min(8, numba.config.NUMBA_NUM_THREADS)  # set_num_threads rejects counts above the pool size
+        for nt in sorted({1, max_nt}):
             numba.set_num_threads(nt)
             ts = []
             for _ in range(2):
@@ -88,14 +89,14 @@ if __name__ == "__main__":
                 r = null_max_over_grid(codes, yc, NCLS, NB, 20, 12345)
                 ts.append(time.perf_counter() - t0)
             res[nt] = r
-            print(f"n={n} K*G=80 B=20 threads={nt}: bin-once {tb:.3f}s (8 thr) + shuffled-hist passes {min(ts):.3f}s")
-        numba.set_num_threads(8)
+            print(f"n={n} K*G=80 B=20 threads={nt}: bin-once {tb:.3f}s ({max_nt} thr) + shuffled-hist passes {min(ts):.3f}s")
+        numba.set_num_threads(max_nt)
         print(
             "   thread-count invariant:",
-            np.array_equal(res[1], res[8]),
+            np.array_equal(res[1], res[max_nt]),
             " null max-over-grid mean/q95:",
-            res[8].max(1).mean(),
-            np.quantile(res[8].max(1), 0.95),
+            res[max_nt].max(1).mean(),
+            np.quantile(res[max_nt].max(1), 0.95),
         )
         t0 = time.perf_counter()
         score_offset_grid_b(U, V, T, yc, NCLS, NB, DEFAULT_FINE_BINS)

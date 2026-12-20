@@ -141,12 +141,9 @@ def compute_class_balanced_hard_row_features(
         # Pick K/2 hardest within each side.
         pos_top = topk_within_subset(abs_residuals, pos_mask_idx, n_hard_per_side)
         neg_top = topk_within_subset(abs_residuals, neg_mask_idx, n_hard_per_side)
-        # Empty-side sentinel anchors: previously an all-empty side fell back to REPEATING training
-        # row index 0, n_hard_per_side times, as that side's "hardest anchors" -- an arbitrary row
-        # that could belong to the opposite class. Instead, place the empty side's anchors far
-        # outside the standardised data manifold (softmax-negligible distance weight against any
-        # real query row) with a neutral y/residual value, matching multi_baseline_hard_row.py's
-        # identical fix.
+        # Empty-side sentinel anchors: previously an all-empty side fell back to REPEATING training row index 0, n_hard_per_side times, as that side's "hardest anchors"
+        # -- an arbitrary row that could belong to the opposite class. Instead, place the empty side's anchors far outside the standardised data manifold
+        # (softmax-negligible distance weight against any real query row) with a neutral y/residual value, matching multi_baseline_hard_row.py's identical fix.
         _FAR = 1e4
         d = Xt_s.shape[1]
         if pos_top.size > 0 and pos_top.size < n_hard_per_side:

@@ -1,23 +1,19 @@
 """The generator: a pure function from a spec and a seed to data plus the truth that produced it.
 
-``generate(spec)`` is deterministic in the spec alone. Every stream is addressed by name, so inserting a
-column into the middle of a spec leaves every other column bit-identical -- the property that makes a
-scenario library editable at all, and the one that positional ``SeedSequence.spawn`` quietly destroys.
+``generate(spec)`` is deterministic in the spec alone. Every stream is addressed by name, so inserting a column into the middle of a spec leaves every other
+column bit-identical -- the property that makes a scenario library editable at all, and the one that positional ``SeedSequence.spawn`` quietly destroys.
 
 Order of operations, and why it is this order:
 
-1. exogenous marginals, so heavy tails, point masses and categorical levels exist before anything reads
-   them;
-2. latents and their reflections, which OVERWRITE columns of the same name -- a spec declaring both is
-   saying the column is a reflection;
+1. exogenous marginals, so heavy tails, point masses and categorical levels exist before anything reads them;
+2. latents and their reflections, which OVERWRITE columns of the same name -- a spec declaring both is saying the column is a reflection;
 3. the link score at unit scale, then calibration to the declared ceiling, then prevalence;
 4. corruption of ``true_prob``, never of the labels directly;
 5. labels drawn once from the final probability.
 
-Steps 3 to 5 are separated for a reason. Calibrating before setting prevalence and corrupting before drawing
-labels keeps each stage a function of the previous stage's probabilities, so ``true_prob`` on the returned
-truth is exactly the law the labels came from -- not an approximation of it, and not the clean law with a
-corruption applied somewhere downstream where nothing records it.
+Steps 3 to 5 are separated for a reason. Calibrating before setting prevalence and corrupting before drawing labels keeps each stage a function of the previous
+stage's probabilities, so ``true_prob`` on the returned truth is exactly the law the labels came from -- not an approximation of it, and not the clean law with
+a corruption applied somewhere downstream where nothing records it.
 
 The returned frame is pandas because that is what every consumer in this repository -- the arms, the
 protocol layer, the downstream panel -- already takes. Categorical columns carry their declared levels.
@@ -67,16 +63,14 @@ class GeneratedDataset:
 def _assemble_frame(spec: DatasetSpec, columns: Dict[str, np.ndarray]) -> pd.DataFrame:
     """Build the frame in the spec's declared column order, applying declared dtypes.
 
-    The column order is never shuffled. ``sklearn.make_classification`` shuffles, which is precisely how it
-    loses the ability to tell a caller which columns were informative; a generator whose entire purpose is
-    to retain ground truth must not repeat that.
+    The column order is never shuffled. ``sklearn.make_classification`` shuffles, which is precisely how it loses the ability to tell a caller which columns were
+    informative; a generator whose entire purpose is to retain ground truth must not repeat that.
     """
     data: Dict[str, Any] = {}
     for feature in spec.features:
         values = columns[feature.name]
-        # A masked cell arrives here as NaN, and both non-float dtypes need widening to hold it. Never a
-        # sentinel: a -999 in an integer column is a value some method will cheerfully treat as a very
-        # small number, which silently turns a missingness bed into an outlier bed.
+        # A masked cell arrives here as NaN, and both non-float dtypes need widening to hold it. Never a sentinel: a -999 in an integer column is a value some method will
+        # cheerfully treat as a very small number, which silently turns a missingness bed into an outlier bed.
         holes = ~np.isfinite(values)
         if feature.dtype == "category":
             levels = feature.levels or ()
@@ -100,10 +94,9 @@ def _assemble_frame(spec: DatasetSpec, columns: Dict[str, np.ndarray]) -> pd.Dat
 def _realize_copulas(spec: DatasetSpec, columns: Dict[str, np.ndarray], scales: Dict[str, float]) -> None:
     """Overwrite each declared copula group's columns with jointly dependent draws, in place.
 
-    Runs after the marginal layer and before anything reads the columns: a copula decides the DEPENDENCE
-    among a group, and the group's own marginal draws are what it replaces. Margins are re-imposed here
-    rather than inherited, because the point of a copula is that dependence and margin are separable and a
-    bed that mixes them tests the margin while claiming to test the joint.
+    Runs after the marginal layer and before anything reads the columns: a copula decides the DEPENDENCE among a group, and the group's own marginal draws are what
+    it replaces. Margins are re-imposed here rather than inherited, because the point of a copula is that dependence and margin are separable and a bed that mixes
+    them tests the margin while claiming to test the joint.
     """
     from mlframe.data.datasets._copula import sample_copula
 
@@ -124,8 +117,7 @@ def _realize_copulas(spec: DatasetSpec, columns: Dict[str, np.ndarray], scales: 
             if group.margin == "normal":
                 from scipy import stats
 
-                # Clipped away from the open interval's ends: an exact 0 or 1 uniform maps to an infinity,
-                # and one infinite cell would dominate every scale computed downstream.
+                # Clipped away from the open interval's ends: an exact 0 or 1 uniform maps to an infinity, and one infinite cell would dominate every scale computed downstream.
                 column = np.asarray(stats.norm.ppf(np.clip(column, 1e-9, 1 - 1e-9)), dtype=np.float64)
             scaled, scale = standardize(column)
             columns[name] = scaled
@@ -180,9 +172,8 @@ def generate(spec: DatasetSpec, target_name: Optional[str] = None) -> GeneratedD
     columns.update(latent_columns)
     scales.update(latent_scales)
 
-    # Edges are data, not documentation: a column with declared parents is REALISED from them. Ancestors of
-    # the target are built here, before the link consumes them; descendants are built after the label
-    # exists, further down.
+    # Edges are data, not documentation: a column with declared parents is REALISED from them. Ancestors of the target are built here, before the link consumes them;
+    # descendants are built after the label exists, further down.
     graph = graph_from_spec(spec, target_name=target.name)
     reflected = [name for latent in spec.latents for name in latent.reflections]
     before_target, after_target = derived_order(graph, list(spec.feature_names()), target.name, list(factors), reflected)
@@ -209,11 +200,9 @@ def generate(spec: DatasetSpec, target_name: Optional[str] = None) -> GeneratedD
     def probability_at(candidate_scale: float) -> np.ndarray:
         """Return the final per-row probabilities a candidate link scale produces.
 
-        Everything between the score and the law the labels come from lives inside here -- the
-        heteroscedastic term, the prevalence shift and the corruption -- so the calibration bisects on the
-        ceiling that actually ships rather than on a clean intermediate nobody ever observes. The
-        heteroscedastic noise redraws per call from a fresh stream derived by name, so the bisection sees
-        one consistent realisation rather than a moving target.
+        Everything between the score and the law the labels come from lives inside here -- the heteroscedastic term, the prevalence shift and the corruption -- so the
+        calibration bisects on the ceiling that actually ships rather than on a clean intermediate nobody ever observes. The heteroscedastic noise redraws per call from
+        a fresh stream derived by name, so the bisection sees one consistent realisation rather than a moving target.
         """
         nonlocal used_drivers, shift_seen, caveat_seen
         candidate = candidate_scale * unit_score
@@ -224,10 +213,9 @@ def generate(spec: DatasetSpec, target_name: Optional[str] = None) -> GeneratedD
         return corrupted
 
     if target.kind != "binary":
-        # A non-binary target has no AUC to bisect on and no prevalence to shift, so it takes its own
-        # path: the declared link scale, the kind's own law, and the kind's own exact ceiling. The binary
-        # machinery above is not "skipped" here -- it is meaningless for these kinds, and forcing them
-        # through it would report a ceiling in a metric the target does not have.
+        # A non-binary target has no AUC to bisect on and no prevalence to shift, so it takes its own path: the declared link scale, the kind's own law, and the kind's
+        # own exact ceiling. The binary machinery above is not "skipped" here -- it is meaningless for these kinds, and forcing them through it would report a ceiling in
+        # a metric the target does not have.
         return _generate_non_binary(spec, target, columns, scales, unit_score, knob_rng, graph, after_target, redundancy_groups, factors)
 
     if target.calibrate_to is not None and target.calibrate_to.metric == "auc":
@@ -244,15 +232,13 @@ def generate(spec: DatasetSpec, target_name: Optional[str] = None) -> GeneratedD
         calibration["variance_drivers"] = used_drivers
     labels = sample_labels(probability, stream_for(spec.root_seed, spec.name, "labels", target.name))
     if after_target:
-        # A child of the label -- a collider, a downstream measurement -- is realised from the label that
-        # actually happened, not from the probability behind it: an observable of this kind never sees the
-        # probability, and building it from one would make it cleaner than any real measurement can be.
+        # A child of the label -- a collider, a downstream measurement -- is realised from the label that actually happened, not from the probability behind it: an
+        # observable of this kind never sees the probability, and building it from one would make it cleaner than any real measurement can be.
         realize_derived(after_target, graph, columns, scales, target.name, {target.name: labels}, spec.root_seed, spec.name, latent_values=factors)
 
-    # Masking happens HERE: after the link, after calibration, after the labels. `true_prob` is the law
-    # relating COMPLETE values to the target, and that is the law the labels came from; hiding values
-    # afterwards changes what a method can see and not what is true. Applying the mask earlier would make
-    # the recorded ceiling the ceiling of a half-observed world, which nothing here computes.
+    # Masking happens HERE: after the link, after calibration, after the labels. `true_prob` is the law relating COMPLETE values to the target, and that is the law
+    # the labels came from; hiding values afterwards changes what a method can see and not what is true. Applying the mask earlier would make the recorded ceiling the
+    # ceiling of a half-observed world, which nothing here computes.
     columns, missing_caveats = apply_missingness(spec.missingness, columns, spec.root_seed, spec.name, knob_rng)
 
     structural = build_ground_truth(spec, target_name=target.name, redundancy_groups=redundancy_groups, regions=link_regions(target.link))
@@ -307,9 +293,8 @@ def _probability_only(spec: DatasetSpec, target: TargetSpec, columns: Dict[str, 
 def multiclass_class_scores(link: Any, columns: Dict[str, np.ndarray], n: int, n_classes: int, scale: float, knob_rng: Any = None) -> np.ndarray:
     """Return the ``(n, n_classes)`` class-score matrix of a multiclass link.
 
-    Each class uses its own rotation of the declared additive weights, while the interactions and basis terms of the link apply to every
-    class unchanged. Before this, the class scores came from the rotated additive weights alone, so a multiclass target silently dropped
-    its interaction and nonlinear terms.
+    Each class uses its own rotation of the declared additive weights, while the interactions and basis terms of the link apply to every class unchanged. Before
+    this, the class scores came from the rotated additive weights alone, so a multiclass target silently dropped its interaction and nonlinear terms.
     """
     per_class = rotate_weights(link.coefficients, n_classes)
     columns_out = []
@@ -333,9 +318,8 @@ def _generate_non_binary(
 ) -> GeneratedDataset:
     """Realise a multiclass, ordinal or count target, with the exact ceiling its own law supplies.
 
-    Kept apart from the binary path rather than folded into it. The binary path bisects a link scale
-    against an AUC and shifts an intercept to a prevalence; neither quantity exists for these kinds, and
-    routing them through that machinery would produce a ceiling in a metric the target does not have.
+    Kept apart from the binary path rather than folded into it. The binary path bisects a link scale against an AUC and shifts an intercept to a prevalence; neither
+    quantity exists for these kinds, and routing them through that machinery would produce a ceiling in a metric the target does not have.
 
     Args:
         spec: The dataset specification.
@@ -348,9 +332,8 @@ def _generate_non_binary(
         after_target: Nodes to realise once the label exists.
         redundancy_groups: Redundancy groups from the latent layer.
         factors: Realised latent factors, so a column declaring an unobserved parent can still be built
-            here. Passed explicitly rather than closed over: this function is not nested in `generate`,
-            and reaching for the name without it is a NameError that only fires on a bed with both a
-            non-binary target and a post-target derived column.
+            here. Passed explicitly rather than closed over: this function is not nested in `generate`, and reaching for the name without it is a NameError that only fires
+            on a bed with both a non-binary target and a post-target derived column.
 
     Returns:
         A :class:`GeneratedDataset` whose ``truth.true_mean`` carries the full per-row law -- the ``(n, K)``
@@ -384,9 +367,8 @@ def _generate_non_binary(
         caveats.append(f"multiclass target with {law.shape[1]} classes: the answer key is the UNION of what each class depends on, since every class uses a different rotation of the declared weights")
     elif target.kind == "ordinal":
         score = scale * unit_score
-        # Cut points at equally spaced quantiles of the realised score, so the classes carry comparable
-        # mass. Fixed cut points would make the class balance a property of the link scale rather than a
-        # declaration, and a bed's difficulty would then move with its class balance for no stated reason.
+        # Cut points at equally spaced quantiles of the realised score, so the classes carry comparable mass. Fixed cut points would make the class balance a property of
+        # the link scale rather than a declaration, and a bed's difficulty would then move with its class balance for no stated reason.
         quantiles = np.linspace(0.0, 1.0, int(target.n_classes) + 1)[1:-1]
         cut_points = np.quantile(score, quantiles)
         law = ordinal_probabilities(score, cut_points)

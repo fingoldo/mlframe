@@ -1,9 +1,7 @@
-"""default_via_or wave 3: fixes 3 P1 findings in ``feature_selection/filters/_fe_gpu_batch/_devices.py``
-where ``_profile_device``'s own ``_p(key, default)`` helper already resolves a missing/None device-
-properties key to ``default``, but the caller wrapped each ``_p(...)`` call in an additional
-``or default`` -- silently rewriting a LEGITIMATELY-returned ``0`` (e.g. compute capability minor
-version 0, as in sm_80/sm_90) to the same default, which for ``multiProcessorCount``/``clockRate``/
-``major`` would corrupt the device profile with no signal that anything went wrong.
+"""default_via_or wave 3: fixes 3 P1 findings in ``feature_selection/filters/_fe_gpu_batch/_devices.py`` where ``_profile_device``'s own ``_p(key, default)``
+helper already resolves a missing/None device-properties key to ``default``, but the caller wrapped each ``_p(...)`` call in an additional ``or default`` --
+silently rewriting a LEGITIMATELY-returned ``0`` (e.g. compute capability minor version 0, as in sm_80/sm_90) to the same default, which for
+``multiProcessorCount``/``clockRate``/ ``major`` would corrupt the device profile with no signal that anything went wrong.
 """
 
 from __future__ import annotations

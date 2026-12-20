@@ -1,6 +1,5 @@
-"""FS_BENCHMARKS_A-2: _legacy_hermite drew length_a/length_b via the unseeded global np.random.randint,
-while every other RNG use in the same file (data gen, TPESampler seed=42, optimise_hermite_pair seed=42)
-is fully seeded, making the printed 'legacy' baseline MI non-deterministic across runs."""
+"""FS_BENCHMARKS_A-2: _legacy_hermite drew length_a/length_b via the unseeded global np.random.randint, while every other RNG use in the same file (data gen,
+TPESampler seed=42, optimise_hermite_pair seed=42) is fully seeded, making the printed 'legacy' baseline MI non-deterministic across runs."""
 
 from __future__ import annotations
 

@@ -1,13 +1,11 @@
 """Honest-holdout biz_value benchmark for the curated FE transformers, to decide DEFAULT-WIRING.
 
-For a regression and a binary synthetic engineered to carry signal the curated transformers should capture
-(a high-cardinality categorical whose target-mean drives y; a nonlinear interaction that model-disagreement
-flags; noise columns), the ShortlistTransformerAdapter's fit_transform (Mode-A OOF) builds honest train
-features while transform (Mode-B) builds the held-out features, then a downstream LightGBM trained on [raw]
-vs [raw + FE] is scored on the HELD-OUT fold. Reports the FULL metric block via mlframe's fused kernels
-(regression: R2/RMSE/MAE/MAPE/wMAPE/SMAPE; binary: ROC-AUC/PR-AUC/Brier/LogLoss/Accuracy/BalAcc/MacroF1) --
-a single AUC hides that a transformer can improve PROBABILITY quality (Brier/LogLoss) while leaving rank-AUC
-flat. Averaged over seeds; per metric we report the mean delta + how many seeds improved (direction-aware).
+For a regression and a binary synthetic engineered to carry signal the curated transformers should capture (a high-cardinality categorical whose target-mean
+drives y; a nonlinear interaction that model-disagreement flags; noise columns), the ShortlistTransformerAdapter's fit_transform (Mode-A OOF) builds honest
+train features while transform (Mode-B) builds the held-out features, then a downstream LightGBM trained on [raw] vs [raw + FE] is scored on the HELD-OUT fold.
+Reports the FULL metric block via mlframe's fused kernels (regression: R2/RMSE/MAE/MAPE/wMAPE/SMAPE; binary:
+ROC-AUC/PR-AUC/Brier/LogLoss/Accuracy/BalAcc/MacroF1) -- a single AUC hides that a transformer can improve PROBABILITY quality (Brier/LogLoss) while leaving
+rank-AUC flat. Averaged over seeds; per metric we report the mean delta + how many seeds improved (direction-aware).
 
 Run: python -m mlframe.feature_engineering._benchmarks.bench_curated_fe_holdout_value
 """

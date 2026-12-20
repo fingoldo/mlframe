@@ -1,8 +1,7 @@
 """Bench: squared-euclidean broadcast temporary vs GEMM decomposition in anchor_attention.
 
-``_score_rows_against_anchors`` (softmax-weighted similarity) and the two hard-assignment blocks
-(``train_dists = np.sum((X[:,None,:]-anchors[None,:,:])**2, axis=2)`` followed by ``argmin``/``nanargmin``)
-all build a (n_rows, n_anchors, d) broadcast cube. The same squared distances follow from
+``_score_rows_against_anchors`` (softmax-weighted similarity) and the two hard-assignment blocks (``train_dists = np.sum((X[:,None,:]-anchors[None,:,:])**2,
+axis=2)`` followed by ``argmin``/``nanargmin``) all build a (n_rows, n_anchors, d) broadcast cube. The same squared distances follow from
 ``||x||^2 - 2 x.a + ||a||^2`` via one GEMM (X @ anchors.T), allocating only (n_rows, n_anchors).
 
 Shapes mirror Mode B at the documented n_anchors=16-64 / N<20k scale. Reports broadcast-vs-GEMM wall

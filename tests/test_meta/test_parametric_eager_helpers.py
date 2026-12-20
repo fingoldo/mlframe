@@ -1,8 +1,7 @@
 """Coverage for mlframe.testing.parametric's eager (non-Hypothesis) helpers.
 
-X_TEST_SUITE_ARCHITECTURE-5: these were added so plain (non-property-based) tests -- the
-majority of hand-rolled edge-case fixtures across the suite -- can reuse the same
-building blocks the Hypothesis strategies use, instead of re-deriving them inline.
+X_TEST_SUITE_ARCHITECTURE-5: these were added so plain (non-property-based) tests -- the majority of hand-rolled edge-case fixtures across the suite -- can
+reuse the same building blocks the Hypothesis strategies use, instead of re-deriving them inline.
 """
 
 from __future__ import annotations

@@ -1,24 +1,16 @@
-"""Meta-test: a test module must not construct ``shap.TreeExplainer(...)`` outside a
-``with _maybe_patch_shap_xgb_base_score():`` block.
+"""Meta-test: a test module must not construct ``shap.TreeExplainer(...)`` outside a ``with _maybe_patch_shap_xgb_base_score():`` block.
 
-On shap<0.52, ``_maybe_patch_shap_xgb_base_score`` scopes a monkeypatch of
-``shap.explainers._tree.float`` around the ``TreeExplainer`` call that needs it (XGBoost 2.x/3.x
-base_score parsing) and restores it on exit. A raw, unwrapped ``TreeExplainer(...)`` call leaves
-NO protection: if an unpatched XGBoost TreeExplainer runs first in a pytest-xdist worker, it can
-also be corrupted by a PRIOR test's stale patch, or leave one behind for the NEXT test in the same
-worker (observed live: ``AttributeError: 'TreeEnsemble' object has no attribute 'values'`` on a
-LightGBM TreeExplainer that ran after an earlier unwrapped call -- see
-test_shap_xgb_patch_version_gate.py's docstring for the full incident, and
-f526b6b71/the follow-up commit fixing the same file's own ``test_shap_proxy_treeshap_interactions.py``
-a SECOND time after a first sweep missed a call written as ``__import__("shap").TreeExplainer(...)``
-instead of the more common ``import shap; shap.TreeExplainer(...)`` -- a plain text/grep sweep is not
-reliable against arbitrary call-site styles, which is why this meta-test exists: it matches on the
-AST attribute name ``TreeExplainer`` regardless of how the ``shap`` module reference was obtained).
+On shap<0.52, ``_maybe_patch_shap_xgb_base_score`` scopes a monkeypatch of ``shap.explainers._tree.float`` around the ``TreeExplainer`` call that needs it
+(XGBoost 2.x/3.x base_score parsing) and restores it on exit. A raw, unwrapped ``TreeExplainer(...)`` call leaves NO protection: if an unpatched XGBoost
+TreeExplainer runs first in a pytest-xdist worker, it can also be corrupted by a PRIOR test's stale patch, or leave one behind for the NEXT test in the same
+worker (observed live: ``AttributeError: 'TreeEnsemble' object has no attribute 'values'`` on a LightGBM TreeExplainer that ran after an earlier unwrapped call
+-- see test_shap_xgb_patch_version_gate.py's docstring for the full incident, and f526b6b71/the follow-up commit fixing the same file's own
+``test_shap_proxy_treeshap_interactions.py`` a SECOND time after a first sweep missed a call written as ``__import__("shap").TreeExplainer(...)`` instead of the
+more common ``import shap; shap.TreeExplainer(...)`` -- a plain text/grep sweep is not reliable against arbitrary call-site styles, which is why this meta-test
+exists: it matches on the AST attribute name ``TreeExplainer`` regardless of how the ``shap`` module reference was obtained).
 
-Baseline-diff (not zero-tolerance) so a deliberately-unwrapped call for a rare, confirmed-safe
-scenario (e.g. shap>=0.52 only, where the patch is already a no-op) can be reviewed and
-grandfathered rather than blocking unrelated work. Refresh with
-``--refresh-unprotected-treeexplainer-baseline`` after review.
+Baseline-diff (not zero-tolerance) so a deliberately-unwrapped call for a rare, confirmed-safe scenario (e.g. shap>=0.52 only, where the patch is already a
+no-op) can be reviewed and grandfathered rather than blocking unrelated work. Refresh with ``--refresh-unprotected-treeexplainer-baseline`` after review.
 """
 
 from __future__ import annotations
@@ -39,9 +31,8 @@ _GUARD_NAME = "_maybe_patch_shap_xgb_base_score"
 
 
 def _is_guard_with(node: ast.With) -> bool:
-    """True if this ``with`` statement's context expression calls the guard (by name, regardless
-    of how it was imported/aliased on the receiver -- ``spe._maybe_patch_shap_xgb_base_score()``,
-    ``_maybe_patch_shap_xgb_base_score()``, etc., all match on the attribute/name itself)."""
+    """True if this ``with`` statement's context expression calls the guard (by name, regardless of how it was imported/aliased on the receiver --
+    ``spe._maybe_patch_shap_xgb_base_score()``, ``_maybe_patch_shap_xgb_base_score()``, etc., all match on the attribute/name itself)."""
     for item in node.items:
         expr = item.context_expr
         if not isinstance(expr, ast.Call):
@@ -54,9 +45,8 @@ def _is_guard_with(node: ast.With) -> bool:
 
 
 def _is_tree_explainer_call(node: ast.AST) -> bool:
-    """True for ``<anything>.TreeExplainer(...)`` -- matches regardless of how ``shap`` was
-    referenced (``shap.TreeExplainer``, ``__import__("shap").TreeExplainer``, an aliased import,
-    ...)."""
+    """True for ``<anything>.TreeExplainer(...)`` -- matches regardless of how ``shap`` was referenced (``shap.TreeExplainer``, ``__import__("shap").TreeExplainer``,
+    an aliased import, ...)."""
     return isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "TreeExplainer"
 
 
@@ -156,7 +146,6 @@ def protected_bare_name():
 
 
 def test_detector_flags_both_unprotected_styles_and_ignores_protected_ones():
-    """The scan flags both the attribute-call and __import__ styles when unprotected, and ignores
-    both protected variants (aliased-module and bare-name guard call)."""
+    """The scan flags both the attribute-call and __import__ styles when unprotected, and ignores both protected variants (aliased-module and bare-name guard call)."""
     found = _unprotected_treeexplainer_lines(ast.parse(_DETECTOR_SAMPLE))
     assert found == [6, 9], found

@@ -1,10 +1,8 @@
 """Bench: tied-score bootstrap AUC resampler fast path (grouped) vs exact argsort fallback.
 
-The tied-score fallback of ``make_bootstrap_auc_resampler`` used to re-argsort the whole
-n-length resampled vector every bootstrap resample (O(n log n) x ~3000). The grouped path
-(``_fused_resample_auc_grouped``) scores each resample in O(n + K) over the K distinct-score
-groups, bit-identical to ``fast_roc_auc_unstable(y[idx], score[idx])`` because AUC is invariant
-to the within-tie argsort order.
+The tied-score fallback of ``make_bootstrap_auc_resampler`` used to re-argsort the whole n-length resampled vector every bootstrap resample (O(n log n) x
+~3000). The grouped path (``_fused_resample_auc_grouped``) scores each resample in O(n + K) over the K distinct-score groups, bit-identical to
+``fast_roc_auc_unstable(y[idx], score[idx])`` because AUC is invariant to the within-tie argsort order.
 
 Run: python -m mlframe.metrics._benchmarks.bench_tied_bootstrap_auc_resampler
 """

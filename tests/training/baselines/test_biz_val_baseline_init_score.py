@@ -1,15 +1,13 @@
 """biz_value test for the ``init_score`` baseline knob of ``BaselineDiagnostics``.
 
-The init_score baseline refits the quick LightGBM with the top-K dominant feature(s) combined linearly and passed
-via LightGBM's ``init_score=`` so the booster learns only the RESIDUAL. The decision-influencing claim is: when the
-target is (close to) a linear function of a dominant feature, learning the residual reaches essentially the same
-headline metric as the full raw fit -- ``InitScoreBaseline.delta_vs_raw_pct`` is small -- which is the signal that a
+The init_score baseline refits the quick LightGBM with the top-K dominant feature(s) combined linearly and passed via LightGBM's ``init_score=`` so the booster
+learns only the RESIDUAL. The decision-influencing claim is: when the target is (close to) a linear function of a dominant feature, learning the residual
+reaches essentially the same headline metric as the full raw fit -- ``InitScoreBaseline.delta_vs_raw_pct`` is small -- which is the signal that a
 composite/residual target is appropriate.
 
-The DELTA that matters: on a dominant-LINEAR target the init_score baseline's delta_vs_raw is much SMALLER than on a
-target where the dominant feature interacts non-linearly (a pure-interaction target the linear init_score cannot
-capture, so its residual fit leaves a large gap). A regression that disables / breaks the init_score path collapses
-this separation.
+The DELTA that matters: on a dominant-LINEAR target the init_score baseline's delta_vs_raw is much SMALLER than on a target where the dominant feature interacts
+non-linearly (a pure-interaction target the linear init_score cannot capture, so its residual fit leaves a large gap). A regression that disables / breaks the
+init_score path collapses this separation.
 """
 
 from __future__ import annotations

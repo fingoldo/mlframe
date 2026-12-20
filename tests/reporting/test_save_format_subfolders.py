@@ -1,11 +1,9 @@
 """Per-format output subfolders: ``png/plot.png`` + ``html/plot.html`` instead of one mixed directory.
 
-The SUITE enables this (``ReportingConfig.plot_format_subfolders``); the library default stays flat so a
-direct ``render_and_save`` caller keeps its on-disk contract. Tests that assert the nested layout therefore
-request it, exactly as the suite does.
+The SUITE enables this (``ReportingConfig.plot_format_subfolders``); the library default stays flat so a direct ``render_and_save`` caller keeps its on-disk
+contract. Tests that assert the nested layout therefore request it, exactly as the suite does.
 
-With the default ``plot_outputs`` every figure is written twice, so a multi-model suite used to leave hundreds of
-files of two kinds interleaved in one listing.
+With the default ``plot_outputs`` every figure is written twice, so a multi-model suite used to leave hundreds of files of two kinds interleaved in one listing.
 """
 
 from __future__ import annotations
@@ -78,9 +76,8 @@ class TestLayout:
         assert (tmp_path / "json" / "plot.json").exists()
 
     def test_two_backends_writing_the_same_format_still_get_distinct_names(self, spec, tmp_path):
-        """The one case the extension alone can't disambiguate: both backends asked to write ``png``.
-        Without a backend-name suffix here the two writers would overwrite the same path -- add it back,
-        but ONLY for the colliding format (an unrelated html/png pair in the same call stays unsuffixed)."""
+        """The one case the extension alone can't disambiguate: both backends asked to write ``png``. Without a backend-name suffix here the two writers would overwrite
+        the same path -- add it back, but ONLY for the colliding format (an unrelated html/png pair in the same call stays unsuffixed)."""
         pytest.importorskip("kaleido")  # plotly png export needs it; not in CI [all,dev] extras
         base = str(tmp_path / "plot")
         render_and_save(spec, parse_plot_output_dsl("plotly[png] + matplotlib[png]"), base, interactive=False, format_subfolders=False)
@@ -141,7 +138,6 @@ class TestTheReportBuilderStillFindsTheImages:
         assert out is not None and os.path.exists(out)
         with open(out, encoding="utf-8") as fh:
             html = fh.read()
-        # Assert the IMAGE, not the label: when the lookup misses, the report is still written and still names the
-        # chart -- it just has no picture in it. That is the failure mode this test exists to catch (measured: a
-        # 2.8 KB report against 12 KB with the image embedded).
+        # Assert the IMAGE, not the label: when the lookup misses, the report is still written and still names the chart -- it just has no picture in it. That is the
+        # failure mode this test exists to catch (measured: a 2.8 KB report against 12 KB with the image embedded).
         assert "<img" in html and "base64" in html

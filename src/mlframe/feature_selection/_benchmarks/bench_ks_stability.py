@@ -30,6 +30,8 @@ def _run_multi_split(n_rows: int, n_cols: int, n_splits: int) -> None:
 
 
 if __name__ == "__main__":
+    _run(2_000, 5)  # untimed warm call: imports and first-call JIT must not inflate the first timed row
+    _run_multi_split(2_000, 5, 3)
     for n_rows, n_cols in [(20_000, 20), (200_000, 50)]:
         t0 = time.perf_counter()
         _run(n_rows, n_cols)

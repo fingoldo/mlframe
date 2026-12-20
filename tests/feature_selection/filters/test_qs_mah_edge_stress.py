@@ -1,10 +1,9 @@
 """Edge-case / stress audit for the 'qs' (Gupta quantile-spacing) and 'mah' (Marx SCI) nbins strategies.
 
-Companion to the MDLP silent-empty-edges bug found elsewhere in this same audit round: a supervised/adaptive
-binning method that silently returns EMPTY edges (or hangs) for a column with real variance destroys that
-column's downstream MI signal with no observable error. These tests hunt that failure class specifically for
-qs/mah: extreme cardinality/skew, all-identical values, tiny/huge n, and a cardinality-driven hang (the actual
-bug found and fixed here in ``_mah.py``).
+Companion to the MDLP silent-empty-edges bug found elsewhere in this same audit round: a supervised/adaptive binning method that silently returns EMPTY edges
+(or hangs) for a column with real variance destroys that column's downstream MI signal with no observable error. These tests hunt that failure class
+specifically for qs/mah: extreme cardinality/skew, all-identical values, tiny/huge n, and a cardinality-driven hang (the actual bug found and fixed here in
+``_mah.py``).
 """
 from __future__ import annotations
 
@@ -36,8 +35,7 @@ def test_rice_capped_nbins_no_overflow_at_extreme_n():
 
 
 def test_rice_capped_nbins_alpha_extremes_stay_clamped():
-    """Alpha outside the recommended [0.25, 0.35] band (a caller typo/misuse) must still clamp, not
-    silently explode the bin count or collapse to 0."""
+    """Alpha outside the recommended [0.25, 0.35] band (a caller typo/misuse) must still clamp, not silently explode the bin count or collapse to 0."""
     expected = {0.0: 3, 1e-9: 3, 0.99: 48, 5.0: 48, -1.0: 3}
     got = {alpha: rice_capped_nbins(100_000, alpha=alpha) for alpha in expected}
     assert got == expected
@@ -53,10 +51,9 @@ def test_edges_rice_capped_all_identical_values_returns_empty_not_garbage():
 
 
 def test_edges_rice_capped_extreme_skew_real_variance_not_silently_worse_than_documented():
-    """99.9% mass at one value + a real, spread-out tail (real variance, not a degenerate constant
-    column) -- edges_rice_capped is allowed to return few/no edges (Gupta's method legitimately underpowers
-    heavy skew), but whatever it returns must be finite and monotonic (never NaN/unsorted garbage
-    silently propagated to searchsorted)."""
+    """99.9% mass at one value + a real, spread-out tail (real variance, not a degenerate constant column) -- edges_rice_capped is allowed to return few/no edges
+    (Gupta's method legitimately underpowers heavy skew), but whatever it returns must be finite and monotonic (never NaN/unsorted garbage silently propagated to
+    searchsorted)."""
     rng = np.random.default_rng(0)
     n = 20000
     dominant = np.zeros(n - 20)
@@ -68,8 +65,7 @@ def test_edges_rice_capped_extreme_skew_real_variance_not_silently_worse_than_do
 
 
 def test_edges_rice_capped_tiny_n_no_crash():
-    """n below any reasonable quantile granularity must not crash / must not return garbage (finite,
-    monotonic edges or a clean empty array -- never NaN/unsorted)."""
+    """n below any reasonable quantile granularity must not crash / must not return garbage (finite, monotonic edges or a clean empty array -- never NaN/unsorted)."""
     for n in (0, 1, 2, 3):
         x = np.arange(n, dtype=np.float64)
         edges = edges_rice_capped(x)
@@ -82,9 +78,8 @@ def test_edges_rice_capped_tiny_n_no_crash():
 
 
 def test_edges_rice_capped_huge_n_bounded_edge_count():
-    """At huge N the returned edge count must stay bounded by the rice_capped_nbins cap (<=63 inner edges),
-    never scale with N (an unbounded edge count would defeat the whole point of QS's fixed-alpha
-    cardinality control and blow up downstream joint histograms)."""
+    """At huge N the returned edge count must stay bounded by the rice_capped_nbins cap (<=63 inner edges), never scale with N (an unbounded edge count would defeat
+    the whole point of QS's fixed-alpha cardinality control and blow up downstream joint histograms)."""
     rng = np.random.default_rng(1)
     x = rng.normal(size=2_000_000)
     edges = edges_rice_capped(x)
@@ -92,9 +87,8 @@ def test_edges_rice_capped_huge_n_bounded_edge_count():
 
 
 def test_edges_rice_capped_never_silently_empty_on_healthy_continuous_data():
-    """Sanity floor: on well-behaved, non-degenerate continuous data with ample N, edges_rice_capped must NOT
-    silently collapse to empty -- this is the exact failure signature the MDLP bug produced. A healthy
-    N(0,1) sample with n=5000 has no excuse to return 0 edges."""
+    """Sanity floor: on well-behaved, non-degenerate continuous data with ample N, edges_rice_capped must NOT silently collapse to empty -- this is the exact failure
+    signature the MDLP bug produced. A healthy N(0,1) sample with n=5000 has no excuse to return 0 edges."""
     rng = np.random.default_rng(2)
     x = rng.normal(size=5000)
     edges = edges_rice_capped(x)
@@ -127,10 +121,9 @@ def _plug_in_mi_from_edges(x: np.ndarray, y_codes: np.ndarray, edges: np.ndarray
 
 
 def test_biz_val_edges_rice_capped_detects_real_dependence_above_independence_floor():
-    """Ground truth: y = 1 if x > median else 0 (perfect step dependence) must score MEASURABLY higher
-    plug-in MI through edges_rice_capped bins than an independent shuffle of the same y -- QS's whole selling
-    point (flat marginal under independence) means the independence floor should be small and the
-    signal case should clear it by a wide, quantitatively-checkable margin."""
+    """Ground truth: y = 1 if x > median else 0 (perfect step dependence) must score MEASURABLY higher plug-in MI through edges_rice_capped bins than an independent
+    shuffle of the same y -- QS's whole selling point (flat marginal under independence) means the independence floor should be small and the signal case should
+    clear it by a wide, quantitatively-checkable margin."""
     rng = np.random.default_rng(3)
     n = 20000
     x = rng.normal(size=n)
@@ -154,10 +147,8 @@ def test_biz_val_edges_rice_capped_detects_real_dependence_above_independence_fl
 
 
 def test_compute_y_binning_caps_high_cardinality_integer_y_at_K():
-    """Regression test for the fixed bug: an int64-dtype y with cardinality >> K used to be routed
-    through the exact label-encode branch UNCONDITIONALLY (any int dtype), giving K_y = full
-    cardinality instead of capping at K. Post-fix, K_y must never exceed K for high-cardinality y,
-    regardless of dtype."""
+    """Regression test for the fixed bug: an int64-dtype y with cardinality >> K used to be routed through the exact label-encode branch UNCONDITIONALLY (any int
+    dtype), giving K_y = full cardinality instead of capping at K. Post-fix, K_y must never exceed K for high-cardinality y, regardless of dtype."""
     clear_mah_y_binning_cache()
     rng = np.random.default_rng(4)
     K = 16
@@ -181,12 +172,10 @@ def test_compute_y_binning_low_cardinality_integer_y_exact_label_encode_unchange
 
 @pytest.mark.hang_guard
 def test_mah_bin_edges_high_cardinality_integer_target_completes_quickly():
-    """Regression test for the actual hang: pre-fix, ``mah_bin_edges`` on a continuous-like int64
-    target (thousands of distinct values) hung past a 40s timeout in a separate-process empirical
-    check (subprocess timeout, exit code 124) -- ``_greedy_merge_bins``'s per-step O(rows*cols)
-    candidate rebuild across O(cols) candidates blew up for K_y ~ 2000. Verified fails pre-fix / passes
-    post-fix by directly reverting just the ``_compute_y_binning`` change (see PR history); this test
-    pins the post-fix behavior: must complete well within a generous 10s budget."""
+    """Regression test for the actual hang: pre-fix, ``mah_bin_edges`` on a continuous-like int64 target (thousands of distinct values) hung past a 40s timeout in a
+    separate-process empirical check (subprocess timeout, exit code 124) -- ``_greedy_merge_bins``'s per-step O(rows*cols) candidate rebuild across O(cols)
+    candidates blew up for K_y ~ 2000. Verified fails pre-fix / passes post-fix by directly reverting just the ``_compute_y_binning`` change (see PR history); this
+    test pins the post-fix behavior: must complete well within a generous 10s budget."""
     clear_mah_y_binning_cache()
     rng = np.random.default_rng(6)
     n = 3000
@@ -203,9 +192,8 @@ def test_mah_bin_edges_high_cardinality_integer_target_completes_quickly():
 
 
 def test_mah_bin_edges_high_cardinality_integer_target_subprocess_empirical_bound():
-    """Stronger, process-isolated version of the timing regression test above: launches a fresh
-    Python process (no warm JIT/cache contamination) and asserts it returns within a hard wall-clock
-    budget well under the 40s the pre-fix code was empirically observed to exceed."""
+    """Stronger, process-isolated version of the timing regression test above: launches a fresh Python process (no warm JIT/cache contamination) and asserts it returns
+    within a hard wall-clock budget well under the 40s the pre-fix code was empirically observed to exceed."""
     script = (
         "import numpy as np\n"
         "from mlframe.feature_selection.filters._mah import mah_bin_edges\n"
@@ -216,13 +204,10 @@ def test_mah_bin_edges_high_cardinality_integer_target_subprocess_empirical_boun
         "edges = mah_bin_edges(x, y, initial_k=16)\n"
         "print('OK', edges.size)\n"
     )
-    # 120s budget (not the ~0.66s warm in-process measurement): a fresh process pays numba's cold
-    # njit-compile cost on top, which under concurrent machine load can itself take tens of seconds --
-    # this test only needs to prove it is NOT the pre-fix multi-minute-plus hang, not race the JIT.
-    # Propagate the importable path explicitly: pytest's own `pythonpath = ["src"]` ini setting does
-    # NOT reach a subprocess.run() child, and this machine's global editable-install .pth points at a
-    # stale worktree -- without this, the child raises ModuleNotFoundError instead of exercising the
-    # timing this test actually checks.
+    # 120s budget (not the ~0.66s warm in-process measurement): a fresh process pays numba's cold njit-compile cost on top, which under concurrent machine load can
+    # itself take tens of seconds -- this test only needs to prove it is NOT the pre-fix multi-minute-plus hang, not race the JIT. Propagate the importable path
+    # explicitly: pytest's own `pythonpath = ["src"]` ini setting does NOT reach a subprocess.run() child, and this machine's global editable-install .pth points at a
+    # stale worktree -- without this, the child raises ModuleNotFoundError instead of exercising the timing this test actually checks.
     env = {**os.environ, "PYTHONPATH": str(pathlib.Path(mlframe.__file__).resolve().parents[1])}
     result = subprocess.run(
         [sys.executable, "-c", script],
@@ -254,8 +239,7 @@ def test_mah_bin_edges_tiny_n_no_crash():
 
 
 def test_mah_bin_edges_huge_n_bounded_and_finite():
-    """Large-N sanity: mah_bin_edges must stay bounded by initial_k-1 inner edges (never grow with N)
-    and must never emit non-finite edges."""
+    """Large-N sanity: mah_bin_edges must stay bounded by initial_k-1 inner edges (never grow with N) and must never emit non-finite edges."""
     rng = np.random.default_rng(10)
     n = 200_000
     x = rng.normal(size=n)

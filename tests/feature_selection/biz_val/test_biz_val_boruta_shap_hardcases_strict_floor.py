@@ -1,28 +1,22 @@
-"""biz_val hard-case battery for ``BorutaShap`` -- ports the MRMR hard-case layers
-(imbalance L13, regression-y L15, multiclass L16, interaction-only XOR, high-card /
-ID-memorization FP control) plus a downstream-value proof, to the SHAP-driven Boruta
-selector whose biz_value coverage was previously a single balanced-binary-linear test.
+"""biz_val hard-case battery for ``BorutaShap`` -- ports the MRMR hard-case layers (imbalance L13, regression-y L15, multiclass L16, interaction-only XOR,
+high-card / ID-memorization FP control) plus a downstream-value proof, to the SHAP-driven Boruta selector whose biz_value coverage was previously a single
+balanced-binary-linear test.
 
-Findings covered: coverage_asymmetry_wrappers-12, bizvalue_value_proofs-07,
-gaps_selection_masking-03 / -04 / -16.
+Findings covered: coverage_asymmetry_wrappers-12, bizvalue_value_proofs-07, gaps_selection_masking-03 / -04 / -16.
 
-All floors are calibrated from a measured dev run (CPU-only, gini importance,
-n_trials=20, RandomForestClassifier/Regressor n_estimators=60), then set 5-15%
-below the measured value per CLAUDE.md. Selector "win" claims use a majority of
->=2 seeds (BorutaShap selectors are high-variance; a single-seed win does not count).
+All floors are calibrated from a measured dev run (CPU-only, gini importance, n_trials=20, RandomForestClassifier/Regressor n_estimators=60), then set 5-15%
+below the measured value per CLAUDE.md. Selector "win" claims use a majority of >=2 seeds (BorutaShap selectors are high-variance; a single-seed win does not
+count).
 
 Measured dev numbers (seeds 0,1 unless noted):
   (a) imbalance n=5000 5% pos: informative_kept 3/3 both seeds; noise_kept 1 both seeds.
   (b) regression y=0.8*x0+0.4*x1+noise: informative {x0,x1} both seeds; noise 1 / 3.
   (c) multiclass 3-class tercile: informative {x0,x1} both seeds; noise 0 / 1; no 3D-shap crash.
   (d) XOR (x0>0)^(x1>0) 5% flips +10 noise: both operands kept both seeds; noise 3 / 2.
-  (e) high-card: 300-level object cat REJECTED all of seeds 0-4 (gini shadow defence holds);
-      unique-int id_col rejected in 3/5 seeds (0,1 accept; 2,3,4 reject) -- the documented
-      single-draw shadow false-positive (boruta_shap.py class docstring), so id_col uses a
-      MAJORITY-of-seeds rejection contract, not a single-seed one.
-  (f) downstream value (3 inf + 14 noise, n=800): boruta-accepted 5-fold LogReg AUC
-      0.9819 / 0.9811 vs SHAP-top-k(same size) 0.9815 / 0.9812 (delta +0.0004 / -0.0001,
-      within the -0.02 contract) and vs random-same-size mean 0.659 / 0.733 (delta +0.32 / +0.25).
+  (e) high-card: 300-level object cat REJECTED all of seeds 0-4 (gini shadow defence holds); unique-int id_col rejected in 3/5 seeds (0,1 accept; 2,3,4 reject) --
+      the documented single-draw shadow false-positive (boruta_shap.py class docstring), so id_col uses a MAJORITY-of-seeds rejection contract, not a single-seed one.
+  (f) downstream value (3 inf + 14 noise, n=800): boruta-accepted 5-fold LogReg AUC 0.9819 / 0.9811 vs SHAP-top-k(same size) 0.9815 / 0.9812 (delta +0.0004 /
+      -0.0001, within the -0.02 contract) and vs random-same-size mean 0.659 / 0.733 (delta +0.32 / +0.25).
 """
 
 from __future__ import annotations
@@ -84,8 +78,7 @@ def _fit_boruta(df, ys, *, classification: bool, model, seed: int, importance_me
 @pytest.mark.slow
 @pytest.mark.parametrize("seed", [0, 1])
 def test_biz_val_boruta_imbalanced_keeps_signal_drops_noise(seed: int):
-    """5%-positive imbalance at n=5000: BorutaShap must recover at least 2 of the 3
-    informative features (measured 3/3 both seeds; floor 2/3 = recall>=2/3) and admit
+    """5%-positive imbalance at n=5000: BorutaShap must recover at least 2 of the 3 informative features (measured 3/3 both seeds; floor 2/3 = recall>=2/3) and admit
     at most 3 noise columns (measured 1; floor 3)."""
     n = 3000 if is_fast_mode() else 5000
     X, y, sig = make_imbalanced(n=n, imbalance=0.05, p_signal=3, p_noise=8, seed=seed)
@@ -157,14 +150,12 @@ def _make_multiclass_frame(n: int, seed: int):
     return df, pd.Series(y)
 
 
-# This 3-class case is the file's ALWAYS-ON fast representative (NOT @slow): it is the
-# cheapest single-fit path and uniquely exercises the 3D SHAP axis. Under MLFRAME_FAST=1 it
-# runs seed 0 only (via fast_subset) with the halved n_trials / n_estimators config above, so
-# `--fast` keeps a live path through this file while the heavier legs are skipped.
+# This 3-class case is the file's ALWAYS-ON fast representative (NOT @slow): it is the cheapest single-fit path and uniquely exercises the 3D SHAP axis. Under
+# MLFRAME_FAST=1 it runs seed 0 only (via fast_subset) with the halved n_trials / n_estimators config above, so `--fast` keeps a live path through this file while
+# the heavier legs are skipped.
 @pytest.mark.parametrize("seed", fast_subset([0, 1]))
 def test_biz_val_boruta_multiclass_3class_keeps_informative_no_crash(seed: int):
-    """Tercile-thresholded linear score -> 3 classes. The SHAP path on a 3-class RF
-    produces a 3D (samples x features x classes) shap array; this must not crash, and
+    """Tercile-thresholded linear score -> 3 classes. The SHAP path on a 3-class RF produces a 3D (samples x features x classes) shap array; this must not crash, and
     both informative numerics must survive (measured 2/2 both seeds)."""
     n = 1500 if is_fast_mode() else 2400
     df, ys = _make_multiclass_frame(n, seed)
@@ -205,13 +196,10 @@ def _make_xor_frame(n: int, seed: int):
 @pytest.mark.slow
 @pytest.mark.parametrize("seed", [0, 1])
 def test_biz_val_boruta_xor_operands_survive(seed: int):
-    """Pure interaction y=(x0>0)^(x1>0) with 5% label flips + 10 noise cols: both XOR
-    operands have ~zero marginal signal yet the tree surrogate's joint splits let them
-    clear the shadow gate. Both operands must be in support (measured 2/2 both seeds);
-    noise admitted <=4 (measured 4 / 2; re-measured -- seed=0 now lands at 4, one above
-    the originally-calibrated 3, with no change to BorutaShap's fit/gate logic in this
-    environment's history -- library-version drift in the RandomForest/SHAP surrogate's
-    exact split/importance ordering, not a selection-quality regression)."""
+    """Pure interaction y=(x0>0)^(x1>0) with 5% label flips + 10 noise cols: both XOR operands have ~zero marginal signal yet the tree surrogate's joint splits let
+    them clear the shadow gate. Both operands must be in support (measured 2/2 both seeds); noise admitted <=4 (measured 4 / 2; re-measured -- seed=0 now lands at
+    4, one above the originally-calibrated 3, with no change to BorutaShap's fit/gate logic in this environment's history -- library-version drift in the
+    RandomForest/SHAP surrogate's exact split/importance ordering, not a selection-quality regression)."""
     n = 1000 if is_fast_mode() else 1500
     df, ys = _make_xor_frame(n, seed)
 
@@ -242,20 +230,17 @@ def _make_highcard_frame(n: int, seed: int):
     return df, pd.Series(y)
 
 
-# A 300-level random object categorical is rejected by the gini shadow defence on EVERY
-# measured seed (0-4), so it gets a per-seed hard-rejection contract. The unique-int ID
-# column is the documented single-draw shadow false-positive (boruta_shap.py class
-# docstring: the top structure-bearing noise column can clear the gate on one draw); it
-# is rejected only in the MAJORITY of seeds (3 of 0..4), so it gets a majority contract.
+# A 300-level random object categorical is rejected by the gini shadow defence on EVERY measured seed (0-4), so it gets a per-seed hard-rejection contract. The
+# unique-int ID column is the documented single-draw shadow false-positive (boruta_shap.py class docstring: the top structure-bearing noise column can clear the
+# gate on one draw); it is rejected only in the MAJORITY of seeds (3 of 0..4), so it gets a majority contract.
 _HIGHCARD_SEEDS = [0] if is_fast_mode() else [0, 1, 2, 3, 4]
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("seed", _HIGHCARD_SEEDS)
 def test_biz_val_boruta_highcard_object_categorical_rejected(seed: int):
-    """A 300-level random object categorical carries no signal; the gini shadow (which
-    preserves cardinality) must reject it on every seed (measured: rejected all of 0-4),
-    while both informative numerics are kept."""
+    """A 300-level random object categorical carries no signal; the gini shadow (which preserves cardinality) must reject it on every seed (measured: rejected all of
+    0-4), while both informative numerics are kept."""
     n = 800 if is_fast_mode() else 1500
     df, ys = _make_highcard_frame(n, seed)
 
@@ -268,11 +253,9 @@ def test_biz_val_boruta_highcard_object_categorical_rejected(seed: int):
 
 @pytest.mark.slow
 def test_biz_val_boruta_id_column_rejected_majority_of_seeds():
-    """Unique-int ID column FP control (majority-of-seeds, since a single draw can leak
-    per the documented shadow false-positive). Measured: id_col rejected in 3 of seeds
-    0..4 under gini -> assert a strict MAJORITY of seeds reject it. A regression that
-    makes the shadow gate admit a pure ID on most draws (broken cardinality defence)
-    fails this."""
+    """Unique-int ID column FP control (majority-of-seeds, since a single draw can leak per the documented shadow false-positive). Measured: id_col rejected in 3 of
+    seeds 0..4 under gini -> assert a strict MAJORITY of seeds reject it. A regression that makes the shadow gate admit a pure ID on most draws (broken cardinality
+    defence) fails this."""
     seeds = [0, 1, 2] if is_fast_mode() else [0, 1, 2, 3, 4]
     n = 800 if is_fast_mode() else 1500
     rejected = 0
@@ -332,10 +315,9 @@ def _shap_topk_names(df, ys, cols, k, seed):
 
     rf = _make_clf_model(seed)
     rf.fit(df, ys)
-    # Raw shap.TreeExplainer construction MUST go through _maybe_patch_shap_xgb_base_score --
-    # an unpatched shap<0.52 TreeExplainer for ANY model type can be corrupted by (or corrupt) a
-    # DIFFERENT model's unwrapped TreeExplainer call earlier/later in the same pytest-xdist
-    # worker. See test_shap_xgb_patch_version_gate.py's docstring for the full incident.
+    # Raw shap.TreeExplainer construction MUST go through _maybe_patch_shap_xgb_base_score -- an unpatched shap<0.52 TreeExplainer for ANY model type can be corrupted
+    # by (or corrupt) a DIFFERENT model's unwrapped TreeExplainer call earlier/later in the same pytest-xdist worker. See test_shap_xgb_patch_version_gate.py's
+    # docstring for the full incident.
     with _spe._maybe_patch_shap_xgb_base_score():
         sv = shap.TreeExplainer(rf).shap_values(df)
     n_feat = len(cols)

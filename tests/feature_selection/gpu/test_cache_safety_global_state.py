@@ -1,10 +1,8 @@
-"""Regression tests for the cache-safety / global-state fixes in the GPU-resident
-feature-selection path (CON6-CON10, CON16, CON20).
+"""Regression tests for the cache-safety / global-state fixes in the GPU-resident feature-selection path (CON6-CON10, CON16, CON20).
 
-The GPU device-buffer items (CON6 pinned staging, CON7/CON8 device caches) cannot be
-exercised without a CUDA device on this box, so they are validated by a CPU-side test of
-the KEYING / co-validation logic that the fix introduced (the part that is wrong under
-id-recycle / single-slot clobber regardless of whether the buffers live on host or device).
+The GPU device-buffer items (CON6 pinned staging, CON7/CON8 device caches) cannot be exercised without a CUDA device on this box, so they are validated by a
+CPU-side test of the KEYING / co-validation logic that the fix introduced (the part that is wrong under id-recycle / single-slot clobber regardless of whether
+the buffers live on host or device).
 """
 
 import threading
@@ -59,8 +57,7 @@ def test_con7_prebuilt_operand_table_bounded():
 
 
 def test_con7_prebuilt_shape_mismatch_rejected():
-    """A registered mirror whose shape no longer matches the host array must not be returned
-    (guards the kernel against an out-of-bounds operand-column read)."""
+    """A registered mirror whose shape no longer matches the host array must not be returned (guards the kernel against an out-of-bounds operand-column read)."""
     from mlframe.feature_selection.filters import _gpu_resident_select as grs
 
     grs._PREBUILT_OPERAND_TABLE.clear()
@@ -104,8 +101,7 @@ def test_con6_pinned_buffer_is_thread_local():
 # CON8: _DY_DEVICE_CACHE per-key + co-validating weakref, not single slot.
 # ---------------------------------------------------------------------------
 def test_con8_dy_device_cache_co_validates_weakref_on_id_recycle():
-    """The (id, weakref) co-validation rejects an id-recycle false hit: a stored entry whose
-    weakref no longer resolves to the live target must NOT be returned."""
+    """The (id, weakref) co-validation rejects an id-recycle false hit: a stored entry whose weakref no longer resolves to the live target must NOT be returned."""
     from mlframe.feature_selection.filters import batch_mi_noise_gate_gpu as bg
     import weakref
 
@@ -144,8 +140,7 @@ def test_con8_dy_device_cache_bounded():
 # CON9: resident-codes handoff per-host-array, not single slot.
 # ---------------------------------------------------------------------------
 def test_con9_resident_codes_handoff_does_not_clobber_across_arrays():
-    """Two producers stash device codes for two distinct host arrays; both must be retrievable.
-    Pre-fix the single slot meant producer B wiped producer A's handoff."""
+    """Two producers stash device codes for two distinct host arrays; both must be retrievable. Pre-fix the single slot meant producer B wiped producer A's handoff."""
     from mlframe.feature_selection.filters import _gpu_resident_fe as fe
 
     fe.clear_resident_codes_handoff()
@@ -173,8 +168,7 @@ def test_con9_take_resident_codes_shape_dtype_guarded():
 
 
 def test_con9_targeted_clear_preserves_other_entry():
-    """clear_resident_codes_handoff(host) drops only that host's entry -- a concurrent fit's
-    in-flight handoff must survive."""
+    """clear_resident_codes_handoff(host) drops only that host's entry -- a concurrent fit's in-flight handoff must survive."""
     from mlframe.feature_selection.filters import _gpu_resident_fe as fe
 
     fe.clear_resident_codes_handoff()
@@ -192,8 +186,7 @@ def test_con9_targeted_clear_preserves_other_entry():
 # CON16: neural-MI model caches use a (reentrant) lock; double-checked miss path.
 # ---------------------------------------------------------------------------
 def test_con16_neural_mi_cache_lock_is_reentrant():
-    """The lock must be reentrant: _calibrate_mist holds it and calls _get_mist_hf_model which
-    re-acquires it. A plain Lock would deadlock; an RLock does not."""
+    """The lock must be reentrant: _calibrate_mist holds it and calls _get_mist_hf_model which re-acquires it. A plain Lock would deadlock; an RLock does not."""
     from mlframe.feature_selection.filters import _neural_mi as nm
 
     lock = nm._NEURAL_MI_CACHE_LOCK
@@ -207,9 +200,8 @@ def test_con16_neural_mi_cache_lock_is_reentrant():
 # CON20: hybrid top-k tiebreak is deterministic on equal importances.
 # ---------------------------------------------------------------------------
 def test_con20_topk_deterministic_tiebreak_on_equal_fi():
-    """With all-equal FI, the cap selection must be reproducible (sorted by column name), not
-    dependent on input/iteration order. Pre-fix `sorted(rest, key=fi, reverse=True)[:cap]`
-    left ties in arbitrary order."""
+    """With all-equal FI, the cap selection must be reproducible (sorted by column name), not dependent on input/iteration order. Pre-fix `sorted(rest, key=fi,
+    reverse=True)[:cap]` left ties in arbitrary order."""
     fi = {c: 1.0 for c in ["d", "a", "c", "b", "e"]}
     cap = 3
 

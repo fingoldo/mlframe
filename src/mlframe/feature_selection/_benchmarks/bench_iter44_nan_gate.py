@@ -1,12 +1,9 @@
 """iter44: isolate the per-call NaN-gate cost in discretize_2d_quantile_batch.
 
-discretize_2d_quantile_batch runs ``np.isnan(arr2d).any()`` on EVERY call (1373x in the
-scene 2500-row MRMR fit, ~56s of wall attributed to the function). ``np.isnan(x).any()``
-materialises a full (n_rows x n_cols) bool array then reduces it -- O(n*k) work + a full
-bool allocation, with NO short-circuit. A fused njit ``_any_nan_2d`` short-circuits on the
-first NaN and allocates nothing. The FE buffer is post-nan_to_num (NaN-free) in the common
-case, so the scan runs to completion either way -- the win is the eliminated bool alloc +
-the contiguous single-pass C loop vs numpy's isnan(materialise)+any(reduce) two-pass.
+discretize_2d_quantile_batch runs ``np.isnan(arr2d).any()`` on EVERY call (1373x in the scene 2500-row MRMR fit, ~56s of wall attributed to the function).
+``np.isnan(x).any()`` materialises a full (n_rows x n_cols) bool array then reduces it -- O(n*k) work + a full bool allocation, with NO short-circuit. A fused
+njit ``_any_nan_2d`` short-circuits on the first NaN and allocates nothing. The FE buffer is post-nan_to_num (NaN-free) in the common case, so the scan runs to
+completion either way -- the win is the eliminated bool alloc + the contiguous single-pass C loop vs numpy's isnan(materialise)+any(reduce) two-pass.
 
 Run:
   PYTHONPATH=<wt>/src MLFRAME_SKIP_NUMBA_PREWARM=1 CUDA_VISIBLE_DEVICES="" python bench_iter44_nan_gate.py

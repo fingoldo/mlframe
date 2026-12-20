@@ -1,21 +1,16 @@
 """Benchmark: on OUTLIER-contaminated reflection clusters, does a Ledoit-Wolf
-shrunk / robust PC1 recover the clean latent better than the EXISTING menu
-(which already includes the outlier-robust median_z)? (audit
-dcd-pca-shrinkage-10 / dcd-core-8). Clean-Gaussian benchmarks can't show
-shrinkage value; the audit specifically named the outlier regime.
+shrunk / robust PC1 recover the clean latent better than the EXISTING menu (which already includes the outlier-robust median_z)? (audit dcd-pca-shrinkage-10 /
+dcd-core-8). Clean-Gaussian benchmarks can't show shrinkage value; the audit specifically named the outlier regime.
 
 Metric: |corr(aggregate, clean latent z)| -- how well the aggregate recovers the
-true signal despite outliers. WIN for LW iff it beats the best existing combiner
-(mean_z / median_z / pca_pc1) by a material margin. If median_z already matches
+true signal despite outliers. WIN for LW iff it beats the best existing combiner (mean_z / median_z / pca_pc1) by a material margin. If median_z already matches
 LW, the existing menu suffices and shrinkage adds nothing.
 
 RESULT (2026-06-03): NO WIN, and Ledoit-Wolf is the WRONG tool. Under 2-10%
 outliers mean_z/pca_pc1 degrade (|corr| 0.98 -> 0.80) but median_z stays robust
-at 0.977 across ALL levels, while LW_pc1 == pca_pc1 (0.80) -- LW shrinks the
-covariance for small-n instability, NOT for outliers, so its top eigenvector is
-just as corrupted. The best existing combiner is median_z and LW is -0.04..-0.18
-WORSE. The DCD auto bake-off already includes median_z and selects by OOF MI, so
-it picks the robust combiner when outliers bite. No new combiner needed.
+at 0.977 across ALL levels, while LW_pc1 == pca_pc1 (0.80) -- LW shrinks the covariance for small-n instability, NOT for outliers, so its top eigenvector is
+just as corrupted. The best existing combiner is median_z and LW is -0.04..-0.18 WORSE. The DCD auto bake-off already includes median_z and selects by OOF MI,
+so it picks the robust combiner when outliers bite. No new combiner needed.
 """
 from __future__ import annotations
 

@@ -1,25 +1,19 @@
-"""Wave 9.1 loop-iter-23 regression: DCD ``distance='vi'`` must be a
-real Variation-of-Information formula, not a silent SU alias.
+"""Wave 9.1 loop-iter-23 regression: DCD ``distance='vi'`` must be a real Variation-of-Information formula, not a silent SU alias.
 
-Pre-fix at ``_dynamic_cluster_discovery.py:275-286``: the ``vi`` branch
-called ``symmetric_uncertainty`` and returned its result unchanged. The
-in-source comment confessed "Here we approximate via SU and transform:
-VI_proxy = 1 - SU, distance = SU still." -- so the documented opt-in to
-VI distance silently became SU. Live confirmation: two DCDState objects
-differing only in ``.distance=('su' vs 'vi')`` produced BIT-IDENTICAL
-pair_su outputs (both 0.007656 etc).
+Pre-fix at ``_dynamic_cluster_discovery.py:275-286``: the ``vi`` branch called ``symmetric_uncertainty`` and returned its result unchanged. The in-source
+comment confessed "Here we approximate via SU and transform:
+VI_proxy = 1 - SU, distance = SU still." -- so the documented opt-in to VI distance silently became SU. Live confirmation: two DCDState objects differing only
+in ``.distance=('su' vs 'vi')`` produced BIT-IDENTICAL pair_su outputs (both 0.007656 etc).
 
 Effect: ``MRMR(dcd_enable=True, dcd_distance='vi')`` got SU clustering
-semantics regardless. Affects every user who chose VI for clustering -
-the cluster_anchors / cluster pruning behaved as if SU was chosen.
+semantics regardless. Affects every user who chose VI for clustering - the cluster_anchors / cluster pruning behaved as if SU was chosen.
 
 Fix: implement the documented formula::
   VI(X, Y) = H(X) + H(Y) - 2 I(X; Y)
   score = 1 - VI / log(K_x * K_y)     [Meila 2007 normalization]
 
-The score stays in [0, 1] with "1 = identical, 0 = independent" so
-the existing ``score > tau_cluster`` membership rule is semantically
-consistent across distance choices.
+The score stays in [0, 1] with "1 = identical, 0 = independent" so the existing ``score > tau_cluster`` membership rule is semantically consistent across
+distance choices.
 """
 
 from __future__ import annotations
@@ -45,9 +39,7 @@ def _state_for(distance: str, fd, fn):
 
 
 def test_vi_differs_from_su_on_noise_pair():
-    """On a randomly-correlated pair, SU and VI must produce different
-    scores (proves VI is not a silent SU alias).
-    """
+    """On a randomly-correlated pair, SU and VI must produce different scores (proves VI is not a silent SU alias)."""
     from mlframe.feature_selection.filters._dynamic_cluster_discovery import pair_su
 
     rng = np.random.default_rng(0)
@@ -90,9 +82,7 @@ def test_vi_independent_columns_score_near_zero():
 
 
 def test_vi_score_in_unit_interval():
-    """Output of the iter-23 VI similarity must stay in [0, 1] for
-    arbitrary integer inputs.
-    """
+    """Output of the iter-23 VI similarity must stay in [0, 1] for arbitrary integer inputs."""
     from mlframe.feature_selection.filters._dynamic_cluster_discovery import pair_su
 
     rng = np.random.default_rng(3)

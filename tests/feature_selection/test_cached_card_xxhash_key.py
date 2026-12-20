@@ -1,8 +1,6 @@
-"""``_cached_card``'s content-hash cache key switched from ``hash(arr.tobytes())`` (a full O(n) copy per
-call) to ``xxhash.xxh3_64_intdigest(arr)`` (a copy-free buffer read) for numeric arrays -- same technique
-``_mrmr_degenerate._content_key`` and ``_fe_resident_operands._content_hash`` already use. The cache's
-observable behaviour (same content -> same cached cardinality, different content -> a fresh lookup) must
-be unchanged.
+"""``_cached_card``'s content-hash cache key switched from ``hash(arr.tobytes())`` (a full O(n) copy per call) to ``xxhash.xxh3_64_intdigest(arr)`` (a copy-free
+buffer read) for numeric arrays -- same technique ``_mrmr_degenerate._content_key`` and ``_fe_resident_operands._content_hash`` already use. The cache's
+observable behaviour (same content -> same cached cardinality, different content -> a fresh lookup) must be unchanged.
 """
 
 from __future__ import annotations

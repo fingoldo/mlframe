@@ -1,11 +1,8 @@
-"""MA-crossover FE (``feature_engineering.ma_crossover.ma_crossover_features``), applied at the
-same pre-encoding point as the other composite-FE steps.
+"""MA-crossover FE (``feature_engineering.ma_crossover.ma_crossover_features``), applied at the same pre-encoding point as the other composite-FE steps.
 
-``ma_crossover_features`` takes PRECOMPUTED moving averages (``{window: series}``) -- the suite has
-no rolling-MA step of its own, so this module computes them first (per-entity if ``group_ids`` is
-available, else a single global series), ordered by ``timestamps`` (row order if unavailable), then
-feeds the result to the underlying function. No fit-time state: pure function of the declared
-columns/windows, predict-time replay re-runs the same computation.
+``ma_crossover_features`` takes PRECOMPUTED moving averages (``{window: series}``) -- the suite has no rolling-MA step of its own, so this module computes them
+first (per-entity if ``group_ids`` is available, else a single global series), ordered by ``timestamps`` (row order if unavailable), then feeds the result to
+the underlying function. No fit-time state: pure function of the declared columns/windows, predict-time replay re-runs the same computation.
 """
 from __future__ import annotations
 
@@ -33,12 +30,10 @@ def _rolling_means(values: np.ndarray, group_ids: Optional[np.ndarray], order: n
     s = pd.Series(values[sort_idx])
     out = {}
     if group_ids is not None:
-        # ``sort_idx`` already makes ``s`` group-contiguous (lexsort's primary key), so
-        # ``groupby(sort=False).rolling()`` -- pandas' own vectorized C-level per-group rolling --
-        # processes each contiguous block in place and returns rows in the SAME order as ``s``,
-        # matching ``groupby().transform(lambda x: x.rolling(...))`` exactly but ~3x faster at
-        # n=300k (measured): the transform+lambda form pays a per-group Python callback, the same
-        # anti-pattern flagged elsewhere in this codebase (e.g. two_step_target_encode's docstring).
+        # ``sort_idx`` already makes ``s`` group-contiguous (lexsort's primary key), so ``groupby(sort=False).rolling()`` -- pandas' own vectorized C-level per-group
+        # rolling -- processes each contiguous block in place and returns rows in the SAME order as ``s``, matching ``groupby().transform(lambda x: x.rolling(...))``
+        # exactly but ~3x faster at n=300k (measured): the transform+lambda form pays a per-group Python callback, the same anti-pattern flagged elsewhere in this
+        # codebase (e.g. two_step_target_encode's docstring).
         g_sorted = pd.Series(group_ids[sort_idx])
         for w in windows:
             rolled = s.groupby(g_sorted, sort=False).rolling(window=w, min_periods=1).mean()
@@ -111,11 +106,9 @@ def apply_ma_crossover_composite_fe(
             for col in columns:
                 mas = _rolling_means(pd_df[col].to_numpy(dtype=np.float64), g, order, windows)
                 mas_series = {w: pd.Series(v.to_numpy() if perm is None else v.to_numpy()[perm]) for w, v in mas.items()}
-                # NOTE: this pipeline's own config/metadata attribute keeps its established
-                # "ma_crossover_long_window_weight_power" name (internal wiring, and renaming a persisted
-                # metadata key would silently revert already-fitted/saved pipelines to weight_power=0.0 on
-                # load) even though ma_crossover_features's own parameter was renamed to
-                # short_window_weight_power.
+                # NOTE: this pipeline's own config/metadata attribute keeps its established "ma_crossover_long_window_weight_power" name (internal wiring, and renaming a
+                # persisted metadata key would silently revert already-fitted/saved pipelines to weight_power=0.0 on load) even though ma_crossover_features's own parameter was
+                # renamed to short_window_weight_power.
                 result = ma_crossover_features(mas_series, column_prefix=f"{col}_ma_crossover", group_ids=g, short_window_weight_power=weight_power)
                 for c in result.columns:
                     vals = result[c].to_numpy()

@@ -31,17 +31,14 @@ def _stage_random_fourier(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe,
                 _rff_step = int(getattr(self, "_fe_steps_executed_", -1))
 
                 def _rff_reject_sink(**_kw):
-                    """Reject-sink callback for the random-fourier FE stage; records MI-floor
-                    kills into the FE rejection ledger (pure-record, does not affect selection)."""
+                    """Reject-sink callback for the random-fourier FE stage; records MI-floor kills into the FE rejection ledger (pure-record, does not affect selection)."""
                     _record_fe_rejection(self, step=_rff_step, **_kw)
 
                 _y_for_rff = _y_np
                 _rff_cols = tuple(getattr(self, "fe_random_fourier_cols", ()) or ())
                 _rff_cols = [c for c in _rff_cols if c in X.columns] or None  # type: ignore[assignment]
-                # RAW columns only (same class as conditional_dispersion/quantile_rank/ordinal_pattern
-                # above): the all-numeric default scope over the already-augmented X builds RFF
-                # features OF engineered columns -> nested recipes the 1-deep replay cannot order at
-                # transform() time. Raw scope keeps every recipe replayable.
+                # RAW columns only (same class as conditional_dispersion/quantile_rank/ordinal_pattern above): the all-numeric default scope over the already-augmented X builds
+                # RFF features OF engineered columns -> nested recipes the 1-deep replay cannot order at transform() time. Raw scope keeps every recipe replayable.
                 if _rff_cols is None:
                     _rff_raw = set(_raw_input_cols_pre_fe)
                     _rff_cols = [c for c in X.columns if c in _rff_raw] or None
@@ -76,6 +73,7 @@ def _stage_random_fourier(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe,
                     "MRMR.fit random_fourier FE raised %s: %s; continuing " "without random-fourier columns.",
                     type(_rff_exc).__name__,
                     _rff_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -101,17 +99,15 @@ def _stage_sir_direction(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, 
                 _sir_step = int(getattr(self, "_fe_steps_executed_", -1))
 
                 def _sir_reject_sink(**_kw):
-                    """Reject-sink callback for the SIR-direction FE stage; records MI-floor
-                    kills into the FE rejection ledger (pure-record, does not affect selection)."""
+                    """Reject-sink callback for the SIR-direction FE stage; records MI-floor kills into the FE rejection ledger (pure-record, does not affect selection)."""
                     _record_fe_rejection(self, step=_sir_step, **_kw)
 
                 _y_for_sir = _y_np
                 _sir_cols = tuple(getattr(self, "fe_sir_direction_cols", ()) or ())
                 _sir_cols = [c for c in _sir_cols if c in X.columns] or None  # type: ignore[assignment]
-                # RAW columns only (same class as conditional_dispersion/quantile_rank/ordinal_pattern/
-                # random_fourier above): the all-numeric default scope over the already-augmented X
-                # builds SIR directions OF engineered columns -> nested recipes the 1-deep replay
-                # cannot order at transform() time. Raw scope keeps every recipe replayable.
+                # RAW columns only (same class as conditional_dispersion/quantile_rank/ordinal_pattern/ random_fourier above): the all-numeric default scope over the
+                # already-augmented X builds SIR directions OF engineered columns -> nested recipes the 1-deep replay cannot order at transform() time. Raw scope keeps every
+                # recipe replayable.
                 if _sir_cols is None:
                     _sir_raw = set(_raw_input_cols_pre_fe)
                     _sir_cols = [c for c in X.columns if c in _sir_raw] or None
@@ -146,6 +142,7 @@ def _stage_sir_direction(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, 
                     "MRMR.fit sir_direction FE raised %s: %s; continuing " "without sir-direction columns.",
                     type(_sir_exc).__name__,
                     _sir_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -170,17 +167,15 @@ def _stage_lof(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _lof_pre_r
                 _lof_step = int(getattr(self, "_fe_steps_executed_", -1))
 
                 def _lof_reject_sink(**_kw):
-                    """Reject-sink callback for the LOF FE stage; records MI-floor kills into the
-                    FE rejection ledger (pure-record, does not affect selection)."""
+                    """Reject-sink callback for the LOF FE stage; records MI-floor kills into the FE rejection ledger (pure-record, does not affect selection)."""
                     _record_fe_rejection(self, step=_lof_step, **_kw)
 
                 _y_for_lof = _y_np
                 _lof_cols = tuple(getattr(self, "fe_lof_cols", ()) or ())
                 _lof_cols = [c for c in _lof_cols if c in X.columns] or None  # type: ignore[assignment]
-                # RAW columns only (same class as conditional_dispersion/quantile_rank/ordinal_pattern/
-                # random_fourier/sir_direction above): the all-numeric default scope over the
-                # already-augmented X builds LOF scores OF engineered columns -> nested recipes the
-                # 1-deep replay cannot order at transform() time. Raw scope keeps every recipe replayable.
+                # RAW columns only (same class as conditional_dispersion/quantile_rank/ordinal_pattern/ random_fourier/sir_direction above): the all-numeric default scope over
+                # the already-augmented X builds LOF scores OF engineered columns -> nested recipes the 1-deep replay cannot order at transform() time. Raw scope keeps every
+                # recipe replayable.
                 if _lof_cols is None:
                     _lof_raw = set(_raw_input_cols_pre_fe)
                     _lof_cols = [c for c in X.columns if c in _lof_raw] or None
@@ -215,6 +210,7 @@ def _stage_lof(self, _fe_family_on, X, _y_np, _raw_input_cols_pre_fe, _lof_pre_r
                     "MRMR.fit lof FE raised %s: %s; continuing " "without lof columns.",
                     type(_lof_exc).__name__,
                     _lof_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -240,18 +236,15 @@ def _stage_mahalanobis_density(self, _fe_family_on, X, _y_np, _raw_input_cols_pr
                 _mahal_step = int(getattr(self, "_fe_steps_executed_", -1))
 
                 def _mahal_reject_sink(**_kw):
-                    """Reject-sink callback for the Mahalanobis-density FE stage; records MI-floor
-                    kills into the FE rejection ledger (pure-record, does not affect selection)."""
+                    """Reject-sink callback for the Mahalanobis-density FE stage; records MI-floor kills into the FE rejection ledger (pure-record, does not affect selection)."""
                     _record_fe_rejection(self, step=_mahal_step, **_kw)
 
                 _y_for_mahal = _y_np
                 _mahal_cols = tuple(getattr(self, "fe_mahalanobis_density_cols", ()) or ())
                 _mahal_cols = [c for c in _mahal_cols if c in X.columns] or None  # type: ignore[assignment]
-                # RAW columns only (same class as conditional_dispersion/quantile_rank/ordinal_pattern/
-                # random_fourier/sir_direction/lof above): the all-numeric default scope over the
-                # already-augmented X builds Mahalanobis density OF engineered columns -> nested
-                # recipes the 1-deep replay cannot order at transform() time. Raw scope keeps every
-                # recipe replayable.
+                # RAW columns only (same class as conditional_dispersion/quantile_rank/ordinal_pattern/ random_fourier/sir_direction/lof above): the all-numeric default scope
+                # over the already-augmented X builds Mahalanobis density OF engineered columns -> nested recipes the 1-deep replay cannot order at transform() time. Raw scope
+                # keeps every recipe replayable.
                 if _mahal_cols is None:
                     _mahal_raw = set(_raw_input_cols_pre_fe)
                     _mahal_cols = [c for c in X.columns if c in _mahal_raw] or None
@@ -284,6 +277,7 @@ def _stage_mahalanobis_density(self, _fe_family_on, X, _y_np, _raw_input_cols_pr
                     "MRMR.fit mahalanobis_density FE raised %s: %s; continuing " "without mahalanobis-density columns.",
                     type(_mahal_exc).__name__,
                     _mahal_exc,
+                    exc_info=True,
                 )
                 from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 

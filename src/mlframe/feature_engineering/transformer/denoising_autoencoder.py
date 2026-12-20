@@ -1,19 +1,15 @@
 """Swap-noise denoising autoencoder (DAE) bottleneck features: unsupervised tabular representation learning.
 
 Source: Porto Seguro Safe Driver Prediction 1st place -- a DAE trained on train+test features with swap
-noise (see :mod:`swap_noise`) as the corruption strategy, with the hidden-layer activations fed into a
-supervised NN as the main winning technique.
+noise (see :mod:`swap_noise`) as the corruption strategy, with the hidden-layer activations fed into a supervised NN as the main winning technique.
 
-Distinct from :mod:`autoencoder` (:func:`compute_autoencoder_features`): that module trains a PLAIN
-autoencoder (input == target, no corruption) -- a pure dimensionality-reduction / manifold-structure latent
-code. This module instead trains a DENOISING autoencoder: the encoder sees a swap-noise-CORRUPTED input and
-must reconstruct the CLEAN target, which forces the bottleneck to learn a representation robust to per-column
-resampling noise rather than one that could simply memorize/copy-through a (near-)identity mapping. At
-feature-extraction time (both OOF train rows and query rows), the CLEAN row is passed through the fitted
+Distinct from :mod:`autoencoder` (:func:`compute_autoencoder_features`): that module trains a PLAIN autoencoder (input == target, no corruption) -- a pure
+dimensionality-reduction / manifold-structure latent code. This module instead trains a DENOISING autoencoder: the encoder sees a swap-noise-CORRUPTED input and
+must reconstruct the CLEAN target, which forces the bottleneck to learn a representation robust to per-column resampling noise rather than one that could simply
+memorize/copy-through a (near-)identity mapping. At feature-extraction time (both OOF train rows and query rows), the CLEAN row is passed through the fitted
 encoder -- corruption is a training-time-only regularizer, never applied to what the encoder actually embeds.
 
-Leakage discipline mirrors :mod:`autoencoder`: refit per fold from train-fold rows only; val-fold / query rows
-pass through the fitted encoder uncorrupted.
+Leakage discipline mirrors :mod:`autoencoder`: refit per fold from train-fold rows only; val-fold / query rows pass through the fitted encoder uncorrupted.
 """
 from __future__ import annotations
 
@@ -31,8 +27,7 @@ logger = logging.getLogger(__name__)
 
 
 def _fit_dae(X: np.ndarray, *, hidden_size: int, bottleneck_dim: int, max_iter: int, swap_prob: float, seed: int):
-    """Fit a 4-layer symmetric MLP denoising autoencoder: swap-noise-corrupted input -> hidden -> bottleneck
-    -> hidden -> CLEAN output. Returns (mlp, scaler)."""
+    """Fit a 4-layer symmetric MLP denoising autoencoder: swap-noise-corrupted input -> hidden -> bottleneck -> hidden -> CLEAN output. Returns (mlp, scaler)."""
     from sklearn.neural_network import MLPRegressor
     from sklearn.preprocessing import StandardScaler
 
@@ -76,11 +71,10 @@ def _extract_multilayer(dae: Any, scaler: Any, X: np.ndarray, bottleneck_dim: in
     hidden) for each (CLEAN, uncorrupted) row, instead of the bottleneck alone.
 
     Rationale: the bottleneck is a lossy compression tuned to minimize reconstruction error -- signal that
-    is useful for a downstream supervised task but cheap to reconstruct (or occupies little reconstruction-
-    error budget) can be squeezed out of a narrow bottleneck while still being fully present in the wider
-    encoder/decoder hidden layers. Concatenating all three layers never loses what the bottleneck-only path
-    captures (bottleneck columns are a strict subset) and additionally exposes the wider layers' activations.
-    Returns (features, suffixes) where suffixes labels each output column's source layer for naming.
+    is useful for a downstream supervised task but cheap to reconstruct (or occupies little reconstruction-error budget) can be squeezed out of a narrow bottleneck
+    while still being fully present in the wider encoder/decoder hidden layers. Concatenating all three layers never loses what the bottleneck-only path captures
+    (bottleneck columns are a strict subset) and additionally exposes the wider layers' activations. Returns (features, suffixes) where suffixes labels each output
+    column's source layer for naming.
     """
     X_s = scaler.transform(X)
     h1 = np.tanh(X_s @ dae.coefs_[0] + dae.intercepts_[0])
@@ -111,18 +105,14 @@ def compute_denoising_autoencoder_features(
 ) -> pl.DataFrame:
     """Swap-noise denoising-autoencoder latent features (unsupervised).
 
-    Output, ``extract_layers="bottleneck"`` (default, unchanged prior behavior): ``bottleneck_dim`` columns
-    per row, named ``{prefix}_z{j}``.
+    Output, ``extract_layers="bottleneck"`` (default, unchanged prior behavior): ``bottleneck_dim`` columns per row, named ``{prefix}_z{j}``.
 
-    Output, ``extract_layers="multi"`` (opt-in): concatenates ALL three hidden-layer activations (encoder
-    hidden -> bottleneck -> decoder hidden), ``2*hidden_size + bottleneck_dim`` columns per row, named
-    ``{prefix}_h1{j}`` / ``{prefix}_z{j}`` / ``{prefix}_h2{j}``. Useful when some of the supervised signal is
-    captured better by the wider (lower-compression) hidden layers than by the bottleneck alone -- the
-    bottleneck is tuned to minimize reconstruction error, which can squeeze out signal that costs little
-    reconstruction-error budget but is still predictive downstream.
+    Output, ``extract_layers="multi"`` (opt-in): concatenates ALL three hidden-layer activations (encoder hidden -> bottleneck -> decoder hidden), ``2*hidden_size +
+    bottleneck_dim`` columns per row, named ``{prefix}_h1{j}`` / ``{prefix}_z{j}`` / ``{prefix}_h2{j}``. Useful when some of the supervised signal is captured
+    better by the wider (lower-compression) hidden layers than by the bottleneck alone -- the bottleneck is tuned to minimize reconstruction error, which can
+    squeeze out signal that costs little reconstruction-error budget but is still predictive downstream.
 
-    y_train is NOT used (unsupervised). The y parameter is retained for API symmetry with other
-    transformer-FE functions.
+    y_train is NOT used (unsupervised). The y parameter is retained for API symmetry with other transformer-FE functions.
     """
     seed = require_seed(seed)
     validate_numeric_input(X_train, name="X_train", allow_fp16=False)

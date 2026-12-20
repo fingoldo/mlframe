@@ -53,7 +53,8 @@ def test_numba_null_serves_columns_with_missing_values_and_matches_the_categoris
     """Columns with missing values stay in the numba chain for the validated strategy (the spec used to be refused, which sent the whole null to the categorise-per-permutation path) and give
     the same median null maximum as that path, up to the sampling error of 300 permutations.
 
-    The missing rows are binned by the separate-bin rule: the cut search reads the column with its missing values filled by the median, and the missing rows then take one more code."""
+    The missing rows are binned by the separate-bin rule: the cut search reads the column with its missing values filled by the median, and the missing rows then take one more code.
+    """
     from mlframe.feature_selection.filters import _honest_mdlp_null as H
     from mlframe.feature_selection.filters._honest_spec import build_honest_spec
     from mlframe.feature_selection.filters.discretization import categorize_dataset

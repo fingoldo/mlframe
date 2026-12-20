@@ -1,12 +1,10 @@
 """biz_value test for ``training.composite.GroupedBlockStacker``.
 
-The win: when each row has exactly ONE "active" feature block (all other blocks are zero -- e.g. a sensor
-array where only one sensor type reports per row) and each block independently carries real signal about the
-target, a single global model trained on the full concatenated (mostly-zero) feature matrix has to learn a
-much harder, higher-dimensional problem than it needs to. Fitting one focused submodel per block (using only
-that block's own valid rows and its own small feature subset), then stacking their OOF predictions with a
-meta-model, should recover a materially lower test MSE -- this mirrors the Santander Value Prediction 2nd
-place's 113-groups-of-40 stacking technique.
+The win: when each row has exactly ONE "active" feature block (all other blocks are zero -- e.g. a sensor array where only one sensor type reports per row) and
+each block independently carries real signal about the target, a single global model trained on the full concatenated (mostly-zero) feature matrix has to learn
+a much harder, higher-dimensional problem than it needs to. Fitting one focused submodel per block (using only that block's own valid rows and its own small
+feature subset), then stacking their OOF predictions with a meta-model, should recover a materially lower test MSE -- this mirrors the Santander Value
+Prediction 2nd place's 113-groups-of-40 stacking technique.
 """
 
 from __future__ import annotations
@@ -22,14 +20,11 @@ from mlframe.training.composite import GroupedBlockStacker
 
 
 def _make_correlated_block_dataset(n: int, n_groups: int, cols_per_group: int, seed: int):
-    """Like :func:`_make_grouped_block_dataset` (exactly one "active" group per row, all other columns
-    zero -- the Santander missing-block scenario where GroupedBlockStacker adds real value), but each
-    active group's columns ALSO share a per-row latent factor so they carry real pairwise correlation
-    (~0.85-0.95) instead of being drawn independently -- genuine "redundant feature blocks" a correlation
-    clustering pass can discover. Cross-group correlation stays ~0 (rows are mutually exclusive so distinct
-    groups' active columns never co-vary). This tests ``auto_discover_blocks``: a caller with no pre-defined
-    feature grouping should still recover the TRUE blocks and get comparable accuracy to a caller who
-    specified them manually."""
+    """Like :func:`_make_grouped_block_dataset` (exactly one "active" group per row, all other columns zero -- the Santander missing-block scenario where
+    GroupedBlockStacker adds real value), but each active group's columns ALSO share a per-row latent factor so they carry real pairwise correlation (~0.85-0.95)
+    instead of being drawn independently -- genuine "redundant feature blocks" a correlation clustering pass can discover. Cross-group correlation stays ~0 (rows
+    are mutually exclusive so distinct groups' active columns never co-vary). This tests ``auto_discover_blocks``: a caller with no pre-defined feature grouping
+    should still recover the TRUE blocks and get comparable accuracy to a caller who specified them manually."""
     rng = np.random.default_rng(seed)
     n_cols = n_groups * cols_per_group
     group_id = rng.integers(0, n_groups, n)
@@ -165,9 +160,8 @@ def test_biz_val_grouped_block_stacker_auto_discover_recovers_blocks_and_matches
     ari = adjusted_rand_score(true_labels, discovered_labels)
     assert ari > 0.8, f"expected auto-discovered blocks to closely match the true grouping (ARI>0.8), got {ari:.4f}"
 
-    # Accuracy: auto-discovered blocks should be within 20% MSE of manually-specified ground-truth blocks --
-    # the point of auto-discovery is parity with a manual grouping, not beating it (the biz value of
-    # per-block stacking beating a single global model on missing-block data is already covered by
+    # Accuracy: auto-discovered blocks should be within 20% MSE of manually-specified ground-truth blocks -- the point of auto-discovery is parity with a manual
+    # grouping, not beating it (the biz value of per-block stacking beating a single global model on missing-block data is already covered by
     # test_biz_val_grouped_block_stacker_beats_global_model_mse above, with a manually-specified grouping).
     relative_gap = (auto_mse - manual_mse) / manual_mse
     assert relative_gap < 0.20, f"expected auto-discover MSE within 20% of manual, got {relative_gap:.4f} (manual={manual_mse:.4f}, auto={auto_mse:.4f})"

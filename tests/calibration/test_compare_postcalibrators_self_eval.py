@@ -1,11 +1,9 @@
 """Regression test: compare_postcalibrators / train_postcalibrators no longer silently drop calib-set metrics.
 
-Pre-fix: compare_postcalibrators skipped ALL metric computation whenever oos_probs/oos_target were
-None, returning metrics_df=None unconditionally. train_postcalibrators (the only in-repo caller) ALWAYS
-calls it with oos_probs=None (by design -- see its docstring on the calib/test split), so its
-calib_test_metrics local was `None` on every real call: computed nowhere, then silently discarded
-(only test_calibrators reached the return value). Post-fix: compare_postcalibrators falls back to a
-self-evaluation on the calib set itself when no OOS set is supplied, and train_postcalibrators logs
+Pre-fix: compare_postcalibrators skipped ALL metric computation whenever oos_probs/oos_target were None, returning metrics_df=None unconditionally.
+train_postcalibrators (the only in-repo caller) ALWAYS calls it with oos_probs=None (by design -- see its docstring on the calib/test split), so its
+calib_test_metrics local was `None` on every real call: computed nowhere, then silently discarded (only test_calibrators reached the return value). Post-fix:
+compare_postcalibrators falls back to a self-evaluation on the calib set itself when no OOS set is supplied, and train_postcalibrators logs
 + returns those metrics alongside the fitted calibrators.
 """
 

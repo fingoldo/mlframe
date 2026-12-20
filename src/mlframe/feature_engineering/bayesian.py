@@ -2,17 +2,13 @@
 
 Currently ships:
 
-* ``particle_filter_posterior`` -- bootstrap particle filter for a
-  1-D state with Gaussian observation likelihood and Gaussian-random-
-  walk transition model. Emits per-row posterior median + percentile
-  bounds (p10 / p90) as features.
+* ``particle_filter_posterior`` -- bootstrap particle filter for a 1-D state with Gaussian observation likelihood and Gaussian-random-walk transition model.
+  Emits per-row posterior median + percentile bounds (p10 / p90) as features.
 
-For Kalman filter on linear-Gaussian state-space see e.g.
-``filterpy.kalman`` (mlframe doesn't ship its own Kalman -- the PF
-covers the non-Gaussian / nonlinear case which is the harder problem).
+For Kalman filter on linear-Gaussian state-space see e.g. ``filterpy.kalman`` (mlframe doesn't ship its own Kalman -- the PF covers the non-Gaussian / nonlinear
+case which is the harder problem).
 
-Per-group support: pass ``group_ids`` so each group gets its own
-particle ensemble (no state bleed across boundaries).
+Per-group support: pass ``group_ids`` so each group gets its own particle ensemble (no state bleed across boundaries).
 """
 
 from __future__ import annotations
@@ -31,6 +27,8 @@ from typing import Optional
 import numpy as np
 from scipy.special import gammaln as _gammaln
 
+from mlframe._numba_parallel_guard import parallel_kernel_entry
+
 try:
     import numba as _numba
     _NUMBA_AVAILABLE = True
@@ -39,10 +37,8 @@ except ImportError:
 
 
 if _NUMBA_AVAILABLE:
-    # Safe fastmath subset: reassoc/contract/arcp/afn enable FMA + reciprocal
-    # approximation + reassociation, but EXCLUDE nnan/ninf so the explicit
-    # NaN handling (predict-only branch on missing observations) stays
-    # correct. Full fastmath=True sets nnan and silently breaks NaN checks.
+    # Safe fastmath subset: reassoc/contract/arcp/afn enable FMA + reciprocal approximation + reassociation, but EXCLUDE nnan/ninf so the explicit NaN handling
+    # (predict-only branch on missing observations) stays correct. Full fastmath=True sets nnan and silently breaks NaN checks.
     _FASTMATH = {"reassoc", "contract", "arcp", "afn"}
 
     @_numba.njit(cache=True, fastmath=_FASTMATH)
@@ -74,22 +70,18 @@ if _NUMBA_AVAILABLE:
     def _bocpd_inner(seg, hazard, mu0, kappa0, alpha0, beta0, out_p_change, out_expected_rl, out_max_rl, max_run_length):
         """Adams & MacKay (2007) BOCPD forward recursion over one contiguous segment.
 
-        Maintains a Normal-Inverse-Gamma (NIG) conjugate posterior per candidate run length: at each step every live
-        run length gets a Student-t predictive log-likelihood for the new observation (closed-form from the NIG
-        params), the run-length posterior is updated via the hazard-weighted growth/change-point recursion
-        (``P(r_t=r_{t-1}+1) ~ (1-hazard)``, ``P(r_t=0) ~ hazard``), and the NIG sufficient stats (mu, kappa, alpha,
-        beta) are updated per surviving run length via the standard conjugate-update formulas. ``max_run_length``
-        caps the run-length vector at ``cap`` elements, truncating the lowest-probability tail and renormalising, so
-        state and per-step work stay O(max_run_length) instead of growing unboundedly with T. NaN observations trigger
-        a predict-only branch (run lengths still grow, no likelihood update). Writes per-row summaries into
-        ``out_p_change`` (P(change-point) = P(run_length=0)), ``out_expected_rl`` (posterior mean run length), and
-        ``out_max_rl`` (MAP run length).
+        Maintains a Normal-Inverse-Gamma (NIG) conjugate posterior per candidate run length: at each step every live run length gets a Student-t predictive
+        log-likelihood for the new observation (closed-form from the NIG params), the run-length posterior is updated via the hazard-weighted growth/change-point
+        recursion (``P(r_t=r_{t-1}+1) ~ (1-hazard)``, ``P(r_t=0) ~ hazard``), and the NIG sufficient stats (mu, kappa, alpha, beta) are updated per surviving run length
+        via the standard conjugate-update formulas. ``max_run_length`` caps the run-length vector at ``cap`` elements, truncating the lowest-probability tail and
+        renormalising, so state and per-step work stay O(max_run_length) instead of growing unboundedly with T. NaN observations trigger a predict-only branch (run
+        lengths still grow, no likelihood update). Writes per-row summaries into ``out_p_change`` (P(change-point) = P(run_length=0)), ``out_expected_rl`` (posterior
+        mean run length), and ``out_max_rl`` (MAP run length).
         """
         T = seg.size
-        # Run-length posterior grows by 1 per step (O(T) state, O(T^2) total). ``max_run_length`` caps it: when
-        # cur_len would exceed the cap, the (lowest-probability) tail of large run lengths is dropped and the
-        # surviving head [0:cap] is renormalised. cap<=0 disables the cap (legacy uncapped behaviour). With a cap
-        # at least as large as the stream's true max run length, output is unchanged.
+        # Run-length posterior grows by 1 per step (O(T) state, O(T^2) total). ``max_run_length`` caps it: when cur_len would exceed the cap, the (lowest-probability)
+        # tail of large run lengths is dropped and the surviving head [0:cap] is renormalised. cap<=0 disables the cap (legacy uncapped behaviour). With a cap at least as
+        # large as the stream's true max run length, output is unchanged.
         cap = T + 1
         if max_run_length > 0 and max_run_length + 1 < cap:
             cap = max_run_length + 1
@@ -153,21 +145,17 @@ if _NUMBA_AVAILABLE:
             out_expected_rl[t] = ex
             out_max_rl[t] = float(mx_idx)
 
-    # --- group drivers ----------------------------------------------------
-    # The per-segment recursion (_bocpd_inner / _oblr_inner) is inherently
-    # sequential, but groups (e.g. wells / panels) are independent, so the
-    # parallel axis is `prange` ACROSS groups. The serial and parallel
-    # drivers share the same per-segment core; the dispatcher
-    # (_dispatch_recursion_backend) routes between them by group count.
+    # --- group drivers ---------------------------------------------------- The per-segment recursion (_bocpd_inner / _oblr_inner) is inherently sequential, but
+    # groups (e.g. wells / panels) are independent, so the parallel axis is `prange` ACROSS groups. The serial and parallel drivers share the same per-segment core;
+    # the dispatcher (_dispatch_recursion_backend) routes between them by group count.
 
     @_numba.njit(cache=True)
     def _bocpd_groups_serial(obs_sorted, starts, ends, hazard, mu0, kappa0, alpha0, beta0, out_p, out_ex, out_max, max_run_length):
         """Serial group driver for ``_bocpd_inner``: runs each group's segment through the BOCPD recursion one at a time.
 
-        ``obs_sorted``/outputs are group-contiguous (sorted by ``iter_group_segments``); ``starts``/``ends`` are
-        per-group slice bounds. Each group gets a fresh NIG prior (``mu0``/``kappa0``/``alpha0``/``beta0``), so no
-        state bleeds across group boundaries. Used when the group count is too small (or total work too small) for
-        ``prange`` spawn overhead to pay off; see ``_bocpd_groups_parallel`` and ``dispatch_recursion_backend``.
+        ``obs_sorted``/outputs are group-contiguous (sorted by ``iter_group_segments``); ``starts``/``ends`` are per-group slice bounds. Each group gets a fresh NIG
+        prior (``mu0``/``kappa0``/``alpha0``/``beta0``), so no state bleeds across group boundaries. Used when the group count is too small (or total work too small)
+        for ``prange`` spawn overhead to pay off; see ``_bocpd_groups_parallel`` and ``dispatch_recursion_backend``.
         """
         for g in range(starts.size):
             s = starts[g]
@@ -178,32 +166,29 @@ if _NUMBA_AVAILABLE:
     def _bocpd_groups_parallel(obs_sorted, starts, ends, hazard, mu0, kappa0, alpha0, beta0, out_p, out_ex, out_max, max_run_length):
         """Parallel group driver for ``_bocpd_inner``: ``numba.prange`` over independent groups, each group serial internally.
 
-        The per-group BOCPD recursion (``_bocpd_inner``) is inherently sequential in time, but distinct groups (e.g.
-        wells / panels) are statistically independent, so the parallel axis is across groups rather than across time
-        steps. Each ``prange`` iteration writes to a disjoint output slice (``out_p[s:e]`` etc.), so there is no
-        cross-thread contention. Chosen over the serial driver when group count / total work is large enough to
-        amortise thread-spawn overhead; see ``dispatch_recursion_backend``.
+        The per-group BOCPD recursion (``_bocpd_inner``) is inherently sequential in time, but distinct groups (e.g. wells / panels) are statistically independent, so
+        the parallel axis is across groups rather than across time steps. Each ``prange`` iteration writes to a disjoint output slice (``out_p[s:e]`` etc.), so there is
+        no cross-thread contention. Chosen over the serial driver when group count / total work is large enough to amortise thread-spawn overhead; see
+        ``dispatch_recursion_backend``.
         """
         for g in _numba.prange(starts.size):
             s = starts[g]
             e = ends[g]
             _bocpd_inner(obs_sorted[s:e], hazard, mu0, kappa0, alpha0, beta0, out_p[s:e], out_ex[s:e], out_max[s:e], max_run_length)
 
-    # 1-D Kalman-filter scalar recurrence. fastmath=False keeps the exact op
-    # order, so the (T,5) output is bit-identical to the Python reference (the
-    # explicit isfinite NaN predict-only branch also needs nnan OFF).
+    # 1-D Kalman-filter scalar recurrence. fastmath=False keeps the exact op order, so the (T,5) output is bit-identical to the Python reference (the explicit
+    # isfinite NaN predict-only branch also needs nnan OFF).
     @_numba.njit(cache=True, fastmath=False)
     def _kf_inner(observations, prior_traj, Q, R, initial_variance):
         """Numba-jitted 1D linear-Gaussian Kalman filter recurrence: predict/update loop over one segment.
 
-        Standard scalar KF: predict step adds the prior-trajectory drift (``prior_traj[t] - prior_traj[t-1]``) to the
-        state mean and process noise variance ``Q`` to the state variance; update step (only when ``observations[t]``
-        is finite) computes the innovation, Kalman gain ``K = var_pred / (var_pred + R)``, and the standard mean/
-        variance posterior update, plus the per-row Gaussian log-likelihood of the innovation. Non-finite observations
-        take a predict-only branch (state carries forward with no correction). ``fastmath=False`` keeps exact IEEE op
-        order so results are bit-identical to the pure-Python reference in ``_kf_single_segment`` -- the explicit
-        ``isfinite`` NaN-gate branch also requires ``nnan`` to stay off. Returns a ``(T, 5)`` array of
-        (mean, var, innovation, innovation_var, log_lik) per timestep.
+        Standard scalar KF: predict step adds the prior-trajectory drift (``prior_traj[t] - prior_traj[t-1]``) to the state mean and process noise variance ``Q`` to the
+        state variance; update step (only when ``observations[t]`` is finite) computes the innovation, Kalman gain ``K = var_pred / (var_pred + R)``, and the standard
+        mean/ variance posterior update, plus the per-row Gaussian log-likelihood of the innovation. Non-finite observations take a predict-only branch (state carries
+        forward with no correction). ``fastmath=False`` keeps exact IEEE op order so results are bit-identical to the pure-Python reference in ``_kf_single_segment`` --
+        the explicit ``isfinite`` NaN-gate branch also requires ``nnan`` to stay off. Returns a ``(T, 5)`` array of (mean, var, innovation, innovation_var, log_lik) per
+        timestep. The state is seeded with the first finite observation and the t=0 update runs against it, so row 0 carries NaN innovation, innovation_var and log_lik
+        (degenerate row).
         """
         T = observations.size
         out = np.full((T, 5), np.nan, dtype=np.float64)
@@ -227,6 +212,11 @@ if _NUMBA_AVAILABLE:
                 mean = mean_pred + K * innovation
                 var = (1.0 - K) * var_pred
                 log_lik = -0.5 * (math.log(2.0 * math.pi * innovation_var) + (innovation * innovation) / innovation_var)
+                if t == 0:
+                    # t=0 updates against the seed observation itself: its innovation and likelihood are degenerate, so they are NaN.
+                    innovation = math.nan
+                    innovation_var = math.nan
+                    log_lik = math.nan
             else:
                 mean = mean_pred
                 var = var_pred
@@ -253,16 +243,14 @@ def _pf_single_segment(
 ) -> np.ndarray:
     """Run one PF pass over a 1-D observation sequence.
 
-    Returns ``(n_obs, 5)`` array of (p10, p50, p90, post_mean, neff)
-    summaries at each timestep.
+    Returns ``(n_obs, 5)`` array of (p10, p50, p90, post_mean, neff) summaries at each timestep.
 
     Algorithm: bootstrap PF (Gordon 1993) with systematic resampling.
     State transition is a Gaussian random walk on top of ``prior``
     drift: ``x_t ~ N(x_{t-1} + (prior_t - prior_{t-1}), transition_sigma^2)``.
     Observation likelihood: ``y_t | x_t ~ N(x_t, observation_sigma^2)``.
 
-    NaN-handling: rows with non-finite observations skip the
-    likelihood update (predict-only step); particles still evolve.
+    NaN-handling: rows with non-finite observations skip the likelihood update (predict-only step); particles still evolve.
     """
     T = observations.size
     out = np.full((T, 5), np.nan, dtype=np.float64)
@@ -323,8 +311,7 @@ def _pf_single_segment(
         out[t, 2] = sp[i90]
         # Weighted mean is the canonical PF posterior point estimate.
         out[t, 3] = float(np.sum(particles * weights))
-        # Effective sample size (Liu 1996): 1 / sum(w^2). Diagnoses
-        # particle-degeneracy independent of the resample threshold.
+        # Effective sample size (Liu 1996): 1 / sum(w^2). Diagnoses particle-degeneracy independent of the resample threshold.
         out[t, 4] = 1.0 / max(float(np.sum(weights**2)), 1e-12)
     return out
 
@@ -342,37 +329,26 @@ def particle_filter_posterior(
 ) -> dict:
     """Bootstrap particle filter for 1-D state with Gaussian observation noise.
 
-    Returns dict ``{"p10", "p50", "p90", "mean", "neff"}`` -- the per-
-    row posterior percentile bounds + weighted mean + effective
-    sample size; each value is a ``(n,)`` array.
+    Returns dict ``{"p10", "p50", "p90", "mean", "neff"}`` -- the per-row posterior percentile bounds + weighted mean + effective sample size; each value is a
+    ``(n,)`` array.
 
     Parameters
     ----------
     observations
-        1-D array of observations. NaN values are treated as
-        "no observation this step" -> predict-only (particles drift,
-        no likelihood update).
+        1-D array of observations. NaN values are treated as "no observation this step" -> predict-only (particles drift, no likelihood update).
     prior
-        Optional 1-D prior trajectory of the same length. Used as the
-        drift term: ``x_t = x_{t-1} + (prior_t - prior_{t-1}) +
-        noise``. Pass ``None`` for a pure random-walk transition
-        (no drift).
+        Optional 1-D prior trajectory of the same length. Used as the drift term: ``x_t = x_{t-1} + (prior_t - prior_{t-1}) + noise``. Pass ``None`` for a pure
+        random-walk transition (no drift).
     group_ids
-        Per-row group identifiers. When supplied, each group runs an
-        independent PF (no particle bleed across groups). When None,
-        the whole array is a single group.
+        Per-row group identifiers. When supplied, each group runs an independent PF (no particle bleed across groups). When None, the whole array is a single group.
     n_particles
-        Number of particles. 64 is a sane default for 1-D state;
-        increase to 256+ for sharper bimodal posteriors.
+        Number of particles. 64 is a sane default for 1-D state; increase to 256+ for sharper bimodal posteriors.
     transition_sigma
-        Std-dev of the Gaussian-random-walk transition noise. Tune
-        to expected per-step state drift magnitude.
+        Std-dev of the Gaussian-random-walk transition noise. Tune to expected per-step state drift magnitude.
     observation_sigma
-        Std-dev of the Gaussian observation likelihood. Tune to
-        observation noise level.
+        Std-dev of the Gaussian observation likelihood. Tune to observation noise level.
     resample_threshold
-        Resample when ESS / n_particles falls below this. Default
-        0.5 = standard.
+        Resample when ESS / n_particles falls below this. Default 0.5 = standard.
     seed
         RNG seed (per call, deterministic).
     """
@@ -425,9 +401,8 @@ def particle_filter_posterior(
             transition_sigma=transition_sigma,
             observation_sigma=observation_sigma,
             resample_threshold=resample_threshold,
-            # A distinct per-group sub-stream, NOT the same `seed` re-created every iteration -- the latter
-            # correlated every group's particle-noise draws with each other, contradicting this function's
-            # own "no particle bleed across groups" contract.
+            # A distinct per-group sub-stream, NOT the same `seed` re-created every iteration -- the latter correlated every group's particle-noise draws with each other,
+            # contradicting this function's own "no particle bleed across groups" contract.
             rng=np.random.default_rng([seed, g]),
         )
         out_p10[idx_seg] = res[:, 0]
@@ -444,10 +419,8 @@ def particle_filter_posterior(
 # =============================================================================
 # Kalman Filter / Smoother (1D linear-Gaussian state-space)
 #
-# When the system IS linear-Gaussian, KF is closed-form and 20-100x faster
-# than PF at the same estimate quality. Use this as the default path; gate
-# the PF only when observation likelihood is non-Gaussian or transitions
-# are nonlinear.
+# When the system IS linear-Gaussian, KF is closed-form and 20-100x faster than PF at the same estimate quality. Use this as the default path; gate the PF only
+# when observation likelihood is non-Gaussian or transitions are nonlinear.
 # =============================================================================
 
 
@@ -468,8 +441,7 @@ def _kf_single_segment(
     Q = transition_sigma**2
     R = observation_sigma**2
     if _NUMBA_AVAILABLE:
-        # njit machine-code recurrence: ~165-290x over the Python loop,
-        # bit-identical (fastmath=False). See _benchmarks/bench_kalman_filter_njit.py.
+        # njit machine-code recurrence: ~165-290x over the Python loop, bit-identical (fastmath=False). See _benchmarks/bench_kalman_filter_njit.py.
         return np.asarray(_kf_inner(observations, prior_traj, Q, R, float(initial_variance)))
     T = observations.size
     out = np.full((T, 5), np.nan, dtype=np.float64)
@@ -495,6 +467,11 @@ def _kf_single_segment(
             var = (1.0 - K) * var_pred
             # log p(y_t | y_{1..t-1}) under N(mean_pred, innovation_var)
             log_lik = -0.5 * (math.log(2.0 * math.pi * innovation_var) + (innovation * innovation) / innovation_var)
+            if t == 0:
+                # t=0 updates against the seed observation itself: its innovation and likelihood are degenerate, so they are NaN.
+                innovation = math.nan
+                innovation_var = math.nan
+                log_lik = math.nan
         else:
             mean = mean_pred
             var = var_pred
@@ -520,19 +497,14 @@ def kalman_filter_posterior_1d(
 ) -> dict:
     """1D linear-Gaussian Kalman filter; default state-space path.
 
-    Returns dict with: ``mean`` (posterior estimate), ``var``
-    (posterior variance), ``innovation`` (one-step predictive
-    residual), ``innovation_var`` (its variance), ``log_lik``
-    (per-row log-likelihood; sum gives marginal likelihood).
+    Returns dict with: ``mean`` (posterior estimate), ``var`` (posterior variance), ``innovation`` (one-step predictive residual), ``innovation_var`` (its
+    variance), ``log_lik`` (per-row log-likelihood; sum gives marginal likelihood).
 
-    20-100x faster than the bootstrap PF for the same linear-Gaussian
-    setting. Use this as the default; reach for PF only when
-    observation likelihood is non-Gaussian or transitions nonlinear.
+    20-100x faster than the bootstrap PF for the same linear-Gaussian setting. Use this as the default; reach for PF only when observation likelihood is
+    non-Gaussian or transitions nonlinear.
 
-    Innovations are the canonical anomaly score: standardise
-    ``innovation / sqrt(innovation_var)`` to get per-row Mahalanobis-1D
-    deviation under the current model. log_lik supports model
-    comparison (vary sigmas, pick the best on val log_lik sum).
+    Innovations are the canonical anomaly score: standardise ``innovation / sqrt(innovation_var)`` to get per-row Mahalanobis-1D deviation under the current model.
+    log_lik supports model comparison (vary sigmas, pick the best on val log_lik sum).
     """
     obs = np.ascontiguousarray(observations, dtype=np.float64)
     n = obs.size
@@ -600,10 +572,8 @@ def kalman_smoother_posterior_1d(
 
     !!! USES FUTURE DATA -- DO NOT APPLY ON A TEST/INFERENCE PATH !!!
 
-    Returns ``{"mean", "var"}`` -- the smoothed (two-sided) posterior.
-    Strictly better than KF where future evidence is allowed: backfills
-    missing observations, denoises noisy labels, computes counterfactual
-    baselines for offline analysis / target denoising / soft-labelling.
+    Returns ``{"mean", "var"}`` -- the smoothed (two-sided) posterior. Strictly better than KF where future evidence is allowed: backfills missing observations,
+    denoises noisy labels, computes counterfactual baselines for offline analysis / target denoising / soft-labelling.
 
     Implementation: forward KF pass + backward RTS recursion. O(T).
     """
@@ -620,10 +590,9 @@ def kalman_smoother_posterior_1d(
     def _run(idx_seg: np.ndarray) -> None:
         """Run forward KF + backward RTS smoothing over one segment and scatter smoothed mean/var into the outputs.
 
-        Forward pass mirrors ``_kf_single_segment`` (predict + update, storing both filtered and predicted
-        mean/var per step); backward pass applies the RTS smoother recursion
-        ``G = f_var[t] / p_var[t+1]``, ``s_mean[t] = f_mean[t] + G * (s_mean[t+1] - p_mean[t+1])``, propagating
-        future evidence backward through the filtered estimates. O(T) total.
+        Forward pass mirrors ``_kf_single_segment`` (predict + update, storing both filtered and predicted mean/var per step); backward pass applies the RTS smoother
+        recursion ``G = f_var[t] / p_var[t+1]``, ``s_mean[t] = f_mean[t] + G * (s_mean[t+1] - p_mean[t+1])``, propagating future evidence backward through the filtered
+        estimates. O(T) total.
         """
         seg_obs = obs[idx_seg]
         seg_prior = prior_arr[idx_seg]
@@ -714,11 +683,11 @@ def _bocpd_numpy_segment(
             kappa = np.concatenate(([kappa0], kappa))
             alpha = np.concatenate(([alpha0], alpha))
             beta = np.concatenate(([beta0], beta))
-            if max_run_length > 0 and rl_probs.size > max_run_length:
-                rl_probs = rl_probs[:max_run_length]
+            if max_run_length > 0 and rl_probs.size > max_run_length + 1:
+                rl_probs = rl_probs[: max_run_length + 1]
                 rl_probs = rl_probs / max(rl_probs.sum(), 1e-300)
-                mu = mu[:max_run_length]; kappa = kappa[:max_run_length]
-                alpha = alpha[:max_run_length]; beta = beta[:max_run_length]
+                mu = mu[:max_run_length + 1]; kappa = kappa[:max_run_length + 1]
+                alpha = alpha[:max_run_length + 1]; beta = beta[:max_run_length + 1]
             out_p_change[idx_seg[t]] = rl_probs[0]
             rl_idx = np.arange(rl_probs.size, dtype=np.float64)
             out_expected_rl[idx_seg[t]] = float((rl_idx * rl_probs).sum())
@@ -744,11 +713,11 @@ def _bocpd_numpy_segment(
         mu = mu_new; kappa = kappa_new
         alpha = alpha_new; beta = beta_new
         rl_probs = rl_probs_new
-        if max_run_length > 0 and rl_probs.size > max_run_length:
-            rl_probs = rl_probs[:max_run_length]
+        if max_run_length > 0 and rl_probs.size > max_run_length + 1:
+            rl_probs = rl_probs[: max_run_length + 1]
             rl_probs = rl_probs / max(rl_probs.sum(), 1e-300)
-            mu = mu[:max_run_length]; kappa = kappa[:max_run_length]
-            alpha = alpha[:max_run_length]; beta = beta[:max_run_length]
+            mu = mu[:max_run_length + 1]; kappa = kappa[:max_run_length + 1]
+            alpha = alpha[:max_run_length + 1]; beta = beta[:max_run_length + 1]
         out_p_change[idx_seg[t]] = float(rl_probs[0])
         rl_idx = np.arange(rl_probs.size, dtype=np.float64)
         out_expected_rl[idx_seg[t]] = float((rl_idx * rl_probs).sum())
@@ -769,26 +738,21 @@ def bocpd_features(
 ) -> dict:
     """Adams & MacKay (2007) online Bayesian change-point detection.
 
-    Online (causal) change-point probabilities with a Normal-Inverse-
-    Gamma conjugate observation model. Closed-form, no MCMC. Returns
-    dict with:
+    Online (causal) change-point probabilities with a Normal-Inverse-Gamma conjugate observation model. Closed-form, no MCMC. Returns dict with:
     * ``p_change`` — per-row P(run_length=0 | y_{1..t}) (probability
       that t is a change-point given everything observed so far)
     * ``expected_run_length`` — mean run length under posterior
     * ``max_run_length`` — MAP run length
 
-    Use cases: regime detection in finance (vol regime switches),
-    epi (R_t breakpoints), sensor failures, fraud onset.
-    `expected_run_length` is a natural "time-since-last-shift" feature.
+    Use cases: regime detection in finance (vol regime switches), epi (R_t breakpoints), sensor failures, fraud onset. `expected_run_length` is a natural
+    "time-since-last-shift" feature.
 
-    ``max_run_length`` caps the run-length posterior vector. The Adams-MacKay recursion otherwise grows the run-length
-    distribution by one element per observation -- O(T) state and O(T^2) total work -- which is unbounded on long /
-    streaming inputs. The cap truncates the (lowest-probability) tail of large run lengths each step and renormalises
-    the surviving head, bounding state to O(max_run_length) and per-step work likewise. The default 1000 is far above
-    the run lengths that carry meaningful posterior mass under realistic hazards (e.g. hazard=1/250 -> typical runs in
-    the hundreds), so for typical streams the output is unchanged vs uncapped; pass ``max_run_length<=0`` to disable
-    the cap entirely (legacy uncapped behaviour). Note: this caps the run-length VECTOR; the returned ``max_run_length``
-    dict key is the per-row MAP run length and is unrelated to this argument.
+    ``max_run_length`` caps the run-length posterior vector. The Adams-MacKay recursion otherwise grows the run-length distribution by one element per observation
+    -- O(T) state and O(T^2) total work -- which is unbounded on long / streaming inputs. The cap truncates the (lowest-probability) tail of large run lengths each
+    step and renormalises the surviving head, bounding state to O(max_run_length) and per-step work likewise. The default 1000 is far above the run lengths that
+    carry meaningful posterior mass under realistic hazards (e.g. hazard=1/250 -> typical runs in the hundreds), so for typical streams the output is unchanged vs
+    uncapped; pass ``max_run_length<=0`` to disable the cap entirely (legacy uncapped behaviour). Note: this caps the run-length VECTOR; the returned
+    ``max_run_length`` dict key is the per-row MAP run length and is unrelated to this argument.
     """
     if not (kappa0 > 0.0):
         raise ValueError(f"bocpd_features: kappa0 must be > 0 (NIG prior precision), got {kappa0!r}")
@@ -805,10 +769,9 @@ def bocpd_features(
     def _run(idx_seg: np.ndarray) -> None:
         """Run the BOCPD recursion over one segment, dispatching to the njit ``_bocpd_inner`` kernel when available.
 
-        Falls back to an equivalent pure-NumPy implementation of the same Adams-MacKay recursion (vectorised over run
-        length via array concatenation) when numba is unavailable, applying the same ``max_run_length`` truncation +
-        renormalisation. Used for the ``group_ids is None`` path and as the no-numba group fallback; the numba-group
-        path routes through ``_bocpd_groups_serial``/``_bocpd_groups_parallel`` instead.
+        Falls back to an equivalent pure-NumPy implementation of the same Adams-MacKay recursion (vectorised over run length via array concatenation) when numba is
+        unavailable, applying the same ``max_run_length`` truncation + renormalisation. Used for the ``group_ids is None`` path and as the no-numba group fallback; the
+        numba-group path routes through ``_bocpd_groups_serial``/``_bocpd_groups_parallel`` instead.
         """
         seg = np.ascontiguousarray(obs[idx_seg], dtype=np.float64)
         T = seg.size
@@ -828,8 +791,7 @@ def bocpd_features(
     if group_ids is None:
         _run(np.arange(n))
     elif _NUMBA_AVAILABLE:
-        # Group-parallel njit path: each group is an independent recursion,
-        # so dispatch serial vs prange-over-groups by group count + size.
+        # Group-parallel njit path: each group is an independent recursion, so dispatch serial vs prange-over-groups by group count + size.
         from .grouped import iter_group_segments
         from ._recursion_dispatch import dispatch_recursion_backend
         sort_idx, starts, ends = iter_group_segments(group_ids)
@@ -841,7 +803,8 @@ def bocpd_features(
         # MLFRAME_FE_RECURSION_BACKEND env, so the sweep cannot flip a concurrently-running caller's backend.
         backend = _force_backend if _force_backend in ("serial", "parallel") else dispatch_recursion_backend("fe_bocpd", n, int(starts.size))
         if backend == "parallel":
-            _bocpd_groups_parallel(obs_sorted, starts, ends, hazard, mu0, kappa0, alpha0, beta0, p_s, ex_s, max_s, max_run_length)
+            with parallel_kernel_entry():
+                _bocpd_groups_parallel(obs_sorted, starts, ends, hazard, mu0, kappa0, alpha0, beta0, p_s, ex_s, max_s, max_run_length)
         else:
             _bocpd_groups_serial(obs_sorted, starts, ends, hazard, mu0, kappa0, alpha0, beta0, p_s, ex_s, max_s, max_run_length)
         out_p_change[sort_idx] = p_s
@@ -860,7 +823,6 @@ def bocpd_features(
     }
 
 
-# online_bayesian_linear_regression carved
-# out into _bayesian_oblr.py to clear the repo's enforced hard 1000-LOC CI gate (this file was 1001
-# lines). Re-exported here so every existing import keeps working unchanged.
+# online_bayesian_linear_regression carved out into _bayesian_oblr.py to clear the repo's enforced hard 1000-LOC CI gate (this file was 1001 lines). Re-exported
+# here so every existing import keeps working unchanged.
 from ._bayesian_oblr import online_bayesian_linear_regression

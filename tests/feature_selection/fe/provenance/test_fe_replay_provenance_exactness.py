@@ -1,45 +1,31 @@
-"""Robust-prewarp recipe PROVENANCE + EXACT replay parity for the unary_binary
-FE path (gaps ``gaps_fe_masking-07`` + ``gaps_fe_masking-14``).
+"""Robust-prewarp recipe PROVENANCE + EXACT replay parity for the unary_binary FE path (gaps ``gaps_fe_masking-07`` + ``gaps_fe_masking-14``).
 
 Two adjacent gaps in the FE replay surface:
 
-* ``gaps_fe_masking-07`` -- the Huber-IRLS robust-prewarp persists MAD-anchored
-  winsor bounds + a ``robust_fit`` flag flat in ``EngineeredRecipe.extra`` (commit
-  f98d1d9), but no test built a unary_binary RECIPE through the production builder
-  with a robust prewarp side: the extra-key persistence, the frozen-``extra``
-  ``MappingProxyType`` contract, the pickle round-trip of the robust keys, and the
-  documented "winsor recorded, NOT applied at replay" behaviour on contaminated
+* ``gaps_fe_masking-07`` -- the Huber-IRLS robust-prewarp persists MAD-anchored winsor bounds + a ``robust_fit`` flag flat in ``EngineeredRecipe.extra`` (commit
+  f98d1d9), but no test built a unary_binary RECIPE through the production builder with a robust prewarp side: the extra-key persistence, the frozen-``extra``
+  ``MappingProxyType`` contract, the pickle round-trip of the robust keys, and the documented "winsor recorded, NOT applied at replay" behaviour on contaminated
   NEW data were all unexercised.
 * ``gaps_fe_masking-14`` -- the MRMR-level replay-parity checks for fit-produced
   unary_binary columns compare via CORRELATION (``|rho| > 0.5`` / ``> 0.999``),
-  which tolerates a constant offset / scale / wrong-edge bug. ``transform()`` and
-  ``apply_recipe()`` execute the SAME recipe code path, so where the comparison
-  target is the recipe (not the true math) exact equality should hold and is
-  pinned here with ``assert_allclose(rtol=0, atol=0)``.
+  which tolerates a constant offset / scale / wrong-edge bug. ``transform()`` and ``apply_recipe()`` execute the SAME recipe code path, so where the comparison
+  target is the recipe (not the true math) exact equality should hold and is pinned here with ``assert_allclose(rtol=0, atol=0)``.
 
 What this file pins (measured against the real API in
 ``filters/hermite_fe`` + ``filters/engineered_recipes``):
 
-(a) PROVENANCE: a unary_binary recipe built via ``build_unary_binary_recipe`` with
-    a spike-contaminated operand side carries ``prewarp_a_robust_fit`` +
-    ``prewarp_a_winsor_lo/hi`` in ``extra``; pickle preserves them; the frozen
-    ``extra`` (``MappingProxyType``) rejects mutation with ``TypeError``.
+(a) PROVENANCE: a unary_binary recipe built via ``build_unary_binary_recipe`` with a spike-contaminated operand side carries ``prewarp_a_robust_fit`` +
+    ``prewarp_a_winsor_lo/hi`` in ``extra``; pickle preserves them; the frozen ``extra`` (``MappingProxyType``) rejects mutation with ``TypeError``.
 
-(b) EXACT replay parity: an MRMR fit on ``y = a*b`` produces a unary_binary
-    engineered column whose ``transform()`` output is BIT-EQUAL to
-    ``apply_recipe(recipe, X)`` (same recipe path -> rtol=0, atol=0). This is the
-    exactness ``gaps_fe_masking-14`` argues for where correlation tolerance hides
+(b) EXACT replay parity: an MRMR fit on ``y = a*b`` produces a unary_binary engineered column whose ``transform()`` output is BIT-EQUAL to
+    ``apply_recipe(recipe, X)`` (same recipe path -> rtol=0, atol=0). This is the exactness ``gaps_fe_masking-14`` argues for where correlation tolerance hides
     nothing. The ``|rho|`` formula check is NOT used here precisely because the
     comparison target is the recipe path itself, not the true math.
 
-(c) CONTAMINATED-NEW-DATA replay: the robust prewarp recipe applied to NEW rows
-    carrying spikes at ~20x IQR returns a FINITE column (the ``nan_to_num`` scrub
+(c) CONTAMINATED-NEW-DATA replay: the robust prewarp recipe applied to NEW rows carrying spikes at ~20x IQR returns a FINITE column (the ``nan_to_num`` scrub
     + the basis-axis clip bound the polynomial), and the NON-spiked rows are
-    BIT-EQUAL to the clean-replay values. The recorded winsor bounds are NOT
-    consulted at replay -- mutating them to absurd values does not change the
-    output -- pinning the documented "winsor recorded, not applied" contract so a
-    future change that DOES apply winsor at replay must consciously update this
-    test.
+    BIT-EQUAL to the clean-replay values. The recorded winsor bounds are NOT consulted at replay -- mutating them to absurd values does not change the output --
+    pinning the documented "winsor recorded, not applied" contract so a future change that DOES apply winsor at replay must consciously update this test.
 """
 
 from __future__ import annotations
@@ -67,18 +53,16 @@ from tests.feature_selection.conftest import is_fast_mode
 
 warnings.filterwarnings("ignore")
 
-# MRMR knobs that strip the heavy auxiliary stages (DCD, friend-graph, cluster
-# aggregate) so the e2e fit is fast and the only engineered output is the
-# elementary unary/binary recipe whose replay parity is under test.
+# MRMR knobs that strip the heavy auxiliary stages (DCD, friend-graph, cluster aggregate) so the e2e fit is fast and the only engineered output is the elementary
+# unary/binary recipe whose replay parity is under test.
 _LEAN = dict(dcd_enable=False, build_friend_graph=False, cluster_aggregate_enable=False)
 
 
 def _spike(rng, x, frac: float = 0.02, scale_iqr: float = 20.0):
     """Replace ``frac`` of x with gross outliers at +/- ``scale_iqr`` * IQR from the median.
 
-    Mirrors the ``_spike`` helper in ``test_robust_warp_fit_gate.py`` -- a thin
-    contaminating spike far beyond the bulk that trips ``_detect_heavy_tail`` and
-    routes ``fit_operand_prewarp`` through the Huber-IRLS robust path."""
+    Mirrors the ``_spike`` helper in ``test_robust_warp_fit_gate.py`` -- a thin contaminating spike far beyond the bulk that trips ``_detect_heavy_tail`` and routes
+    ``fit_operand_prewarp`` through the Huber-IRLS robust path."""
     x = np.asarray(x, dtype=np.float64).copy()
     n = x.size
     q1, med, q3 = np.quantile(x, [0.25, 0.5, 0.75])
@@ -89,13 +73,11 @@ def _spike(rng, x, frac: float = 0.02, scale_iqr: float = 20.0):
 
 
 def _build_robust_prewarp_recipe(seed: int = 7, n: int = 3000):
-    """Fit a robust (Huber-IRLS) per-operand prewarp on a SPIKE-contaminated
-    operand ``a`` and wrap it into a ``unary_binary`` recipe via the production
-    builder. Returns ``(recipe, spec_a, a_spiked, b)``.
+    """Fit a robust (Huber-IRLS) per-operand prewarp on a SPIKE-contaminated operand ``a`` and wrap it into a ``unary_binary`` recipe via the production builder.
+    Returns ``(recipe, spec_a, a_spiked, b)``.
 
-    The inner target is the non-monotone product ``(a^3-2a)*(b^2-b)`` so the
-    chebyshev warp has genuine curvature to fit; contaminating ``a`` forces the
-    robust path so the recipe carries the ``robust_fit`` + winsor provenance."""
+    The inner target is the non-monotone product ``(a^3-2a)*(b^2-b)`` so the chebyshev warp has genuine curvature to fit; contaminating ``a`` forces the robust path
+    so the recipe carries the ``robust_fit`` + winsor provenance."""
     rng = np.random.default_rng(seed)
     a = rng.uniform(-2.5, 2.5, n)
     b = rng.uniform(-2.5, 2.5, n)
@@ -123,9 +105,8 @@ def _build_robust_prewarp_recipe(seed: int = 7, n: int = 3000):
 
 
 def _make_mul(seed: int = 11, n: int = 3000):
-    """Multiplicative-synergy fixture ``y = a*b`` -- MRMR reliably engineers a
-    single ``unary_binary`` column (a ``div(unary(a),unary(b))`` reconstruction of
-    the product) whose replay parity is exact."""
+    """Multiplicative-synergy fixture ``y = a*b`` -- MRMR reliably engineers a single ``unary_binary`` column (a ``div(unary(a),unary(b))`` reconstruction of the
+    product) whose replay parity is exact."""
     rng = np.random.default_rng(seed)
     a = rng.normal(0, 1, n)
     b = rng.normal(0, 1, n)
@@ -139,9 +120,8 @@ def _make_mul(seed: int = 11, n: int = 3000):
 def _fit_mul(df, y):
     """Fit the lean MRMR that produces exactly one unary_binary engineered column.
 
-    The univariate-basis stage (adaptive Fourier / chirp) is disabled so it does
-    not out-compete the pair path; smart_polynom + hybrid-orth + prewarp are off so
-    the engineered output is a plain elementary ``unary_binary`` recipe."""
+    The univariate-basis stage (adaptive Fourier / chirp) is disabled so it does not out-compete the pair path; smart_polynom + hybrid-orth + prewarp are off so the
+    engineered output is a plain elementary ``unary_binary`` recipe."""
     MRMR.clear_fit_cache()
     fs = MRMR(
         verbose=0,
@@ -158,15 +138,13 @@ def _fit_mul(df, y):
 
 
 # ===========================================================================
-# (a) PROVENANCE: robust-prewarp recipe carries the winsor + robust_fit keys,
-#     survives pickle, and the frozen extra rejects mutation.
+# (a) PROVENANCE: robust-prewarp recipe carries the winsor + robust_fit keys, survives pickle, and the frozen extra rejects mutation.
 # ===========================================================================
 
 
 def test_robust_prewarp_spec_routes_through_huber_path():
-    """Precondition sanity: the spike-contaminated operand trips the heavy-tail
-    gate and ``fit_operand_prewarp`` returns a spec carrying the robust provenance
-    (a clean operand would take the byte-identical OLS path with no robust keys)."""
+    """Precondition sanity: the spike-contaminated operand trips the heavy-tail gate and ``fit_operand_prewarp`` returns a spec carrying the robust provenance (a clean
+    operand would take the byte-identical OLS path with no robust keys)."""
     _recipe, spec_a, a_sp, _b = _build_robust_prewarp_recipe()
     assert _detect_heavy_tail(a_sp), "contaminated operand did not trip the heavy-tail gate"
     assert spec_a.get("robust_fit") is True, "robust prewarp spec missing robust_fit flag"
@@ -175,8 +153,7 @@ def test_robust_prewarp_spec_routes_through_huber_path():
 
 
 def test_unary_binary_recipe_extra_carries_robust_prewarp_provenance():
-    """The production builder copies the robust prewarp provenance FLAT into
-    ``recipe.extra``: the ``prewarp_a_robust_fit`` flag + the MAD-anchored
+    """The production builder copies the robust prewarp provenance FLAT into ``recipe.extra``: the ``prewarp_a_robust_fit`` flag + the MAD-anchored
     ``prewarp_a_winsor_lo/hi`` floats (gaps_fe_masking-07)."""
     recipe, spec_a, _a, _b = _build_robust_prewarp_recipe()
     assert recipe.kind == "unary_binary"
@@ -190,8 +167,7 @@ def test_unary_binary_recipe_extra_carries_robust_prewarp_provenance():
 
 
 def test_robust_prewarp_recipe_survives_pickle_roundtrip():
-    """Pickle round-trip preserves the robust provenance keys AND recipe equality
-    (the ``__getstate__`` mappingproxy->dict + ``__setstate__`` re-freeze chain)."""
+    """Pickle round-trip preserves the robust provenance keys AND recipe equality (the ``__getstate__`` mappingproxy->dict + ``__setstate__`` re-freeze chain)."""
     recipe, _spec, _a, _b = _build_robust_prewarp_recipe()
     r2 = pickle.loads(pickle.dumps(recipe))  # nosec B301 -- round-trip of a locally-created, trusted object
     assert r2 == recipe, "pickle round-trip recipe is not equal to the original"
@@ -203,9 +179,8 @@ def test_robust_prewarp_recipe_survives_pickle_roundtrip():
 
 
 def test_robust_prewarp_recipe_extra_is_frozen_mappingproxy():
-    """The frozen ``extra`` (``MappingProxyType``) rejects in-place mutation of the
-    provenance keys with ``TypeError`` -- the iter-49 immutability contract that
-    keeps a stored recipe from being silently corrupted post-construction."""
+    """The frozen ``extra`` (``MappingProxyType``) rejects in-place mutation of the provenance keys with ``TypeError`` -- the iter-49 immutability contract that keeps
+    a stored recipe from being silently corrupted post-construction."""
     recipe, _spec, _a, _b = _build_robust_prewarp_recipe()
     with pytest.raises(TypeError):
         recipe.extra["prewarp_a_winsor_lo"] = -999.0
@@ -217,19 +192,15 @@ def test_robust_prewarp_recipe_extra_is_frozen_mappingproxy():
 
 
 # ===========================================================================
-# (b) EXACT replay parity: transform() == apply_recipe() bit-for-bit for a
-#     fit-produced unary_binary column (gaps_fe_masking-14).
+# (b) EXACT replay parity: transform() == apply_recipe() bit-for-bit for a fit-produced unary_binary column (gaps_fe_masking-14).
 # ===========================================================================
 
 
 @pytest.mark.slow
 def test_unary_binary_transform_equals_apply_recipe_exactly():
-    """MRMR fit on ``y = a*b`` engineers a single ``unary_binary`` column. Because
-    ``transform()`` and ``apply_recipe()`` execute the SAME recipe code path, the
-    held-out transform output must be BIT-EQUAL to ``apply_recipe`` -- no
-    correlation tolerance. ``rtol=0, atol=0`` (gaps_fe_masking-14): if this ever
-    diverges, that divergence IS the finding and must be root-caused, never
-    re-tolerated."""
+    """MRMR fit on ``y = a*b`` engineers a single ``unary_binary`` column. Because ``transform()`` and ``apply_recipe()`` execute the SAME recipe code path, the
+    held-out transform output must be BIT-EQUAL to ``apply_recipe`` -- no correlation tolerance. ``rtol=0, atol=0`` (gaps_fe_masking-14): if this ever diverges,
+    that divergence IS the finding and must be root-caused, never re-tolerated."""
     df, y, _ = _make_mul(seed=11, n=3000)
     fs = _fit_mul(df, y)
     names = list(fs.get_feature_names_out())
@@ -254,15 +225,11 @@ def test_unary_binary_transform_equals_apply_recipe_exactly():
 
 
 def test_unary_binary_exact_parity_holds_on_majority_of_seeds():
-    """The bit-exact transform/apply parity is not a single-seed accident: across a
-    seed sweep the ``y = a*b`` fit produces a unary_binary recipe whose replay is
-    exact on every seed (majority-of-seeds gate; here it must be exact on ALL since
-    bit-equality has no legitimate seed variance).
+    """The bit-exact transform/apply parity is not a single-seed accident: across a seed sweep the ``y = a*b`` fit produces a unary_binary recipe whose replay is exact
+    on every seed (majority-of-seeds gate; here it must be exact on ALL since bit-equality has no legitimate seed variance).
 
-    Serves as the ``MLFRAME_FAST=1`` representative of the exact-parity contract
-    (gaps_fe_masking-14): in fast mode it runs a single seed at n=1500 so the core
-    ``transform() == apply_recipe()`` path stays exercised when the heavier slow
-    test is skipped."""
+    Serves as the ``MLFRAME_FAST=1`` representative of the exact-parity contract (gaps_fe_masking-14): in fast mode it runs a single seed at n=1500 so the core
+    ``transform() == apply_recipe()`` path stays exercised when the heavier slow test is skipped."""
     seeds = (11, 0, 7) if not is_fast_mode() else (11,)
     n = 3000 if not is_fast_mode() else 1500
     exact_seeds = 0
@@ -292,16 +259,13 @@ def test_unary_binary_exact_parity_holds_on_majority_of_seeds():
 
 
 # ===========================================================================
-# (c) CONTAMINATED-NEW-DATA replay: finite output + non-spiked rows bit-equal,
-#     and the recorded winsor bounds are NOT applied at replay (07).
+# (c) CONTAMINATED-NEW-DATA replay: finite output + non-spiked rows bit-equal, and the recorded winsor bounds are NOT applied at replay (07).
 # ===========================================================================
 
 
 def test_robust_prewarp_replay_on_spiked_new_data_is_finite():
-    """Replaying the robust prewarp recipe on NEW rows carrying ~20x-IQR spikes
-    returns a FINITE column: the basis-axis clip bounds the polynomial input and
-    the ``nan_to_num`` scrub at ``_recipe_unary_binary.py`` catches any residual
-    inf/NaN. A spike must never propagate a non-finite engineered value."""
+    """Replaying the robust prewarp recipe on NEW rows carrying ~20x-IQR spikes returns a FINITE column: the basis-axis clip bounds the polynomial input and the
+    ``nan_to_num`` scrub at ``_recipe_unary_binary.py`` catches any residual inf/NaN. A spike must never propagate a non-finite engineered value."""
     recipe, _spec, _a, _b = _build_robust_prewarp_recipe()
     rng = np.random.default_rng(909)
     n = 3000
@@ -346,10 +310,8 @@ def test_robust_prewarp_replay_nonspiked_rows_bit_equal_to_clean():
 
 
 def test_recorded_winsor_bounds_are_not_applied_at_replay():
-    """PIN the documented "winsor recorded, NOT applied at replay" contract: replay
-    is closed-form on ``coef`` (``apply_operand_prewarp`` ignores the winsor keys),
-    so mutating the persisted ``prewarp_a_winsor_lo/hi`` to absurd values does NOT
-    change the apply output. A future change that DOES apply winsor at replay must
+    """PIN the documented "winsor recorded, NOT applied at replay" contract: replay is closed-form on ``coef`` (``apply_operand_prewarp`` ignores the winsor keys), so
+    mutating the persisted ``prewarp_a_winsor_lo/hi`` to absurd values does NOT change the apply output. A future change that DOES apply winsor at replay must
     consciously update this test."""
     recipe, _spec, a_sp, b = _build_robust_prewarp_recipe()
     df = pd.DataFrame({"a": a_sp, "b": b})
@@ -369,10 +331,8 @@ def test_recorded_winsor_bounds_are_not_applied_at_replay():
 
 
 def test_robust_prewarp_apply_matches_manual_closed_form_exactly():
-    """The recipe's apply path equals the manual closed-form ``prewarp(a) * b`` (the
-    unwarped identity b-side) BIT-FOR-BIT -- nailing that the recipe replays the
-    same closed-form ``apply_operand_prewarp`` the spec encodes, with the
-    fit/transform-consistent ``nan_to_num`` scrub on the product."""
+    """The recipe's apply path equals the manual closed-form ``prewarp(a) * b`` (the unwarped identity b-side) BIT-FOR-BIT -- nailing that the recipe replays the same
+    closed-form ``apply_operand_prewarp`` the spec encodes, with the fit/transform-consistent ``nan_to_num`` scrub on the product."""
     recipe, spec_a, a_sp, b = _build_robust_prewarp_recipe()
     df = pd.DataFrame({"a": a_sp, "b": b})
     out = np.asarray(apply_recipe(recipe, df)).reshape(-1)

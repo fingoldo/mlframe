@@ -1,11 +1,10 @@
 """biz_value test for ``feature_engineering.panel_sequence_tensor.build_panel_sequence_tensor``.
 
 Source: 5th_home-credit-default-risk.md -- a per-user "image" combining multiple source-table signals,
-normalized by per-row (per-entity) max, fed to a sequence encoder. On a synthetic with an extreme dynamic
-range of per-entity magnitude scales (1 to 1,000,000x), a distance-based downstream consumer (KNN, standing
-in for any sequence-model layer that computes similarity/distance over the raw feature space) has its
-neighbor structure dominated by absolute magnitude rather than trend SHAPE when fed the raw tensor; per-entity
-normalization puts every entity on a comparable scale so distance reflects shape similarity instead.
+normalized by per-row (per-entity) max, fed to a sequence encoder. On a synthetic with an extreme dynamic range of per-entity magnitude scales (1 to
+1,000,000x), a distance-based downstream consumer (KNN, standing in for any sequence-model layer that computes similarity/distance over the raw feature space)
+has its neighbor structure dominated by absolute magnitude rather than trend SHAPE when fed the raw tensor; per-entity normalization puts every entity on a
+comparable scale so distance reflects shape similarity instead.
 """
 
 from __future__ import annotations
@@ -61,12 +60,10 @@ def test_biz_val_normalized_tensor_beats_raw_tensor_for_distance_based_consumer(
 
 
 def _make_multi_scale_channel_data(n_entities: int, seed: int):
-    """Two channels: "small" (e.g. a ratio, fixed native range ~[1, 2], ~1000x smaller than "big") carries the
-    whole trend-direction label signal in its own shape; "big" (e.g. a dollar amount) carries NO label signal
-    but its per-entity magnitude varies wildly (1 to 10,000x across entities) -- exactly the "different native
-    scales/units" case the per-channel mode targets. Joint (whole-block) normalization divides "small" by each
-    entity's overall max, which is always in "big" here, so "small" ends up rescaled by a label-independent,
-    wildly entity-varying factor -- destroying its otherwise-clean signal; per-channel normalization scales
+    """Two channels: "small" (e.g. a ratio, fixed native range ~[1, 2], ~1000x smaller than "big") carries the whole trend-direction label signal in its own shape;
+    "big" (e.g. a dollar amount) carries NO label signal but its per-entity magnitude varies wildly (1 to 10,000x across entities) -- exactly the "different native
+    scales/units" case the per-channel mode targets. Joint (whole-block) normalization divides "small" by each entity's overall max, which is always in "big" here,
+    so "small" ends up rescaled by a label-independent, wildly entity-varying factor -- destroying its otherwise-clean signal; per-channel normalization scales
     "small" by its own (label-independent, near-constant) max, leaving its trend shape intact."""
     rng = np.random.default_rng(seed)
     rows = []
@@ -96,10 +93,9 @@ def test_biz_val_per_channel_normalize_preserves_small_scale_channel_signal():
     rng.shuffle(idx)
     train_idx, test_idx = idx[:300], idx[300:]
 
-    # Fit on the FULL (both-channel) tensor: the label lives entirely in "small"'s shape, "big" carries none.
-    # Under joint normalization "big"'s huge, entity-varying magnitude dominates Euclidean distance, drowning
-    # "small"'s contribution; per-channel normalization brings both channels to a comparable value range so
-    # "small"'s own shape signal actually drives neighbor structure.
+    # Fit on the FULL (both-channel) tensor: the label lives entirely in "small"'s shape, "big" carries none. Under joint normalization "big"'s huge, entity-varying
+    # magnitude dominates Euclidean distance, drowning "small"'s contribution; per-channel normalization brings both channels to a comparable value range so "small"'s
+    # own shape signal actually drives neighbor structure.
     model_joint = KNeighborsClassifier(n_neighbors=5).fit(tensor_joint[train_idx], y[train_idx])
     model_per_channel = KNeighborsClassifier(n_neighbors=5).fit(tensor_per_channel[train_idx], y[train_idx])
 

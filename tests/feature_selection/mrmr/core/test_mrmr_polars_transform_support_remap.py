@@ -1,10 +1,9 @@
 """Regression: MRMR.transform on a polars frame must remap ``support_`` to fit-time column NAMES, not index positionally.
 
-Pre-fix, the polars-input branch did ``X[:, support_]`` positionally. When the transform-time polars frame is narrower
-(or reordered) than the fit-time feature set -- e.g. a multi-model suite reuses one fitted MRMR after an upstream step
-narrowed the frame -- a fit-time support index could exceed the input width and raise ``IndexError: index N is out of
-bounds for sequence of length M`` (FUZZ_SEED=11, hgb, polars-utf8, n_rows=1000), or silently select the wrong columns.
-The fix mirrors the pandas-by-name branch: support -> names, validate against the input, select by name.
+Pre-fix, the polars-input branch did ``X[:, support_]`` positionally. When the transform-time polars frame is narrower (or reordered) than the fit-time feature
+set -- e.g. a multi-model suite reuses one fitted MRMR after an upstream step narrowed the frame -- a fit-time support index could exceed the input width and
+raise ``IndexError: index N is out of bounds for sequence of length M`` (FUZZ_SEED=11, hgb, polars-utf8, n_rows=1000), or silently select the wrong columns. The
+fix mirrors the pandas-by-name branch: support -> names, validate against the input, select by name.
 """
 
 import numpy as np

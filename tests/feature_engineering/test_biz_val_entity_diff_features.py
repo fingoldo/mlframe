@@ -1,8 +1,7 @@
 """biz_value test for ``feature_engineering.entity_diff_features``.
 
-The win: when the true signal is a statement-to-statement CHANGE (a worsening trend) rather than the raw
-level itself, a model using only the raw value performs at chance, while a model using the diff feature
-(computed here in bulk, boundary-safe per entity) recovers the signal cleanly.
+The win: when the true signal is a statement-to-statement CHANGE (a worsening trend) rather than the raw level itself, a model using only the raw value performs
+at chance, while a model using the diff feature (computed here in bulk, boundary-safe per entity) recovers the signal cleanly.
 """
 
 from __future__ import annotations
@@ -50,9 +49,8 @@ def test_biz_val_entity_diff_features_recover_trend_signal_raw_level_misses():
 
 def test_biz_val_entity_diff_features_multilag_recovers_regime_shift_single_lag_misses():
     # The signal is a slow, monotone drift spread over several consecutive rows (a "regime change"):
-    # each single step only moves the value by a small amount indistinguishable from noise, but the
-    # cumulative 5-row drift is large. A single-step diff (n=1) sees only noise at every row; a 5-back
-    # diff exposes the accumulated drift directly.
+    # each single step only moves the value by a small amount indistinguishable from noise, but the cumulative 5-row drift is large. A single-step diff (n=1) sees
+    # only noise at every row; a 5-back diff exposes the accumulated drift directly.
     """Biz val entity diff features multilag recovers regime shift single lag misses."""
     rng = np.random.default_rng(1)
     n_entities = 400
@@ -66,9 +64,8 @@ def test_biz_val_entity_diff_features_multilag_recovers_regime_shift_single_lag_
         base_level = rng.normal(50, 10)
         noise = rng.normal(0, 1, rows_per_entity)
         if drifting:
-            # spread a 5-unit drift evenly over the 5 steps -- each single step is ~1 unit, comparable to the
-            # per-step noise band (std 1, diff std sqrt(2)) so a single-step diff barely separates the
-            # classes, while the cumulative 5-step diff (5 units vs the same sqrt(2) noise floor) does.
+            # spread a 5-unit drift evenly over the 5 steps -- each single step is ~1 unit, comparable to the per-step noise band (std 1, diff std sqrt(2)) so a single-step
+            # diff barely separates the classes, while the cumulative 5-step diff (5 units vs the same sqrt(2) noise floor) does.
             drift = np.linspace(0, 5, rows_per_entity)
         else:
             drift = np.zeros(rows_per_entity)

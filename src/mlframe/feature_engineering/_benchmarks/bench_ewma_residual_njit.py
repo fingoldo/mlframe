@@ -3,10 +3,8 @@
 Target: stationarity.ewma_residual._ewma_single inner loop
     ewma[i] = alpha * x[i] + (1-alpha) * ewma[i-1]
 
-This is a serial scalar recurrence over the full series, run once per half-life
-per group. The pure-Python loop pays Python-frame overhead per element. An njit
-kernel that performs the IDENTICAL float64 arithmetic in the IDENTICAL order is
-bit-identical (same multiply/add sequence) and removes the interpreter overhead.
+This is a serial scalar recurrence over the full series, run once per half-life per group. The pure-Python loop pays Python-frame overhead per element. An njit
+kernel that performs the IDENTICAL float64 arithmetic in the IDENTICAL order is bit-identical (same multiply/add sequence) and removes the interpreter overhead.
 
 Run:
     python -m mlframe.feature_engineering._benchmarks.bench_ewma_residual_njit

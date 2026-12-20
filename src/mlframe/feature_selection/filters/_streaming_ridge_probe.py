@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from scipy import linalg as _sla
 
 from mlframe.metrics.core import fast_r2_score
@@ -98,7 +99,7 @@ def heldout_ridge_r2_of_columns(columns: Sequence[np.ndarray], y: np.ndarray, *,
             weights = np.linalg.solve(gram, rhs)
         except np.linalg.LinAlgError:  # best-effort: the caller leaves its decision unchanged on None
             return None
-    if not np.isfinite(weights).all():
+    if not all_finite(weights):
         return None
     intercept = t_mean  # the standardised training rows have mean zero up to rounding, so the intercept is the mean of the training target
     predicted = np.empty(n - sp)

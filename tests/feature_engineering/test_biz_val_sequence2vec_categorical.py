@@ -1,8 +1,7 @@
 """biz_value test for ``feature_engineering.sequence2vec_entity_features`` / ``train_sequence2vec``.
 
-The win: when an entity's true label is determined by which behavioral cluster of categorical tokens
-dominates its sequence, skip-gram embeddings should place same-cluster tokens near each other and different-
-cluster tokens far apart, so a downstream classifier on the entity-level mean embedding recovers the true
+The win: when an entity's true label is determined by which behavioral cluster of categorical tokens dominates its sequence, skip-gram embeddings should place
+same-cluster tokens near each other and different-cluster tokens far apart, so a downstream classifier on the entity-level mean embedding recovers the true
 label far better than a majority-class baseline.
 """
 
@@ -36,11 +35,9 @@ def _make_cluster_df(rng: np.random.Generator, n_entities: int, entity_offset: i
 
 
 def test_biz_val_sequence2vec_transform_new_entities_recovers_true_behavioral_cluster():
-    """The win: a fitted embedding basis (trained once on a "training" entity population) transfers to a
-    held-out entity population with genuinely NEW entity ids and some genuinely unseen tokens, without
-    retraining -- a downstream classifier on the transformed mean embedding still recovers the true label
-    far above the majority baseline, and unseen tokens are reported via emb_oov_fraction rather than
-    silently corrupting the output.
+    """The win: a fitted embedding basis (trained once on a "training" entity population) transfers to a held-out entity population with genuinely NEW entity ids and
+    some genuinely unseen tokens, without retraining -- a downstream classifier on the transformed mean embedding still recovers the true label far above the
+    majority baseline, and unseen tokens are reported via emb_oov_fraction rather than silently corrupting the output.
     """
     rng = np.random.default_rng(2)
     train_df, _ = _make_cluster_df(rng, n_entities=200, entity_offset=0)

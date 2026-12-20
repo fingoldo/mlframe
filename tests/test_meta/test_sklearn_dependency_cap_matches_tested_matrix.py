@@ -1,19 +1,15 @@
 """Regression: pyproject.toml's scikit-learn upper bound must stay in sync with the highest version
 actually exercised by the sklearn-matrix CI workflow, so it can never silently drift open again.
 
-sklearn 1.9 combined with whatever category-encoders version CI's resolver falls back to on some legs
-breaks CatBoostEncoder/TargetEncoder's own ``__sklearn_tags__`` override chain
-(``AttributeError: 'super' object has no attribute '__sklearn_tags__'``) -- an upstream incompatibility,
-not an mlframe bug, but with no upper bound on ``pyproject.toml``'s dependency spec the resolver picked
-it up non-deterministically across CI legs, producing a wide, misleading failure cascade (worker
-crashes, unrelated-looking model errors) that looked like dozens of independent bugs before being
-traced back to this one root cause. ``pyproject.toml`` was pinned to ``<1.9`` to match what
-``.github/workflows/sklearn-matrix-ci.yml`` (the workflow that actually tests specific sklearn minors)
+sklearn 1.9 combined with whatever category-encoders version CI's resolver falls back to on some legs breaks CatBoostEncoder/TargetEncoder's own
+``__sklearn_tags__`` override chain (``AttributeError: 'super' object has no attribute '__sklearn_tags__'``) -- an upstream incompatibility, not an mlframe bug,
+but with no upper bound on ``pyproject.toml``'s dependency spec the resolver picked it up non-deterministically across CI legs, producing a wide, misleading
+failure cascade (worker crashes, unrelated-looking model errors) that looked like dozens of independent bugs before being traced back to this one root cause.
+``pyproject.toml`` was pinned to ``<1.9`` to match what ``.github/workflows/sklearn-matrix-ci.yml`` (the workflow that actually tests specific sklearn minors)
 already covers -- 1.6.1 through 1.8.0.
 
-This test parses BOTH files and asserts they still agree, rather than hardcoding "1.9" in two places
-that could drift apart independently: bump the CI matrix to cover a new sklearn minor and this test
-will demand the pyproject.toml cap move with it (and vice versa) instead of one silently lagging.
+This test parses BOTH files and asserts they still agree, rather than hardcoding "1.9" in two places that could drift apart independently: bump the CI matrix to
+cover a new sklearn minor and this test will demand the pyproject.toml cap move with it (and vice versa) instead of one silently lagging.
 """
 
 from __future__ import annotations

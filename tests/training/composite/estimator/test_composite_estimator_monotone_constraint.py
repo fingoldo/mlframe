@@ -1,18 +1,14 @@
 """Unit + biz_value tests for ``CompositeTargetEstimator.monotone_constraints``.
 
-The wrapper forwards a per-feature monotonicity constraint vector to the inner
-GBDT at fit, enforced on the T (residual) target. For additive-residual cores
-(``diff`` / ``linear_residual``) the inverse adds a base-only term back, so a
-feature constrained monotone in T is also monotone in y at fixed base.
+The wrapper forwards a per-feature monotonicity constraint vector to the inner GBDT at fit, enforced on the T (residual) target. For additive-residual cores
+(``diff`` / ``linear_residual``) the inverse adds a base-only term back, so a feature constrained monotone in T is also monotone in y at fixed base.
 
 Coverage:
-- A +1 constraint on a feature whose true T-relationship is non-monotone makes
-  the inner produce predictions monotone-increasing in that feature, where the
+- A +1 constraint on a feature whose true T-relationship is non-monotone makes the inner produce predictions monotone-increasing in that feature, where the
   UNCONSTRAINED inner violates monotonicity (biz_value: the constraint wins).
 - The constraint vector length is validated against the POST-drop feature count:
-  for a grouped transform the group_column is dropped before the inner sees X,
-  so the constraint must match (n_columns - 1), and a vector sized to the FULL
-  column count raises.
+  for a grouped transform the group_column is dropped before the inner sees X, so the constraint must match (n_columns - 1), and a vector sized to the FULL column
+  count raises.
 - A length mismatch (no dropped columns) raises ValueError.
 - An inner that does not expose ``monotone_constraints`` raises TypeError.
 """
@@ -29,8 +25,7 @@ from mlframe.training.composite.estimator import CompositeTargetEstimator
 
 
 def _inner():
-    # Small, deterministic tree ensemble; enough depth to chase a non-monotone
-    # bump when left UNCONSTRAINED so the constraint has something to fix.
+    # Small, deterministic tree ensemble; enough depth to chase a non-monotone bump when left UNCONSTRAINED so the constraint has something to fix.
     """Inner."""
     return lgb.LGBMRegressor(
         n_estimators=200,
@@ -45,9 +40,8 @@ def _inner():
 def _make_nonmonotone_in_T(n: int = 4000, seed: int = 0):
     """Synthetic where T = y - base has a NON-monotone bump in feature ``f``.
 
-    ``f`` in [0, 1]; the true T-signal rises then dips then rises (a wiggle an
-    unconstrained tree will happily reproduce). A +1 monotone constraint on
-    ``f`` forces the fitted surface to be non-decreasing in ``f``.
+    ``f`` in [0, 1]; the true T-signal rises then dips then rises (a wiggle an unconstrained tree will happily reproduce). A +1 monotone constraint on ``f`` forces
+    the fitted surface to be non-decreasing in ``f``.
     """
     rng = np.random.default_rng(seed)
     f = rng.uniform(0.0, 1.0, size=n)
@@ -114,9 +108,8 @@ class TestMonotoneConstraintEnforced:
 class TestConstraintLengthValidation:
     """Groups tests covering constraint length validation."""
     def test_grouped_transform_validates_against_post_drop_count(self) -> None:
-        # linear_residual_grouped drops the group_column before the inner fits,
-        # so the inner trains on (n_cols - 1) features. A constraint vector sized
-        # to the post-drop count fits; one sized to the FULL column count raises.
+        # linear_residual_grouped drops the group_column before the inner fits, so the inner trains on (n_cols - 1) features. A constraint vector sized to the post-drop
+        # count fits; one sized to the FULL column count raises.
         """Grouped transform validates against post drop count."""
         rng = np.random.default_rng(1)
         n = 1500
@@ -195,7 +188,6 @@ def test_default_none_unchanged() -> None:
         transform_name="diff",
         base_column="base",
     ).fit(X, y)
-    # LightGBM does not list monotone_constraints in its default get_params (it
-    # is a booster **kwargs extra), so when the wrapper never forwards one the
-    # key is simply absent -- the inner is fit with its own defaults untouched.
+    # LightGBM does not list monotone_constraints in its default get_params (it is a booster **kwargs extra), so when the wrapper never forwards one the key is simply
+    # absent -- the inner is fit with its own defaults untouched.
     assert "monotone_constraints" not in est.estimator_.get_params()

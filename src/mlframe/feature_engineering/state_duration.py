@@ -3,14 +3,12 @@
 A common panel-data pattern (product possession, subscription/churn status, account state) is a per-entity-
 per-period binary "state" series. The naive feature set is a pile of raw lag flags (state at t-1, t-2, ...,
 t-N); the more informative and far more compact pair is "how long has the entity been in its CURRENT state":
-``possession_duration`` (consecutive periods the state has been True, NaN while False) and
-``cancellation_duration`` (consecutive periods False SINCE the entity was last True at least once, NaN
-before the entity's first-ever True and while currently True) — exactly the two features Santander Product
-Recommendation's 9th place team built instead of "a whole set" of raw lag flags.
+``possession_duration`` (consecutive periods the state has been True, NaN while False) and ``cancellation_duration`` (consecutive periods False SINCE the entity
+was last True at least once, NaN before the entity's first-ever True and while currently True) — exactly the two features Santander Product Recommendation's 9th
+place team built instead of "a whole set" of raw lag flags.
 
 Backend: a single fused ``numba.njit`` pass over the group-sorted state array (one linear scan, no per-group
-Python callback — the "many small groups + per-group Python dispatch" trap that bit two earlier features
-this session), with a numpy fallback.
+Python callback — the "many small groups + per-group Python dispatch" trap that bit two earlier features this session), with a numpy fallback.
 """
 from __future__ import annotations
 
@@ -94,19 +92,15 @@ def time_since_state_change(state: np.ndarray, group_ids: np.ndarray, include_ac
     Parameters
     ----------
     state
-        ``(n,)`` boolean/binary array, one value per (entity, period) row, in the row order that reflects
-        the entity's true chronological sequence (rows are grouped and re-sorted by ``group_ids`` internally
-        using a stable sort, so pre-sort your frame by time within each group before calling).
+        ``(n,)`` boolean/binary array, one value per (entity, period) row, in the row order that reflects the entity's true chronological sequence (rows are grouped and
+        re-sorted by ``group_ids`` internally using a stable sort, so pre-sort your frame by time within each group before calling).
     group_ids
         ``(n,)`` entity/group key aligned to ``state``.
     include_activation_count
-        Opt-in (default ``False``, output unchanged when omitted). When ``True``, also returns
-        ``activation_count`` — the number of times the entity has transitioned False->True up to and
-        including the current row (0 before the entity's first-ever True). Two rows can share an identical
-        ``cancellation_duration`` (e.g. both "cancelled 1 period ago") yet differ sharply in churn history —
-        one a first-time cancellation, the other the entity's 5th acquire/cancel cycle — a distinction pure
-        duration-since-change cannot express but that predicts recidivism-driven outcomes (e.g. permanent
-        churn) on its own.
+        Opt-in (default ``False``, output unchanged when omitted). When ``True``, also returns ``activation_count`` — the number of times the entity has transitioned
+        False->True up to and including the current row (0 before the entity's first-ever True). Two rows can share an identical ``cancellation_duration`` (e.g. both
+        "cancelled 1 period ago") yet differ sharply in churn history — one a first-time cancellation, the other the entity's 5th acquire/cancel cycle — a distinction
+        pure duration-since-change cannot express but that predicts recidivism-driven outcomes (e.g. permanent churn) on its own.
 
     Returns
     -------

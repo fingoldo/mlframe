@@ -1,34 +1,22 @@
 """Dynamic Time Warping with CPU + GPU backends and auto-dispatch.
 
 Three backends:
-  * ``dtw_cpu`` -- thin wrapper around ``dtaidistance.dtw.warping_path``.
-    Battle-tested C kernel; the dispatcher's CPU fallback.
-  * ``dtw_cuda`` -- numba.cuda host-driven diagonal sweep. Works on
-    any Pascal+ GPU (CC >= 6.0). Per-diagonal kernel launch overhead
-    makes it ~3x slower than ``dtw_cupy`` but doesn't depend on
-    cupy / CUDA-side libs beyond numba.cuda.
-  * ``dtw_cupy`` -- cupy ``RawKernel`` host-driven diagonal sweep.
-    Lowest per-call overhead; ~25-100x faster than dtaidistance on
-    sequences >= 2K rows (bench 2026-05-24 on GTX 1050 Ti). Both GPU
-    backends use a BANDED cost buffer of shape ``(n+1, 2*window+1)`` in
-    ``(i, j-i+window)`` coordinates, so device RAM is O(n*window) rather
-    than O(n*m) (24.9x smaller at 10K x 10K, window=200); the
-    full-matrix sweep is retained as ``dtw_cupy_full`` for A/B reference.
+  * ``dtw_cpu`` -- thin wrapper around ``dtaidistance.dtw.warping_path``. Battle-tested C kernel; the dispatcher's CPU fallback.
+  * ``dtw_cuda`` -- numba.cuda host-driven diagonal sweep. Works on any Pascal+ GPU (CC >= 6.0). Per-diagonal kernel launch overhead makes it ~3x slower than
+    ``dtw_cupy`` but doesn't depend on cupy / CUDA-side libs beyond numba.cuda.
+  * ``dtw_cupy`` -- cupy ``RawKernel`` host-driven diagonal sweep. Lowest per-call overhead; ~25-100x faster than dtaidistance on sequences >= 2K rows (bench
+    2026-05-24 on GTX 1050 Ti). Both GPU backends use a BANDED cost buffer of shape ``(n+1, 2*window+1)`` in ``(i, j-i+window)`` coordinates, so device RAM is
+    O(n*window) rather than O(n*m) (24.9x smaller at 10K x 10K, window=200); the full-matrix sweep is retained as ``dtw_cupy_full`` for A/B reference.
 
-The dispatcher (``dtw_dispatch``) picks GPU when available AND the
-sequence is large enough that GPU transfer overhead is amortised
-(default crossover 2000 rows, tunable).
+The dispatcher (``dtw_dispatch``) picks GPU when available AND the sequence is large enough that GPU transfer overhead is amortised (default crossover 2000
+rows, tunable).
 
-Returns ``(distance, warping_path)`` where path is a list of
-``(i, j)`` index pairs from cost[n,m] back to cost[0,0] (path[0]
-maps the first horizontal row to the first matched typewell row).
+Returns ``(distance, warping_path)`` where path is a list of ``(i, j)`` index pairs from cost[n,m] back to cost[0,0] (path[0] maps the first horizontal row to
+the first matched typewell row).
 
-All backends use a Sakoe-Chiba band of half-width ``window`` and
-squared-Euclidean cost. The CPU backend additionally supports
-``psi`` relaxation; the GPU backends currently do not (we get away
-with this because the calling project anchors the start via a
-preceding z-norm cross-correlation -- making the path nearly-
-forced at the boundaries anyway).
+All backends use a Sakoe-Chiba band of half-width ``window`` and squared-Euclidean cost. The CPU backend additionally supports ``psi`` relaxation; the GPU
+backends currently do not (we get away with this because the calling project anchors the start via a preceding z-norm cross-correlation -- making the path
+nearly-forced at the boundaries anyway).
 """
 from __future__ import annotations
 
@@ -72,12 +60,10 @@ def dtw_cpu(
     window: int = 200,
     psi: int = 0,
 ) -> Tuple[float, List[Tuple[int, int]]]:
-    """Thin wrapper around ``dtaidistance.dtw.warping_path``. Returns
-    ``(distance, path)``.
+    """Thin wrapper around ``dtaidistance.dtw.warping_path``. Returns ``(distance, path)``.
 
-    ``psi`` relaxes ``psi`` cells at each boundary; when 0 the path
-    must start at (0, 0) and end at (n-1, m-1). A typical caller
-    uses ``psi=20`` for soft start/end alignment.
+    ``psi`` relaxes ``psi`` cells at each boundary; when 0 the path must start at (0, 0) and end at (n-1, m-1). A typical caller uses ``psi=20`` for soft start/end
+    alignment.
     """
     from dtaidistance import dtw
     x64 = np.ascontiguousarray(x, dtype=np.float64)
@@ -101,8 +87,7 @@ if _HAS_NB_CUDA:
     def _numba_cuda_diagonal_step(x, y, cost, n, m, w, k):
         """Fill one diagonal k of the DTW cost matrix in parallel.
 
-        Backs the numba.cuda ``dtw_cuda`` path, retained as an A/B reference against
-        the faster cupy RawKernel path (REJECTED!=DELETED, not dead code)."""
+        Backs the numba.cuda ``dtw_cuda`` path, retained as an A/B reference against the faster cupy RawKernel path (REJECTED!=DELETED, not dead code)."""
         tid = _nb_cuda.grid(1)
         i_min = max(1, k - m)
         i_max = min(n, k - 1)
@@ -126,8 +111,7 @@ if _HAS_NB_CUDA:
 
     @_nb_cuda.jit
     def _numba_cuda_banded_step(x, y, band, n, m, w, bw, k):
-        """Fill diagonal k of the banded buffer band[i, j-i+w]. Bit-identical
-        recipe to the full-matrix step; only the cost-buffer indexing differs."""
+        """Fill diagonal k of the banded buffer band[i, j-i+w]. Bit-identical recipe to the full-matrix step; only the cost-buffer indexing differs."""
         tid = _nb_cuda.grid(1)
         i_min = max(1, k - m)
         i_max = min(n, k - 1)
@@ -155,19 +139,14 @@ def dtw_cuda(
     *,
     window: int = 200,
 ) -> Tuple[float, List[Tuple[int, int]]]:
-    """numba.cuda banded DTW. Host-driven diagonal sweep; one kernel
-    launch per diagonal (n + m total launches). Returns
-    ``(distance, path)``.
+    """numba.cuda banded DTW. Host-driven diagonal sweep; one kernel launch per diagonal (n + m total launches). Returns ``(distance, path)``.
 
-    Per-launch overhead is ~50 microseconds on CC 6.x; for very short
-    sequences this can be slower than the CPU path. ``dtw_dispatch``
-    handles that via a size threshold.
+    Per-launch overhead is ~50 microseconds on CC 6.x; for very short sequences this can be slower than the CPU path. ``dtw_dispatch`` handles that via a size
+    threshold.
     """
-    # Banded buffer (n+1, 2*window+1) in (i, j-i+window) coords -- O(n*window)
-    # device RAM vs the prior full (n+1)x(m+1). Bit-identical distance + path to
-    # the full-matrix sweep (kept as _numba_cuda_diagonal_step for reference); the
-    # (i-1,j-1)/(i-1,j)/(i,j-1) dependency forces the anti-diagonal sweep so the
-    # launch count is unchanged -- the memory reduction is the win.
+    # Banded buffer (n+1, 2*window+1) in (i, j-i+window) coords -- O(n*window) device RAM vs the prior full (n+1)x(m+1). Bit-identical distance + path to the
+    # full-matrix sweep (kept as _numba_cuda_diagonal_step for reference); the (i-1,j-1)/(i-1,j)/(i,j-1) dependency forces the anti-diagonal sweep so the launch count
+    # is unchanged -- the memory reduction is the win.
     if not _HAS_NB_CUDA:
         raise ImportError("dtw_cuda requires numba.cuda + a CUDA-capable GPU.")
     n = len(x)
@@ -234,13 +213,10 @@ void dtw_diagonal(const double* __restrict__ x, const double* __restrict__ y,
 
 # Banded buffer kernel: cost is stored in (i, b) coords where b = j - i + w, so the
 # live Sakoe-Chiba band (only diagonals |i-j| <= w are reachable) occupies a tight
-# (n+1) x (2*w+1) buffer instead of the full (n+1) x (m+1) matrix -- O(n*w) device
-# RAM instead of O(n*m). The cell-(i,j) data dependencies (i-1,j-1)/(i-1,j)/(i,j-1)
-# force an anti-diagonal (k = i+j) sweep, so this keeps one launch per anti-diagonal
-# (the launch-fusion variant is left for FUTURE; the memory reduction is the primary
-# win and is unconditional). Numerics are identical to the full-matrix kernel: same
-# squared diff, same min-of-three with the diag<=up<=left tie order, same infinite
-# out-of-band sentinel, single final sqrt -- only the cost-buffer indexing changes.
+# (n+1) x (2*w+1) buffer instead of the full (n+1) x (m+1) matrix -- O(n*w) device RAM instead of O(n*m). The cell-(i,j) data dependencies
+# (i-1,j-1)/(i-1,j)/(i,j-1) force an anti-diagonal (k = i+j) sweep, so this keeps one launch per anti-diagonal (the launch-fusion variant is left for FUTURE; the
+# memory reduction is the primary win and is unconditional). Numerics are identical to the full-matrix kernel: same squared diff, same min-of-three with the
+# diag<=up<=left tie order, same infinite out-of-band sentinel, single final sqrt -- only the cost-buffer indexing changes.
 _CUPY_BANDED_KERNEL_SRC = r"""
 // dtype-ok: reviewed 2026-11-05: as dtw_diagonal.
 extern "C" __global__
@@ -306,9 +282,8 @@ def _band_endpoint(band: np.ndarray, n: int, m: int, w: int) -> float:
 def _backtrace_band(
     band: np.ndarray, n: int, m: int, w: int,
 ) -> List[Tuple[int, int]]:
-    """Banded-coordinate backtrace. ``band[i, j - i + w]`` mirrors ``cost[i, j]``;
-    out-of-band neighbours read as infinity so the path policy
-    (diag<=up<=left) is bit-identical to the full-matrix ``_backtrace_path``."""
+    """Banded-coordinate backtrace. ``band[i, j - i + w]`` mirrors ``cost[i, j]``; out-of-band neighbours read as infinity so the path policy (diag<=up<=left) is
+    bit-identical to the full-matrix ``_backtrace_path``."""
     INF = np.float64(np.inf)
 
     def C(i: int, j: int) -> float:
@@ -355,10 +330,8 @@ def dtw_cupy_banded(
 
     Unequal lengths are delegated to :func:`dtw_cpu`: the device sweep returns the unreachable sentinel for them (audit PARG4-11).
 
-    Stores only the ``2*window+1`` live Sakoe-Chiba diagonals (band coords
-    ``b = j - i + window``) instead of the full ``(n+1)x(m+1)`` cost matrix. The
-    (i-1,j-1)/(i-1,j)/(i,j-1) dependency forces the anti-diagonal sweep, so this
-    keeps one launch per anti-diagonal; the memory reduction is the win. Distance
+    Stores only the ``2*window+1`` live Sakoe-Chiba diagonals (band coords ``b = j - i + window``) instead of the full ``(n+1)x(m+1)`` cost matrix. The
+    (i-1,j-1)/(i-1,j)/(i,j-1) dependency forces the anti-diagonal sweep, so this keeps one launch per anti-diagonal; the memory reduction is the win. Distance
     + path are bit-identical to the full-matrix ``dtw_cupy`` and the dtaidistance
     reference; this is the default cupy path (``dtw_cupy`` dispatches here)."""
     if len(x) != len(y):
@@ -404,8 +377,7 @@ def dtw_cupy(
 ) -> Tuple[float, List[Tuple[int, int]]]:
     """cupy RawKernel DTW. Defaults to the banded buffer (O(n*window) device RAM).
 
-    Per-launch overhead is lower than numba.cuda (no per-call JIT dispatch). This
-    is the public cupy entry point; it dispatches to ``dtw_cupy_banded`` (the
+    Per-launch overhead is lower than numba.cuda (no per-call JIT dispatch). This is the public cupy entry point; it dispatches to ``dtw_cupy_banded`` (the
     full-matrix sweep is retained as ``dtw_cupy_full`` for A/B reference)."""
     return dtw_cupy_banded(x, y, window=window)
 
@@ -416,9 +388,8 @@ def dtw_cupy_full(
     *,
     window: int = 200,
 ) -> Tuple[float, List[Tuple[int, int]]]:
-    """Pre-CPX-P0-2 full-matrix cupy diagonal sweep. Allocates the full
-    ``(n+1)x(m+1)`` cost matrix (O(n*m) device RAM); retained for A/B benching
-    against ``dtw_cupy_banded`` (REJECTED!=DELETED). Numerically identical."""
+    """Pre-CPX-P0-2 full-matrix cupy diagonal sweep. Allocates the full ``(n+1)x(m+1)`` cost matrix (O(n*m) device RAM); retained for A/B benching against
+    ``dtw_cupy_banded`` (REJECTED!=DELETED). Numerically identical."""
     if len(x) != len(y):
         # The device sweep is written for equal lengths and returns the unreachable sentinel for unequal ones; the CPU path handles them.
         return dtw_cpu(x, y, window=window)
@@ -461,8 +432,7 @@ def dtw_cupy_full(
 def _backtrace_path(
     cost: np.ndarray, n: int, m: int,
 ) -> List[Tuple[int, int]]:
-    """O(n+m) backtrace from cost[n,m] to cost[0,0]. Ties resolved
-    diagonal-then-up-then-left (standard DTW convention)."""
+    """O(n+m) backtrace from cost[n,m] to cost[0,0]. Ties resolved diagonal-then-up-then-left (standard DTW convention)."""
     path = []
     i, j = n, m
     while i > 0 and j > 0:
@@ -488,35 +458,27 @@ def _backtrace_path(
 
 import os as _os
 
-# Source-code default crossover: below this product n*m the CPU
-# dtaidistance C kernel beats GPU. Calibrated on
-# GTX 1050 Ti (Pascal CC 6.1, 4 GB VRAM); cell counts (warping path
-# included for both backends):
+# Source-code default crossover: below this product n*m the CPU dtaidistance C kernel beats GPU. Calibrated on GTX 1050 Ti (Pascal CC 6.1, 4 GB VRAM); cell counts
+# (warping path included for both backends):
 #   10K   (n=100,  m=100)  -> GPU wins 13.8x (cupy 4.6 ms vs CPU 63 ms)
 #   40K   (n=200,  m=200)  -> GPU wins 5.6x  (cupy 9 ms vs CPU 52 ms)
 #   250K  (n=500,  m=500)  -> GPU wins 6.6x
 #   1.3M  (n=2.6K, m=500)  -> GPU wins 70x   (cupy 67 ms vs CPU 4.7 s)
 #   13.5M (n=2.6K, m=5.2K) -> GPU wins 288x  (cupy 179 ms vs CPU 51 s)
-# Cross-over found at ~5K cells (CPU per-call overhead ~50 ms vs cupy
-# per-call ~4 ms). Default to 50K cells = ~5x guaranteed margin.
-# kernel_tuning_cache is consulted FIRST; this constant is the
-# fallback when no cache entry exists for the current HW.
+# Cross-over found at ~5K cells (CPU per-call overhead ~50 ms vs cupy per-call ~4 ms). Default to 50K cells = ~5x guaranteed margin. kernel_tuning_cache is
+# consulted FIRST; this constant is the fallback when no cache entry exists for the current HW.
 _DEFAULT_GPU_MIN_CELLS = 50_000
 
-# Per-backend force-overrides via env (testing / debugging). One of
-# "cpu" / "cuda" / "cupy"; "" means auto-dispatch.
+# Per-backend force-overrides via env (testing / debugging). One of "cpu" / "cuda" / "cupy"; "" means auto-dispatch.
 _ENV_BACKEND = "MLFRAME_DTW_BACKEND"
 
 
 def set_dtw_dispatch_threshold(n_cells: int) -> None:
     """Override the source-code-default GPU-vs-CPU crossover threshold.
 
-    Useful for tests; production callers should rely on the
-    ``kernel_tuning_cache`` lookup instead (which holds HW-specific
-    crossovers measured per host). There is no ``_dtw_autotune`` module and there never was -- the
-    source-code default above (~5K-cell crossover, 50K-cell fallback for a 5x margin) comes from
-    ``mlframe.signal._benchmarks.bench_dtw_gpu_banded``, which stays committed so the measurement is
-    reproducible.
+    Useful for tests; production callers should rely on the ``kernel_tuning_cache`` lookup instead (which holds HW-specific crossovers measured per host). There is
+    no ``_dtw_autotune`` module and there never was -- the source-code default above (~5K-cell crossover, 50K-cell fallback for a 5x margin) comes from
+    ``mlframe.signal._benchmarks.bench_dtw_gpu_banded``, which stays committed so the measurement is reproducible.
     """
     global _DEFAULT_GPU_MIN_CELLS
     _DEFAULT_GPU_MIN_CELLS = int(n_cells)
@@ -530,10 +492,8 @@ def _make_dtw_inputs(n_cells: int):
 
 
 def _run_dtw_sweep() -> list:
-    """Benchmark cpu/cuda/cupy DTW across an n_cells grid -> backend_choice
-    regions (fastest equivalent backend per band). GPU variants are included
-    only when available on this host. GPU (float64) and CPU diagonal sweeps agree
-    to rounding, so equiv_rtol stays loosened from the default."""
+    """Benchmark cpu/cuda/cupy DTW across an n_cells grid -> backend_choice regions (fastest equivalent backend per band). GPU variants are included only when
+    available on this host. GPU (float64) and CPU diagonal sweeps agree to rounding, so equiv_rtol stays loosened from the default."""
     from pyutilz.dev.benchmarking import sweep_backend_crossover
 
     W = 200
@@ -550,8 +510,7 @@ def _run_dtw_sweep() -> list:
 
 
 def _dtw_fallback_choice(n_cells: int) -> str:
-    """Pre-sweep heuristic (the old gpu_min_cells threshold + availability). Used
-    as the spec's dynamic fallback callable."""
+    """Pre-sweep heuristic (the old gpu_min_cells threshold + availability). Used as the spec's dynamic fallback callable."""
     if _HAS_CUPY and n_cells >= _DEFAULT_GPU_MIN_CELLS:
         return "cupy"
     if _HAS_NB_CUDA and n_cells >= _DEFAULT_GPU_MIN_CELLS:
@@ -560,8 +519,7 @@ def _dtw_fallback_choice(n_cells: int) -> str:
 
 
 def _dtw_tuner():
-    """The registered tuner, env-gated: MLFRAME_DTW_AUTOTUNE=0 disables the
-    on-miss sweep (choose() then returns the fallback)."""
+    """The registered tuner, env-gated: MLFRAME_DTW_AUTOTUNE=0 disables the on-miss sweep (choose() then returns the fallback)."""
     return _run_dtw_sweep() if _os.environ.get("MLFRAME_DTW_AUTOTUNE", "1").strip() != "0" else []
 
 
@@ -580,18 +538,12 @@ def dtw_dispatch(
          the backend (raises ImportError if the forced backend is
          unavailable).
       2. ``backend=...`` kwarg: same forced-selection semantics.
-      3. ``psi > 0``: forced CPU (GPU backends do not honour boundary
-         relaxation; typical callers use ``psi=20`` for soft
-         start/end alignment).
-      4. Auto: if cupy is available AND ``len(x) * len(y)`` exceeds
-         the per-HW threshold (consulted via ``kernel_tuning_cache``,
-         fallback ``_DEFAULT_GPU_MIN_CELLS``), prefer cupy. Else
-         numba.cuda under the same gate. Else CPU.
+      3. ``psi > 0``: forced CPU (GPU backends do not honour boundary relaxation; typical callers use ``psi=20`` for soft start/end alignment).
+      4. Auto: if cupy is available AND ``len(x) * len(y)`` exceeds the per-HW threshold (consulted via ``kernel_tuning_cache``, fallback ``_DEFAULT_GPU_MIN_CELLS``),
+         prefer cupy. Else numba.cuda under the same gate. Else CPU.
 
-    cupy beats numba.cuda by ~3x on Pascal/Turing because cupy's
-    RawKernel has lower per-launch overhead than numba's CUDA
-    dispatch; we rank cupy > numba.cuda > cpu and pick the first
-    that's available + within its size domain.
+    cupy beats numba.cuda by ~3x on Pascal/Turing because cupy's RawKernel has lower per-launch overhead than numba's CUDA dispatch; we rank cupy > numba.cuda > cpu
+    and pick the first that's available + within its size domain.
     """
     forced = _os.environ.get(_ENV_BACKEND, "") or backend or ""
     if forced == "cpu":
@@ -608,8 +560,7 @@ def dtw_dispatch(
         # dtaidistance widens its band by |n - m|; the GPU kernels use a fixed |i - j| band, so unequal lengths stay on the CPU.
         return dtw_cpu(x, y, window=window, psi=psi)
     n_cells = len(x) * len(y)
-    # Per-host backend (cpu/cuda/cupy) via the spec's one-call choose(), guarded
-    # by live availability (the tuning host had the backend; a reader may not).
+    # Per-host backend (cpu/cuda/cupy) via the spec's one-call choose(), guarded by live availability (the tuning host had the backend; a reader may not).
     choice = _DTW_SPEC.choose(n_cells=n_cells)
     if choice == "cupy" and _HAS_CUPY:
         try:
@@ -626,8 +577,7 @@ def dtw_dispatch(
     return dtw_cpu(x, y, window=window, psi=psi)
 
 
-# Register with the @kernel_tuner registry so retune_all / mlframe-tune-kernels
-# discover + batch-tune dtw. GPU-capable (cupy/numba.cuda backends).
+# Register with the @kernel_tuner registry so retune_all / mlframe-tune-kernels discover + batch-tune dtw. GPU-capable (cupy/numba.cuda backends).
 from pyutilz.performance.kernel_tuning.registry import kernel_tuner
 
 _DTW_SPEC = kernel_tuner(

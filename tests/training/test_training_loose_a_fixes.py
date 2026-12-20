@@ -1,12 +1,9 @@
 """Regression tests for the training_loose_a.md audit fix wave (2026-07-21).
 
-One test per finding (F1-F11) plus the proposals implemented alongside the findings
-(PR1 fingerprint-collision regression, PR2 batched-vs-legacy behavioral parity, PR5 the
-NaN-check perf fix already folded into F8's block). PR3 (shared bounded-cache helper) was
-assessed and deferred (see the module docstring below); PR4 (PU-learning biz_val coverage)
-was confirmed already covered by tests/training/test_pu_learning_synthetic.py's existing
-quantitative comparison tests, no duplicate added.
-See ``audits/full_audit_2026-07-21/training_loose_a.md``.
+One test per finding (F1-F11) plus the proposals implemented alongside the findings (PR1 fingerprint-collision regression, PR2 batched-vs-legacy behavioral
+parity, PR5 the NaN-check perf fix already folded into F8's block). PR3 (shared bounded-cache helper) was assessed and deferred (see the module docstring
+below); PR4 (PU-learning biz_val coverage) was confirmed already covered by tests/training/test_pu_learning_synthetic.py's existing quantitative comparison
+tests, no duplicate added. See ``audits/full_audit_2026-07-21/training_loose_a.md``.
 """
 
 from __future__ import annotations
@@ -27,9 +24,8 @@ from mlframe.training.preprocessing import preprocess_dataframe
 
 
 def test_f1_default_fix_infinities_pandas_legacy_path_uses_nan_not_zero():
-    """Pandas always takes the legacy (non-batched) path. Default config (fix_infinities=True,
-    fillna_value=None) must normalise +/-inf to NaN, matching the documented "let the post-split
-    imputer decide" principle -- pre-fix it silently injected a hardcoded 0.0 pre-split."""
+    """Pandas always takes the legacy (non-batched) path. Default config (fix_infinities=True, fillna_value=None) must normalise +/-inf to NaN, matching the documented
+    "let the post-split imputer decide" principle -- pre-fix it silently injected a hardcoded 0.0 pre-split."""
     df = pd.DataFrame({"a": [1.0, float("inf"), 3.0, float("-inf")]})
     cfg = PreprocessingConfig()
     out = preprocess_dataframe(df, cfg, verbose=0)
@@ -66,9 +62,8 @@ def test_f1_emergency_autofix_path_uses_nan_not_zero(caplog):
 
 
 def test_f2_compute_signature_distinguishes_frames_identical_only_at_first_mid_last():
-    """Pre-fix, compute_signature sampled exactly (0, n//2, n-1); two frames differing
-    EVERYWHERE ELSE but agreeing at those 3 positions collided and the cache would hand back
-    the wrong booster-native dataset object for a .fit() call with no error."""
+    """Pre-fix, compute_signature sampled exactly (0, n//2, n-1); two frames differing EVERYWHERE ELSE but agreeing at those 3 positions collided and the cache would
+    hand back the wrong booster-native dataset object for a .fit() call with no error."""
     from mlframe.training._dataset_cache_fingerprint import compute_signature
 
     n = 100
@@ -84,8 +79,7 @@ def test_f2_compute_signature_distinguishes_frames_identical_only_at_first_mid_l
 
 
 def test_f2_compute_signature_stays_sublinear_on_large_frames():
-    """The fingerprint must stay cheap (sample count capped) regardless of frame size --
-    the whole design point of this module is O(sqrt(n))-ish, not O(n)."""
+    """The fingerprint must stay cheap (sample count capped) regardless of frame size -- the whole design point of this module is O(sqrt(n))-ish, not O(n)."""
     from mlframe.training._dataset_cache_fingerprint import _MAX_SAMPLE_ROWS, _sample_indices
 
     assert len(_sample_indices(4_000_000)) <= _MAX_SAMPLE_ROWS
@@ -108,9 +102,8 @@ def test_f2_compute_signature_identical_content_same_signature():
 
 
 def test_f3_mc_dropout_predict_restores_mode_on_exception():
-    """A forward pass raising mid-loop (OOM, bad input) must not leave dropout submodules
-    stuck in train mode while the rest of the module sits in eval -- the docstring promises
-    restoration "on exit", which pre-fix only happened on the SUCCESS path."""
+    """A forward pass raising mid-loop (OOM, bad input) must not leave dropout submodules stuck in train mode while the rest of the module sits in eval -- the
+    docstring promises restoration "on exit", which pre-fix only happened on the SUCCESS path."""
     import torch
     import torch.nn as nn
 
@@ -160,8 +153,7 @@ def test_f3_mc_dropout_predict_restores_mode_on_success():
 
 
 def test_f4_lean_strip_fields_includes_oof_and_calib_arrays():
-    """Pre-fix, _LEAN_STRIP_FIELDS had oof_preds/oof_probs but not their sibling fields
-    stamped by the same compute_calib_and_oof_outputs call -- a lean=True save with
+    """Pre-fix, _LEAN_STRIP_FIELDS had oof_preds/oof_probs but not their sibling fields stamped by the same compute_calib_and_oof_outputs call -- a lean=True save with
     oof_n_splits>=2 or a non-trivial calib_size still leaked these arrays."""
     from mlframe.training.io import _LEAN_STRIP_FIELDS
 
@@ -178,9 +170,8 @@ def test_f4_lean_strip_fields_includes_oof_and_calib_arrays():
 
 
 def test_f5_helpers_reexports_gpu_probe_cuda_is_available():
-    """helpers.py must expose the SAME CUDA_IS_AVAILABLE object _gpu_probe.py computes, not a
-    second independent probe -- a future divergence in one probe's logic must not silently
-    split behaviour between the two."""
+    """helpers.py must expose the SAME CUDA_IS_AVAILABLE object _gpu_probe.py computes, not a second independent probe -- a future divergence in one probe's logic must
+    not silently split behaviour between the two."""
     from mlframe.training import _gpu_probe, helpers
 
     assert helpers.CUDA_IS_AVAILABLE is _gpu_probe.CUDA_IS_AVAILABLE
@@ -196,9 +187,8 @@ def test_f5_helpers_reexports_gpu_probe_cuda_is_available():
     [TargetTypes.BINARY_CLASSIFICATION, TargetTypes.MULTICLASS_CLASSIFICATION, TargetTypes.MULTILABEL_CLASSIFICATION],
 )
 def test_f6_optimize_model_for_storage_strips_preds_for_every_classification_type(target_type):
-    """Pre-fix, only BINARY_CLASSIFICATION stripped train/val/test_preds; multiclass and
-    multilabel models silently kept the (potentially large) *_preds arrays despite the
-    docstring's unqualified "For classification models" claim."""
+    """Pre-fix, only BINARY_CLASSIFICATION stripped train/val/test_preds; multiclass and multilabel models silently kept the (potentially large) *_preds arrays despite
+    the docstring's unqualified "For classification models" claim."""
     from types import SimpleNamespace
 
     from mlframe.training.train_eval import optimize_model_for_storage
@@ -259,8 +249,7 @@ def test_f7_evaluate_model_forwards_verbose(monkeypatch):
 
 def test_f8_chain_ensemble_fit_imputes_nan_and_warns(caplog):
     """Behavioral check of the NaN-guard block after removing the dead if/pass computation:
-    a multilabel X with NaN cells must still fit successfully (imputed), with the WARN log
-    firing (proves the has_nan detection still works post-cleanup)."""
+    a multilabel X with NaN cells must still fit successfully (imputed), with the WARN log firing (proves the has_nan detection still works post-cleanup)."""
     from sklearn.linear_model import LogisticRegression
 
     from mlframe.training._classif_helpers import _build_classifier_chain_ensemble
@@ -278,8 +267,7 @@ def test_f8_chain_ensemble_fit_imputes_nan_and_warns(caplog):
 
 
 def test_f8_pr5_pandas_nan_check_matches_numpy_reference_no_nan():
-    """PR5's cheaper isinstance(DataFrame)-branch NaN check must agree with the original
-    to_numpy()+np.isnan reference on a mixed int/float frame with NO NaN."""
+    """PR5's cheaper isinstance(DataFrame)-branch NaN check must agree with the original to_numpy()+np.isnan reference on a mixed int/float frame with NO NaN."""
     df = pd.DataFrame({"f": [1.0, 2.0, 3.0], "i": [1, 2, 3]})
     arr = df.to_numpy()
     reference = (arr.dtype.kind == "f") and bool(np.isnan(arr).any())
@@ -301,8 +289,7 @@ def test_f8_pr5_pandas_nan_check_matches_numpy_reference_with_nan():
 
 
 def test_f9_isotonic_nan_row_passed_through_with_warning(caplog):
-    """A NaN quantile prediction (upstream booster instability) must not silently vanish into
-    an unfixed, unexplained row -- the caller must be told via a WARNING."""
+    """A NaN quantile prediction (upstream booster instability) must not silently vanish into an unfixed, unexplained row -- the caller must be told via a WARNING."""
     from mlframe.training.quantile_postproc import fix_quantile_crossing
 
     preds = np.array(
@@ -335,9 +322,8 @@ def test_f9_isotonic_no_nan_rows_no_warning(caplog):
 
 
 def test_f10_configure_training_params_accepts_explicit_none_for_all_fixed_params():
-    """Runtime companion to the mypy fix: every parameter that was implicit-Optional must
-    still genuinely accept None at call time (behavioural confirmation the annotation
-    change didn't silently change the runtime contract)."""
+    """Runtime companion to the mypy fix: every parameter that was implicit-Optional must still genuinely accept None at call time (behavioural confirmation the
+    annotation change didn't silently change the runtime contract)."""
     import inspect
 
     from mlframe.training._trainer_configure import configure_training_params
@@ -363,9 +349,8 @@ def test_f11_noise_ensemble_hasattr_predict_proba_matches_base_classifier():
 
 
 def test_f11_noise_ensemble_hasattr_predict_proba_false_for_regressor_base():
-    """Pre-fix, hasattr(ensemble, 'predict_proba') was unconditionally True even when
-    base_estimator is a regressor -- duck-typing classifier/regressor dispatch code was misled
-    until predict_proba was actually called and raised deep inside the list comprehension."""
+    """Pre-fix, hasattr(ensemble, 'predict_proba') was unconditionally True even when base_estimator is a regressor -- duck-typing classifier/regressor dispatch code
+    was misled until predict_proba was actually called and raised deep inside the list comprehension."""
     from sklearn.linear_model import LinearRegression
 
     from mlframe.training._noise_ensemble import NoiseAugmentedEnsemble
@@ -396,9 +381,8 @@ def test_f11_noise_ensemble_predict_proba_still_works_end_to_end():
 
 
 def test_pr2_batched_and_legacy_polars_paths_agree_on_constant_and_inf_handling(monkeypatch):
-    """The batched polars fastpath and the legacy 3-pass path are independently-maintained
-    implementations of the same constant-column/inf-detection logic; force each in turn on
-    the SAME frame and confirm they produce identical results (would catch future drift)."""
+    """The batched polars fastpath and the legacy 3-pass path are independently-maintained implementations of the same constant-column/inf-detection logic; force each
+    in turn on the SAME frame and confirm they produce identical results (would catch future drift)."""
     df = pl.DataFrame(
         {
             "const": [5.0, 5.0, 5.0, 5.0],

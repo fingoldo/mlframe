@@ -1,9 +1,7 @@
 """Wave 37 (2026-05-20): wrong exception type at validation/dispatch boundaries.
 
-Audit class: production code raised the wrong exception class for the failure mode,
-which breaks sklearn pipeline machinery (catches NotFittedError, not RuntimeError),
-duck-type dispatch contracts (TypeError vs ValueError), and -O optimization
-(AssertionError gets stripped).
+Audit class: production code raised the wrong exception class for the failure mode, which breaks sklearn pipeline machinery (catches NotFittedError, not
+RuntimeError), duck-type dispatch contracts (TypeError vs ValueError), and -O optimization (AssertionError gets stripped).
 
 Sites covered:
   P1 (not-fitted: RuntimeError -> NotFittedError):
@@ -42,16 +40,13 @@ MLFRAME_ROOT = Path(importlib.import_module("mlframe").__file__).parent
 def _read(rel: str) -> str:
     """Read a source file under src/mlframe.
 
-    2026-05-21 monolith split compat: when the requested file is
-    ``training/core/predict.py``, append the main + pp siblings so
-    source-pattern sensors for the relocated raise sites still match.
+    2026-05-21 monolith split compat: when the requested file is ``training/core/predict.py``, append the main + pp siblings so source-pattern sensors for the
+    relocated raise sites still match.
     """
     _path = MLFRAME_ROOT / rel
     if not _path.exists() and _path.suffix == ".py":
-        # Monolith-split compat: the flat module became a subpackage
-        # (``X.py`` -> ``X/__init__.py`` + submodules). Read the package
-        # __init__ and append every submodule so source-pattern sensors for
-        # relocated raise sites still match regardless of which submodule owns them.
+        # Monolith-split compat: the flat module became a subpackage (``X.py`` -> ``X/__init__.py`` + submodules). Read the package __init__ and append every submodule so
+        # source-pattern sensors for relocated raise sites still match regardless of which submodule owns them.
         _pkg = _path.with_suffix("")
         _init = _pkg / "__init__.py"
         if _init.exists():
@@ -63,9 +58,8 @@ def _read(rel: str) -> str:
     primary = _path.read_text(encoding="utf-8")
     if rel == "training/core/predict.py":
         _core = MLFRAME_ROOT / "training" / "core"
-        # Concat every ``_predict*.py`` sibling so the source-grep sensor
-        # picks up the relocated raise sites regardless of which sibling
-        # owns them after the predict monolith-split waves.
+        # Concat every ``_predict*.py`` sibling so the source-grep sensor picks up the relocated raise sites regardless of which sibling owns them after the predict
+        # monolith-split waves.
         for _sib_path in sorted(_core.glob("_predict*.py")):
             primary = primary + "\n" + _sib_path.read_text(encoding="utf-8")
     elif rel == "feature_selection/wrappers/rfecv/__init__.py":
@@ -388,19 +382,14 @@ def test_polynomial_not_fitted_is_notfittederror() -> None:
 
 def test_ranking_unknown_flavor_valueerror_behavioural() -> None:
     """Behavioural: unknown ranker ``flavor`` must raise ValueError with
-    a useful message naming the unknown flavor. Previously skipped via
-    ``hasattr(r, "_predict_ranker_scores")`` after the helper was
-    renamed from underscored-private to public ``predict_ranker_scores``;
-    the skip silently masked the raise-site contract on every CI run.
+    a useful message naming the unknown flavor. Previously skipped via ``hasattr(r, "_predict_ranker_scores")`` after the helper was renamed from
+    underscored-private to public ``predict_ranker_scores``; the skip silently masked the raise-site contract on every CI run.
     """
     import numpy as np
     from mlframe.training import ranking as r
 
-    # 2026-05-24: the helper signature is now ``predict_ranker_scores
-    # (fitted: dict, X, group_ids=None)`` where ``fitted`` must carry
-    # ``{"model": ..., "flavor": str}``; the unknown-flavor raise
-    # lives at ranking.py:510. Build a minimal ``fitted`` dict so the
-    # flavor check is the only thing the function reaches.
+    # 2026-05-24: the helper signature is now ``predict_ranker_scores (fitted: dict, X, group_ids=None)`` where ``fitted`` must carry ``{"model": ..., "flavor":
+    # str}``; the unknown-flavor raise lives at ranking.py:510. Build a minimal ``fitted`` dict so the flavor check is the only thing the function reaches.
     with pytest.raises(ValueError, match="unknown ranker flavor"):
         r.predict_ranker_scores(
             fitted={"model": object(), "flavor": "banana"},

@@ -1,30 +1,24 @@
-"""Captum IntegratedGradients / the CUDA-batched permutation kernel call the raw ``torch.nn.Module`` net
-DIRECTLY, bypassing the training loop's own preprocessing -- so when ``X`` still carries un-encoded string
-categorical columns, ``pandas.DataFrame.to_numpy()`` upcasts the whole array to ``dtype=object`` and
+"""Captum IntegratedGradients / the CUDA-batched permutation kernel call the raw ``torch.nn.Module`` net DIRECTLY, bypassing the training loop's own preprocessing
+-- so when ``X`` still carries un-encoded string categorical columns, ``pandas.DataFrame.to_numpy()`` upcasts the whole array to ``dtype=object`` and
 ``torch.as_tensor`` rejects it outright.
 
-Pre-fix, ``get_model_feature_importances`` handed Captum the raw caller frame unconditionally, so ANY
-torch model with categorical features crashed Captum on every real (string-categorical) frame and fell
-through to the ~50x-slower sklearn permutation-importance path for every such model -- found live via a
-2M-row fuzz-optimization profiling run on a hgb+mlp+xgb multi-target-regression combo.
+Pre-fix, ``get_model_feature_importances`` handed Captum the raw caller frame unconditionally, so ANY torch model with categorical features crashed Captum on
+every real (string-categorical) frame and fell through to the ~50x-slower sklearn permutation-importance path for every such model -- found live via a 2M-row
+fuzz-optimization profiling run on a hgb+mlp+xgb multi-target-regression combo.
 
 The real mlframe architecture (confirmed empirically against a running fuzz combo, NOT the simpler
 Pipeline-embeds-the-encoder shape the first iteration of this fix assumed) chains TWO independent sources:
 
-* ``model._mlframe_pre_pipeline`` -- a SIBLING object (imputer / scaler, and for tree/boosting strategies a
-  category encoder too), stamped onto ``model`` at fit time by ``_apply_pre_pipeline_transforms``. For an
-  MLP this pipeline deliberately leaves categoricals as raw strings (``_NumericOnlyTransformer``'s own
+* ``model._mlframe_pre_pipeline`` -- a SIBLING object (imputer / scaler, and for tree/boosting strategies a category encoder too), stamped onto ``model`` at fit
+  time by ``_apply_pre_pipeline_transforms``. For an MLP this pipeline deliberately leaves categoricals as raw strings (``_NumericOnlyTransformer``'s own
   docstring: "the raw categorical columns must reach the MLP estimator un-scaled / un-imputed so its
   fit-boundary factorizer + nn.Embedding can index them").
-* ``_apply_cat_codes`` -- the MLP wrapper's OWN fit-time string-to-embedding-index factorization
-  (``neural/base/_base_fit_prep.py``'s ``_cat_code_maps_``), which never runs inside ``pre_pipeline`` at
-  all and is the piece that actually finishes a raw string column into a number for the net.
+* ``_apply_cat_codes`` -- the MLP wrapper's OWN fit-time string-to-embedding-index factorization (``neural/base/_base_fit_prep.py``'s ``_cat_code_maps_``),
+  which never runs inside ``pre_pipeline`` at all and is the piece that actually finishes a raw string column into a number for the net.
 
-``test_net_input_frame_replays_the_pipelines_encoder_step`` and its siblings below pin a SECONDARY,
-simpler fallback shape (``model`` itself embedding the encoder as an earlier ``Pipeline`` step) that
-``_net_input_frame`` also supports for a model built that way, even though it is not the shape mlframe's
-own MLP strategy produces -- ``test_net_input_frame_chains_pre_pipeline_and_cat_codes_like_the_real_mlp_path``
-pins the actual chain.
+``test_net_input_frame_replays_the_pipelines_encoder_step`` and its siblings below pin a SECONDARY, simpler fallback shape (``model`` itself embedding the
+encoder as an earlier ``Pipeline`` step) that ``_net_input_frame`` also supports for a model built that way, even though it is not the shape mlframe's own MLP
+strategy produces -- ``test_net_input_frame_chains_pre_pipeline_and_cat_codes_like_the_real_mlp_path`` pins the actual chain.
 """
 
 from __future__ import annotations
@@ -82,8 +76,7 @@ def _fitted_pipeline(df: pd.DataFrame, y: np.ndarray):
 
 
 def test_net_input_frame_replays_the_pipelines_encoder_step():
-    """``_net_input_frame`` returns all-numeric data matching the fitted encoder's own output, not the raw
-    string-categorical frame."""
+    """``_net_input_frame`` returns all-numeric data matching the fitted encoder's own output, not the raw string-categorical frame."""
     df, y = _string_cat_frame()
     pipe, _net = _fitted_pipeline(df, y)
     out = _net_input_frame(pipe, df)
@@ -129,9 +122,8 @@ def test_get_model_feature_importances_uses_captum_on_a_pipeline_with_string_cat
 
 
 class _FakeImputer:
-    """Stands in for mlframe's ``_NumericOnlyTransformer``-wrapped imputer/scaler: a no-op ``.transform``
-    that leaves the frame (including raw string categoricals) exactly as it is, matching the real MLP
-    strategy's ``pre_pipeline`` contract of passing categoricals through untouched."""
+    """Stands in for mlframe's ``_NumericOnlyTransformer``-wrapped imputer/scaler: a no-op ``.transform`` that leaves the frame (including raw string categoricals)
+    exactly as it is, matching the real MLP strategy's ``pre_pipeline`` contract of passing categoricals through untouched."""
 
     def transform(self, X):
         """Return ``X`` unchanged."""
@@ -139,10 +131,9 @@ class _FakeImputer:
 
 
 class _FakeMlpWrapper:
-    """Minimal stand-in for mlframe's real Lightning-regressor wrapper: carries ``_apply_cat_codes`` (the
-    MLP strategy's own fit-time string-to-index factorization), mirroring
-    ``neural/base/_base_fit_prep.py``'s mixin closely enough to exercise ``_net_input_frame``'s real chain
-    without pulling in the full Lightning stack."""
+    """Minimal stand-in for mlframe's real Lightning-regressor wrapper: carries ``_apply_cat_codes`` (the MLP strategy's own fit-time string-to-index factorization),
+    mirroring ``neural/base/_base_fit_prep.py``'s mixin closely enough to exercise ``_net_input_frame``'s real chain without pulling in the full Lightning stack.
+    """
 
     def __init__(self, cat_cols, code_maps, cardinalities):
         """Store the fit-time factorization state the real mixin keeps on ``self``."""
@@ -161,9 +152,8 @@ class _FakeMlpWrapper:
 
 
 def test_net_input_frame_chains_pre_pipeline_and_cat_codes_like_the_real_mlp_path():
-    """The actual mlframe MLP shape: ``model._mlframe_pre_pipeline`` leaves ``cat1`` as raw strings (the
-    real ``_NumericOnlyTransformer`` contract), and ``_apply_cat_codes`` -- found on a SEPARATE wrapper
-    object, not nested inside the pipeline -- finishes the encoding. Both must run for the result to be
+    """The actual mlframe MLP shape: ``model._mlframe_pre_pipeline`` leaves ``cat1`` as raw strings (the real ``_NumericOnlyTransformer`` contract), and
+    ``_apply_cat_codes`` -- found on a SEPARATE wrapper object, not nested inside the pipeline -- finishes the encoding. Both must run for the result to be
     all-numeric."""
     df, _y = _string_cat_frame()
     code_map = {"mon": 0.0, "tue": 1.0, "wed": 2.0, "thu": 3.0}

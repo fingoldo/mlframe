@@ -3,15 +3,13 @@
 Two unfused callers of ``_renumber_joint`` / ``_entropy_from_classes`` remained in
 ``greedy_cmi_fe_construct`` after the per-candidate main scan was fused via ``cmi_from_binned_fixed_yz``:
 
-1. ``_noise_floor_for_current_z`` scored 24 sampled candidates against a FIXED ``y_shuf`` / ``z_joint`` via
-   the plain ``_cmi_from_binned`` -- recomputing ``renumber(y_shuf, z)`` + ``H(Z)`` + ``H(Y,Z)`` (conditional)
-   or ``H(Y)`` (marginal) on every one of the 24 samples, all invariant across them.
+1. ``_noise_floor_for_current_z`` scored 24 sampled candidates against a FIXED ``y_shuf`` / ``z_joint`` via the plain ``_cmi_from_binned`` -- recomputing
+   ``renumber(y_shuf, z)`` + ``H(Z)`` + ``H(Y,Z)`` (conditional) or ``H(Y)`` (marginal) on every one of the 24 samples, all invariant across them.
 2. The step-0 (empty-Z) main scan scored EVERY candidate via ``_cmi_from_binned(cand, y, None)`` --
    recomputing ``_entropy_from_classes(y)`` per candidate though y is fit-constant.
 
-The fix routes both through the existing hoist helpers (``precompute_cmi_yz_terms`` +
-``cmi_from_binned_fixed_yz`` / ``precompute_marginal_y_terms`` + ``marginal_mi_binned_fixed_y``), so the
-invariant block is computed ONCE per step. Bit-identical (same MM plug-in CMI, ~1e-15 fp order).
+The fix routes both through the existing hoist helpers (``precompute_cmi_yz_terms`` + ``cmi_from_binned_fixed_yz`` / ``precompute_marginal_y_terms`` +
+``marginal_mi_binned_fixed_y``), so the invariant block is computed ONCE per step. Bit-identical (same MM plug-in CMI, ~1e-15 fp order).
 
 Run: python -m mlframe.feature_selection.filters._benchmarks.bench_cmi_greedy_noisefloor_marginal_hoist
 """

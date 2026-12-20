@@ -1,6 +1,5 @@
-"""Shared helper for the ``training/core`` lag-router pair (``_ood_lag_router.py`` /
-``_volatility_lag_router.py``): independently duplicated across those modules, consolidated
-here so a fix can't silently drift out of sync across copies.
+"""Shared helper for the ``training/core`` lag-router pair (``_ood_lag_router.py`` / ``_volatility_lag_router.py``): independently duplicated across those modules,
+consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 

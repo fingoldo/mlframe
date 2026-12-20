@@ -13,10 +13,8 @@ def read_glove_embeddings(
 ) -> Dict[str, "Any"]:
     """Load GloVe vectors into a dict keyed by word.
 
-    ``embeddings_dict`` is optional; pass an existing dict to merge into, or
-    ``None`` to start fresh. The populated dict is always returned (previous
-    revision mutated the argument in place and returned ``None``, which was
-    easy to misuse).
+    ``embeddings_dict`` is optional; pass an existing dict to merge into, or ``None`` to start fresh. The populated dict is always returned (previous revision
+    mutated the argument in place and returned ``None``, which was easy to misuse).
     """
     import numpy as np
     from pyutilz.system import tqdmu as tqdm

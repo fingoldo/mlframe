@@ -1,7 +1,6 @@
-"""Shared ``scipy.stats.binom_test`` shim: scipy 1.7+ removed the bare-p-value ``binom_test`` in favor of
-``binomtest`` (a result object), and this package (``__init__.py`` / ``_fit_explain.py``) was independently
-reimplementing the same forward-compat shim in both places, consolidated here so a fix can't silently drift
-out of sync across copies.
+"""Shared ``scipy.stats.binom_test`` shim: scipy 1.7+ removed the bare-p-value ``binom_test`` in favor of ``binomtest`` (a result object), and this package
+(``__init__.py`` / ``_fit_explain.py``) was independently reimplementing the same forward-compat shim in both places, consolidated here so a fix can't silently
+drift out of sync across copies.
 """
 from __future__ import annotations
 

@@ -151,11 +151,9 @@ def skip_extreme_ar(
             }]
         return True
     elif _extreme_ar_skip:
-        # The skip is enabled but did NOT fire. On a strongly-AR group-aware target this is a missed
-        # optimisation (discovery + composite-train wall wasted). Log EVERY input so the blocking precondition
-        # is visible in one shot -- in particular whether the target_distribution_report (which carries
-        # lag1_autocorr_per_group / picked_target_name / prefer_group_aware) actually reached discovery: an
-        # empty ``_td_report`` makes lag1=None + recommended=False, silently disabling the skip.
+        # The skip is enabled but did NOT fire. On a strongly-AR group-aware target this is a missed optimisation (discovery + composite-train wall wasted). Log EVERY
+        # input so the blocking precondition is visible in one shot -- in particular whether the target_distribution_report (which carries lag1_autocorr_per_group /
+        # picked_target_name / prefer_group_aware) actually reached discovery: an empty ``_td_report`` makes lag1=None + recommended=False, silently disabling the skip.
         # WARNING only when the skip was applicable but blocked by missing information (see the helper).
         _skip_blocked_by_missing_info = _extreme_ar_skip_blocked_by_missing_info(
             group_aware_active=_grp_active_eff, bounded_only_zoo=_bounded_only_zoo, lag1_ar=_lag1_eff,
@@ -316,15 +314,11 @@ def replay_cached_discovery(
 ) -> Any:
     """Replay a cached (or caller-supplied) discovery payload into ``metadata`` and return the duck-typed stand-in carrying its ``specs_``."""
     metadata = ctx.metadata
-    # Replay the cached output into metadata without refitting.
-    # Defensive copy at the load boundary: DiscoveryCache.get() today does a fresh
-    # pickle.load (safe in isolation), but the class docstring at composite_cache.py:649
-    # mentions a future LRU in-memory sidecar. If that lands, the SAME list / dict
-    # reference would be returned across calls; a downstream phase that ever does
-    # ``.clear()`` / ``.append()`` on these values (composite_target_y_scale_metrics
-    # at _phase_composite_post.py:174-177 already does ``.clear()`` on a sibling
-    # metadata list) would corrupt the cache entry in place. Same shape as the CB
-    # Pool id-recycle bug -- catch it BEFORE the LRU sidecar lands.
+    # Replay the cached output into metadata without refitting. Defensive copy at the load boundary: DiscoveryCache.get() today does a fresh pickle.load (safe in
+    # isolation), but the class docstring at composite_cache.py:649 mentions a future LRU in-memory sidecar. If that lands, the SAME list / dict reference would be
+    # returned across calls; a downstream phase that ever does ``.clear()`` / ``.append()`` on these values (composite_target_y_scale_metrics at
+    # _phase_composite_post.py:174-177 already does ``.clear()`` on a sibling metadata list) would corrupt the cache entry in place. Same shape as the CB Pool
+    # id-recycle bug -- catch it BEFORE the LRU sidecar lands.
     _pcd._replay_cached_payload_into_metadata(metadata, _tt_disc, _tname_disc, _cached_payload)
     metadata.setdefault("composite_target_cache", {}).setdefault(str(_tt_disc), {})[_tname_disc] = {
         "hit": True,
@@ -335,16 +329,14 @@ def replay_cached_discovery(
         _tname_disc,
         ("?" if _disc_cache_key is None or _disc_cache_key == "" else _disc_cache_key)[:16],
     )
-    # No specs_/_disc instance available on cache hit; the
-    # downstream forward-applier loop expects one. Reconstruct
-    # the bare-minimum CompositeSpec list from the cached export.
+    # No specs_/_disc instance available on cache hit; the downstream forward-applier loop expects one. Reconstruct the bare-minimum CompositeSpec list from the
+    # cached export.
     try:
         from mlframe.training.composite.spec import CompositeSpec as _Spec
 
         _cached_specs = [_Spec(**s) if isinstance(s, dict) else s for s in _cached_payload.get("specs_export", [])]
-        # Auto-discovered chain transforms (chain_<residual>_<unary>) are registered in-process by
-        # _run_auto_chain during a FRESH discovery; on a cache replay that never ran, so re-register any the
-        # cached specs reference -- otherwise get_transform / predict-time inversion raises UnknownTransformError.
+        # Auto-discovered chain transforms (chain_<residual>_<unary>) are registered in-process by _run_auto_chain during a FRESH discovery; on a cache replay that never
+        # ran, so re-register any the cached specs reference -- otherwise get_transform / predict-time inversion raises UnknownTransformError.
         _pcd._run_composite_targ_cached_specs_reference_otherwise(_cached_specs)
     except Exception as _replay_err:
         # Spec rebuild failed: without it the forward-applier adds no T columns, yet specs were already claimed in metadata above.
@@ -398,16 +390,9 @@ def fit_discovery_fresh(
             _disc_instance._fit_data_signature_seed = (id(_disc_df), _tname_disc, tuple(_disc_feature_cols), _disc_signature["sig"])
         if _use_hint and _diag is not None and _hint_strengths:
             _disc_instance._hint_strengths_pct = _hint_strengths  # type: ignore[attr-defined]  # CompositeTargetDiscovery duck-typed extension point (owned by training/composite)
-        # Group-aware tiny-rerank: when the production split
-        # is group-aware, the tiny-CV rerank must use
-        # GroupKFold or it ranks specs by a metric that
-        # doesn't reflect the production OOF distribution
-        # (observed in prod: random KFold tiny-rerank
-        # promoted 3 composite specs whose trained models
-        # all failed dummy-floor gate on group-aware test).
-        # Slice group_ids to filtered_train rows so the
-        # rerank sees the same groups the discovery loop
-        # samples from.
+        # Group-aware tiny-rerank: when the production split is group-aware, the tiny-CV rerank must use GroupKFold or it ranks specs by a metric that doesn't reflect the
+        # production OOF distribution (observed in prod: random KFold tiny-rerank promoted 3 composite specs whose trained models all failed dummy-floor gate on
+        # group-aware test). Slice group_ids to filtered_train rows so the rerank sees the same groups the discovery loop samples from.
         if _grp_filtered_slice is not None:
             _disc_instance._group_ids_for_rerank = _grp_filtered_slice  # type: ignore[attr-defined]  # CompositeTargetDiscovery duck-typed extension point (owned by training/composite)
             logger.info(
@@ -415,16 +400,11 @@ def fit_discovery_fresh(
                 _tname_disc,
                 int(np.unique(_grp_filtered_slice).size),
             )
-        # Stacked 2-pass discovery (OOF predictions
-        # from pass 1 augment feature_cols for pass 2). Wraps the
-        # standard ``fit()`` so the rest of the phase code path is
-        # unchanged. Opt-in via config; default False keeps the
-        # historical single-pass behaviour.
+        # Stacked 2-pass discovery (OOF predictions from pass 1 augment feature_cols for pass 2). Wraps the standard ``fit()`` so the rest of the phase code path is
+        # unchanged. Opt-in via config; default False keeps the historical single-pass behaviour.
         #
-        # Residual-target alt
-        # (``fit_stacked_on_residual``). Mutually exclusive with
-        # feature-stack mode -- residual wins if both flags set,
-        # per its "more direct" docstring recommendation.
+        # Residual-target alt (``fit_stacked_on_residual``). Mutually exclusive with feature-stack mode -- residual wins if both flags set, per its "more direct"
+        # docstring recommendation.
         _use_stacked = bool(getattr(
             _disc_cfg, "use_stacked_discovery", False,
         ))
@@ -441,24 +421,17 @@ def fit_discovery_fresh(
                 "residual-of-residual structure). Disable one "
                 "flag to silence this warning.",
             )
-        # When a time_column is configured the data is
-        # temporally ordered, so the stacked OOF-prediction step
-        # must use time-respecting folds (TimeSeriesSplit) instead
-        # of shuffled K-fold -- otherwise the pass-2 bases / residual
-        # target are built from future-contaminated OOF predictions.
+        # When a time_column is configured the data is temporally ordered, so the stacked OOF-prediction step must use time-respecting folds (TimeSeriesSplit) instead of
+        # shuffled K-fold -- otherwise the pass-2 bases / residual target are built from future-contaminated OOF predictions.
         _stacked_time_aware = bool(getattr(_disc_cfg, "time_column", None))
-        # Extract the chronological-order column (if the
-        # user named one) so discovery sorts the screening
-        # sample into a forward-walk instead of leaking
-        # future->past on temporal data via shuffled K-fold.
+        # Extract the chronological-order column (if the user named one) so discovery sorts the screening sample into a forward-walk instead of leaking future->past on
+        # temporal data via shuffled K-fold.
         _time_ordering = None
         _tcol = getattr(_disc_cfg, "time_column", None)
         _time_ordering = _pcd._run_composite_targ_future_past_temporal_data(_tcol, _disc_df, _time_ordering)
-        # Supply the VAL frame + val targets so the y-scale gate can validate the
-        # predict-T -> invert-to-y pipeline on UNSEEN wells (val groups are disjoint
-        # from train under the group-aware split) -- the regime where a residual inverse
-        # extrapolates and collapses, which a train-group holdout cannot reproduce. The
-        # discovery ``df`` is train-only, so the val split is passed as a separate frame.
+        # Supply the VAL frame + val targets so the y-scale gate can validate the predict-T -> invert-to-y pipeline on UNSEEN wells (val groups are disjoint from train
+        # under the group-aware split) -- the regime where a residual inverse extrapolates and collapses, which a train-group holdout cannot reproduce. The discovery
+        # ``df`` is train-only, so the val split is passed as a separate frame.
         _disc_val_df = None
         _disc_val_y = None
         _disc_val_df, _disc_val_y = _pcd._run_composite_targ_discovery_df_train_only(val_df_pd, val_idx, _y_arr, _disc_val_df, _disc_val_y)
@@ -488,8 +461,7 @@ def fit_discovery_fresh(
     metadata["composite_target_filter_drops"].setdefault(str(_tt_disc), {})
     metadata["composite_target_filter_drops"][str(_tt_disc)][_tname_disc] = _disc.filter_drops()
 
-    # Populate the cache so the next call with identical inputs
-    # short-circuits.
+    # Populate the cache so the next call with identical inputs short-circuits.
     _pcd._run_composite_targ_short_circuits(_disc_cache, _disc_cache_key, _disc, metadata, _tt_disc, _tname_disc)
     return _disc
 
@@ -547,18 +519,14 @@ def discover_one_target(
         hint_top_k=getattr(composite_target_discovery_config, "baseline_diagnostics_hint_top_k", 3),
     )
 
-    # Disk-backed discovery cache (ship-or-strip -> ship). Key
-    # carries data fingerprint + target column + config signature
-    # (which embeds mlframe/sklearn/lightgbm/catboost versions for
-    # cache-poisoning protection). A hit skips the full MI / Wilcoxon
-    # / tiny-model rerank path that otherwise costs minutes on
-    # multi-million-row frames.
+    # Disk-backed discovery cache (ship-or-strip -> ship). Key carries data fingerprint + target column + config signature (which embeds
+    # mlframe/sklearn/lightgbm/catboost versions for cache-poisoning protection). A hit skips the full MI / Wilcoxon / tiny-model rerank path that otherwise costs
+    # minutes on multi-million-row frames.
     _disc_cache: DiscoveryCache | None = None
     _disc_cache_key: str | None = None
     _disc_signature: dict = {}  # the frame signature the cache key computed, handed to the fit below
-    # A caller-supplied spec set (a prior run's metadata, the documented reuse path) replays exactly like a cache
-    # hit: the same forward-applier builds the T columns, the same auto-chain re-registration runs, and the same
-    # dedup and global cap apply. Seeding only metadata, as the old fast path did, trained nothing at all.
+    # A caller-supplied spec set (a prior run's metadata, the documented reuse path) replays exactly like a cache hit: the same forward-applier builds the T columns,
+    # the same auto-chain re-registration runs, and the same dedup and global cap apply. Seeding only metadata, as the old fast path did, trained nothing at all.
     _pre_specs = None
     if precomputed_specs:
         _pre_specs = (precomputed_specs.get(str(_tt_disc)) or {}).get(_tname_disc)
@@ -590,7 +558,6 @@ def discover_one_target(
     ):
         _t_by_spec_for_charts.pop(_dropped_name, None)
 
-    # Render the winning-spec diagnostics (target-distribution + MI-gain) into the chart dir; the
-    # discovery accept-path is the only point where the original y, the per-spec T column, and the
-    # ranked spec export all coexist, so the wiring lives here rather than the later report path.
+    # Render the winning-spec diagnostics (target-distribution + MI-gain) into the chart dir; the discovery accept-path is the only point where the original y, the
+    # per-spec T column, and the ranked spec export all coexist, so the wiring lives here rather than the later report path.
     _pcd._run_composite_targ_ranked_spec_export_all(save_charts, data_dir, _t_by_spec_for_charts, metadata, _tt_disc, _tname_disc, _y_arr, filtered_train_idx)

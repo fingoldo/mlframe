@@ -1,13 +1,10 @@
 """A persistent GPU fallback must keep saying so, not fall silent after the first message.
 
-`_shap_proxy_subsetrank` latched `_fallback_logged` to True on the first GPU-unavailable fallback, so the
-warning was emitted once per process. Nothing about the DISPATCH was cached -- `gpu_available()` is consulted
-on every call -- so this never degraded behaviour, only what an operator could see: a run that lost the
-device after the first message emitted nothing further, and the log understated how long the CPU kernel had
-been carrying the fit.
+`_shap_proxy_subsetrank` latched `_fallback_logged` to True on the first GPU-unavailable fallback, so the warning was emitted once per process. Nothing about
+the DISPATCH was cached -- `gpu_available()` is consulted on every call -- so this never degraded behaviour, only what an operator could see: a run that lost
+the device after the first message emitted nothing further, and the log understated how long the CPU kernel had been carrying the fit.
 
-Rate-limited by time instead, so a long fallback re-reports periodically while a burst of calls still does
-not spam.
+Rate-limited by time instead, so a long fallback re-reports periodically while a burst of calls still does not spam.
 """
 
 from __future__ import annotations
@@ -83,9 +80,8 @@ def test_the_dispatch_itself_was_never_gated_by_the_flag(caplog, monkeypatch):
 
     import mlframe.feature_selection.shap_proxied_fs._shap_proxy_gpu as gpu
 
-    # The route also requires the subset count to clear the tuned crossover (250k by default), which this
-    # deliberately small fixture never does -- without dropping it the GPU branch is not entered at all and
-    # the probe count below is zero for a reason that has nothing to do with caching.
+    # The route also requires the subset count to clear the tuned crossover (250k by default), which this deliberately small fixture never does -- without dropping it
+    # the GPU branch is not entered at all and the probe count below is zero for a reason that has nothing to do with caching.
     monkeypatch.setattr(sr, "_gpu_min_subsets", lambda: 0)
     monkeypatch.setattr(gpu, "gpu_available", _counting_gpu_available)
 

@@ -4,48 +4,37 @@ Layer 22 biz_value: CROSS-BASIS PAIR ORTHOGONAL-POLYNOMIAL FE.
 
 Validates ``hybrid_orth_mi_pair_fe`` introduced 2026-05-31, which extends
 Layer 21's univariate-only pipeline with a pair-cross-basis stage:
-``He_a(x_i) * He_b(x_j)`` cells ranked by MI uplift vs the better
-individual leg.
+``He_a(x_i) * He_b(x_j)`` cells ranked by MI uplift vs the better individual leg.
 
 Why this layer matters
 ----------------------
 
-Layer 21 covers single-feature non-linearities (``y = f(x_i)``). Layer 22
-covers PAIR non-linearities that are ALSO not learnable by a CMA-ES pair
-search at the cells we enumerate -- and far cheaper. The classic targets:
+Layer 21 covers single-feature non-linearities (``y = f(x_i)``). Layer 22 covers PAIR non-linearities that are ALSO not learnable by a CMA-ES pair search at the
+cells we enumerate -- and far cheaper. The classic targets:
 
 * XOR    ``y = sign(x_i * x_j)``           -> ``He_1(z_i) * He_1(z_j)`` = z_i*z_j
 * Saddle ``y = sign((x_i^2 - 1)(x_j^2 - 1))`` -> ``He_2(z_i) * He_2(z_j)``
 
-Each of these is a SINGLE cell in the pair-cross-basis grid. The MI of
-the right cell against y is >>> the MI of either source column alone --
-linear LogReg on x_i, x_j cannot solve them at all (random AUC), but
-LogReg on x_i, x_j, x_i*x_j (the He_1*He_1 augmentation) scores ~1.0.
+Each of these is a SINGLE cell in the pair-cross-basis grid. The MI of the right cell against y is >>> the MI of either source column alone -- linear LogReg on
+x_i, x_j cannot solve them at all (random AUC), but LogReg on x_i, x_j, x_i*x_j (the He_1*He_1 augmentation) scores ~1.0.
 
 What the contract classes pin
 -----------------------------
 
-* TestCrossBasisGeneration: ``generate_pair_cross_basis_features`` emits
-  the expected (deg_a, deg_b) cells per pair with the right naming.
+* TestCrossBasisGeneration: ``generate_pair_cross_basis_features`` emits the expected (deg_a, deg_b) cells per pair with the right naming.
 
-* TestXorDiscovery: ``y = sign(x_i * x_j)`` -- ``x_i*x_j__He1_He1`` enters
-  the cross_scores top winners.
+* TestXorDiscovery: ``y = sign(x_i * x_j)`` -- ``x_i*x_j__He1_He1`` enters the cross_scores top winners.
 
-* TestSaddleDiscovery: ``y = sign((x_i^2 - 1)(x_j^2 - 1))`` -- the
-  He_2 * He_2 cross-basis cell ranks among the top winners.
+* TestSaddleDiscovery: ``y = sign((x_i^2 - 1)(x_j^2 - 1))`` -- the He_2 * He_2 cross-basis cell ranks among the top winners.
 
-* TestMixedSignalsBothSurfaced: a dataset with only univariate signal in
-  one column and only cross-basis signal in another pair -- the
-  univariate winner enters X_aug FROM the univariate stage AND the
-  cross-basis winner enters X_aug FROM the pair stage.
+* TestMixedSignalsBothSurfaced: a dataset with only univariate signal in one column and only cross-basis signal in another pair -- the univariate winner enters
+  X_aug FROM the univariate stage AND the cross-basis winner enters X_aug FROM the pair stage.
 
-* TestXorLogRegLift: linear LogReg's holdout AUC on XOR jumps from
-  ~0.50 (raw, unsolvable) to >= 0.85 with the cross-basis pair FE
-  applied. The end-to-end biz_value claim.
+* TestXorLogRegLift: linear LogReg's holdout AUC on XOR jumps from ~0.50 (raw, unsolvable) to >= 0.85 with the cross-basis pair FE applied. The end-to-end
+  biz_value claim.
 
-* TestNoisePairPruned: pure-noise pairs (no signal anywhere) do NOT
-  reach the augmented frame -- the absolute MI floor catches them even
-  when relative uplifts look attractive on tiny baselines.
+* TestNoisePairPruned: pure-noise pairs (no signal anywhere) do NOT reach the augmented frame -- the absolute MI floor catches them even when relative uplifts
+  look attractive on tiny baselines.
 """
 
 from __future__ import annotations
@@ -85,9 +74,7 @@ def _import_fe():
 
 
 def _build_xor(seed: int, n: int = 2500):
-    """y = sign(x1 * x2) -- pure XOR on Gaussians. Linear LogReg cannot
-    solve this. He_1(z1)*He_1(z2) = z1*z2 IS the signal, MI is large.
-    """
+    """y = sign(x1 * x2) -- pure XOR on Gaussians. Linear LogReg cannot solve this. He_1(z1)*He_1(z2) = z1*z2 IS the signal, MI is large."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     x2 = rng.standard_normal(n)
@@ -104,9 +91,8 @@ def _build_xor(seed: int, n: int = 2500):
 
 
 def _build_he2_pair_saddle(seed: int, n: int = 2500):
-    """y = sign((x1^2 - 1) * (x2^2 - 1)). The exact He_2(z1) * He_2(z2)
-    target (z = z-scored Gaussian). Individual He_2(x1) alone has noise-
-    floor MI; the cross-basis He_2 * He_2 cell carries the signal.
+    """y = sign((x1^2 - 1) * (x2^2 - 1)). The exact He_2(z1) * He_2(z2) target (z = z-scored Gaussian). Individual He_2(x1) alone has noise-floor MI; the cross-basis
+    He_2 * He_2 cell carries the signal.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
@@ -125,11 +111,8 @@ def _build_he2_pair_saddle(seed: int, n: int = 2500):
 
 
 def _build_mixed_signals(seed: int, n: int = 3000):
-    """Univariate signal in x_solo (y component: He_2(x_solo)) AND
-    cross-basis signal in (x_pa, x_pb) (y component: He_1*He_1 = XOR).
-    Combined target: y = sign(He_2(x_solo) + (x_pa * x_pb) * scale).
-    Both the univariate stage and the cross-basis stage should surface
-    their respective winners.
+    """Univariate signal in x_solo (y component: He_2(x_solo)) AND cross-basis signal in (x_pa, x_pb) (y component: He_1*He_1 = XOR). Combined target: y =
+    sign(He_2(x_solo) + (x_pa * x_pb) * scale). Both the univariate stage and the cross-basis stage should surface their respective winners.
     """
     rng = np.random.default_rng(seed)
     x_solo = rng.standard_normal(n)
@@ -151,9 +134,8 @@ def _build_mixed_signals(seed: int, n: int = 3000):
 
 
 def _build_xor_with_noise_pair(seed: int, n: int = 2500):
-    """Real XOR signal on (x1, x2) PLUS spectator noise columns. The
-    noise*noise cross-basis terms should be filtered out by the absolute
-    MI floor while the x1*x2__He1_He1 winner enters.
+    """Real XOR signal on (x1, x2) PLUS spectator noise columns. The noise*noise cross-basis terms should be filtered out by the absolute MI floor while the
+    x1*x2__He1_He1 winner enters.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
@@ -265,8 +247,7 @@ class TestXorDiscovery:
             pair_min_abs_mi_frac=0.1,
         )
         pair_cols = [c for c in X_aug.columns if "*" in c and "__" in c]
-        # The HE_1*HE_1 XOR term must be among the appended pair columns.
-        # Order of legs (x1*x2 vs x2*x1) depends on seed pool order; allow both.
+        # The HE_1*HE_1 XOR term must be among the appended pair columns. Order of legs (x1*x2 vs x2*x1) depends on seed pool order; allow both.
         ok = any((("x1*x2__He1_He1" == c) or ("x2*x1__He1_He1" == c)) for c in pair_cols)
         assert ok, f"seed={seed}: XOR cross-basis He1*He1 should be in augmented frame, got pair cols {pair_cols}; cross_sc:\n{cross_sc.head(6)}"
 
@@ -287,9 +268,7 @@ class TestSaddleDiscovery:
         eng = gen_pair(X, pairs=[("x1", "x2")], max_degree=2, basis="hermite")
         sc = score_pair(X[["x1", "x2"]], eng, y.values)
         top = sc.iloc[0]
-        # Either He_2*He_2 (the exact target form) or He_2*He_1/He_1*He_2
-        # may rank top depending on quantile binning noise; both reflect
-        # the saddle signal in the basis.
+        # Either He_2*He_2 (the exact target form) or He_2*He_1/He_1*He_2 may rank top depending on quantile binning noise; both reflect the saddle signal in the basis.
         assert top["engineered_col"] in {
             "x1*x2__He2_He2",
             "x1*x2__He2_He1",
@@ -347,8 +326,7 @@ class TestMixedSignalsBothSurfaced:
             pair_min_abs_mi_frac=0.1,
         )
         added_cols = [c for c in X_aug.columns if "__" in c]
-        # Univariate-side: x_solo__He2 (the univariate He_2 signal) must
-        # have entered.
+        # Univariate-side: x_solo__He2 (the univariate He_2 signal) must have entered.
         uni_added = [c for c in added_cols if "*" not in c]
         assert any(
             "x_solo__He2" == c for c in uni_added
@@ -382,8 +360,7 @@ class TestXorLogRegLift:
         Xte, yte = X.iloc[n_train:], y.iloc[n_train:]
         m_raw = LogisticRegression(max_iter=500).fit(Xtr.to_numpy(), ytr.to_numpy())
         auc_raw = roc_auc_score(yte.to_numpy(), m_raw.predict_proba(Xte.to_numpy())[:, 1])
-        # Hybrid FE on the full frame, then refit LogReg on the augmented
-        # support. The augmented frame must contain x1*x2__He1_He1.
+        # Hybrid FE on the full frame, then refit LogReg on the augmented support. The augmented frame must contain x1*x2__He1_He1.
         X_aug_joint, _, cross_sc = hybrid(
             X,
             y.values,
@@ -400,8 +377,7 @@ class TestXorLogRegLift:
         Xte_aug = X_aug_joint.iloc[n_train:]
         m_aug = LogisticRegression(max_iter=500).fit(Xtr_aug.to_numpy(), ytr.to_numpy())
         auc_aug = roc_auc_score(yte.to_numpy(), m_aug.predict_proba(Xte_aug.to_numpy())[:, 1])
-        # XOR is unsolvable by linear LogReg on raw -- AUC ~ 0.50.
-        # With He_1(x1) * He_1(x2) feature added it should jump to >= 0.85.
+        # XOR is unsolvable by linear LogReg on raw -- AUC ~ 0.50. With He_1(x1) * He_1(x2) feature added it should jump to >= 0.85.
         assert auc_aug >= 0.85, f"seed={seed}: augmented LogReg AUC {auc_aug:.3f} should clear 0.85 on XOR with cross-basis FE; cross_sc:\n{cross_sc.head(5)}"
         assert auc_aug > auc_raw + 0.20, f"seed={seed}: cross-basis FE should lift LogReg holdout AUC >= +0.20 on XOR. raw={auc_raw:.3f}, aug={auc_aug:.3f}"
 
@@ -416,10 +392,8 @@ class TestNoisePairPruned:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_noise_noise_pair_filtered_by_abs_floor(self, seed):
-        """Real XOR signal on (x1,x2) + spectator noise cols. The genuine
-        x1*x2__He1_He1 winner must enter X_aug while noise_a*noise_b and
-        every other noise*noise cross-basis term is filtered by the
-        absolute MI floor (which is anchored on the strong x1*x2 term).
+        """Real XOR signal on (x1,x2) + spectator noise cols. The genuine x1*x2__He1_He1 winner must enter X_aug while noise_a*noise_b and every other noise*noise
+        cross-basis term is filtered by the absolute MI floor (which is anchored on the strong x1*x2 term).
         """
         _, _, hybrid = _import_fe()
         X, y = _build_xor_with_noise_pair(seed)
@@ -442,8 +416,7 @@ class TestNoisePairPruned:
         ok_real = any((("x1*x2__He1_He1" == c) or ("x2*x1__He1_He1" == c)) for c in pair_added)
         assert ok_real, f"seed={seed}: x1*x2 He1*He1 (the genuine signal) should enter augmented frame; pair_added={pair_added}"
 
-        # NO noise*noise pair term may slip in: every term whose BOTH legs
-        # start with 'noise_' must be filtered.
+        # NO noise*noise pair term may slip in: every term whose BOTH legs start with 'noise_' must be filtered.
         def _both_legs_noise(name: str) -> bool:
             """Check whether a cross-basis column name's two source legs both start with 'noise_'."""
             head = name.split("__", 1)[0]
@@ -459,15 +432,11 @@ class TestNoisePairPruned:
 
 
 class TestMixedBasisPairCrossReplay:
-    """Pair-cross-basis legs are routed INDEPENDENTLY (Gaussian leg -> Hermite,
-    bounded leg -> Chebyshev), so a single engineered product can mix families:
-    ``He_a(x_i) * T_b(x_j)``. The column NAME suffix is cosmetically lossy (it
-    reuses leg-i's basis code for both legs), so the recipe MUST carry the true
-    per-leg bases in ``extra['basis_i']`` / ``extra['basis_j']`` and replay from
-    THERE -- never re-derive the basis from the name. This pins that contract: a
-    future refactor that parses the basis from the (lossy) name would silently
-    replay He(x_j) where fit used T(x_j) -- a transform-time correctness bug.
-    Benched value: mixed-basis recovers a mixed-domain product (He2*T2) at OOS
+    """Pair-cross-basis legs are routed INDEPENDENTLY (Gaussian leg -> Hermite, bounded leg -> Chebyshev), so a single engineered product can mix families:
+    ``He_a(x_i) * T_b(x_j)``. The column NAME suffix is cosmetically lossy (it reuses leg-i's basis code for both legs), so the recipe MUST carry the true per-leg
+    bases in ``extra['basis_i']`` / ``extra['basis_j']`` and replay from THERE -- never re-derive the basis from the name. This pins that contract: a future
+    refactor that parses the basis from the (lossy) name would silently replay He(x_j) where fit used T(x_j) -- a transform-time correctness bug. Benched value:
+    mixed-basis recovers a mixed-domain product (He2*T2) at OOS
     |corr| ~0.98 vs ~0.85 if both legs were forced onto one family.
     """
 
@@ -508,18 +477,13 @@ class TestMixedBasisPairCrossReplay:
             ), f"orth_pair_cross recipe {r.name!r} must carry both per-leg bases in extra (not derive from the lossy name); extra={dict(r.extra)}"
             if basis_i != basis_j:
                 saw_mixed = True
-            # Replay must reproduce the fit-time engineered column, using the per-leg bases from
-            # extra (not the name). Tolerance 5e-6 (2026-07-13), not bit-identical: under the default
-            # MLFRAME_CRIT_DTYPE_RELAXED=1 both fit (generate_pair_cross_basis_features) and replay
-            # (_apply_orth_pair_cross) now operate on the operand at the SAME relaxed (f32) dtype, but
-            # _eval_orth_basis_column's own internal `np.asarray(x, dtype=np.float64)` still runs the
-            # polynomial recurrence in float64 arithmetic on those f32-rounded values regardless of
-            # caller dtype -- a smaller second-order version of the host/device arithmetic-precision
-            # gap documented in _gpu_resident_cross_basis.py's build_leg_product_matrix_gpu docstring.
-            # Measured worst case on this fixture: 7.91e-7 absolute, near a zero-crossing where rtol
-            # alone contributes ~0 -- atol must independently cover that (2e-6 gives ~2.5x margin);
-            # 5e-6 rtol matches the tolerance already established for the same bug class in
-            # test_device_born_cross_basis_parity.py.
+            # Replay must reproduce the fit-time engineered column, using the per-leg bases from extra (not the name). Tolerance 5e-6 (2026-07-13), not bit-identical: under
+            # the default MLFRAME_CRIT_DTYPE_RELAXED=1 both fit (generate_pair_cross_basis_features) and replay (_apply_orth_pair_cross) now operate on the operand at the
+            # SAME relaxed (f32) dtype, but _eval_orth_basis_column's own internal `np.asarray(x, dtype=np.float64)` still runs the polynomial recurrence in float64
+            # arithmetic on those f32-rounded values regardless of caller dtype -- a smaller second-order version of the host/device arithmetic-precision gap documented in
+            # _gpu_resident_cross_basis.py's build_leg_product_matrix_gpu docstring. Measured worst case on this fixture: 7.91e-7 absolute, near a zero-crossing where rtol
+            # alone contributes ~0 -- atol must independently cover that (2e-6 gives ~2.5x margin); 5e-6 rtol matches the tolerance already established for the same bug class
+            # in test_device_born_cross_basis_parity.py.
             replay = np.asarray(apply_recipe(r, X), dtype=float)
             fit_vals = np.asarray(X_aug[r.name], dtype=float)
             assert np.allclose(replay, fit_vals, rtol=5e-6, atol=2e-6), (

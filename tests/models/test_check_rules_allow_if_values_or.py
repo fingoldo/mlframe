@@ -1,11 +1,8 @@
-"""MODELS-4 regression test: check_rules's allow_if_values_or branch must not depend on the gate loop's
-leftover ``condition`` variable.
+"""MODELS-4 regression test: check_rules's allow_if_values_or branch must not depend on the gate loop's leftover ``condition`` variable.
 
-The bug (fixed): after the ``for condition in conditions: ...`` gate loop, the branch re-checked
-``check_condition(condition, params)`` using whatever ``condition`` happened to be left over from the
-loop -- dead code (re-testing an already-true condition) when ``conditions`` was non-empty, and a
-``NameError`` when ``conditions`` was an empty tuple (a legal DSL input meaning "no gate, always evaluate
-the field conditions").
+The bug (fixed): after the ``for condition in conditions: ...`` gate loop, the branch re-checked ``check_condition(condition, params)`` using whatever
+``condition`` happened to be left over from the loop -- dead code (re-testing an already-true condition) when ``conditions`` was non-empty, and a ``NameError``
+when ``conditions`` was an empty tuple (a legal DSL input meaning "no gate, always evaluate the field conditions").
 """
 
 from __future__ import annotations

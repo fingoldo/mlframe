@@ -1,9 +1,8 @@
 """Large-n safety nets in the plotly + matplotlib renderers.
 
-Covers the renderer-level guards that keep a raw large-n spec from embedding millions of values
-into the output: histogram pre-bin, Scattergl switch, extremes-preserving downsample cap, vectorized
-marker-size, the union-range perfect-fit diagonal on a collapsed-prediction spec, and the
-static-export legend gate. Sizes are kept modest (just past each threshold) so the suite stays fast.
+Covers the renderer-level guards that keep a raw large-n spec from embedding millions of values into the output: histogram pre-bin, Scattergl switch,
+extremes-preserving downsample cap, vectorized marker-size, the union-range perfect-fit diagonal on a collapsed-prediction spec, and the static-export legend
+gate. Sizes are kept modest (just past each threshold) so the suite stays fast.
 """
 
 from __future__ import annotations
@@ -34,8 +33,7 @@ def rng():
 class TestHistogramPrebin:
     """Groups tests for: TestHistogramPrebin."""
     def test_plotly_prebins_above_threshold_to_bar_trace(self, rng):
-        """Above the pre-bin threshold, plotly draws a go.Bar (pre-binned) instead of a go.Histogram that
-        ships every raw value into the JSON."""
+        """Above the pre-bin threshold, plotly draws a go.Bar (pre-binned) instead of a go.Histogram that ships every raw value into the JSON."""
         n = plotly_mod._HIST_PREBIN_THRESHOLD + 5_000
         vals = rng.standard_normal(n)
         spec = FigureSpec(panels=((HistogramPanelSpec(values=vals, bins=40, title="h"),),), figsize=(6, 4))
@@ -172,8 +170,7 @@ class TestScatterLargeN:
 class TestDiagonalUnionRange:
     """Groups tests for: TestDiagonalUnionRange."""
     def test_plotly_diagonal_union_range_on_collapsed_y(self):
-        """y collapsed to a constant: the diagonal must still span [min(all), max(all)] on both axes via
-        scaleanchor, not degenerate to the single y value."""
+        """y collapsed to a constant: the diagonal must still span [min(all), max(all)] on both axes via scaleanchor, not degenerate to the single y value."""
         x = np.linspace(-3.0, 5.0, 200)
         y = np.full_like(x, 1.0)  # collapsed prediction
         spec = FigureSpec(panels=((ScatterPanelSpec(x=x, y=y, perfect_fit_line=True),),), figsize=(5, 5))
@@ -221,9 +218,8 @@ class TestStaticLegend:
     def test_render_shows_legend_for_a_single_labelled_panel(self):
         """A one-panel figure whose series are named gets a legend even without the static-legend flag.
 
-        The flag exists to avoid cross-panel legend soup on a dense multi-panel grid. With ONE panel there is no
-        soup to avoid, and explicit ``series_labels`` are the author saying these lines need telling apart -- so
-        suppressing the legend there left an interactive HTML chart with two unidentifiable curves.
+        The flag exists to avoid cross-panel legend soup on a dense multi-panel grid. With ONE panel there is no soup to avoid, and explicit ``series_labels`` are the
+        author saying these lines need telling apart -- so suppressing the legend there left an interactive HTML chart with two unidentifiable curves.
         """
         fig = get_renderer("plotly").render(self._labeled_spec())
         assert fig.layout.showlegend is True

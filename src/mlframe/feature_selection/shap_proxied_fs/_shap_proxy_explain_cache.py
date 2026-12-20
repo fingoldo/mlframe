@@ -82,14 +82,11 @@ def _open_shap_disk_cache(
     cv_policy: Any = None,
 ) -> tuple[Any, Optional[str], Any]:
     """Open the outer ``shap_phi_`` disk cache and look up the call; returns ``(cache, cache_key, hit)`` (``hit`` is None on a miss or when disabled)."""
-    # Content-addressable disk cache: keyed by (X summary, y summary, booster params, fold/model
-    # state). The OOF-SHAP stage dominates wall-clock at C3/C4; in hyperparam sweeps and ablations
-    # the same (X, y, template) tuple recurs verbatim, so a hit returns phi + base + tail without
-    # paying the per-fold xgboost fit + TreeSHAP attribution cost. ``cache_dir=None`` skips entirely
-    # (default, zero behaviour change). The RNG bit-stream is snapshotted at entry so the cache key
-    # reflects the seed every fold WILL see, not whatever state ``rng`` reaches after the function
-    # consumes draws - without that snapshot a hit on a partially-consumed rng would key under
-    # different bits than the original miss.
+    # Content-addressable disk cache: keyed by (X summary, y summary, booster params, fold/model state). The OOF-SHAP stage dominates wall-clock at C3/C4; in
+    # hyperparam sweeps and ablations the same (X, y, template) tuple recurs verbatim, so a hit returns phi + base + tail without paying the per-fold xgboost fit +
+    # TreeSHAP attribution cost. ``cache_dir=None`` skips entirely (default, zero behaviour change). The RNG bit-stream is snapshotted at entry so the cache key
+    # reflects the seed every fold WILL see, not whatever state ``rng`` reaches after the function consumes draws - without that snapshot a hit on a
+    # partially-consumed rng would key under different bits than the original miss.
     _cache = None
     _cache_key = None
     if cache_dir is not None:
@@ -132,10 +129,9 @@ def _open_shap_disk_cache(
             _hit = _cache.get(_cache_key)
             if _hit is not None:
                 logger.debug("compute_shap_matrix: cache hit key=%s", _cache_key)
-                # Replay the exact ``rng.integers`` draws the miss path would consume so the shared
-                # rng's post-state matches byte-for-byte. Without this, downstream stages that share
-                # the same rng (selector heuristics, refine, trust-guard) would observe different
-                # draws between cache-hit and cache-miss runs - breaking subset bit-identity.
+                # Replay the exact ``rng.integers`` draws the miss path would consume so the shared rng's post-state matches byte-for-byte. Without this, downstream stages that
+                # share the same rng (selector heuristics, refine, trust-guard) would observe different draws between cache-hit and cache-miss runs - breaking subset
+                # bit-identity.
                 # Sequence (mirrors the non-cached code path below):
                 #   * out_of_fold=False: n_models seeds.
                 #   * out_of_fold=True: 1 splitter seed + n_splits * n_models fold seeds.

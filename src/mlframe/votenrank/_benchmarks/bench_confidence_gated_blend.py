@@ -32,9 +32,8 @@ def _run(n_samples: int, n_calls: int) -> None:
 def _run_calibrated(n_samples: int, n_calibration: int, n_calls: int) -> None:
     """Profile the ``per_sample_gate_calibration=True`` path: fits an isotonic regressor every call.
 
-    The calibrator is fit fresh on every call here (worst case for a caller that doesn't cache/reuse it
-    across calls) to surface its true per-call cost -- callers with a stable calibration set should fit once
-    and swap to a cheaper apply-only path if this ever shows up hot in a real profile.
+    The calibrator is fit fresh on every call here (worst case for a caller that doesn't cache/reuse it across calls) to surface its true per-call cost -- callers
+    with a stable calibration set should fit once and swap to a cheaper apply-only path if this ever shows up hot in a real profile.
     """
     rng = np.random.default_rng(1)
     ensemble_pred = rng.uniform(0, 1, n_samples)

@@ -1,13 +1,11 @@
 """A cached CatBoost Pool kept the previous fit's sample weights when the next fit asked for uniform ones.
 
-On a cache hit the code re-applied the weight only `if sample_weight is not None`. The cache signature carries
-no weight component, so a fit asking for uniform weights got back the Pool a previous, non-uniformly-weighted
-fit had built -- and `set_weight` was never called, leaving the old weights in place.
+On a cache hit the code re-applied the weight only `if sample_weight is not None`. The cache signature carries no weight component, so a fit asking for uniform
+weights got back the Pool a previous, non-uniformly-weighted fit had built -- and `set_weight` was never called, leaving the old weights in place.
 
-The concrete path: an extractor supplying `sample_weights = {"recency": w, "uniform": None}`. The loop runs in
-insertion order, so "recency" builds the Pool with `w`; "uniform" hits the cache and trains recency-weighted.
-Its metrics are then compared against the recency model as though the two were different schemas, and the
-leaderboard and the ensemble pick between duplicates.
+The concrete path: an extractor supplying `sample_weights = {"recency": w, "uniform": None}`. The loop runs in insertion order, so "recency" builds the Pool
+with `w`; "uniform" hits the cache and trains recency-weighted. Its metrics are then compared against the recency model as though the two were different
+schemas, and the leaderboard and the ensemble pick between duplicates.
 """
 
 from __future__ import annotations
@@ -25,9 +23,8 @@ N = 200
 class _FakePool:
     """The five Pool methods the reuse fast path touches, recording what it was told.
 
-    A real Pool cannot be used here: this CatBoost build has no `Pool.set_label`, so `_cb_reuse_capable()` is
-    False and the fast path never activates on this machine. Skipping would leave the defect untested, and the
-    behaviour under test is entirely about WHICH mutators the reuse path calls.
+    A real Pool cannot be used here: this CatBoost build has no `Pool.set_label`, so `_cb_reuse_capable()` is False and the fast path never activates on this
+    machine. Skipping would leave the defect untested, and the behaviour under test is entirely about WHICH mutators the reuse path calls.
     """
 
     def __init__(self, data=None, label=None, weight=None, **kw):

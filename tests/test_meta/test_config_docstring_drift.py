@@ -1,20 +1,12 @@
-"""Meta-test — every parameter listed in a config-class docstring's
-``Parameters ----------`` (numpydoc) section must correspond to an actual
-field on that class.
+"""Meta-test — every parameter listed in a config-class docstring's ``Parameters ----------`` (numpydoc) section must correspond to an actual field on that class.
 
-Catches the common drift pattern: a field is renamed / removed but the
-docstring still describes it; new contributors then chase a name that
-doesn't exist. Especially insidious for sub-config aggregators like
-``TrainingConfig`` whose docstring lists 15+ fields by name — easy to miss
-one rename when grepping.
+Catches the common drift pattern: a field is renamed / removed but the docstring still describes it; new contributors then chase a name that doesn't exist.
+Especially insidious for sub-config aggregators like ``TrainingConfig`` whose docstring lists 15+ fields by name — easy to miss one rename when grepping.
 
 Bidirectional check:
-  (1) Every name in ``Parameters ----------`` must be in ``model_fields``
-      (no stale documentation).
-  (2) Every public ``model_fields`` key SHOULD have a docstring entry —
-      this side is *warning-only* (logged via stderr, doesn't fail the
-      test) because many small configs don't bother with full docstrings
-      and we don't want to force boilerplate.
+  (1) Every name in ``Parameters ----------`` must be in ``model_fields`` (no stale documentation).
+  (2) Every public ``model_fields`` key SHOULD have a docstring entry — this side is *warning-only* (logged via stderr, doesn't fail the test) because many small
+      configs don't bother with full docstrings and we don't want to force boilerplate.
 """
 
 from __future__ import annotations
@@ -27,12 +19,10 @@ from pydantic import BaseModel
 
 from mlframe.training import configs as configs_module
 
-# Hard whitelist for parameter-line-but-no-field cases that are intentional
-# (e.g. ``model_config`` is a pydantic-internal that some authors document
-# anyway). Keep short — every entry is a documentation-honesty waiver.
+# Hard whitelist for parameter-line-but-no-field cases that are intentional (e.g. ``model_config`` is a pydantic-internal that some authors document anyway). Keep
+# short — every entry is a documentation-honesty waiver.
 _DOCSTRING_PSEUDO_PARAMS: dict[str, str] = {
-    # Pydantic internals — listed in some docstrings but not user-facing
-    # fields. Documented intentionally where they appear.
+    # Pydantic internals — listed in some docstrings but not user-facing fields. Documented intentionally where they appear.
     # Format: "ClassName.param_name": "reason"
 }
 
@@ -46,8 +36,7 @@ _PARAM_LINE_RE = re.compile(r"^\s+([A-Za-z_]\w*)\s*:\s*\S")
 def _parse_docstring_params(docstring: str | None) -> list[str]:
     """Extract parameter names from a numpydoc-style docstring.
 
-    Walks the ``Parameters`` section (between ``Parameters ----------``
-    and the next blank-divided section header — ``Returns``, ``Raises``,
+    Walks the ``Parameters`` section (between ``Parameters ----------`` and the next blank-divided section header — ``Returns``, ``Raises``,
     ``Examples``, etc.). For each line matching ``    name : type``,
     yields ``name``.
     """
@@ -101,9 +90,7 @@ def _config_classes() -> list[type[BaseModel]]:
 
 
 def test_every_docstring_parameter_is_a_real_field():
-    """Names in ``Parameters ----------`` must exist in ``model_fields`` —
-    catches stale documentation after a rename / removal.
-    """
+    """Names in ``Parameters ----------`` must exist in ``model_fields`` — catches stale documentation after a rename / removal."""
     classes = _config_classes()
     assert classes, "no config classes found — class discovery broken?"
 
@@ -130,10 +117,9 @@ def test_every_docstring_parameter_is_a_real_field():
 
 
 def test_documented_field_count_consistency():
-    """Configs that carry a Parameters section must document at least half their fields. A config
-    that opts into documentation (has a Parameters block) but covers <50% of its >=4 fields is
-    incomplete documentation that drifts further every time a field is added without a doc line.
-    Fails on the incomplete set so the meta-test can actually go red."""
+    """Configs that carry a Parameters section must document at least half their fields. A config that opts into documentation (has a Parameters block) but covers <50%
+    of its >=4 fields is incomplete documentation that drifts further every time a field is added without a doc line. Fails on the incomplete set so the meta-test
+    can actually go red."""
     classes = _config_classes()
     incomplete: list[str] = []
     for cls in classes:

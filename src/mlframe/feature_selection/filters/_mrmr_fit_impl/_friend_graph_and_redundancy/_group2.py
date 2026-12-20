@@ -1,18 +1,19 @@
 """Sibling of ``_friend_graph_and_redundancy/__init__.py`` (the sub-split of ``_fit_impl_core.py``'s
 friend-graph-and-redundancy post-screen block, itself further split for the 1k-LOC module-size gate).
 
-Holds passes: hinge-deferred-readd, orth-basis-protection. See the package ``__init__.py`` docstring for the full
-section this fans out from and the ``(selected_vars, cols, data, nbins)`` threading contract
-(all four are BOTH incoming parameters AND part of the return value -- mirrors the parent's own).
+Holds passes: hinge-deferred-readd, orth-basis-protection. See the package ``__init__.py`` docstring for the full section this fans out from and the
+``(selected_vars, cols, data, nbins)`` threading contract (all four are BOTH incoming parameters AND part of the return value -- mirrors the parent's own).
 """
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters.discretization.shared import append_code_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._lazy_host_codes import LazyHostCodes
@@ -20,9 +21,9 @@ from mlframe.feature_selection.filters._lazy_host_codes import LazyHostCodes
 from mlframe.feature_selection.cv_policy import get_cv_policy
 
 from mlframe.feature_selection.filters._mrmr_fit_impl._friend_graph_and_redundancy._heldout_gate import (
+    LazyHeldoutProbe,
     build_heldout_incr_probe,
     coerce_gate_target,
-    selected_design_columns,
 )
 import pandas as pd
 
@@ -108,32 +109,19 @@ def _friend_graph_and_redundancy_passes_group2(
                 _h_mat_exc,
             )
 
-    # HINGE / CHANGE-POINT PROTECTION: re-add the held-out-tau-
-    # validated hinge legs the MRMR screen dropped. A single relu leg
-    # ``max(x-tau,0)`` is MONOTONE in x, hence MI-INVARIANT by the data-processing
-    # inequality, and near-collinear with raw x - so the greedy MI screen drops
-    # it as redundant with its raw source, EXACTLY as it drops a single adaptive
-    # Fourier leg (low marginal MI) and the clean missingness indicator (tied MI
-    # with its raw NaN-bin twin). But the hinge's value is NOT marginal MI: it is
-    # the SECOND SLOPE it hands a downstream linear / shallow model
-    # (``[1, x, relu(x-tau)]`` fits a two-slope kink ``[1, x]`` cannot). The
-    # generating stage already (a) detected the breakpoint, (b) HELD-OUT-validated
-    # it (2-segment beats 1-segment OOS R^2 on the %3 slice), and (c) admitted the
-    # leg only on its held-out INCREMENTAL linear usability over raw x - so a
-    # candidate ``_hinge_features_`` name is a confirmed univariate win. Without
-    # this re-add, default-on hinge would GENERATE-then-DROP every leg (wasted
-    # compute + the project's MI-vs-linear-usability rule violated, the same fix
-    # the adaptive-Fourier protection block applies). TWO-PART SELF-LIMITING GATE
-    # (the legs were deferred + just materialised above, so neutral data adds zero
-    # cols): (1) the raw SOURCE must have survived the screen (a hinge on a never-
-    # selected noise column is left out); (2) the leg must lift a HELD-OUT linear
-    # fit over the ALREADY-SELECTED feature set PLUS the source + its degree-2 poly
-    # ``[src, src^2]`` - so a leg subsumed by a surviving pair composite (b/d on
-    # ``y=a**2/b+log(c)*sin(d)``) or a smooth curve a quadratic already fits
-    # (``y=x^2``) adds ~0 and is rejected, while a genuine slope change with no
-    # competing composite clears the floor. Runs BEFORE the ``selected_vars_names``
-    # remap so the re-added index routes correctly; the recipe is in
-    # ``engineered_recipes`` -> transform() replays it byte-for-byte.
+    # HINGE / CHANGE-POINT PROTECTION: re-add the held-out-tau-validated hinge legs the MRMR screen dropped. A single relu leg ``max(x-tau,0)`` is MONOTONE in x,
+    # hence MI-INVARIANT by the data-processing inequality, and near-collinear with raw x - so the greedy MI screen drops it as redundant with its raw source, EXACTLY
+    # as it drops a single adaptive Fourier leg (low marginal MI) and the clean missingness indicator (tied MI with its raw NaN-bin twin). But the hinge's value is
+    # NOT marginal MI: it is the SECOND SLOPE it hands a downstream linear / shallow model (``[1, x, relu(x-tau)]`` fits a two-slope kink ``[1, x]`` cannot). The
+    # generating stage already (a) detected the breakpoint, (b) HELD-OUT-validated it (2-segment beats 1-segment OOS R^2 on the %3 slice), and (c) admitted the leg
+    # only on its held-out INCREMENTAL linear usability over raw x - so a candidate ``_hinge_features_`` name is a confirmed univariate win. Without this re-add,
+    # default-on hinge would GENERATE-then-DROP every leg (wasted compute + the project's MI-vs-linear-usability rule violated, the same fix the adaptive-Fourier
+    # protection block applies). TWO-PART SELF-LIMITING GATE (the legs were deferred + just materialised above, so neutral data adds zero cols): (1) the raw SOURCE
+    # must have survived the screen (a hinge on a never-selected noise column is left out); (2) the leg must lift a HELD-OUT linear fit over the ALREADY-SELECTED
+    # feature set PLUS the source + its degree-2 poly ``[src, src^2]`` - so a leg subsumed by a surviving pair composite (b/d on ``y=a**2/b+log(c)*sin(d)``) or a
+    # smooth curve a quadratic already fits (``y=x^2``) adds ~0 and is rejected, while a genuine slope change with no competing composite clears the floor. Runs
+    # BEFORE the ``selected_vars_names`` remap so the re-added index routes correctly; the recipe is in ``engineered_recipes`` -> transform() replays it
+    # byte-for-byte.
     _hinge_feats = getattr(self, "_hinge_features_", None)
     selected_vars = _friend_graph_and_redundancy_passes_group2_part1(
         _hinge_feats, self, selected_vars, cols, _y_np, data, X, _eng_continuous_snapshot,
@@ -141,20 +129,16 @@ def _friend_graph_and_redundancy_passes_group2(
         target_indices, nbins, _effective_min_relevance_gain, cached_MIs,
     )
 
-    # CAT-FE FLOOR-DROP PROTECTION (Fix-C). The Westfall-Young maxT relevance floor (computed over
-    # the FULL widened candidate pool when many FE families are on) routinely rises above the marginal binned-MI
-    # of a genuine categorical-FE encoding - a K-fold target encoding (``cat__te``), a count/frequency encoding,
-    # or a cat-num residual (``price__resid_by__cat_region``) - so the greedy screen drops it after 2 features
-    # EVEN THOUGH it carries strong LINEAR usability to y (the MI-vs-linear-usability gap, a recurring mlframe
-    # theme). The cat-num residual on the kitchen-sink frame has univariate corr ~0.27 / held-out R^2-incr ~0.06
-    # over the selected design yet is screened out, so downstream LogReg loses ~0.6% AUC. This is the SAME class
-    # of false-drop the raw-feature / orth-basis / hinge protections already correct - but those iterate only
-    # over raw ``feature_names_in_`` / single-source orth bases / hinge legs, so an engineered cat-FE column falls
-    # through every one of them. Mirror the raw protection here: KEEP the floor (sub-null noise stays rejected)
-    # and re-add a dropped cat-FE column IFF it lifts a HELD-OUT linear fit over the already-selected design by
-    # >= the same R^2 floor. The cat-FE columns live as quantized codes in ``data[:, idx]`` (the continuous
-    # snapshot is only populated by the fe_max_steps>0 path); the binned codes preserve the monotone/linear
-    # signal well enough for the usability test (a genuine encoding lifts R^2 >> floor; a noise encoding ~0).
+    # CAT-FE FLOOR-DROP PROTECTION (Fix-C). The Westfall-Young maxT relevance floor (computed over the FULL widened candidate pool when many FE families are on)
+    # routinely rises above the marginal binned-MI of a genuine categorical-FE encoding - a K-fold target encoding (``cat__te``), a count/frequency encoding, or a
+    # cat-num residual (``price__resid_by__cat_region``) - so the greedy screen drops it after 2 features EVEN THOUGH it carries strong LINEAR usability to y (the
+    # MI-vs-linear-usability gap, a recurring mlframe theme). The cat-num residual on the kitchen-sink frame has univariate corr ~0.27 / held-out R^2-incr ~0.06 over
+    # the selected design yet is screened out, so downstream LogReg loses ~0.6% AUC. This is the SAME class of false-drop the raw-feature / orth-basis / hinge
+    # protections already correct - but those iterate only over raw ``feature_names_in_`` / single-source orth bases / hinge legs, so an engineered cat-FE column
+    # falls through every one of them. Mirror the raw protection here: KEEP the floor (sub-null noise stays rejected) and re-add a dropped cat-FE column IFF it lifts
+    # a HELD-OUT linear fit over the already-selected design by >= the same R^2 floor. The cat-FE columns live as quantized codes in ``data[:, idx]`` (the continuous
+    # snapshot is only populated by the fe_max_steps>0 path); the binned codes preserve the monotone/linear signal well enough for the usability test (a genuine
+    # encoding lifts R^2 >> floor; a noise encoding ~0).
 
     return selected_vars, cols, data, nbins
 
@@ -164,43 +148,34 @@ def _friend_graph_and_redundancy_passes_group2_part1(
     _hinge_deferred_values: Any, verbose: Any, target_indices: Any, nbins: Any, _effective_min_relevance_gain: Any, cached_MIs: Any,
 ) -> Any:
     """Extracted block of ``_friend_graph_and_redundancy_passes_group2`` (part 1); returns the names the caller still uses."""
-    # ``_heldout_incr_over_selected`` (defined below) is also the ORTH-BASIS UNIVARIATE PROTECTION block's
-    # sole held-out-uplift probe (see that block further down) - it was originally written for the hinge
-    # protection only and the orth-basis block was added later, reusing the closure via ``locals()`` instead
-    # of its own copy. That coupling means the closure - and therefore BOTH protections - silently never ran
-    # whenever ``fe_hinge_enable=False`` (the common "lightest config" preset: no hinge legs are generated,
-    # so ``_hinge_feats`` is empty and this whole block was skipped), even though hybrid-orth univariate basis
-    # columns are independently default-on and need the SAME protection. Gate on hybrid_orth_features_ too so
-    # the setup runs whenever either protection has candidates to consider; the hinge-specific re-add loop
-    # below still runs ONLY when ``_hinge_feats`` is non-empty (see its own ``if _hinge_feats:`` guard).
-    # The orth-basis protection below reuses the held-out gate defined inside this block; record whether it exists explicitly.
+    # ``_heldout_incr_over_selected`` (defined below) is also the ORTH-BASIS UNIVARIATE PROTECTION block's sole held-out-uplift probe (see that block further down) -
+    # it was originally written for the hinge protection only and the orth-basis block was added later, reusing the closure via ``locals()`` instead of its own copy.
+    # That coupling means the closure - and therefore BOTH protections - silently never ran whenever ``fe_hinge_enable=False`` (the common "lightest config" preset:
+    # no hinge legs are generated, so ``_hinge_feats`` is empty and this whole block was skipped), even though hybrid-orth univariate basis columns are independently
+    # default-on and need the SAME protection. Gate on hybrid_orth_features_ too so the setup runs whenever either protection has candidates to consider; the
+    # hinge-specific re-add loop below still runs ONLY when ``_hinge_feats`` is non-empty (see its own ``if _hinge_feats:`` guard). The orth-basis protection below
+    # reuses the held-out gate defined inside this block; record whether it exists explicitly.
     _heldout_gate_ready = False
     _heldout_incr_over_selected: Any = None
     if (_hinge_feats or getattr(self, "hybrid_orth_features_", None)) and len(selected_vars):
         _cols_index = {c: i for i, c in enumerate(cols)}
         _sv_set = set(selected_vars)
         _sel_names_now = {cols[i] for i in selected_vars if 0 <= i < len(cols)}
-        # SELECTED-SET INCREMENTAL-R^2 GATE (the principled self-limit). A hinge
-        # leg is admitted on its held-out linear usability over raw x in the FE
-        # stage, but on a MULTI-SIGNAL frame the SELECTED pair composite may
-        # already capture the source's structure better than a univariate kink
-        # (e.g. on y=a**2/b+log(c)*sin(d) the hinge fires on b / d, but
-        # div(sqr(a),abs(b)) / mul(log(c),sin(d)) subsume them). So the protection
-        # re-adds a leg ONLY when it lifts a held-out linear fit over the ALREADY-
-        # SELECTED feature set - a leg whose value is subsumed by a surviving
-        # composite adds ~0 and is dropped (no spurious cols on multi-signal data),
-        # while a genuine slope-change leg with no competing composite clears the
-        # floor (the hidden-champion win is kept). y is read only here at fit.
+        # SELECTED-SET INCREMENTAL-R^2 GATE (the principled self-limit). A hinge leg is admitted on its held-out linear usability over raw x in the FE stage, but on a
+        # MULTI-SIGNAL frame the SELECTED pair composite may already capture the source's structure better than a univariate kink (e.g. on y=a**2/b+log(c)*sin(d) the
+        # hinge fires on b / d, but div(sqr(a),abs(b)) / mul(log(c),sin(d)) subsume them). So the protection re-adds a leg ONLY when it lifts a held-out linear fit over
+        # the ALREADY-SELECTED feature set - a leg whose value is subsumed by a surviving composite adds ~0 and is dropped (no spurious cols on multi-signal data), while
+        # a genuine slope-change leg with no competing composite clears the floor (the hidden-champion win is kept). y is read only here at fit.
         _y_for_hinge_gate = coerce_gate_target(_y_np, data.shape[0])
         # Continuous values of the currently-selected columns -> the baseline design the leg must beat OOS.
-        _sel_value_cols = selected_design_columns(
-            X=X, cols=cols, selected_vars=selected_vars, eng_continuous_snapshot=_eng_continuous_snapshot, y_ref=_y_for_hinge_gate
-        )
-
+        # built on its first call: the selected columns are read only when a hinge leg or an orth-basis column is actually tested
         _heldout_gate_ready = True
-        _heldout_incr_over_selected = build_heldout_incr_probe(
+        _heldout_incr_over_selected = LazyHeldoutProbe(
+            X=X,
+            cols=cols,
+            selected_vars=selected_vars,
+            eng_continuous_snapshot=_eng_continuous_snapshot,
             y_gate=_y_for_hinge_gate,
-            sel_value_cols=_sel_value_cols,
             random_seed=getattr(self, "random_seed", 0),
             cv_policy=get_cv_policy(self),
         )
@@ -208,6 +183,7 @@ def _friend_graph_and_redundancy_passes_group2_part1(
         if _hinge_feats:
             _HINGE_PROTECT_MIN_INCR_R2 = 0.003
             _readd_hinge = []
+            _gated_legs: list = []  # (index, leg values, source values) of the legs the held-out gate decides
             for _hn in _hinge_feats:
                 _idx = _cols_index.get(_hn)
                 if _idx is None or _idx in _sv_set:
@@ -215,17 +191,14 @@ def _friend_graph_and_redundancy_passes_group2_part1(
                 _rec_h = _hybrid_orth_pre_recipes.get(_hn)
                 _src_h = tuple(getattr(_rec_h, "src_names", ()) or ())
                 # Self-limit #1: a source must be resolvable at all (the leg's provenance exists). NOT gated on
-                # "survived the MI screen": that screen runs at the relaxed (float32-under-MLFRAME_CRIT_DTYPE_RELAXED)
-                # criterion dtype, so a borderline-but-genuinely-informative source can fail it on precision alone --
-                # destroying a real signal one hop downstream (see test_f32_nameset_matches_f64's superset contract).
+                # "survived the MI screen": that screen runs at the relaxed (float32-under-MLFRAME_CRIT_DTYPE_RELAXED) criterion dtype, so a borderline-but-genuinely-informative
+                # source can fail it on precision alone -- destroying a real signal one hop downstream (see test_f32_nameset_matches_f64's superset contract).
                 # Self-limit #2 below is the honest, full-float64, held-out check for "is this source's leg real";
                 # requiring screen-survival too was a redundant, precision-fragile proxy for the same thing.
                 if not _src_h:
                     continue
                 # Self-limit #2: the leg must lift a held-out linear fit OVER the
-                # already-selected set + the source and its degree-2 poly (not
-                # subsumed by a surviving composite, and a genuine kink not a smooth
-                # curve a quadratic already fits).
+                # already-selected set + the source and its degree-2 poly (not subsumed by a surviving composite, and a genuine kink not a smooth curve a quadratic already fits).
                 _leg_vals = _hinge_deferred_values.get(_hn)
                 if _leg_vals is None and isinstance(X, pd.DataFrame) and _hn in X.columns:
                     _leg_vals = X[_hn].to_numpy()
@@ -233,10 +206,18 @@ def _friend_graph_and_redundancy_passes_group2_part1(
                 if isinstance(X, pd.DataFrame) and _src_h and _src_h[0] in X.columns:
                     _src_vals_gate = X[_src_h[0]].to_numpy()
                 if _leg_vals is not None:
-                    if _heldout_incr_over_selected(_leg_vals, _src_vals_gate) < _HINGE_PROTECT_MIN_INCR_R2:
-                        continue
+                    _gated_legs.append((_idx, _leg_vals, _src_vals_gate))
+                    continue
                 _readd_hinge.append(_idx)
                 _sv_set.add(_idx)
+            # Greedy over the gated legs: the strongest leg first, then each further leg judged over the selected set PLUS the legs already re-added. Judged one by
+            # one against the same base, two legs of one source (``x__relu_lt2.6`` and ``x__relu_lt1.5``) each lift it and both came back, though either carries
+            # what the other adds; the re-added legs are part of the surviving set the next leg must beat.
+            if _gated_legs:
+                _readd_hinge.extend(
+                    _greedy_hinge_readds(_gated_legs, _heldout_incr_over_selected, _heldout_incr_over_selected.sel_value_cols, _y_for_hinge_gate, self, _HINGE_PROTECT_MIN_INCR_R2)
+                )
+            _sv_set.update(_readd_hinge)
             if _readd_hinge:
                 selected_vars = list(selected_vars) + _readd_hinge
                 if verbose:
@@ -248,21 +229,17 @@ def _friend_graph_and_redundancy_passes_group2_part1(
                         [cols[i] for i in _readd_hinge],
                     )
 
-    # ORTH-BASIS UNIVARIATE PROTECTION: re-add a single-source orthogonal-basis univariate column
-    # (``a__T2`` ~ a**2, ``a__He4`` ~ a Hermite degree-4, ...) the MRMR screen dropped. Like a hinge leg, an
-    # orth basis column is a DETERMINISTIC function of ONE raw source, so the greedy MI screen drops it as
-    # redundant with that raw source under the data-processing inequality - EVEN WHEN raw ``a`` carries ~0
-    # linear/monotone signal about an even target (``exp(-a**2)`` / ``a**2``) and the basis column carries the
+    # ORTH-BASIS UNIVARIATE PROTECTION: re-add a single-source orthogonal-basis univariate column (``a__T2`` ~ a**2, ``a__He4`` ~ a Hermite degree-4, ...) the MRMR
+    # screen dropped. Like a hinge leg, an orth basis column is a DETERMINISTIC function of ONE raw source, so the greedy MI screen drops it as redundant with that
+    # raw source under the data-processing inequality - EVEN WHEN raw ``a`` carries ~0 linear/monotone signal about an even target (``exp(-a**2)`` / ``a**2``) and the
+    # basis column carries the
     # whole recoverable nonlinearity (|corr| ~0.85). The basis value is downstream LINEAR usability, not
-    # marginal MI (the same MI-vs-linear-usability rule the hinge / adaptive-Fourier protections enforce). The
-    # generating univariate-basis stage already uplift-gated each column, so a candidate is a confirmed
-    # univariate win. SELF-LIMITING GATE mirrors the hinge block: (1) the raw source survived the screen (a
-    # basis on a never-selected noise column is left out); (2) the basis lifts a HELD-OUT linear fit over the
-    # ALREADY-SELECTED feature set (which already contains the raw source as a linear term) - so a basis
-    # subsumed by a surviving composite/raw adds ~0 and is rejected, while a genuine single-var nonlinearity
-    # the screen DPI-dropped clears the floor. NO ``[src, src^2]`` smooth-curve term in the baseline (unlike
-    # the hinge gate): for the basis the curve IS the win, so adding ``src^2`` would self-reject the very
-    # quadratic basis we want. Reuses ``_heldout_incr_over_selected`` with ``_src_vals=None``.
+    # marginal MI (the same MI-vs-linear-usability rule the hinge / adaptive-Fourier protections enforce). The generating univariate-basis stage already uplift-gated
+    # each column, so a candidate is a confirmed univariate win. SELF-LIMITING GATE mirrors the hinge block: (1) the raw source survived the screen (a basis on a
+    # never-selected noise column is left out); (2) the basis lifts a HELD-OUT linear fit over the ALREADY-SELECTED feature set (which already contains the raw source
+    # as a linear term) - so a basis subsumed by a surviving composite/raw adds ~0 and is rejected, while a genuine single-var nonlinearity the screen DPI-dropped
+    # clears the floor. NO ``[src, src^2]`` smooth-curve term in the baseline (unlike the hinge gate): for the basis the curve IS the win, so adding ``src^2`` would
+    # self-reject the very quadratic basis we want. Reuses ``_heldout_incr_over_selected`` with ``_src_vals=None``.
     _orth_feats = getattr(self, "hybrid_orth_features_", None)
     selected_vars = _orth_feature_heldout_gate_pass(
         _orth_feats,
@@ -279,25 +256,39 @@ def _friend_graph_and_redundancy_passes_group2_part1(
         verbose,
     )
 
-    # RAW-FEATURE FLOOR-DROP PROTECTION (Fix-B). The Westfall-Young maxT relevance floor is computed
-    # over the FULL candidate pool; when the all-FE-on config widens that pool to hundreds of (already FE-stage-
-    # gated) engineered columns, the per-shuffle MAX corrected MI inflates and the acceptance bar rises ABOVE a
-    # genuine raw feature's true marginal MI - so a real linear signal (e.g. x1 ~ y at binned-MI 0.057, ~30x
-    # noise) is dropped from the screen entirely (confirmed root-cause of test_biz_value_mrmr_underselection).
-    # LOWERING the floor would surface x1 but ALSO admit high-cardinality raw NOISE (a 50-level pure-noise
-    # categorical whose finite-sample MI is inflated) - a regression. Instead, KEEP the floor (noise stays
-    # rejected) and re-add a raw feature the screen dropped IFF it lifts a HELD-OUT linear fit over the already-
-    # selected design - the SAME MI-vs-linear-usability protection the hinge / orth-basis blocks use. A genuine
-    # linear/monotone raw signal clears the lift; a high-card noise categorical (no held-out linear usability)
-    # does not, so it stays out. Conditioned on _y_for_hinge_gate (the held-out scorer); no-op when it is None.
-    # Self-contained held-out scorer (the hinge block's _y_for_hinge_gate / _heldout_incr_over_selected only
-    # exist when hinge legs were generated; this protection must run regardless). Baseline = intercept + the
-    # continuous values of the ALREADY-SELECTED columns (engineered from the snapshot, raw from X), so a raw
-    # feature SUBSUMED by a selected composite adds ~0 and is NOT re-added (no raw-redundancy regression).
+    # RAW-FEATURE FLOOR-DROP PROTECTION (Fix-B). The Westfall-Young maxT relevance floor is computed over the FULL candidate pool; when the all-FE-on config widens
+    # that pool to hundreds of (already FE-stage-gated) engineered columns, the per-shuffle MAX corrected MI inflates and the acceptance bar rises ABOVE a genuine raw
+    # feature's true marginal MI - so a real linear signal (e.g. x1 ~ y at binned-MI 0.057, ~30x noise) is dropped from the screen entirely (confirmed root-cause of
+    # test_biz_value_mrmr_underselection). LOWERING the floor would surface x1 but ALSO admit high-cardinality raw NOISE (a 50-level pure-noise categorical whose
+    # finite-sample MI is inflated) - a regression. Instead, KEEP the floor (noise stays rejected) and re-add a raw feature the screen dropped IFF it lifts a HELD-OUT
+    # linear fit over the already-selected design - the SAME MI-vs-linear-usability protection the hinge / orth-basis blocks use. A genuine linear/monotone raw signal
+    # clears the lift; a high-card noise categorical (no held-out linear usability) does not, so it stays out. Conditioned on _y_for_hinge_gate (the held-out scorer);
+    # no-op when it is None. Self-contained held-out scorer (the hinge block's _y_for_hinge_gate / _heldout_incr_over_selected only exist when hinge legs were
+    # generated; this protection must run regardless). Baseline = intercept + the continuous values of the ALREADY-SELECTED columns (engineered from the snapshot, raw
+    # from X), so a raw feature SUBSUMED by a selected composite adds ~0 and is NOT re-added (no raw-redundancy regression).
     selected_vars = _composite_subsumption_readd_pass(
         self, X, selected_vars, _y_np, data, cols, _eng_continuous_snapshot, _effective_min_relevance_gain, cached_MIs, verbose
     )
     return selected_vars
+
+
+def _greedy_hinge_readds(legs: list, probe: Any, sel_value_cols: list, y_gate: Any, est: Any, floor: float) -> list:
+    """Indices of the hinge legs ``legs`` (``(index, leg values, source values)``) to re-add, strongest first, each lifting the held-out fit over the selected
+    design plus the legs re-added before it by at least ``floor``; ``probe`` is the held-out probe over the selected design alone."""
+    picked: list = []
+    base = list(sel_value_cols)
+    rest = list(legs)
+    while rest:
+        gains = [probe(leg, src) for _idx, leg, src in rest]
+        best = int(np.argmax(gains))
+        if gains[best] < floor:
+            break
+        idx, leg, _src = rest.pop(best)
+        picked.append(idx)
+        if rest:  # the next leg must lift the fit over this one too
+            base.append(np.asarray(leg, dtype=_crit_np_dtype()).ravel())
+            probe = build_heldout_incr_probe(y_gate=y_gate, sel_value_cols=base, random_seed=getattr(est, "random_seed", 0), cv_policy=get_cv_policy(est))
+    return picked
 
 
 def _orth_protection_sources(_rec_o: Any) -> "tuple | None":
@@ -316,11 +307,59 @@ def _orth_protection_sources(_rec_o: Any) -> "tuple | None":
 _PARALLEL_PROBE_MIN_SOURCES = 4
 
 
-def _probe_orth_sources_in_parallel(_orth_feats, _cols_index_o, _sv_set_o, _sel_names_o, _hybrid_orth_pre_recipes, _orth_source_is_signal) -> None:
+#: Source columns gathered per column-major block for the probes: the probe of a column of the row-major code matrix reads a cache line per row (7.1 ms at 100000 x 1127 int8 against 0.25 ms on a
+#: column-major copy; 65 sources were 0.75 s of a 1000-column fit). A block of 64 int8 columns at 100000 rows is 6.4 MB.
+_PROBE_BLOCK_SOURCES = 64
+
+
+def _column_block(data: Any, take: list) -> "np.ndarray | None":
+    """The columns ``take`` of the row-major code matrix ``data`` as a column-major copy, ``None`` when ``data`` is not a row-major 2-D array wider than the block (the probes then read it as it is)."""
+    if not isinstance(data, np.ndarray) or data.ndim != 2 or not data.flags.c_contiguous or data.shape[1] <= len(take):
+        return None
+    return np.asfortranarray(data[:, np.asarray(take, dtype=np.intp)])
+
+
+def _probe_on_block(src: str, *, block_index: dict, block: np.ndarray, block_tgt: tuple, block_nbins: np.ndarray, cache: dict) -> bool:
+    """The probe of ``src`` on one column-major block (indices, target and bin counts remapped to the block)."""
+    return _orth_source_is_signal_impl(src, block_index, block, block_tgt, block_nbins, cache)
+
+
+def _probe_sources_on_blocks(sources: list, cols_index: dict, data: Any, target_indices: Any, nbins: Any, cache: dict, pool: Any) -> list:
+    """Probe ``sources`` on column-major blocks of their columns and the target columns (the values do not depend on the layout or on the other columns: the probe reads the source column, the
+    target columns and their bin counts, and its seed is not derived from the column index); the sources left over (no column, or ``data`` not a row-major array) are returned for the plain probe."""
+    known = [s for s in sources if cols_index.get(s) is not None]
+    try:
+        tgt = [int(t) for t in target_indices]
+    except TypeError as exc:  # a single target index or an unusual target spec: the plain probe reads it as given
+        logger.debug("orth probe blocks not used: target indices %r are not a sequence (%s)", target_indices, exc)
+        return list(sources)
+    rest = [s for s in sources if cols_index.get(s) is None]
+    nb = np.asarray(nbins)
+    for b0 in range(0, len(known), _PROBE_BLOCK_SOURCES):
+        chunk = known[b0 : b0 + _PROBE_BLOCK_SOURCES]
+        take = list(dict.fromkeys([int(cols_index[s]) for s in chunk] + tgt))
+        block = _column_block(data, take)
+        if block is None:
+            rest.extend(chunk)
+            continue
+        pos = {c: k for k, c in enumerate(take)}
+        block_index = {s: pos[int(cols_index[s])] for s in chunk}
+        block_tgt = tuple(pos[t] for t in tgt)
+        block_nbins = nb[np.asarray(take, dtype=np.intp)]
+        probe = functools.partial(_probe_on_block, block_index=block_index, block=block, block_tgt=block_tgt, block_nbins=block_nbins, cache=cache)
+        list(pool.map(probe, chunk))
+    return rest
+
+
+def _probe_orth_sources_in_parallel(
+    _orth_feats, _cols_index_o, _sv_set_o, _sel_names_o, _hybrid_orth_pre_recipes, _orth_source_is_signal, data: Any = None, target_indices: Any = None, nbins: Any = None, cache: "dict | None" = None
+) -> None:
     """Run the significance probe of every source the protection pass below will ask about, on a thread pool, so the pass finds each answer in the probe's own per-source memo.
 
     The sources are the ones of the candidates that reach the probe (not already in the selection); a probe depends only on its source, the frame and the target, so the order it runs in changes no answer. The
-    pass asks lazily and stops at the first source of a candidate that is significant, so a source the pass would never have asked about may be probed here; its answer is never read."""
+    pass asks lazily and stops at the first source of a candidate that is significant, so a source the pass would never have asked about may be probed here; its answer is never read.
+    Given ``data``, ``target_indices``, ``nbins`` and the memo ``cache``, the probes read column-major blocks of the sources (see ``_PROBE_BLOCK_SOURCES``).
+    """
     _sources: dict = {}
     for _on in _orth_feats:
         _oidx = _cols_index_o.get(_on)
@@ -336,7 +375,10 @@ def _probe_orth_sources_in_parallel(_orth_feats, _cols_index_o, _sv_set_o, _sel_
     from concurrent.futures import ThreadPoolExecutor
 
     with ThreadPoolExecutor(max_workers=min(8, len(_sources), os.cpu_count() or 2), thread_name_prefix="orth_probe") as pool:
-        list(pool.map(_orth_source_is_signal, _sources))
+        left = list(_sources)
+        if cache is not None and data is not None and target_indices is not None and nbins is not None:
+            left = _probe_sources_on_blocks(left, _cols_index_o, data, target_indices, nbins, cache, pool)
+        list(pool.map(_orth_source_is_signal, left))
 
 
 def _orth_feature_heldout_gate_pass(
@@ -367,38 +409,33 @@ def _orth_feature_heldout_gate_pass(
             """Significance of the raw source column, with the captured frame, target and cache passed explicitly."""
             return _orth_source_is_signal_impl(_src_name, _cols_index_o, data, target_indices, nbins, _orth_sig_cache)
 
-        _probe_orth_sources_in_parallel(_orth_feats, _cols_index_o, _sv_set_o, _sel_names_o, _hybrid_orth_pre_recipes, _orth_source_is_signal)
+        _probe_orth_sources_in_parallel(
+            _orth_feats, _cols_index_o, _sv_set_o, _sel_names_o, _hybrid_orth_pre_recipes, _orth_source_is_signal, data=data, target_indices=target_indices, nbins=nbins, cache=_orth_sig_cache
+        )
         _readd_orth = []
         for _on in _orth_feats:
             _oidx = _cols_index_o.get(_on)
             if _oidx is None or _oidx in _sv_set_o:
                 continue
             _rec_o = _hybrid_orth_pre_recipes.get(_on)
-            # Hinge legs (``kind="hinge_basis"``) are routed through hybrid_orth_features_ too, but they have a
-            # DEDICATED protection block above that gates them against a ``[src, src^2]`` baseline (the smooth-
-            # curve guard: a parabola is fit by src^2 so a kink adds ~0 and is rejected). This orth-basis block
-            # deliberately OMITS that guard (for a curved basis the curve IS the win), so re-handling a hinge leg
-            # here would bypass the smooth-curve guard and re-add spurious legs on y=x^2 data. Skip them - the
-            # Hinge block already made the correct keep/drop decision (guards a past regression).
+            # Hinge legs (``kind="hinge_basis"``) are routed through hybrid_orth_features_ too, but they have a DEDICATED protection block above that gates them against a
+            # ``[src, src^2]`` baseline (the smooth-curve guard: a parabola is fit by src^2 so a kink adds ~0 and is rejected). This orth-basis block deliberately OMITS that
+            # guard (for a curved basis the curve IS the win), so re-handling a hinge leg here would bypass the smooth-curve guard and re-add spurious legs on y=x^2 data.
+            # Skip them - the Hinge block already made the correct keep/drop decision (guards a past regression).
             if getattr(_rec_o, "kind", None) == "hinge_basis":
                 continue
             _src_o = _orth_protection_sources(_rec_o)
             # Self-limit #1: single-source basis whose raw source EITHER (a) already survived the screen
-            # (the cheap, common-case fast path -- most bases' sources are already selected, so this never
-            # pays the permutation-test cost below), OR (b) independently clears its own marginal-
-            # significance probe, mirroring EMIT-BOTH's own operand-significance check (_assign_support.py).
-            # A blanket drop of (a) -- requiring only a resolvable source -- was tried and reverted: it let
-            # every single-source basis reach the (weaker, held-out-lift) self-limit #2 below regardless of
-            # whether the source carried any real signal, which measurably (a) let 3/8 pure-noise columns'
-            # bases clear self-limit #2 by chance on a small held-out fold (test_biz_val_suite_mrmr_
-            # multiclass_excludes_noise) and (b) nearly doubled this fit's wall time by evaluating the
-            # expensive held-out-lift check for every basis instead of only screen-survivors (test_all_
-            # enabled_fit_under_30s). The permutation probe in (b) is the correct, honest replacement for
-            # the case the blanket drop was actually trying to fix (a real source composite-subsumed out of
-            # selected_vars, e.g. x2 in the CMIM redundant-pool fixture) -- it costs O(32 perms) but ONLY
-            # for the source-not-yet-selected case, not for every candidate.
-            # A binned numeric aggregate reads two columns (group, aggregated); each cell statistic is a function of the group's bins, so the MI screen
-            # drops it behind the selected group column although the statistic (a V-shaped spread, a skew) is what a linear model needs.
+            # (the cheap, common-case fast path -- most bases' sources are already selected, so this never pays the permutation-test cost below), OR (b) independently clears
+            # its own marginal-significance probe, mirroring EMIT-BOTH's own operand-significance check (_assign_support.py). A blanket drop of (a) -- requiring only a
+            # resolvable source -- was tried and reverted: it let every single-source basis reach the (weaker, held-out-lift) self-limit #2 below regardless of whether the
+            # source carried any real signal, which measurably (a) let 3/8 pure-noise columns' bases clear self-limit #2 by chance on a small held-out fold
+            # (test_biz_val_suite_mrmr_ multiclass_excludes_noise) and (b) nearly doubled this fit's wall time by evaluating the expensive held-out-lift check for every basis
+            # instead of only screen-survivors (test_all_ enabled_fit_under_30s). The permutation probe in (b) is the correct, honest replacement for the case the blanket
+            # drop was actually trying to fix (a real source composite-subsumed out of selected_vars, e.g. x2 in the CMIM redundant-pool fixture) -- it costs O(32 perms) but
+            # ONLY for the source-not-yet-selected case, not for every candidate. A binned numeric aggregate reads two columns (group, aggregated); each cell statistic is a
+            # function of the group's bins, so the MI screen drops it behind the selected group column although the statistic (a V-shaped spread, a skew) is what a linear
+            # model needs.
             if _src_o is None:
                 continue
             if not any(_s in _sel_names_o for _s in _src_o) and not any(_orth_source_is_signal(_s) for _s in _src_o):
@@ -435,7 +472,7 @@ def _probe_target(y_np: Any, n_rows: int) -> "np.ndarray | None":
         else:
             # String / object class labels: their class codes, the target an integer-coded class y already gives this probe.
             values = np.unique(raw.astype(str), return_inverse=True)[1].astype(np.float64)  # Intentional float64: probe R^2 target
-        if values.shape[0] == n_rows and np.all(np.isfinite(values)):
+        if values.shape[0] == n_rows and all_finite(values):
             return values
     except Exception as exc:
         # WARNING, not DEBUG: this does not degrade the probe, it switches the whole raw-protection pass off, and a run where a raw
@@ -456,7 +493,7 @@ def _finite_column(source: Any, n_rows: int) -> "np.ndarray | None":
     except (TypeError, ValueError) as exc:
         logger.warning("_finite_column: source is not a numeric column, treated as missing: %s", exc)
         return None
-    return values if values.shape[0] == n_rows and np.all(np.isfinite(values)) else None
+    return values if values.shape[0] == n_rows and all_finite(values) else None
 
 
 def _orth_source_is_signal_impl(
@@ -467,9 +504,8 @@ def _orth_source_is_signal_impl(
     nbins,
     _orth_sig_cache: dict,
 ) -> bool:
-    """Permutation-significance test (32 perms) on the RAW source column, mirroring EMIT-BOTH's
-    own operand-significance probe -- used ONLY as a cheap fallback when the source did NOT already
-    survive the screen, so a basis on a genuinely-real-but-composite-subsumed source still gets a fair shot."""
+    """Permutation-significance test (32 perms) on the RAW source column, mirroring EMIT-BOTH's own operand-significance probe -- used ONLY as a cheap fallback when
+    the source did NOT already survive the screen, so a basis on a genuinely-real-but-composite-subsumed source still gets a fair shot."""
     if _src_name in _orth_sig_cache:
         return bool(_orth_sig_cache[_src_name])
     _sig = True  # estimator error -> do not silently drop a possibly-genuine source
@@ -478,16 +514,12 @@ def _orth_source_is_signal_impl(
         try:
             from mlframe.feature_selection.filters.permutation import mi_direct as _orth_mi_direct
 
-            # was briefly tightened to npermutations=200/alpha=0.02 (6.25x the EMIT-BOTH
-            # default 32/0.05) on the theory this probe's coarse resolution let noise sources through
-            # on test_biz_val_suite_mrmr_multiclass_excludes_noise. That theory did not survive
-            # direct testing -- swept npermutations 3->25 against the real fixture with ZERO change
-            # in outcome, proving this probe was never the actual admission mechanism (the real cause
-            # was the core MI-relevance confirm-screen's floor, fixed via a per-test
-            # min_relevance_gain_frac override, unrelated to this probe). Keeping the tightened
-            # value paid a real cost with no correctness benefit: test_all_enabled_fit_under_30s
-            # regressed to 43-50s (30s budget) purely from this probe's 6.25x cost on fixtures that
-            # call it often. Reverted to the EMIT-BOTH default (32/0.05).
+            # was briefly tightened to npermutations=200/alpha=0.02 (6.25x the EMIT-BOTH default 32/0.05) on the theory this probe's coarse resolution let noise sources
+            # through on test_biz_val_suite_mrmr_multiclass_excludes_noise. That theory did not survive direct testing -- swept npermutations 3->25 against the real fixture
+            # with ZERO change in outcome, proving this probe was never the actual admission mechanism (the real cause was the core MI-relevance confirm-screen's floor, fixed
+            # via a per-test min_relevance_gain_frac override, unrelated to this probe). Keeping the tightened value paid a real cost with no correctness benefit:
+            # test_all_enabled_fit_under_30s regressed to 43-50s (30s budget) purely from this probe's 6.25x cost on fixtures that call it often. Reverted to the EMIT-BOTH
+            # default (32/0.05).
             _r = _orth_mi_direct(
                 data,
                 x=(int(_src_idx),),
@@ -547,12 +579,11 @@ def _composite_subsumption_readd_pass(self, X, selected_vars, _y_np, data, cols,
                 _cols_index_r = {c: i for i, c in enumerate(cols)}
                 _sv_set_r = set(selected_vars)
                 _readd_raw = []
-                # RELEVANCE GATE on the re-add. The held-out single-split R^2 increment alone is an UNCORRECTED linear-usability test: an
-                # unregularised regressor overfits idiosyncratic noise on one ~n/3 val split enough to clear the loose 0.005 floor for a
-                # feature the relevance screen correctly rejected as within-null (e.g. decoy = x_real**2 on y = sign(x_real): MI ~ 0.00014,
-                # below the effective floor, corr -0.04, yet R^2 incr ~0.011). Require the candidate to ALSO clear the SAME marginal-MI
-                # relevance floor the screen used (absolute effective floor AND the relative-to-strongest floor) so a below-null raw cannot
-                # be resurrected by linear-usability alone - this re-opened exactly the hole the screen floor closes.
+                # RELEVANCE GATE on the re-add. The held-out single-split R^2 increment alone is an UNCORRECTED linear-usability test: an unregularised regressor overfits
+                # idiosyncratic noise on one ~n/3 val split enough to clear the loose 0.005 floor for a feature the relevance screen correctly rejected as within-null (e.g. decoy
+                # = x_real**2 on y = sign(x_real): MI ~ 0.00014, below the effective floor, corr -0.04, yet R^2 incr ~0.011). Require the candidate to ALSO clear the SAME
+                # marginal-MI relevance floor the screen used (absolute effective floor AND the relative-to-strongest floor) so a below-null raw cannot be resurrected by
+                # linear-usability alone - this re-opened exactly the hole the screen floor closes.
                 _rp_rel_floor = float(_effective_min_relevance_gain)
                 _rp_rel_frac = float(getattr(self, "min_relevance_gain_relative_to_first", 0.0) or 0.0)
                 _rp_max_mi = max((float(_v) for _v in cached_MIs.values()), default=0.0) if isinstance(cached_MIs, dict) else 0.0

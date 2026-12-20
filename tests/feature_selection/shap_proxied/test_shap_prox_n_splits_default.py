@@ -1,14 +1,12 @@
 """Pin ``ShapProxiedFS.n_splits`` default + biz_value recall non-regression at the new default.
 
-The OOF-SHAP stage cost scales linearly with ``n_splits``. iter86 measured recall across
-narrow (n=2000, p=200), C3-tier (n=2000, p=2000) and wide (n=5000, p=10000) synthetic regimes
-and saw recall hold within 1 informative of the prior 5-fold default while OOF-SHAP wall dropped
-41-51% on the wide/C3 regimes where the stage dominates. Default moved from 5 to 3.
+The OOF-SHAP stage cost scales linearly with ``n_splits``. iter86 measured recall across narrow (n=2000, p=200), C3-tier (n=2000, p=2000) and wide (n=5000,
+p=10000) synthetic regimes and saw recall hold within 1 informative of the prior 5-fold default while OOF-SHAP wall dropped 41-51% on the wide/C3 regimes where
+the stage dominates. Default moved from 5 to 3.
 
 Two tests:
   * unit: the constructor default is 3 (sklearn-clone friendly; no hidden migration).
-  * biz_value: recall at the new default on a C3-tier regime is non-regressed -- floors leave
-    one-feature slack so seed/HW jitter doesn't flake the gate.
+  * biz_value: recall at the new default on a C3-tier regime is non-regressed -- floors leave one-feature slack so seed/HW jitter doesn't flake the gate.
 """
 
 from __future__ import annotations
@@ -38,10 +36,8 @@ pytest.importorskip("xgboost")
 def test_biz_val_n_splits_default_recall_holds_on_c3_regime():
     """Recall non-regression at the new default on a C3-tier regime.
 
-    Measured iter86 sweep (seed=0): n_splits=3 recovers 16/20 informatives on this regime, beating
-    n_splits=4 (14/20) and matching/beating n_splits=5 (15/20). Floor 12/20 leaves a 4-feature slack
-    for seed/HW jitter -- well below the measured 16 but above any drift that would actually warrant
-    reopening the default.
+    Measured iter86 sweep (seed=0): n_splits=3 recovers 16/20 informatives on this regime, beating n_splits=4 (14/20) and matching/beating n_splits=5 (15/20). Floor
+    12/20 leaves a 4-feature slack for seed/HW jitter -- well below the measured 16 but above any drift that would actually warrant reopening the default.
     """
     from mlframe.feature_selection._benchmarks._shap_proxy_regime_data import make_regime_dataset
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS

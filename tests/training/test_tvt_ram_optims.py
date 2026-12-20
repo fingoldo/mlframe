@@ -1,10 +1,8 @@
 """Regression coverage for TVT-run RAM optimizations (2026-05-30).
 
-User-requested batch: leak-corr in-place mutation (1), PipelineCache budget
-clamp (3), auto-drop analyzer candidates (4), auto-drop near-duplicate pairs (5).
+User-requested batch: leak-corr in-place mutation (1), PipelineCache budget clamp (3), auto-drop analyzer candidates (4), auto-drop near-duplicate pairs (5).
 
-Each test asserts the observable behaviour: dtype/shape preservation, drop set
-correctness, train-only invariant.
+Each test asserts the observable behaviour: dtype/shape preservation, drop set correctness, train-only invariant.
 """
 
 from __future__ import annotations
@@ -18,8 +16,7 @@ import pytest
 
 
 # ---------------------------------------------------------------------------
-# Fix 1 - leak-corr in-place mutation: _filter_features doesn't double the peak
-# allocation. Black-box check: pre-fix logic still rejects strongly y-correlated
+# Fix 1 - leak-corr in-place mutation: _filter_features doesn't double the peak allocation. Black-box check: pre-fix logic still rejects strongly y-correlated
 # columns, in-place mutation doesn't corrupt the survivor set.
 # ---------------------------------------------------------------------------
 def test_1_leak_corr_filter_drops_strong_y_correlate_after_in_place_fix():
@@ -73,8 +70,7 @@ def test_3_pipeline_cache_default_in_behavior_config_is_0p15():
 
 
 def test_3_pipeline_cache_budget_clamped_to_available_minus_16gb_floor():
-    """When available is small (mock 20 GB), the clamp ensures the cache budget
-    never exceeds available - 16 GB floor; the 2 GB minimum prevents the cap from
+    """When available is small (mock 20 GB), the clamp ensures the cache budget never exceeds available - 16 GB floor; the 2 GB minimum prevents the cap from
     collapsing to zero on a fully-saturated host."""
     from mlframe.training.strategies import pipeline_cache as mod
 
@@ -95,8 +91,7 @@ def test_3_pipeline_cache_budget_clamped_to_available_minus_16gb_floor():
 
 
 # ---------------------------------------------------------------------------
-# Fix 4 + 5 - analyzer auto-drop. Train-only derivation, then propagated to
-# val and test for schema alignment.
+# Fix 4 + 5 - analyzer auto-drop. Train-only derivation, then propagated to val and test for schema alignment.
 # ---------------------------------------------------------------------------
 def test_4_5_auto_drop_helper_strips_drop_candidates_and_near_duplicates():
     """4 5 auto drop helper strips drop candidates and near duplicates."""
@@ -138,11 +133,9 @@ def test_4_5_auto_drop_helper_strips_drop_candidates_and_near_duplicates():
         metadata=metadata,
         verbose=False,
     )
-    # nan_heavy + low_var dropped (candidates), AND one of (good_a, dup_of_a).
-    # The helper picks the alphabetically-larger of the pair via max(a, b); 'g' > 'd' lexicographically,
-    # so max("good_a", "dup_of_a") == "good_a" -- the ORIGINAL version of this assertion expected
-    # "dup_of_a" to survive, which has the comparison backwards (Python string ordering is by codepoint,
-    # not by which name "sounds" like the duplicate).
+    # nan_heavy + low_var dropped (candidates), AND one of (good_a, dup_of_a). The helper picks the alphabetically-larger of the pair via max(a, b); 'g' > 'd'
+    # lexicographically, so max("good_a", "dup_of_a") == "good_a" -- the ORIGINAL version of this assertion expected "dup_of_a" to survive, which has the comparison
+    # backwards (Python string ordering is by codepoint, not by which name "sounds" like the duplicate).
     assert set(dropped) == {"nan_heavy", "low_var", "good_a"}, dropped
     # All three splits lose the same columns.
     for df, _n_expected in ((train_out, 2), (val_out, 2), (test_out, 2)):
@@ -190,10 +183,8 @@ def test_4_5_default_behavior_config_enables_both_drops():
 
 
 def test_4_5_train_only_derivation_val_test_stats_never_consulted():
-    """Train-only invariant: even if val/test contain a column with WORSE NaN
-    fraction or zero variance, the drop set is computed from the TRAIN report
-    only. The helper just propagates the train-derived drop list to val/test;
-    val/test column stats never enter the decision."""
+    """Train-only invariant: even if val/test contain a column with WORSE NaN fraction or zero variance, the drop set is computed from the TRAIN report only. The
+    helper just propagates the train-derived drop list to val/test; val/test column stats never enter the decision."""
     pl = pytest.importorskip("polars")
     from mlframe.training.core._main_train_suite_target_distribution import (
         _maybe_auto_drop_after_feature_analyzer,
@@ -201,9 +192,7 @@ def test_4_5_train_only_derivation_val_test_stats_never_consulted():
 
     # Train: every column is healthy.
     train_df = pl.DataFrame({"feat": [1.0, 2.0, 3.0]})
-    # Val + test: same column is now all-NaN. This is a DRIFT scenario, not
-    # something the auto-drop should react to (val/test must never drive
-    # train-time decisions).
+    # Val + test: same column is now all-NaN. This is a DRIFT scenario, not something the auto-drop should react to (val/test must never drive train-time decisions).
     val_df = pl.DataFrame({"feat": [None, None, None]})
     test_df = pl.DataFrame({"feat": [None, None, None]})
     fd_report = SimpleNamespace(

@@ -14,13 +14,9 @@ def _impute_and_scale_steps(self, imputer, _cats_passthrough_raw, steps, cat_fea
     """Stage of ``build_pipeline``."""
     if self.requires_imputation:
         if imputer is not None:
-            # inf -> NaN BEFORE the imputer so the imputer fills inf too
-            # (SimpleImputer only handles NaN). Guards the inf-intolerant
-            # scaler / linear / MLP when the global fix_infinities flag is
-            # off. Paired with the imputer so the introduced NaN is always
-            # filled; no-op on finite data. Restricted to numeric columns
-            # when raw cats must pass through (inf-replace on a string cat
-            # column is a no-op anyway, but the imputer would choke on it).
+            # inf -> NaN BEFORE the imputer so the imputer fills inf too (SimpleImputer only handles NaN). Guards the inf-intolerant scaler / linear / MLP when the global
+            # fix_infinities flag is off. Paired with the imputer so the introduced NaN is always filled; no-op on finite data. Restricted to numeric columns when raw cats
+            # must pass through (inf-replace on a string cat column is a no-op anyway, but the imputer would choke on it).
             if _cats_passthrough_raw:
                 steps.append(("inf_to_nan", _NumericOnlyTransformer(_InfToNaNTransformer(), cat_features)))
                 steps.append(("imp", _NumericOnlyTransformer(imputer, cat_features)))
@@ -43,18 +39,11 @@ def _impute_and_scale_steps(self, imputer, _cats_passthrough_raw, steps, cat_fea
                 steps.append(("scaler", _NumericOnlyTransformer(scaler, cat_features)))
             else:
                 steps.append(("scaler", scaler))
-            # Guarantee float32 output: SimpleImputer/StandardScaler
-            # upcast float32 -> float64 on older sklearn, doubling the
-            # cached transformed-frame memory (the prod 4.1M x 470 linear
-            # path sat at 15 GB float64 / RAM 111->128 GB). The cast keeps
-            # the numeric output (and PipelineCache entry) float32.
-            # Uses a tiny custom transformer (not FunctionTransformer)
-            # because sklearn 1.8's feature_names_out="one-to-one"
-            # validator crashes on numpy 0-d at transform-time on the
-            # test split (TypeError: iteration over a 0-d array). When raw
-            # cats pass through they may still be string/category dtype
-            # here (the estimator factorizes them later), so the float32
-            # cast must skip them or it raises on the string column.
+            # Guarantee float32 output: SimpleImputer/StandardScaler upcast float32 -> float64 on older sklearn, doubling the cached transformed-frame memory (the prod 4.1M x
+            # 470 linear path sat at 15 GB float64 / RAM 111->128 GB). The cast keeps the numeric output (and PipelineCache entry) float32. Uses a tiny custom transformer
+            # (not FunctionTransformer) because sklearn 1.8's feature_names_out="one-to-one" validator crashes on numpy 0-d at transform-time on the test split (TypeError:
+            # iteration over a 0-d array). When raw cats pass through they may still be string/category dtype here (the estimator factorizes them later), so the float32 cast
+            # must skip them or it raises on the string column.
             if _cats_passthrough_raw:
                 steps.append(("to_float32", _NumericOnlyTransformer(_Float32CastTransformer(), cat_features)))
             else:

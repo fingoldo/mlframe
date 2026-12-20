@@ -1,8 +1,7 @@
 """biz_value + unit + regression tests for the debiased binned ECE estimator.
 
-The headline ECE in ``fast_calibration_report`` defaults to ``compute_ece_debiased`` because the plug-in
-binned ECE positively overstates miscalibration by the per-bin Bernoulli sampling noise. These tests pin
-the measured win (bias-vs-truth more than halved on calibrated synthetics) so a regression that silently
+The headline ECE in ``fast_calibration_report`` defaults to ``compute_ece_debiased`` because the plug-in binned ECE positively overstates miscalibration by the
+per-bin Bernoulli sampling noise. These tests pin the measured win (bias-vs-truth more than halved on calibrated synthetics) so a regression that silently
 reverts to the plug-in estimator or breaks the noise correction trips the suite.
 
 Bench: ``mlframe/metrics/_benchmarks/bench_ece_debiased.py`` -- debiased wins ~80% of (scenario,seed)

@@ -16,9 +16,8 @@ from sklearn.metrics import roc_auc_score, mean_squared_error
 
 from mlframe.evaluation.bootstrap import bootstrap_metric, bootstrap_metrics, delong_test
 
-# Every test in this module exercises only synthetic data at n<=4000 with default bootstrap n=200-300; wall-time
-# stays well under 2s per test. Marking as ``fast`` so the ``pytest -m fast`` smoke run keeps these in scope per the
-# B2 #6 audit observation that ``@pytest.mark.fast`` had unrealistically narrow adoption.
+# Every test in this module exercises only synthetic data at n<=4000 with default bootstrap n=200-300; wall-time stays well under 2s per test. Marking as ``fast``
+# so the ``pytest -m fast`` smoke run keeps these in scope per the B2 #6 audit observation that ``@pytest.mark.fast`` had unrealistically narrow adoption.
 pytestmark = [pytest.mark.fast]
 
 
@@ -130,8 +129,7 @@ def _bm_metric_set():
 
 @pytest.mark.parametrize("stratified", [True, False])
 def test_bootstrap_metrics_bit_identical_to_per_metric(stratified):
-    """bootstrap_metrics sharing one resample loop must yield per-metric results
-    bit-identical to calling bootstrap_metric once per metric with the same seed
+    """bootstrap_metrics sharing one resample loop must yield per-metric results bit-identical to calling bootstrap_metric once per metric with the same seed
     (identical index sequence; a metric raising never advances the RNG)."""
     y, score = _make_binary_auc_data(n=3000, seed=3)
     p = 1.0 / (1.0 + np.exp(-score))  # squash to [0,1] for brier/log_loss
@@ -182,8 +180,7 @@ def test_bootstrap_metrics_bca_matches_per_metric_bca():
 
 
 def test_bootstrap_metrics_isolates_a_failing_metric():
-    """A metric that raises on every resample gets an ``error`` entry; the other
-    metrics still return valid CIs (one bad metric must not sink the batch)."""
+    """A metric that raises on every resample gets an ``error`` entry; the other metrics still return valid CIs (one bad metric must not sink the batch)."""
     y, score = _make_binary_auc_data(n=1500, seed=5)
     p = 1.0 / (1.0 + np.exp(-score))
 
@@ -219,10 +216,9 @@ def test_delong_degenerate_returns_nan_p():
 
 
 def test_jackknife_mean_metric_matches_gather_and_is_On():
-    """The O(n) algebraic jackknife (_jackknife_mean_metric) must match the generic gather jackknife
-    (_jackknife_metric) to sum-reduction-order FP noise for mean-decomposable metrics, and drive BCa CI bounds that
-    match the generic path to ~1e-9. Regression sensor for the 517x bootstrap-jackknife optimization (log_loss/brier/
-    rmse): re-gathering n-1 rows + recomputing the metric per leave-out point is replaced by LOO_i=(sum-row_i)/(n-1)."""
+    """The O(n) algebraic jackknife (_jackknife_mean_metric) must match the generic gather jackknife (_jackknife_metric) to sum-reduction-order FP noise for
+    mean-decomposable metrics, and drive BCa CI bounds that match the generic path to ~1e-9. Regression sensor for the 517x bootstrap-jackknife optimization
+    (log_loss/brier/ rmse): re-gathering n-1 rows + recomputing the metric per leave-out point is replaced by LOO_i=(sum-row_i)/(n-1)."""
     import numpy as np
     from mlframe.evaluation.bootstrap import (
         _jackknife_metric,
@@ -272,9 +268,8 @@ def test_jackknife_mean_metric_matches_gather_and_is_On():
 
 
 def test_jackknife_auc_matches_gather_bit_identical():
-    """The placement-value ROC-AUC jackknife (_jackknife_auc) must be BIT-IDENTICAL to re-running the AUC on the n-1
-    kept rows (the generic gather idx-jackknife), on both continuous and tied scores, and drive an identical BCa CI.
-    Regression sensor for the 159x AUC-jackknife optimization (33.7s -> 0.21s at n=300k)."""
+    """The placement-value ROC-AUC jackknife (_jackknife_auc) must be BIT-IDENTICAL to re-running the AUC on the n-1 kept rows (the generic gather idx-jackknife), on
+    both continuous and tied scores, and drive an identical BCa CI. Regression sensor for the 159x AUC-jackknife optimization (33.7s -> 0.21s at n=300k)."""
     import numpy as np
     from mlframe.evaluation.bootstrap import _jackknife_auc, _jackknife_metric_idx, bootstrap_metrics
     from mlframe.metrics.core import make_bootstrap_auc_resampler
@@ -315,11 +310,10 @@ def test_jackknife_auc_matches_gather_bit_identical():
 
 
 def test_bootstrap_metric_per_row_resample_fastpath_matches_generic():
-    """The per-row resample fast path (each resample = reduce_fn(mean(per_row[idx])), one gather + mean, vs gathering
-    both y[idx]/p[idx] and recomputing the metric) must match the generic metric_fn resample path to sum-reduction-order
-    FP noise on the CI bounds, for a mean-decomposable metric (RMSE). Regression sensor for the 3.1x RMSE-bootstrap
-    optimization; also pins the both-classes gate (a requires_both_classes=True per-row spec must NOT engage the fast
-    path, since it can't reproduce the metric's single-class NaN skip)."""
+    """The per-row resample fast path (each resample = reduce_fn(mean(per_row[idx])), one gather + mean, vs gathering both y[idx]/p[idx] and recomputing the metric)
+    must match the generic metric_fn resample path to sum-reduction-order FP noise on the CI bounds, for a mean-decomposable metric (RMSE). Regression sensor for
+    the 3.1x RMSE-bootstrap optimization; also pins the both-classes gate (a requires_both_classes=True per-row spec must NOT engage the fast path, since it can't
+    reproduce the metric's single-class NaN skip)."""
     import numpy as np
     from mlframe.evaluation.bootstrap import bootstrap_metric
     from mlframe.metrics.scoring import fast_rmse
@@ -339,10 +333,9 @@ def test_bootstrap_metric_per_row_resample_fastpath_matches_generic():
 
 
 def test_bootstrap_metric_per_row_fastpath_batching_is_bit_identical_to_manual_per_iteration():
-    """The per-row-fast-path's vectorized-CHUNK batching (numpy's Generator draws the same bit-stream
-    whether pulled as n_bootstrap separate size=n calls or one size=(chunk, n) call) must be
-    bit-identical to computing the same formula (gather precomputed per-row values via idx, .mean(),
-    reduce) one resample at a time -- the invariant the batching change relies on."""
+    """The per-row-fast-path's vectorized-CHUNK batching (numpy's Generator draws the same bit-stream whether pulled as n_bootstrap separate size=n calls or one
+    size=(chunk, n) call) must be bit-identical to computing the same formula (gather precomputed per-row values via idx, .mean(), reduce) one resample at a time --
+    the invariant the batching change relies on."""
     import numpy as np
     from mlframe.evaluation.bootstrap import bootstrap_metric
 

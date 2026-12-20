@@ -56,11 +56,9 @@ def mutual_information_score(y: np.ndarray, y_preds: np.ndarray) -> float:
     """Estimate the mutual information (in nats) between true outcomes ``y`` and predictions ``y_preds``.
 
     Thin wrapper over the k-nearest-neighbour MI estimator of ``mlframe.feature_selection.filters._ksg_dispatch`` (sklearn's ``mutual_info_regression``,
-    Kraskov/Stoegbauer/Grassberger) with ``n_neighbors=2``. Both inputs are reshaped to column
-    vectors; the single scalar MI estimate is returned. Higher is better (more shared information
-    between prediction and outcome). This is NOT the Hyvarinen score (a proper scoring rule based on
-    the score function of the density) despite the historical misnomer - see the deprecated
-    ``hyvarinen_score`` alias below.
+    Kraskov/Stoegbauer/Grassberger) with ``n_neighbors=2``. Both inputs are reshaped to column vectors; the single scalar MI estimate is returned. Higher is better
+    (more shared information between prediction and outcome). This is NOT the Hyvarinen score (a proper scoring rule based on the score function of the density)
+    despite the historical misnomer - see the deprecated ``hyvarinen_score`` alias below.
     """
     if shape_of(y)[0] <= 2:
         # sklearn's KNN MI estimator requires n_samples > n_neighbors (=2); return NaN on a degenerate tiny
@@ -69,7 +67,7 @@ def mutual_information_score(y: np.ndarray, y_preds: np.ndarray) -> float:
     from mlframe.feature_selection.filters.shared import ksg_mi_columns
 
     # the repository's own kernels give sklearn's estimate (scaling, Kraskov noise stream, radius); the seed is fixed, so the score is the same on every call
-    return float(ksg_mi_columns(y.reshape(-1, 1), np.asarray(y_preds).ravel(), discrete_target=False, n_neighbors=2, random_state=0)[0])
+    return float(ksg_mi_columns(np.asarray(y).reshape(-1, 1), np.asarray(y_preds).ravel(), discrete_target=False, n_neighbors=2, random_state=0)[0])
 
 
 def hyvarinen_score(y: np.ndarray, y_preds: np.ndarray) -> float:
@@ -101,27 +99,20 @@ def crps(y: np.ndarray, y_preds: np.ndarray) -> float:
 # Core functionality
 # ----------------------------------------------------------------------------------------------------------------------------
 
-# Everything here except BR is computed on the ~nbins BINNED reliability-curve points, not on the observations, and is
-# named "_curve" so it is not read as the per-sample metric of the same name: fed two length-20 pocket vectors, CRPS
-# degenerates to the mean absolute reliability-curve gap - roughly an order of magnitude below a per-sample CRPS on
-# the same data - and R2 becomes the fit of the curve to the diagonal.
+# Everything here except BR is computed on the ~nbins BINNED reliability-curve points, not on the observations, and is named "_curve" so it is not read as the
+# per-sample metric of the same name: fed two length-20 pocket vectors, CRPS degenerates to the mean absolute reliability-curve gap - roughly an order of
+# magnitude below a per-sample CRPS on the same data - and R2 becomes the fit of the curve to the diagonal.
 METRICS_TO_SHOW = {
     #
     "R2_curve": fast_r2_score,
     # "EV": explained_variance_score,
     #
-    # "MSE": mean_squared_error,
-    # "MSLE":mean_squared_log_error,
-    # "MAE": mean_absolute_error,
-    # "MAPE": mean_absolute_percentage_error,
-    # "MEAE": median_absolute_error,
+    # "MSE": mean_squared_error, "MSLE":mean_squared_log_error, "MAE": mean_absolute_error, "MAPE": mean_absolute_percentage_error, "MEAE": median_absolute_error,
     "BR": fast_brier_score_loss,
     # "MI": mutual_information_score,
     "CRPS_curve": crps,
     #
-    # "MPL": mean_pinball_loss,
-    # "SEP": get_separation_percent,
-    # "BL": get_betting_loss,
+    # "MPL": mean_pinball_loss, "SEP": get_separation_percent, "BL": get_betting_loss,
 }
 
 
@@ -185,9 +176,8 @@ def make_custom_calibration_plot(
             figsize=figsize,
         )
 
-    # Non-integer class labels (strings, arbitrary objects) can't index into probs[:, pos_label]
-    # or ax_probs[pos_label]. Enumerate classes and use the positional index for indexing;
-    # keep the original class value for label/title/metric keys.
+    # Non-integer class labels (strings, arbitrary objects) can't index into probs[:, pos_label] or ax_probs[pos_label]. Enumerate classes and use the positional
+    # index for indexing; keep the original class value for label/title/metric keys.
     for plot_idx, pos_label in enumerate(classes):
 
         title = f"Calibration plot for {display_labels.get(pos_label,'class '+str(pos_label))}:"
@@ -231,15 +221,15 @@ def make_custom_calibration_plot(
                 title=title,
                 append=True,
                 nbins=nbins,
+                skip_plotting=skip_plotting,
             )
-    if skip_plotting:
+    if skip_plotting and fig is not None:
         plt.close(fig)
     return fig, metrics
 
 
-# cache=True + nogil=True + fastmath=False: caches compiled code across interpreter runs
-# (cuts repeat-session warm-up) and releases the GIL for threaded callers. Signature
-# intentionally left unspecified because callers pass both int and float dtypes for y_true.
+# cache=True + nogil=True + fastmath=False: caches compiled code across interpreter runs (cuts repeat-session warm-up) and releases the GIL for threaded callers.
+# Signature intentionally left unspecified because callers pass both int and float dtypes for y_true.
 @njit(cache=True, nogil=True, fastmath=False)
 def bin_predictions(
     y_true: np.ndarray,
@@ -249,10 +239,9 @@ def bin_predictions(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Equal-mass reliability binning: split rows (ordered by ``indices``) into ``nbins`` equal-population pockets.
 
-    Numba kernel. ``indices`` should sort ``y_pred`` ascending; each pocket's mean predicted probability and
-    mean observed outcome (both NaN-aware) form one point of the reliability curve. Returns
-    ``(pockets_predicted, pockets_true, data)`` where ``data`` has one row per bin with columns
-    ``[avg_pred, sum_true, count, avg_true]``.
+    Numba kernel. ``indices`` should sort ``y_pred`` ascending; each pocket's mean predicted probability and mean observed outcome (both NaN-aware) form one point
+    of the reliability curve. Returns ``(pockets_predicted, pockets_true, data)`` where ``data`` has one row per bin with columns ``[avg_pred, sum_true, count,
+    avg_true]``.
     """
     pockets_predicted, pockets_true = np.zeros(nbins, dtype=np.float64), np.zeros(nbins, dtype=np.float64)
     data = np.zeros((nbins, 4), dtype=np.float64)
@@ -264,15 +253,12 @@ def bin_predictions(
             r = s
         else:
             r = lo + bin_size
-        # nanmean so a NaN in y_pred/y_true within a bin doesn't poison the (avg_x, avg_y) pair -> propagates
-        # into ECE/MCE numbers reported on the calibration chart. Operator may spot the NaN bin but the
-        # numeric metrics would be silently wrong.
-        # bench-attempt-rejected (2026-07): fusing these two np.nanmean passes into a single scalar
-        # nan-aware loop over indices[lo:r] was bit-identical but SLOWER at typical n: the vectorized
-        # y_pred[indices[lo:r]] gather feeds np.nanmean a contiguous SIMD-friendly buffer, whereas the
-        # fused loop does two random-access gathers per element (poor cache locality). n=1e6/nbins=20
-        # 15.3ms->27.7ms (0.55x), n=1e5/nbins=20+10%NaN 0.58ms->1.27ms (0.46x). Only wins when nbins
-        # is large vs n (per-call nanmean overhead dominates), which is not the ECE common case.
+        # nanmean so a NaN in y_pred/y_true within a bin doesn't poison the (avg_x, avg_y) pair -> propagates into ECE/MCE numbers reported on the calibration chart.
+        # Operator may spot the NaN bin but the numeric metrics would be silently wrong.
+        # bench-attempt-rejected (2026-07): fusing these two np.nanmean passes into a single scalar nan-aware loop over indices[lo:r] was bit-identical but SLOWER at
+        # typical n: the vectorized y_pred[indices[lo:r]] gather feeds np.nanmean a contiguous SIMD-friendly buffer, whereas the fused loop does two random-access gathers
+        # per element (poor cache locality). n=1e6/nbins=20 15.3ms->27.7ms (0.55x), n=1e5/nbins=20+10%NaN 0.58ms->1.27ms (0.46x). Only wins when nbins is large vs n
+        # (per-call nanmean overhead dominates), which is not the ECE common case.
         avg_x = np.nanmean(y_pred[indices[lo:r]])
         avg_y = np.nanmean(y_true[indices[lo:r]])
         pockets_predicted[i] = avg_x
@@ -291,26 +277,29 @@ def estimate_calibration_quality_binned(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
     """Bin predictions into equal-mass pockets and score calibration-curve fidelity.
 
-    Argsorts ``y_pred`` (unless ``indices`` given), calls ``bin_predictions`` to build the reliability
-    curve, then evaluates ``metrics_to_show`` (Brier on raw samples; the rest on the binned pockets).
-    ``nbins`` is capped to the sample count. Returns
-    ``(pockets_predicted, pockets_true, data, metrics_dict)``.
+    Argsorts ``y_pred`` (unless ``indices`` given), calls ``bin_predictions`` to build the reliability curve, then evaluates ``metrics_to_show`` (Brier on raw
+    samples; the rest on the binned pockets). ``nbins`` is capped to the sample count. Returns ``(pockets_predicted, pockets_true, data, metrics_dict)``.
 
     Note: the equal-mass binning here is NOT comparable to the equal-width or data-adaptive ECE schemes
     elsewhere in the codebase; compare ECE only within one scheme.
     """
-    # ECE binning scheme here is EQUAL-MASS (equal-count): predictions are argsorted and split into
-    # ``nbins`` equal-population pockets (see ``bin_predictions``). This is NOT comparable to the
-    # equal-width-[0,1] ECE in ``calibration/policy._ece_score`` nor the data-adaptive
+    # ECE binning scheme here is EQUAL-MASS (equal-count): predictions are argsorted and split into ``nbins`` equal-population pockets (see ``bin_predictions``). This
+    # is NOT comparable to the equal-width-[0,1] ECE in ``calibration/policy._ece_score`` nor the data-adaptive
     # [min,max]-span ECE in ``metrics/calibration/_calibration_metrics.compute_ece_and_brier_decomposition``:
     # the three schemes partition the score axis differently, so their ECE numbers differ on the same
     # (y_true, y_pred) and must not be cross-compared - compare only within one scheme.
     _metrics_to_show: "dict[str, Any]" = METRICS_TO_SHOW if metrics_to_show is None else metrics_to_show
     if indices is None:
+        # Rows without a finite prediction (or label) carry no reliability information: argsort would park NaN predictions in the top pocket and mix
+        # their labels into the highest-probability bin, so drop them before binning (bins are then equal-mass over the finite rows).
+        y_pred = np.asarray(y_pred)
+        y_true = np.asarray(y_true)
+        finite = np.isfinite(y_pred) & np.isfinite(y_true)
+        if not finite.all():
+            y_pred, y_true = y_pred[finite], y_true[finite]
         indices = np.argsort(y_pred)
-    # With n_samples < nbins the equal-mass bin_size = s // nbins is 0, so every non-final pocket is an empty
-    # slice and np.nanmean fills the (avg_x, avg_y) pairs with NaN -> silently NaN-laden ECE/CRPS. Cap nbins
-    # to the sample count so each pocket holds at least one row.
+    # With n_samples < nbins the equal-mass bin_size = s // nbins is 0, so every non-final pocket is an empty slice and np.nanmean fills the (avg_x, avg_y) pairs with
+    # NaN -> silently NaN-laden ECE/CRPS. Cap nbins to the sample count so each pocket holds at least one row.
     n_samples = len(y_pred)
     if n_samples == 0:
         raise ValueError("estimate_calibration_quality_binned: empty y_pred")
@@ -325,8 +314,7 @@ def estimate_calibration_quality_binned(
         pockets_true,
         data,
         {
-            # Brier is a per-sample proper scoring rule — compute on raw (y_true, y_pred).
-            # All other metrics evaluate calibration curve fidelity — compute on binned pockets.
+            # Brier is a per-sample proper scoring rule — compute on raw (y_true, y_pred). All other metrics evaluate calibration curve fidelity — compute on binned pockets.
             fname: (f(y_true, y_pred) if f is fast_brier_score_loss else f(pockets_true, pockets_predicted))
             for fname, f in _metrics_to_show.items()
         },
@@ -385,10 +373,9 @@ def show_classifier_calibration(
 ) -> dict | list | pd.DataFrame | None:
     """Plot a reliability (calibration) curve for one class and return its calibration metrics.
 
-    Splits the data into ``nintervals`` sequential chunks, bins each via ``estimate_calibration_quality_binned``,
-    and (unless ``skip_plotting``) draws predicted-vs-observed points against the perfect-calibration diagonal on
-    ``ax``. Returns the metrics dict for a single interval, a list of dicts for multiple intervals, the per-bin
-    table as a DataFrame when ``show_table=True``, or ``None`` if binning fails.
+    Splits the data into ``nintervals`` sequential chunks, bins each via ``estimate_calibration_quality_binned``, and (unless ``skip_plotting``) draws
+    predicted-vs-observed points against the perfect-calibration diagonal on ``ax``. Returns the metrics dict for a single interval, a list of dicts for multiple
+    intervals, the per-bin table as a DataFrame when ``show_table=True``, or ``None`` if binning fails.
     """
     if nintervals < 1:
         raise ValueError(f"show_classifier_calibration: nintervals must be >= 1, got {nintervals}")
@@ -402,9 +389,8 @@ def show_classifier_calibration(
     if ax is None:
         ax = plt
 
-    # Collect per-interval performances (previous code only returned the last interval).
-    # Initialised before the loop so the show_table / empty-all_performances return branches
-    # below never read an unbound name when nintervals == 0 (the loop body never runs).
+    # Collect per-interval performances (previous code only returned the last interval). Initialised before the loop so the show_table / empty-all_performances return
+    # branches below never read an unbound name when nintervals == 0 (the loop body never runs).
     all_performances: list = []
     data: np.ndarray = np.empty((0, 4))
     performances: dict = {}
@@ -428,9 +414,8 @@ def show_classifier_calibration(
                 y_true[lo:r], y_pred[lo:r], nbins=nbins, indices=slice_indices, metrics_to_show=metrics_to_show
             )
         except (ValueError, ZeroDivisionError, IndexError):
-            # Expected data-shape / empty-interval failures from binning: log and abort this call, returning None.
-            # Narrowed from a bare ``except Exception`` so genuinely unexpected errors (bugs, KeyboardInterrupt,
-            # programming errors) propagate instead of being silently swallowed into a None return.
+            # Expected data-shape / empty-interval failures from binning: log and abort this call, returning None. Narrowed from a bare ``except Exception`` so genuinely
+            # unexpected errors (bugs, KeyboardInterrupt, programming errors) propagate instead of being silently swallowed into a None return.
             log_throttle(logger, "calibration_quality_binned_failed", logging.ERROR, "estimate_calibration_quality_binned failed for slice [%d:%d]", lo, r, exc_info=True)
             return None
         all_performances.append(performances)
@@ -440,13 +425,11 @@ def show_classifier_calibration(
             all_x.append(np.asarray(x))
             all_y.append(np.asarray(y))
         lo = r
-    # Derived from title only; needed by the show_table branch too, so it must be bound even when
-    # skip_plotting short-circuits the plotting block below.
+    # Derived from title only; needed by the show_table branch too, so it must be bound even when skip_plotting short-circuits the plotting block below.
     is_profit = "profit" in title.lower()
     if not skip_plotting:
-        # Span the diagonal reference line across ALL plotted intervals, not just the last one --
-        # per-interval x/y ranges can differ, so using only the last interval's min/max would draw a
-        # diagonal that visually mis-spans the earlier intervals' points.
+        # Span the diagonal reference line across ALL plotted intervals, not just the last one -- per-interval x/y ranges can differ, so using only the last interval's
+        # min/max would draw a diagonal that visually mis-spans the earlier intervals' points.
         x_min = min(float(np.min(a)) for a in all_x)
         x_max = max(float(np.max(a)) for a in all_x)
         _finish_calibration_axes(ax, title, nbins, len(y_true), x_min, x_max, append, is_profit)
@@ -456,8 +439,7 @@ def show_classifier_calibration(
         else:
             return pd.DataFrame(data, columns=["Prob", "Won", "Predicted", "Freq"])
     else:
-        # Return all intervals when more than one was requested; preserve previous
-        # single-dict contract for nintervals == 1.
+        # Return all intervals when more than one was requested; preserve previous single-dict contract for nintervals == 1.
         if nintervals == 1:
             return all_performances[0] if all_performances else performances
         return all_performances
@@ -467,16 +449,13 @@ def show_classifier_calibration(
 # Probability Integral Transform (PIT)
 # ---------------------------------------------------------------------------------------------------------------
 #
-# BINARY PIT CAVEAT (applies to every GoF statistic below - KS / Cramer-von Mises / Anderson-Darling /
-# chi-square / ECI / MSD / WPD):
-# The PIT construction ``pit = where(y==1, p, 1-p)`` yields a genuinely continuous Uniform(0,1) only for a
-# continuous forecast of a continuous outcome. For a BINARY outcome the PIT is a TWO-ATOM MIXTURE (mass at p
-# and at 1-p per row), NOT a continuous Uniform(0,1) even when the model is perfectly calibrated. All the
-# distribution-vs-uniform GoF tests below therefore SYSTEMATICALLY REJECT well-calibrated binary models (the
-# empirical CDF is a step function that cannot match the continuous uniform CDF), so their p-values are not
-# interpretable for binary calibration. For binary models prefer a reliability-diagram / ECE-style metric
-# (see ``estimate_calibration_quality_binned`` here and ``calibration/policy._ece_score``); treat these PIT
-# statistics as relative-ranking diagnostics only, never as absolute calibration hypothesis tests.
+# BINARY PIT CAVEAT (applies to every GoF statistic below - KS / Cramer-von Mises / Anderson-Darling / chi-square / ECI / MSD / WPD):
+# The PIT construction ``pit = where(y==1, p, 1-p)`` yields a genuinely continuous Uniform(0,1) only for a continuous forecast of a continuous outcome. For a
+# BINARY outcome the PIT is a TWO-ATOM MIXTURE (mass at p and at 1-p per row), NOT a continuous Uniform(0,1) even when the model is perfectly calibrated. All the
+# distribution-vs-uniform GoF tests below therefore SYSTEMATICALLY REJECT well-calibrated binary models (the empirical CDF is a step function that cannot match
+# the continuous uniform CDF), so their p-values are not interpretable for binary calibration. For binary models prefer a reliability-diagram / ECE-style metric
+# (see ``estimate_calibration_quality_binned`` here and ``calibration/policy._ece_score``); treat these PIT statistics as relative-ranking diagnostics only, never
+# as absolute calibration hypothesis tests.
 
 
 def build_pit_diagram_spec(
@@ -553,9 +532,8 @@ def plot_pit_diagram(
         plot_outputs: optional plot-output DSL (e.g. ``"matplotlib[png] + plotly[html]"``);
             overrides ``plot_file``'s single-format inference when supplied.
 
-    Routes through the spec pipeline (``build_pit_diagram_spec`` + the renderer) so the PIT
-    histogram shares the single binary-PIT implementation rather than a standalone pyplot
-    figure. The renderer closes its figure afterwards and shows only on an interactive backend.
+    Routes through the spec pipeline (``build_pit_diagram_spec`` + the renderer) so the PIT histogram shares the single binary-PIT implementation rather than a
+    standalone pyplot figure. The renderer closes its figure afterwards and shows only on an interactive backend.
     """
     if pit_values is None:
         predicted_probs = np.asarray(predicted_probs)
@@ -603,9 +581,8 @@ def pit_gof_summary(pit_values: np.ndarray) -> dict[str, float]:
     """Compute every PIT-vs-uniform diagnostic in this module for one set of PIT values.
 
     Keys: ``ks``, ``cvm``, ``anderson_darling``, ``chi_square``, ``eci``, ``msd``, ``wpd``. Each value is the
-    corresponding statistic function's output on the same clipped ``[0, 1]`` input. The statistics are relative
-    ranking diagnostics for continuous PIT values; see the binary-PIT caveat above before reading them as tests.
-    Requires a non-empty input (the individual statistics return NaN or raise on an empty array).
+    corresponding statistic function's output on the same clipped ``[0, 1]`` input. The statistics are relative ranking diagnostics for continuous PIT values; see
+    the binary-PIT caveat above before reading them as tests. Requires a non-empty input (the individual statistics return NaN or raise on an empty array).
     """
     pit = np.clip(np.asarray(pit_values, dtype=np.float64), 0.0, 1.0)
     return {
@@ -629,9 +606,8 @@ def cramer_von_mises_statistic(pit_values: np.ndarray) -> float:
 def _anderson_darling_kernel(sorted_pit: np.ndarray, n: int) -> float:
     """Fused single-pass A-D accumulation over the already-sorted PIT array.
 
-    Replaces the numpy path's ``arange`` + reversed-copy + two full ``log`` arrays + ``clip`` array
-    with one in-register loop: each element is clipped to [eps, 1-eps], log'd, paired with its
-    order-symmetric partner, and weighted by ``(2k-1)`` in a single accumulator.
+    Replaces the numpy path's ``arange`` + reversed-copy + two full ``log`` arrays + ``clip`` array with one in-register loop: each element is clipped to [eps,
+    1-eps], log'd, paired with its order-symmetric partner, and weighted by ``(2k-1)`` in a single accumulator.
     """
     eps = 1e-12
     acc = 0.0
@@ -698,14 +674,11 @@ def anderson_darling_statistic(pit_values: np.ndarray) -> float:
 def chi_square_statistic(pit_values: np.ndarray, bins: int = 10) -> float:
     """Calculate the Chi-Square statistic for PIT values (raw statistic only).
 
-    Returns ONLY the raw Pearson chi-square statistic ``sum (O_i - E_i)^2 / E_i`` over the ``bins``
-    equal-width PIT bins against the uniform expectation ``E_i = n / bins``. The associated p-value from
-    ``scipy.stats.chisquare`` is deliberately discarded: it assumes ``dof = bins - 1``, but the expected
-    counts here are FIXED (uniform, no parameters estimated from the data), and - see the binary-PIT caveat
-    above - a binary PIT is a two-atom mixture, not a continuous uniform, so the chi-square reference
-    distribution does not hold. Compare the raw statistic across models/bins as a relative diagnostic; do
-    NOT read it as a calibration hypothesis test. (If a p-value is ever needed, recompute it explicitly with
-    the correct dof rather than trusting the default here.)
+    Returns ONLY the raw Pearson chi-square statistic ``sum (O_i - E_i)^2 / E_i`` over the ``bins`` equal-width PIT bins against the uniform expectation ``E_i = n /
+    bins``. The associated p-value from ``scipy.stats.chisquare`` is deliberately discarded: it assumes ``dof = bins - 1``, but the expected counts here are FIXED
+    (uniform, no parameters estimated from the data), and - see the binary-PIT caveat above - a binary PIT is a two-atom mixture, not a continuous uniform, so the
+    chi-square reference distribution does not hold. Compare the raw statistic across models/bins as a relative diagnostic; do NOT read it as a calibration
+    hypothesis test. (If a p-value is ever needed, recompute it explicitly with the correct dof rather than trusting the default here.)
     """
     # Empty pit_values gives all-zero observed AND expected counts, and chisquare then returns silent NaN
     # (0/0); mirror the n==0 guard in anderson_darling_statistic and surface NaN explicitly.
@@ -738,10 +711,8 @@ def entropy_calibration_index(pit_values: np.ndarray, bins: int = 10, miller_mad
         k_obs = int(np.count_nonzero(counts))
         observed_entropy = observed_entropy + (k_obs - 1) / (2.0 * total)
     eci = uniform_entropy - observed_entropy
-    # The Miller-Madow correction can push observed_entropy above log(bins) on a
-    # genuinely-calibrated (near-uniform) input, driving eci negative below its
-    # perfect-calibration floor of 0, which is meaningless for a "calibration index".
-    # Clamp at 0 (mirrors how _drift.py clamps MM-corrected KL/JS divergences).
+    # The Miller-Madow correction can push observed_entropy above log(bins) on a genuinely-calibrated (near-uniform) input, driving eci negative below its
+    # perfect-calibration floor of 0, which is meaningless for a "calibration index". Clamp at 0 (mirrors how _drift.py clamps MM-corrected KL/JS divergences).
     return float(max(eci, 0.0))
 
 

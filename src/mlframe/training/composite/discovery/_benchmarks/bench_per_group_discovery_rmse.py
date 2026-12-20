@@ -1,22 +1,18 @@
 """Bench: opt-in per-group composite discovery -- honest-holdout RMSE, per-group spec vs single global-forced spec.
 
 Lever: ``CompositeTargetDiscoveryConfig.per_group_discovery_enabled`` (see ``discovery/_per_group.py`` /
-``discovery/_fit.py``'s trailing gated block). The core value proposition: when different groups/clusters genuinely
-have different (base, transform) relationships, forcing ONE globally-discovered spec onto every group is a
-compromise that under-fits every group; per-group discovery (opt-in, >= ``per_group_min_rows`` rows per group,
-default 500) should let each large group keep its own best spec while small/unseen groups still get the safe
-global fallback.
+``discovery/_fit.py``'s trailing gated block). The core value proposition: when different groups/clusters genuinely have different (base, transform)
+relationships, forcing ONE globally-discovered spec onto every group is a compromise that under-fits every group; per-group discovery (opt-in, >=
+``per_group_min_rows`` rows per group, default 500) should let each large group keep its own best spec while small/unseen groups still get the safe global
+fallback.
 
-Honest method (leakage-safe): each group gets its own TRAIN/HOLDOUT split. Discovery (both the global run and each
-qualifying group's own run) only ever sees TRAIN rows. For each group we then train a LightGBM inner model on the
-group's TRAIN rows to predict T = transform(y, base) under (a) the GLOBAL spec forced onto every group and (b) that
-group's OWN per-group-discovered spec, invert to y-scale, and score RMSE on the group's DISJOINT HOLDOUT rows
-(never touched by discovery or by the inner model's fit). No group's holdout ever informs another group's spec or
-inner model.
+Honest method (leakage-safe): each group gets its own TRAIN/HOLDOUT split. Discovery (both the global run and each qualifying group's own run) only ever sees
+TRAIN rows. For each group we then train a LightGBM inner model on the group's TRAIN rows to predict T = transform(y, base) under (a) the GLOBAL spec forced
+onto every group and (b) that group's OWN per-group-discovered spec, invert to y-scale, and score RMSE on the group's DISJOINT HOLDOUT rows (never touched by
+discovery or by the inner model's fit). No group's holdout ever informs another group's spec or inner model.
 
 Scenario: 3 groups with genuinely different DGPs (A: y = base_1 + noise; B: y = 3*base_2 + noise; C: y = pure
-noise, unrelated to either base) plus a small group D (150 rows, below the 500-row per-group floor) to confirm the
-fallback path is exercised. Run:
+noise, unrelated to either base) plus a small group D (150 rows, below the 500-row per-group floor) to confirm the fallback path is exercised. Run:
     python -m mlframe.training.composite.discovery._benchmarks.bench_per_group_discovery_rmse
 """
 from __future__ import annotations

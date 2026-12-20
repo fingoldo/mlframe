@@ -2,13 +2,11 @@
 
 Root cause of 2026-04-22 LGB crash: sklearn Pipeline by default returns numpy arrays.
 When pre_pipeline runs (scaler, selector, encoder), pd.Categorical dtype is lost:
-result is a numpy object array of strings. LGB's sklearn wrapper then takes the
-`not isinstance(X, pd_DataFrame)` branch, calls _LGBMValidateData which keeps numpy,
-and Dataset.__init_from_np2d crashes on 'HOURLY'.
+result is a numpy object array of strings. LGB's sklearn wrapper then takes the `not isinstance(X, pd_DataFrame)` branch, calls _LGBMValidateData which keeps
+numpy, and Dataset.__init_from_np2d crashes on 'HOURLY'.
 
-sklearn 1.2+ supports set_output(transform="pandas") and 1.4+ supports "polars".
-mlframe must configure its pipelines so DataFrame dtypes (incl. pd.Categorical and
-pl.Enum) survive the preprocessing chain intact.
+sklearn 1.2+ supports set_output(transform="pandas") and 1.4+ supports "polars". mlframe must configure its pipelines so DataFrame dtypes (incl. pd.Categorical
+and pl.Enum) survive the preprocessing chain intact.
 """
 
 import numpy as np
@@ -25,8 +23,7 @@ from sklearn.pipeline import Pipeline
 
 
 def test_baseline_sklearn_pipeline_default_returns_numpy():
-    """Document baseline sklearn behavior — default Pipeline returns numpy,
-    destroying pd.Categorical. Regression guard in case sklearn changes default."""
+    """Document baseline sklearn behavior — default Pipeline returns numpy, destroying pd.Categorical. Regression guard in case sklearn changes default."""
     df = pd.DataFrame(
         {
             "a": [1.0, 2.0, 3.0, 4.0],
@@ -46,12 +43,10 @@ def test_baseline_sklearn_pipeline_default_returns_numpy():
 
 
 def test_linear_strategy_pipeline_preserves_pandas_across_scaler():
-    """LinearModelStrategy stacks imputer + scaler + (optional) encoder.
-    The returned Pipeline must survive ``fit_transform`` on a pd.DataFrame and
-    keep the result as a pd.DataFrame (not numpy).
+    """LinearModelStrategy stacks imputer + scaler + (optional) encoder. The returned Pipeline must survive ``fit_transform`` on a pd.DataFrame and keep the result as
+    a pd.DataFrame (not numpy).
 
-    If this regresses, any sklearn transformer in the chain collapses the frame
-    to numpy, which downstream destroys pd.Categorical columns for LGB/CB/XGB.
+    If this regresses, any sklearn transformer in the chain collapses the frame to numpy, which downstream destroys pd.Categorical columns for LGB/CB/XGB.
     """
     from mlframe.training.strategies import LinearModelStrategy
 
@@ -92,10 +87,8 @@ def test_linear_strategy_pipeline_preserves_pandas_across_scaler():
 
 
 def test_passthrough_cols_rewraps_numpy_so_passthrough_cols_survive():
-    """If an inner transformer returns numpy, _passthrough_cols_fit_transform
-    currently drops passthrough_cols silently (out has no .columns, append skipped).
-    The fix must reconstruct a pd.DataFrame using the reduced-input column names
-    so passthrough_cols can re-attach.
+    """If an inner transformer returns numpy, _passthrough_cols_fit_transform currently drops passthrough_cols silently (out has no .columns, append skipped). The fix
+    must reconstruct a pd.DataFrame using the reduced-input column names so passthrough_cols can re-attach.
     """
     from mlframe.training.trainer import _passthrough_cols_fit_transform
 
@@ -154,13 +147,11 @@ def test_passthrough_cols_pandas_output_keeps_dtypes():
 
 
 def test_get_pandas_view_signature_and_self_destruct_default():
-    """Behavioural contract: get_pandas_view_of_polars_df exposes ``self_destruct: bool = False``
-    (callers can opt in) and the function-level docstring documents the use_threads + split_blocks
-    fast path. Pre-fix the kwarg was hardcoded -- callers had no opt-in route.
+    """Behavioural contract: get_pandas_view_of_polars_df exposes ``self_destruct: bool = False`` (callers can opt in) and the function-level docstring documents the
+    use_threads + split_blocks fast path. Pre-fix the kwarg was hardcoded -- callers had no opt-in route.
 
-    pa.Table is an immutable C type so we cannot monkeypatch to_pandas; we verify the contract via
-    the function's public signature + end-to-end output: the helper must still produce a valid
-    pandas DataFrame.
+    pa.Table is an immutable C type so we cannot monkeypatch to_pandas; we verify the contract via the function's public signature + end-to-end output: the helper
+    must still produce a valid pandas DataFrame.
     """
     import inspect
     from mlframe.training.utils import get_pandas_view_of_polars_df
@@ -190,12 +181,9 @@ def test_get_pandas_view_signature_and_self_destruct_default():
     ids=["default_false", "explicit_true", "explicit_false"],
 )
 def test_get_pandas_view_self_destruct_param_behavior(self_destruct_arg, expected_self_destruct):
-    """End-to-end behavioural test: with self_destruct on/off, the function
-    still produces a valid pd.DataFrame with the expected schema and values.
-    self_destruct=True is documented EXPERIMENTAL by pyarrow ("will crash if
-    you touch the Arrow object after to_pandas") — safe inside the function
-    because tbl_fixed is a local variable, but the caller can opt out via
-    self_destruct=False if they hold an extra reference somewhere.
+    """End-to-end behavioural test: with self_destruct on/off, the function still produces a valid pd.DataFrame with the expected schema and values. self_destruct=True
+    is documented EXPERIMENTAL by pyarrow ("will crash if you touch the Arrow object after to_pandas") — safe inside the function because tbl_fixed is a local
+    variable, but the caller can opt out via self_destruct=False if they hold an extra reference somewhere.
     """
     from mlframe.training.utils import get_pandas_view_of_polars_df
 
@@ -219,9 +207,8 @@ def test_get_pandas_view_self_destruct_param_behavior(self_destruct_arg, expecte
 
 
 def test_get_pandas_view_logs_long_conversions(caplog):
-    """Long conversions (>= log_threshold_seconds) must emit an INFO log with
-    timing + RAM usage so operators can spot the 35-min stalls. Sub-threshold
-    conversions stay silent to avoid log spam."""
+    """Long conversions (>= log_threshold_seconds) must emit an INFO log with timing + RAM usage so operators can spot the 35-min stalls. Sub-threshold conversions
+    stay silent to avoid log spam."""
     import logging
     from mlframe.training.utils import get_pandas_view_of_polars_df
 
@@ -243,10 +230,8 @@ def test_polars_enum_pandas_pipeline_lgb_fit_end_to_end():
 
     1. Polars DataFrame with pl.Enum categorical
     2. get_pandas_view_of_polars_df → pd.DataFrame with pd.Categorical
-    3. LinearModelStrategy Pipeline fit_transform — must keep pd.Categorical alive
-       (numeric step does not drop the cat col if it's not in its feature list;
-       here we simulate by selecting only numeric cols but verifying the cat col
-       roundtrips through the bridge).
+    3. LinearModelStrategy Pipeline fit_transform — must keep pd.Categorical alive (numeric step does not drop the cat col if it's not in its feature list; here we
+       simulate by selecting only numeric cols but verifying the cat col roundtrips through the bridge).
     4. LGB fit with categorical_feature= works without 'could not convert string to float'.
     """
     pytest.importorskip("lightgbm")

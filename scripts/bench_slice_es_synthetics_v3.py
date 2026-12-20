@@ -1,14 +1,12 @@
 """Wave-3 bench: regimes I claimed slice-stable MIGHT help but didn't test.
 
 Targets my own hedging from the previous summary:
-  - heavy-tail noise (Cauchy / Student-t df=2): median_minus_mad / quantile aggregators
-    should outperform mean because outlier shards distort the mean penalty;
+  - heavy-tail noise (Cauchy / Student-t df=2): median_minus_mad / quantile aggregators should outperform mean because outlier shards distort the mean penalty;
   - tiny n_train (~200): severely overfittable -> ES timing matters more;
   - classification with rare positives: noisy AUC/log-loss on a small val;
   - non-LGB boosters: CB regression to test if the temporal-K5-mean win generalizes.
 
-Five constructions x four aggregators x 30 paired seeds. Per-config wall ~ 30-90s.
-Run from mlframe root.
+Five constructions x four aggregators x 30 paired seeds. Per-config wall ~ 30-90s. Run from mlframe root.
 """
 from __future__ import annotations
 
@@ -313,7 +311,7 @@ def main():
     n_seeds = 30
     results = []
     Path("benchmarks").mkdir(exist_ok=True)
-    out_path = Path("benchmarks/slice_es_wave3_bench.json")
+    out_path = Path("src/mlframe/_benchmarks/slice_es_wave3_bench.json")
 
     def _flush():
         out_path.write_text(json.dumps(results, indent=2))

@@ -1,14 +1,11 @@
 """Regression sensors for the 2026-06-10 composite cross-target OOF audit.
 
-- N1: sample_weight was prefix-sliced (sw[:len(y_fit)]) after a group-aware
-  eval carve that returns mask-SCATTERED fit rows -> every weight aligned to
-  the wrong row (silent: lengths matched).
-- N2: the kfold OOF composite branch fit the inner with NO eval_set, so
-  early-stopping boosters raised and the per-component except silently dropped
-  every ES composite component each fold (default oof source IS kfold).
-- N3: the OUTER OOF split was group-blind (shuffled KFold / row permutation),
-  so same-group rows spanned refit-train and holdout and leaked into the OOF
-  surface the NNLS weights consume.
+- N1: sample_weight was prefix-sliced (sw[:len(y_fit)]) after a group-aware eval carve that returns mask-SCATTERED fit rows -> every weight aligned to the wrong
+  row (silent: lengths matched).
+- N2: the kfold OOF composite branch fit the inner with NO eval_set, so early-stopping boosters raised and the per-component except silently dropped every ES
+  composite component each fold (default oof source IS kfold).
+- N3: the OUTER OOF split was group-blind (shuffled KFold / row permutation), so same-group rows spanned refit-train and holdout and leaked into the OOF surface
+  the NNLS weights consume.
 """
 
 from __future__ import annotations
@@ -103,8 +100,7 @@ class TestKfoldCompositeESCarve:
     """Groups tests covering kfold composite e s carve."""
     def test_es_composite_component_survives_kfold_oof(self) -> None:
         """N2: an early-stopping composite component must survive the kfold OOF
-        (it gets a carved eval_set). Pre-fix it raised every fold and was
-        silently dropped, yielding an empty OOF."""
+        (it gets a carved eval_set). Pre-fix it raised every fold and was silently dropped, yielding an empty OOF."""
         rng = np.random.default_rng(0)
         n = 3000
         b = rng.normal(0.0, 1.0, size=n)
@@ -128,8 +124,7 @@ class TestKfoldCompositeESCarve:
 
 
 class _GidRecordingRaw(BaseEstimator, RegressorMixin):
-    """Raw component that records the group ids it was fit on vs predicted on
-    (via a 'gid' feature column) so a group-blind outer split is detectable."""
+    """Raw component that records the group ids it was fit on vs predicted on (via a 'gid' feature column) so a group-blind outer split is detectable."""
 
     fit_gids: set = set()
     pred_gids: set = set()

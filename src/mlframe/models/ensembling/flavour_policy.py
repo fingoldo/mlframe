@@ -1,7 +1,6 @@
 """Target-type policy for which ensemble flavours may be built.
 
-Rank-fusion flavours (``RANK_FUSION_METHODS``: ``rrf``, ``rank_average``) emit a normalised rank score in [0, 1], not a value on the
-target's scale:
+Rank-fusion flavours (``RANK_FUSION_METHODS``: ``rrf``, ``rank_average``) emit a normalised rank score in [0, 1], not a value on the target's scale:
 
 - regression / multi-target / quantile: the blend's output has mean ~0.5 whatever the target mean is, so every error metric is garbage
   (R2 in the hundreds negative) and the flavour can only look "best" by accident on targets whose labels happen to sit near 0..1;

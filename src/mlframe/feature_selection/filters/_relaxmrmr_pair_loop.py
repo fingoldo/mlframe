@@ -4,10 +4,9 @@ The 3-way correction sums a co-information over every pair of already-selected f
 is computed once per candidate per greedy round. Driving that loop from Python meant three interpreter-to-kernel round trips per pair and a
 fresh ``n``-length composite array per pair, both repeated ``p * |S| * (|S| - 1) / 2`` times a round.
 
-The pairs are independent given the candidate, the target and the selected columns, so the whole loop runs as one ``prange``. Each thread
-keeps one composite buffer and rewrites it per pair instead of allocating, and every pair writes its own slot of the output, which is summed
-afterwards rather than accumulated across threads. Each pair's mutual information comes from the same Miller-Madow kernels the serial form
-called, so the arithmetic is unchanged.
+The pairs are independent given the candidate, the target and the selected columns, so the whole loop runs as one ``prange``. Each thread keeps one composite
+buffer and rewrites it per pair instead of allocating, and every pair writes its own slot of the output, which is summed afterwards rather than accumulated
+across threads. Each pair's mutual information comes from the same Miller-Madow kernels the serial form called, so the arithmetic is unchanged.
 
 The pairs also have a device twin, ``_relaxmrmr_pair_gpu`` (one block per pair; the selected-feature code rows go up as bytes, in one launch), chosen against this ``prange`` loop by the kernel-tuning entry
 ``relaxmrmr_pair_backend``; pairs the device cannot hold fall back to the loop here.

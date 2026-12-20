@@ -1,8 +1,7 @@
 """The fuzz enumerator's axis draws and combo construction keep producing the same combos for a given seed.
 
-Fuzz tests refer to specific combos by seed, so a faster ``_sample_axes`` / ``_build_combo`` must reproduce the random stream and every
-field value exactly. The digest below was taken from the implementation that drew with ``rng.choice`` and built each combo twice
-(``FuzzCombo(...)`` then ``dataclasses.replace``).
+Fuzz tests refer to specific combos by seed, so a faster ``_sample_axes`` / ``_build_combo`` must reproduce the random stream and every field value exactly. The
+digest below was taken from the implementation that drew with ``rng.choice`` and built each combo twice (``FuzzCombo(...)`` then ``dataclasses.replace``).
 """
 
 from __future__ import annotations

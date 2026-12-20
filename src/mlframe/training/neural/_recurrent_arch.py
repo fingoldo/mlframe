@@ -13,8 +13,7 @@ class AttentionPooling(nn.Module):
     """
     Attention mechanism to aggregate variable-length RNN outputs.
 
-    Learns importance weights for each timestep, producing a fixed-size
-    context vector regardless of sequence length.
+    Learns importance weights for each timestep, producing a fixed-size context vector regardless of sequence length.
     """
 
     def __init__(self, hidden_size: int) -> None:
@@ -39,12 +38,9 @@ class AttentionPooling(nn.Module):
         _batch_size, max_len, _hidden_size = rnn_output.size()
         device = rnn_output.device
 
-        # F-50: investigated rewrite via F.scaled_dot_product_attention.
-        # Win would be 1.3-2x on Ampere+ Flash, but ONLY when seq_len > 128.
-        # Tabular sequences here are typically short (<=64), and SDPA requires
-        # explicit scale=1.0 override (default 1/sqrt(d) changes the softmax
-        # temperature, breaking trained-weight reproducibility). Deferred until
-        # we ship a long-seq usecase that measurably wins.
+        # F-50: investigated rewrite via F.scaled_dot_product_attention. Win would be 1.3-2x on Ampere+ Flash, but ONLY when seq_len > 128. Tabular sequences here are
+        # typically short (<=64), and SDPA requires explicit scale=1.0 override (default 1/sqrt(d) changes the softmax temperature, breaking trained-weight
+        # reproducibility). Deferred until we ship a long-seq usecase that measurably wins.
         scores = self.attention(rnn_output).squeeze(-1)  # (batch, seq_len)
 
         # Mask padded positions with -inf so softmax assigns them zero weight
@@ -53,19 +49,12 @@ class AttentionPooling(nn.Module):
 
         # F-E (audit follow-up): if EVERY position in a row is
         # masked (lengths[b] == 0), softmax(-inf, -inf, ..., -inf) is NaN
-        # everywhere; bmm propagates NaN into the context vector and
-        # silently poisons the MLPHead with NaN. Detect such rows, give
-        # them a safe uniform-zero attention (so the bmm produces a zero
-        # vector), and continue. This is semantically the "no valid input
-        # -> no signal -> zero context" contract; downstream layers can
-        # then learn whatever bias is appropriate. Pre-fix, the upstream
-        # _encode_sequences clamped lengths to >= 1 to dodge an exception
-        # but that path made position 0 valid -> attention scored on the
-        # RNN's response to a padding token (F-I concern). The all-masked
-        # case is the residual one this guard catches.
+        # everywhere; bmm propagates NaN into the context vector and silently poisons the MLPHead with NaN. Detect such rows, give them a safe uniform-zero attention (so
+        # the bmm produces a zero vector), and continue. This is semantically the "no valid input -> no signal -> zero context" contract; downstream layers can then learn
+        # whatever bias is appropriate. Pre-fix, the upstream _encode_sequences clamped lengths to >= 1 to dodge an exception but that path made position 0 valid ->
+        # attention scored on the RNN's response to a padding token (F-I concern). The all-masked case is the residual one this guard catches.
         all_masked = mask.all(dim=1)  # (batch,)
-        # Replace -inf rows with zeros so softmax yields uniform weights
-        # (1/max_len) which we then explicitly zero out below.
+        # Replace -inf rows with zeros so softmax yields uniform weights (1/max_len) which we then explicitly zero out below.
         if all_masked.any():
             scores = torch.where(
                 all_masked.unsqueeze(1), torch.zeros_like(scores), scores,
@@ -96,9 +85,8 @@ class PositionalEncoding(nn.Module):
 
     def __init__(self, d_model: int, max_len: int = 5000, dropout: float = 0.1) -> None:
         super().__init__()
-        # Sinusoidal PE requires interleaved sin/cos pairs; d_model<2 has no cos
-        # channel and silently degrades to single-component encoding. Refuse
-        # rather than emit a half-encoded buffer the caller can't detect.
+        # Sinusoidal PE requires interleaved sin/cos pairs; d_model<2 has no cos channel and silently degrades to single-component encoding. Refuse rather than emit a
+        # half-encoded buffer the caller can't detect.
         if d_model < 2:
             raise ValueError(f"PositionalEncoding requires d_model >= 2 (got {d_model}); " "sinusoidal encoding needs sin+cos channel pair.")
         self.dropout = nn.Dropout(p=dropout)
@@ -154,10 +142,8 @@ class TransformerSequenceEncoder(nn.Module):
             batch_first=True,
             activation="gelu",
         )
-        # F-48: enable_nested_tensor=True lets PyTorch 2.x
-        # strip padded positions BEFORE the attention call and feed a
-        # NestedTensor to the SDPA Flash backend. 1.5-3x on batches with
-        # high padding variance. Safe with our boolean src_key_padding_mask.
+        # F-48: enable_nested_tensor=True lets PyTorch 2.x strip padded positions BEFORE the attention call and feed a NestedTensor to the SDPA Flash backend. 1.5-3x on
+        # batches with high padding variance. Safe with our boolean src_key_padding_mask.
         self.transformer = nn.TransformerEncoder(
             encoder_layer,
             num_layers=num_layers,
@@ -182,16 +168,12 @@ class TransformerSequenceEncoder(nn.Module):
             sequences: (batch, seq_len, input_size) padded sequences
             lengths: (batch,) original sequence lengths
             attn_mask: optional additive float mask, shape (seq_len+1, seq_len+1) or (batch, seq_len+1,
-                seq_len+1), forwarded to ``nn.TransformerEncoder`` as-is. ``None`` (default) preserves the
-                existing fully-bidirectional behaviour. The ``+1`` accounts for the prepended CLS token at
-                index 0 -- a caller building a mask from ``group_causal_attention_mask`` over the raw sequence
-                positions must pad it with an always-attendable row/column for CLS (e.g. via
-                ``torch.nn.functional.pad`` with value 0.0) before passing it here. CAVEAT: this always-0 CLS
-                row makes the CLS-pooled return value attend to EVERY group unconditionally, regardless of
-                ``attn_mask`` -- fine when CLS is meant to pool the whole sequence, but callers who need a
-                causally-INVARIANT pooled representation (e.g. no leakage from a "future" group) must pool
-                from a real sequence position instead of CLS (verified: editing a masked-out future position
-                still changes the CLS output).
+                seq_len+1), forwarded to ``nn.TransformerEncoder`` as-is. ``None`` (default) preserves the existing fully-bidirectional behaviour. The ``+1`` accounts for the
+                prepended CLS token at index 0 -- a caller building a mask from ``group_causal_attention_mask`` over the raw sequence positions must pad it with an
+                always-attendable row/column for CLS (e.g. via ``torch.nn.functional.pad`` with value 0.0) before passing it here. CAVEAT: this always-0 CLS row makes the
+                CLS-pooled return value attend to EVERY group unconditionally, regardless of ``attn_mask`` -- fine when CLS is meant to pool the whole sequence, but callers who
+                need a causally-INVARIANT pooled representation (e.g. no leakage from a "future" group) must pool from a real sequence position instead of CLS (verified:
+                editing a masked-out future position still changes the CLS output).
 
         Returns:
             Context vector (batch, hidden_size) from CLS token
@@ -215,9 +197,8 @@ class TransformerSequenceEncoder(nn.Module):
         if attn_mask is None:
             padding_mask: torch.Tensor = padding_mask_bool
         else:
-            # PyTorch deprecates combining a bool src_key_padding_mask with a float attn_mask (mismatched
-            # mask types) -- when a caller opts into attn_mask, convert the padding mask to the same additive
-            # float convention so both masks combine cleanly (bit-identical semantics, no deprecation warning).
+            # PyTorch deprecates combining a bool src_key_padding_mask with a float attn_mask (mismatched mask types) -- when a caller opts into attn_mask, convert the
+            # padding mask to the same additive float convention so both masks combine cleanly (bit-identical semantics, no deprecation warning).
             padding_mask = torch.zeros(padding_mask_bool.shape, dtype=attn_mask.dtype, device=device).masked_fill(padding_mask_bool, float("-inf"))
 
         x = self.transformer(x, mask=attn_mask, src_key_padding_mask=padding_mask)

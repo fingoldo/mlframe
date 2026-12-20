@@ -6,12 +6,9 @@ Public API (sklearn-compatible signatures):
 - ``coverage(y, q_lo, q_hi)`` - empirical coverage in [0, 1]
 - ``mean_interval_width(q_lo, q_hi)`` - sharpness
 - ``winkler_score(y, q_lo, q_hi, alpha_target)`` - combined score
-- ``pit_values(y, preds_NK, alphas)`` - probability-integral-transform
-  values per row (uniform if calibrated)
+- ``pit_values(y, preds_NK, alphas)`` - probability-integral-transform values per row (uniform if calibrated)
 
-Follows the existing mlframe numba pattern
-(``NUMBA_NJIT_PARAMS = dict(fastmath=False, cache=True, nogil=True)``,
-parallel variant for N > 100k where it pays).
+Follows the existing mlframe numba pattern (``NUMBA_NJIT_PARAMS = dict(fastmath=False, cache=True, nogil=True)``, parallel variant for N > 100k where it pays).
 
 Pinball formula (sklearn ``mean_pinball_loss``):
     L(y, q, alpha) = mean(max(alpha * (y - q), (alpha - 1) * (y - q)))
@@ -22,9 +19,7 @@ Winkler interval score (Winkler 1972; Gneiting & Raftery 2007):
     S = (q_hi - q_lo)
         + (2 / alpha_target) * (q_lo - y) * (y < q_lo)
         + (2 / alpha_target) * (y - q_hi) * (y > q_hi)
-where alpha_target is the nominal MISCOVERAGE (e.g. 0.2 for an 80%
-interval, i.e. (alpha_high - alpha_low) when (alpha_low, alpha_high)
-are quantile-LEVELS).
+where alpha_target is the nominal MISCOVERAGE (e.g. 0.2 for an 80% interval, i.e. (alpha_high - alpha_low) when (alpha_low, alpha_high) are quantile-LEVELS).
 """
 
 from __future__ import annotations
@@ -59,9 +54,8 @@ if _NUMBA_AVAILABLE:
         """Mean pinball loss for one alpha. y, q: (N,) float64. NaN on empty input."""
         n = y.shape[0]
         if n == 0:
-            # NaN, not 0.0: 0.0 is the BEST value of a lower-is-better loss, so an empty slice (an empty group in a
-            # per-group loop, an over-filtered holdout) won every min() selection over models with real data. The
-            # numpy fallbacks below already return NaN here (mean of an empty array).
+            # NaN, not 0.0: 0.0 is the BEST value of a lower-is-better loss, so an empty slice (an empty group in a per-group loop, an over-filtered holdout) won every min()
+            # selection over models with real data. The numpy fallbacks below already return NaN here (mean of an empty array).
             return np.nan
         s = 0.0
         for i in range(n):
@@ -74,13 +68,9 @@ if _NUMBA_AVAILABLE:
 
     @numba.njit(**_NJIT_KW)
     def _fast_pinball_per_alpha(y: np.ndarray, P: np.ndarray, alphas: np.ndarray) -> np.ndarray:
-        """Mean pinball loss for every alpha in ONE row-major pass over the
-        C-contiguous (N, K) ``P``. Replaces K separate ``_fast_pinball`` calls
-        each on a strided ``P[:, j]`` column copy: column access on a C-major
-        matrix is cache-unfriendly and forces a length-N contiguous copy per
-        alpha, while this walks each row's K predictions contiguously. Returns
-        the per-alpha means (length K). Bit-identical to the per-column path
-        (same per-element accumulation order)."""
+        """Mean pinball loss for every alpha in ONE row-major pass over the C-contiguous (N, K) ``P``. Replaces K separate ``_fast_pinball`` calls each on a strided ``P[:,
+        j]`` column copy: column access on a C-major matrix is cache-unfriendly and forces a length-N contiguous copy per alpha, while this walks each row's K
+        predictions contiguously. Returns the per-alpha means (length K). Bit-identical to the per-column path (same per-element accumulation order)."""
         n = P.shape[0]
         k = P.shape[1]
         out = np.zeros(k, dtype=np.float64)
@@ -102,8 +92,7 @@ if _NUMBA_AVAILABLE:
 
     @numba.njit(**_NJIT_KW)
     def _fast_coverage(y: np.ndarray, q_lo: np.ndarray, q_hi: np.ndarray) -> float:
-        """Fraction of rows where ``y`` falls within [q_lo, q_hi] inclusive; NaN on empty input (no rows, no coverage
-        to measure - 0.0 read as "every interval missed")."""
+        """Fraction of rows where ``y`` falls within [q_lo, q_hi] inclusive; NaN on empty input (no rows, no coverage to measure - 0.0 read as "every interval missed")."""
         n = y.shape[0]
         if n == 0:
             return np.nan
@@ -140,10 +129,8 @@ if _NUMBA_AVAILABLE:
 
     @numba.njit(**_NJIT_KW)
     def _fast_pit(P: np.ndarray, y: np.ndarray, a_arr: np.ndarray) -> np.ndarray:
-        """Whole-batch PIT: per-row sort the K predicted quantiles and linearly
-        interpolate ``y[i]`` onto the (sorted_q, sorted_a) curve. Reproduces the
-        per-row ``np.argsort`` + ``np.interp`` semantics exactly (interp uses the
-        first matching interval), clamped to the alpha endpoints outside the range."""
+        """Whole-batch PIT: per-row sort the K predicted quantiles and linearly interpolate ``y[i]`` onto the (sorted_q, sorted_a) curve. Reproduces the per-row
+        ``np.argsort`` + ``np.interp`` semantics exactly (interp uses the first matching interval), clamped to the alpha endpoints outside the range."""
         n = P.shape[0]
         k = P.shape[1]
         out = np.empty(n, dtype=np.float64)
@@ -153,14 +140,12 @@ if _NUMBA_AVAILABLE:
             for j in range(k):
                 sq[j] = P[i, j]
                 sa[j] = a_arr[j]
-            # Insertion sort by quantile value (stable, matches argsort tie order for
-            # the small K used in PIT diagrams); carry the paired alpha along.
-            # O(K^2), but K is the number of predicted quantile levels in a PIT diagram (typically <=20, often <10),
-            # so K^2 is tiny and an njit argsort here would not pay -- left as the simple stable insertion sort.
-            # bench-attempt-rejected (2026-07): njit np.argsort dispatch above K~50 is 5-12x SLOWER even at
-            # K=200 (0.08x-0.18x, N=20k-50k) -- per-row argsort allocs an index array while this insertion
-            # sort is branch-predictable on the near-sorted predicted-quantile rows. See
-            # _benchmarks/bench_pit_argsort_large_k.py. Do not re-try an argsort threshold here.
+            # Insertion sort by quantile value (stable, matches argsort tie order for the small K used in PIT diagrams); carry the paired alpha along. O(K^2), but K is the
+            # number of predicted quantile levels in a PIT diagram (typically <=20, often <10), so K^2 is tiny and an njit argsort here would not pay -- left as the simple
+            # stable insertion sort.
+            # bench-attempt-rejected (2026-07): njit np.argsort dispatch above K~50 is 5-12x SLOWER even at K=200 (0.08x-0.18x, N=20k-50k) -- per-row argsort allocs an index
+            # array while this insertion sort is branch-predictable on the near-sorted predicted-quantile rows. See _benchmarks/bench_pit_argsort_large_k.py. Do not re-try an
+            # argsort threshold here.
             for j in range(1, k):
                 vq = sq[j]
                 va = sa[j]
@@ -251,10 +236,8 @@ def pinball_loss_per_alpha(
         raise ValueError(f"preds_NK.shape[0]={P.shape[0]} != len(y_true)={y.shape[0]}")
     if P.shape[1] != len(alphas):
         raise ValueError(f"preds_NK.shape[1]={P.shape[1]} != len(alphas)={len(alphas)}")
-    # One fused row-major pass over the C-contiguous (N, K) matrix scores every
-    # alpha at once -- avoids K strided ``P[:, j]`` column copies + K JIT-call
-    # boundaries (up to ~19x faster at K=19/N=200k, bit-identical). See
-    # _benchmarks/bench_pinball_per_alpha_fused.py.
+    # One fused row-major pass over the C-contiguous (N, K) matrix scores every alpha at once -- avoids K strided ``P[:, j]`` column copies + K JIT-call boundaries
+    # (up to ~19x faster at K=19/N=200k, bit-identical). See _benchmarks/bench_pinball_per_alpha_fused.py.
     alphas_arr = np.ascontiguousarray(np.asarray(alphas, dtype=np.float64))
     means = _fast_pinball_per_alpha(y, P, alphas_arr)
     return {float(a): float(means[j]) for j, a in enumerate(alphas)}
@@ -263,17 +246,13 @@ def pinball_loss_per_alpha(
 def coverage(y_true: ArrayLike, q_lo: ArrayLike, q_hi: ArrayLike) -> float:
     """Empirical coverage: fraction of y in [q_lo, q_hi]. In [0, 1].
 
-    HOLDOUT CONTRACT: coverage is only an honest interval-calibration check on rows the model did NOT
-    train on. Computed on training rows it is optimistically inflated (the model has seen the targets),
-    so a near-nominal in-sample coverage does NOT certify the deployed intervals. The function cannot
-    detect which rows are which -- the CALLER must pass a holdout split.
+    HOLDOUT CONTRACT: coverage is only an honest interval-calibration check on rows the model did NOT train on. Computed on training rows it is optimistically
+    inflated (the model has seen the targets), so a near-nominal in-sample coverage does NOT certify the deployed intervals. The function cannot detect which rows
+    are which -- the CALLER must pass a holdout split.
 
     iter610: dropped the unconditional ``dtype=np.float64`` cast on
-    each input (same pattern as iter595-608). Kernel ``_fast_coverage``
-    is two comparisons + a counter per element -- inside the iter597
-    safe band. Bench n=100k: (int, f64, f64) 2.17x, (f64, f64, f64)
-    1.20x. Bit-equivalent. bench-attempt-rejected for
-    ``pinball_loss`` (4 ops/element with branched accumulator -- 0.92x
+    each input (same pattern as iter595-608). Kernel ``_fast_coverage`` is two comparisons + a counter per element -- inside the iter597 safe band. Bench n=100k:
+    (int, f64, f64) 2.17x, (f64, f64, f64) 1.20x. Bit-equivalent. bench-attempt-rejected for ``pinball_loss`` (4 ops/element with branched accumulator -- 0.92x
     regression on float64+float64 @100k); pinball keeps its cast."""
     y = np.ascontiguousarray(y_true).ravel()
     lo = np.ascontiguousarray(q_lo).ravel()
@@ -295,24 +274,17 @@ def mean_interval_width(q_lo: ArrayLike, q_hi: ArrayLike) -> float:
 def winkler_score(y_true: ArrayLike, q_lo: ArrayLike, q_hi: ArrayLike, alpha_miscov: float) -> float:
     """Mean Winkler interval score at nominal miscoverage ``alpha_miscov``.
 
-    For an 80% nominal interval (alphas = (0.1, 0.9)),
-    ``alpha_miscov = 0.2``. Lower is better.
+    For an 80% nominal interval (alphas = (0.1, 0.9)), ``alpha_miscov = 0.2``. Lower is better.
 
     Formula (Winkler 1972):
         S = (q_hi - q_lo)
             + (2/alpha_miscov) * (q_lo - y) * I(y < q_lo)
             + (2/alpha_miscov) * (y - q_hi) * I(y > q_hi)
     """
-    # iter619: dropped the unconditional ``dtype=np.float64`` cast on
-    # each input (same pattern as iter610 ``coverage``). Kernel has 4-5
-    # ops/element (cmp + cmp + branched mul-add) -- on the boundary of
-    # the iter597 safe band but bench n=100k: int64+f64+f64 1.09x,
-    # f64+f64+f64 1.02x (essentially flat). No regression in either
-    # dtype case so the change is safe. ``mean_interval_width`` was
-    # bench-rejected separately (0.95x on f64+f64 -- pure-numpy ``hi -
-    # lo`` chain doesn't benefit from skip-cast when inputs are already
-    # float64 because the cast IS already a no-op there; removing it
-    # adds an extra Python frame).
+    # iter619: dropped the unconditional ``dtype=np.float64`` cast on each input (same pattern as iter610 ``coverage``). Kernel has 4-5 ops/element (cmp + cmp +
+    # branched mul-add) -- on the boundary of the iter597 safe band but bench n=100k: int64+f64+f64 1.09x, f64+f64+f64 1.02x (essentially flat). No regression in
+    # either dtype case so the change is safe. ``mean_interval_width`` was bench-rejected separately (0.95x on f64+f64 -- pure-numpy ``hi - lo`` chain doesn't benefit
+    # from skip-cast when inputs are already float64 because the cast IS already a no-op there; removing it adds an extra Python frame).
     y = np.ascontiguousarray(y_true).ravel()
     lo = np.ascontiguousarray(q_lo).ravel()
     hi = np.ascontiguousarray(q_hi).ravel()
@@ -326,37 +298,30 @@ def winkler_score(y_true: ArrayLike, q_lo: ArrayLike, q_hi: ArrayLike, alpha_mis
 def pit_values(y_true: ArrayLike, preds_NK: ArrayLike, alphas: Sequence[float]) -> np.ndarray:
     """Probability-integral-transform values per row.
 
-    For each row i, find the alpha-grid position where ``y_true[i]``
-    crosses the predicted quantile curve (linearly interpolated on the
-    sorted alphas). Returns an (N,) array in [0, 1] (clipped).
+    For each row i, find the alpha-grid position where ``y_true[i]`` crosses the predicted quantile curve (linearly interpolated on the sorted alphas). Returns an
+    (N,) array in [0, 1] (clipped).
 
-    A well-calibrated quantile predictor produces a UNIFORM PIT
-    distribution; deviations indicate miscalibration:
+    A well-calibrated quantile predictor produces a UNIFORM PIT distribution; deviations indicate miscalibration:
     - U-shape -> intervals too narrow (over-confident)
     - inverted-U -> intervals too wide
     - skew -> systematic under/over prediction
 
-    CROSSING CAVEAT: each row's K predicted quantiles are SORTED before interpolation, so a
-    quantile-crossing prediction (a higher alpha-level whose predicted value is BELOW a lower-level one,
-    a real model defect) is silently laundered into a monotone curve -- the PIT looks valid even though
-    the underlying quantile function was non-monotone. A one-line warning fires when crossings are
-    detected so the defect is not hidden; fix the predictor (post-hoc isotonic / sorted heads) rather
-    than relying on this re-sort. PIT is a HOLDOUT diagnostic: feed rows the model did not train on,
-    else the uniformity is optimistic.
+    CROSSING CAVEAT: each row's K predicted quantiles are SORTED before interpolation, so a quantile-crossing prediction (a higher alpha-level whose predicted value
+    is BELOW a lower-level one, a real model defect) is silently laundered into a monotone curve -- the PIT looks valid even though the underlying quantile function
+    was non-monotone. A one-line warning fires when crossings are detected so the defect is not hidden; fix the predictor (post-hoc isotonic / sorted heads) rather
+    than relying on this re-sort. PIT is a HOLDOUT diagnostic: feed rows the model did not train on, else the uniformity is optimistic.
     """
     y = np.asarray(y_true, dtype=np.float64).ravel()
     P = np.asarray(preds_NK, dtype=np.float64)
     a_arr = np.asarray(alphas, dtype=np.float64)
     if P.ndim != 2 or P.shape[0] != y.shape[0] or P.shape[1] != a_arr.shape[0]:
         raise ValueError(f"pit_values: shape mismatch y={y.shape}, preds={P.shape}, " f"alphas={a_arr.shape}")
-    # K==0 (empty alphas) makes the per-row interpolation read sq[0]/sq[k-1] out of bounds; with numba
-    # boundscheck off this returns garbage rather than raising. A PIT diagram needs >=2 quantile levels
-    # to interpolate at all, so reject K<2 with a clear message.
+    # K==0 (empty alphas) makes the per-row interpolation read sq[0]/sq[k-1] out of bounds; with numba boundscheck off this returns garbage rather than raising. A PIT
+    # diagram needs >=2 quantile levels to interpolate at all, so reject K<2 with a clear message.
     if a_arr.shape[0] < 2:
         raise ValueError(f"pit_values: need at least 2 quantile levels (K>=2), got K={a_arr.shape[0]}")
-    # Cheap crossing detector: with alphas ascending the predicted quantiles should be non-decreasing
-    # across columns. Any row with a negative consecutive diff has a quantile crossing that the per-row
-    # sort masks -- warn once with the count so the defect surfaces rather than being silently laundered.
+    # Cheap crossing detector: with alphas ascending the predicted quantiles should be non-decreasing across columns. Any row with a negative consecutive diff has a
+    # quantile crossing that the per-row sort masks -- warn once with the count so the defect surfaces rather than being silently laundered.
     if a_arr.shape[0] >= 2 and y.shape[0] > 0 and bool(np.all(np.diff(a_arr) > 0)):
         n_crossing = int(np.count_nonzero((np.diff(P, axis=1) < 0).any(axis=1)))
         if n_crossing:
@@ -372,8 +337,7 @@ def pit_values(y_true: ArrayLike, preds_NK: ArrayLike, alphas: Sequence[float]) 
     out = np.empty(y.shape[0], dtype=np.float64)
     for i in range(y.shape[0]):
         row = P[i]
-        # Sort the row so np.interp's monotonicity contract holds even
-        # if a tiny crossing slipped through the post-fix.
+        # Sort the row so np.interp's monotonicity contract holds even if a tiny crossing slipped through the post-fix.
         order = np.argsort(row)
         sorted_q = row[order]
         sorted_a = a_arr[order]
@@ -413,8 +377,7 @@ def quantile_summary(
             )
         q_lo = p[:, col_lo]
         q_hi = p[:, col_hi]
-        # Nominal miscoverage = 1 - nominal-coverage = 1 - (hi_a - lo_a).
-        # E.g. (0.1, 0.9) -> 80% nominal coverage -> miscov = 0.2.
+        # Nominal miscoverage = 1 - nominal-coverage = 1 - (hi_a - lo_a). E.g. (0.1, 0.9) -> 80% nominal coverage -> miscov = 0.2.
         nominal_miscov_winkler = max(1e-12, 1.0 - (hi_a - lo_a))
         out[f"coverage_{lo_a}_{hi_a}"] = coverage(y_true, q_lo, q_hi)
         out[f"mean_width_{lo_a}_{hi_a}"] = mean_interval_width(q_lo, q_hi)
@@ -433,16 +396,13 @@ def crps_from_quantiles(
 
     Theoretical identity (Gneiting & Raftery 2007, eq. 4.13):
         CRPS(F, y) = 2 * integral_0^1 PinballLoss(alpha, y, q(alpha)) d alpha
-    where q(alpha) is the predicted alpha-quantile and PinballLoss is the
-    per-row quantile loss (NOT averaged across rows).
+    where q(alpha) is the predicted alpha-quantile and PinballLoss is the per-row quantile loss (NOT averaged across rows).
 
-    Numerical evaluation: trapezoidal rule on the supplied ``alphas``.
-    Accuracy improves with denser alpha grids; common deployments use
-    9 quantiles (0.1, 0.2, ..., 0.9), 19 (0.05 step), or 99 (0.01 step).
+    Numerical evaluation: trapezoidal rule on the supplied ``alphas``. Accuracy improves with denser alpha grids; common deployments use 9 quantiles (0.1, 0.2, ...,
+    0.9), 19 (0.05 step), or 99 (0.01 step).
 
-    Lower is better. Reduces to the Brier score for a Bernoulli target
-    with a single-quantile prediction; for regression with quantile
-    predictions it's the proper-scoring-rule generalisation of pinball.
+    Lower is better. Reduces to the Brier score for a Bernoulli target with a single-quantile prediction; for regression with quantile predictions it's the
+    proper-scoring-rule generalisation of pinball.
 
     Parameters
     ----------
@@ -471,27 +431,18 @@ def crps_from_quantiles(
         )
     if not np.all(np.diff(a) > 0):
         raise ValueError("alphas must be strictly increasing")
-    # Per-alpha mean pinball loss vector (length K). One fused row-major pass over
-    # the C-contiguous (N, K) matrix scores every alpha at once, replacing K separate
-    # ``pinball_loss(y, p[:, k], a[k])`` calls -- each of which copied a strided column
-    # and crossed a fresh JIT boundary. Bit-identical to the per-column loop (same
-    # per-element accumulation order per column); 2.2x-6.9x faster over N in {10k..1M},
-    # K in {10,19}. See _benchmarks/bench_crps_fused_per_alpha.py.
+    # Per-alpha mean pinball loss vector (length K). One fused row-major pass over the C-contiguous (N, K) matrix scores every alpha at once, replacing K separate
+    # ``pinball_loss(y, p[:, k], a[k])`` calls -- each of which copied a strided column and crossed a fresh JIT boundary. Bit-identical to the per-column loop (same
+    # per-element accumulation order per column); 2.2x-6.9x faster over N in {10k..1M}, K in {10,19}. See _benchmarks/bench_crps_fused_per_alpha.py.
     per_alpha = _fast_pinball_per_alpha(y, p, a)
-    # Trapezoidal integration over alpha in [a[0], a[-1]], then scale by 2.
-    # Manual formula (np.trapz removed in NumPy 2; np.trapezoid only exists
-    # from 2.0) keeps the kernel numpy-version-agnostic.
+    # Trapezoidal integration over alpha in [a[0], a[-1]], then scale by 2. Manual formula (np.trapz removed in NumPy 2; np.trapezoid only exists from 2.0) keeps the
+    # kernel numpy-version-agnostic.
     integral = float(np.sum((a[1:] - a[:-1]) * (per_alpha[1:] + per_alpha[:-1]) * 0.5))
-    # Tail handling over alpha in [0, a[0]] and [a[-1], 1]. Integrating only
-    # [a[0], a[-1]] silently drops the two tails, under-estimating CRPS and
-    # breaking comparability across grids that cover the same distribution
-    # with different alpha ranges. We extend the predicted quantile function
-    # as a step beyond the outermost predicted quantiles (q(alpha)=p[:,0] for
-    # alpha<a[0]; q(alpha)=p[:,-1] for alpha>a[-1]) -- the standard constant-
-    # extrapolation tail clamp. With a fixed q, pinball(alpha, y, q) is
-    # piecewise-linear in alpha, so each tail integral is exact: the trapezoid
-    # of the per-row pinball at the tail endpoints (alpha=0 / alpha=1 use the
-    # same outermost q).
+    # Tail handling over alpha in [0, a[0]] and [a[-1], 1]. Integrating only [a[0], a[-1]] silently drops the two tails, under-estimating CRPS and breaking
+    # comparability across grids that cover the same distribution with different alpha ranges. We extend the predicted quantile function as a step beyond the
+    # outermost predicted quantiles (q(alpha)=p[:,0] for alpha<a[0]; q(alpha)=p[:,-1] for alpha>a[-1]) -- the standard constant-extrapolation tail clamp. With a fixed
+    # q, pinball(alpha, y, q) is piecewise-linear in alpha, so each tail integral is exact: the trapezoid of the per-row pinball at the tail endpoints (alpha=0 /
+    # alpha=1 use the same outermost q).
     if a[0] > 0.0:
         pin_lo_edge = pinball_loss(y, p[:, 0], 0.0)
         integral += float(0.5 * a[0] * (pin_lo_edge + per_alpha[0]))

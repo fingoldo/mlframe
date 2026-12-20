@@ -1,8 +1,7 @@
 """Sequential grid runner for ``train_mlframe_models_suite``.
 
 Replaces the dropped ``TryAllMethods`` pattern with an explicit, minimal helper:
-run the suite once per variant, collect results in a dict keyed by variant label.
-Users compose variants themselves (no implicit sweep over hyperparameters).
+run the suite once per variant, collect results in a dict keyed by variant label. Users compose variants themselves (no implicit sweep over hyperparameters).
 """
 
 from __future__ import annotations
@@ -57,14 +56,11 @@ def run_grid(
     base_kwargs : dict
         Keyword arguments shared by every run.
     grid : iterable of dict or (label, dict)
-        Each entry is merged on top of ``base_kwargs``. Tuple form supplies an
-        explicit label; bare dicts auto-label as ``variant_0``, ``variant_1``...
+        Each entry is merged on top of ``base_kwargs``. Tuple form supplies an explicit label; bare dicts auto-label as ``variant_0``, ``variant_1``...
     suite_fn : callable, optional
-        Defaults to ``mlframe.training.core.train_mlframe_models_suite``; pass
-        a stub for testing.
+        Defaults to ``mlframe.training.core.train_mlframe_models_suite``; pass a stub for testing.
     stop_on_error : bool
-        If False (default), exceptions from a variant are logged and the result
-        is stored as a :class:`GridVariantError`; other variants keep running.
+        If False (default), exceptions from a variant are logged and the result is stored as a :class:`GridVariantError`; other variants keep running.
     """
     if suite_fn is None:
         from .core import train_mlframe_models_suite

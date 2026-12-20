@@ -43,10 +43,9 @@ CLASSIFICATION_MODELS = ["linear", "ridge", "lasso", "elasticnet", "huber", "sgd
 def _assert_trained_target_entries(entries, *, target_type_label: str):
     """Behavioural upgrade of bare ``len(models[ttype]['target']) > 0`` asserts.
 
-    Pre-fix the assert only checked that *some* entry existed; a regression that returned a
-    single placeholder SimpleNamespace with no fitted model would pass. We now probe each entry
-    for the actual contract: it must be a model wrapper carrying a fitted ``.model`` attribute
-    that supports predict-shaped output, and the wrapper must expose the feature schema."""
+    Pre-fix the assert only checked that *some* entry existed; a regression that returned a single placeholder SimpleNamespace with no fitted model would pass. We
+    now probe each entry for the actual contract: it must be a model wrapper carrying a fitted ``.model`` attribute that supports predict-shaped output, and the
+    wrapper must expose the feature schema."""
     assert isinstance(entries, list), f"{target_type_label}: expected models[ttype]['target'] to be a list, got {type(entries).__name__}"
     assert len(entries) >= 1, f"{target_type_label}: no trained entries returned (empty list)"
     for i, entry in enumerate(entries):
@@ -231,12 +230,9 @@ class TestCategoricalFeatures:
         pipeline_config = PreprocessingBackendConfig(
             categorical_encoding=encoding,
         )
-        # Default ``cat_text_cardinality_threshold_pct=0.001`` on 500 rows
-        # gives effective text-promotion threshold of 50 - cat_1 (100 unique
-        # codes) would be routed to text_features and CB's TF-IDF estimator
-        # fails on per-token frequencies. Disable the size-aware floor so the
-        # absolute 300-uniq cap applies (legacy behaviour) and all three
-        # ``cat_*`` columns stay in cat_features.
+        # Default ``cat_text_cardinality_threshold_pct=0.001`` on 500 rows gives effective text-promotion threshold of 50 - cat_1 (100 unique codes) would be routed to
+        # text_features and CB's TF-IDF estimator fails on per-token frequencies. Disable the size-aware floor so the absolute 300-uniq cap applies (legacy behaviour) and
+        # all three ``cat_*`` columns stay in cat_features.
         from mlframe.training.configs import FeatureTypesConfig
 
         feature_types_config = FeatureTypesConfig(
@@ -563,8 +559,7 @@ class TestGPUSupport:
         df, _feature_names, _y = sample_regression_data
         fte = SimpleFeaturesAndTargetsExtractor(target_column="target", regression=True)
 
-        # Configure for multi-GPU via config_params_override
-        # Use max 2 GPUs and ddp_spawn strategy to avoid NCCL hangs in pytest
+        # Configure for multi-GPU via config_params_override Use max 2 GPUs and ddp_spawn strategy to avoid NCCL hangs in pytest
         test_gpus = min(num_gpus, 2)
         config_override = {
             "iterations": fast_iterations,
@@ -906,8 +901,7 @@ class TestOutlierDetection:
         _assert_trained_target_entries(models[TargetTypes.REGRESSION]["target"], target_type_label="REGRESSION")
 
     def test_isolation_forest_with_polars_input(self, sample_outlier_data, temp_data_dir, common_init_params, fast_iterations):
-        """Polars DF + sklearn outlier detector: sklearn 1.4+ accepts Polars input;
-        _apply_outlier_detection_global uses a polars-aware boolean-mask filter."""
+        """Polars DF + sklearn outlier detector: sklearn 1.4+ accepts Polars input; _apply_outlier_detection_global uses a polars-aware boolean-mask filter."""
         from sklearn.ensemble import IsolationForest
         from sklearn.pipeline import Pipeline
         from sklearn.impute import SimpleImputer
@@ -1042,10 +1036,9 @@ class TestPredictionValidation:
         # Get predictions
         model_entry = models[TargetTypes.REGRESSION]["target"][0]
 
-        # The prediction arrays must EXIST and be non-empty before "not all NaN" means anything. Wrapping the
-        # assertion in `if hasattr(...)` + `if preds is not None` + `if len(preds) > 0` meant a suite that
-        # stopped producing predictions altogether -- the regression these tests are the last line of defence
-        # against -- passed every one of them by satisfying none of the guards.
+        # The prediction arrays must EXIST and be non-empty before "not all NaN" means anything. Wrapping the assertion in `if hasattr(...)` + `if preds is not None` +
+        # `if len(preds) > 0` meant a suite that stopped producing predictions altogether -- the regression these tests are the last line of defence against -- passed
+        # every one of them by satisfying none of the guards.
         assert hasattr(model_entry, "test_preds"), "the model entry carries no test_preds at all"
         _test_preds = getattr(model_entry, "test_preds")
         assert _test_preds is not None and len(_test_preds) > 0, f"test_preds is empty or None: {_test_preds!r}"
@@ -1168,8 +1161,7 @@ class TestGPUUsageVerification:
             model = model_entry.model
             # CatBoost stores task_type in params
             if hasattr(model, "get_all_params"):
-                # No bare except here -- if get_all_params raises, that itself is a regression
-                # we want to surface, not mask. The pre-fix swallow ate the GPU assertion too.
+                # No bare except here -- if get_all_params raises, that itself is a regression we want to surface, not mask. The pre-fix swallow ate the GPU assertion too.
                 params = model.get_all_params()
                 assert params.get("task_type", "CPU") in ["GPU", "gpu"], "CatBoost should be configured for GPU"
 
@@ -1216,10 +1208,8 @@ class TestGPUUsageVerification:
 def test_trained_suite_regression_shape(trained_suite_regression):
     """Smoke check that the shared session-scoped suite fixture produced a usable suite.
 
-    Re-uses the single train_mlframe_models_suite call from
-    tests/training/conftest.py::trained_suite_regression instead of training
-    a fresh suite per test. Proof-of-concept for slowest-file hotspot fixture
-    consumption.
+    Re-uses the single train_mlframe_models_suite call from tests/training/conftest.py::trained_suite_regression instead of training a fresh suite per test.
+    Proof-of-concept for slowest-file hotspot fixture consumption.
     """
     suite = trained_suite_regression
     models, metadata = suite

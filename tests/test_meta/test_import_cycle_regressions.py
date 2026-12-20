@@ -1,9 +1,8 @@
 """Regression guard for the module-level import cycles the code-audit ``import_cycle`` scanner reports.
 
-Each pair below is a split-module family where the child used to import its parent at module top-level while the
-parent re-exported the child from its bottom. The child's import now happens inside the function that needs it, or
-the shared name lives in a leaf module both sides import from. These tests fail if a top-level edge back to the
-parent is reintroduced.
+Each pair below is a split-module family where the child used to import its parent at module top-level while the parent re-exported the child from its bottom.
+The child's import now happens inside the function that needs it, or the shared name lives in a leaf module both sides import from. These tests fail if a
+top-level edge back to the parent is reintroduced.
 """
 
 from __future__ import annotations

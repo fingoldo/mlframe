@@ -1,17 +1,14 @@
 """Expanded A/B/C/D(+OOS) validation suite for MDLP validated-splitting (2026-07-19).
 
-Measures whether the significance-gated default (``mdlp_bin_edges(fast_mode=False)``, wired as
-production default in ``supervised_binning.py``) generalizes better than the classic depth-capped
-path (``fast_mode=True``) across a broad, named scenario matrix -- not just the two synthetic +
-two real-column cases from the first-round bench (``bench_mdlp_validated_split_ab.py``, kept
-as-is; this module supersedes it as the reference suite going forward).
+Measures whether the significance-gated default (``mdlp_bin_edges(fast_mode=False)``, wired as production default in ``supervised_binning.py``) generalizes
+better than the classic depth-capped path (``fast_mode=True``) across a broad, named scenario matrix -- not just the two synthetic + two real-column cases from
+the first-round bench (``bench_mdlp_validated_split_ab.py``, kept as-is; this module supersedes it as the reference suite going forward).
 
 Two speeds, both runnable from this file:
 
-  * ``run_fast_subset()`` -- ~6 representative scenarios at small n (a few seconds total). This is
-    what ``tests/feature_selection/discretization/test_mdlp_validated_split_fast.py`` calls as a
-    real pytest -- it hits every code path (noise, signal, NaN, fast_mode parity, OOS variant) at
-    a cost cheap enough to run on every test invocation.
+  * ``run_fast_subset()`` -- ~6 representative scenarios at small n (a few seconds total). This is what
+    ``tests/feature_selection/discretization/test_mdlp_validated_split_fast.py`` calls as a real pytest -- it hits every code path (noise, signal, NaN, fast_mode
+    parity, OOS variant) at a cost cheap enough to run on every test invocation.
   * ``run_full_sweep()`` -- the full scenario x n x distribution matrix (several minutes; NOT run
     by pytest). Run standalone: ``python -m mlframe.feature_selection.filters._benchmarks.bench_mdlp_validated_split_suite --full``
 
@@ -19,15 +16,12 @@ Scope decisions (to keep the full sweep bounded, not a combinatorial explosion):
   * Row counts {1000, 10000, 50000, 200000} are swept ONLY for the two canonical scenarios (pure
     noise, 3-breakpoint step) -- that already answers "does cost/accuracy shift with scale."
     Validated/OOS variants are SKIPPED at n=200000 (only quantile baseline + fast_mode run there):
-    an isolated single-column measurement at n=50000 with the permutation-fallback path already
-    costs 5-12s; at n=200000 the recursion visits ~4x more nodes at a larger per-node permutation
-    cost, previously estimated (not re-measured at 200k here) to add minutes per column -- clearly
-    documented as a scope cut, not silently dropped.
-  * The distribution x relationship-shape scenarios below are enumerated by NAME (not a full
-    cartesian product of every distribution against every relationship) -- each scenario is
-    hand-picked to stress a specific failure mode (interaction-only signal, multi-modal target,
-    heavy-tailed x, extreme-scale x, partial missingness) rather than combinatorially repeating
-    the same story.
+    an isolated single-column measurement at n=50000 with the permutation-fallback path already costs 5-12s; at n=200000 the recursion visits ~4x more nodes at a
+    larger per-node permutation cost, previously estimated (not re-measured at 200k here) to add minutes per column -- clearly documented as a scope cut, not
+    silently dropped.
+  * The distribution x relationship-shape scenarios below are enumerated by NAME (not a full cartesian product of every distribution against every relationship)
+    -- each scenario is hand-picked to stress a specific failure mode (interaction-only signal, multi-modal target, heavy-tailed x, extreme-scale x, partial
+    missingness) rather than combinatorially repeating the same story.
 
 Metric: same bin-conditional-mean OOS-MSE/RMSE methodology as the first-round bench (train/test
 split, per-bin mean(y) fit on train, scored on held-out test).
@@ -76,9 +70,8 @@ class Result:
 
 def run_one(scenario: str, n: int, method: str, seed: int = 0) -> Result:
     x, y = SCENARIOS[scenario](n, seed)
-    # NaN-bearing x is handled by the train/test split BEFORE calling the binner (matches how a
-    # real caller would use these fitters -- edges fit on train, applied to test); the binner's
-    # OWN NaN contract (drop NaN rows internally) is exercised separately by the fast pytest.
+    # NaN-bearing x is handled by the train/test split BEFORE calling the binner (matches how a real caller would use these fitters -- edges fit on train, applied to
+    # test); the binner's OWN NaN contract (drop NaN rows internally) is exercised separately by the fast pytest.
     x_finite = np.isfinite(x)
     train_idx, test_idx = _split(np.arange(n)[x_finite], y[x_finite], seed=seed)
     x_all, y_all = x[x_finite], y[x_finite]
@@ -164,10 +157,8 @@ from mlframe.feature_selection._benchmarks.nbins_strategy.gt_sweep import (  # n
 # Hyperparameter sensitivity grid: alpha / n_permutations / max_y_classes.
 #
 # ``mdlp_bin_edges_validated`` exposes these three tunables directly (production default:
-# alpha=0.05, n_permutations=30, max_y_classes=64 -- see ``_mdlp_validated_split.py``). This
-# section sweeps each against RMSE / bin count / wall-time, multi-seed per cell, to check whether
-# the shipped defaults are actually near a local optimum or whether an easy accuracy/cost win sits
-# elsewhere in the grid.
+# alpha=0.05, n_permutations=30, max_y_classes=64 -- see ``_mdlp_validated_split.py``). This section sweeps each against RMSE / bin count / wall-time, multi-seed
+# per cell, to check whether the shipped defaults are actually near a local optimum or whether an easy accuracy/cost win sits elsewhere in the grid.
 # -----------------------------------------------------------------------------
 
 
@@ -200,33 +191,25 @@ def run_hparam_one(scenario: str, n: int, alpha: float, n_permutations: int, max
     return HparamResult(scenario, n, alpha, n_permutations, max_y_classes, seed, wall, n_bins, rmse)
 
 
-# Kept small deliberately -- n_permutations=1000 alone is already the dominant per-cell cost
-# (permutation-fallback path re-runs the full node scan once per draw), so the fast subset uses a
-# reduced grid + n rather than the full published sweep, matching the run_fast_subset()/
-# run_full_sweep() cost split used everywhere else in this module.
+# Kept small deliberately -- n_permutations=1000 alone is already the dominant per-cell cost (permutation-fallback path re-runs the full node scan once per draw),
+# so the fast subset uses a reduced grid + n rather than the full published sweep, matching the run_fast_subset()/ run_full_sweep() cost split used everywhere
+# else in this module.
 HPARAM_ALPHA_GRID = (0.01, 0.05, 0.1, 0.2)
 HPARAM_NPERM_GRID = (50, 200, 1000)
 HPARAM_MAXYC_GRID = (16, 64, 256)
 
 
 def run_hparam_sweep_fast() -> list:
-    """2 scenarios (signal + pure-noise) x reduced grid x 3 seeds at n=1500 -- a few seconds under
-    normal njit compilation.
+    """2 scenarios (signal + pure-noise) x reduced grid x 3 seeds at n=1500 -- a few seconds under normal njit compilation.
 
-    n_permutations endpoints were originally (50, 1000) -- HPARAM_NPERM_GRID's own low/high values --
-    but 1000 permutations at the permutation-fallback path (a full node-scan re-run per draw) costs
-    ~1.4s/permutation under NUMBA_DISABLE_JIT=1 (pure Python, used by numba-coverage-nightly.yml to
-    measure @njit body coverage), i.e. ~1494s for ONE grid cell alone -- the 24 cells this sweep
-    hits at the high endpoint would need ~10 hours total, blowing through the workflow's
-    --timeout=3600 per-test cap by ~10x and crashing the xdist worker (confirmed live: an
-    'AssertionError' crashitem on this exact test in numba-coverage-nightly run 32616328513).
-    Lowered to (30, 50): both endpoints verified to still catch a genuine
-    under-permutation failure (n_permutations=10 measurably over-splits pure noise at alpha=0.2,
-    bins up to 6 -- the empirical p-value resolution is too coarse to reliably reject false splits
-    at that draw count) while (30, 50) passes cleanly (bins<=1) across the full scenario x alpha x
-    max_y_classes x seed grid, keeping real margin above the confirmed-failing value. Total sweep
-    cost under NUMBA_DISABLE_JIT=1 at (30, 50): ~44 min (measured), comfortably under the 60 min
-    per-test timeout.
+    n_permutations endpoints were originally (50, 1000) -- HPARAM_NPERM_GRID's own low/high values -- but 1000 permutations at the permutation-fallback path (a full
+    node-scan re-run per draw) costs ~1.4s/permutation under NUMBA_DISABLE_JIT=1 (pure Python, used by numba-coverage-nightly.yml to measure @njit body coverage),
+    i.e. ~1494s for ONE grid cell alone -- the 24 cells this sweep hits at the high endpoint would need ~10 hours total, blowing through the workflow's
+    --timeout=3600 per-test cap by ~10x and crashing the xdist worker (confirmed live: an 'AssertionError' crashitem on this exact test in numba-coverage-nightly
+    run 32616328513). Lowered to (30, 50): both endpoints verified to still catch a genuine under-permutation failure (n_permutations=10 measurably over-splits pure
+    noise at alpha=0.2, bins up to 6 -- the empirical p-value resolution is too coarse to reliably reject false splits at that draw count) while (30, 50) passes
+    cleanly (bins<=1) across the full scenario x alpha x max_y_classes x seed grid, keeping real margin above the confirmed-failing value. Total sweep cost under
+    NUMBA_DISABLE_JIT=1 at (30, 50): ~44 min (measured), comfortably under the 60 min per-test timeout.
     """
     results = []
     for scenario in ("step_2bp", "pure_noise"):
@@ -269,12 +252,10 @@ def print_hparam_report(results: list) -> None:
         )
 
 
-# the duplicate-row/outlier robustness sweep was carved out into
-# bench_mdlp_robustness.py to clear the repo's enforced hard 1000-LOC CI gate (this file was 1006
-# lines). Re-exported here so the __main__ block below (and external callers, e.g. tests) keep
-# working unchanged. Safe as a top-level import (unlike before the SCENARIOS/_oos_mse/_split move
-# above into _mdlp_bench_shared.py): bench_mdlp_robustness.py no longer imports anything from
-# THIS module, so this is a one-way dependency, not a cycle (test_no_import_cycles).
+# the duplicate-row/outlier robustness sweep was carved out into bench_mdlp_robustness.py to clear the repo's enforced hard 1000-LOC CI gate (this file was 1006
+# lines). Re-exported here so the __main__ block below (and external callers, e.g. tests) keep working unchanged. Safe as a top-level import (unlike before the
+# SCENARIOS/_oos_mse/_split move above into _mdlp_bench_shared.py): bench_mdlp_robustness.py no longer imports anything from THIS module, so this is a one-way
+# dependency, not a cycle (test_no_import_cycles).
 from .bench_mdlp_robustness import (  # noqa: F401
     DUP_RATES, OUTLIER_KINDS, RobustnessResult,
     _inject_duplicates, _inject_outliers,

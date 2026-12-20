@@ -2,19 +2,15 @@
 
 1. ``_fit_sigma_model`` per-bin grouped pass.
    OLD: ``for b in range(nb): m = idx==b; if m.any(): sigma[b]=ar[m].mean()`` --
-   nb full-array masked sweeps. NEW: two np.bincount passes (sum + count) over the
-   bin index, one O(n) grouped pass. ISOLATED 2.2x @10M; identity ~1e-14 (reduction
-   order on a sigma width-scale), empty bins keep the global-mean default. e2e on
-   _fit_sigma_model itself is NEUTRAL (np.quantile sort dominates) -- kept as a clean
-   isolated win + cleaner code, not the headline.
+   nb full-array masked sweeps. NEW: two np.bincount passes (sum + count) over the bin index, one O(n) grouped pass. ISOLATED 2.2x @10M; identity ~1e-14 (reduction
+   order on a sigma width-scale), empty bins keep the global-mean default. e2e on _fit_sigma_model itself is NEUTRAL (np.quantile sort dominates) -- kept as a
+   clean isolated win + cleaner code, not the headline.
 
 2. ``predict_interval_mondrian`` per-row radius lookup (the HEADLINE e2e win).
    OLD: ``for i in range(n): radii[i] = per_group.get(g[i], global_r)`` -- pure-Python
-   per-row loop with a dict lookup each row. NEW: pd.factorize(sort=False,
-   use_na_sentinel=False) maps rows to unique-label codes (hash-based, C-level), dict
-   lookup runs once per UNIQUE label, single code-gather assigns radii. 2.9x @10M,
-   radii + missing-set BIT-IDENTICAL incl. NaN labels. (np.unique was tried: 4x SLOWER
-   on object labels due to object sort -- factorize's hashing wins.)
+   per-row loop with a dict lookup each row. NEW: pd.factorize(sort=False, use_na_sentinel=False) maps rows to unique-label codes (hash-based, C-level), dict
+   lookup runs once per UNIQUE label, single code-gather assigns radii. 2.9x @10M, radii + missing-set BIT-IDENTICAL incl. NaN labels. (np.unique was tried: 4x
+   SLOWER on object labels due to object sort -- factorize's hashing wins.)
 
 Run:
   python src/mlframe/training/composite/_benchmarks/bench_conformal_sigma_bincount.py

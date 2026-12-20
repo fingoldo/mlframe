@@ -1,10 +1,9 @@
 """GPU twin of ``hermite_fe._minmax_replay._apply_minmax_njit``: the fitted min-max (-1, 1) replay ``2 * (x - lo) / span - 1``, with the optional
 symmetric clip, in one elementwise launch.
 
-Kernel ``apply_minmax_dev``: one thread per value, the host's operation order kept (``2 * (x - lo)``, then ``/ span``, then ``- 1``), so the device
-equals the host to the last bit on IEEE hardware. The output is double by the host contract (the replayed coefficients and outputs are kept at
-double), so the ``{REAL}`` placeholder is double here and the marker below records it. Block size from ``threads_for``. Returns ``None`` without a usable
-CUDA device.
+Kernel ``apply_minmax_dev``: one thread per value, the host's operation order kept (``2 * (x - lo)``, then ``/ span``, then ``- 1``), so the device equals the
+host to the last bit on IEEE hardware. The output is double by the host contract (the replayed coefficients and outputs are kept at double), so the ``{REAL}``
+placeholder is double here and the marker below records it. Block size from ``threads_for``. Returns ``None`` without a usable CUDA device.
 """
 
 from __future__ import annotations

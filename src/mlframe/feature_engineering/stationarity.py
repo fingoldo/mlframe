@@ -2,17 +2,12 @@
 
 Currently ships:
 
-* ``frac_diff`` -- Lopez de Prado's fractional differencing
-  (Advances in Financial Machine Learning, Ch. 5). Removes a fractional
-  amount of the unit root so the series becomes stationary while
-  preserving more memory than the integer differencing
-  (``d=1`` first-difference) standard.
+* ``frac_diff`` -- Lopez de Prado's fractional differencing (Advances in Financial Machine Learning, Ch. 5). Removes a fractional amount of the unit root so the
+  series becomes stationary while preserving more memory than the integer differencing (``d=1`` first-difference) standard.
 
-Future additions in this file: ADF / KPSS / PP test wrappers, ARMA
-order detection.
+Future additions in this file: ADF / KPSS / PP test wrappers, ARMA order detection.
 
-Per-group support via ``group_ids`` kwarg so panel / clustered data
-gets per-group differencing (avoiding bleed across group boundaries).
+Per-group support via ``group_ids`` kwarg so panel / clustered data gets per-group differencing (avoiding bleed across group boundaries).
 """
 
 from __future__ import annotations
@@ -90,10 +85,8 @@ def _ewma_adjust_skip_nonfinite_njit(seg: np.ndarray, alpha: float) -> np.ndarra
 def _cusum_walk_njit(seg: np.ndarray, ref: np.ndarray, threshold: float, drift: float):
     """Serial Page-Hinkley CUSUM walk.
 
-    Branch-dependent state resets (pos/neg/rows_since/n_resets) make this a
-    genuinely serial recurrence; njit removes the per-row Python overhead.
-    ``ref[i]`` is the causal reference level for row ``i`` (see ``_causal_reference_mean``), so the
-    deviation at row ``i`` never reads rows after ``i`` (audit 24-F6).
+    Branch-dependent state resets (pos/neg/rows_since/n_resets) make this a genuinely serial recurrence; njit removes the per-row Python overhead. ``ref[i]`` is the
+    causal reference level for row ``i`` (see ``_causal_reference_mean``), so the deviation at row ``i`` never reads rows after ``i`` (audit 24-F6).
     """
     m = seg.size
     out_pos = np.zeros(m, dtype=np.float64)
@@ -136,14 +129,12 @@ def _cusum_walk_njit(seg: np.ndarray, ref: np.ndarray, threshold: float, drift: 
 def frac_diff_weights(d: float, K: int) -> np.ndarray:
     """Coefficient vector for fractional differencing at exponent ``d``.
 
-    Returns weights ``w_k`` for ``k = 0, ..., K-1`` such that
-    ``y_t ~= sum_{k=0..K-1} w_k * x_{t-k}`` (truncated).
+    Returns weights ``w_k`` for ``k = 0, ..., K-1`` such that ``y_t ~= sum_{k=0..K-1} w_k * x_{t-k}`` (truncated).
 
     Formula (de Prado 5.4): ``w_0 = 1``,
     ``w_k = -w_{k-1} * (d - k + 1) / k``.
 
-    ``K`` is the truncation length; longer K = more memory preserved
-    but more pre-roll missing values at the start of the series.
+    ``K`` is the truncation length; longer K = more memory preserved but more pre-roll missing values at the start of the series.
     """
     if K < 1:
         raise ValueError(f"K must be >= 1, got {K}")
@@ -157,21 +148,17 @@ def frac_diff_weights(d: float, K: int) -> np.ndarray:
 def _frac_diff_single(arr: np.ndarray, w: np.ndarray) -> np.ndarray:
     """Convolve a single 1-D array with truncated weights ``w``.
 
-    First ``K`` rows are NaN (no full-window history). A NaN anywhere ELSE in ``arr`` also NaNs out
-    every output row whose K-length causal window touches it -- the convolution itself is computed
-    against a zero-filled copy of ``arr`` (``np.convolve`` has no native NaN handling), but the
-    zero-fill is corrected for below rather than left to silently corrupt every downstream window a
-    stray NaN happens to fall inside.
+    First ``K`` rows are NaN (no full-window history). A NaN anywhere ELSE in ``arr`` also NaNs out every output row whose K-length causal window touches it -- the
+    convolution itself is computed against a zero-filled copy of ``arr`` (``np.convolve`` has no native NaN handling), but the zero-fill is corrected for below
+    rather than left to silently corrupt every downstream window a stray NaN happens to fall inside.
     """
     K = w.size
     if arr.size < K:
         return np.full(arr.size, np.nan, dtype=np.float64)
     finite = np.isfinite(arr)
     arr_f = np.where(finite, arr, 0.0).astype(np.float64)
-    # Causal convolution: y[t] = sum_k w[k] * x[t-k].
-    # np.convolve(x, h, mode='full')[t] = sum_k h[k] * x[t-k] directly,
-    # so pass w (not w[::-1]). Truncate to length n to drop the
-    # post-arr tail.
+    # Causal convolution: y[t] = sum_k w[k] * x[t-k]. np.convolve(x, h, mode='full')[t] = sum_k h[k] * x[t-k] directly, so pass w (not w[::-1]). Truncate to length n
+    # to drop the post-arr tail.
     conv = np.convolve(arr_f, w, mode="full")[: arr.size]
     conv[:K] = np.nan
     if not finite.all():
@@ -196,21 +183,13 @@ def frac_diff(
     values
         1-D input series.
     d
-        Single float or iterable of floats. When iterable, output
-        shape is ``(n, len(d))`` with one column per d. Common picks:
-        d in (0.3, 0.5, 0.7) sweeps the stationarity/memory tradeoff;
-        the smallest d that gives a stationary series (per ADF) is
-        the de Prado-optimal value.
+        Single float or iterable of floats. When iterable, output shape is ``(n, len(d))`` with one column per d. Common picks:
+        d in (0.3, 0.5, 0.7) sweeps the stationarity/memory tradeoff; the smallest d that gives a stationary series (per ADF) is the de Prado-optimal value.
     K
-        Truncation length of the weight kernel. Default 30 retains
-        ~99% of the weight mass for d in [0.1, 0.9]; raise for d <
-        0.1 where the geometric decay is slower.
+        Truncation length of the weight kernel. Default 30 retains ~99% of the weight mass for d in [0.1, 0.9]; raise for d < 0.1 where the geometric decay is slower.
     group_ids
-        Optional per-row group identifiers. When supplied, the
-        fractional difference is computed PER GROUP so the convolution
-        doesn't bleed across group boundaries (each group gets its
-        own NaN-padded prefix). Same shape contract as
-        ``feature_engineering.grouped.iter_group_segments``.
+        Optional per-row group identifiers. When supplied, the fractional difference is computed PER GROUP so the convolution doesn't bleed across group boundaries
+        (each group gets its own NaN-padded prefix). Same shape contract as ``feature_engineering.grouped.iter_group_segments``.
 
     Returns
     -------
@@ -291,17 +270,13 @@ def ewma_residual(
 ) -> np.ndarray:
     """Residual after exponential-moving-average detrending.
 
-    Returns ``x - EWMA(x, half_life)`` -- the de-trended series. Sweep
-    over multiple half-lives by passing an iterable for ``half_life``;
-    output then has shape ``(n, len(half_life))``.
+    Returns ``x - EWMA(x, half_life)`` -- the de-trended series. Sweep over multiple half-lives by passing an iterable for ``half_life``; output then has shape
+    ``(n, len(half_life))``.
 
-    The default-first stationarity primitive. Half-life is in row units
-    (alpha = 1 - 0.5^(1/half_life)). Per-group support guarantees no
-    bleed across boundaries.
+    The default-first stationarity primitive. Half-life is in row units (alpha = 1 - 0.5^(1/half_life)). Per-group support guarantees no bleed across boundaries.
 
-    Use cases: any drifting signal (price, sensor temperature, request
-    rate, sales). Multi-scale (e.g. [5, 20, 60, 240]) gives multi-scale
-    detrending almost free (O(n) per half-life).
+    Use cases: any drifting signal (price, sensor temperature, request rate, sales). Multi-scale (e.g. [5, 20, 60, 240]) gives multi-scale detrending almost free
+    (O(n) per half-life).
     """
     arr = np.asarray(values, dtype=np.float64)
     n = arr.size
@@ -353,22 +328,16 @@ def local_linear_detrend(
 ) -> dict:
     """Rolling OLS ``y_t ~ a + b * t`` per K-window; emit residual + slope.
 
-    For each row, fit ``y = a + b * t`` on the trailing K-window
-    (anchored at the row), return ``(y_actual - y_fit, slope)``. Slope
-    alone is a generic momentum / direction feature. Returns
-    ``{"residual": ..., "slope": ...}``.
+    For each row, fit ``y = a + b * t`` on the trailing K-window (anchored at the row), return ``(y_actual - y_fit, slope)``. Slope alone is a generic momentum /
+    direction feature. Returns ``{"residual": ..., "slope": ...}``.
 
-    Use cases: piecewise-linear trends (sensor drift, regime shifts,
-    growth curves); momentum signal in finance / ad-spend; direction-
-    aware classification.
+    Use cases: piecewise-linear trends (sensor drift, regime shifts, growth curves); momentum signal in finance / ad-spend; direction-aware classification.
 
-    Implementation uses prefix-sum (Σx, Σx², Σxy, Σy) so per-row cost
-    is O(1) after a single O(n) prefix pass per group. K must be >= 2.
+    Implementation uses prefix-sum (Σx, Σx², Σxy, Σy) so per-row cost is O(1) after a single O(n) prefix pass per group. K must be >= 2.
 
-    NaN/inf values in ``values`` are excluded from each window's OLS fit (mask-weighted covariance sums,
-    per-window ``t`` mean/variance over only the finite rows) rather than zero-filled -- a window needs at
-    least 2 finite rows to fit a line, and the residual at the window's last row is NaN whenever that row
-    itself is non-finite (there is nothing to compute a residual against).
+    NaN/inf values in ``values`` are excluded from each window's OLS fit (mask-weighted covariance sums, per-window ``t`` mean/variance over only the finite rows)
+    rather than zero-filled -- a window needs at least 2 finite rows to fit a line, and the residual at the window's last row is NaN whenever that row itself is
+    non-finite (there is nothing to compute a residual against).
     """
     if window_K < 2:
         raise ValueError(f"window_K must be >= 2, got {window_K}")
@@ -440,17 +409,16 @@ def cusum_features(
 ) -> dict:
     """Two-sided CUSUM (Page-Hinkley) features for change-point detection.
 
-    Computes positive and negative cumulative deviation processes
-    relative to the expanding mean of the rows seen so far, with reset whenever they exceed
-    ``threshold``. Both the reference mean and the default threshold use past rows only
-    (audit 24-F6): the default threshold is ``5 * MAD`` of the first ``_CUSUM_WARMUP_ROWS``
-    finite rows of each group, so early rows do not depend on the future. Emits:
+    Computes positive and negative cumulative deviation processes relative to the expanding mean of the rows seen so far, with reset whenever they exceed
+    ``threshold``. Both the reference mean and the default threshold use past rows only (audit 24-F6): the default threshold is ``5 * MAD`` of the first
+    ``_CUSUM_WARMUP_ROWS`` finite rows of each group. Rows past the warm-up depend on past rows only; the warm-up rows themselves are scored with that same
+    threshold, so they depend on rows up to ``_CUSUM_WARMUP_ROWS`` (pass an explicit
+    ``threshold`` for strictly causal output at every row). Emits:
     * ``cusum_pos`` / ``cusum_neg`` — instantaneous CUSUM values
     * ``rows_since_reset`` — rows since last threshold crossing
     * ``n_resets_in_window`` — running count of resets
 
-    Use cases: fraud / behaviour shift, predictive maintenance
-    (degradation onset), demand (promo start), trading (regime change).
+    Use cases: fraud / behaviour shift, predictive maintenance (degradation onset), demand (promo start), trading (regime change).
     """
     arr = np.asarray(values, dtype=np.float64)
     n = arr.size
@@ -465,11 +433,9 @@ def cusum_features(
 
     if threshold is None:
         auto_threshold = True
-        # Per-group MAD, not a single value from the FULL (ungrouped) array -- this module's own header
-        # docstring promises "Per-group support ... avoiding bleed across group boundaries", but a threshold
-        # derived from the global scale silently applies one shared CUSUM sensitivity to every group even
-        # when groups differ substantially in scale.
-        # Ungrouped calls (group_ids=None) are unaffected: the single "group" already IS the full array.
+        # Per-group MAD, not a single value from the FULL (ungrouped) array -- this module's own header docstring promises "Per-group support ... avoiding bleed across
+        # group boundaries", but a threshold derived from the global scale silently applies one shared CUSUM sensitivity to every group even when groups differ
+        # substantially in scale. Ungrouped calls (group_ids=None) are unaffected: the single "group" already IS the full array.
         fixed_threshold: Optional[float] = None
     else:
         auto_threshold = False
@@ -517,16 +483,12 @@ def quantile_normalize_per_group(
 ) -> np.ndarray:
     """Map values to within-group uniform CDF rank in [0, 1].
 
-    For each group, transform values to their empirical-CDF rank
-    (ties broken by stable sort, scaled to [1/n, n/n]). With
-    ``to_normal=True``, applies the inverse standard-normal CDF
-    (probit) so the result is N(0, 1)-distributed within each group --
-    useful for downstream models that assume Gaussian features.
+    For each group, transform values to their empirical-CDF rank (tied values share their average rank -- ``per_group_rank`` default ``method="average"`` -- scaled
+    to [1/n, n/n]). With ``to_normal=True``, applies the inverse standard-normal CDF (probit) so the result is N(0, 1)-distributed within each group -- useful for
+    downstream models that assume Gaussian features.
 
-    Use cases: cross-entity comparability when scales differ (tickers
-    on different price levels, sensors with different baselines, users
-    with different activity distributions). Complementary to ``frac_diff``
-    (temporal stationarity) and ``ewma_residual`` (level detrending).
+    Use cases: cross-entity comparability when scales differ (tickers on different price levels, sensors with different baselines, users with different activity
+    distributions). Complementary to ``frac_diff`` (temporal stationarity) and ``ewma_residual`` (level detrending).
     """
     from .grouped import per_group_rank
     if group_ids is None:

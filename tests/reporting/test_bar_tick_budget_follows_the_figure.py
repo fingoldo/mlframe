@@ -1,8 +1,7 @@
 """Bar tick thinning was count-based while the figure size is also count-based, so the two cancelled.
 
-`slice_finder` and `category_discriminability` both grow the figure half an inch per bar precisely so every
-bar can be named. The renderers then dropped to ~20 labels past 25 categories regardless of size, leaving a
-40-bar chart with twenty bars whose identity is unrecoverable -- the builder bought the height and the
+`slice_finder` and `category_discriminability` both grow the figure half an inch per bar precisely so every bar can be named. The renderers then dropped to ~20
+labels past 25 categories regardless of size, leaving a 40-bar chart with twenty bars whose identity is unrecoverable -- the builder bought the height and the
 renderer threw it away.
 """
 

@@ -5,17 +5,13 @@ is NOT significantly larger than a permutation null. Fuses CMI estimation
 + permutation into one step, giving an automatic stop without a
 ``threshold * H(y)`` knob.
 
-C9 - Llorente, Martino et al. 2023 (Signal Processing 2024, arXiv:2308.09102).
-Universal Automatic Elbow Detection (UAED) generalises AIC/BIC for arbitrary
-error curves; used to auto-pick subset size from a CMI-gain curve when
-``n_features=None``.
+C9 - Llorente, Martino et al. 2023 (Signal Processing 2024, arXiv:2308.09102). Universal Automatic Elbow Detection (UAED) generalises AIC/BIC for arbitrary
+error curves; used to auto-pick subset size from a CMI-gain curve when ``n_features=None``.
 
 Implementation notes:
-- The original C8 paper uses matrix-based Rényi alpha-entropy; per the user
-  decision (no Family-2 in MRMR hot path) we use the existing plug-in CMI
-  estimator. The permutation null is unchanged.
-- The original C9 UAED uses an analytic AIC-style penalty; we implement the
-  spectral-correction variant which is parameter-free.
+- The original C8 paper uses matrix-based Rényi alpha-entropy; per the user decision (no Family-2 in MRMR hot path) we use the existing plug-in CMI estimator.
+  The permutation null is unchanged.
+- The original C9 UAED uses an analytic AIC-style penalty; we implement the spectral-correction variant which is parameter-free.
 """
 from __future__ import annotations
 
@@ -84,10 +80,8 @@ def cmi_permutation_stop(x_cand: np.ndarray, y: np.ndarray,
                           seed: int = 0) -> tuple[bool, float, float]:
     """CMI-permutation test for the relevance of ``X_cand`` given selected set.
 
-    Permutes ``X_cand`` (preserving its marginal) and recomputes the CMI
-    against the unchanged ``Y`` and selected set ``Z``. The observed CMI is
-    significant iff it exceeds the ``(1 - alpha)`` quantile of the
-    permutation distribution.
+    Permutes ``X_cand`` (preserving its marginal) and recomputes the CMI against the unchanged ``Y`` and selected set ``Z``. The observed CMI is significant iff it
+    exceeds the ``(1 - alpha)`` quantile of the permutation distribution.
 
     Args:
         x_cand: integer-coded candidate column.
@@ -120,17 +114,13 @@ def cmi_permutation_stop(x_cand: np.ndarray, y: np.ndarray,
             z_comp = z_comp * K_j + col_j.astype(np.int64)
             K_z = K_z * K_j
             if K_z > _MAX_K_Z:
-                # This cap used to be 1_000_000 -
-                # _cmi_plugin_njit allocates a DENSE (K_x, K_y, K_z) float64 histogram, so even a modest
-                # K_x=K_y=10 at the old cap was 10*10*1_000_000*8 bytes = ~800 MB, rebuilt from scratch for
-                # the observed call AND every one of n_permutations (default 100) null draws - a
-                # near-certain OOM/multi-minute hang once ~6+ ten-bin features are selected (K_z reaches
-                # ~1e6 fast: 10**6). Lowered by 100x to _MAX_K_Z=10_000 - still generous for a
-                # conditional-independence test (worst case K_x=K_y=10: 10*10*10_000*8 bytes = 8 MB) while
-                # removing the realistic OOM/hang risk. Conditioning cardinality overflowed the modulus:
-                # distinct conditioning states now collide under ``z_comp % _MAX_K_Z``, so the CMI is
-                # measured against a COARSENED Z. This can make a genuinely relevant feature look
-                # insignificant (its conditional dependence is masked by collided states) and trigger a
+                # This cap used to be 1_000_000 - _cmi_plugin_njit allocates a DENSE (K_x, K_y, K_z) float64 histogram, so even a modest K_x=K_y=10 at the old cap was
+                # 10*10*1_000_000*8 bytes = ~800 MB, rebuilt from scratch for the observed call AND every one of n_permutations (default 100) null draws - a near-certain
+                # OOM/multi-minute hang once ~6+ ten-bin features are selected (K_z reaches ~1e6 fast: 10**6). Lowered by 100x to _MAX_K_Z=10_000 - still generous for a
+                # conditional-independence test (worst case K_x=K_y=10: 10*10*10_000*8 bytes = 8 MB) while removing the realistic OOM/hang risk. Conditioning cardinality
+                # overflowed the modulus:
+                # distinct conditioning states now collide under ``z_comp % _MAX_K_Z``, so the CMI is measured against a COARSENED Z. This can make a genuinely relevant feature
+                # look insignificant (its conditional dependence is masked by collided states) and trigger a
                 # premature stop - warn so the caller can raise nbins / reduce |selected| rather than
                 # silently trust a coarse test.
                 log_throttle(
@@ -167,9 +157,8 @@ def cmi_permutation_stop(x_cand: np.ndarray, y: np.ndarray,
                 continue
             x_perm[idx_arr] = x_int[rng.permutation(idx_arr)]
         null_dist[p] = cmi_plugin_auto(x_perm, y_int, z_comp, K_x, K_y, K_z)
-    # (1 + #{null >= observed}) / (B + 1) continuity correction (Phipson & Smyth 2010): the observed statistic is
-    # itself one draw under the null, so a Monte-Carlo permutation p-value can never be exactly 0. Naive
-    # ``mean(null >= observed)`` can return 0 and overstate significance.
+    # (1 + #{null >= observed}) / (B + 1) continuity correction (Phipson & Smyth 2010): the observed statistic is itself one draw under the null, so a Monte-Carlo
+    # permutation p-value can never be exactly 0. Naive ``mean(null >= observed)`` can return 0 and overstate significance.
     n_exceed = int(np.count_nonzero(null_dist >= observed))
     # Through the canonical helper so `MLFRAME_MRMR_ADDONE_PVALUE` reaches this site too.
     from .permutation import _perm_pvalue
@@ -182,9 +171,8 @@ def uaed_elbow(curve: np.ndarray, sensitivity: float = 1.0) -> int:
     """Universal Automatic Elbow Detection on a monotone or unimodal curve.
 
     Implementation: spectral-correction variant. Computes the per-point
-    discrete second derivative; the elbow is at the argmax of the negative
-    second derivative weighted by inverse position. This corresponds to the
-    point of MAXIMUM CURVATURE (knee) on a typical "marginal gain" curve.
+    discrete second derivative; the elbow is at the argmax of the negative second derivative weighted by inverse position. This corresponds to the point of MAXIMUM
+    CURVATURE (knee) on a typical "marginal gain" curve.
 
     Args:
         curve: 1-D array of values (CMI gain per added feature, or CV score).
@@ -195,8 +183,7 @@ def uaed_elbow(curve: np.ndarray, sensitivity: float = 1.0) -> int:
         integer index of the elbow.
 
     Reference: Llorente, F., Martino, L., Read, J., Delgado, D. (2023),
-    "A novel approach to feature selection: Spectral Information Criterion
-    via UAED elbow detection", arXiv:2308.09102 / Signal Processing 2024.
+    "A novel approach to feature selection: Spectral Information Criterion via UAED elbow detection", arXiv:2308.09102 / Signal Processing 2024.
     """
     # Intentional float64: second differences of the curve cancel catastrophically at f32; kept f64.
     curve = np.asarray(curve, dtype=np.float64).ravel()

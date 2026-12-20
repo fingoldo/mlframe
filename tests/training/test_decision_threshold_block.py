@@ -1,8 +1,7 @@
 """Every crisp classification metric the suite prints describes a decision rule at 0.5 that nobody chose.
 
-At the 2.6% base rate of the run that motivated this, 0.5 is close to "predict nobody", so the printed
-precision/recall pair described a rule no operator would deploy. The block reports the rule the OOF data
-actually supports next to the one that was used -- and deliberately does not apply it.
+At the 2.6% base rate of the run that motivated this, 0.5 is close to "predict nobody", so the printed precision/recall pair described a rule no operator would
+deploy. The block reports the rule the OOF data actually supports next to the one that was used -- and deliberately does not apply it.
 """
 
 from __future__ import annotations

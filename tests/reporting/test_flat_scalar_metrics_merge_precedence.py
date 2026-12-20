@@ -1,8 +1,6 @@
-"""REPORTING_A-11 (2026-08-05 audit): ``_flat_scalar_metrics`` had inconsistent merge semantics --
-top-level scalar keys overwrote unconditionally, but nested-subdict keys used ``setdefault``, so two
-different nested sub-dicts sharing a key name silently dropped the second value with no documented
-precedence rule. Fixed precedence: a top-level scalar always wins over any nested value of the same
-name; among nested sub-dicts, the LAST one wins on a collision.
+"""REPORTING_A-11 (2026-08-05 audit): ``_flat_scalar_metrics`` had inconsistent merge semantics -- top-level scalar keys overwrote unconditionally, but
+nested-subdict keys used ``setdefault``, so two different nested sub-dicts sharing a key name silently dropped the second value with no documented precedence
+rule. Fixed precedence: a top-level scalar always wins over any nested value of the same name; among nested sub-dicts, the LAST one wins on a collision.
 """
 
 from __future__ import annotations

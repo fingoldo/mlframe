@@ -1,9 +1,8 @@
 """GPU twin of the normal-equation sums behind ``_fe_linear_explainability.raws_linearly_explain_y``: ``X^T X`` and ``X^T y`` of the design.
 
-The linear probe solves the least-squares problem through these two sums, the O(n p^2) step of every fit it makes. The twin accumulates both
-in one fused launch (one thread per row, ``atomicAdd`` into the lower triangle of the Gram matrix and into the cross-product vector) and
-mirrors the triangle on the device. The probe's fold logic and R^2 decision stay on the host. Type-generic source: ``{REAL}`` is the input
-type, one compiled module per type.
+The linear probe solves the least-squares problem through these two sums, the O(n p^2) step of every fit it makes. The twin accumulates both in one fused launch
+(one thread per row, ``atomicAdd`` into the lower triangle of the Gram matrix and into the cross-product vector) and mirrors the triangle on the device. The
+probe's fold logic and R^2 decision stay on the host. Type-generic source: ``{REAL}`` is the input type, one compiled module per type.
 """
 
 from __future__ import annotations

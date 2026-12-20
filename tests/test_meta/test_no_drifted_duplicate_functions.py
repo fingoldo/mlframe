@@ -1,17 +1,15 @@
 """Copies of one function must not drift apart.
 
-A helper copy-pasted into several modules keeps working, so nothing forces the copies to stay in step and a
-later fix reaches whichever ones the author happened to open. That is how eight modules of the
-residual-band transformer cluster each ended up with their own ``_fit_baseline_predict``, four of them
-returning honest out-of-fold predictions and four still fitting and predicting on the same rows -- mean
+A helper copy-pasted into several modules keeps working, so nothing forces the copies to stay in step and a later fix reaches whichever ones the author happened
+to open. That is how eight modules of the residual-band transformer cluster each ended up with their own ``_fit_baseline_predict``, four of them returning
+honest out-of-fold predictions and four still fitting and predicting on the same rows -- mean
 |residual| 0.2092 in-sample against 0.2968 out-of-fold, with 244 of 400 rows landing in a different
 quintile band, and every column those modules emit derived from that judgement.
 
 The groups below are the ones the check reports today, and they are now of two kinds, each labelled:
 
-* CONSOLIDATED -- the bodies already delegate to one shared implementation and differ only in the arguments
-  they pass. The check still reports them because it groups by body SHAPE, and a parameterised wrapper looks
-  like its siblings. This is the intended end state, not work left over.
+* CONSOLIDATED -- the bodies already delegate to one shared implementation and differ only in the arguments they pass. The check still reports them because it
+  groups by body SHAPE, and a parameterised wrapper looks like its siblings. This is the intended end state, not work left over.
 * DELIBERATE -- copies that must NOT be merged, because something about the copy is load-bearing. Each names
   the test that fails if someone consolidates it anyway.
 
@@ -27,27 +25,23 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # name -> why it is still a copy. Every entry is a consolidation candidate, tracked in
 # audits/full_audit_2026-09-05/_TRACKER.md; none of them is a judged-legitimate duplicate.
 KNOWN_DUPLICATE_GROUPS = {
-    # NOT A COPY -- typing.overload stubs: two annotation-only declarations plus the implementation share one name by
-    # design, so the scanner reads them as three variants of one function.
-    # DELIBERATE -- trainer's pickers read USE_*_SHIM from THEIR OWN module, which is what makes
-    # `monkeypatch.setattr(trainer, "USE_LGB_DATASET_REUSE_SHIM", False)` flip dispatch. Delegating to the
-    # factory would silently detach that documented toggle; pinned by
+    # NOT A COPY -- typing.overload stubs: two annotation-only declarations plus the implementation share one name by design, so the scanner reads them as three
+    # variants of one function. DELIBERATE -- trainer's pickers read USE_*_SHIM from THEIR OWN module, which is what makes `monkeypatch.setattr(trainer,
+    # "USE_LGB_DATASET_REUSE_SHIM", False)` flip dispatch. Delegating to the factory would silently detach that documented toggle; pinned by
     # tests/training/test_trainer_local_shim_pickers_are_deliberate.py.
     "_xgb_classifier_cls": "DELIBERATE: reads the trainer-local shim constant so the documented monkeypatch toggle works",
     "_xgb_regressor_cls": "DELIBERATE: same trainer-local binding as _xgb_classifier_cls",
-    # DELIBERATE -- already the right shape: two thin wrappers over the shared
-    # composite/_booster_margin.inner_raw_margin, differing in every argument (classifier vs regressor
-    # attrs, keep_2d True vs False).
+    # DELIBERATE -- already the right shape: two thin wrappers over the shared composite/_booster_margin.inner_raw_margin, differing in every argument (classifier vs
+    # regressor attrs, keep_2d True vs False).
     "_inner_raw_margin": "DELIBERATE: thin wrappers over the shared inner_raw_margin, differing in every argument",
     # CONSOLIDATED -- one implementation each; the wrappers differ only in what they pass to it.
     "_fit_bgmm_and_sample": "CONSOLIDATED into transformer/_bgmm_sample.fit_bgmm_and_sample; wrappers pass only the caller label",
     "_register": "DELIBERATE: each TreeSHAP / score-margin / subset-rank tuner module registers its own kernel_tuner entry in its own text: the tuning-cache discovery reads the syntax tree of each module for a kernel_tuner call and the FE GPU contract looks for it there, so the call cannot move into a shared helper",
     "_frame_columns": "CONSOLIDATED into composite/_frame_columns; the _incremental wrapper wraps the shared list in a set for O(1) membership",
-    # DELIBERATE -- the PEP 562 lazy-facade idiom. Each one has to read ITS OWN module's ``globals()``, which
-    # a shared helper cannot do (``globals()`` inside the helper is the helper's module), and they draw their
-    # lazy names from different places: two import a submodule and list its public attributes, two union a
-    # module-level constant. What is left to share is a single set-union, so a common implementation would
-    # take a callable per caller and read worse than the four lines it replaced.
+    # DELIBERATE -- the PEP 562 lazy-facade idiom. Each one has to read ITS OWN module's ``globals()``, which a shared helper cannot do (``globals()`` inside the
+    # helper is the helper's module), and they draw their lazy names from different places: two import a submodule and list its public attributes, two union a
+    # module-level constant. What is left to share is a single set-union, so a common implementation would take a callable per caller and read worse than the four
+    # lines it replaced.
     "__dir__": "DELIBERATE: PEP 562 lazy-facade dir(); each must close over its own module globals and its own lazy-name source",
     # DELIBERATE -- the same PEP 562 idiom for attribute access: each facade resolves names against ITS OWN lazy table and writes the
     # result into ITS OWN module's globals(), so a shared helper would need a table, a globals dict and an error-message module name
@@ -76,6 +70,7 @@ KNOWN_DUPLICATE_GROUPS = {
     "_sweep_inputs": "DELIBERATE: the synthetic inputs of one kernel's own tuning sweep (its own shapes, dtypes and seed), passed to column_entry",
     "_pack": "DELIBERATE: flattens the outputs of one kernel's own result tuple into the vector its sweep compares",
     "_fallback": "DELIBERATE: the host fallback of one route entry, bound to that module's own host function and argument order",
+    "_sweep_host": "DELIBERATE: the host side of one module's host_device_sweep, bound to that module's own host function, its inputs and its output dtype (the solver twins whose bodies were identical share fit_sweep_pair)",
     "_kernels": "DELIBERATE: module-private compile point of the kernels of one twin (own source, entry names and cache), resolved by the register-pressure test",
     "_mods": "DELIBERATE: module-private get-or-compile cache of the RawModules of one twin (own sources and keys)",
     "_module": "DELIBERATE: module-private compile of one twin's kernel source for the value type, under that module's own lock",

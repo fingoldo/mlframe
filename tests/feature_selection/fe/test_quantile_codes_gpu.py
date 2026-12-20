@@ -30,12 +30,15 @@ def test_device_codes_equal_host(dtype, method, n, k):
 
 
 def test_auto_dispatch_follows_size_dtype_and_override(monkeypatch):
-    """Small blocks and float64 blocks stay on the host kernel, a large float32 block (or the override) goes to the device, a device fault returns to the host."""
+    """Small blocks and float64 blocks stay on the host kernel, a float32 block the swept verdict sends to the device (or the override) goes there, a device fault returns to the host."""
     from mlframe.feature_selection.filters import _quantile_codes_gpu as m
 
     calls = []
     monkeypatch.setattr(m, "quantile_codes_block_gpu", lambda *a, **k: calls.append("device") or True)
-    host = lambda *a, **k: calls.append("host")
+    def host(*a, **k):
+        """Record a host-path call."""
+        calls.append("host")
+
     small = np.zeros((6, 5000), dtype=np.float32)
     codes, nx = np.empty((6, 5000), dtype=np.int16), np.empty(6, dtype=np.int64)
     monkeypatch.delenv("MLFRAME_QUANTILE_CODES_DEVICE", raising=False)
@@ -51,7 +54,11 @@ def test_auto_dispatch_follows_size_dtype_and_override(monkeypatch):
     assert calls == ["host"]
     calls.clear()
     monkeypatch.delenv("MLFRAME_QUANTILE_CODES_DEVICE")
-    monkeypatch.setattr(m, "DEVICE_MIN_ELEMENTS", 1000)
+    # the size decision is the swept verdict (its pre-sweep fallback is DEVICE_MIN_ELEMENTS, memoized per size by the tuner on the first call above), so the verdict is
+    # set for "a large block" here; a float64 block stays on the host whatever the verdict
+    from mlframe.feature_selection.filters import _quantile_codes_ktc
+
+    monkeypatch.setattr(_quantile_codes_ktc, "use_device_quantile_codes", lambda elements: True)
     monkeypatch.setattr(m, "quantile_codes_block_gpu", lambda *a, **k: calls.append("device") or True)
     m.quantile_codes_block_auto(small, 10, codes, nx, host_kernel=host)
     m.quantile_codes_block_auto(small.astype(np.float64), 10, codes, nx, host_kernel=host)
@@ -59,16 +66,19 @@ def test_auto_dispatch_follows_size_dtype_and_override(monkeypatch):
 
 
 def test_a_genuine_oom_notes_the_shared_cooldown(monkeypatch):
-    """GPU11-13 follow-up: this call site adaptively shrinks its own block (pool_column_block) rather than
-    using fe_gpu_has_vram_cushion; a genuine cupy OutOfMemoryError (not the plain MemoryError the test above
-    simulates) must arm the shared cooldown before falling back to the host kernel."""
+    """GPU11-13 follow-up: this call site adaptively shrinks its own block (pool_column_block) rather than using fe_gpu_has_vram_cushion; a genuine cupy
+    OutOfMemoryError (not the plain MemoryError the test above simulates) must arm the shared cooldown before falling back to the host kernel."""
     cp = pytest.importorskip("cupy")
     from mlframe.feature_selection.filters import _quantile_codes_gpu as m
     import mlframe.feature_selection.filters._fe_gpu_vram as vram_mod
 
+    monkeypatch.setattr(vram_mod, "_last_oom_at", {})  # this test's own cooldown table: the OOM it arms does not reach later tests
     vram_mod._reset_gpu_oom_cooldown()
     calls = []
-    host = lambda *a, **k: calls.append("host")
+    def host(*a, **k):
+        """Record a host-path call."""
+        calls.append("host")
+
     small = np.zeros((6, 5000), dtype=np.float32)
     codes, nx = np.empty((6, 5000), dtype=np.int16), np.empty(6, dtype=np.int64)
     monkeypatch.setenv("MLFRAME_QUANTILE_CODES_DEVICE", "1")
@@ -125,3 +135,16 @@ def test_resident_block_codes_come_back_as_bytes_when_the_bins_fit_a_byte(monkey
         assert max(seen)[1] == dtype
         np.testing.assert_array_equal(c_d, c_h)
         np.testing.assert_array_equal(nx_d, nx_h)
+
+
+def test_the_swept_verdict_decides_below_the_pre_sweep_crossover(monkeypatch):
+    """Outside the strict-resident path no fixed floor sits in front of the cache: a block far below ``DEVICE_MIN_ELEMENTS`` goes to the device when the verdict says so."""
+    from mlframe.feature_selection.filters import _quantile_codes_gpu as m
+    from mlframe.feature_selection.filters import _quantile_codes_ktc as ktc
+
+    monkeypatch.delenv("MLFRAME_QUANTILE_CODES_DEVICE", raising=False)
+    monkeypatch.setattr(m, "_device_min_elements", lambda: 0)
+    monkeypatch.setattr(ktc, "use_device_quantile_codes", lambda _elements: True)
+    assert m._device_wanted(np.float32, 10_000) is True
+    monkeypatch.setattr(ktc, "use_device_quantile_codes", lambda _elements: False)
+    assert m._device_wanted(np.float32, 10_000_000) is False

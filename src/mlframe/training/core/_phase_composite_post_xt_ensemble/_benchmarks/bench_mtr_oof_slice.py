@@ -2,23 +2,20 @@
 
 What this benches
 -----------------
-``_phase_composite_post_xt_mtr_oof._slice_rows_by_idx`` row-subsets X by each fold's ``tr_idx`` / ``ho_idx``. For
-pandas/polars carriers the current code does ``X.iloc[idx].reset_index(drop=True)``. The ``reset_index`` is ~2/3 of
-the slice wall. The naive optimization is "drop reset_index". This bench is the reproducible NEGATIVE result for that
-optimization (CLAUDE.md: REJECTED != DELETED -- the bench IS the verdict).
+``_phase_composite_post_xt_mtr_oof._slice_rows_by_idx`` row-subsets X by each fold's ``tr_idx`` / ``ho_idx``. For pandas/polars carriers the current code does
+``X.iloc[idx].reset_index(drop=True)``. The ``reset_index`` is ~2/3 of the slice wall. The naive optimization is "drop reset_index". This bench is the
+reproducible NEGATIVE result for that optimization (CLAUDE.md: REJECTED != DELETED -- the bench IS the verdict).
 
 It measures, warmed + multi-iteration, across n in {4000, 100000}, K=5 folds, for pandas / polars / ndarray carriers:
   (A) slice wall with reset_index   (current/kept path)
   (B) slice wall WITHOUT reset_index (the rejected fast path)
   (C) slice wall: gather + np.ascontiguousarray on the extracted ndarray (a bit-identity-preserving candidate)
 
-Then it demonstrates the REJECT numerically: it feeds both the reset-index slice and the no-reset slice through the
-SAME downstream op the OOF path performs on the slice -- a fit producing the NNLS-input predictions (here an exact
-lstsq on the gathered design matrix, which is what each component's linear core reduces to). The reset-index path and
-a contiguous-gather path agree bit-for-bit; the no-reset path, by handing fit a frame whose underlying numpy block is
-a non-contiguous fancy-index VIEW with a permuted index, perturbs the prediction by ~1 ULP (reduction-order / stride
-change in the BLAS gemv). The bench reports the max abs divergence so the ">~1 ULP, NOT bit-identical" verdict is a
-number, not a claim.
+Then it demonstrates the REJECT numerically: it feeds both the reset-index slice and the no-reset slice through the SAME downstream op the OOF path performs on
+the slice -- a fit producing the NNLS-input predictions (here an exact lstsq on the gathered design matrix, which is what each component's linear core reduces
+to). The reset-index path and a contiguous-gather path agree bit-for-bit; the no-reset path, by handing fit a frame whose underlying numpy block is a
+non-contiguous fancy-index VIEW with a permuted index, perturbs the prediction by ~1 ULP (reduction-order / stride change in the BLAS gemv). The bench reports
+the max abs divergence so the ">~1 ULP, NOT bit-identical" verdict is a number, not a claim.
 
 Run (CPU-only, < 3 min):
     cd "C:/Users/Admin/Machine learning/mlframe"
@@ -135,12 +132,11 @@ def _time_variant(fn, X, folds) -> float:
 def _divergence(X, folds, y) -> dict:
     """Show that the no-reset gather perturbs the fit-produced NNLS-input predictions vs the reset path.
 
-    The component's linear core reduces to a BLAS gemv ``design @ beta`` over the slice's carrier-native ``to_numpy()``
-    block. CRITICAL: ``reset_index(drop=True).to_numpy()`` returns a NON-contiguous block (pandas reorders), while raw
-    ``iloc[idx].to_numpy()`` is C-contiguous -- the two layouts make BLAS reduce the gemv in a different order, so the
-    NNLS-input predictions diverge by a few ULP. The values are byte-equal; only the memory layout (and hence the
-    reduction order) differs. We must gemv the carrier-native block DIRECTLY -- routing through ``np.linalg.lstsq``
-    would copy both to a fresh contiguous Fortran array and erase exactly the layout difference we are measuring.
+    The component's linear core reduces to a BLAS gemv ``design @ beta`` over the slice's carrier-native ``to_numpy()`` block. CRITICAL:
+    ``reset_index(drop=True).to_numpy()`` returns a NON-contiguous block (pandas reorders), while raw ``iloc[idx].to_numpy()`` is C-contiguous -- the two layouts
+    make BLAS reduce the gemv in a different order, so the NNLS-input predictions diverge by a few ULP. The values are byte-equal; only the memory layout (and hence
+    the reduction order) differs. We must gemv the carrier-native block DIRECTLY -- routing through ``np.linalg.lstsq`` would copy both to a fresh contiguous
+    Fortran array and erase exactly the layout difference we are measuring.
 
     reset vs ascontiguous(reset) is the bit-identity candidate (force C-contiguity once); we report whether forcing
     contiguity recovers a layout that makes the cheaper no-reset path bit-identical to the kept path.

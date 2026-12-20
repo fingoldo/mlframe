@@ -15,6 +15,7 @@ for _k, _v in (("OMP_NUM_THREADS", "1"), ("MKL_NUM_THREADS", "1"), ("OPENBLAS_NU
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
 import numpy as np
+from mlframe._finite import all_finite
 from scipy import stats
 from scipy.special import gamma as _G, expit
 
@@ -316,7 +317,7 @@ def judge_target(Xtr, ytr, Xte, yte, cands: dict, seed: int = 0, margin: float =
             with np.errstate(all="ignore"):
                 med = inv(np.clip(zt, lo, hi))
                 sm = np.mean(inv(np.clip(zt[:, None] + q[None, :], lo, hi)), axis=1)
-            if np.all(np.isfinite(med)) and np.all(np.isfinite(sm)):
+            if all_finite(med) and all_finite(sm):
                 res = (med, sm)
                 break
         if res is None:

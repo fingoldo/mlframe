@@ -1,10 +1,8 @@
 """Fix E — nightly-style master_seed rotation driver.
 
-Rotates ``FUZZ_SEED`` across N iterations, runs the combo fuzz suite
-once per seed, aggregates fails, and prints a summary. Each row in
-``_fuzz_results.jsonl`` carries its originating ``master_seed`` (see
-``log_combo_outcome`` in ``_fuzz_combo.py``) so post-hoc analysis can
-separate seed-specific escapes from seed-invariant bugs.
+Rotates ``FUZZ_SEED`` across N iterations, runs the combo fuzz suite once per seed, aggregates fails, and prints a summary. Each row in ``_fuzz_results.jsonl``
+carries its originating ``master_seed`` (see ``log_combo_outcome`` in ``_fuzz_combo.py``) so post-hoc analysis can separate seed-specific escapes from
+seed-invariant bugs.
 
 Usage
 -----
@@ -29,8 +27,7 @@ on:
     - cron: '0 3 * * *'
 jobs:
   fuzz:
-    runs-on: windows-latest
-    steps:
+    runs-on: windows-latest steps:
       - uses: actions/checkout@v4
       - run: pytest mlframe/tests/training/test_fuzz_suite.py --no-cov -p no:randomly
         env:

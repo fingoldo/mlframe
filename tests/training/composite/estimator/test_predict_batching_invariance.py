@@ -1,16 +1,14 @@
 """Predictions must not depend on how the rows are batched, beyond what a recurrence inherently needs.
 
-No test compared ``predict(X)[i]`` with the same row predicted in a smaller batch, so the batch-state defects - a
-recurrence cold-starting at every batch, a NaN base corrupting its neighbours - were invisible. Measured with the
-estimator on a 200-row continuation:
+No test compared ``predict(X)[i]`` with the same row predicted in a smaller batch, so the batch-state defects - a recurrence cold-starting at every batch, a NaN
+base corrupting its neighbours - were invisible. Measured with the estimator on a 200-row continuation:
 
 * pointwise transforms: chunked and one-batch predictions agree to BLAS round-off (the inner model's matrix product
   reduces in a different order per batch size, about 1e-14), so they are compared to 1e-12 relative, not bit-for-bit;
 * recurrent transforms cold-start per batch (EWMA 8.4, volatility-normalized 26 y-units off), and become exact once
   the caller prepends a warm-up prefix of the preceding rows - the serving contract for a recurrence;
-* ``frac_diff`` has power-law memory, so a bounded prefix only approaches the one-batch answer, and the centred
-  rolling quantile reads rows AFTER the one predicted, so its last rows in a chunk differ whatever the prefix: both
-  are pinned below as known limits, not as contracts.
+* ``frac_diff`` has power-law memory, so a bounded prefix only approaches the one-batch answer, and the centred rolling quantile reads rows AFTER the one
+  predicted, so its last rows in a chunk differ whatever the prefix: both are pinned below as known limits, not as contracts.
 """
 
 from __future__ import annotations

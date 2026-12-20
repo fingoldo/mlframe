@@ -1,11 +1,9 @@
 """Rank-percentile transform for base-learner OOF/test predictions before stacking.
 
-Base learners in a stacking ensemble are often miscalibrated relative to EACH OTHER (different loss
-functions, different amounts of regularization, different score scales) even when each is individually a
-good ranker. A meta-learner trained on raw miscalibrated scores can end up worse than the single best base
-model -- a failure mode a Home-Credit 5th-place commenter diagnosed and fixed by converting every base
-learner's OOF predictions (and test predictions, consistently) to their RANK PERCENTILE before stacking,
-putting every base learner on the same [0, 1] scale regardless of its raw score's distribution/calibration.
+Base learners in a stacking ensemble are often miscalibrated relative to EACH OTHER (different loss functions, different amounts of regularization, different
+score scales) even when each is individually a good ranker. A meta-learner trained on raw miscalibrated scores can end up worse than the single best base model
+-- a failure mode a Home-Credit 5th-place commenter diagnosed and fixed by converting every base learner's OOF predictions (and test predictions, consistently)
+to their RANK PERCENTILE before stacking, putting every base learner on the same [0, 1] scale regardless of its raw score's distribution/calibration.
 """
 from __future__ import annotations
 
@@ -20,11 +18,10 @@ _SMOOTH_BLOCK_BYTES = 64 << 20
 def _gaussian_smoothed_percentile(query: np.ndarray, oof_pred: np.ndarray, bandwidth: float) -> np.ndarray:
     """Kernel-smoothed empirical CDF of ``oof_pred`` evaluated at ``query`` (Gaussian kernel, bandwidth ``h``).
 
-    ``F_h(x) = mean_j Phi((x - x_j) / h)`` -- a continuous alternative to the hard step-function ECDF that the
-    interpolated-rank path implicitly uses. Each reference point contributes a smeared-out (not step) increment,
-    which trades a small amount of bias for a large cut in sampling variance when ``n_oof`` is small, especially
-    near the tails where the hard ECDF has few neighbors to interpolate between. O(n_query * n_oof) -- intended
-    for the small-reference-set regime this mode targets, not the million-row bulk path.
+    ``F_h(x) = mean_j Phi((x - x_j) / h)`` -- a continuous alternative to the hard step-function ECDF that the interpolated-rank path implicitly uses. Each
+    reference point contributes a smeared-out (not step) increment, which trades a small amount of bias for a large cut in sampling variance when ``n_oof`` is
+    small, especially near the tails where the hard ECDF has few neighbors to interpolate between. O(n_query * n_oof) -- intended for the small-reference-set regime
+    this mode targets, not the million-row bulk path.
     """
     from scipy.special import ndtr
 
@@ -49,24 +46,20 @@ def rank_percentile_transform(
     oof_pred
         ``(n_oof,)`` out-of-fold predictions from one base learner.
     test_pred
-        Optional ``(n_test,)`` predictions from the SAME base learner on held-out/test rows; ranked against
-        the OOF distribution (leak-safe: fit only reads ``oof_pred``) via interpolated rank against the
-        sorted OOF values, so a test value between two OOF values gets an interpolated percentile and a
-        test value beyond the OOF range clamps to the nearest extreme.
+        Optional ``(n_test,)`` predictions from the SAME base learner on held-out/test rows; ranked against the OOF distribution (leak-safe: fit only reads
+        ``oof_pred``) via interpolated rank against the sorted OOF values, so a test value between two OOF values gets an interpolated percentile and a test value
+        beyond the OOF range clamps to the nearest extreme.
     smoothing
-        Opt-in kernel-smoothed mode. ``None`` (default) keeps the exact original hard interpolated-rank
-        behavior, bit-identical. When set to a positive float, it is a bandwidth MULTIPLIER of
-        ``std(oof_pred)`` (e.g. ``0.3``) used to Gaussian-kernel-smooth the empirical CDF instead of using
-        the raw step-function rank -- this reduces discretization/sampling noise near the distribution's
-        edges when ``n_oof`` is small (the hard rank has only ``1/n_oof`` resolution there). Raises
+        Opt-in kernel-smoothed mode. ``None`` (default) keeps the exact original hard interpolated-rank behavior, bit-identical. When set to a positive float, it is a
+        bandwidth MULTIPLIER of ``std(oof_pred)`` (e.g. ``0.3``) used to Gaussian-kernel-smooth the empirical CDF instead of using the raw step-function rank -- this
+        reduces discretization/sampling noise near the distribution's edges when ``n_oof`` is small (the hard rank has only ``1/n_oof`` resolution there). Raises
         ``ValueError`` if not strictly positive.
 
     Returns
     -------
     tuple
-        ``(oof_percentile, test_percentile)`` -- in hard mode (``smoothing=None``) ``oof_percentile`` is
-        ``(rank - 0.5) / n_oof`` (average-tie rank via ``scipy.stats.rankdata``, centered to avoid the 0/1
-        boundary); in smoothed mode it is the Gaussian-kernel-smoothed ECDF evaluated at each OOF point.
+        ``(oof_percentile, test_percentile)`` -- in hard mode (``smoothing=None``) ``oof_percentile`` is ``(rank - 0.5) / n_oof`` (average-tie rank via
+        ``scipy.stats.rankdata``, centered to avoid the 0/1 boundary); in smoothed mode it is the Gaussian-kernel-smoothed ECDF evaluated at each OOF point.
         ``test_percentile`` is ``None`` when ``test_pred`` is ``None``.
     """
     from scipy.stats import rankdata
@@ -107,13 +100,11 @@ def rank_percentile_transform(
     left = np.searchsorted(sorted_oof, test_pred, side="left")
     right = np.searchsorted(sorted_oof, test_pred, side="right")
     test_rank = (left + right) / 2.0
-    # `test_rank / n_oof`, which lands a test value on EXACTLY the OOF percentile of an equal OOF value.
-    # `rankdata` is ONE-based, so the OOF value at sorted position i (0-based) has rank i+1 and percentile
-    # (i + 1 - 0.5)/n = (i + 0.5)/n. `searchsorted` is ZERO-based: an equal test value gets left=i, right=i+1,
-    # so test_rank = i + 0.5 and `test_rank / n` reproduces (i + 0.5)/n. The old `(test_rank + 0.5)/n` gave
-    # (i + 1)/n -- offset by exactly +0.5/n_oof, so the meta-learner was trained on one percentile scale and
-    # applied to another. Ties work out too: a value duplicated at sorted positions i and i+1 has OOF percentile
-    # (i + 1)/n, and left=i / right=i+2 gives test_rank = i + 1.
+    # `test_rank / n_oof`, which lands a test value on EXACTLY the OOF percentile of an equal OOF value. `rankdata` is ONE-based, so the OOF value at sorted position
+    # i (0-based) has rank i+1 and percentile (i + 1 - 0.5)/n = (i + 0.5)/n. `searchsorted` is ZERO-based: an equal test value gets left=i, right=i+1, so test_rank =
+    # i + 0.5 and `test_rank / n` reproduces (i + 0.5)/n. The old `(test_rank + 0.5)/n` gave (i + 1)/n -- offset by exactly +0.5/n_oof, so the meta-learner was
+    # trained on one percentile scale and applied to another. Ties work out too: a value duplicated at sorted positions i and i+1 has OOF percentile (i + 1)/n, and
+    # left=i / right=i+2 gives test_rank = i + 1.
     test_percentile = test_rank / n_oof
     # Values beyond the OOF range clamp to the nearest OOF extreme. The extremes are (0.5/n, (n-0.5)/n), not 0 and 1: 0 and 1 are
     # outside the scale the meta-learner was trained on.

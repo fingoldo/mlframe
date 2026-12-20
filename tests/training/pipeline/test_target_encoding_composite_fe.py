@@ -1,11 +1,9 @@
 """Unit + biz_value coverage for ``mlframe.training.pipeline._target_encoding_composite_fe``.
 
-Unlike the other composite-FE suite-wiring modules, this one has real FIT-TIME STATE: an
-entity-lookup table built on train-only data, since predict time has no target to encode from. This
-file checks the leakage-safety contract directly (train rows use the causal expanding-window
-encoding; val/test/predict rows use ONLY the train-fitted lookup, with a global-prior fallback for
-unseen entities) plus a biz_value test proving the wired encoding recovers per-entity target signal
-a raw-categorical baseline can't.
+Unlike the other composite-FE suite-wiring modules, this one has real FIT-TIME STATE: an entity-lookup table built on train-only data, since predict time has no
+target to encode from. This file checks the leakage-safety contract directly (train rows use the causal expanding-window encoding; val/test/predict rows use
+ONLY the train-fitted lookup, with a global-prior fallback for unseen entities) plus a biz_value test proving the wired encoding recovers per-entity target
+signal a raw-categorical baseline can't.
 """
 
 from __future__ import annotations
@@ -100,8 +98,7 @@ def test_apply_target_encoding_composite_fe_polars_roundtrip():
 
 
 def test_replay_target_encoding_composite_fe_uses_train_only_lookup_no_target_needed():
-    """The defining leakage-safety contract: replay must work with ZERO target information -- only
-    group_ids and the train-fitted lookup table."""
+    """The defining leakage-safety contract: replay must work with ZERO target information -- only group_ids and the train-fitted lookup table."""
     df, group_ids, ts, y, _ = _entity_target_frame()
     train_idx = np.arange(0, 300)
     cfg = PreprocessingExtensionsConfig(two_step_target_encode_columns=["cat_col"])
@@ -143,11 +140,9 @@ def test_replay_target_encoding_composite_fe_unseen_entity_falls_back_to_global_
 
 
 def test_biz_val_target_encoding_composite_wiring_recovers_entity_signal():
-    """Each entity has a hidden, fixed ``cat_col`` propensity that drives the target, but any SINGLE
-    row's observed ``cat_col`` is a noisy realization of it (70% matches, 30% random) -- a raw
-    one-hot on one row is diluted by that noise. The wired encoding's step-2 aggregation averages
-    the leak-free step-1 encoding across an entity's OTHER events too, denoising the per-row noise
-    and recovering the true propensity's effect far better than a single noisy row's raw category."""
+    """Each entity has a hidden, fixed ``cat_col`` propensity that drives the target, but any SINGLE row's observed ``cat_col`` is a noisy realization of it (70%
+    matches, 30% random) -- a raw one-hot on one row is diluted by that noise. The wired encoding's step-2 aggregation averages the leak-free step-1 encoding across
+    an entity's OTHER events too, denoising the per-row noise and recovering the true propensity's effect far better than a single noisy row's raw category."""
     rng = np.random.default_rng(3)
     n_entities, rows_per_entity = 60, 50
     n = n_entities * rows_per_entity

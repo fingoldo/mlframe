@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
+from .._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,7 @@ def _rows_entropy(cp: Any, keys: Any, clogc: Any, ln_n: float, inv_n: float) -> 
     return ln_n - sums * inv_n
 
 
+@oom_resilient
 def exceed_count_gpu(
     shuffles: Any,
     nb_x: int,
@@ -64,7 +66,8 @@ def exceed_count_gpu(
     out_device: bool = False,
 ) -> Any:
     """Number of draws (rows of ``shuffles``, member-column codes) with ``H(X,Z) + H(Y,Z) - H(Z) - H(X,Y,Z) >= member_rel``, or ``None`` when the device cannot run it (no cupy, a failure): the caller then
-    runs the host kernel. The arrays may be host or device arrays (device ones are not uploaded again); ``out_device=True`` returns the count as a 1-element device array and never synchronises on it."""
+    runs the host kernel. The arrays may be host or device arrays (device ones are not uploaded again); ``out_device=True`` returns the count as a 1-element device array and never synchronises on it.
+    """
     try:
         import cupy as cp
 
@@ -96,6 +99,7 @@ def exceed_count_gpu(
         run_column_blocks(cp, n_draws, block, work)
         return total if out_device else int(total[0])
     except Exception as exc:  # a device failure must not lose the swap decision: the host kernel counts instead
+        reraise_oom(exc)
         from mlframe.utils.log_throttle import log_throttle
 
         log_throttle(logger, "dcd_member_null.device_failed", logging.WARNING, "DCD member null: the device path failed (%s: %s); the host kernel counts the draws", type(exc).__name__, exc)

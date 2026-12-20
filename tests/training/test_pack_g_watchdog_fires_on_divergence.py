@@ -1,26 +1,18 @@
 """T3#14 2026-05-18 #9 Pack G watchdog regression test.
 
-The production TVT log showed an MLP with T-scale MAE=9.17 vs y-scale
-MAE=3.22 - a 3x discrepancy that the original additive-only watchdog
-(``error_T == error_y``) did NOT catch (the transform was additive so
-the invariant should have held, but stale wrapper state could break it
-silently). Pack G universal watchdog now compares
-``wrapper.predict(X)`` against ``transform.inverse(inner.predict(X),
-base, params)`` and warns when they diverge by more than 1% of y_std.
+The production TVT log showed an MLP with T-scale MAE=9.17 vs y-scale MAE=3.22 - a 3x discrepancy that the original additive-only watchdog (``error_T ==
+error_y``) did NOT catch (the transform was additive so the invariant should have held, but stale wrapper state could break it silently). Pack G universal
+watchdog now compares ``wrapper.predict(X)`` against ``transform.inverse(inner.predict(X), base, params)`` and warns when they diverge by more than 1% of y_std.
 
 This test pins:
 
-1. Universal watchdog FIRES when ``wrapper.predict`` is artificially
-   forced to disagree with ``transform.inverse(inner.predict, base,
-   params)`` (the production failure mode).
+1. Universal watchdog FIRES when ``wrapper.predict`` is artificially forced to disagree with ``transform.inverse(inner.predict, base, params)`` (the production
+   failure mode).
 
-2. Watchdog STAYS QUIET when wrapper.predict and the inverse path agree
-   (the happy path).
+2. Watchdog STAYS QUIET when wrapper.predict and the inverse path agree (the happy path).
 
-Together these prove the watchdog actually distinguishes the bug from
-normal operation - the test in ``test_pack_g_watchdog_diagnostic.py``
-only verifies log FORMAT once watchdog fires, not that the fire
-condition reproduces the production scenario.
+Together these prove the watchdog actually distinguishes the bug from normal operation - the test in ``test_pack_g_watchdog_diagnostic.py`` only verifies log
+FORMAT once watchdog fires, not that the fire condition reproduces the production scenario.
 """
 
 from __future__ import annotations
@@ -35,8 +27,7 @@ from sklearn.base import BaseEstimator, RegressorMixin
 
 
 class _InnerWithKnownScale(BaseEstimator, RegressorMixin):
-    """Predicts a known multiple of base values so we can derive
-    matching T values analytically."""
+    """Predicts a known multiple of base values so we can derive matching T values analytically."""
 
     def __init__(self, t_scale_factor: float = 1.0) -> None:
         self.t_scale_factor = t_scale_factor
@@ -63,10 +54,8 @@ def _build_problem():
 
 
 def _setup_wrapper_models(*, broken_inner_factor: float | None = None):
-    """Build the models dict + composite specs dict the phase function expects.
-    If ``broken_inner_factor`` is None the wrapper is consistent; otherwise the
-    inner is replaced post-wrap with one that returns scaled-wrong predictions,
-    simulating the production failure mode."""
+    """Build the models dict + composite specs dict the phase function expects. If ``broken_inner_factor`` is None the wrapper is consistent; otherwise the inner is
+    replaced post-wrap with one that returns scaled-wrong predictions, simulating the production failure mode."""
     from mlframe.training.composite import CompositeTargetEstimator
     from mlframe.training.composite.transforms import get_transform
 
@@ -89,33 +78,26 @@ def _setup_wrapper_models(*, broken_inner_factor: float | None = None):
     )
 
     if broken_inner_factor is not None:
-        # POST-fit corruption: swap the inner for one that systematically
-        # underpredicts T. wrapper.predict now flows through transform.inverse
-        # of the wrong T, while a downstream inspector calling
-        # transform.inverse(inner.predict, base, params) sees the SAME wrong
-        # value (universal watchdog won't trigger). To make the universal
+        # POST-fit corruption: swap the inner for one that systematically underpredicts T. wrapper.predict now flows through transform.inverse of the wrong T, while a
+        # downstream inspector calling transform.inverse(inner.predict, base, params) sees the SAME wrong value (universal watchdog won't trigger). To make the universal
         # watchdog fire, we corrupt the wrapper's CACHED inverse path instead:
-        # patch wrapper.predict directly so it returns y_true + offset (an
-        # "oracle" path that disagrees with the inverse-of-inner check).
+        # patch wrapper.predict directly so it returns y_true + offset (an "oracle" path that disagrees with the inverse-of-inner check).
         wrapper.estimator_ = _InnerWithKnownScale(
             t_scale_factor=broken_inner_factor,
         ).fit(df.values, T)
 
         # Save the actual y (post-clip) so downstream knows the "oracle".
         # Override the wrapper's predict to bypass inner entirely:
-        # returns y_true with small noise - simulating a stale transformer_
-        # cache that has y values baked in.
+        # returns y_true with small noise - simulating a stale transformer_ cache that has y values baked in.
         _y_oracle = y.astype(np.float64).copy()
         _y_full = y
 
         def _predict_override(X_in):
-            # If the input index matches the original rows, return oracle.
-            # Otherwise fall back to the normal path.
+            # If the input index matches the original rows, return oracle. Otherwise fall back to the normal path.
             """Predict override."""
             return _y_oracle[: len(X_in)]
 
-        # Monkey-patch: this simulates the production wrapper state where
-        # the inverse path is short-circuited / stale.
+        # Monkey-patch: this simulates the production wrapper state where the inverse path is short-circuited / stale.
         wrapper.predict = _predict_override
 
     class _Entry:
@@ -156,8 +138,7 @@ def _setup_wrapper_models(*, broken_inner_factor: float | None = None):
 
 
 class TestUniversalWatchdogFiresOnDivergence:
-    """When wrapper.predict diverges from transform.inverse(inner.predict),
-    the universal Pack G watchdog must emit a WARNING."""
+    """When wrapper.predict diverges from transform.inverse(inner.predict), the universal Pack G watchdog must emit a WARNING."""
 
     def test_watchdog_warns_when_predict_path_corrupted(self, caplog: pytest.LogCaptureFixture) -> None:
         """Watchdog warns when predict path corrupted."""
@@ -167,10 +148,8 @@ class TestUniversalWatchdogFiresOnDivergence:
 
         ctx = _setup_wrapper_models(broken_inner_factor=0.1)
 
-        # Replace the entry's model with the corrupted wrapper so the
-        # phase function uses it. We pre-installed an _Entry pointing at
-        # estimator_ above; now point it at the wrapper itself so
-        # wrapper.predict (our oracle override) is what gets called.
+        # Replace the entry's model with the corrupted wrapper so the phase function uses it. We pre-installed an _Entry pointing at estimator_ above; now point it at the
+        # wrapper itself so wrapper.predict (our oracle override) is what gets called.
         ctx["models"]["regression"]["y-linres-base"][0].model = ctx["wrapper"]
 
         with caplog.at_level(
@@ -200,8 +179,7 @@ class TestUniversalWatchdogFiresOnDivergence:
 
 
 class TestUniversalWatchdogQuietOnHappyPath:
-    """When wrapper.predict is the canonical inverse-of-inner path, the
-    universal watchdog must NOT fire (no false positives)."""
+    """When wrapper.predict is the canonical inverse-of-inner path, the universal watchdog must NOT fire (no false positives)."""
 
     def test_watchdog_quiet_on_consistent_wrapper(self, caplog: pytest.LogCaptureFixture) -> None:
         """Watchdog quiet on consistent wrapper."""

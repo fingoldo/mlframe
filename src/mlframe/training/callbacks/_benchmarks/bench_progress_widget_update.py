@@ -1,16 +1,14 @@
 """cProfile harness for :meth:`TrainingProgressWidget.update` -- the cost a live widget adds to a fit.
 
-The widget repaints on a wall-clock throttle, so what matters is not the cost of ONE update but how that cost
-scales as the history grows: a refresh that re-sends the entire history is O(n) per repaint and O(n^2) over a
-run, which is exactly how a naive live plot ends up slower than the model it is watching.
+The widget repaints on a wall-clock throttle, so what matters is not the cost of ONE update but how that cost scales as the history grows: a refresh that
+re-sends the entire history is O(n) per repaint and O(n^2) over a run, which is exactly how a naive live plot ends up slower than the model it is watching.
 
 Run::
 
     python -m mlframe.training.callbacks._benchmarks.bench_progress_widget_update
     python -m mlframe.training.callbacks._benchmarks.bench_progress_widget_update --save-stats out.prof
 
-Reports per-refresh wall time at several history lengths (so the scaling is visible, not just one number)
-plus a cumtime profile of the hot path.
+Reports per-refresh wall time at several history lengths (so the scaling is visible, not just one number) plus a cumtime profile of the hot path.
 """
 
 from __future__ import annotations

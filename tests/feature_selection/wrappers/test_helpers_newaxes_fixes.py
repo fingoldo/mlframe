@@ -1,14 +1,12 @@
-"""Regression tests for freshly-landed fixes in
-``mlframe.feature_selection.wrappers._helpers``.
+"""Regression tests for freshly-landed fixes in ``mlframe.feature_selection.wrappers._helpers``.
 
 Covers:
   - [9]  importance_getter='permutation' now forwards get_feature_importances'
          own ``n_repeats`` and ``random_state`` to sklearn.permutation_importance
          instead of hardcoding n_repeats=5 / random_state=0 (dead params pre-fix).
   - [10] importance_getter='boruta_shap' requires ``data`` (X): raises a clear
-         ValueError when data is None instead of silently feeding ``target`` in
-         as the feature matrix; and the incompatible arfs/GrootCV ImportError
-         fallback was removed (BorutaShap-only).
+         ValueError when data is None instead of silently feeding ``target`` in as the feature matrix; and the incompatible arfs/GrootCV ImportError fallback was removed
+         (BorutaShap-only).
 """
 
 from __future__ import annotations
@@ -40,10 +38,8 @@ def _fit_tiny_rf(n_features: int = 4, seed: int = 0):
 class TestPermutationForwardsParams:
     """Groups tests covering TestPermutationForwardsParams."""
     def test_permutation_forwards_n_repeats_and_random_state(self, monkeypatch):
-        """The 'permutation' path must forward the function's n_repeats and the
-        caller's random_state into sklearn.inspection.permutation_importance.
-        Pre-fix both were hardcoded (5 / 0), so n_repeats was dead and the
-        caller's seed never reached the shuffles."""
+        """The 'permutation' path must forward the function's n_repeats and the caller's random_state into sklearn.inspection.permutation_importance. Pre-fix both were
+        hardcoded (5 / 0), so n_repeats was dead and the caller's seed never reached the shuffles."""
         model, X_df, y, cols = _fit_tiny_rf()
 
         captured = {}
@@ -60,8 +56,7 @@ class TestPermutationForwardsParams:
 
             return _Res()
 
-        # get_feature_importances does a local ``from sklearn.inspection import
-        # permutation_importance`` -> patch the source symbol.
+        # get_feature_importances does a local ``from sklearn.inspection import permutation_importance`` -> patch the source symbol.
         import sklearn.inspection as _si
 
         monkeypatch.setattr(_si, "permutation_importance", _spy)
@@ -79,8 +74,7 @@ class TestPermutationForwardsParams:
         assert captured["random_state"] == 42, "random_state not forwarded (pre-fix it was hardcoded to 0)"
 
     def test_permutation_default_random_state_is_zero(self, monkeypatch):
-        """Default random_state stays 0 so legacy behaviour is preserved when
-        the caller does not pass one."""
+        """Default random_state stays 0 so legacy behaviour is preserved when the caller does not pass one."""
         model, X_df, y, cols = _fit_tiny_rf()
         captured = {}
 
@@ -111,8 +105,7 @@ class TestPermutationForwardsParams:
         assert captured["random_state"] == 0
 
     def test_permutation_real_seed_changes_result(self):
-        """End-to-end: two distinct random_state values should be able to yield
-        different permutation importances (seed now reaches the shuffles)."""
+        """End-to-end: two distinct random_state values should be able to yield different permutation importances (seed now reaches the shuffles)."""
         pytest.importorskip("sklearn.inspection")
         model, X_df, y, cols = _fit_tiny_rf(n_features=4, seed=1)
         d0 = get_feature_importances(
@@ -157,11 +150,8 @@ class TestPermutationForwardsParams:
 class TestBorutaShapRequiresData:
     """Groups tests covering TestBorutaShapRequiresData."""
     def test_boruta_shap_data_none_raises_valueerror(self):
-        """boruta_shap must require data (X). Pre-fix, data=None silently fed
-        ``target`` in as the feature matrix (X=data if data is not None else
-        target). Now it raises a clear ValueError mentioning data, regardless
-        of whether the optional BorutaShap package is installed (the data guard
-        fires before the import)."""
+        """boruta_shap must require data (X). Pre-fix, data=None silently fed ``target`` in as the feature matrix (X=data if data is not None else target). Now it raises a
+        clear ValueError mentioning data, regardless of whether the optional BorutaShap package is installed (the data guard fires before the import)."""
         model, _X_df, y, cols = _fit_tiny_rf()
         with pytest.raises(ValueError) as excinfo:
             get_feature_importances(
@@ -187,11 +177,9 @@ class TestBorutaShapRequiresData:
         assert "target" in str(excinfo.value).lower()
 
     def test_boruta_shap_missing_lib_message_is_borutashap_only(self, monkeypatch):
-        """When BorutaShap is not installed, the ImportError message must point
-        only at BorutaShap (the incompatible arfs/GrootCV fallback was removed).
-        We simulate the missing package by making the import fail."""
-        # Skip if BorutaShap is actually importable (then the import succeeds and
-        # the path proceeds to .fit, which is out of scope for this unit test).
+        """When BorutaShap is not installed, the ImportError message must point only at BorutaShap (the incompatible arfs/GrootCV fallback was removed). We simulate the
+        missing package by making the import fail."""
+        # Skip if BorutaShap is actually importable (then the import succeeds and the path proceeds to .fit, which is out of scope for this unit test).
         try:
             import BorutaShap  # noqa: F401
 

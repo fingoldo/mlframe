@@ -1,7 +1,5 @@
-"""Leaf module for numerical-FE constants shared by ``numerical`` and
-``_numerical_numba``. Lives separately so the two siblings don't form an
-import cycle (numerical pulls in _numerical_numba at the bottom for
-re-export; _numerical_numba needs these constants at @njit-decoration time).
+"""Leaf module for numerical-FE constants shared by ``numerical`` and ``_numerical_numba``. Lives separately so the two siblings don't form an import cycle
+(numerical pulls in _numerical_numba at the bottom for re-export; _numerical_numba needs these constants at @njit-decoration time).
 """
 
 from __future__ import annotations

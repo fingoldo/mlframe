@@ -2,9 +2,8 @@
 
 Iter 89 mechanism. Agent C #1 ranked.
 
-For regression: fit 3 LGB regressors with quantile losses at α ∈ {0.1, 0.5, 0.9}.
-For binary: fit 3 LGB classifiers with focal-loss-like reweighting (gamma ∈ {0, 2, 5}) via
-class_weight or sample_weight proxies.
+For regression: fit 3 LGB regressors with quantile losses at α ∈ {0.1, 0.5, 0.9}. For binary: fit 3 LGB classifiers with focal-loss-like reweighting (gamma ∈
+{0, 2, 5}) via class_weight or sample_weight proxies.
 
 Per query (regression) emit 5 features:
 - q10, q50, q90 (3 quantile predictions)
@@ -67,10 +66,8 @@ def compute_quantile_spread_fan_features(
             preds = np.zeros((Xq_s.shape[0], 3), dtype=np.float32)
             y_t_int = y_t.astype(np.int32)
             if y_t_int.sum() == 0 or y_t_int.sum() == y_t_int.shape[0]:
-                # Single-class fold: unlike the sibling files in this cluster, this branch had no
-                # guard at all -- in the gamma>0 reweighting branch, sample_weight becomes literally
-                # all-zero when p_mean is 0.0 or 1.0 ((1-p_mean)**gamma == 0), risking a crash or a
-                # degenerate zero-weighted fit. Constant-rate fallback, matching
+                # Single-class fold: unlike the sibling files in this cluster, this branch had no guard at all -- in the gamma>0 reweighting branch, sample_weight becomes
+                # literally all-zero when p_mean is 0.0 or 1.0 ((1-p_mean)**gamma == 0), risking a crash or a degenerate zero-weighted fit. Constant-rate fallback, matching
                 # multi_threshold_ordinal.py's identical guard for the same single-class case.
                 const_pred = float(y_t_int.mean())
                 preds[:, :] = const_pred

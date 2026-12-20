@@ -4,19 +4,17 @@ NOT wired into prod. Sibling-in-spirit to ``_pairwise_modular_fe`` - where the m
 PERIOD of an integer combination, these capture a hidden COMMON DIVISOR (``gcd(a, b)`` - shared factor / grid
 alignment) or a bit-level INTERACTION of integer codes (``a & b``, ``a ^ b`` - flag co-occurrence, parity-of-shared-bits).
 
-Smooth bases (poly / Fourier / RBF / spline) and the existing arithmetic ops (mul/add/sub/div/mod) provably cannot
-express these: ``gcd`` is number-theoretic (non-smooth, non-monotone in either argument - gcd(6,9)=3 but gcd(6,10)=2),
-and bitwise XOR is the canonical zero-marginal interaction at the BIT level (each bit position is an independent XOR,
-so ``a ^ b`` has near-zero pairwise corr with both a and b yet fully determines a step target keyed on shared low bits).
-The commented-out ``np.gcd`` / ``np.lcm`` lines in ``feature_engineering.create_binary_transformations`` confirm these
-were intended but dropped because the numpy ufuncs reject float32 inputs; this prototype handles the int-cast explicitly.
+Smooth bases (poly / Fourier / RBF / spline) and the existing arithmetic ops (mul/add/sub/div/mod) provably cannot express these: ``gcd`` is number-theoretic
+(non-smooth, non-monotone in either argument - gcd(6,9)=3 but gcd(6,10)=2), and bitwise XOR is the canonical zero-marginal interaction at the BIT level (each
+bit position is an independent XOR, so ``a ^ b`` has near-zero pairwise corr with both a and b yet fully determines a step target keyed on shared low bits). The
+commented-out ``np.gcd`` / ``np.lcm`` lines in ``feature_engineering.create_binary_transformations`` confirm these were intended but dropped because the numpy
+ufuncs reject float32 inputs; this prototype handles the int-cast explicitly.
 
 Eligibility mirrors the modular operator: integer-typed (or exactly-integer-valued float) columns only - the lattice
 structure is an integer property; quantising a continuous column would manufacture spurious shared factors.
 
-Cost model: each op is one vectorised integer ufunc on (n,) + the shipped binned-MI kernel (the same ``_mi`` used by
-the modular scan). Cheap-first gate: emit a column only when its MI beats BOTH operands' raw MI by a margin AND a
-permutation-null band - so a non-lattice frame injects nothing.
+Cost model: each op is one vectorised integer ufunc on (n,) + the shipped binned-MI kernel (the same ``_mi`` used by the modular scan). Cheap-first gate: emit a
+column only when its MI beats BOTH operands' raw MI by a margin AND a permutation-null band - so a non-lattice frame injects nothing.
 
 cProfile (n=2000, 6 cols, 5 reps): ~99% of wall is the shipped ``_mi_classif_batch`` kernel; the integer arithmetic is
 ~0.7%. When wiring into prod the per-op MI calls should be batched into one ``_mi_classif_batch`` per pair (mirror
@@ -80,19 +78,16 @@ def scan_integer_lattice_pairs(
     """Cheap-first scan over integer-typed column pairs. Returns one hit dict per (op, pair) that beats BOTH operand
     MIs by ``min_margin`` AND a permutation-null upper band - the same dual gate the modular operator uses.
 
-    ``X`` is (n, p) numeric; only columns passing ``_is_integer_col`` are eligible. Bitwise/gcd are symmetric so each
-    unordered pair is scanned once.
+    ``X`` is (n, p) numeric; only columns passing ``_is_integer_col`` are eligible. Bitwise/gcd are symmetric so each unordered pair is scanned once.
     """
     yi = np.asarray(y).astype(np.int64)
     _n, p = X.shape
     elig = [j for j in range(p) if _is_integer_col(X[:, j])]
     raw_mi = {j: _mi(X[:, j], yi, nbins=nbins) for j in elig}
     hits: list[dict] = []
-    # Build ONE Generator here instead of re-seeding
-    # np.random.default_rng(rng_seed) fresh inside the innermost loop - the fresh-reseed-per-candidate
-    # pattern tested every candidate against the IDENTICAL n_perm shuffles of y (same draws every time,
-    # since the generator restarts at the same seed each call), wasteful and reduces the effective
-    # independence of the per-candidate null estimate. Still fully deterministic given the same rng_seed.
+    # Build ONE Generator here instead of re-seeding np.random.default_rng(rng_seed) fresh inside the innermost loop - the fresh-reseed-per-candidate pattern tested
+    # every candidate against the IDENTICAL n_perm shuffles of y (same draws every time, since the generator restarts at the same seed each call), wasteful and
+    # reduces the effective independence of the per-candidate null estimate. Still fully deterministic given the same rng_seed.
     _rng = np.random.default_rng(rng_seed)
     for ii in range(len(elig)):
         for jj in range(ii + 1, len(elig)):

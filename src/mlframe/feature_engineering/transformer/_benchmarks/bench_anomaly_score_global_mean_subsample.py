@@ -1,7 +1,6 @@
 """Microbench: anomaly_score_features.py's
-``_fit_anomaly_predict`` computed ``global_mean_train`` by rescoring the FULL ``Xt`` with both
-IsolationForest models (O(n_train) per model per fold) purely to get a scalar mean. The fix subsamples
-``Xt`` down to ``max_samples`` (the same sample size each tree was already fit on) for that one scalar.
+``_fit_anomaly_predict`` computed ``global_mean_train`` by rescoring the FULL ``Xt`` with both IsolationForest models (O(n_train) per model per fold) purely to
+get a scalar mean. The fix subsamples ``Xt`` down to ``max_samples`` (the same sample size each tree was already fit on) for that one scalar.
 
 Run:  python bench_anomaly_score_global_mean_subsample.py
 """

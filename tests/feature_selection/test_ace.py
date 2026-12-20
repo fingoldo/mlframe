@@ -1,8 +1,7 @@
 """Tests for ACE (Artificial Contrasts with Ensembles) - src/mlframe/feature_selection/ace.py.
 
-Unit coverage: contrast construction, BH correction, t-test edge cases, masking loop, importance modes,
-input guards. biz_value: ACE must accept the genuine signal features and reject pure-noise columns on a
-synthetic where the answer is known, with a quantitative floor on the signal-vs-noise selection gap.
+Unit coverage: contrast construction, BH correction, t-test edge cases, masking loop, importance modes, input guards. biz_value: ACE must accept the genuine
+signal features and reject pure-noise columns on a synthetic where the answer is known, with a quantitative floor on the signal-vs-noise selection gap.
 """
 
 from __future__ import annotations
@@ -160,9 +159,8 @@ def test_biz_val_ace_accepts_signal_rejects_noise():
     """ACE accepts >= 2 of 3 signal features and keeps noise acceptance low.
 
     Measured (native importance, 20 replicates, percentile=100, BH alpha=0.05): 3/3 signal accepted,
-    0/5 noise accepted. Floors set well below measured to absorb seed noise: >= 2/3 signal, <= 1/5 noise.
-    A regression that broke the contrast bar, t-test, or masking loop drops the signal-accept count or
-    lets noise through, tripping this test."""
+    0/5 noise accepted. Floors set well below measured to absorb seed noise: >= 2/3 signal, <= 1/5 noise. A regression that broke the contrast bar, t-test, or
+    masking loop drops the signal-accept count or lets noise through, tripping this test."""
     X, y, signal_idx, noise_idx = _synth_signal_noise(seed=0, n=1500)
     res = ace_select(X, y, n_replicates=20, contrast_percentile=100.0, alpha=0.05, random_state=0)
 
@@ -176,9 +174,8 @@ def test_biz_val_ace_accepts_signal_rejects_noise():
 
 
 def test_biz_val_ace_signal_pvalues_beat_noise_pvalues():
-    """The max signal p-value must be strictly smaller than the min noise p-value: ACE ranks every real
-    feature ahead of every contrast-indistinguishable one. Measured gap is large (signal p ~1e-6, noise
-    p ~0.5-1.0); this asserts the ORDERING holds, the property a downstream threshold relies on."""
+    """The max signal p-value must be strictly smaller than the min noise p-value: ACE ranks every real feature ahead of every contrast-indistinguishable one. Measured
+    gap is large (signal p ~1e-6, noise p ~0.5-1.0); this asserts the ORDERING holds, the property a downstream threshold relies on."""
     X, y, signal_idx, noise_idx = _synth_signal_noise(seed=1, n=1500)
     res = ace_select(X, y, n_replicates=20, contrast_percentile=100.0, alpha=0.05, random_state=0)
     max_signal_p = res.p_values[signal_idx].max()
@@ -189,11 +186,9 @@ def test_biz_val_ace_signal_pvalues_beat_noise_pvalues():
 def test_biz_val_ace_masking_recovers_correlated_signal():
     """Masking-removal loop recovers a signal feature masked by a stronger correlated duplicate.
 
-    With two near-duplicate strong signals, a single pass can leave the weaker copy tentative because the
-    forest splits importance between them. The masking loop removes the accepted copy and re-tests, so
-    across rounds ACE accepts MORE signal features than a single-round (n_masking_rounds=1) run. This pins
-    the masking-loop value; a regression disabling it drops the multi-round accept count to the single-round
-    count."""
+    With two near-duplicate strong signals, a single pass can leave the weaker copy tentative because the forest splits importance between them. The masking loop
+    removes the accepted copy and re-tests, so across rounds ACE accepts MORE signal features than a single-round (n_masking_rounds=1) run. This pins the
+    masking-loop value; a regression disabling it drops the multi-round accept count to the single-round count."""
     rng = np.random.default_rng(2)
     n = 1500
     base = rng.normal(size=n)
@@ -219,9 +214,8 @@ def test_biz_val_ace_masking_recovers_correlated_signal():
 
 
 def test_ace_selector_adapter_fit_selects_signal_drops_noise():
-    """The sklearn-compatible ACESelector adapter fits, exposes the support contract, and narrows to the
-    informative column while dropping pure noise (mirrors the fit/get_support/transform contract the suite
-    drives every selector through)."""
+    """The sklearn-compatible ACESelector adapter fits, exposes the support contract, and narrows to the informative column while dropping pure noise (mirrors the
+    fit/get_support/transform contract the suite drives every selector through)."""
     pd = pytest.importorskip("pandas")
     from sklearn.exceptions import NotFittedError
     from mlframe.feature_selection.ace import ACESelector

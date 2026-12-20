@@ -83,9 +83,8 @@ def test_mrmr_exposes_additional_rfecv_rescue_knobs():
 
 # ----------------------------------------------------------------------------- Fix C + D: rescue pool excludes cluster members, uses one_se_min
 def test_mrmr_rescue_excludes_cluster_members_and_uses_parsimony(monkeypatch):
-    """The additional-RFECV rescue must (D) run with one_se_min and (C) NOT reconsider features already
-    represented by a cluster aggregate / DCD PC1 swap. We stub the inner RFECV to record the pool it
-    receives, so the test is fast and deterministic (no CatBoost) and asserts the exclusion + the rule.
+    """The additional-RFECV rescue must (D) run with one_se_min and (C) NOT reconsider features already represented by a cluster aggregate / DCD PC1 swap. We stub the
+    inner RFECV to record the pool it receives, so the test is fast and deterministic (no CatBoost) and asserts the exclusion + the rule.
     """
     import mlframe.feature_selection.filters.mrmr as mrmr_mod
     from mlframe.feature_selection.filters import MRMR
@@ -152,10 +151,9 @@ def test_shap_proxied_parsimony_tol_is_a_recall_vs_precision_dial():
     parsimony_tol is a recall-vs-precision dial, not a one-way win. The standalone default is 0.02 because this
     selector's native contract is excluding noise + redundancy: on the biz_val bed 0.02 keeps 0 noise while a
     looser 0.005 admits 1-2 (it prunes less). The opposite holds when optimising DOWNSTREAM AUC across models:
-    on the fs_hybrid synthetic 0.005 recovers more (5.0/7 vs 4.3/7, mean AUC 0.795 vs 0.792). So AUC-optimising
-    callers (the fs_hybrid ShapSel wrapper + HybridSelector) set parsimony_tol=0.005 EXPLICITLY, while the global
-    default stays 0.02. This guards against re-flipping the global default to the recall setting (which regressed
-    the noise-exclusion biz_val contract).
+    on the fs_hybrid synthetic 0.005 recovers more (5.0/7 vs 4.3/7, mean AUC 0.795 vs 0.792). So AUC-optimising callers (the fs_hybrid ShapSel wrapper +
+    HybridSelector) set parsimony_tol=0.005 EXPLICITLY, while the global default stays 0.02. This guards against re-flipping the global default to the recall
+    setting (which regressed the noise-exclusion biz_val contract).
     """
     import inspect
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS

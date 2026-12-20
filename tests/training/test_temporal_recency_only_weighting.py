@@ -1,9 +1,8 @@
 """On a temporal split, fit the recency schema only -- uniform doubles the work for a superseded assumption.
 
-A production run reported ``Using 2 weighting schema(s) from extractor: ['uniform', 'recency']`` on a split
-with a real time axis, and spent 26 minutes fitting both. Recency weighting exists precisely because older rows
-matter less; running uniform alongside it produces a second model built on the assumption the time axis has
-already contradicted.
+A production run reported ``Using 2 weighting schema(s) from extractor: ['uniform', 'recency']`` on a split with a real time axis, and spent 26 minutes fitting
+both. Recency weighting exists precisely because older rows matter less; running uniform alongside it produces a second model built on the assumption the time
+axis has already contradicted.
 """
 
 from __future__ import annotations

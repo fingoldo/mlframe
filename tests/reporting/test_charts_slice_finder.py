@@ -1,9 +1,8 @@
 """Tests for the multi-dimensional weak-slice finder (charts/slice_finder.py).
 
 Covers: aggregation correctness (slice mean error matches a brute-force groupby),
-support-floor / no-weak-slice handling, the cap-logging contract, spec shape, and
-biz_value -- a synthetic with an injected bad 2-feature region must surface that
-exact slice as the #1 ranked weak region with error far above global.
+support-floor / no-weak-slice handling, the cap-logging contract, spec shape, and biz_value -- a synthetic with an injected bad 2-feature region must surface
+that exact slice as the #1 ranked weak region with error far above global.
 """
 
 from __future__ import annotations
@@ -81,10 +80,9 @@ def test_spec_shape_and_orientation():
 
 
 def test_panel_label_maxlen_wide_enough_for_two_feature_combo_names():
-    """The panel's label_maxlen must be wide enough that two combo slices sharing a common feature-name
-    prefix (e.g. job_req_countries_count / job_req_english, both "job_req_...") do NOT truncate to the
-    SAME string -- production symptom: three genuinely different slices all rendered as
-    "hourly_budget_mid [...] & job_req...0..1" at the shared default cap of 60."""
+    """The panel's label_maxlen must be wide enough that two combo slices sharing a common feature-name prefix (e.g. job_req_countries_count / job_req_english, both
+    "job_req_...") do NOT truncate to the SAME string -- production symptom: three genuinely different slices all rendered as "hourly_budget_mid [...] &
+    job_req...0..1" at the shared default cap of 60."""
     from mlframe.reporting.renderers._shared_helpers import truncate_bar_label
 
     rng = np.random.default_rng(2)
@@ -166,9 +164,8 @@ def test_biz_val_injected_bad_2feature_region_ranks_first():
 
 
 def test_biz_val_single_dominant_feature_region():
-    """When only ONE feature drives the error, the finder must still localise it (the 1-feature
-    slice should appear with high ratio). Ensures the multi-dim search does not bury a strong
-    1-feature signal under spurious pairs."""
+    """When only ONE feature drives the error, the finder must still localise it (the 1-feature slice should appear with high ratio). Ensures the multi-dim search does
+    not bury a strong 1-feature signal under spurious pairs."""
     rng = np.random.default_rng(7)
     n = 15_000
     f0 = rng.random(n)
@@ -181,11 +178,9 @@ def test_biz_val_single_dominant_feature_region():
 
 
 def test_aggregate_combo_fused_kernel_bit_identical_to_two_bincount():
-    """The fused single-pass sum+count kernel must be bit-identical to the prior two ``np.bincount``
-    walks. Both accumulate in row order, so the float64 per-cell error sums must match exactly --
-    including adversarial magnitudes (huge / tiny / negative errors). Guards against a future
-    "just always bincount" revert masking a kernel regression, and against an accumulation-order
-    change that would silently shift which slice ranks worst."""
+    """The fused single-pass sum+count kernel must be bit-identical to the prior two ``np.bincount`` walks. Both accumulate in row order, so the float64 per-cell error
+    sums must match exactly -- including adversarial magnitudes (huge / tiny / negative errors). Guards against a future "just always bincount" revert masking a
+    kernel regression, and against an accumulation-order change that would silently shift which slice ranks worst."""
     import mlframe.reporting.charts.slice_finder as sf
 
     rng = np.random.default_rng(3)
@@ -205,10 +200,9 @@ def test_aggregate_combo_fused_kernel_bit_identical_to_two_bincount():
 
 
 def test_aggregate_combo_2col_fast_path_bit_identical_to_bincount():
-    """The arity-2 fast path (``_fused_sum_count_2col``) folds the mixed-radix flatten ``c0*stride0 + c1`` into the
-    njit reduction. It must be bit-identical to the prior flatten + two-``np.bincount`` path across adversarial
-    error magnitudes and bin-count grids. Guards against a future "always use the generic flatten" revert and
-    against an accumulation-order change that would shift which pair slice ranks worst."""
+    """The arity-2 fast path (``_fused_sum_count_2col``) folds the mixed-radix flatten ``c0*stride0 + c1`` into the njit reduction. It must be bit-identical to the
+    prior flatten + two-``np.bincount`` path across adversarial error magnitudes and bin-count grids. Guards against a future "always use the generic flatten"
+    revert and against an accumulation-order change that would shift which pair slice ranks worst."""
     import mlframe.reporting.charts.slice_finder as sf
 
     rng = np.random.default_rng(11)
@@ -232,11 +226,10 @@ def test_aggregate_combo_2col_fast_path_bit_identical_to_bincount():
 
 
 def test_slice_decode_vectorized_bit_identical_to_per_cell_loop():
-    """CPX25-A: the mixed-radix cell-id decode in ``find_weak_slices`` was vectorized from a per-cell Python
-    loop to a batched floor-div/mod over the stride vector. The batched decode must be exactly equal to the
-    reference per-cell recurrence across arities (1/2/3), stride grids, and edge cases (empty selection,
-    single-feature combo). Pure integer index arithmetic -> bit-identical by construction; this guards a
-    future "revert to the python loop / change the digit order" from silently shifting decoded bin labels."""
+    """CPX25-A: the mixed-radix cell-id decode in ``find_weak_slices`` was vectorized from a per-cell Python loop to a batched floor-div/mod over the stride vector.
+    The batched decode must be exactly equal to the reference per-cell recurrence across arities (1/2/3), stride grids, and edge cases (empty selection,
+    single-feature combo). Pure integer index arithmetic -> bit-identical by construction; this guards a future "revert to the python loop / change the digit order"
+    from silently shifting decoded bin labels."""
     import numpy as np
 
     def decode_old(cell_ids, strides):

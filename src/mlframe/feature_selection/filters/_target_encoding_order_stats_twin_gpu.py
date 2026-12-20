@@ -6,9 +6,8 @@ target (one block per target, grid-stride over the rows, shared-memory reduction
 sum of the ranks ``[k, n - k)`` with ``k = int(0.1 n)``: the two boundary keys are selected, then one fused kernel sums the values strictly
 between them and the boundary counts give the ties. Linear interpolation for the quantiles matches numpy's default method.
 
-``{REAL}`` is the input value type (``real`` argument, default float64). The keys and the accumulators are float64 (Intentional float64): the
-order statistics are compared with the host values at double resolution. Block sizes come from ``threads_for``. Returns a dict of Python
-floats, or ``None`` without CUDA.
+``{REAL}`` is the input value type (``real`` argument, default float64). The keys and the accumulators are float64 (Intentional float64): the order statistics
+are compared with the host values at double resolution. Block sizes come from ``threads_for``. Returns a dict of Python floats, or ``None`` without CUDA.
 
 Device memory: the keys of one target column (a column block of width one) and their sorted copy; the caller's row block bounds n.
 """

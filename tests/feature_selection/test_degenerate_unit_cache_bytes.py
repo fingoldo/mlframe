@@ -4,7 +4,7 @@ scaled and sign-flipped copies at float32 (a 1e-9 tolerance under float32 roundi
 import numpy as np
 import pandas as pd
 
-from mlframe.feature_selection.filters import _mrmr_degenerate as M
+from mlframe.feature_selection.filters import _mrmr_degenerate_collinear as M
 
 
 def _frame(n=3000, seed=0):
@@ -29,7 +29,7 @@ def test_verdicts_equal_with_a_tiny_cache(monkeypatch):
 
 
 def test_cache_size_follows_the_row_count(monkeypatch):
-    """The number of cached unit columns never exceeds the byte budget's share (at least two)."""
+    """The number of cached unit columns never exceeds the byte budget's share (at least two) when candidates are confirmed one by one (no batched path for the frame)."""
     sizes = []
     from collections import OrderedDict
 
@@ -44,6 +44,8 @@ def test_cache_size_follows_the_row_count(monkeypatch):
 
     X = _frame()
     M._collinear_hits_streaming(X, list(X.columns), len(X))  # the projection kernel is compiled before the spy is installed: numba's own ordered dicts are not the cache under test
+    monkeypatch.setattr(M, "_candidate_corrs_batch", lambda *a: None)
+    monkeypatch.setattr(M, "_candidate_corrs_rows", lambda *a: None)
     monkeypatch.setattr(collections, "OrderedDict", Spy)
     monkeypatch.setattr(M, "_UNIT_CACHE_BYTES", 3 * 3000 * 4)
     M._collinear_hits_streaming(X, list(X.columns), len(X))

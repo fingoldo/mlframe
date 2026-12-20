@@ -1,9 +1,8 @@
 """CatBoost text features must reach it as strings when the frame is polars.
 
-CatBoost 1.2.10 corrupts memory when a polars ``Categorical`` / ``Enum`` column is declared as a TEXT feature: building
-a ``Pool`` from such a frame took down 6 of 6 fresh processes within 60 constructions, while the same column cast to
-``String`` survived 6 of 6, as did a frame with no text feature. The pandas path already decategorised text columns
-before a Pool; the polars path handed them over unchanged, and mlframe's own CatBoost fallback tests died with an access
+CatBoost 1.2.10 corrupts memory when a polars ``Categorical`` / ``Enum`` column is declared as a TEXT feature: building a ``Pool`` from such a frame took down 6
+of 6 fresh processes within 60 constructions, while the same column cast to ``String`` survived 6 of 6, as did a frame with no text feature. The pandas path
+already decategorised text columns before a Pool; the polars path handed them over unchanged, and mlframe's own CatBoost fallback tests died with an access
 violation inside ``Pool.__init__`` in about one run in four.
 """
 
@@ -49,9 +48,8 @@ def model_text_feature_names(model: Any) -> list[str]:
 def cb_text_features_as_strings(model_type_name: str, train_df: Any, fit_params: dict) -> Any:
     """For a CatBoost fit: ``train_df`` and every ``eval_set`` frame with their text-feature columns as strings.
 
-    Applied once before the fit branches, so the Pool-reuse path, the val Pool and the plain ``model.fit`` fallback (the
-    one a CatBoost build without ``Pool.set_label`` always takes) all receive safe input. ``fit_params["eval_set"]`` is
-    rewritten in place only when a frame actually changed.
+    Applied once before the fit branches, so the Pool-reuse path, the val Pool and the plain ``model.fit`` fallback (the one a CatBoost build without
+    ``Pool.set_label`` always takes) all receive safe input. ``fit_params["eval_set"]`` is rewritten in place only when a frame actually changed.
     """
     from mlframe.config import CATBOOST_MODEL_TYPES
 

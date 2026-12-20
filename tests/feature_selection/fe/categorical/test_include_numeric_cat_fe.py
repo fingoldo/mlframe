@@ -1,12 +1,10 @@
-"""``CatFEConfig(include_numeric=True)``: numeric columns are quantile-binned into the cat-FE
-candidate pool so their pair crosses capture interactions the numeric unary/binary FE cannot
-express (axis-aligned AND non-product / rotated). Validates:
+"""``CatFEConfig(include_numeric=True)``: numeric columns are quantile-binned into the cat-FE candidate pool so their pair crosses capture interactions the numeric
+unary/binary FE cannot express (axis-aligned AND non-product / rotated). Validates:
 
 * the engineered cross is built from RAW numeric sources and carries stored quantile edges;
 * transform replay is LEAK-SAFE and free of train/serve skew (raw float values are binned through
   the stored edges, NOT int-cast) -- the replayed column matches an independent edge recomputation;
-* NaN-bearing numeric columns are skipped (v1 has no NaN bin in the quantile-edge replay), so no
-  unreplayable recipe is produced;
+* NaN-bearing numeric columns are skipped (v1 has no NaN bin in the quantile-edge replay), so no unreplayable recipe is produced;
 * the gate: ``include_numeric=False`` produces no numeric cross even on a pure-numeric frame;
 * business value: on a ROTATED (diagonal) interaction -- where ``mul(a,b)`` is useless -- the
   include_numeric cross lifts a held-out LogisticRegression vs the same MRMR without it.
@@ -123,9 +121,8 @@ def test_include_numeric_skips_nan_bearing_numeric_columns():
     df.loc[df.index[:50], "x0"] = np.nan  # inject NaN into a signal column
     mrmr = _fit(df)
     nan_crosses = _numeric_cross_recipes(mrmr)
-    # Measured: dropping the NaN-bearing x0 removes every numeric cross on this fixture (the
-    # surviving columns carry no crossable interaction), so the contract is stated as a list
-    # equality rather than a per-recipe loop that a zero-length list would satisfy silently.
+    # Measured: dropping the NaN-bearing x0 removes every numeric cross on this fixture (the surviving columns carry no crossable interaction), so the contract is
+    # stated as a list equality rather than a per-recipe loop that a zero-length list would satisfy silently.
     assert [r.src_names for r in nan_crosses if "x0" in r.src_names] == [], "NaN-bearing x0 must be excluded from include_numeric crosses"
     # Transform must not raise and must be finite-or-handled (no crash on the NaN column).
     out = mrmr.transform(df)
@@ -191,9 +188,8 @@ def test_biz_value_include_numeric_standalone_lift_at_step_level():
         assert crosses, f"seed {seed}: include_numeric must build the x0__x1 cross"
         r = crosses[0]
 
-        # The cross is an ORDINAL cell code (cell 5 vs 50 is arbitrary) -- a linear model consumes it
-        # one-hot'd, exactly as a categorical engineered feature is fed downstream. (MRMR's own MI screening
-        # is label-invariant and sees the signal directly; a linear downstream needs the one-hot / TE view.)
+        # The cross is an ORDINAL cell code (cell 5 vs 50 is arbitrary) -- a linear model consumes it one-hot'd, exactly as a categorical engineered feature is fed
+        # downstream. (MRMR's own MI screening is label-invariant and sees the signal directly; a linear downstream needs the one-hot / TE view.)
         code_tr = apply_recipe(r, Xtr).astype(np.int64).ravel()
         code_te = apply_recipe(r, Xte).astype(np.int64).ravel()
         n_cells = int(max(code_tr.max(), code_te.max())) + 1

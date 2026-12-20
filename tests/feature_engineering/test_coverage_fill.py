@@ -1,9 +1,8 @@
 """Coverage-fill tests for feature_engineering. Goal: push every module to >=80% by exercising
 the public-API branches the audit-fix and existing tests don't already cover.
 
-Generated 2026-05-14 to close gaps identified by `coverage run -m pytest --cov`. The tests are
-intentionally short and synthetic - they touch a branch with the cheapest input that lights it
-up, not exhaustive correctness. Real correctness lives in test_audit_fixes.py / test_<file>.py.
+Generated 2026-05-14 to close gaps identified by `coverage run -m pytest --cov`. The tests are intentionally short and synthetic - they touch a branch with the
+cheapest input that lights it up, not exhaustive correctness. Real correctness lives in test_audit_fixes.py / test_<file>.py.
 """
 
 from __future__ import annotations
@@ -972,12 +971,10 @@ class TestTimeseriesCoverage:
 
 
 class TestTimeseriesHeavyCombos:
-    """Exercise the rare/complex parameter combinations in create_aggregated_features and
-    siblings that the simple branch-tests miss: subsets+groupby+wavelets+ratios+ewma all at
-    once, nested_subsets recursion, create_windowed_features full pipeline with both past and
-    future, create_and_process_windows with the `temp_window_features` branch (no in-place
-    list), create_ts_features_parallel happy-path, and general_acf with the windows-dict+X
-    branch.
+    """Exercise the rare/complex parameter combinations in create_aggregated_features and siblings that the simple branch-tests miss:
+    subsets+groupby+wavelets+ratios+ewma all at once, nested_subsets recursion, create_windowed_features full pipeline with both past and future,
+    create_and_process_windows with the `temp_window_features` branch (no in-place list), create_ts_features_parallel happy-path, and general_acf with the
+    windows-dict+X branch.
     """
 
     def test_create_aggregated_features_full_kitchen_sink(self):
@@ -1057,9 +1054,8 @@ class TestTimeseriesHeavyCombos:
             assert tag in joined, f"missing branch tag {tag!r} in feature names"
 
     def test_create_windowed_features_full_pipeline(self):
-        """End-to-end create_windowed_features with both past and future windows. Uses a tiny
-        fixed-output apply_fcn (3 numbers per call) so the features/names lists stay in sync
-        across steps - testing the pipeline orchestration, not the aggregate richness.
+        """End-to-end create_windowed_features with both past and future windows. Uses a tiny fixed-output apply_fcn (3 numbers per call) so the features/names lists stay
+        in sync across steps - testing the pipeline orchestration, not the aggregate richness.
         """
         from mlframe.feature_engineering.timeseries import create_windowed_features
 
@@ -1071,8 +1067,7 @@ class TestTimeseriesHeavyCombos:
             }
         )
 
-        # Module-level-safe apply_fcn (no closure over df): emit exactly 3 features.
-        # On the first call (create_features_names=True), populate features_names once.
+        # Module-level-safe apply_fcn (no closure over df): emit exactly 3 features. On the first call (create_features_names=True), populate features_names once.
         def apply_fcn(df, row_features, targets, features_names, dataset_name):
             """Apply fcn."""
             row_features.extend([float(df["price"].mean()), float(df["price"].std()), float(df["price"].iloc[-1])])
@@ -1094,9 +1089,7 @@ class TestTimeseriesHeavyCombos:
         assert X.shape[0] >= 4
 
     def test_create_and_process_windows_temp_features_branch(self):
-        """When window_features is None, the function builds a per-window result dict instead of
-        appending in place. Lifts the rarely-covered temp_window_features branch.
-        """
+        """When window_features is None, the function builds a per-window result dict instead of appending in place. Lifts the rarely-covered temp_window_features branch."""
         from mlframe.feature_engineering.timeseries import create_and_process_windows
 
         df = pd.DataFrame({"x": np.arange(40, dtype=float)})
@@ -1123,9 +1116,8 @@ class TestTimeseriesHeavyCombos:
 
     def test_create_ts_features_parallel_validates_inputs(self):
         """create_ts_features_parallel: smoke that chunk-split + empty-df early-return path
-        executes. We don't run the joblib parallel path here (closures over local apply_fcn
-        can't be pickled in spawn mode on Windows); a no-data smoke covers the validation
-        branches without firing up child processes.
+        executes. We don't run the joblib parallel path here (closures over local apply_fcn can't be pickled in spawn mode on Windows); a no-data smoke covers the
+        validation branches without firing up child processes.
         """
         from mlframe.feature_engineering.timeseries import create_ts_features_parallel
 
@@ -1150,9 +1142,7 @@ class TestTimeseriesHeavyCombos:
         assert result2 == (None, None)
 
     def test_general_acf_with_windows_dict(self):
-        """general_acf with windows dict + X DataFrame: exercises the flexible-window code path
-        (cumsum-driven non-fixed offsets), not just lag_len mode.
-        """
+        """general_acf with windows dict + X DataFrame: exercises the flexible-window code path (cumsum-driven non-fixed offsets), not just lag_len mode."""
         from mlframe.feature_engineering.timeseries import general_acf
 
         rng = np.random.default_rng(0)
@@ -1299,22 +1289,17 @@ from tests._pysr_gate import pysr_works as _pysr_works
 @pytest.mark.slow_only
 @pytest.mark.skipif(not _pysr_works(), reason="PySR / Julia runtime not usable (probe failed)")
 class TestBasicPysrPath:
-    """Exercise run_pysr_fe via a tiny synthetic polars frame. Skipped
-    when Julia is missing OR when pysr's transitive import chain native-
-    crashes the worker (access violation in PythonCall.jl during fit).
+    """Exercise run_pysr_fe via a tiny synthetic polars frame. Skipped when Julia is missing OR when pysr's transitive import chain native-crashes the worker (access
+    violation in PythonCall.jl during fit).
 
-    Marked slow_only because a cold Julia + PySR fit costs ~30-60s and
-    has been observed to access-violate on some hosts. The shared
-    pysr_works() gate runs ``import pysr`` in a subprocess so an
-    import-time crash returns a clean non-zero exit rather than killing
-    the xdist worker.
+    Marked slow_only because a cold Julia + PySR fit costs ~30-60s and has been observed to access-violate on some hosts. The shared pysr_works() gate runs ``import
+    pysr`` in a subprocess so an import-time crash returns a clean non-zero exit rather than killing the xdist worker.
     """
 
     def test_run_pysr_fe_recovers_product_equation(self):
         """Behavioral: on a noiseless ``y = x0 * x1`` target PySR's symbolic search should recover a
-        multiplicative form -- the discovered expression references BOTH features and its predictions
-        track the true target closely. A model that returned a constant / single-feature equation would
-        pass the old ``hasattr(equations_)`` check but fail this one."""
+        multiplicative form -- the discovered expression references BOTH features and its predictions track the true target closely. A model that returned a constant /
+        single-feature equation would pass the old ``hasattr(equations_)`` check but fail this one."""
         from mlframe.feature_engineering.basic import run_pysr_fe
 
         rng = np.random.default_rng(0)
@@ -1337,28 +1322,23 @@ class TestBasicPysrPath:
 # ============================================================================
 # create_aggregated_features SNAPSHOT regression suite
 #
-# 13 scenarios capturing the exact (len, first/last names, value digest) of the function's
-# output BEFORE any refactor of the god-function body. The digest is a SHA-256 over the names
-# list + 9-digit-rounded feature values. Any refactor that changes per-column transform order
-# or feature emission semantics will flip the digest and fail this suite.
+# 13 scenarios capturing the exact (len, first/last names, value digest) of the function's output BEFORE any refactor of the god-function body. The digest is a
+# SHA-256 over the names list + 9-digit-rounded feature values. Any refactor that changes per-column transform order or feature emission semantics will flip the
+# digest and fail this suite.
 #
-# Snapshot generation (one-shot, ran 2026-05-15 from gen_snapshots.py): pre-refactor digests are
-# baked into the SNAPSHOTS dict below. Do NOT update them when changing the source - that defeats
-# the regression check. If you intentionally change the API/output (renamed feature, dropped
-# transform), regenerate via the script and review the diff line-by-line.
+# Snapshot generation (one-shot, ran 2026-05-15 from gen_snapshots.py): pre-refactor digests are baked into the SNAPSHOTS dict below. Do NOT update them when
+# changing the source - that defeats the regression check. If you intentionally change the API/output (renamed feature, dropped transform), regenerate via the
+# script and review the diff line-by-line.
 # ============================================================================
 
 
 def _snapshot_digest(feats, names):
     """SHA-256 over feature NAMES only.
 
-    Why names-only: a prior values-included digest was rederived twice in two
-    days because numpy/scipy/numba bumps shift floats at the 12-15th decimal
-    and flip the digest while feature STRUCTURE (length, naming, ordering)
-    stays identical. Names are pure string ops - deterministic across libdep
-    versions - so digest mismatch now means a real structural regression in
-    create_aggregated_features, not phantom version drift. `feats` is kept in
-    the signature for parity with gen_snapshots.py.
+    Why names-only: a prior values-included digest was rederived twice in two days because numpy/scipy/numba bumps shift floats at the 12-15th decimal and flip the
+    digest while feature STRUCTURE (length, naming, ordering) stays identical. Names are pure string ops - deterministic across libdep versions - so digest mismatch
+    now means a real structural regression in create_aggregated_features, not phantom version drift. `feats` is kept in the signature for parity with
+    gen_snapshots.py.
     """
     import hashlib
 
@@ -1406,12 +1386,9 @@ SNAPSHOTS = {
 }
 
 DIGESTS = {
-    # Regenerated 2026-05-19 via tests/feature_engineering/gen_snapshots.py
-    # under the names-only digest (_snapshot_digest hashes feature NAMES, not
-    # values). Names are pure string ops, so these digests should be stable
-    # across numpy / scipy / numba bumps. A mismatch now means a genuine
-    # structural regression - run gen_snapshots.py to inspect the diff before
-    # blindly accepting new digests.
+    # Regenerated 2026-05-19 via tests/feature_engineering/gen_snapshots.py under the names-only digest (_snapshot_digest hashes feature NAMES, not values). Names are
+    # pure string ops, so these digests should be stable across numpy / scipy / numba bumps. A mismatch now means a genuine structural regression - run
+    # gen_snapshots.py to inspect the diff before blindly accepting new digests.
     "minimal": "20dfd905d424fd6f",
     "with_weighting": "d18d50a667a17a4a",
     "diffs_ratios": "becef3d81de97dd6",
@@ -1481,8 +1458,7 @@ def _scenario_kwargs(name):
 
 
 class TestCreateAggregatedFeaturesSnapshot:
-    """Snapshot-based regression: any refactor that breaks per-column-transform order or feature
-    emission semantics will flip the digest and fail this suite."""
+    """Snapshot-based regression: any refactor that breaks per-column-transform order or feature emission semantics will flip the digest and fail this suite."""
 
     @pytest.mark.parametrize("scenario", list(SNAPSHOTS.keys()))
     def test_snapshot(self, scenario):
@@ -1518,9 +1494,8 @@ class TestCreateAggregatedFeaturesSnapshot:
 
 
 class TestNumericalAdvancedCoverage:
-    """Targets the remaining ~27 missed lines in numerical.py: compute_numaggs_parallel
-    parallel-execution path (with both df+cols and values inputs), the n_jobs<=0 fallback,
-    and the prefetch-factor chunking path."""
+    """Targets the remaining ~27 missed lines in numerical.py: compute_numaggs_parallel parallel-execution path (with both df+cols and values inputs), the n_jobs<=0
+    fallback, and the prefetch-factor chunking path."""
 
     def test_compute_numaggs_parallel_with_df_and_cols(self):
         """Compute numaggs parallel with df and cols."""
@@ -1703,9 +1678,8 @@ class TestFinancialAdvancedCoverage:
 
         rng = np.random.default_rng(0)
         n = 60
-        # Use only float columns with strictly-positive values to avoid skew/kurt -> inf when
-        # variance is 0 inside a per-timestamp group with 1 row, and cast_f64_to_f32=False so the
-        # subsequent int-cast wm_size isn't applied to a column that already contains NaN.
+        # Use only float columns with strictly-positive values to avoid skew/kurt -> inf when variance is 0 inside a per-timestamp group with 1 row, and
+        # cast_f64_to_f32=False so the subsequent int-cast wm_size isn't applied to a column that already contains NaN.
         df = pl.DataFrame(
             {
                 "date": list(range(n // 2)) * 2,
@@ -1733,9 +1707,8 @@ class TestFinancialAdvancedCoverage:
 
         rng = np.random.default_rng(0)
         n = 40
-        # cast_f64_to_f32 inside create_ohlcv_wholemarket_features promotes Int64 -> Float32 on
-        # the timestamp column (the function casts every integer dtype). The same wm frame
-        # joins fine when the per-ticker frame is also cast (production callers do this).
+        # cast_f64_to_f32 inside create_ohlcv_wholemarket_features promotes Int64 -> Float32 on the timestamp column (the function casts every integer dtype). The same wm
+        # frame joins fine when the per-ticker frame is also cast (production callers do this).
         per = pl.DataFrame(
             {
                 "date": list(range(n // 2)) * 2,
@@ -1778,15 +1751,13 @@ class TestNumericalGapClosing:
         assert isinstance(out, tuple) and len(out) > 0
 
     def test_fit_distribution_returns_fallback_on_exception(self):
-        """fit_distribution swallows scipy errors and returns the predefined fallback tuple
-        for the dist.name from default_dist_responses. We trigger by passing data that scipy
-        can't fit (a constant array)."""
+        """fit_distribution swallows scipy errors and returns the predefined fallback tuple for the dist.name from default_dist_responses. We trigger by passing data that
+        scipy can't fit (a constant array)."""
         from mlframe.feature_engineering.numerical import fit_distribution
         from scipy import stats
 
         out = fit_distribution(stats.levy_l, np.full(50, 5.0))
-        # Either fits successfully (returning params+ks tuple) or falls back -- both are valid;
-        # we just verify no exception escapes the wrapper.
+        # Either fits successfully (returning params+ks tuple) or falls back -- both are valid; we just verify no exception escapes the wrapper.
         assert isinstance(out, tuple) and len(out) > 0
 
     def test_compute_mutual_info_regression_no_xvals(self):
@@ -1825,8 +1796,7 @@ class TestTimeseriesGapClosing:
     """Close the remaining ~48 missed lines in timeseries.py."""
 
     def test_create_windowed_features_with_targets_creation_fcn(self):
-        """targets_creation_fcn branch: aggregates from future_windows_features dict directly,
-        not from row_targets list."""
+        """targets_creation_fcn branch: aggregates from future_windows_features dict directly, not from row_targets list."""
         from mlframe.feature_engineering.timeseries import create_windowed_features
 
         rng = np.random.default_rng(0)
@@ -1839,8 +1809,7 @@ class TestTimeseriesGapClosing:
                 features_names.extend([f"{dataset_name}-mean", f"{dataset_name}-std"])
 
         def targets_creation_fcn(past_windows, future_windows):
-            # Use the future_windows dict directly -- this exercises the dict-return branch
-            # rather than the row_targets-list branch.
+            # Use the future_windows dict directly -- this exercises the dict-return branch rather than the row_targets-list branch.
             """Targets creation fcn."""
             return [sum(v[0] for v in future_windows.values())]
 
@@ -1858,8 +1827,7 @@ class TestTimeseriesGapClosing:
         assert X is not None and Y is not None
 
     def test_create_windowed_features_with_features_creation_fcn(self):
-        """features_creation_fcn=non-None: features assembled from past_windows_features dict
-        via the supplied fcn rather than appended into row_features in-place."""
+        """features_creation_fcn=non-None: features assembled from past_windows_features dict via the supplied fcn rather than appended into row_features in-place."""
         from mlframe.feature_engineering.timeseries import create_windowed_features
 
         rng = np.random.default_rng(0)
@@ -1885,14 +1853,12 @@ class TestTimeseriesGapClosing:
             past_windows={"": [5]},
             future_windows={"": [3]},
         )
-        # features_creation_fcn not actually used directly; this just exercises the
-        # past_windows_features != None branch in the assembly logic.
+        # features_creation_fcn not actually used directly; this just exercises the past_windows_features != None branch in the assembly logic.
         assert X.shape[0] == len(range(10, 35, 5))
         assert np.isfinite(np.asarray(X, dtype=float)).all()
 
     def test_general_acf_min_samples_filter(self):
-        """When min_samples is high relative to len(Y)-(i+1), the lag is skipped. Verifies the
-        filter branch."""
+        """When min_samples is high relative to len(Y)-(i+1), the lag is skipped. Verifies the filter branch."""
         from mlframe.feature_engineering.timeseries import general_acf
 
         rng = np.random.default_rng(0)
@@ -1925,8 +1891,7 @@ class TestFinancialGapClosing:
 
         # close.ta.mama returns a struct; col name == 'mama' is added to unnests so wrap fires.
         close = pl.col("close")
-        # We can't easily build the expression standalone, but we can verify the function
-        # accepts the in-unnests path without error.
+        # We can't easily build the expression standalone, but we can verify the function accepts the in-unnests path without error.
         expr = apply_ta_indicator(
             close.ta.mama(),
             func="mama",
@@ -1938,8 +1903,7 @@ class TestFinancialGapClosing:
         assert isinstance(expr, pl.Expr)
 
     def test_add_ohlcv_ratios_rlags_with_market_action_prefixes(self):
-        """add_ohlcv_ratios_rlags with multiple market_action_prefixes (e.g. ["", "buy_"])
-        exercises the per-prefix loop."""
+        """add_ohlcv_ratios_rlags with multiple market_action_prefixes (e.g. ["", "buy_"]) exercises the per-prefix loop."""
         from mlframe.feature_engineering.financial import add_ohlcv_ratios_rlags
 
         rng = np.random.default_rng(0)
@@ -2038,9 +2002,8 @@ class TestTimeseriesFinalGaps:
         assert idx >= 0 and total >= 4.0
 
     def test_compute_splitting_stats_with_datetime_subvar(self):
-        """compute_splitting_stats has a datetime path (.total_seconds() on the diff) that the
-        earlier test_compute_splitting_stats_clamps_negative_index didn't hit because it used
-        a numeric subvar. This covers lines ~544-547 (datetime branch)."""
+        """compute_splitting_stats has a datetime path (.total_seconds() on the diff) that the earlier test_compute_splitting_stats_clamps_negative_index didn't hit
+        because it used a numeric subvar. This covers lines ~544-547 (datetime branch)."""
         from mlframe.feature_engineering.timeseries import compute_splitting_stats
 
         df = pd.DataFrame(
@@ -2110,8 +2073,7 @@ class TestTimeseriesFinalGaps:
         assert feats == []
 
     def test_create_and_process_windows_forward_with_var(self):
-        """forward_direction=True with explicit window_var (cumsum-driven). Covers the
-        forward-path branch (lines ~734-746 in create_and_process_windows)."""
+        """forward_direction=True with explicit window_var (cumsum-driven). Covers the forward-path branch (lines ~734-746 in create_and_process_windows)."""
         from mlframe.feature_engineering.timeseries import create_and_process_windows
 
         rng = np.random.default_rng(0)
@@ -2166,9 +2128,7 @@ class TestTimeseriesFinalGaps:
 class TestBruteforceFinalGaps:
     """Narrow tests targeting the last ~17 missed lines in bruteforce.py.
 
-    Marked slow_only and gated on the shared pysr_works() probe; same
-    rationale as TestBasicPysrPath above (native crash containment via
-    subprocess probe).
+    Marked slow_only and gated on the shared pysr_works() probe; same rationale as TestBasicPysrPath above (native crash containment via subprocess probe).
     """
 
     def test_run_pysr_polars_input(self):
@@ -2330,10 +2290,8 @@ class TestBruteforceAdvancedCoverage:
             "unary_operators": [],
             "procs": 1,
         }
-        # category_encoders 2.6 / sklearn < 1.6 combos (Python 3.9 CI) break the
-        # ``__sklearn_tags__`` super() chain inside CatBoostEncoder.fit; skip
-        # on the upstream-incompat path (same guard as sibling tests, e.g.
-        # test_regression_w2c_dtype_gate.py).
+        # category_encoders 2.6 / sklearn < 1.6 combos (Python 3.9 CI) break the ``__sklearn_tags__`` super() chain inside CatBoostEncoder.fit; skip on the
+        # upstream-incompat path (same guard as sibling tests, e.g. test_regression_w2c_dtype_gate.py).
         skip_if_catboost_encoder_tags_broken()
         model = run_pysr_feature_engineering(
             df=df,
@@ -2438,9 +2396,8 @@ class TestBruteforceHelper:
         df = pd.DataFrame({"cat": rng.choice(list("abcd"), size=n)})
         df["cat"] = df["cat"].astype("category")
         target = pd.Series(rng.standard_normal(n))
-        # category_encoders >= 2.6 / sklearn < 1.6 combos (Python 3.9 CI) have
-        # a broken ``__sklearn_tags__`` super() chain in CatBoostEncoder.fit;
-        # skip on that runner-specific upstream incompat.
+        # category_encoders >= 2.6 / sklearn < 1.6 combos (Python 3.9 CI) have a broken ``__sklearn_tags__`` super() chain in CatBoostEncoder.fit; skip on that
+        # runner-specific upstream incompat.
         skip_if_catboost_encoder_tags_broken()
         out = _kfold_target_encode(df, cols=["cat"], target=target, n_splits=4, random_state=0)
         assert out.shape == (n, 1)

@@ -1,10 +1,8 @@
 """
 Content fingerprint + cache-key dataclasses.
 
-The in-memory cache uses cheap session-keyed identity (id() within
-suite -- safe because we hold a strong ref); content hashing happens
-only at disk-cache writes, computed once at suite start in a
-background thread.
+The in-memory cache uses cheap session-keyed identity (id() within suite -- safe because we hold a strong ref); content hashing happens only at disk-cache
+writes, computed once at suite start in a background thread.
 
 Two key types:
 
@@ -18,10 +16,8 @@ Two key types:
   ``content_hash`` is :class:`ContentFingerprint`-derived, computed
   ONCE at suite start.
 
-The :func:`fingerprint_df` builder uses a deterministic linspace
-stride sample (``np.unique`` on ``np.linspace``-rounded indices
-avoids duplicates for ``n < 4096``; tiny frames bypass the stride
-and hash the entire frame). Universal across polars and pandas.
+The :func:`fingerprint_df` builder uses a deterministic linspace stride sample (``np.unique`` on ``np.linspace``-rounded indices avoids duplicates for ``n <
+4096``; tiny frames bypass the stride and hash the entire frame). Universal across polars and pandas.
 """
 
 from __future__ import annotations
@@ -50,17 +46,13 @@ except ImportError:  # pragma: no cover -- optional accel
     _HAVE_XX = False
 
 
-# Per-process memo cache for repeated ``fingerprint_df`` calls on the same frame. Key is
-# ``(id(df), n_cols, columns_signature)`` where ``columns_signature`` is a cheap digest over the
-# tuple of column names. Pre-fix the key was ``(id(df), n_cols)``: two frames with the same column
-# count but different schemas could collide if ``id()`` from a recently-collected frame got
-# recycled mid-suite (rare but possible after explicit ``del`` / GC inside a loop). Bounded to
-# ``_FP_CACHE_MAX`` entries (LRU); the strong-ref guarantee that makes ``id()`` safe inside a suite
-# holds here too.
+# Per-process memo cache for repeated ``fingerprint_df`` calls on the same frame. Key is ``(id(df), n_cols, columns_signature)`` where ``columns_signature`` is a
+# cheap digest over the tuple of column names. Pre-fix the key was ``(id(df), n_cols)``: two frames with the same column count but different schemas could collide
+# if ``id()`` from a recently-collected frame got recycled mid-suite (rare but possible after explicit ``del`` / GC inside a loop). Bounded to ``_FP_CACHE_MAX``
+# entries (LRU); the strong-ref guarantee that makes ``id()`` safe inside a suite holds here too.
 #
-# 128 entries × ~200 bytes per ContentFingerprint ≈ 25 KB working set -- negligible. Long-running
-# Jupyter sessions that loop dozens of suites with many transient frame ids can override via
-# ``MLFRAME_FP_CACHE_MAX`` so they don't thrash; default stays 128.
+# 128 entries × ~200 bytes per ContentFingerprint ≈ 25 KB working set -- negligible. Long-running Jupyter sessions that loop dozens of suites with many transient
+# frame ids can override via ``MLFRAME_FP_CACHE_MAX`` so they don't thrash; default stays 128.
 def _fp_cache_max_default() -> int:
     """Resolve the fingerprint memo's max entry count from ``MLFRAME_FP_CACHE_MAX``, falling back to 128 on unset/invalid/non-positive values."""
     _raw = os.environ.get("MLFRAME_FP_CACHE_MAX")
@@ -76,13 +68,10 @@ def _fp_cache_max_default() -> int:
 
 _FP_CACHE_MAX = _fp_cache_max_default()
 _fingerprint_cache: "OrderedDict[Tuple[int, int, int, int], ContentFingerprint]" = OrderedDict()
-# Module lock that serialises mutations of the fingerprint memo and the
-# session token. Without it, ``_fp_cache_put`` / ``_fp_cache_get`` racing
-# with ``reset_session`` (which clears the memo) can interleave through
-# OrderedDict's internal links and either drop a fresh entry or revive a
-# stale one; ``reset_session`` itself replaces the module-global session
-# pointer non-atomically with the memo clear, so two suite starts can
-# leave each other observing a half-rotated state.
+# Module lock that serialises mutations of the fingerprint memo and the session token. Without it, ``_fp_cache_put`` / ``_fp_cache_get`` racing with
+# ``reset_session`` (which clears the memo) can interleave through OrderedDict's internal links and either drop a fresh entry or revive a stale one;
+# ``reset_session`` itself replaces the module-global session pointer non-atomically with the memo clear, so two suite starts can leave each other observing a
+# half-rotated state.
 _FP_LOCK = threading.Lock()
 
 
@@ -90,18 +79,16 @@ def _fp_cache_key(df: Any, n_sample: int) -> "Optional[Tuple[int, int, int, int]
     """Build the ``(id, n_cols, columns_signature, n_sample)`` cache key. Returns ``None`` on any backend
     failure so the caller skips the memo (defensive: cache miss is the safe fallback).
 
-    ``n_sample`` is part of the key because it changes WHICH rows get sampled into the content hash --
-    without it, two calls on the identical ``df`` object with different ``n_sample`` would silently
-    reuse the first call's ``ContentFingerprint`` for the second.
+    ``n_sample`` is part of the key because it changes WHICH rows get sampled into the content hash -- without it, two calls on the identical ``df`` object with
+    different ``n_sample`` would silently reuse the first call's ``ContentFingerprint`` for the second.
     """
     try:
         cols = list(df.columns)
     except Exception as exc:  # fallback: the memo is an optimisation; an uncached fingerprint is still correct
         logger.debug("_fp_cache_key: df.columns read failed, skipping memo: %s", exc)
         return None
-    # Hash the tuple of column names so two same-id-same-count frames with different schemas
-    # never collide. ``hash(tuple(...))`` is process-local but stable within one interpreter run,
-    # which is exactly the scope this memo lives in.
+    # Hash the tuple of column names so two same-id-same-count frames with different schemas never collide. ``hash(tuple(...))`` is process-local but stable within
+    # one interpreter run, which is exactly the scope this memo lives in.
     try:
         col_sig = hash(tuple(cols))
     except Exception as exc:  # fallback: the memo is an optimisation; a failed signature hash only skips it
@@ -123,9 +110,8 @@ def _fp_cache_get(df: Any, n_sample: int) -> "Optional[ContentFingerprint]":
 
 
 def _fp_cache_evict_id(df_id: int) -> None:
-    """Drop every memo entry keyed on ``df_id`` -- called when the DataFrame that id() belonged to is
-    actually garbage-collected, so a later, different object reusing the same id() can never inherit a
-    stale entry."""
+    """Drop every memo entry keyed on ``df_id`` -- called when the DataFrame that id() belonged to is actually garbage-collected, so a later, different object reusing
+    the same id() can never inherit a stale entry."""
     with _FP_LOCK:
         for key in [k for k in _fingerprint_cache if k[0] == df_id]:
             del _fingerprint_cache[key]
@@ -134,14 +120,11 @@ def _fp_cache_evict_id(df_id: int) -> None:
 def _fp_cache_put(df: Any, fp: "ContentFingerprint", n_sample: int) -> None:
     """Store ``fp`` under ``df``'s cache key, moving it to MRU position and evicting the LRU entry once over ``_FP_CACHE_MAX``.
 
-    ``id(df)`` alone is not collision-proof across a long-lived process (this module's own docstring
-    claim "safe because we hold a strong ref" applies to the SESSION-scoped ``InMemoryKey``, not to this
-    memo -- ``_fingerprint_cache`` is a module-level dict that holds only the integer id, never a
-    reference to ``df`` itself, so nothing here keeps ``df`` alive or notices when it's collected).
-    A finalizer attached to ``df`` proactively evicts this id()'s entries the moment ``df`` is actually
-    freed, so a later, unrelated object that happens to get the same id() can never see a stale hit --
-    confirmed live: an empty polars frame reused a just-freed 4-row frame's id() and returned its stale
-    ``n_rows=4`` fingerprint before this fix (test_fingerprint_handles_empty_df)."""
+    ``id(df)`` alone is not collision-proof across a long-lived process (this module's own docstring claim "safe because we hold a strong ref" applies to the
+    SESSION-scoped ``InMemoryKey``, not to this memo -- ``_fingerprint_cache`` is a module-level dict that holds only the integer id, never a reference to ``df``
+    itself, so nothing here keeps ``df`` alive or notices when it's collected). A finalizer attached to ``df`` proactively evicts this id()'s entries the moment
+    ``df`` is actually freed, so a later, unrelated object that happens to get the same id() can never see a stale hit -- confirmed live: an empty polars frame
+    reused a just-freed 4-row frame's id() and returned its stale ``n_rows=4`` fingerprint before this fix (test_fingerprint_handles_empty_df)."""
     key = _fp_cache_key(df, n_sample)
     if key is None:
         return
@@ -166,15 +149,10 @@ def _fp_cache_put(df: Any, fp: "ContentFingerprint", n_sample: int) -> None:
 
 @dataclass
 class SessionToken:
-    """Per-suite-call identity. Constructed at the start of
-    ``train_mlframe_models_suite``; lives for the duration of that
-    call.
+    """Per-suite-call identity. Constructed at the start of ``train_mlframe_models_suite``; lives for the duration of that call.
 
-    The point: lookup keys based on ``id(train_df)`` / ``id(train_idx)``
-    are safe within one session because we hold strong refs. Across
-    sessions (next process / next suite call), ``id()`` may collide
-    with a freshly-allocated object -- that's OK because the
-    ``session_id`` differs.
+    The point: lookup keys based on ``id(train_df)`` / ``id(train_idx)`` are safe within one session because we hold strong refs. Across sessions (next process /
+    next suite call), ``id()`` may collide with a freshly-allocated object -- that's OK because the ``session_id`` differs.
     """
     session_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
@@ -192,17 +170,12 @@ def current_session() -> SessionToken:
 
 
 def reset_session() -> SessionToken:
-    """Force a new session. Called at the start of every
-    ``train_mlframe_models_suite`` call so cross-suite cache entries
-    don't collide."""
+    """Force a new session. Called at the start of every ``train_mlframe_models_suite`` call so cross-suite cache entries don't collide."""
     global _CURRENT_SESSION
     with _FP_LOCK:
         _CURRENT_SESSION = SessionToken()
-        # Drop the per-process fingerprint memo under the same lock that
-        # guards memo mutations: frame ids from the prior suite are no
-        # longer reachable and Python may have recycled some of them.
-        # Keeping the memo across sessions risks a silent stale hit on a
-        # recycled id within the new suite.
+        # Drop the per-process fingerprint memo under the same lock that guards memo mutations: frame ids from the prior suite are no longer reachable and Python may have
+        # recycled some of them. Keeping the memo across sessions risks a silent stale hit on a recycled id within the new suite.
         _fingerprint_cache.clear()
         return _CURRENT_SESSION
 
@@ -218,13 +191,11 @@ class InMemoryKey:
 
     Safe within ONE ``train_mlframe_models_suite`` call because:
       * ``session_id`` rotates per suite call;
-      * ``df_token`` = ``id(train_df)``; we hold a strong ref so
-        Python won't recycle the id;
+      * ``df_token`` = ``id(train_df)``; we hold a strong ref so Python won't recycle the id;
       * ``train_idx_token`` = ``id(train_idx)`` likewise;
       * ``params_canonical_hash`` is deterministic.
 
-    Cross-session reuse is intentionally NOT supported by this key
-    type -- use :class:`DiskKey` for that.
+    Cross-session reuse is intentionally NOT supported by this key type -- use :class:`DiskKey` for that.
     """
     session_id: str
     df_token: int
@@ -243,18 +214,14 @@ class InMemoryKey:
 class ContentFingerprint:
     """Content fingerprint for cross-session disk cache identity.
 
-    Computed once at suite start (background thread when persistence
-    is enabled). Components:
+    Computed once at suite start (background thread when persistence is enabled). Components:
 
     * ``n_rows`` -- total row count of the source df
     * ``n_cols`` -- total column count
-    * ``column_dtypes_hash`` -- blake2b of sorted ``(name, dtype)``
-      tuples; catches schema changes across runs
-    * ``sampled_rows_hash`` -- blake2b of stride-sampled rows
-      (default 4096 rows; full hash for tiny frames)
+    * ``column_dtypes_hash`` -- blake2b of sorted ``(name, dtype)`` tuples; catches schema changes across runs
+    * ``sampled_rows_hash`` -- blake2b of stride-sampled rows (default 4096 rows; full hash for tiny frames)
 
-    Less strict than full content hash (single-row edits in unsampled
-    positions go undetected) but ~1000x cheaper. Round-3 user feedback:
+    Less strict than full content hash (single-row edits in unsampled positions go undetected) but ~1000x cheaper. Round-3 user feedback:
     "subset рядов; меня устроит менее строгий, но быстрый".
     """
     n_rows: int
@@ -277,10 +244,8 @@ class DiskKey:
     provider_signature: str
 
     def filename(self) -> str:
-        """Returns ``{fingerprint_short}__{column_hash}__{params_hash}.bin``.
-        Round-3 S2 fix: column name hashed (not embedded literally)
-        to neutralise path-traversal via maliciously-crafted column
-        names."""
+        """Returns ``{fingerprint_short}__{column_hash}__{params_hash}.bin``. Round-3 S2 fix: column name hashed (not embedded literally) to neutralise path-traversal via
+        maliciously-crafted column names."""
         col_hash = hashlib.blake2b(self.column.encode("utf-8"), digest_size=8).hexdigest()
         return f"{self.content.short()}__{col_hash}__{self.params_canonical_hash[:8]}.bin"
 
@@ -294,11 +259,10 @@ def canonical_params_hash(params: Any) -> str:
     """Deterministic hash of a params object / dict.
 
     Accepts: pydantic ``BaseModel``, dict, or scalar. Converts to a JSON-canonical-form string with
-    keys sorted recursively (orjson ``OPT_SORT_KEYS``) then blake2b to 16 bytes. orjson is preferred
-    over stdlib ``json`` (user memory rule `feedback_orjson_compile_regex`) and the sort-keys option
-    is mandatory for any payload used in a hash (user memory rule `feedback_json_hash_sort_keys`) --
-    pre-fix the scalar branch dropped ``sort_keys`` which is harmless for true scalars but a footgun
-    if a caller ever passed a dict-shaped non-dict (e.g. ``OrderedDict``) down that path.
+    keys sorted recursively (orjson ``OPT_SORT_KEYS``) then blake2b to 16 bytes. orjson is preferred over stdlib ``json`` (user memory rule
+    `feedback_orjson_compile_regex`) and the sort-keys option is mandatory for any payload used in a hash (user memory rule `feedback_json_hash_sort_keys`) --
+    pre-fix the scalar branch dropped ``sort_keys`` which is harmless for true scalars but a footgun if a caller ever passed a dict-shaped non-dict (e.g.
+    ``OrderedDict``) down that path.
 
     ``default=str`` mirrors the prior stdlib fallback so custom objects coerce instead of raising.
     """
@@ -353,18 +317,13 @@ def _polars_rows_payload(df: Any, cols_sorted: list, sample_idx: np.ndarray) -> 
     # polars accepts numpy int64 indices via gather()
     sub = df.select(cols_sorted)[sample_idx.tolist()]
     if _HAVE_XX:
-        # Fast path: ~100-700x faster than to_csv (see bench_fingerprint.py).
-        # ``hash_rows`` is the polars-native rowwise xxhash; we re-hash its bytes to
-        # collapse N×u64 into a fingerprint identical-length to the legacy blake path.
+        # Fast path: ~100-700x faster than to_csv (see bench_fingerprint.py). ``hash_rows`` is the polars-native rowwise xxhash; we re-hash its bytes to collapse N×u64
+        # into a fingerprint identical-length to the legacy blake path.
         return bytes(sub.hash_rows().to_numpy().tobytes())
-    # xxhash-absent fallback. Legacy
-    # ``to_arrow().to_pandas().to_csv()`` materialised an
-    # entire pandas DataFrame and CSV-encoded every cell
+    # xxhash-absent fallback. Legacy ``to_arrow().to_pandas().to_csv()`` materialised an entire pandas DataFrame and CSV-encoded every cell
     # - ~45 ms / 173 kB on a 4096-row 5-column frame.
     # ``write_ipc`` to a BytesIO is the polars-native Arrow
-    # IPC stream: zero-copy from the polars buffer, byte-
-    # deterministic across runs, and ~140x faster (~0.3 ms
-    # on the same frame).
+    # IPC stream: zero-copy from the polars buffer, byte-deterministic across runs, and ~140x faster (~0.3 ms on the same frame).
     buf = io.BytesIO()
     sub.write_ipc(buf, compression="uncompressed")
     return buf.getvalue()
@@ -387,8 +346,7 @@ def _pandas_rows_payload(df: Any, cols_sorted: list, sample_idx: np.ndarray) -> 
     """Bytes of the sampled rows of a pandas frame, hashed per column from the underlying numpy buffers."""
     sub = df.iloc[sample_idx][cols_sorted]
     if _HAVE_XX:
-        # pandas fast path: hash each column's underlying numpy buffer via xxhash
-        # then xxhash the concatenated digests. Avoids a CSV materialisation.
+        # pandas fast path: hash each column's underlying numpy buffer via xxhash then xxhash the concatenated digests. Avoids a CSV materialisation.
         h_outer = xxhash.xxh3_64()
         for c in cols_sorted:
             try:
@@ -398,12 +356,8 @@ def _pandas_rows_payload(df: Any, cols_sorted: list, sample_idx: np.ndarray) -> 
                 col_bytes = str(sub[c].to_list()).encode("utf-8")
             h_outer.update(xxhash.xxh3_64(col_bytes).digest())
         return bytes(h_outer.digest())
-    # xxhash-absent pandas fallback. CSV-encoding
-    # every cell was the original hot path; per-column
-    # numpy ``tobytes`` skips the string roundtrip on
-    # numeric columns and only falls back to
-    # ``str(to_list())`` for object columns where
-    # ``tobytes`` is undefined.
+    # xxhash-absent pandas fallback. CSV-encoding every cell was the original hot path; per-column numpy ``tobytes`` skips the string roundtrip on numeric columns and
+    # only falls back to ``str(to_list())`` for object columns where ``tobytes`` is undefined.
     parts: list = []
     for c in cols_sorted:
         try:
@@ -445,20 +399,17 @@ def fingerprint_df(
     columns: Optional[Tuple[str, ...]] = None,
     n_sample: int = 4096,
 ) -> ContentFingerprint:
-    """Compute a :class:`ContentFingerprint` for a polars or pandas
-    DataFrame, sampling deterministically.
+    """Compute a :class:`ContentFingerprint` for a polars or pandas DataFrame, sampling deterministically.
 
-    Round-3 R2-3 fix: ``np.linspace(...).round().astype(int64)`` then
-    ``np.unique`` to dedupe so tiny frames don't degenerate.
+    Round-3 R2-3 fix: ``np.linspace(...).round().astype(int64)`` then ``np.unique`` to dedupe so tiny frames don't degenerate.
 
     Caching: a per-process LRU memo (cleared at ``reset_session`` boundaries) hits when the same
     frame is fingerprinted twice, avoiding the costly Arrow/IPC pass entirely. Only fires when
     ``columns`` is ``None`` because a caller-supplied column subset would change the result.
 
-    Hash strategy: when ``xxhash`` is available we use ``DataFrame.hash_rows`` -> uint64 Series ->
-    ``xxh3_64`` on its bytes -- the bench in ``_benchmarks/bench_fingerprint.py`` records this as
-    100-700x faster than the legacy ``to_arrow().to_pandas().to_csv()`` triple-convert. Falls back to
-    the legacy path when xxhash isn't installed so caller's deps stay minimal.
+    Hash strategy: when ``xxhash`` is available we use ``DataFrame.hash_rows`` -> uint64 Series -> ``xxh3_64`` on its bytes -- the bench in
+    ``_benchmarks/bench_fingerprint.py`` records this as 100-700x faster than the legacy ``to_arrow().to_pandas().to_csv()`` triple-convert. Falls back to the
+    legacy path when xxhash isn't installed so caller's deps stay minimal.
     """
     cached = _fp_cache_get(df, n_sample) if columns is None else None
     if cached is not None:
@@ -474,9 +425,8 @@ def fingerprint_df(
             cols = []
     else:
         cols = list(columns)
-    # pandas tolerates mixed-type column labels (e.g.
-    # [0, "a", 1] from a stitched join / pivot). sorted() raises TypeError on
-    # str-vs-int; coerce via str-key so fingerprinting stays robust.
+    # pandas tolerates mixed-type column labels (e.g. [0, "a", 1] from a stitched join / pivot). sorted() raises TypeError on str-vs-int; coerce via str-key so
+    # fingerprinting stays robust.
     cols_sorted = sorted(cols, key=str)
     n_cols = len(cols_sorted)
 

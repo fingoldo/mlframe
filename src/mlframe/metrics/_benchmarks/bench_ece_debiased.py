@@ -3,20 +3,16 @@
 The standard binned ECE ``sum_b (n_b/N) * |conf_b - acc_b|`` is a POSITIVELY BIASED estimator of the
 population ECE ``E_p[|p - acc(p)|]``: within each bin ``acc_b`` is a noisy estimate of the bin's true
 positive rate, and ``E[|conf_b - acc_b|] >= |conf_b - E[acc_b]|`` by Jensen -- the absolute value of a
-noisy quantity is inflated by ~``sqrt(Var(acc_b))``. The bias is worst exactly where it matters: a
-PERFECTLY CALIBRATED model has true ECE 0, yet the plug-in estimator returns a strictly positive value
-that grows with nbins and shrinks with bin count n_b. This overstates miscalibration in the headline
-report and (Kumar et al. NeurIPS 2019 "Verified Uncertainty Calibration"; Roelofs et al. AISTATS 2022
-"Mitigating bias in calibration error estimation") biases method comparison toward whichever method
-happens to be over-binned.
+noisy quantity is inflated by ~``sqrt(Var(acc_b))``. The bias is worst exactly where it matters: a PERFECTLY CALIBRATED model has true ECE 0, yet the plug-in
+estimator returns a strictly positive value that grows with nbins and shrinks with bin count n_b. This overstates miscalibration in the headline report and
+(Kumar et al. NeurIPS 2019 "Verified Uncertainty Calibration"; Roelofs et al. AISTATS 2022 "Mitigating bias in calibration error estimation") biases method
+comparison toward whichever method happens to be over-binned.
 
-Debiased estimator (the squared-ECE / Brier-reliability debiasing applied to the L1 ECE via the
-per-bin variance of the Bernoulli accuracy estimate): in bin ``b`` with ``n_b`` samples and observed
-accuracy ``acc_b``, the sampling variance of ``acc_b`` is ``acc_b*(1-acc_b)/(n_b-1)`` (unbiased).
+Debiased estimator (the squared-ECE / Brier-reliability debiasing applied to the L1 ECE via the per-bin variance of the Bernoulli accuracy estimate): in bin
+``b`` with ``n_b`` samples and observed accuracy ``acc_b``, the sampling variance of ``acc_b`` is ``acc_b*(1-acc_b)/(n_b-1)`` (unbiased).
 The plug-in gap ``g_b = |conf_b - acc_b|`` has ``E[g_b^2] = (conf_b-true_acc_b)^2 + Var(acc_b)``, so a
-debiased per-bin squared gap is ``max(g_b^2 - Var(acc_b), 0)``; the debiased ECE takes
-``sum_b (n_b/N) * sqrt(max(g_b^2 - Var(acc_b), 0))``. Bins with n_b<2 (no variance estimate) keep the
-raw gap. This removes the noise floor so a calibrated model scores ~0 instead of a spurious positive.
+debiased per-bin squared gap is ``max(g_b^2 - Var(acc_b), 0)``; the debiased ECE takes ``sum_b (n_b/N) * sqrt(max(g_b^2 - Var(acc_b), 0))``. Bins with n_b<2 (no
+variance estimate) keep the raw gap. This removes the noise floor so a calibrated model scores ~0 instead of a spurious positive.
 
 HONEST metric: bias = (estimated ECE) - (true population ECE). For the calibrated scenarios true ECE=0,
 so |estimate| IS the bias. For miscalibrated scenarios we use a fine-grid ground-truth ECE on a large

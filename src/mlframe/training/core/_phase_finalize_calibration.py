@@ -48,11 +48,10 @@ def _arr(v):
 def _auto_calibrate_on_calib_slice(ctx: "TrainingContext") -> None:
     """Auto-fit post-hoc calibrators for every per-target model that carries a disjoint calib slice.
 
-    Active only when ``TrainingSplitConfig.calib_size > 0`` carved a calib slice (``ctx.calib_idx``) and
-    the trainer stamped ``entry.calib_probs`` / ``entry.calib_target`` (base-model predict_proba on the
-    carved slice + aligned labels). The slice is leakage-free: carved from train, base model fit on
-    train-minus-calib, disjoint from val/test by the splitter's hard asserts. Skips models without a
-    stamped calib slice (no-op), so calib_size==0 runs are unaffected.
+    Active only when ``TrainingSplitConfig.calib_size > 0`` carved a calib slice (``ctx.calib_idx``) and the trainer stamped ``entry.calib_probs`` /
+    ``entry.calib_target`` (base-model predict_proba on the carved slice + aligned labels). The slice is leakage-free: carved from train, base model fit on
+    train-minus-calib, disjoint from val/test by the splitter's hard asserts. Skips models without a stamped calib slice (no-op), so calib_size==0 runs are
+    unaffected.
     """
     _calib_idx = getattr(ctx, "calib_idx", None)
     if _calib_idx is None or len(_calib_idx) == 0:
@@ -80,11 +79,10 @@ def _isotonic_overfit_risk_check(ctx: "TrainingContext") -> None:
     """Flag binary isotonic post-hoc calibrators (fit by ``_auto_calibrate_on_calib_slice``) that are
     tracking per-point noise rather than a genuine monotone relationship.
 
-    Reuses the SAME ``(calib_p, calib_y)`` pair ``calibrate_namespace_model`` fit isotonic on (positive-class
-    column of ``entry.calib_probs`` vs ``entry.calib_target``), so the risk report describes the calibrator
-    actually shipped. Gated by ``TrainingBehaviorConfig.check_isotonic_overfit_risk``, which is ON by default -- this
-    docstring used to say OFF. It still does no work without a calib slice, because there is then no calibrator to
-    check. Best-effort: a per-model failure is logged and skipped, never aborts finalize.
+    Reuses the SAME ``(calib_p, calib_y)`` pair ``calibrate_namespace_model`` fit isotonic on (positive-class column of ``entry.calib_probs`` vs
+    ``entry.calib_target``), so the risk report describes the calibrator actually shipped. Gated by ``TrainingBehaviorConfig.check_isotonic_overfit_risk``, which is
+    ON by default -- this docstring used to say OFF. It still does no work without a calib slice, because there is then no calibrator to check. Best-effort: a
+    per-model failure is logged and skipped, never aborts finalize.
     """
     import numpy as _np
 
@@ -131,9 +129,8 @@ def _optimize_decision_threshold_on_calib_slice(ctx: "TrainingContext") -> None:
     """Fit an optimized binary decision threshold (+ optional per-cohort thresholds / cv stability
     report) on the disjoint calib slice via ``mlframe.calibration.threshold_optimizer.optimize_decision_threshold``.
 
-    Fit on ``entry.calib_probs``/``entry.calib_target`` (leakage-free, disjoint from test by construction),
-    never on test. Stores the result into ``metadata["decision_threshold"]``. Gated by
-    ``TrainingBehaviorConfig.auto_optimize_threshold``, which is ON by default -- this docstring used to say the
+    Fit on ``entry.calib_probs``/``entry.calib_target`` (leakage-free, disjoint from test by construction), never on test. Stores the result into
+    ``metadata["decision_threshold"]``. Gated by ``TrainingBehaviorConfig.auto_optimize_threshold``, which is ON by default -- this docstring used to say the
     opposite, the same way the confidence-shrinkage one below did before it was corrected.
 
     Being on by default is not the same as running: the step needs a disjoint calib slice, and without one
@@ -225,6 +222,11 @@ def _compute_entry_confidences(entries_by_key: dict, segment_ids) -> tuple[dict,
     confidences: dict = {}
     preds: dict = {}
     for _key, (_e, _oof_preds, _train_target, _test_preds) in entries_by_key.items():
+        # the confidence is mean(oof | label==1) / mean(oof | label==0): defined only for a {0, 1} target. A continuous target has no label==1 rows, scores the
+        # neutral 1.0, and apply_confidence_shrinkage then collapses every prediction onto neutral_value (0.5) - a constant regressor.
+        _finite_t = _train_target[np.isfinite(_train_target)]
+        if not np.isin(_finite_t, (0, 1)).all():
+            continue
         try:
             confidences[_key] = compute_oof_confidence(_oof_preds, _train_target, segment_ids=segment_ids)
         except Exception as _conf_err:
@@ -255,23 +257,19 @@ def _apply_confidence_shrinkage_to_regression(ctx: "TrainingContext") -> None:
     """Final prediction-shrinkage step for regression targets: pull weakly-discriminative targets' test/val
     predictions toward a neutral value, per ``mlframe.calibration.confidence_shrinkage``.
 
-    Confidence is computed from each model's OOF preds/target (``compute_oof_confidence``); the shrinkage is
-    then applied to that same model's test/val predictions in place (``apply_confidence_shrinkage``). Gated by
-    ``RegressionCalibrationConfig.apply_confidence_shrinkage``, which is ON by default - and the config is
-    constructed for every run, so this applies even when the caller passes no ``regression_calibration_config``
-    at all. Set it to False for the bit-identical no-op. The step only ever moves a LOW-confidence target's
-    predictions toward neutral, which is why it is on; this docstring and the suite kwarg used to describe it as
+    Confidence is computed from each model's OOF preds/target (``compute_oof_confidence``); the shrinkage is then applied to that same model's test/val predictions
+    in place (``apply_confidence_shrinkage``). Gated by ``RegressionCalibrationConfig.apply_confidence_shrinkage``, which is ON by default - and the config is
+    constructed for every run, so this applies even when the caller passes no ``regression_calibration_config`` at all. Set it to False for the bit-identical no-op.
+    The step only ever moves a LOW-confidence target's predictions toward neutral, which is why it is on; this docstring and the suite kwarg used to describe it as
     disabled unless requested, which was the opposite of what every run actually did.
 
-    ON is not the same as able to run: it needs each regression model's OOF predictions, and those exist only
-    when ``TrainingBehaviorConfig.oof_n_splits >= 2`` (default 0). At defaults this step therefore never applies;
-    ``_phase_finalize_calib_skipped.report_oof_dependent_steps_inert`` says so once at INFO.
+    ON is not the same as able to run: it needs each regression model's OOF predictions, and those exist only when ``TrainingBehaviorConfig.oof_n_splits >= 2``
+    (default 0). At defaults this step therefore never applies; ``_phase_finalize_calib_skipped.report_oof_dependent_steps_inert`` says so once at INFO.
     """
     from ...calibration.confidence_shrinkage import apply_confidence_shrinkage
 
-    # ``ctx.configs`` was a dead fallback: TrainingContext has always exposed its configs as flat
-    # ``*_config`` fields (see _training_context.py), never a nested "configs" bag -- the getattr
-    # always returned None and the fallback branch never ran.
+    # ``ctx.configs`` was a dead fallback: TrainingContext has always exposed its configs as flat ``*_config`` fields (see _training_context.py), never a nested
+    # "configs" bag -- the getattr always returned None and the fallback branch never ran.
     _cfg = ctx.regression_calibration_config
     if _cfg is None or not bool(getattr(_cfg, "apply_confidence_shrinkage", False)):
         return
@@ -368,12 +366,10 @@ def _recalibrate_one_entry(_entry, _i, _ttype, _tname, method, min_gain):
 def _recalibrate_regression_on_calib_slice(ctx: "TrainingContext") -> None:
     """Apply a monotone point recalibration ``g(yhat)~=E[y|yhat]`` to regression models when it measurably helps.
 
-    Default OFF (opt-in): enabled by ``regression_calibration_config.point in {isotonic,linear}`` or the
-    ``MLFRAME_REGRESSION_RECALIBRATION`` env var. ``g`` is fit on the disjoint calib slice and applied ONLY
-    when a 2-fold-within-calib gain estimate beats ``min_gain`` (honest gate -- never apply a recalibration
-    that doesn't help). When applied, the model is wrapped (``ship = g(base.predict)``) and the cached
-    per-split predictions are re-stamped to the recalibrated values so the conformal pass (which runs after)
-    scores the SHIPPED predictor. Runs before ``_conformal_on_calib_slice``.
+    Default OFF (opt-in): enabled by ``regression_calibration_config.point in {isotonic,linear}`` or the ``MLFRAME_REGRESSION_RECALIBRATION`` env var. ``g`` is fit
+    on the disjoint calib slice and applied ONLY when a 2-fold-within-calib gain estimate beats ``min_gain`` (honest gate -- never apply a recalibration that
+    doesn't help). When applied, the model is wrapped (``ship = g(base.predict)``) and the cached per-split predictions are re-stamped to the recalibrated values so
+    the conformal pass (which runs after) scores the SHIPPED predictor. Runs before ``_conformal_on_calib_slice``.
     """
     _cfg = getattr(ctx, "regression_calibration_config", None)
     method = str(getattr(_cfg, "point", "off")) if _cfg is not None else "off"
@@ -404,9 +400,8 @@ def _recalibrate_regression_on_calib_slice(ctx: "TrainingContext") -> None:
 def _stamp_composite_estimator_recommendation(ctx: "TrainingContext") -> None:
     """Stamp the distribution-driven composite-estimator recommendation into metadata (advisory, E3).
 
-    Reads the analyzer's pathology list from ``metadata["target_distribution_report"]`` and records the
-    matching specialised estimator (heavy-tail -> TailComposite, multi-modal -> CompositeDistribution) under
-    ``metadata["composite_estimator_recommendation"]``. Advisory only -- it surfaces the dispatch decision;
+    Reads the analyzer's pathology list from ``metadata["target_distribution_report"]`` and records the matching specialised estimator (heavy-tail -> TailComposite,
+    multi-modal -> CompositeDistribution) under ``metadata["composite_estimator_recommendation"]``. Advisory only -- it surfaces the dispatch decision;
     auto-applying it (swapping the trained estimator) is a follow-up. No-op when the analyzer did not run.
     """
     report = (ctx.metadata or {}).get("target_distribution_report")
@@ -512,12 +507,10 @@ def _regression_conformal_report(_e, _ttype, _tname, alphas, score, structure):
 def _conformal_on_calib_slice(ctx: "TrainingContext") -> None:
     """Stamp regression conformal prediction intervals + achieved test coverage per per-target model.
 
-    For each regression entry that carries a test split, build distribution-free intervals from the
-    leakage-free calib-slice residuals (split-conformal, >=1-alpha) when present, else from OOF residuals
-    (CV+/Jackknife+, >=1-2alpha); measure coverage/width/Winkler on the honest test split. Best-effort and
+    For each regression entry that carries a test split, build distribution-free intervals from the leakage-free calib-slice residuals (split-conformal, >=1-alpha)
+    when present, else from OOF residuals (CV+/Jackknife+, >=1-2alpha); measure coverage/width/Winkler on the honest test split. Best-effort and
     additive: it only reads already-stamped arrays and writes ``metadata["conformal"]``, never mutating a
-    model, so a run without calib/OOF data is a clean no-op. The compact report drops the per-row interval
-    arrays to keep metadata small.
+    model, so a run without calib/OOF data is a clean no-op. The compact report drops the per-row interval arrays to keep metadata small.
     """
 
     _cfg = getattr(ctx, "conformal_config", None)

@@ -1,11 +1,9 @@
 """Regression: MRMR.transform on a polars frame whose base selection is empty but whose engineered recipes replay.
 
-When every signal is folded into engineered recipes, ``support_`` is empty and the polars base frame is
-``X.select([])``. That frame has height 0 on polars 2.x, so attaching the replayed engineered columns with
-``with_columns`` raised ``ShapeError: can't broadcast Series ... of length 810 to length 0``. This is the
-failure in CI on ``TestFeatureSelectorsWithPolarsPipeline::test_mrmr_with_polars_input_dataframe``
-(polars 2.0.0). The fix builds the engineered frame directly, so its height is the replayed row count, as
-the pandas branch already does.
+When every signal is folded into engineered recipes, ``support_`` is empty and the polars base frame is ``X.select([])``. That frame has height 0 on polars 2.x,
+so attaching the replayed engineered columns with ``with_columns`` raised ``ShapeError: can't broadcast Series ... of length 810 to length 0``. This is the
+failure in CI on ``TestFeatureSelectorsWithPolarsPipeline::test_mrmr_with_polars_input_dataframe`` (polars 2.0.0). The fix builds the engineered frame directly,
+so its height is the replayed row count, as the pandas branch already does.
 """
 
 import numpy as np

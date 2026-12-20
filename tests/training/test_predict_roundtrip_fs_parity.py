@@ -1,11 +1,9 @@
 """save -> load -> predict parity with feature selection enabled (training_integration-01, the P0).
 
-No test pinned the full disk round trip of a suite trained WITH feature selection, despite this being the
-documented origin of a recurring prod-bug family: a fitted selector (the per-model ``pre_pipeline``) that loses
-its fit-state across save/load, so predict-time silently falls back to the column-subset recovery branch (or
-diverges) instead of replaying the real transform. This pins the HAPPY path -- a properly saved-and-reloaded
-selector must transform identically and need NO recovery fallback -- which is exactly what a fit-state-loss
-regression would break.
+No test pinned the full disk round trip of a suite trained WITH feature selection, despite this being the documented origin of a recurring prod-bug family: a
+fitted selector (the per-model ``pre_pipeline``) that loses its fit-state across save/load, so predict-time silently falls back to the column-subset recovery
+branch (or diverges) instead of replaying the real transform. This pins the HAPPY path -- a properly saved-and-reloaded selector must transform identically and
+need NO recovery fallback -- which is exactly what a fit-state-loss regression would break.
 
 The companion ``test_predict_fs_recovery_behavioral.py`` pins the recovery branch itself (when transform genuinely
 fails); here the assertion is the opposite: on a clean round trip that branch must stay silent.

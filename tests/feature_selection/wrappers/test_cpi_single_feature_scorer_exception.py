@@ -1,7 +1,6 @@
-"""FS_WRAPPERS-6: _conditional_permutation_importance's single-feature (p==1, no-conditioning-set)
-fallback branch called model.score() with no try/except, unlike the general (p>1) branch a few lines
-below which explicitly wraps the identical call so a scorer crash degrades to NaN instead of aborting
-the whole per-fold FI computation."""
+"""FS_WRAPPERS-6: _conditional_permutation_importance's single-feature (p==1, no-conditioning-set) fallback branch called model.score() with no try/except, unlike
+the general (p>1) branch a few lines below which explicitly wraps the identical call so a scorer crash degrades to NaN instead of aborting the whole per-fold FI
+computation."""
 
 from __future__ import annotations
 
@@ -11,9 +10,8 @@ from mlframe.feature_selection.wrappers._helpers_importance import _conditional_
 
 
 class _FlakyScoreModel:
-    """A model whose score() succeeds once (the baseline call) then raises on every subsequent call
-    (the permuted-X calls inside the importance loop) -- simulates a scorer that crashes specifically
-    on out-of-distribution permuted input."""
+    """A model whose score() succeeds once (the baseline call) then raises on every subsequent call (the permuted-X calls inside the importance loop) -- simulates a
+    scorer that crashes specifically on out-of-distribution permuted input."""
 
     def __init__(self):
         self._n_calls = 0

@@ -1,10 +1,9 @@
 """Decile gains/lift/KS table for a binary scorer, and its figure.
 
-Carved out of ``binary.py``, which had grown past the house carve band. This pair is the one part of that module
-that does NOT go through the spec layer: the figure is drawn with direct matplotlib calls, because it is a TABLE
-rather than a plot and no PanelSpec expresses a table. Keeping it beside the spec-based panel builders made the
-module read as if the spec layer were optional; keeping it in its own module makes the exception explicit and
-contained. Both names are re-exported from ``binary`` so no call site changes.
+Carved out of ``binary.py``, which had grown past the house carve band. This pair is the one part of that module that does NOT go through the spec layer: the
+figure is drawn with direct matplotlib calls, because it is a TABLE rather than a plot and no PanelSpec expresses a table. Keeping it beside the spec-based
+panel builders made the module read as if the spec layer were optional; keeping it in its own module makes the exception explicit and contained. Both names are
+re-exported from ``binary`` so no call site changes.
 """
 
 from __future__ import annotations
@@ -40,8 +39,7 @@ def binary_decile_table(y_true: np.ndarray, y_score: np.ndarray, *, n_deciles: i
         lift          : (cumulative positive rate through decile d) / overall prevalence
         cum_ks        : cumulative |%positives - %negatives| captured through decile d (the decile-resolution KS)
 
-    The gains/lift toolkit that completes the existing lift curve; the integrator surfaces this
-    as a metrics table rather than a chart panel.
+    The gains/lift toolkit that completes the existing lift curve; the integrator surfaces this as a metrics table rather than a chart panel.
     """
     yt, ys = _finite_binary(y_true, y_score)
     n = len(yt)
@@ -111,10 +109,9 @@ def binary_decile_table_figure(
 ) -> Any:
     """Render the score-sorted decile gain/lift/KS table (decile 1 = top scores) as a styled matplotlib table figure.
 
-    The tabular complement to the GAIN curve: stakeholders read the exact per-decile capture / lift / cumulative-KS
-    numbers a curve only shows graphically. All numbers come from ONE call to ``binary_decile_table`` (a single
-    O(n log n) score sort) -- no per-decile rescans. The top ``highlight_top`` deciles are tinted, the cumulative-gain
-    column carries a light value-proportional shade, and a TOTAL row sums n / positives with the overall response rate.
+    The tabular complement to the GAIN curve: stakeholders read the exact per-decile capture / lift / cumulative-KS numbers a curve only shows graphically. All
+    numbers come from ONE call to ``binary_decile_table`` (a single O(n log n) score sort) -- no per-decile rescans. The top ``highlight_top`` deciles are tinted,
+    the cumulative-gain column carries a light value-proportional shade, and a TOTAL row sums n / positives with the overall response rate.
 
     Edge cases mirror the iter-1 guard style: a single-class target (gain/lift undefined) or fewer than ``n_deciles``
     finite rows renders a centered annotation instead of a misleading table. Returns a matplotlib ``Figure`` (the

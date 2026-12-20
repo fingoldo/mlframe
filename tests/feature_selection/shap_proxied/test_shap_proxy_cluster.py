@@ -1,8 +1,7 @@
 """Unit tests for the scalable correlated-feature clustering (the wide-data path).
 
 Locks: union-find partition correctness, CPU/GPU partition parity, denoised-unit construction
-(noise variance ~ sigma^2/k so the aggregate correlates with the latent better than any member),
-and that constant/independent columns become singletons.
+(noise variance ~ sigma^2/k so the aggregate correlates with the latent better than any member), and that constant/independent columns become singletons.
 """
 
 from __future__ import annotations
@@ -94,12 +93,10 @@ def test_constant_and_independent_columns_are_singletons():
 
 
 def test_gpu_min_features_routes_small_f_to_cpu(monkeypatch):
-    """At small ``f`` the dispatcher must skip the GPU dense path (cold cupy/CUDA load costs >10s,
-    CPU GEMM costs <1s) regardless of CUDA availability. Verified by mocking the GPU edge function
-    so the test does not require CUDA: when ``use_gpu='auto'`` and ``f < gpu_min_features``, the
-    GPU function must NOT be invoked. The legacy explicit-on path (``use_gpu=True``) honours the
-    caller and bypasses the size gate -- production callers that already paid the cupy cold-start
-    can force GPU back on through that route."""
+    """At small ``f`` the dispatcher must skip the GPU dense path (cold cupy/CUDA load costs >10s, CPU GEMM costs <1s) regardless of CUDA availability. Verified by
+    mocking the GPU edge function so the test does not require CUDA: when ``use_gpu='auto'`` and ``f < gpu_min_features``, the GPU function must NOT be invoked. The
+    legacy explicit-on path (``use_gpu=True``) honours the caller and bypasses the size gate -- production callers that already paid the cupy cold-start can force
+    GPU back on through that route."""
     from mlframe.feature_selection.shap_proxied_fs import _shap_proxy_cluster as mod
 
     calls = {"gpu_dense": 0}
@@ -111,6 +108,8 @@ def test_gpu_min_features_routes_small_f_to_cpu(monkeypatch):
         return None
 
     monkeypatch.setattr(mod, "_edges_dense_gpu", _mock_gpu)
+    # The fake cupy has no cuBLAS for the real matmul probe to call; the probe is not what this test is about.
+    monkeypatch.setattr(mod, "cublas_matmul_ok", lambda: True)
 
     # Pretend cupy is importable + a GPU is visible so the `gpu = True` branch is taken before
     # the small-f gate. The gate must then flip gpu back to False at f=20 < gpu_min_features=2000.
@@ -156,6 +155,8 @@ def test_gpu_min_features_explicit_true_overrides_gate(monkeypatch):
         return np.empty(0, np.int64), np.empty(0, np.int64)
 
     monkeypatch.setattr(mod, "_edges_dense_gpu", _mock_gpu)
+    # The fake cupy below has no cuBLAS; the real probe would report the matmul unusable on a host without cupy and route to CPU before the size gate is reached.
+    monkeypatch.setattr(mod, "cublas_matmul_ok", lambda: True)
 
     class _FakeRuntime:
         """Groups tests covering FakeRuntime."""

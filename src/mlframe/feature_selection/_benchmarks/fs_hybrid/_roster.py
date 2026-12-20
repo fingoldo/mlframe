@@ -1,19 +1,15 @@
 """The full arm roster, assembled in one place, with the facts every other module needs about it.
 
-`build_arm_roster` in `_arms` delegates here. The roster had grown to 21 arms against a plan of roughly
-forty-five, and the missing half was not obscure: the whole information-theoretic family beyond one MRMR
-setting, every wrapper, every stability and bandit method, and the reference lines that bound the board.
-Assembling it in its own module keeps `_arms` -- already close to a thousand lines -- from being the place
-that has to grow.
+`build_arm_roster` in `_arms` delegates here. The roster had grown to 21 arms against a plan of roughly forty-five, and the missing half was not obscure: the
+whole information-theoretic family beyond one MRMR setting, every wrapper, every stability and bandit method, and the reference lines that bound the board.
+Assembling it in its own module keeps `_arms` -- already close to a thousand lines -- from being the place that has to grow.
 
-Names are part of the results format. A cell is keyed by its arm's name, so an existing name here is
-never changed; new arms get new names.
+Names are part of the results format. A cell is keyed by its arm's name, so an existing name here is never changed; new arms get new names.
 
-`WRAPPER_INTERNAL_ESTIMATOR` lives here for the same reason. It used to be a hand-written dict in
-`run_experiment` keyed `rfecv_lgbm` and `rfecv_logit`, while the arm is named `rfecv` -- so the guard that
-stops a wrapper being scored on its own objective looked up a name that never occurs and returned `None`
-("not a wrapper") for every real arm. It was decorative. Keyed from this module, and pinned by a test that
-every key is a name the roster actually builds, it cannot drift away from the roster again.
+`WRAPPER_INTERNAL_ESTIMATOR` lives here for the same reason. It used to be a hand-written dict in `run_experiment` keyed `rfecv_lgbm` and `rfecv_logit`, while
+the arm is named `rfecv` -- so the guard that stops a wrapper being scored on its own objective looked up a name that never occurs and returned `None` ("not a
+wrapper") for every real arm. It was decorative. Keyed from this module, and pinned by a test that every key is a name the roster actually builds, it cannot
+drift away from the roster again.
 """
 
 from __future__ import annotations
@@ -159,9 +155,8 @@ def build_full_roster(
     roster["rank-vote"] = lambda: RankAggregationArm(k=kk, rule="borda", random_state=rs)
     roster["byproduct-ensemble"] = lambda: ByProductEnsembleArm(k=kk, random_state=rs)
     if catboost_available():
-        # Three arms rather than one: collapsing the elimination criteria would report whichever happened
-        # to be the default as "CatBoost", and a method's internal knobs are not a detail when they move
-        # the result.
+        # Three arms rather than one: collapsing the elimination criteria would report whichever happened to be the default as "CatBoost", and a method's internal knobs
+        # are not a detail when they move the result.
         for algorithm in ("shap", "loss", "predictions"):
             roster[f"catboost-{algorithm}"] = (lambda algo: lambda: CatBoostSelectArm(algorithm=algo, k=kk, random_state=rs))(algorithm)
 

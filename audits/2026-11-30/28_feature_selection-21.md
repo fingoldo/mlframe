@@ -25,3 +25,7 @@ Scope: manifest 28_feature_selection-21.txt (47 files, ~16k lines) at master c7c
 - 28-F2: FIXED. fold_column_by_target maps levels with zero counted rows into the largest group, so max_cardinality is enforced. Tests: test_target_fold_enforces_max_cardinality_with_empty_levels
 
 - 28-F3: FIXED. parallel_fleuret no longer copies data (the core restores what it shuffles); typed_to_dict conversion hoisted out of the per-segment loop. Tests: test_parallel_fleuret_does_not_copy_the_data
+
+- 28-F4: FIXED. fleuret.py parallel_fleuret docstring now says it is a sequential in-thread segment runner without joblib/process isolation. The workers_pool/parallel_kwargs parameters named in the finding are not in this function's signature at the cited line (they live on the outer wrapper, already documented as unused). Tests: text only
+
+- 28-F5: FIXED. _safe_code_dtype: the ValueError/TypeError path now logs a throttled WARNING naming the bad dtype; still returns it unchanged (caller owns contract). Tests: tests/feature_selection/discretization/test_code_dtype_non_integer_warning.py

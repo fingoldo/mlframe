@@ -21,3 +21,7 @@ Scope: slice of 59 files under src/mlframe/feature_selection/filters (the `_fe_*
 - 17-F1: FIXED. Throughput warm-up sweeps now run only in force mode; auto mode uses the cache or fallback for the report. Tests: test_17_f1
 
 - 17-F3: FIXED. Hash memo entry stores a 257-point content probe re-checked on each hit, so in-place refills invalidate. Sampled check; a refill leaving every probed element unchanged is not detected (documented in code). Tests: test_17_f3
+
+- 17-F2: FIXED. Docstring and AUTO comment in _fe_synergy_exhaustive.py rewritten: auto is a hardware-independent fixed-rate verdict; sweep runs on CUDA or CPU backend; force needs only n_raw>=2. Tests: text only
+
+- 17-F4: FIXED. fe_family_timer now runs _rss_enter/ledger setup before incrementing _INFLIGHT, so a raising probe cannot leak a count. Tests: tests/feature_selection/filters/test_fe_family_timer_inflight_on_setup_failure.py

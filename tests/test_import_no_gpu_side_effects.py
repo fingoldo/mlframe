@@ -1,6 +1,5 @@
-"""A plain ``import mlframe`` must not probe the GPU: it must not import cupy and must not mutate
-``os.environ`` (CUDA_HOME/CUDA_PATH). The CUDA autoconfig + broken-cupy guard are deferred to the
-first GPU-dispatch use, so a CPU-only user pays neither the cupy import nor the environment rewrite.
+"""A plain ``import mlframe`` must not probe the GPU: it must not import cupy and must not mutate ``os.environ`` (CUDA_HOME/CUDA_PATH). The CUDA autoconfig +
+broken-cupy guard are deferred to the first GPU-dispatch use, so a CPU-only user pays neither the cupy import nor the environment rewrite.
 """
 
 from __future__ import annotations

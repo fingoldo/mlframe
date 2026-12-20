@@ -10,8 +10,7 @@ Output: 2 columns per row — ``focal_proba`` (OOF probability from the focal au
 Why ``focal_logit`` is a separate column: logits stretch the [0,1] probability space into (-inf, inf), giving CB's symmetric oblivious trees more split-point
 resolution at the extremes (which is where the rare-positive signal lives). Probability features compress to [0,1] and trees waste splits resolving near 0.5.
 
-Mode A (OOF): focal LGB refit per fold; val rows get fold-trained predictions.
-Mode B (X_query given): focal LGB fit once on full X_train; query rows predicted.
+Mode A (OOF): focal LGB refit per fold; val rows get fold-trained predictions. Mode B (X_query given): focal LGB fit once on full X_train; query rows predicted.
 
 Focal loss implementation: custom LightGBM objective with γ=2 (default per Lin 2017 paper for object-detection imbalance; reasonable for tabular 1.3% positive).
 
@@ -74,8 +73,7 @@ def compute_focal_lgb_features(
 
     Output: 2 columns — ``{prefix}_proba`` (sigmoid probability) and ``{prefix}_logit`` (raw logit).
 
-    Mode A: focal LGB refit per fold; val rows predicted.
-    Mode B: focal LGB fit once on full X_train.
+    Mode A: focal LGB refit per fold; val rows predicted. Mode B: focal LGB fit once on full X_train.
     """
     seed = require_seed(seed)
     validate_numeric_input(X_train, name="X_train", allow_fp16=False)

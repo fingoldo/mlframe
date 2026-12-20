@@ -63,17 +63,14 @@ def test_raw_lgb_dataset_rejects_polars_proves_bridge_is_required():
     The shim's pre-fix docstring claimed polars worked via ``__array__``. It did not on LightGBM 4.x. This test pins the upstream behaviour so a future
     LightGBM release that learns to consume polars natively flips this test red and signals the bridge can be retired.
 
-    Run in an isolated subprocess: newer LightGBM (narwhals-based native dataframe ingestion,
-    ``__init_from_narwhals``) does not always raise a clean ``TypeError`` here anymore -- on a
-    Categorical/dictionary-encoded Arrow column it can instead abort the WHOLE PROCESS (confirmed live
+    Run in an isolated subprocess: newer LightGBM (narwhals-based native dataframe ingestion, ``__init_from_narwhals``) does not always raise a clean ``TypeError``
+    here anymore -- on a Categorical/dictionary-encoded Arrow column it can instead abort the WHOLE PROCESS (confirmed live
     via CI crash logs: ``[LightGBM] [Fatal] Unsupported Arrow type: dictionary`` immediately followed by
-    ``terminate called without an active exception`` / ``Fatal Python error: Aborted``, with the C stack
-    showing ``lightgbm.basic.__init_from_narwhals -> _lazy_init -> Dataset.construct()``). A same-process
-    ``pytest.raises`` can never catch a process abort -- it took the whole pytest-xdist worker down with
-    it, silently dropping every other test that worker was mid-running. Isolating the probe means a crash
-    here only fails THIS test (non-zero exit / no success marker), not the whole worker. Either a clean
-    ``TypeError`` OR a native crash proves the raw path is still unsafe without the bridge; only a clean
-    SUCCESS (the marker printed) means LightGBM now handles this natively and the bridge can be retired.
+    ``terminate called without an active exception`` / ``Fatal Python error: Aborted``, with the C stack showing ``lightgbm.basic.__init_from_narwhals -> _lazy_init
+    -> Dataset.construct()``). A same-process ``pytest.raises`` can never catch a process abort -- it took the whole pytest-xdist worker down with it, silently
+    dropping every other test that worker was mid-running. Isolating the probe means a crash here only fails THIS test (non-zero exit / no success marker), not the
+    whole worker. Either a clean ``TypeError`` OR a native crash proves the raw path is still unsafe without the bridge; only a clean SUCCESS (the marker printed)
+    means LightGBM now handles this natively and the bridge can be retired.
     """
     script = (
         "import numpy as np, polars as pl, lightgbm as lgb\n"
@@ -107,18 +104,15 @@ def test_lgb_dataset_from_bridged_polars_keeps_categorical():
 def test_predict_numerical_equivalence_polars_vs_bridged_pandas(monkeypatch):
     """``model.predict`` output must match (within float epsilon) whether the input is polars or its pre-bridged pandas equivalent.
 
-    ``deterministic=True``/``force_row_wise=True``/``n_jobs=1`` pin LightGBM's own histogram-building order: without them,
-    two separately-fit models with the same ``random_state`` can still diverge (LightGBM's default multi-threaded histogram
-    build is not float-deterministic across threads), which would fail this test for a reason unrelated to the polars bridge
-    under test.
+    ``deterministic=True``/``force_row_wise=True``/``n_jobs=1`` pin LightGBM's own histogram-building order: without them, two separately-fit models with the same
+    ``random_state`` can still diverge (LightGBM's default multi-threaded histogram build is not float-deterministic across threads), which would fail this test for
+    a reason unrelated to the polars bridge under test.
 
-    ``MLFRAME_LGB_CACHE_DISABLE=1`` bypasses ``_LGB_DATASET_CACHE`` (module-level, content-keyed across ALL model
-    instances) for the duration of this test: reusing the SAME cached ``lgb.Dataset`` object across two otherwise-
-    independent ``.fit()`` calls (model_a here, then model_b) was empirically confirmed to make even two fits on the
-    IDENTICAL pandas frame diverge by up to ~2e-3 (verified independently of polars vs pandas by fitting the same
-    bridged frame twice back-to-back) -- a real but SEPARATE nondeterminism concern in the reuse mechanism itself,
-    not something this bridge-equivalence test is meant to characterize. Disabling reuse here isolates the actual
-    contract under test (bridge output equivalence) from that unrelated caching behavior.
+    ``MLFRAME_LGB_CACHE_DISABLE=1`` bypasses ``_LGB_DATASET_CACHE`` (module-level, content-keyed across ALL model instances) for the duration of this test: reusing
+    the SAME cached ``lgb.Dataset`` object across two otherwise-independent ``.fit()`` calls (model_a here, then model_b) was empirically confirmed to make even two
+    fits on the IDENTICAL pandas frame diverge by up to ~2e-3 (verified independently of polars vs pandas by fitting the same bridged frame twice back-to-back) -- a
+    real but SEPARATE nondeterminism concern in the reuse mechanism itself, not something this bridge-equivalence test is meant to characterize. Disabling reuse
+    here isolates the actual contract under test (bridge output equivalence) from that unrelated caching behavior.
     """
     monkeypatch.setenv("MLFRAME_LGB_CACHE_DISABLE", "1")
     df_pl = _make_mixed_polars(2_000, seed=3)
@@ -139,13 +133,10 @@ def test_predict_numerical_equivalence_polars_vs_bridged_pandas(monkeypatch):
 def test_predict_bridges_polars_when_model_has_no_categoricals():
     """Regression: the same bug class fixed in xgb_shim.py's predict/predict_proba.
 
-    ``fit()`` converts a polars X to pandas UNCONDITIONALLY (the "Polars -> pandas" block runs
-    before ``_mlframe_train_cat_dtypes`` is even computed). But ``_align_cats_for_predict`` used to
-    early-return the bare, unconverted X whenever the trained model had no categorical columns
-    (``if not train_cats: return X`` ran BEFORE the polars bridge call) -- so a model trained on an
-    all-numeric polars frame received a raw, unconverted polars X at predict time. Spies on the real
-    ``LGBMRegressor.predict`` (not a fake) to see exactly what X type it receives, matching the
-    xgb_shim regression test's technique.
+    ``fit()`` converts a polars X to pandas UNCONDITIONALLY (the "Polars -> pandas" block runs before ``_mlframe_train_cat_dtypes`` is even computed). But
+    ``_align_cats_for_predict`` used to early-return the bare, unconverted X whenever the trained model had no categorical columns (``if not train_cats: return X``
+    ran BEFORE the polars bridge call) -- so a model trained on an all-numeric polars frame received a raw, unconverted polars X at predict time. Spies on the real
+    ``LGBMRegressor.predict`` (not a fake) to see exactly what X type it receives, matching the xgb_shim regression test's technique.
     """
     df_pl = pl.DataFrame({"num0": [1.0, 2.0, 3.0, 4.0], "num1": [4.0, 5.0, 6.0, 7.0]})
     y = np.array([0.1, 0.2, 0.3, 0.4])
@@ -178,30 +169,23 @@ def test_biz_value_bridge_conversion_beats_bare_to_pandas(n_rows: int):
     """biz_value: Arrow split-blocks bridge conversion is within a small
     multiple of bare ``df.to_pandas()`` on this shape.
 
-    The dominant gain of the fix is **correctness** (``pd.Categorical``
-    preserved -> LightGBM dispatches the native cat-split path instead of
-    falling through ``__array__`` / numeric hashing); that contract is
-    pinned separately by ``test_bridge_preserves_categorical_dtype``.
+    The dominant gain of the fix is **correctness** (``pd.Categorical`` preserved -> LightGBM dispatches the native cat-split path instead of falling through
+    ``__array__`` / numeric hashing); that contract is pinned separately by ``test_bridge_preserves_categorical_dtype``.
 
     Wall-time history:
-        - 10 num + 5 cat at 200k rows: bridge ~0.65x of bare ``to_pandas``
-          measured 2026-05-16 on polars 0.20.x.
-        - polars 1.x materially sped up bare ``to_pandas()``; the bridge's
-          fixed cat-dictionary rebuild overhead is now visible as up to
-          ~3x of bare on the smallest cat-count shape.
-    This is a regression sensor for catastrophic slowdown (bridge silently
-    routing through a 10-100x slower path); 3.5x ceiling absorbs the
-    polars-1.x speedup of the baseline while still flagging a real
-    breakage. The absolute wall-time stays in the single-digit ms even at
-    worst case, so the practical impact on a 200k-row fit is negligible.
+        - 10 num + 5 cat at 200k rows: bridge ~0.65x of bare ``to_pandas`` measured 2026-05-16 on polars 0.20.x.
+        - polars 1.x materially sped up bare ``to_pandas()``; the bridge's fixed cat-dictionary rebuild overhead is now visible as up to ~3x of bare on the smallest
+          cat-count shape.
+    This is a regression sensor for catastrophic slowdown (bridge silently routing through a 10-100x slower path); 3.5x ceiling absorbs the polars-1.x speedup of
+    the baseline while still flagging a real breakage. The absolute wall-time stays in the single-digit ms even at worst case, so the practical impact on a 200k-row
+    fit is negligible.
     """
     df_pl = _make_mixed_polars(n_rows, seed=5)
     # Warm both paths to avoid first-call import / pyarrow JIT overhead.
     _ = _maybe_bridge_polars_to_pandas(df_pl)
     _ = df_pl.to_pandas()
 
-    # min-of-N timing: less sensitive to xdist worker scheduling jitter
-    # than median when the absolute wall-time is in the single-digit ms.
+    # min-of-N timing: less sensitive to xdist worker scheduling jitter than median when the absolute wall-time is in the single-digit ms.
     n_runs = 7
     post_times: list[float] = []
     for _ in range(n_runs):

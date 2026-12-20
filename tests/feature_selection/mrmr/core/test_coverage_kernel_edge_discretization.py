@@ -1,16 +1,11 @@
 """Kernel-level edge coverage for the MRMR discretization primitive.
 
-``discretize_array`` is the binning kernel every MI computation in MRMR feeds
-through. These tests pin its GRACEFUL behaviour on the degenerate columns the
-full-fit guards mostly reject upstream -- but the kernel itself must still produce
-valid, in-range, deterministic bin codes (never a NaN code, never an out-of-range
-code, never a crash) because it is also reached on partially-degenerate real frames
-that pass the fit boundary (e.g. some-NaN columns).
+``discretize_array`` is the binning kernel every MI computation in MRMR feeds through. These tests pin its GRACEFUL behaviour on the degenerate columns the
+full-fit guards mostly reject upstream -- but the kernel itself must still produce valid, in-range, deterministic bin codes (never a NaN code, never an
+out-of-range code, never a crash) because it is also reached on partially-degenerate real frames that pass the fit boundary (e.g. some-NaN columns).
 
-The behaviours asserted here were verified against the current implementation; they
-are the defensible graceful-degradation contract, so a regression that starts
-emitting NaN / out-of-range codes -- or crashes on a constant / all-NaN column --
-trips here.
+The behaviours asserted here were verified against the current implementation; they are the defensible graceful-degradation contract, so a regression that
+starts emitting NaN / out-of-range codes -- or crashes on a constant / all-NaN column -- trips here.
 """
 
 from __future__ import annotations
@@ -43,8 +38,7 @@ def test_constant_column_yields_single_in_range_code():
 
 
 def test_partial_nan_column_codes_are_finite_and_in_range():
-    """A column with some NaN must produce all-finite, in-range codes; the NaN rows
-    must map to a STABLE code (deterministic), never a NaN/garbage code."""
+    """A column with some NaN must produce all-finite, in-range codes; the NaN rows must map to a STABLE code (deterministic), never a NaN/garbage code."""
     rng = np.random.default_rng(0)
     a = rng.normal(size=60)
     nan_pos = np.array([3, 7, 11, 40])
@@ -62,8 +56,7 @@ def test_n_below_bins_does_not_crash_and_stays_in_range():
 
 
 def test_inf_values_do_not_emit_out_of_range_codes():
-    """The kernel is reached below the fit-level inf guard on some paths; an inf
-    must be clamped into a valid bin, never produce a NaN / out-of-range code."""
+    """The kernel is reached below the fit-level inf guard on some paths; an inf must be clamped into a valid bin, never produce a NaN / out-of-range code."""
     rng = np.random.default_rng(0)
     a = rng.normal(size=100)
     a[0] = np.inf

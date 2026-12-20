@@ -1,21 +1,15 @@
 """Perf bench for ``noise_floor_plateau`` (wrappers/_noise_floor.py).
 
-THE HOT PATH: the plateau rule is an O(G^2) double loop whose inner body calls
-``np.percentile(perm_curves[:, j] - perm_curves[:, i], pct)`` once PER (i, j)
-pair -- i.e. ~G*(G-1)/2 separate ``np.percentile`` dispatches, each paying the
-full Python-level arg-parsing + a partial-sort over ``n_perm`` draws on a tiny
-length-``n_perm`` vector. For the default grid (G=19) at n_perm=50 that is 171
-``np.percentile`` calls per cut, dominated by per-call dispatch overhead.
+THE HOT PATH: the plateau rule is an O(G^2) double loop whose inner body calls ``np.percentile(perm_curves[:, j] - perm_curves[:, i], pct)`` once PER (i, j)
+pair -- i.e. ~G*(G-1)/2 separate ``np.percentile`` dispatches, each paying the full Python-level arg-parsing + a partial-sort over ``n_perm`` draws on a tiny
+length-``n_perm`` vector. For the default grid (G=19) at n_perm=50 that is 171 ``np.percentile`` calls per cut, dominated by per-call dispatch overhead.
 
-THE OPTIMIZATION: for a fixed ``i`` the envelope for ALL larger ``j`` is one
-vectorized percentile over axis 0:
+THE OPTIMIZATION: for a fixed ``i`` the envelope for ALL larger ``j`` is one vectorized percentile over axis 0:
 
     np.percentile(perm_curves[:, i+1:] - perm_curves[:, i:i+1], pct, axis=0)
 
-This collapses the inner G-loop of scalar percentile calls into ONE call per
-``i`` (G-1 total instead of ~G^2/2), with identical numerics (same data, same
-``pct``, same default linear interpolation -- ``np.percentile`` along axis 0 is
-the column-wise application of the scalar version).
+This collapses the inner G-loop of scalar percentile calls into ONE call per ``i`` (G-1 total instead of ~G^2/2), with identical numerics (same data, same
+``pct``, same default linear interpolation -- ``np.percentile`` along axis 0 is the column-wise application of the scalar version).
 
 IDENTITY: bit-identical by construction (same draws, same percentile method).
 Run:

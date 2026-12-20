@@ -41,9 +41,8 @@ class TestMRMRFeatureSelection:
             max_runtime_mins=1,
             quantization_nbins=5,
             binning_kwargs={"mdlp_fast_mode": True},  # smoke-tests MRMR mechanics, not MDLP accuracy -- the
-            # validated-split default (20-80x slower per column, see supervised_binning.py's own docstring) turns
-            # this into a multi-minute test for no benefit; confirmed live under NUMBA_DISABLE_JIT=1 (1.24M
-            # _entropy_from_counts_njit calls, ~670s under cProfile) that this was crashing/timing out slow CI legs.
+            # validated-split default (20-80x slower per column, see supervised_binning.py's own docstring) turns this into a multi-minute test for no benefit; confirmed live
+            # under NUMBA_DISABLE_JIT=1 (1.24M _entropy_from_counts_njit calls, ~670s under cProfile) that this was crashing/timing out slow CI legs.
             use_simple_mode=True,
             n_workers=1,
         )
@@ -65,9 +64,8 @@ class TestMRMRFeatureSelection:
             max_runtime_mins=1,
             quantization_nbins=5,
             binning_kwargs={"mdlp_fast_mode": True},  # smoke-tests MRMR mechanics, not MDLP accuracy -- the
-            # validated-split default (20-80x slower per column, see supervised_binning.py's own docstring) turns
-            # this into a multi-minute test for no benefit; confirmed live under NUMBA_DISABLE_JIT=1 (1.24M
-            # _entropy_from_counts_njit calls, ~670s under cProfile) that this was crashing/timing out slow CI legs.
+            # validated-split default (20-80x slower per column, see supervised_binning.py's own docstring) turns this into a multi-minute test for no benefit; confirmed live
+            # under NUMBA_DISABLE_JIT=1 (1.24M _entropy_from_counts_njit calls, ~670s under cProfile) that this was crashing/timing out slow CI legs.
             use_simple_mode=True,
             n_workers=1,
         )
@@ -79,8 +77,9 @@ class TestMRMRFeatureSelection:
         n_selected = int(support.sum()) if support.dtype == bool else int(support.size)
         assert n_selected >= 1
         X_transformed = selector.transform(X)
-        assert X_transformed.shape == (X.shape[0], n_selected)
-        assert X_transformed.shape[1] <= X.shape[1]
+        # transform() emits the selected raw columns followed by the engineered features (get_feature_names_out documents that order), so the width is the
+        # number of output names, not the raw support size
+        assert X_transformed.shape == (X.shape[0], len(selector.get_feature_names_out()))
 
     def test_mrmr_with_classification(self, sample_classification_data):
         """Test MRMR on classification data."""
@@ -92,9 +91,8 @@ class TestMRMRFeatureSelection:
             max_runtime_mins=1,
             quantization_nbins=5,
             binning_kwargs={"mdlp_fast_mode": True},  # smoke-tests MRMR mechanics, not MDLP accuracy -- the
-            # validated-split default (20-80x slower per column, see supervised_binning.py's own docstring) turns
-            # this into a multi-minute test for no benefit; confirmed live under NUMBA_DISABLE_JIT=1 (1.24M
-            # _entropy_from_counts_njit calls, ~670s under cProfile) that this was crashing/timing out slow CI legs.
+            # validated-split default (20-80x slower per column, see supervised_binning.py's own docstring) turns this into a multi-minute test for no benefit; confirmed live
+            # under NUMBA_DISABLE_JIT=1 (1.24M _entropy_from_counts_njit calls, ~670s under cProfile) that this was crashing/timing out slow CI legs.
             use_simple_mode=True,
             n_workers=1,
         )
@@ -116,9 +114,8 @@ class TestMRMRFeatureSelection:
             max_runtime_mins=1,
             quantization_nbins=5,
             binning_kwargs={"mdlp_fast_mode": True},  # smoke-tests MRMR mechanics, not MDLP accuracy -- the
-            # validated-split default (20-80x slower per column, see supervised_binning.py's own docstring) turns
-            # this into a multi-minute test for no benefit; confirmed live under NUMBA_DISABLE_JIT=1 (1.24M
-            # _entropy_from_counts_njit calls, ~670s under cProfile) that this was crashing/timing out slow CI legs.
+            # validated-split default (20-80x slower per column, see supervised_binning.py's own docstring) turns this into a multi-minute test for no benefit; confirmed live
+            # under NUMBA_DISABLE_JIT=1 (1.24M _entropy_from_counts_njit calls, ~670s under cProfile) that this was crashing/timing out slow CI legs.
             use_simple_mode=True,
             n_workers=1,
         )
@@ -137,9 +134,8 @@ class TestMRMRFeatureSelection:
             max_runtime_mins=1,
             quantization_nbins=5,
             binning_kwargs={"mdlp_fast_mode": True},  # smoke-tests MRMR mechanics, not MDLP accuracy -- the
-            # validated-split default (20-80x slower per column, see supervised_binning.py's own docstring) turns
-            # this into a multi-minute test for no benefit; confirmed live under NUMBA_DISABLE_JIT=1 (1.24M
-            # _entropy_from_counts_njit calls, ~670s under cProfile) that this was crashing/timing out slow CI legs.
+            # validated-split default (20-80x slower per column, see supervised_binning.py's own docstring) turns this into a multi-minute test for no benefit; confirmed live
+            # under NUMBA_DISABLE_JIT=1 (1.24M _entropy_from_counts_njit calls, ~670s under cProfile) that this was crashing/timing out slow CI legs.
             skip_retraining_on_same_content=True,
             n_workers=1,
         )
@@ -157,9 +153,8 @@ class TestMRMRFeatureSelection:
 
     @pytest.mark.parametrize("method", ["quantile", "uniform"])
     def test_mrmr_different_quantization_methods(self, sample_regression_data, method):
-        """Each supported quantization method must fit cleanly -- a crash IS the
-        failure (the prior loop-with-except-warn swallowed every exception incl.
-        the assertion, so the test could never fail)."""
+        """Each supported quantization method must fit cleanly -- a crash IS the failure (the prior loop-with-except-warn swallowed every exception incl. the assertion, so
+        the test could never fail)."""
         df, feature_names, y = sample_regression_data
         X = df[feature_names].iloc[:200]  # Small subset for speed
         y_subset = y[:200]
@@ -170,9 +165,8 @@ class TestMRMRFeatureSelection:
             quantization_method=method,
             quantization_nbins=5,
             binning_kwargs={"mdlp_fast_mode": True},  # smoke-tests MRMR mechanics, not MDLP accuracy -- the
-            # validated-split default (20-80x slower per column, see supervised_binning.py's own docstring) turns
-            # this into a multi-minute test for no benefit; confirmed live under NUMBA_DISABLE_JIT=1 (1.24M
-            # _entropy_from_counts_njit calls, ~670s under cProfile) that this was crashing/timing out slow CI legs.
+            # validated-split default (20-80x slower per column, see supervised_binning.py's own docstring) turns this into a multi-minute test for no benefit; confirmed live
+            # under NUMBA_DISABLE_JIT=1 (1.24M _entropy_from_counts_njit calls, ~670s under cProfile) that this was crashing/timing out slow CI legs.
             use_simple_mode=True,
             n_workers=1,
         )
@@ -635,9 +629,8 @@ class TestFeatureSelectionEdgeCases:
     """Test edge cases in feature selection."""
 
     def test_mrmr_with_constant_feature(self):
-        """MRMR must fit with a constant column present (MI=0 surfaces it; the
-        column is not rejected at entry per FS-P2-2) and must NOT select it while
-        the two genuinely-informative features exist."""
+        """MRMR must fit with a constant column present (MI=0 surfaces it; the column is not rejected at entry per FS-P2-2) and must NOT select it while the two
+        genuinely-informative features exist."""
         rng = np.random.default_rng(42)
         f0 = rng.standard_normal(100)
         f2 = rng.standard_normal(100)
@@ -650,8 +643,7 @@ class TestFeatureSelectionEdgeCases:
         assert "constant" not in set(selector.get_feature_names_out())
 
     def test_mrmr_with_nan_values(self):
-        """MRMR handles NaN in X natively (nan_strategy) -- fit must SUCCEED and the
-        NaN-bearing informative feature stays selectable (no silent except-pass)."""
+        """MRMR handles NaN in X natively (nan_strategy) -- fit must SUCCEED and the NaN-bearing informative feature stays selectable (no silent except-pass)."""
         rng = np.random.default_rng(42)
         f0 = rng.standard_normal(100)
         f1 = rng.standard_normal(100)
@@ -684,12 +676,14 @@ class TestFeatureSelectionEdgeCases:
         selector.fit(X, y)
         assert selector.n_features_in_ == 1
 
-    def test_rfecv_stops_on_timeout(self, caplog):
+    def test_rfecv_stops_on_timeout(self, monkeypatch):
         """RFECV stops on max_runtime_mins and records the budget as the stop reason."""
         np.random.seed(42)
         n_features = 20
         X = pd.DataFrame(np.random.randn(500, n_features), columns=[f"f{i}" for i in range(n_features)])
-        y = np.random.randn(500)
+        # Real signal in f0, so the first subset beats the dummy baseline and the loop reaches the runtime check
+        # (on pure noise the dummy-baseline rule stops the run first, and the budget is never the stop reason).
+        y = 2.0 * X["f0"].to_numpy() + 0.1 * np.random.randn(500)
 
         estimator = RandomForestRegressor(n_estimators=10, random_state=42)
 
@@ -701,10 +695,21 @@ class TestFeatureSelectionEdgeCases:
             max_refits=100,  # High refits that won't be reached
         )
 
-        with caplog.at_level("INFO"):
-            selector.fit(X, y)
+        # The stop reason is handed to the fit summary; spy on that hand-off rather than the log text.
+        from mlframe.feature_selection.wrappers.rfecv import _fit as _rfecv_fit
 
-        assert "max_runtime_mins=0.0 reached" in caplog.text
+        stop_reasons: list = []
+        real_summary = _rfecv_fit.log_rfecv_fit_summary
+
+        def _spy_summary(self, *, stop_reason, **kwargs):
+            """Record the stop reason, then delegate to the real summary."""
+            stop_reasons.append(stop_reason)
+            return real_summary(self, stop_reason=stop_reason, **kwargs)
+
+        monkeypatch.setattr(_rfecv_fit, "log_rfecv_fit_summary", _spy_summary)
+        selector.fit(X, y)
+
+        assert stop_reasons and "max_runtime_mins=0.0 reached" in stop_reasons[-1]
 
 
 # ================================================================================================
@@ -715,16 +720,14 @@ class TestFeatureSelectionEdgeCases:
 class TestModelCloningInTrainingSuite:
     """Tests that models are properly cloned in train_mlframe_models_suite.
 
-    Without proper cloning, all models of the same type would share the same
-    underlying sklearn model object, making in-memory predictions incorrect.
+    Without proper cloning, all models of the same type would share the same underlying sklearn model object, making in-memory predictions incorrect.
     """
 
     def test_different_feature_selectors_produce_independent_models(self):
         """Test that models trained with different feature selectors are independent.
 
-        This test verifies the fix for the bug where all models of the same type
-        (e.g., all CatBoost classifiers) would share the same sklearn model object,
-        causing in-memory predictions to return the last-trained model's results.
+        This test verifies the fix for the bug where all models of the same type (e.g., all CatBoost classifiers) would share the same sklearn model object, causing
+        in-memory predictions to return the last-trained model's results.
         """
         from sklearn.base import clone
 
@@ -745,9 +748,8 @@ class TestModelCloningInTrainingSuite:
         cb1.fit(X1, y)
         cb2.fit(X2, y)
 
-        # Probe ALL samples (not just the first 10) so the differ-assertion is a
-        # real sensor: two models fit on disjoint feature blocks must disagree on
-        # at least one of 200 rows. The old `... or True` made this unfalsifiable.
+        # Probe ALL samples (not just the first 10) so the differ-assertion is a real sensor: two models fit on disjoint feature blocks must disagree on at least one of
+        # 200 rows. The old `... or True` made this unfalsifiable.
         pred1 = cb1.predict(X1)
         pred2 = cb2.predict(X2)
 
@@ -757,9 +759,8 @@ class TestModelCloningInTrainingSuite:
     def test_mrmr_not_prefitted_after_creation(self):
         """Test that MRMR is not detected as pre-fitted after creation.
 
-        This is a regression test for the bug where MRMR's __init__ set fitted
-        attributes as default parameters, causing sklearn's check_is_fitted to
-        think it was already fitted.
+        This is a regression test for the bug where MRMR's __init__ set fitted attributes as default parameters, causing sklearn's check_is_fitted to think it was
+        already fitted.
         """
         from sklearn.utils.validation import check_is_fitted
         from sklearn.exceptions import NotFittedError

@@ -1,36 +1,28 @@
-"""Layer 82 biz_value: ELASTIC NET (L1 + L2) coefficient-based pre-selection
-plus MUTUAL-RANK fusion strategy.
+"""Layer 82 biz_value: ELASTIC NET (L1 + L2) coefficient-based pre-selection plus MUTUAL-RANK fusion strategy.
 
-Layer 81 ships pure Lasso. On correlated candidate pairs Lasso arbitrarily
-picks ONE column and zeroes the other -- the choice is solver- /
-seed-dependent and seed-fragile. Layer 82 adds Elastic Net (Zou & Hastie
+Layer 81 ships pure Lasso. On correlated candidate pairs Lasso arbitrarily picks ONE column and zeroes the other -- the choice is solver- / seed-dependent and
+seed-fragile. Layer 82 adds Elastic Net (Zou & Hastie
 2005) whose L2 penalty shares coefficient mass among correlated columns
 ("grouping effect"), so a correlated pair survives or drops together.
 
-Plus the MUTUAL-RANK fusion aggregator ``mutual_top_k`` in the Layer 69
-ensemble path: a candidate qualifies ONLY if it is in the top-K of EVERY
-participating scorer. Strict-conjunction = high precision.
+Plus the MUTUAL-RANK fusion aggregator ``mutual_top_k`` in the Layer 69 ensemble path: a candidate qualifies ONLY if it is in the top-K of EVERY participating
+scorer. Strict-conjunction = high precision.
 
 Contracts pinned
 ----------------
 
-* TestElasticNetGroupsCorrelated: on a correlated candidate pair (two
-  near-identical engineered columns), Elastic Net keeps BOTH with similar
+* TestElasticNetGroupsCorrelated: on a correlated candidate pair (two near-identical engineered columns), Elastic Net keeps BOTH with similar
   |coef|, while Lasso keeps ONE (the other gets |coef| <= small fraction
   of the kept one).
 
-* TestMutualRankGatesStrictly: candidates surviving the ``mutual_top_k``
-  ensemble aggregator are a SUBSET of the candidates that survive ANY
-  single scorer's top-K (precision win) and the qualified set is non-empty
-  on a fixture where both scorers agree on the top engineered column.
+* TestMutualRankGatesStrictly: candidates surviving the ``mutual_top_k`` ensemble aggregator are a SUBSET of the candidates that survive ANY single scorer's
+  top-K (precision win) and the qualified set is non-empty on a fixture where both scorers agree on the top engineered column.
 
-* TestAucLiftViaElasticNetOnCorrelated: LogReg trained on Elastic-Net
-  augmented X beats LogReg on raw X by AUC >= +0.02 on the correlated
-  fixture (the grouping-effect win materialises as held-out AUC).
+* TestAucLiftViaElasticNetOnCorrelated: LogReg trained on Elastic-Net augmented X beats LogReg on raw X by AUC >= +0.02 on the correlated fixture (the
+  grouping-effect win materialises as held-out AUC).
 
-* TestDefaultDisabledByteIdentical: ctor params default to
-  ``fe_hybrid_orth_elasticnet_enable=False`` / ``alpha=0.01`` /
-  ``l1_ratio=0.5``; explicit-default kwargs produce identical fit support.
+* TestDefaultDisabledByteIdentical: ctor params default to ``fe_hybrid_orth_elasticnet_enable=False`` / ``alpha=0.01`` / ``l1_ratio=0.5``; explicit-default
+  kwargs produce identical fit support.
 
 * TestPickleAndClone: ctor params survive ``clone()`` and pickle.
 
@@ -126,14 +118,12 @@ def _make_mrmr(**overrides):
 
 
 def _build_correlated_pair(seed: int, n: int = 1500, corr: float = 0.99):
-    """Two near-identical source columns x1, x2 (Pearson corr ~ corr) with
-    a linear-additive engineered signal:
+    """Two near-identical source columns x1, x2 (Pearson corr ~ corr) with a linear-additive engineered signal:
 
     ``y = 1.0 * He_2(x_1) + 1.0 * He_2(x_2) + eps``
 
-    Because ``x_1 ~ x_2``, ``He_2(x_1) ~ He_2(x_2)`` -- a correlated
-    candidate pair in the engineered space. With strong regularisation
-    (alpha=0.5) the L1 path of Lasso starts to differentiate the two
+    Because ``x_1 ~ x_2``, ``He_2(x_1) ~ He_2(x_2)`` -- a correlated candidate pair in the engineered space. With strong regularisation (alpha=0.5) the L1 path of
+    Lasso starts to differentiate the two
     correlated columns by visiting order, splitting their |coef|; the
     L2 component of Elastic Net counteracts that by sharing mass.
     """
@@ -166,9 +156,8 @@ def _build_correlated_pair_binary(seed: int, n: int = 1500, corr: float = 0.99):
 
 
 def _build_linear_additive(seed: int, n: int = 1500):
-    """Same fixture as Layer 81 -- LINEAR-additive on two INDEPENDENT
-    columns -- used for the ensemble-fusion non-empty test where both
-    scorers should agree on x1__He2 / x2__He2 as the top engineered cols.
+    """Same fixture as Layer 81 -- LINEAR-additive on two INDEPENDENT columns -- used for the ensemble-fusion non-empty test where both scorers should agree on x1__He2
+    / x2__He2 as the top engineered cols.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
@@ -201,21 +190,16 @@ class TestElasticNetGroupsCorrelated:
     def test_elasticnet_keeps_both_correlated_pair(self, seed):
         """On the correlated-source fixture, Elastic Net keeps both
         ``x1__He2`` and ``x2__He2`` with similar |coef|. We require that
-        the SMALLER of the two He_2 coefs is at least 25 % of the larger
-        (the L2 mass-sharing effect). Lasso, on the same fixture, drives
-        the smaller of the pair toward zero (well below 25 %).
+        the SMALLER of the two He_2 coefs is at least 25 % of the larger (the L2 mass-sharing effect). Lasso, on the same fixture, drives the smaller of the pair toward
+        zero (well below 25 %).
         """
         hybrid_en, _ = _import_elasticnet()
         hybrid_lasso, _ = _import_lasso()
         X, y_cont = _build_correlated_pair(seed)
 
-        # alpha=0.5 is the regime where the L1 shrinkage is strong enough
-        # for Lasso's correlated-pair imbalance to surface; the L2 ridge
-        # term in Elastic Net counteracts it. At the production default
-        # alpha=0.01 both Lasso and EN keep the correlated pair near-equally
-        # because the regularisation is too weak to differentiate them; the
-        # grouping-effect test requires the regime where Lasso actually
-        # starts to split the pair.
+        # alpha=0.5 is the regime where the L1 shrinkage is strong enough for Lasso's correlated-pair imbalance to surface; the L2 ridge term in Elastic Net counteracts
+        # it. At the production default alpha=0.01 both Lasso and EN keep the correlated pair near-equally because the regularisation is too weak to differentiate them;
+        # the grouping-effect test requires the regime where Lasso actually starts to split the pair.
         _, scores_en = hybrid_en(
             X,
             y_cont,
@@ -256,9 +240,8 @@ class TestElasticNetGroupsCorrelated:
             f"correlated pair (c1={c1_en:.4f}, c2={c2_en:.4f}, "
             f"ratio={en_ratio:.3f}); required >= 0.25."
         )
-        # Lasso, same fixture: ratio should be visibly LESS THAN Elastic
-        # Net's (the structural failure mode this layer fixes). Strict
-        # inequality on the same data is the discriminating test.
+        # Lasso, same fixture: ratio should be visibly LESS THAN Elastic Net's (the structural failure mode this layer fixes). Strict inequality on the same data is the
+        # discriminating test.
         lasso_ratio = min(c1_l, c2_l) / max(c1_l, c2_l, 1e-12)
         assert en_ratio > lasso_ratio, (
             f"seed={seed}: Elastic Net ratio ({en_ratio:.3f}) did not "
@@ -278,10 +261,8 @@ class TestMutualRankGatesStrictly:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_mutual_top_k_subset_of_any_single_scorer(self, seed):
-        """The ``mutual_top_k`` qualified set is a SUBSET of each single
-        scorer's top-K. The strict-conjunction contract: if a column did
-        not make the top-K of scorer S, the mutual-rank fusion cannot
-        admit it.
+        """The ``mutual_top_k`` qualified set is a SUBSET of each single scorer's top-K. The strict-conjunction contract: if a column did not make the top-K of scorer S,
+        the mutual-rank fusion cannot admit it.
         """
         _, _, score_ensemble = _import_ensemble()
         X, _y_bin, y_cont = _build_linear_additive(seed)
@@ -294,10 +275,8 @@ class TestMutualRankGatesStrictly:
             degrees=(2, 3),
             basis="hermite",
         )
-        # Use a 2-scorer ensemble (plug_in + dcor) for a clear strict
-        # conjunction. KSG / copula / hsic / dcor all run consistently on
-        # this fixture, but two scorers is sufficient to test the subset
-        # property without inflating runtime.
+        # Use a 2-scorer ensemble (plug_in + dcor) for a clear strict conjunction. KSG / copula / hsic / dcor all run consistently on this fixture, but two scorers is
+        # sufficient to test the subset property without inflating runtime.
         scorers = ("plug_in", "dcor")
         K = 3
         scores_mutual = score_ensemble(
@@ -309,15 +288,13 @@ class TestMutualRankGatesStrictly:
             mutual_top_k=K,
             random_state=int(seed),
         )
-        # Anything with aggregate_rank > n_cols * 1000 is the disqualified
-        # sentinel. Qualified survivors are everything else.
+        # Anything with aggregate_rank > n_cols * 1000 is the disqualified sentinel. Qualified survivors are everything else.
         n_total = len(scores_mutual)
         sentinel_cut = float(n_total * 1000)
         qualified = scores_mutual[scores_mutual["aggregate_rank"] <= sentinel_cut]
         qualified_cols = set(qualified["engineered_col"])
 
-        # Per-scorer top-K membership: read from the per_scorer_rank dict
-        # column packed into the scores DataFrame.
+        # Per-scorer top-K membership: read from the per_scorer_rank dict column packed into the scores DataFrame.
         per_scorer_top_k = {}
         for s in scorers:
             top_set = set()
@@ -327,8 +304,7 @@ class TestMutualRankGatesStrictly:
                     top_set.add(row["engineered_col"])
             per_scorer_top_k[s] = top_set
 
-        # Subset property: every qualified column is in EVERY scorer's
-        # top-K (the strict conjunction).
+        # Subset property: every qualified column is in EVERY scorer's top-K (the strict conjunction).
         assert len(scorers) > 0
         for s in scorers:
             assert qualified_cols.issubset(per_scorer_top_k[s]), (
@@ -339,9 +315,8 @@ class TestMutualRankGatesStrictly:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_mutual_top_k_picks_x1_he2_and_x2_he2(self, seed):
-        """On the LINEAR-additive ``y = 1.5*He_2(x1) + 0.8*He_2(x2)``
-        fixture both x1__He2 AND x2__He2 should be in the qualified set
-        (every reasonable dependence scorer ranks them top-2). Non-emptiness
+        """On the LINEAR-additive ``y = 1.5*He_2(x1) + 0.8*He_2(x2)`` fixture both x1__He2 AND x2__He2 should be in the qualified set (every reasonable dependence scorer
+        ranks them top-2). Non-emptiness
         check: the mutual-rank aggregator MUST surface SOME column on a
         fixture where every scorer agrees.
         """
@@ -386,11 +361,8 @@ class TestMutualRankGatesStrictly:
         )
 
     def test_mutual_rank_aggregators_constant_published(self):
-        """``MUTUAL_RANK_AGGREGATORS`` lives at the module top so callers
-        can discover the strict-conjunction names; ``mutual_top_k`` is
-        listed in BOTH ``MUTUAL_RANK_AGGREGATORS`` and the full
-        ``ENSEMBLE_AGGREGATORS`` constant so any-aggregator validation
-        accepts it.
+        """``MUTUAL_RANK_AGGREGATORS`` lives at the module top so callers can discover the strict-conjunction names; ``mutual_top_k`` is listed in BOTH
+        ``MUTUAL_RANK_AGGREGATORS`` and the full ``ENSEMBLE_AGGREGATORS`` constant so any-aggregator validation accepts it.
         """
         ENSEMBLE_AGGS, MUTUAL_AGGS, _ = _import_ensemble()
         assert "mutual_top_k" in MUTUAL_AGGS, f"mutual_top_k missing from MUTUAL_RANK_AGGREGATORS: {MUTUAL_AGGS}"
@@ -407,12 +379,9 @@ class TestAucLiftViaElasticNetOnCorrelated:
 
     @pytest.mark.parametrize("seed", (1, 7, 13))
     def test_elasticnet_augmented_logreg_beats_raw_by_002(self, seed):
-        """On the correlated-source fixture ``y = He_2(x1) + He_2(x2)`` with
-        ``corr(x1, x2) ~ 0.97``, LogReg trained on the Elastic-Net
-        augmented X must beat LogReg trained on raw X by holdout AUC >=
-        +0.02. The He_2 columns linearise the quadratic relationship;
-        Elastic Net (unlike Lasso) keeps both correlated He_2 winners so
-        the augmented design carries the full signal.
+        """On the correlated-source fixture ``y = He_2(x1) + He_2(x2)`` with ``corr(x1, x2) ~ 0.97``, LogReg trained on the Elastic-Net augmented X must beat LogReg
+        trained on raw X by holdout AUC >= +0.02. The He_2 columns linearise the quadratic relationship; Elastic Net (unlike Lasso) keeps both correlated He_2 winners
+        so the augmented design carries the full signal.
         """
         hybrid_en, _ = _import_elasticnet()
         X_tr, y_tr_cont = _build_correlated_pair(seed, n=1500)
@@ -470,9 +439,7 @@ class TestDefaultDisabledByteIdentical:
     """fe_hybrid_orth_elasticnet_enable=False (the default) leaves the selected support byte-identical to legacy."""
 
     def test_default_ctor_has_elasticnet_on(self):
-        """Fresh MRMR with no overrides has the Layer 82 master switch off
-        and the default alpha / l1_ratio matching the design pin.
-        """
+        """Fresh MRMR with no overrides has the Layer 82 master switch off and the default alpha / l1_ratio matching the design pin."""
         m = _make_mrmr()
         assert getattr(m, "fe_hybrid_orth_elasticnet_enable") is True, "fe_hybrid_orth_elasticnet_enable defaults to True (ed92eda4d: the alternate scorers are on by default)"
         assert getattr(m, "fe_hybrid_orth_elasticnet_alpha") == 0.01, "fe_hybrid_orth_elasticnet_alpha defaults to 0.01"
@@ -480,9 +447,8 @@ class TestDefaultDisabledByteIdentical:
 
     @pytest.mark.parametrize("seed", (1, 7, 13))
     def test_default_off_fit_byte_identical_to_baseline(self, seed):
-        """With the Layer 82 master switch off, MRMR.fit on the linear-
-        additive fixture produces the same support whether the new ctor
-        params are passed explicitly (with defaults) or left unset.
+        """With the Layer 82 master switch off, MRMR.fit on the linear-additive fixture produces the same support whether the new ctor params are passed explicitly (with
+        defaults) or left unset.
         """
         X, y, _ = _build_linear_additive(seed)
         # Smaller n for the fit to keep test runtime down.

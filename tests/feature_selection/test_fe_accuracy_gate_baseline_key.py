@@ -1,12 +1,10 @@
 """The FE accuracy gate's baseline cache key must separate dtypes and must not copy the array to hash it.
 
-``_baseline_cv_key`` guards a memo of the ``X_base``-only CV baseline that every engineered sibling of the
-same raw source hits, so it is rebuilt once per candidate against the whole ``X_base``. It fed the hash via
-``tobytes()``, materialising two full copies (``X_base`` and ``y``) each time.
+``_baseline_cv_key`` guards a memo of the ``X_base``-only CV baseline that every engineered sibling of the same raw source hits, so it is rebuilt once per
+candidate against the whole ``X_base``. It fed the hash via ``tobytes()``, materialising two full copies (``X_base`` and ``y``) each time.
 
-Two correctness problems came with the rewrite and are pinned below. The key carried ``shape`` but not
-``dtype``, so a float32 array and an int32 view of the same buffer -- same shape, same bytes -- shared one
-memo entry and the second caller got the first one's baseline. And ``hash(bytes)`` truncates to 64 bits,
+Two correctness problems came with the rewrite and are pinned below. The key carried ``shape`` but not ``dtype``, so a float32 array and an int32 view of the
+same buffer -- same shape, same bytes -- shared one memo entry and the second caller got the first one's baseline. And ``hash(bytes)`` truncates to 64 bits,
 where a collision silently returns the wrong cached baseline rather than raising; blake2b removes that.
 """
 

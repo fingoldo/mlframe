@@ -1,9 +1,7 @@
 """Global outlier detection helper for ``_setup_helpers``.
 
-Carved from ``_setup_helpers.py`` to keep the parent below the LOC budget.
-Re-exported from the parent so historical
-``from mlframe.training.core._setup_helpers import _apply_outlier_detection_global``
-imports continue to resolve.
+Carved from ``_setup_helpers.py`` to keep the parent below the LOC budget. Re-exported from the parent so historical ``from mlframe.training.core._setup_helpers
+import _apply_outlier_detection_global`` imports continue to resolve.
 """
 
 from __future__ import annotations
@@ -62,10 +60,9 @@ def _columns_with_nan(df_: Any) -> list[str]:
 def _fit_predict_outlier_detector(outlier_detector: Any, train_numeric: Any):
     """Fit + score an outlier detector, returning the inlier mask (1 = inlier).
 
-    ``LocalOutlierFactor`` (with the default ``novelty=False``) is fit-time-only: it has
-    no ``predict``; calling it raises ``AttributeError`` and the OD step gets silently
-    skipped even on clean numeric data. For that case use ``fit_predict``, which is the
-    sklearn-sanctioned API. Every other detector keeps the ``fit`` + ``predict`` path.
+    ``LocalOutlierFactor`` (with the default ``novelty=False``) is fit-time-only: it has no ``predict``; calling it raises ``AttributeError`` and the OD step gets
+    silently skipped even on clean numeric data. For that case use ``fit_predict``, which is the sklearn-sanctioned API. Every other detector keeps the ``fit`` +
+    ``predict`` path.
     """
     if _detector_requires_fit_predict(outlier_detector):
         return outlier_detector.fit_predict(train_numeric)
@@ -162,24 +159,18 @@ def _apply_outlier_detection_global(
     # would require asserting train+val schemas match, but val can legitimately have different dtypes (e.g. early-rare-category never seen in train);
     # the per-call schema iteration is ~us on typical column counts so the cache adds maintenance burden without measurable wall gain.
     _train_numeric = _numeric_only_view(train_df)
-    # LocalOutlierFactor and OneClassSVM reject NaN inputs (unlike IsolationForest which
-    # tolerates NaN on recent sklearn). The mlframe outlier-detection step runs BEFORE
-    # the preprocessing pipeline's imputer/fix_infinities, so a NaN-bearing train frame
-    # crashes the fit at this line for naive (un-wrapped) detectors. Wrap fit+predict in
-    # try/except so the suite degrades gracefully (skips OD + logs the actionable reason)
-    # instead of taking down the whole training run. Caller best practice: wrap LOF/OCSVM
-    # in ``sklearn.pipeline.Pipeline([SimpleImputer(), detector])`` to keep OD active.
-    # Surfaced by fuzz iter#190 (regression x lgb x outlier=lof x NaN-bearing synthetic
-    # frame) where a bare ``LocalOutlierFactor`` raised
-    # ``ValueError: Input X contains NaN. LocalOutlierFactor does not accept missing values``.
+    # LocalOutlierFactor and OneClassSVM reject NaN inputs (unlike IsolationForest which tolerates NaN on recent sklearn). The mlframe outlier-detection step runs
+    # BEFORE the preprocessing pipeline's imputer/fix_infinities, so a NaN-bearing train frame crashes the fit at this line for naive (un-wrapped) detectors. Wrap
+    # fit+predict in try/except so the suite degrades gracefully (skips OD + logs the actionable reason) instead of taking down the whole training run. Caller best
+    # practice: wrap LOF/OCSVM in ``sklearn.pipeline.Pipeline([SimpleImputer(), detector])`` to keep OD active. Surfaced by fuzz iter#190 (regression x lgb x
+    # outlier=lof x NaN-bearing synthetic frame) where a bare ``LocalOutlierFactor`` raised ``ValueError: Input X contains NaN. LocalOutlierFactor does not accept
+    # missing values``.
     try:
         is_inlier = _fit_predict_outlier_detector(outlier_detector, _train_numeric)
     except (ValueError, TypeError, ImportError, RuntimeError, MemoryError, AttributeError) as _od_exc:
-        # Narrowed from bare ``Exception`` so typo/programmer-error attributes raise loudly. The
-        # graceful-skip rationale only applies to runtime data issues (NaN inputs, dtype, missing
-        # dep, OOM) - not to misconfigured detector classes that should fail fast at fit time.
-        # Name the NaN-bearing columns so the operator knows exactly which features need imputing
-        # (cheap per-column null-count scan, never a whole-frame copy).
+        # Narrowed from bare ``Exception`` so typo/programmer-error attributes raise loudly. The graceful-skip rationale only applies to runtime data issues (NaN inputs,
+        # dtype, missing dep, OOM) - not to misconfigured detector classes that should fail fast at fit time. Name the NaN-bearing columns so the operator knows exactly
+        # which features need imputing (cheap per-column null-count scan, never a whole-frame copy).
         _nan_cols = _columns_with_nan(_train_numeric)
         _nan_hint = f" NaN-bearing column(s): {', '.join(_nan_cols[:20])}{' ...' if len(_nan_cols) > 20 else ''}." if _nan_cols else ""
         logger.error(
@@ -197,10 +188,9 @@ def _apply_outlier_detection_global(
 
     train_kept = train_od_idx.sum()
     if train_kept < len(train_df):
-        # When OD is fit on features that include a label-correlated leak feature, the unsupervised
-        # detector can flag the rare class as outliers and remove it entirely, leaving train with
-        # one unique target and crashing CB/XGB deep in C++. Skip the OD filter when this would
-        # happen; fit stays intact for diagnostic logging via train_od_idx.
+        # When OD is fit on features that include a label-correlated leak feature, the unsupervised detector can flag the rare class as outliers and remove it entirely,
+        # leaving train with one unique target and crashing CB/XGB deep in C++. Skip the OD filter when this would happen; fit stays intact for diagnostic logging via
+        # train_od_idx.
         _od_destroys_classes = _train_od_destroys_classes(targets_for_classbalance, train_idx, train_od_idx)
         if not _od_destroys_classes:
             logger.info("Outlier rejection: %d train samples -> %d kept.", len(train_df), train_kept)
@@ -211,8 +201,7 @@ def _apply_outlier_detection_global(
             train_kept = len(train_df)
             train_od_idx = np.ones(len(train_df), dtype=bool)
 
-    # Fail fast on catastrophic misconfiguration (~all samples flagged); otherwise CatBoost/LightGBM
-    # crashes 5+ min later with opaque "X is empty" errors.
+    # Fail fast on catastrophic misconfiguration (~all samples flagged); otherwise CatBoost/LightGBM crashes 5+ min later with opaque "X is empty" errors.
     min_keep = max(1, int(len(train_df) * 0.01))
     if train_kept < min_keep:
         raise ValueError(
@@ -227,10 +216,8 @@ def _apply_outlier_detection_global(
     val_od_idx = None
 
     if val_df is not None and od_val_set:
-        # Same NaN-tolerance caveat as the train-side fit: skip the val OD filter if
-        # the detector raises on the val frame (e.g. NaN inputs without an imputer
-        # wrapper). Train-side OD already succeeded by this point, so don't fail the
-        # whole suite on the val-side raise.
+        # Same NaN-tolerance caveat as the train-side fit: skip the val OD filter if the detector raises on the val frame (e.g. NaN inputs without an imputer wrapper).
+        # Train-side OD already succeeded by this point, so don't fail the whole suite on the val-side raise.
         if not hasattr(outlier_detector, "predict"):
             # fit_predict-only detectors (LocalOutlierFactor with novelty=False) cannot score new rows; skip the val filter
             # explicitly instead of calling a missing method and catching the AttributeError (audit 38-F3).
@@ -249,10 +236,9 @@ def _apply_outlier_detection_global(
         val_kept = val_od_idx.sum()
         # Mirror of train-side class-balance pre-check: skip OD on val if it would wipe out a class.
         val_kept, val_od_idx = _check_val_class_balance_after_outliers(targets_for_classbalance, val_kept, val_df, val_idx, val_od_idx)
-        # Symmetric of the train-side min_keep guard: a near-empty (or 0-row) val after OD is a real
-        # upstream config problem (too-aggressive contamination / train-val distribution drift). Raise
-        # rather than silently returning the unfiltered (outlier-contaminated) val: an unfiltered val
-        # would bias early stopping, and a 0-row val breaks eval entirely - both must surface, not be papered over.
+        # Symmetric of the train-side min_keep guard: a near-empty (or 0-row) val after OD is a real upstream config problem (too-aggressive contamination / train-val
+        # distribution drift). Raise rather than silently returning the unfiltered (outlier-contaminated) val: an unfiltered val would bias early stopping, and a 0-row
+        # val breaks eval entirely - both must surface, not be papered over.
         val_min_keep = max(1, int(len(val_df) * 0.01))
         if val_kept < val_min_keep:
             raise ValueError(

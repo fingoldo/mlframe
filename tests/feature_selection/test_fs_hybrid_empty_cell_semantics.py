@@ -1,32 +1,26 @@
 """Meta-test for the "silently wrong, never raises" defect class in the fs_hybrid Phase 0 report.
 
-Three defects in this harness were the same shape -- a value that is wrong but never raises, so nothing in
-the pipeline complains and the reader draws a confident conclusion from a number that does not mean what it
-looks like:
+Three defects in this harness were the same shape -- a value that is wrong but never raises, so nothing in the pipeline complains and the reader draws a
+confident conclusion from a number that does not mean what it looks like:
 
 * `_control_adjusted` resolved the `random-<k>` control name once globally, but `k` varies per bed, so the
   column printed as a bare `-`. A dash reads as "not applicable"; it actually meant "not computed".
-* The intention-to-treat aggregate averaged null beds together with signal beds, penalising an arm for the
-  correct behaviour on a bed where a low score IS correct -- a mean whose population was not what its
-  label said.
-* `JsonlCellStore.load()` returned every record of an append-only file, so a retried cell counted twice and
-  reliability read 20-of-28 instead of 20-of-20.
+* The intention-to-treat aggregate averaged null beds together with signal beds, penalising an arm for the correct behaviour on a bed where a low score IS
+  correct -- a mean whose population was not what its label said.
+* `JsonlCellStore.load()` returned every record of an append-only file, so a retried cell counted twice and reliability read 20-of-28 instead of 20-of-20.
 
-Rather than pinning those three instances only, the first two tests here pin the GENERAL invariants they
-each violate, checked against the rendered report text so that any future cell or aggregate is covered
-automatically:
+Rather than pinning those three instances only, the first two tests here pin the GENERAL invariants they each violate, checked against the rendered report text
+so that any future cell or aggregate is covered automatically:
 
-1. **A report cell that can legitimately be empty must distinguish "not applicable" from "not computed".**
-   Every placeholder that reaches the page must come from the declared vocabulary, each token must carry
-   exactly one meaning, and a not-computed cell must additionally say WHY.
+1. **A report cell that can legitimately be empty must distinguish "not applicable" from "not computed".** Every placeholder that reaches the page must come
+   from the declared vocabulary, each token must carry exactly one meaning, and a not-computed cell must additionally say WHY.
 2. **Any aggregate over cells must state its denominator.** A line that reports a mean, rate or fraction
    must carry the count it was taken over, on the same line.
 
-Honest limit on the generality, stated rather than papered over: both invariants are checked on the
-RENDERED text, so they catch a fourth instance of the "empty cell with two meanings" or "aggregate with a
-hidden denominator" shape, and they do NOT catch a fourth instance whose value is simply wrong while
-looking perfectly well-formed -- which is exactly what the `JsonlCellStore` double-count was. That third
-instance therefore gets its own behavioural test below, pinned individually, as does the gate-bed exclusion.
+Honest limit on the generality, stated rather than papered over: both invariants are checked on the RENDERED text, so they catch a fourth instance of the "empty
+cell with two meanings" or "aggregate with a hidden denominator" shape, and they do NOT catch a fourth instance whose value is simply wrong while looking
+perfectly well-formed -- which is exactly what the `JsonlCellStore` double-count was. That third instance therefore gets its own behavioural test below, pinned
+individually, as does the gate-bed exclusion.
 """
 
 from __future__ import annotations
@@ -91,9 +85,8 @@ def _cell(
 def _records_with_both_empty_kinds() -> List[Dict[str, Any]]:
     """Records exercising BOTH empty-cell meanings in one report.
 
-    `with-controls` carries the cardinality control, so that control's own `vs_random` cell is
-    NOT APPLICABLE. `no-random-control` carries no `random-<k>` arm at all, so every arm's `vs_random`
-    cell there is NOT COMPUTED. The two must not render the same way.
+    `with-controls` carries the cardinality control, so that control's own `vs_random` cell is NOT APPLICABLE. `no-random-control` carries no `random-<k>` arm at
+    all, so every arm's `vs_random` cell there is NOT COMPUTED. The two must not render the same way.
     """
     records: List[Dict[str, Any]] = []
     for seed in (1, 2, 3):

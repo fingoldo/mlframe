@@ -1,8 +1,7 @@
 """Regression tests for the core-class / FE-step / FE-pairs findings of the mrmr audit fix wave.
 
-Pins the nested-config default parity (HybridOrthScorersConfig must not empty the ensemble roster), the
-set_params config-expansion contract (a config passed through set_params must reach the flat attrs so
-GridSearchCV-over-config works), the FE-step non-numeric introspection now logs on failure, and the numpy
+Pins the nested-config default parity (HybridOrthScorersConfig must not empty the ensemble roster), the set_params config-expansion contract (a config passed
+through set_params must reach the flat attrs so GridSearchCV-over-config works), the FE-step non-numeric introspection now logs on failure, and the numpy
 feature-matrix round-trip restores nulls symmetrically with the pandas/polars branches.
 """
 

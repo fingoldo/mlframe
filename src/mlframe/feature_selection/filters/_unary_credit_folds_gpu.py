@@ -1,10 +1,9 @@
 """GPU twin of the out-of-fold regression of the interaction credit (``_unary_credit_stats.fold_coefficients`` / ``fold_mae`` / ``_fold_sqerr_nb``).
 
-For one column and one partner, every candidate form gives a design ``[base, f(x) block]`` whose base (intercept, other columns, the
-partner's basis) is shared. The fold statistics of all forms are computed together: the Gram matrices of the training rows of each fold are
-the totals minus the fold's own (as the host does), column-scaled, ridged by ``_GRAM_RIDGE`` and solved on the device; the out-of-fold absolute
-and squared errors then come from the same coefficients. A form whose solve is not finite is reported as ``None`` and the caller takes the
-host path for it (the host falls back to an SVD ``lstsq`` there).
+For one column and one partner, every candidate form gives a design ``[base, f(x) block]`` whose base (intercept, other columns, the partner's basis) is shared.
+The fold statistics of all forms are computed together: the Gram matrices of the training rows of each fold are the totals minus the fold's own (as the host
+does), column-scaled, ridged by ``_GRAM_RIDGE`` and solved on the device; the out-of-fold absolute and squared errors then come from the same coefficients. A
+form whose solve is not finite is reported as ``None`` and the caller takes the host path for it (the host falls back to an SVD ``lstsq`` there).
 
 Double precision throughout: the Gram and the solves decide the credit, so the critical dtype of the regression is kept (selection
 equivalence with the host, checked in the parity test). The device path is four fused kernels (fold Gram and right-hand side, column-scaled

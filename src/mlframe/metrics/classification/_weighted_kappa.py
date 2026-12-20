@@ -1,10 +1,9 @@
 """Weighted Cohen's kappa for ordinal / ranked multiclass targets (PZAD err_multirankcluster).
 
-The multiclass lecture (Дьяконов 2020, slides 2-5) opens with Weighted Kappa: when the classes are
-ORDERED (severity grade, star rating, ordinal survey), confusing class 1 with class 5 is worse than
-confusing class 1 with class 2, so each off-diagonal confusion carries a weight ``w_ij``. Quadratic
-weights ``w_ij = (i-j)^2 / (l-1)^2`` give the Quadratic Weighted Kappa (QWK) that ordinal Kaggle
-competitions optimize. mlframe's `cohen_kappa_binary` handles only the unweighted 2-class case.
+The multiclass lecture (Дьяконов 2020, slides 2-5) opens with Weighted Kappa: when the classes are ORDERED (severity grade, star rating, ordinal survey),
+confusing class 1 with class 5 is worse than confusing class 1 with class 2, so each off-diagonal confusion carries a weight ``w_ij``. Quadratic weights ``w_ij
+= (i-j)^2 / (l-1)^2`` give the Quadratic Weighted Kappa (QWK) that ordinal Kaggle competitions optimize. mlframe's `cohen_kappa_binary` handles only the
+unweighted 2-class case.
 
     kappa = 1 - sum(w_ij * O_ij) / sum(w_ij * E_ij)
 
@@ -40,8 +39,7 @@ def weighted_kappa(y_true: np.ndarray, y_pred: np.ndarray, *, weights: str = "qu
     weights : {'quadratic', 'linear'}
         Penalty growth with class distance: quadratic ``(i-j)^2`` (QWK) or linear ``|i-j|``.
     n_classes : int, optional
-        Number of ordinal classes. Defaults to the number of distinct labels that occur, ranked in value order (a label value
-        that never occurs does not add a class).
+        Number of ordinal classes. Defaults to the number of distinct labels that occur, ranked in value order (a label value that never occurs does not add a class).
 
     Returns
     -------
@@ -69,9 +67,8 @@ def weighted_kappa(y_true: np.ndarray, y_pred: np.ndarray, *, weights: str = "qu
     else:
         n = int(n_classes)
     if n_classes is not None and (yt.max() >= n or yp.max() >= n):
-        # _confusion_matrix's obs[y_true[k], y_pred[k]] += 1.0 runs under @njit with bounds-checking off --
-        # an out-of-range label from a too-small explicit n_classes writes out of bounds (crash or silent
-        # memory corruption) instead of raising.
+        # _confusion_matrix's obs[y_true[k], y_pred[k]] += 1.0 runs under @njit with bounds-checking off -- an out-of-range label from a too-small explicit n_classes
+        # writes out of bounds (crash or silent memory corruption) instead of raising.
         raise ValueError(f"weighted_kappa: n_classes={n} but labels reach up to {int(max(yt.max(), yp.max()))}; labels must lie in [0, n_classes).")
     if n < 2:
         return 1.0  # single class, ratings trivially agree

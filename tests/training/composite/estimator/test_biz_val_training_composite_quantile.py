@@ -1,24 +1,17 @@
 """biz_value tests for ``CompositeQuantileEstimator`` (native pinball composite).
 
-Quantitative wins on a HETEROSCEDASTIC target whose LEVEL is explained by the
-base feature and whose NOISE SCALE grows with a second feature:
+Quantitative wins on a HETEROSCEDASTIC target whose LEVEL is explained by the base feature and whose NOISE SCALE grows with a second feature:
 
 1. Per-quantile coverage is near-nominal (within +/-0.05 of each level).
-2. The predicted 80% interval is TIGHTER where the noise is small and WIDER
-   where it is large -- the width correlates strongly (>=0.5) with the noise
-   driver, i.e. the model adapts the interval to local heteroscedasticity
-   instead of emitting a constant band.
+2. The predicted 80% interval is TIGHTER where the noise is small and WIDER where it is large -- the width correlates strongly (>=0.5) with the noise driver,
+   i.e. the model adapts the interval to local heteroscedasticity instead of emitting a constant band.
 3. Non-crossing holds on every row.
-4. The composite (base residualised by ``linear_residual``) yields BETTER
-   median coverage AND a tighter mean 80% band than a no-transform (``diff`` with
-   a zero base) quantile model on the same data -- the transform's level removal
-   leaves the heads only the (smaller) residual spread to model.
+4. The composite (base residualised by ``linear_residual``) yields BETTER median coverage AND a tighter mean 80% band than a no-transform (``diff`` with a zero
+   base) quantile model on the same data -- the transform's level removal leaves the heads only the (smaller) residual spread to model.
 
 Thresholds are pinned ~10-15% inside the measured values (coverage |dev|<=0.05
-measured ~0.02-0.03; width-corr measured ~0.90 -> floor 0.5; width-ratio measured
-the composite is meaningfully tighter -> floor a modest improvement) so seed
-noise does not trip them but a real regression (transform disabled, alpha not
-wired, crossing not enforced) does.
+measured ~0.02-0.03; width-corr measured ~0.90 -> floor 0.5; width-ratio measured the composite is meaningfully tighter -> floor a modest improvement) so seed
+noise does not trip them but a real regression (transform disabled, alpha not wired, crossing not enforced) does.
 """
 
 from __future__ import annotations
@@ -69,10 +62,8 @@ def test_biz_val_quantile_per_quantile_coverage_near_nominal():
     tr, te = slice(0, 3500), slice(3500, len(y))
     _, Q = _fit_predict("linear_residual", "base", X.iloc[tr], y[tr], X.iloc[te])
     yte = y[te]
-    # Tolerance 0.06: at n_te=1500 the per-quantile coverage SE is ~0.011, so a
-    # genuine near-nominal head lands within ~5 SE; a regression where the
-    # pinball alpha is NOT wired collapses every head to the same prediction and
-    # blows the deviation to ~0.25, far outside this band.
+    # Tolerance 0.06: at n_te=1500 the per-quantile coverage SE is ~0.011, so a genuine near-nominal head lands within ~5 SE; a regression where the pinball alpha is
+    # NOT wired collapses every head to the same prediction and blows the deviation to ~0.25, far outside this band.
     for j, q in enumerate(_QUANTILES):
         cov = float(np.mean(yte <= Q[:, j]))
         assert abs(cov - q) <= 0.06, f"q={q}: empirical coverage {cov:.3f} deviates >0.06 from nominal"
@@ -99,9 +90,8 @@ def test_biz_val_quantile_non_crossing_holds():
 def test_biz_val_quantile_composite_tighter_than_no_transform():
     """linear_residual (base level removed) beats diff-with-zero-base.
 
-    The composite head models only the residual spread, so its median is better
-    centred AND its 80% band is tighter than a quantile model that must fit the
-    full base-driven level itself.
+    The composite head models only the residual spread, so its median is better centred AND its 80% band is tighter than a quantile model that must fit the full
+    base-driven level itself.
     """
     X, y = _heteroscedastic_data()
     tr, te = slice(0, 3500), slice(3500, len(y))
@@ -109,8 +99,7 @@ def test_biz_val_quantile_composite_tighter_than_no_transform():
 
     _, Q_comp = _fit_predict("linear_residual", "base", X.iloc[tr], y[tr], X.iloc[te])
 
-    # No-transform baseline: feed a constant zero base so ``diff`` (T = y - base)
-    # reduces to modelling y directly -- the head must learn the base level.
+    # No-transform baseline: feed a constant zero base so ``diff`` (T = y - base) reduces to modelling y directly -- the head must learn the base level.
     Xb_tr = X.iloc[tr].copy()
     Xb_tr["zero_base"] = 0.0
     Xb_te = X.iloc[te].copy()

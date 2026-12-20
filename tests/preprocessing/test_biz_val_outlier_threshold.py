@@ -1,9 +1,8 @@
 """biz_value test for ``preprocessing.outlier_detector_zoo.select_outlier_threshold``.
 
 Synthetic: 950 inlier rows drawn tightly around the origin plus 50 outlier rows placed far away
-(known contamination rate = 5%). IsolationForest anomaly scores are computed once, then each threshold
-method converts those scores into a boolean flag. The test proves ``method="contamination"`` recovers the
-planted outlier COUNT almost exactly and does so with near-perfect precision/recall against the known
+(known contamination rate = 5%). IsolationForest anomaly scores are computed once, then each threshold method converts those scores into a boolean flag. The
+test proves ``method="contamination"`` recovers the planted outlier COUNT almost exactly and does so with near-perfect precision/recall against the known
 ground-truth labels -- the value the helper adds over "each caller hand-rolls a percentile cutoff."
 """
 
@@ -61,9 +60,8 @@ def test_biz_val_select_outlier_threshold_percentile_matches_contamination_on_cl
 
 
 def test_biz_val_select_outlier_threshold_iqr_flags_far_fewer_on_gaussian_noise():
-    # Pure Gaussian noise, no planted outliers: Tukey's fence (1.5*IQR) should flag only a small tail,
-    # far below a naive top-10%-by-contamination cutoff -- proving "iqr" answers a genuinely different
-    # question (distribution-driven cutoff) than "contamination" (fixed-rate cutoff).
+    # Pure Gaussian noise, no planted outliers: Tukey's fence (1.5*IQR) should flag only a small tail, far below a naive top-10%-by-contamination cutoff -- proving
+    # "iqr" answers a genuinely different question (distribution-driven cutoff) than "contamination" (fixed-rate cutoff).
     """Select outlier threshold iqr flags far fewer on gaussian noise."""
     rng = np.random.default_rng(1)
     scores = rng.normal(size=5000)

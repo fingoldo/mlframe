@@ -11,10 +11,9 @@ Verdict (this machine, seeds 0-5, CatBoost downstream): default stays 'auto' -> 
   one_se_max: OOS AUC mean 0.9779 (std 0.0117), n_features mean 34.8
   one_se_min: OOS AUC mean 0.9762 (std 0.0137), n_features mean 21.2
   one_se_min beats one_se_max on 3/6 seeds (a TIE, not a majority).
-one_se_min is much more parsimonious (~40% fewer features at -0.0018 AUC) but does NOT win OOS on the majority
-of seeds, so it is not promoted to the default. The resolved rule is now surfaced via RFECV.resolved_n_features_rule_
-so a report can show which rule actually fired. Pin n_features_selection_rule='one_se_min' when parsimony matters
-more than the last 0.002 of recall-side AUC.
+one_se_min is much more parsimonious (~40% fewer features at -0.0018 AUC) but does NOT win OOS on the majority of seeds, so it is not promoted to the default.
+The resolved rule is now surfaced via RFECV.resolved_n_features_rule_ so a report can show which rule actually fired. Pin n_features_selection_rule='one_se_min'
+when parsimony matters more than the last 0.002 of recall-side AUC.
 
 Superseded for the band-width question by wrappers/rfecv/_benchmarks/bench_rfecv_one_se_rule.py (multi-dataset; the default is now the SE band).
 """
@@ -70,16 +69,22 @@ def main():
     """Run the RFECV one_se_max-vs-one_se_min rule comparison across seeds and print the table."""
     seeds = list(range(6))
     results = []
+    failures = []
     for seed in seeds:
         for rule in ("one_se_max", "one_se_min"):
             try:
                 auc, nfeat, wall = _eval(seed, rule)
             except Exception as e:  # keep bench resilient across seeds
-                logger.debug("seed=%s rule=%s failed: %s", seed, rule, e)
+                logger.warning("seed=%s rule=%s failed: %s", seed, rule, e)
                 print(f"seed={seed} rule={rule} FAILED: {e}")
+                failures.append({"seed": seed, "rule": rule, "error": repr(e)})
                 continue
             results.append({"seed": seed, "rule": rule, "auc": auc, "n_features": nfeat, "wall_s": wall})
             print(f"seed={seed} rule={rule:11s} auc={auc:.4f} n={nfeat:2d} wall={wall:.1f}s")
+    if not results:
+        raise RuntimeError(f"every RFECV evaluation failed ({len(failures)} runs); first failure: {failures[0]['error'] if failures else 'n/a'}")
+    if failures:
+        print(f"WARNING: {len(failures)} of {len(seeds) * 2} runs failed; the summary below covers the surviving runs only")
     df = pd.DataFrame(results)
     summary = df.groupby("rule").agg(auc_mean=("auc", "mean"), auc_std=("auc", "std"), n_mean=("n_features", "mean")).reset_index()
     print(summary.to_string(index=False))
@@ -92,7 +97,7 @@ def main():
             wins += int(mn > mx + 1e-6)
     print(f"one_se_min beats one_se_max on {wins}/{len(seeds)} seeds")
     out = Path(__file__).parent / "_results" / f"rfecv_one_se_rule_{datetime.now():%Y%m%d_%H%M%S}.json"
-    out.write_text(json.dumps(results, indent=2, sort_keys=True))
+    out.write_text(json.dumps({"results": results, "failures": failures}, indent=2, sort_keys=True))
     print("wrote", out)
 
 

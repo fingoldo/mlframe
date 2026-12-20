@@ -1,9 +1,7 @@
 """DiscoveryCache must have non-None default caps so R&D runs don't grow unboundedly.
 
-Pre-fix the defaults were (None, None) which silently let the cache balloon to many
-GB on long sessions, surfacing only as a one-time WARN at construction. New defaults
-1000 entries / 2000 MB protect operators by default; passing ``None`` is still
-honored for explicit opt-out.
+Pre-fix the defaults were (None, None) which silently let the cache balloon to many GB on long sessions, surfacing only as a one-time WARN at construction. New
+defaults 1000 entries / 2000 MB protect operators by default; passing ``None`` is still honored for explicit opt-out.
 """
 
 from __future__ import annotations

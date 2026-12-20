@@ -1,25 +1,20 @@
-"""Regression + biz_value sensors for audit finding I7 on
-``src/mlframe/training/core/_phase_composite_post_xt_ensemble/_phase_composite_post_xt_mtr_oof.py``.
+"""Regression + biz_value sensors for audit finding I7 on ``src/mlframe/training/core/_phase_composite_post_xt_ensemble/_phase_composite_post_xt_mtr_oof.py``.
 
 I7 history
 ----------
-* Cheap-partial landed 2026-06-11: ``compute_mtr_oof_nnls_weights`` returned ``None`` -- forfeiting the benched
-  ~9% honest-OOF NNLS win (``bench_mtr_nnls_oof.py``) and silently degrading the MTR cross-target ensemble to
-  equal-mean -- on (a) any single component fold-refit failure, (b) a non-finite OOF cell, or (c) any catch-all
-  exception. All three were bumped to WARNING so an operator could at least SEE the forfeiture.
+* Cheap-partial landed 2026-06-11: ``compute_mtr_oof_nnls_weights`` returned ``None`` -- forfeiting the benched ~9% honest-OOF NNLS win
+  (``bench_mtr_nnls_oof.py``) and silently degrading the MTR cross-target ensemble to equal-mean -- on (a) any single component fold-refit failure, (b) a
+  non-finite OOF cell, or (c) any catch-all exception. All three were bumped to WARNING so an operator could at least SEE the forfeiture.
 
-* Full per-component-exclusion fix landed 2026-06-11 (this contract): a SINGLE bad component no longer forfeits
-  the WHOLE weighting. The bad component is EXCLUDED (its row in the returned ``(n_components, n_targets)`` weight
-  matrix is left all-zero) and the NNLS solve runs over the SURVIVING components only, so the ensemble keeps the
-  honest weighting whenever >=2 components survive. A zero weight-row contributes nothing to the caller's
-  ``np.einsum("cnk,ck->nk", stack, weights)`` apply, so the ALL-components return shape (the shape the caller at
-  ``_post_xt_ensemble_mtr.py`` injects) is preserved. ``None`` is now returned only when fewer than 2 components
-  survive (no ensemble left to weight) or on the not-applicable small-data path.
+* Full per-component-exclusion fix landed 2026-06-11 (this contract): a SINGLE bad component no longer forfeits the WHOLE weighting. The bad component is
+  EXCLUDED (its row in the returned ``(n_components, n_targets)`` weight matrix is left all-zero) and the NNLS solve runs over the SURVIVING components only, so
+  the ensemble keeps the honest weighting whenever >=2 components survive. A zero weight-row contributes nothing to the caller's ``np.einsum("cnk,ck->nk", stack,
+  weights)`` apply, so the ALL-components return shape (the shape the caller at ``_post_xt_ensemble_mtr.py`` injects) is preserved. ``None`` is now returned only
+  when fewer than 2 components survive (no ensemble left to weight) or on the not-applicable small-data path.
 
 These tests pin:
-  1. A single bad component (raise OR non-finite) among >=2 good ones is EXCLUDED -> a full-width weight matrix
-     with a zero row for the bad component + a WARNING naming the exclusion (NOT ``None``). They FAIL on the
-     pre-fix all-or-nothing ``None`` logic.
+  1. A single bad component (raise OR non-finite) among >=2 good ones is EXCLUDED -> a full-width weight matrix with a zero row for the bad component + a WARNING
+     naming the exclusion (NOT ``None``). They FAIL on the pre-fix all-or-nothing ``None`` logic.
   2. Fewer than 2 survivors -> ``None`` + a WARNING (no ensemble to weight).
   3. The not-applicable (too-few-components / too-few-rows) and all-clean success paths stay quiet.
   4. biz_value: the salvaged (one-component-excluded) honest weighting beats equal-mean on a synthetic where the
@@ -42,8 +37,7 @@ _MTR_LOGGER = "mlframe.training.core._phase_composite_post"
 class _FixedMTRComponent:
     """sklearn-cloneable component emitting a fixed per-row (K,) prediction.
 
-    ``get_params``/``set_params`` make ``sklearn.base.clone`` happy without
-    pulling in a real estimator (keeps the test fast + dependency-light).
+    ``get_params``/``set_params`` make ``sklearn.base.clone`` happy without pulling in a real estimator (keeps the test fast + dependency-light).
     """
 
     def __init__(self, preds=None):
@@ -72,8 +66,7 @@ class _FixedMTRComponent:
 
 
 class _LinearMTRComponent:
-    """sklearn-cloneable least-squares component for a non-degenerate NNLS
-    surface (so the salvaged honest weighting is actually informative)."""
+    """sklearn-cloneable least-squares component for a non-degenerate NNLS surface (so the salvaged honest weighting is actually informative)."""
 
     def __init__(self, cols=None, jitter=0.0):
         self.cols = cols
@@ -148,14 +141,12 @@ def _make_linear_problem(n=120, k=2, p=4, seed=1):
 
 
 # ---------------------------------------------------------------------------
-# Per-component exclusion: a SINGLE bad component is dropped, the rest weighted.
-# These FAIL on the pre-fix all-or-nothing ``None`` logic.
+# Per-component exclusion: a SINGLE bad component is dropped, the rest weighted. These FAIL on the pre-fix all-or-nothing ``None`` logic.
 # ---------------------------------------------------------------------------
 
 
 def test_fold_refit_failure_excludes_component_not_whole_weighting(caplog):
-    """One component whose fold-refit raises is EXCLUDED (zero weight-row); the
-    surviving components keep the honest NNLS weighting. Pre-fix returned ``None``."""
+    """One component whose fold-refit raises is EXCLUDED (zero weight-row); the surviving components keep the honest NNLS weighting. Pre-fix returned ``None``."""
     X, y = _make_linear_problem(k=2)
     good_a = _LinearMTRComponent(cols=[0, 1])
     good_b = _LinearMTRComponent(cols=[2, 3])
@@ -178,8 +169,7 @@ def test_fold_refit_failure_excludes_component_not_whole_weighting(caplog):
 
 
 def test_nonfinite_oof_excludes_component_not_whole_weighting(caplog):
-    """A component that fits but predicts NaN -> non-finite OOF -> that component is
-    EXCLUDED, the rest keep the honest weighting. Pre-fix returned ``None`` (and was
+    """A component that fits but predicts NaN -> non-finite OOF -> that component is EXCLUDED, the rest keep the honest weighting. Pre-fix returned ``None`` (and was
     originally silent)."""
     X, y = _make_linear_problem(k=2)
     good_a = _LinearMTRComponent(cols=[0, 1])
@@ -198,8 +188,7 @@ def test_nonfinite_oof_excludes_component_not_whole_weighting(caplog):
 
 
 def test_too_few_survivors_returns_none_and_warns(caplog):
-    """Only ONE good component left after exclusion -> no ensemble to weight ->
-    ``None`` + a forfeiture WARNING (equal-mean is the correct answer with <2
+    """Only ONE good component left after exclusion -> no ensemble to weight -> ``None`` + a forfeiture WARNING (equal-mean is the correct answer with <2
     survivors)."""
     X, y = _make_linear_problem(k=2)
     good = _LinearMTRComponent(cols=[0, 1])
@@ -221,8 +210,7 @@ def test_too_few_survivors_returns_none_and_warns(caplog):
 
 
 def test_too_few_components_is_silent(caplog):
-    """One component -> not an ensemble -> ``None`` with NO warning: equal-mean
-    is the correct answer here, not a degraded forfeiture."""
+    """One component -> not an ensemble -> ``None`` with NO warning: equal-mean is the correct answer here, not a degraded forfeiture."""
     X, y = _make_problem()
     only = _FixedMTRComponent(np.array([0.0, 0.0]))
     with caplog.at_level(logging.WARNING, logger=_MTR_LOGGER):
@@ -243,8 +231,7 @@ def test_too_few_rows_is_silent(caplog):
 
 
 def test_success_path_is_silent_and_returns_weights(caplog):
-    """All components clean -> ``(n_comp, K)`` non-negative weights, NO warning.
-    Pins that exclusion logic did not perturb the all-clean success contract."""
+    """All components clean -> ``(n_comp, K)`` non-negative weights, NO warning. Pins that exclusion logic did not perturb the all-clean success contract."""
     from sklearn.linear_model import LinearRegression
     from sklearn.multioutput import MultiOutputRegressor
 
@@ -266,8 +253,7 @@ def test_success_path_is_silent_and_returns_weights(caplog):
 
 
 def test_all_clean_is_bit_identical_to_unfiltered_nnls():
-    """When NO component fails, the per-component-exclusion path reduces EXACTLY to
-    the plain full-matrix NNLS solve (the survivor set is all components). Pins the
+    """When NO component fails, the per-component-exclusion path reduces EXACTLY to the plain full-matrix NNLS solve (the survivor set is all components). Pins the
     bench-equivalence claim: exclusion cannot regress the all-clean numerics."""
     from scipy.optimize import nnls
     from sklearn.base import clone
@@ -306,16 +292,13 @@ def test_all_clean_is_bit_identical_to_unfiltered_nnls():
 
 
 def test_biz_val_excluded_component_salvage_beats_equal_mean():
-    """A synthetic where the honest NNLS surface clearly beats equal-mean, with one
-    component forced to fail. The salvaged weighting (bad component excluded, rest
-    NNLS-weighted) must still beat equal-mean by a comfortable margin -- i.e. the
-    per-component exclusion preserves the win instead of dropping to equal-mean.
+    """A synthetic where the honest NNLS surface clearly beats equal-mean, with one component forced to fail. The salvaged weighting (bad component excluded, rest
+    NNLS-weighted) must still beat equal-mean by a comfortable margin -- i.e. the per-component exclusion preserves the win instead of dropping to equal-mean.
 
     Setup: target y is driven by features [0,1]. ``good_a`` regresses on the right
-    features and predicts y well; ``good_b`` regresses on noise features and predicts
-    poorly; ``bad`` raises. Equal-mean dilutes the strong learner with the weak one;
-    NNLS over the survivors up-weights ``good_a``. Measured honest-OOF test-RMSE
-    improvement over equal-mean was ~30%+; floor at 8% (5-15% below measured)."""
+    features and predicts y well; ``good_b`` regresses on noise features and predicts poorly; ``bad`` raises. Equal-mean dilutes the strong learner with the weak
+    one; NNLS over the survivors up-weights ``good_a``. Measured honest-OOF test-RMSE improvement over equal-mean was ~30%+; floor at 8% (5-15% below measured).
+    """
     rng = np.random.default_rng(11)
     n, p, k = 300, 6, 2
     X = rng.normal(size=(n, p))
@@ -353,8 +336,7 @@ def test_biz_val_excluded_component_salvage_beats_equal_mean():
     pred_nnls = np.einsum("cnk,ck->nk", stack, w)
     rmse_nnls = float(np.sqrt(np.mean((pred_nnls - yte) ** 2)))
 
-    # Equal-mean baseline over the SAME survivors (the degraded fallback the old
-    # code would have produced on a single failure).
+    # Equal-mean baseline over the SAME survivors (the degraded fallback the old code would have produced on a single failure).
     surv_stack = stack[[0, 1]]
     pred_eq = surv_stack.mean(axis=0)
     rmse_eq = float(np.sqrt(np.mean((pred_eq - yte) ** 2)))

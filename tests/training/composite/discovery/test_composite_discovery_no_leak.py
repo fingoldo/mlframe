@@ -1,16 +1,12 @@
-"""Regression sensor for S04: ``_phase_composite_discovery`` per-target loop
-does ``_disc_df = filtered_train_df.copy(deep=False); _disc_df[_tname_disc] = _y_train_aligned``.
-Pandas ``copy(deep=False)`` shares the BlockManager with the caller's frame, so the
-subsequent ``[_tname_disc] = arr`` setitem can mutate the SHARED block depending on
-dtype + block layout - the target column intermittently appears on
-``filtered_train_df`` post-loop and feeds back into subsequent training iterations
-as a feature.
+"""Regression sensor for S04: ``_phase_composite_discovery`` per-target loop does ``_disc_df = filtered_train_df.copy(deep=False); _disc_df[_tname_disc] =
+_y_train_aligned``. Pandas ``copy(deep=False)`` shares the BlockManager with the caller's frame, so the subsequent ``[_tname_disc] = arr`` setitem can mutate
+the SHARED block depending on dtype + block layout - the target column intermittently appears on ``filtered_train_df`` post-loop and feeds back into subsequent
+training iterations as a feature.
 
 The fix is to construct ``_disc_df`` via ``filtered_train_df.assign(**{_tname_disc: arr})``
 (which always builds a fresh BlockManager) instead of ``.copy(deep=False)`` + setitem.
 
-This sensor pins the safe behaviour directly on the production helper that
-performs the per-target discovery dataframe build, so it FAILS on the
+This sensor pins the safe behaviour directly on the production helper that performs the per-target discovery dataframe build, so it FAILS on the
 ``copy(deep=False)+setitem`` pattern and PASSES on the ``.assign`` pattern.
 """
 
@@ -25,9 +21,8 @@ from mlframe.training.core._phase_composite_discovery import (
 
 
 def test_composite_discovery_disc_df_build_does_not_leak_target_into_caller_pd():
-    """Build _disc_df for target_A, then for target_B. After both calls,
-    the caller's filtered_train_df.columns MUST contain ONLY the original
-    feature columns - neither target_A nor target_B should leak in.
+    """Build _disc_df for target_A, then for target_B. After both calls, the caller's filtered_train_df.columns MUST contain ONLY the original feature columns -
+    neither target_A nor target_B should leak in.
     """
     n = 200
     filtered_train_df = pd.DataFrame(
@@ -62,19 +57,13 @@ def test_composite_discovery_disc_df_build_does_not_leak_target_into_caller_pd()
 
 
 def test_composite_discovery_disc_df_build_does_not_leak_mutation_to_caller():
-    """The discovery helper MUST NOT let a write to its returned frame mutate
-    the caller's ``filtered_train_df``.
+    """The discovery helper MUST NOT let a write to its returned frame mutate the caller's ``filtered_train_df``.
 
-    The real invariant is MUTATION ISOLATION, not physical buffer identity.
-    Under pandas Copy-on-Write (default in pandas 3.0 / opt-in in 2.x, active
-    on the prod box 2026-05-27) ``.assign(...)`` returns a frame whose
-    unchanged columns LAZILY SHARE buffers with the source -- ``np.shares_memory``
-    reports True -- yet CoW guarantees any subsequent write triggers a copy, so
-    no mutation ever leaks. A physical ``shares_memory`` assertion therefore
-    fails-but-safe under CoW; assert the behaviour (write isolation) instead, so
-    the test holds whether CoW shares buffers or not. The bad pattern this guards
-    against (``copy(deep=False) + setitem`` promoting a shared block) WOULD leak a
-    value mutation and is caught here.
+    The real invariant is MUTATION ISOLATION, not physical buffer identity. Under pandas Copy-on-Write (default in pandas 3.0 / opt-in in 2.x, active on the prod
+    box 2026-05-27) ``.assign(...)`` returns a frame whose unchanged columns LAZILY SHARE buffers with the source -- ``np.shares_memory`` reports True -- yet CoW
+    guarantees any subsequent write triggers a copy, so no mutation ever leaks. A physical ``shares_memory`` assertion therefore fails-but-safe under CoW; assert
+    the behaviour (write isolation) instead, so the test holds whether CoW shares buffers or not. The bad pattern this guards against (``copy(deep=False) +
+    setitem`` promoting a shared block) WOULD leak a value mutation and is caught here.
     """
     n = 200
     filtered_train_df = pd.DataFrame(
@@ -87,9 +76,8 @@ def test_composite_discovery_disc_df_build_does_not_leak_mutation_to_caller():
     _disc = _build_disc_df_for_target(filtered_train_df, "target_A", y)
     caller_x0_before = filtered_train_df["x0"].to_numpy().copy()
     caller_x1_before = filtered_train_df["x1"].to_numpy().copy()
-    # Write through the discovery frame's feature columns. If the helper shared
-    # a writable block with the caller (copy(deep=False)+setitem), this poke
-    # would bleed back; ``.assign`` + CoW isolates it.
+    # Write through the discovery frame's feature columns. If the helper shared a writable block with the caller (copy(deep=False)+setitem), this poke would bleed
+    # back; ``.assign`` + CoW isolates it.
     _disc.loc[:, "x0"] = -1.0
     _disc.loc[:, "x1"] = -2.0
     np.testing.assert_array_equal(

@@ -43,8 +43,7 @@ def test_save_split_artifacts_positional_on_non_rangeindex(tmp_path):
     from mlframe.training.preprocessing import save_split_artifacts
 
     n = 10
-    # NON-RangeIndex pandas Series: label-based [] would select different rows
-    # than positional .iloc for the same positional idx.
+    # NON-RangeIndex pandas Series: label-based [] would select different rows than positional .iloc for the same positional idx.
     shuffled_index = [5, 6, 7, 8, 9, 0, 1, 2, 3, 4]
     ts = pd.Series(pd.date_range("2020-01-01", periods=n, freq="D"), index=shuffled_index)
     gid = pd.Series(np.arange(100, 100 + n), index=shuffled_index)
@@ -71,8 +70,7 @@ def test_save_split_artifacts_positional_on_non_rangeindex(tmp_path):
     expected = pd.to_datetime(ts.iloc[train_idx].to_numpy()).to_numpy()  # positional (correct)
     label_based = pd.to_datetime(ts.loc[train_idx].to_numpy()).to_numpy()  # what the bug produced
     np.testing.assert_array_equal(saved_vals, expected)
-    # Discriminating guard: positional and label-based selections genuinely differ here,
-    # so this test would FAIL on the pre-fix label-based path.
+    # Discriminating guard: positional and label-based selections genuinely differ here, so this test would FAIL on the pre-fix label-based path.
     assert not np.array_equal(expected, label_based), "fixture must distinguish positional vs label"
 
 
@@ -83,8 +81,7 @@ def test_composite_from_fitted_inner_envelope_gates_on_finite_count():
     from mlframe.training.composite.estimator._estimator import CompositeTargetEstimator
 
     inner = LinearRegression().fit(np.arange(20, dtype=float).reshape(-1, 1), np.arange(20, dtype=float))
-    # 100 rows, only 3 finite -> finite.sum()=3 < 10 -> must NOT build a tight
-    # envelope (pre-fix finite.size=100 >= 10 fired and used std of 3 points).
+    # 100 rows, only 3 finite -> finite.sum()=3 < 10 -> must NOT build a tight envelope (pre-fix finite.size=100 >= 10 fired and used std of 3 points).
     y = np.full(100, np.nan)
     y[:3] = [10.0, 11.0, 12.0]
 

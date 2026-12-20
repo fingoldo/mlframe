@@ -1,13 +1,10 @@
-"""Sklearn-compatible RecurrentClassifierWrapper / RecurrentRegressorWrapper, carved out of
-``recurrent_dataset_helpers.py`` (X_EFFICIENCY_ARCHITECTURE-1 fix, mrmr_audit_2026-07-22) to clear the
-repo's enforced hard 1000-LOC CI gate (that file was 1049 lines). Behaviour preserved bit-for-bit; the
-parent re-exports both classes so existing ``from mlframe.training.neural.recurrent import
-RecurrentClassifierWrapper`` callers keep working unchanged.
+"""Sklearn-compatible RecurrentClassifierWrapper / RecurrentRegressorWrapper, carved out of ``recurrent_dataset_helpers.py`` (X_EFFICIENCY_ARCHITECTURE-1 fix,
+mrmr_audit_2026-07-22) to clear the repo's enforced hard 1000-LOC CI gate (that file was 1049 lines). Behaviour preserved bit-for-bit; the parent re-exports
+both classes so existing ``from mlframe.training.neural.recurrent import RecurrentClassifierWrapper`` callers keep working unchanged.
 
-``_RecurrentWrapperBase`` (the two classes' shared base) lives in ``_recurrent_wrapper_base.py`` --
-carved out AGAIN once adding the two subclasses here pushed this file itself past the same 1000-LOC
-ceiling (1049 lines). Re-imported below so this module's own re-export of ``_RecurrentWrapperBase``
-(for ``recurrent_dataset_helpers.py``'s facade) keeps working unchanged.
+``_RecurrentWrapperBase`` (the two classes' shared base) lives in ``_recurrent_wrapper_base.py`` -- carved out AGAIN once adding the two subclasses here pushed
+this file itself past the same 1000-LOC ceiling (1049 lines). Re-imported below so this module's own re-export of ``_RecurrentWrapperBase`` (for
+``recurrent_dataset_helpers.py``'s facade) keeps working unchanged.
 """
 
 from __future__ import annotations
@@ -104,14 +101,10 @@ class RecurrentClassifierWrapper(ClassifierMixin, _RecurrentWrapperBase):
         # CategoricalEmbedding can index them and the scaler skips the code columns. Scopes to ``features`` only; sequences are untouched.
         features = self._factorize_cats_fit(features, cat_features)
 
-        # Detect multilabel from 2-D y: switches model to BCEWithLogitsLoss + sigmoid output.
-        # Multilabel torchmetrics are skipped here (metrics come from the suite's downstream evaluation pipeline).
-        # ``shape[1] >= 2`` lower bound: a single-label target delivered as
-        # a 1-column 2-D array is still single-label - same gotcha as the
-        # flat MLPClassifier in base.py (see commit + comment there); the
-        # consequence here would be a misconfigured BCEWithLogitsLoss with
-        # a num_classes=1 output head for what is actually multi-class
-        # classification.
+        # Detect multilabel from 2-D y: switches model to BCEWithLogitsLoss + sigmoid output. Multilabel torchmetrics are skipped here (metrics come from the suite's
+        # downstream evaluation pipeline). ``shape[1] >= 2`` lower bound: a single-label target delivered as a 1-column 2-D array is still single-label - same gotcha as
+        # the flat MLPClassifier in base.py (see commit + comment there); the consequence here would be a misconfigured BCEWithLogitsLoss with a num_classes=1 output head
+        # for what is actually multi-class classification.
         self._is_multilabel = bool(hasattr(labels, "ndim") and labels.ndim == 2 and shape_of(labels)[1] >= 2)
         if self._is_multilabel:
             self._n_labels = int(shape_of(labels)[1])
@@ -169,13 +162,11 @@ class RecurrentClassifierWrapper(ClassifierMixin, _RecurrentWrapperBase):
 
         if checkpoint_callback is not None and checkpoint_callback.best_model_path:
             try:
-                # Lightning's `load_from_checkpoint` uses a `_restricted_classmethod` descriptor
-                # whose stub types `__get__` as `type[Never]` on a subclass -- a stub limitation,
+                # Lightning's `load_from_checkpoint` uses a `_restricted_classmethod` descriptor whose stub types `__get__` as `type[Never]` on a subclass -- a stub limitation,
                 # not a real type error (the call is correct at runtime). Routed through
                 # getattr() (typed `-> Any`) rather than a `# type: ignore`, since the exact
-                # errors this descriptor produces are sensitive to the installed
-                # mypy/lightning version and a version-pinned ignore risks flipping to an
-                # "unused ignore" error (warn_unused_ignores=true) on a different combination.
+                # errors this descriptor produces are sensitive to the installed mypy/lightning version and a version-pinned ignore risks flipping to an "unused ignore" error
+                # (warn_unused_ignores=true) on a different combination.
                 load_from_checkpoint = getattr(RecurrentTorchModel, "load_from_checkpoint")
                 self.model = load_from_checkpoint(
                     checkpoint_callback.best_model_path,
@@ -188,8 +179,7 @@ class RecurrentClassifierWrapper(ClassifierMixin, _RecurrentWrapperBase):
                     weights_only=False,
                 )
             except Exception:
-                # checkpoint-fallback to final-epoch model is a
-                # quality regression source; preserve traceback for triage.
+                # checkpoint-fallback to final-epoch model is a quality regression source; preserve traceback for triage.
                 logger.warning("Failed to load checkpoint, using final model", exc_info=True)
 
         return self
@@ -344,13 +334,11 @@ class RecurrentRegressorWrapper(RegressorMixin, _RecurrentWrapperBase):
 
         if checkpoint_callback is not None and checkpoint_callback.best_model_path:
             try:
-                # Lightning's `load_from_checkpoint` uses a `_restricted_classmethod` descriptor
-                # whose stub types `__get__` as `type[Never]` on a subclass -- a stub limitation,
+                # Lightning's `load_from_checkpoint` uses a `_restricted_classmethod` descriptor whose stub types `__get__` as `type[Never]` on a subclass -- a stub limitation,
                 # not a real type error (the call is correct at runtime). Routed through
                 # getattr() (typed `-> Any`) rather than a `# type: ignore`, since the exact
-                # errors this descriptor produces are sensitive to the installed
-                # mypy/lightning version and a version-pinned ignore risks flipping to an
-                # "unused ignore" error (warn_unused_ignores=true) on a different combination.
+                # errors this descriptor produces are sensitive to the installed mypy/lightning version and a version-pinned ignore risks flipping to an "unused ignore" error
+                # (warn_unused_ignores=true) on a different combination.
                 load_from_checkpoint = getattr(RecurrentTorchModel, "load_from_checkpoint")
                 self.model = load_from_checkpoint(
                     checkpoint_callback.best_model_path,
@@ -363,8 +351,7 @@ class RecurrentRegressorWrapper(RegressorMixin, _RecurrentWrapperBase):
                     weights_only=False,
                 )
             except Exception:
-                # checkpoint-fallback to final-epoch model is a
-                # quality regression source; preserve traceback for triage.
+                # checkpoint-fallback to final-epoch model is a quality regression source; preserve traceback for triage.
                 logger.warning("Failed to load checkpoint, using final model", exc_info=True)
 
         return self

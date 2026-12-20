@@ -7,13 +7,11 @@ PRODUCTION FACT: RFECV (wrappers/_rfecv.py) supports ``must_include`` (wrappers/
   it OVER-selects (madelon kept 251) or its CV one_se_min over-prunes the clean union (A5-6 union_backward).
 
 A2-4 DISTINCTION vs the rejected plain RFECV: do NOT let RFECV re-discover the core from scratch (where
-  it over/under-selects). PIN a high-confidence core (Boruta-accepted UNION MRMR-top-gain) via
-  must_include, so RFECV only decides the TAIL. The question is whether protecting the core changes
-  RFECV's output enough to beat plain RFECV downstream.
+  it over/under-selects). PIN a high-confidence core (Boruta-accepted UNION MRMR-top-gain) via must_include, so RFECV only decides the TAIL. The question is
+  whether protecting the core changes RFECV's output enough to beat plain RFECV downstream.
 
 FALSIFIABLE QUESTION: does prior-protected RFECV beat PLAIN RFECV on honest held-out AUC (hard_synth +
-  synth), and does it land a more sensible support (recover the core RFECV would otherwise trim, without
-  re-admitting the noise RFECV would otherwise keep)?
+  synth), and does it land a more sensible support (recover the core RFECV would otherwise trim, without re-admitting the noise RFECV would otherwise keep)?
 
 Beds: hard_synth (split signal; RFECV's known regime) + synth. Core = Boruta-accepted UNION MRMR raw
   selected (both already in fs_selectors). Variants:

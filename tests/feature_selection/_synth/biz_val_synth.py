@@ -1,13 +1,10 @@
 """Reusable synthetic data generators + helpers for biz_val tests.
 
 Per CLAUDE.md "Every new ML trick gets a biz_val synthetic test":
-to keep ~50+ biz_val tests fast + maintainable, the synthetic
-generators they all share live HERE. Each generator is deterministic
-(fixed seed), small (n=500-2000), and produces a target where a
-specific structural feature is present.
+to keep ~50+ biz_val tests fast + maintainable, the synthetic generators they all share live HERE. Each generator is deterministic (fixed seed), small
+(n=500-2000), and produces a target where a specific structural feature is present.
 
-Generators come with docstrings + doctests so the test file's intent
-stays readable.
+Generators come with docstrings + doctests so the test file's intent stays readable.
 
 Usage::
 
@@ -33,8 +30,7 @@ from typing import Optional
 
 
 def make_signal_plus_noise(n: int = 2000, p_signal: int = 3, p_noise: int = 10, seed: int = 42, linear_only: bool = True):
-    """Linear binary target with ``p_signal`` true features + ``p_noise``
-    pure-noise. ``y = sign(sum(X_signal) + 0.3*noise)``.
+    """Linear binary target with ``p_signal`` true features + ``p_noise`` pure-noise. ``y = sign(sum(X_signal) + 0.3*noise)``.
 
     Returns ``(X, y, signal_indices)`` where signal_indices = [0..p_signal-1].
 
@@ -59,11 +55,9 @@ def make_signal_plus_noise(n: int = 2000, p_signal: int = 3, p_noise: int = 10, 
 
 
 def make_correlated_redundant(n: int = 2000, n_corr: int = 4, p_noise: int = 5, corr: float = 0.95, seed: int = 42):
-    """``n_corr`` features that share a base + 1 unique informative + ``p_noise``.
-    Target depends on the unique informative AND one cluster member.
+    """``n_corr`` features that share a base + 1 unique informative + ``p_noise``. Target depends on the unique informative AND one cluster member.
 
-    Returns ``(X, y, unique_idx)`` where unique_idx is the index of the
-    one truly orthogonal informative feature.
+    Returns ``(X, y, unique_idx)`` where unique_idx is the index of the one truly orthogonal informative feature.
 
     >>> X, y, uniq = make_correlated_redundant(n=400, n_corr=3, p_noise=2)
     >>> X.shape
@@ -83,8 +77,7 @@ def make_correlated_redundant(n: int = 2000, n_corr: int = 4, p_noise: int = 5, 
 
 
 def make_3way_xor(n: int = 2000, p: int = 10, seed: int = 42):
-    """3-way XOR: ``y = sign(x_0 * x_1 * x_2)``. All individual and pair
-    MIs ~0; only 3-way joint reveals signal.
+    """3-way XOR: ``y = sign(x_0 * x_1 * x_2)``. All individual and pair MIs ~0; only 3-way joint reveals signal.
 
     Returns ``(X, y, signal_indices=[0, 1, 2])``.
 
@@ -103,8 +96,7 @@ def make_3way_xor(n: int = 2000, p: int = 10, seed: int = 42):
 def make_polynomial_target(n: int = 2000, seed: int = 42, degree: int = 2):
     """``y = sign(0.7*x_a^d - 0.5*x_b^d + 0.3*x_a*x_b)`` for degree d.
 
-    Useful for testing FE / polynomial-pair search. Signal is in
-    (x_a, x_b) pair only; remaining columns are noise.
+    Useful for testing FE / polynomial-pair search. Signal is in (x_a, x_b) pair only; remaining columns are noise.
 
     >>> X, y, sig = make_polynomial_target(n=300, degree=2)
     >>> X.shape
@@ -120,8 +112,7 @@ def make_polynomial_target(n: int = 2000, seed: int = 42, degree: int = 2):
 
 
 def make_imbalanced(n: int = 2000, imbalance: float = 0.05, p_signal: int = 3, p_noise: int = 8, seed: int = 42):
-    """Class-imbalanced binary target. ``imbalance`` is the fraction
-    of class-1 (default 5%).
+    """Class-imbalanced binary target. ``imbalance`` is the fraction of class-1 (default 5%).
 
     >>> X, y, sig = make_imbalanced(n=400, imbalance=0.1)
     >>> X.shape
@@ -141,9 +132,7 @@ def make_imbalanced(n: int = 2000, imbalance: float = 0.05, p_signal: int = 3, p
 
 def make_heavy_tail_skewed(n: int = 2000, p_noise: int = 5, seed: int = 42):
     """Heavy-tail lognormal inputs with log-multiplicative target:
-    ``y = sign(log(base) + log(other) > median)``. Plug-in MI on
-    raw inputs UNDER-estimates the relationship; log-aware estimators
-    (or trees) recover full signal.
+    ``y = sign(log(base) + log(other) > median)``. Plug-in MI on raw inputs UNDER-estimates the relationship; log-aware estimators (or trees) recover full signal.
 
     >>> X, y, sig = make_heavy_tail_skewed(n=300)
     >>> X.shape
@@ -185,9 +174,8 @@ def make_latent_reflections(
     - homoscedastic equal loadings -> S1 (mean is the MLE / BLUE);
     - heterogeneous ``loadings`` -> S2 (PCA wins);
     - heterogeneous ``noise_sd`` -> S3 (inverse-variance / factor-score win);
-    - ``distinct_sd>0`` adds a per-reflection distinct signal delta_i that also drives y through
-      ALTERNATING, UNEQUAL weights -> S4 (aggregation destroys delta -> the unidimensionality gate /
-      supervised gate must protect); ``info["delta_weights"]`` reports those weights;
+    - ``distinct_sd>0`` adds a per-reflection distinct signal delta_i that also drives y through ALTERNATING, UNEQUAL weights -> S4 (aggregation destroys delta ->
+      the unidimensionality gate / supervised gate must protect); ``info["delta_weights"]`` reports those weights;
     - ``shared_noise>0`` makes the reflection noise CORRELATED -> S5 (averaging can't denoise -> reject).
 
     Returns ``(X, y, info)`` with ``info = {"reflections": [0..k-1], "indep": k, "z": z_true}``.
@@ -210,11 +198,10 @@ def make_latent_reflections(
     score = z + indep_weight * indep
     delta_weights = np.zeros(k)
     if distinct_sd > 0:
-        # The deltas must enter y with ALTERNATING, UNEQUAL weights. Under EQUAL weights the target term is
-        # proportional to sum(delta_i), which the cluster MEAN reproduces exactly -- so aggregation would cost
-        # nothing (measured: 0.0000/-0.0007 AUC across seeds) and the "aggregation destroys delta" premise of S4
-        # would be false. Alternating signs make the mean cancel the deltas instead of preserving them; the
-        # decreasing magnitudes stop any single reflection from standing in for the whole set.
+        # The deltas must enter y with ALTERNATING, UNEQUAL weights. Under EQUAL weights the target term is proportional to sum(delta_i), which the cluster MEAN
+        # reproduces exactly -- so aggregation would cost nothing (measured: 0.0000/-0.0007 AUC across seeds) and the "aggregation destroys delta" premise of S4 would be
+        # false. Alternating signs make the mean cancel the deltas instead of preserving them; the decreasing magnitudes stop any single reflection from standing in for
+        # the whole set.
         delta_weights = np.linspace(1.6, 0.7, k) * np.where(np.arange(k) % 2 == 0, 1.0, -1.0)
         score = score + np.column_stack(deltas) @ delta_weights
     y = (score > np.median(score)).astype(np.int64)
@@ -227,10 +214,9 @@ def make_two_latent_groups(n: int = 6000, k1: int = 4, k2: int = 4, noise: float
     """TWO independent hidden factors z1, z2, each reflected in its own group of noisy columns, plus a
     pure-noise group. ``y = sign(z1 + z2 + small noise)`` (both factors drive the target).
 
-    Within-group columns correlate (~``1/(1+noise^2)``); cross-group correlation is ~0; noise columns
-    are independent. A correct clusterer must find exactly TWO clusters (one per latent factor) and
-    NOT merge them or pull in noise. Returns ``(X, y, info)`` with
-    ``info = {"groupA": [..], "groupB": [..], "noise": [..], "z1": .., "z2": ..}``.
+    Within-group columns correlate (~``1/(1+noise^2)``); cross-group correlation is ~0; noise columns are independent. A correct clusterer must find exactly TWO
+    clusters (one per latent factor) and NOT merge them or pull in noise. Returns ``(X, y, info)`` with ``info = {"groupA": [..], "groupB": [..], "noise": [..],
+    "z1": .., "z2": ..}``.
     """
     rng = np.random.default_rng(seed)
     z1 = rng.normal(size=n)
@@ -266,9 +252,8 @@ def as_df(X: np.ndarray, y: np.ndarray, prefix: str = "x"):
 
 
 def support_indices(sel):
-    """Return support_ as integer indices regardless of whether the
-    selector exposes a boolean mask, integer array, or list. Works for
-    both ``sklearn.RFE``-style and ``mlframe.MRMR``-style selectors.
+    """Return support_ as integer indices regardless of whether the selector exposes a boolean mask, integer array, or list. Works for both ``sklearn.RFE``-style and
+    ``mlframe.MRMR``-style selectors.
 
     >>> import numpy as np
     >>> class Sel: pass
@@ -287,8 +272,7 @@ def support_indices(sel):
 
 
 def signal_overlap(sel, signal: list, top_k: Optional[int] = None) -> int:
-    """Count how many signal-feature indices appear in ``sel.support_``.
-    If ``top_k`` given, restrict to the first ``top_k`` of the support.
+    """Count how many signal-feature indices appear in ``sel.support_``. If ``top_k`` given, restrict to the first ``top_k`` of the support.
 
     >>> import numpy as np
     >>> class Sel: pass
@@ -310,27 +294,17 @@ _XREF = _re.compile(r"x(\d+)")
 
 
 def signal_recovery_count(sel, signal: list, top_k: Optional[int] = None, prefix: str = "x") -> int:
-    """Count distinct signal columns RECOVERED by a fitted selector,
-    crediting engineered features that reference a signal column.
+    """Count distinct signal columns RECOVERED by a fitted selector, crediting engineered features that reference a signal column.
 
-    Full-mode MRMR (``use_simple_mode=False``, the default) returns a
-    COMPACT, de-duplicated set: it routinely replaces redundant raw
-    signal columns with a single engineered combination of them, e.g.
-    on ``y=sign(x0+x1+x2)`` it keeps ``{x1, add(x0,x2), ...}`` rather
-    than all three raw ``x0,x1,x2``. ``signal_overlap`` (which only
-    looks at the raw integer ``support_`` indices) therefore
-    UNDER-counts recovery under the new default.
+    Full-mode MRMR (``use_simple_mode=False``, the default) returns a COMPACT, de-duplicated set: it routinely replaces redundant raw signal columns with a single
+    engineered combination of them, e.g. on ``y=sign(x0+x1+x2)`` it keeps ``{x1, add(x0,x2), ...}`` rather than all three raw ``x0,x1,x2``. ``signal_overlap``
+    (which only looks at the raw integer ``support_`` indices) therefore UNDER-counts recovery under the new default.
 
-    This helper reads ``get_feature_names_out()`` and credits a signal
-    column ``i`` as recovered if ``x{i}`` appears literally in ANY
-    selected feature name (raw or engineered such as ``add(x0,x2)``).
-    A column engineered into a survivor is genuinely "used", so this is
-    a faithful recovery metric for the de-duplicated regime, not a
-    weakening. ``top_k`` (when given) restricts to the first ``top_k``
-    selected features, mirroring ``signal_overlap``'s top-k semantics.
+    This helper reads ``get_feature_names_out()`` and credits a signal column ``i`` as recovered if ``x{i}`` appears literally in ANY selected feature name (raw or
+    engineered such as ``add(x0,x2)``). A column engineered into a survivor is genuinely "used", so this is a faithful recovery metric for the de-duplicated regime,
+    not a weakening. ``top_k`` (when given) restricts to the first ``top_k`` selected features, mirroring ``signal_overlap``'s top-k semantics.
 
-    Falls back to the raw-index overlap when the selector lacks
-    ``get_feature_names_out``.
+    Falls back to the raw-index overlap when the selector lacks ``get_feature_names_out``.
 
     >>> import numpy as np
     >>> class Sel:
@@ -344,11 +318,9 @@ def signal_recovery_count(sel, signal: list, top_k: Optional[int] = None, prefix
     if not hasattr(sel, "get_feature_names_out"):
         # Documented fallback: the selector genuinely has no names to offer.
         return signal_overlap(sel, signal, top_k=top_k)
-    # A RAISING ``get_feature_names_out`` used to be swallowed by a bare ``except``
-    # and silently downgraded to the raw-index overlap -- the metric this
-    # docstring calls UNDER-counting -- so a broken selector scored as a merely
-    # compact one. Let the error surface: silent degradation of the metric under
-    # test is the failure mode CLAUDE.md calls out.
+    # A RAISING ``get_feature_names_out`` used to be swallowed by a bare ``except`` and silently downgraded to the raw-index overlap -- the metric this docstring
+    # calls UNDER-counting -- so a broken selector scored as a merely compact one. Let the error surface: silent degradation of the metric under test is the failure
+    # mode CLAUDE.md calls out.
     names = [str(nm) for nm in sel.get_feature_names_out()]
     if top_k is not None:
         names = names[:top_k]
@@ -358,8 +330,7 @@ def signal_recovery_count(sel, signal: list, top_k: Optional[int] = None, prefix
     for nm in names:
         # Only count column refs that use this generator's prefix (e.g. "x3").
         if pref != "x":
-            # ``_re.escape``: the prefix is caller data, so metacharacters in it
-            # ("x.", "x+", "x(") must match LITERALLY, not compile as a pattern.
+            # ``_re.escape``: the prefix is caller data, so metacharacters in it ("x.", "x+", "x(") must match LITERALLY, not compile as a pattern.
             refs = set(int(m.group(1)) for m in _re.finditer(_re.escape(pref) + r"(\d+)", nm))
         else:
             refs = set(int(m) for m in _XREF.findall(nm))
@@ -370,13 +341,9 @@ def signal_recovery_count(sel, signal: list, top_k: Optional[int] = None, prefix
 def downstream_auc(sel, df, ys, cv: int = 5) -> float:
     """5-fold ``LogisticRegression`` ``roc_auc`` on ``sel.transform(df)``.
 
-    The honest, model-facing measure of whether a selected feature set
-    (raw + engineered) carries the signal. Used to re-baseline
-    membership assertions that broke when full-mode de-duplication
-    swapped raw signal columns for engineered combinations: a selection
-    is "as good as" the all-signal baseline iff this AUC is within a
-    small band of the baseline AUC, regardless of which exact columns
-    survived. Returns ``nan`` if the selection is empty.
+    The honest, model-facing measure of whether a selected feature set (raw + engineered) carries the signal. Used to re-baseline membership assertions that broke
+    when full-mode de-duplication swapped raw signal columns for engineered combinations: a selection is "as good as" the all-signal baseline iff this AUC is within
+    a small band of the baseline AUC, regardless of which exact columns survived. Returns ``nan`` if the selection is empty.
     """
     from sklearn.linear_model import LogisticRegression
     from sklearn.model_selection import cross_val_score
@@ -396,9 +363,7 @@ def downstream_auc(sel, df, ys, cv: int = 5) -> float:
 
 
 def baseline_signal_auc(df, ys, signal: list, prefix: str = "x", cv: int = 5) -> float:
-    """5-fold ``LogisticRegression`` ``roc_auc`` using ONLY the raw
-    signal columns -- the "all-signal" reference a de-duplicated
-    selection is compared against."""
+    """5-fold ``LogisticRegression`` ``roc_auc`` using ONLY the raw signal columns -- the "all-signal" reference a de-duplicated selection is compared against."""
     from sklearn.linear_model import LogisticRegression
     from sklearn.model_selection import cross_val_score
 
@@ -417,10 +382,8 @@ def baseline_signal_auc(df, ys, signal: list, prefix: str = "x", cv: int = 5) ->
 # ---------------------------------------------------------------------------
 # Canonical MRMR-layer dataset builders + train/eval helpers
 #
-# These are the most-duplicated module-level ``_build_*`` / ``_train_*`` /
-# ``_logreg_auc`` / ``_quantile_bin_local`` / ``_mi_one`` helpers copied across
-# the ``test_biz_value_mrmr_layer*.py`` suite. Hosted here so a dataset bug is
-# fixed in ONE place; per-file deltas (n, n_noise) are explicit kwargs.
+# These are the most-duplicated module-level ``_build_*`` / ``_train_*`` / ``_logreg_auc`` / ``_quantile_bin_local`` / ``_mi_one`` helpers copied across the
+# ``test_biz_value_mrmr_layer*.py`` suite. Hosted here so a dataset bug is fixed in ONE place; per-file deltas (n, n_noise) are explicit kwargs.
 # ---------------------------------------------------------------------------
 
 
@@ -443,8 +406,7 @@ def _build_linear(seed: int, n: int = 1500):
 
 
 def _build_quadratic_classif(seed: int, n: int = 1500, n_noise: int = 5):
-    """y = sign(x1^2 - 1). Clean He_2 signal -- a stable winner appended
-    regardless of estimator, used for enable / pickle contracts."""
+    """y = sign(x1^2 - 1). Clean He_2 signal -- a stable winner appended regardless of estimator, used for enable / pickle contracts."""
     rng = np.random.default_rng(int(seed))
     x1 = rng.standard_normal(n)
     cols: dict = {"x1": x1}
@@ -456,10 +418,8 @@ def _build_quadratic_classif(seed: int, n: int = 1500, n_noise: int = 5):
 
 
 def _build_redundant_multi(seed: int, n: int = 2000):
-    """``x1`` carries a primary quadratic signal; ``x_dup_a/b/c`` are near-copies
-    of ``x1`` (jointly redundant); ``x2`` carries an independent secondary
-    quadratic signal. TC-uplift against ``[x1]`` collapses the duplicates and
-    surfaces ``x2__He2`` -- the column with genuine new joint information."""
+    """``x1`` carries a primary quadratic signal; ``x_dup_a/b/c`` are near-copies of ``x1`` (jointly redundant); ``x2`` carries an independent secondary quadratic
+    signal. TC-uplift against ``[x1]`` collapses the duplicates and surfaces ``x2__He2`` -- the column with genuine new joint information."""
     rng = np.random.default_rng(int(seed))
     x1 = rng.standard_normal(n)
     x_dup_a = x1 + 0.05 * rng.standard_normal(n)
@@ -485,16 +445,12 @@ def _build_redundant_multi(seed: int, n: int = 2000):
 def _build_redundant_quadratic(seed: int, n: int = 2000):
     """The heavily-redundant quadratic fixture: identical data to ``_build_redundant_multi``.
 
-    Historically named ``_build_xor_redundant`` after the L75 fixture roster's
-    ``xor_redundant`` label, but the body never contained an XOR: the target is
-    ``y = sign(x1^2 + 0.6*x2^2 - median)`` over a candidate pool whose
-    ``x_dup_a/b/c`` columns are near-copies of ``x1``. What the importing tests
-    actually exercise is the HIGH-REDUNDANCY branch (``inter_x_max_corr >= 0.95``),
-    not synergy, so the name now says what the data is. A genuine synergistic
-    fixture lives in :func:`make_3way_xor`.
+    Historically named ``_build_xor_redundant`` after the L75 fixture roster's ``xor_redundant`` label, but the body never contained an XOR: the target is ``y =
+    sign(x1^2 + 0.6*x2^2 - median)`` over a candidate pool whose ``x_dup_a/b/c`` columns are near-copies of ``x1``. What the importing tests actually exercise is
+    the HIGH-REDUNDANCY branch (``inter_x_max_corr >= 0.95``), not synergy, so the name now says what the data is. A genuine synergistic fixture lives in
+    :func:`make_3way_xor`.
 
-    Delegates to :func:`_build_redundant_multi` rather than repeating its body --
-    the two were byte-identical, so the delegation is output-identical for every
+    Delegates to :func:`_build_redundant_multi` rather than repeating its body -- the two were byte-identical, so the delegation is output-identical for every
     ``(seed, n)``.
     """
     return _build_redundant_multi(seed, n=n)
@@ -516,8 +472,7 @@ def _train_holdout_split(X: pd.DataFrame, y: pd.Series, *, train_frac: float = 0
 
 
 def _logreg_auc(X_tr: pd.DataFrame, y_tr: pd.Series, X_ho: pd.DataFrame, y_ho: pd.Series) -> float:
-    """LogReg AUC on numeric-only columns of (X_tr -> X_ho). Object cols are
-    dropped -- the baseline is "what LogReg can do without a TE step"."""
+    """LogReg AUC on numeric-only columns of (X_tr -> X_ho). Object cols are dropped -- the baseline is "what LogReg can do without a TE step"."""
     from sklearn.linear_model import LogisticRegression
     from sklearn.metrics import roc_auc_score
 

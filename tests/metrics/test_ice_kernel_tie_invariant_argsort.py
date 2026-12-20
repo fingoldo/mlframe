@@ -1,8 +1,7 @@
 """Regression: _batch_per_class_ice_kernel now takes the descending score order as a precomputed arg (hoisted to
-numpy's C argsort because numba's own argsort is ~3.6x slower). This is correct ONLY because the AUC/PR walk emits at
-tie-run boundaries and is therefore invariant to the WITHIN-TIE order the sort chose. Pin that: feeding two DIFFERENT
-valid descending permutations (numpy quicksort vs stable mergesort, which order ties differently) must yield a
-bit-identical ICE. A future change that makes the walk tie-order-sensitive breaks this."""
+numpy's C argsort because numba's own argsort is ~3.6x slower). This is correct ONLY because the AUC/PR walk emits at tie-run boundaries and is therefore
+invariant to the WITHIN-TIE order the sort chose. Pin that: feeding two DIFFERENT valid descending permutations (numpy quicksort vs stable mergesort, which
+order ties differently) must yield a bit-identical ICE. A future change that makes the walk tie-order-sensitive breaks this."""
 
 import numpy as np
 import pytest

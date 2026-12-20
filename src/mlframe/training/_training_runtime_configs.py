@@ -1,10 +1,7 @@
 """Training-runtime + IO configs for ``mlframe.training.configs``.
 
-Split out from ``configs.py`` to keep that file below the 1k-line monolith
-threshold. Behaviour preserved bit-for-bit; every class is re-exported from
-``configs`` so existing
-``from mlframe.training.configs import TrainingConfig`` (and the other
-moved names) imports continue to resolve.
+Split out from ``configs.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; every class is re-exported from
+``configs`` so existing ``from mlframe.training.configs import TrainingConfig`` (and the other moved names) imports continue to resolve.
 
 What lives here:
   - ``TrainingConfig`` (top-level aggregate)
@@ -31,43 +28,31 @@ from ._model_configs import (
     TrainingBehaviorConfig,
 )
 from ._inert_fields import InertFieldsWarningMixin
-# ``ReportingConfig`` / ``PredictionsContainer`` are referenced only in
-# docstrings here and would create a circular import (_reporting_configs imports
-# FeatureImportanceConfig from this module). Do NOT add a top-level import for
-# them.
+# ``ReportingConfig`` / ``PredictionsContainer`` are referenced only in docstrings here and would create a circular import (_reporting_configs imports
+# FeatureImportanceConfig from this module). Do NOT add a top-level import for them.
 
 
 class SliceStableESConfig(InertFieldsWarningMixin, BaseConfig):
     """Slice-stable early-stopping settings (opt-in; default disabled after empirical study).
 
-    Replaces the classic "single val, single metric, stop when worse" rule with an aggregate
-    over K shards of the validation set. See ``mlframe.training._slice_helpers`` for shard
-    construction and ``mlframe.training._cv_aggregation.aggregate_fold_scores`` for the
-    aggregator math.
+    Replaces the classic "single val, single metric, stop when worse" rule with an aggregate over K shards of the validation set. See
+    ``mlframe.training._slice_helpers`` for shard construction and ``mlframe.training._cv_aggregation.aggregate_fold_scores`` for the aggregator math.
 
     **Default: enabled=False**. A 27-configuration bench across three waves
-    (``scripts/bench_slice_es_synthetics{,_v2,_v3}.py``) found that only ONE configuration
-    showed a positive gap vs single-val ES (``LGB regression + temporal-K5 + aggregate=mean``,
-    +0.55%, p=0.006), and that win did NOT generalise: CatBoost regression on the same
-    scenario gave -0.50%, the heavy-tail / rare-class / heavy-tail-temporal LGB regimes gave
-    -0.05% to -35.7% catastrophic regressions, and every variance-aware aggregator
-    (``t_lcb`` conf>=0.6, ``quantile``, ``mean_minus_std``, ``median_minus_mad``) lost on
-    every scenario it was tried on. The single positive result is best read as a
-    LGB-specific idiosyncrasy of the ``effective_patience`` auto-bump interacting with the
-    multi-eval-set registration path, not as evidence that the feature delivers value.
+    (``scripts/bench_slice_es_synthetics{,_v2,_v3}.py``) found that only ONE configuration showed a positive gap vs single-val ES (``LGB regression + temporal-K5 +
+    aggregate=mean``, +0.55%, p=0.006), and that win did NOT generalise: CatBoost regression on the same scenario gave -0.50%, the heavy-tail / rare-class /
+    heavy-tail-temporal LGB regimes gave -0.05% to -35.7% catastrophic regressions, and every variance-aware aggregator (``t_lcb`` conf>=0.6, ``quantile``,
+    ``mean_minus_std``, ``median_minus_mad``) lost on every scenario it was tried on. The single positive result is best read as a LGB-specific idiosyncrasy of the
+    ``effective_patience`` auto-bump interacting with the multi-eval-set registration path, not as evidence that the feature delivers value.
 
     The infrastructure ships intact for two opt-in use cases:
-      1. Operators researching variance-aware ES on workloads where single-val ES is
-         demonstrably unstable (heavy-tail target, n_train << 1000, severely under-regularised
-         booster). Set ``enabled=True`` + a non-default aggregator after running your own
-         per-workload calibration bench.
+      1. Operators researching variance-aware ES on workloads where single-val ES is demonstrably unstable (heavy-tail target, n_train << 1000, severely
+         under-regularised booster). Set ``enabled=True`` + a non-default aggregator after running your own per-workload calibration bench.
       2. Diagnostic per-shard logging + Pareto plot artefact without changing ES decisions:
-         set ``diagnostic_only=True``. The callback registers K eval-sets and logs the
-         per-shard metric trace at every iteration, the Pareto plot fires at finalisation,
+         set ``diagnostic_only=True``. The callback registers K eval-sets and logs the per-shard metric trace at every iteration, the Pareto plot fires at finalisation,
          but the stop decision keeps reading the single full-val metric.
 
-    Strict bit-identical legacy behaviour is the default (``enabled=False``,
-    ``diagnostic_only=False``).
+    Strict bit-identical legacy behaviour is the default (``enabled=False``, ``diagnostic_only=False``).
     """
 
     # Accepted for back-compat, read by nothing: a non-default value warns instead of silently doing nothing.
@@ -82,28 +67,23 @@ class SliceStableESConfig(InertFieldsWarningMixin, BaseConfig):
     mode: Literal["online", "posthoc"] = "online"
     on_unsupported: Literal["skip", "posthoc", "raise"] = "posthoc"
 
-    # Aggregator choice. ``mean`` is mathematically identical to ``mean(full val)`` over a
-    # K-shard partition, so any difference vs single-val ES comes purely from the
-    # ``effective_patience`` auto-bump. The non-trivial aggregators (``t_lcb``, ``quantile``,
-    # ``mean_minus_std``, ``median_minus_mad``) add a dispersion penalty / quantile read; the
-    # benched LGB / CB / classification scenarios all favoured ``mean`` over them, but they
-    # remain available for operators with calibration data showing the penalty helps on
-    # their specific workload.
+    # Aggregator choice. ``mean`` is mathematically identical to ``mean(full val)`` over a K-shard partition, so any difference vs single-val ES comes purely from the
+    # ``effective_patience`` auto-bump. The non-trivial aggregators (``t_lcb``, ``quantile``, ``mean_minus_std``, ``median_minus_mad``) add a dispersion penalty /
+    # quantile read; the benched LGB / CB / classification scenarios all favoured ``mean`` over them, but they remain available for operators with calibration data
+    # showing the penalty helps on their specific workload.
     aggregate: Literal["mean", "t_lcb", "quantile", "mean_minus_std", "median_minus_mad"] = "mean"
     confidence: float = 0.9
     quantile_level: float = 0.9
     alpha: float = 1.0
     correlation_inflation: float = 1.5  # Nadeau-Bengio dependent-fold variance correction
 
-    # Pareto-aware post-hoc best_iter selection (opt-in). When ``pareto_best_iter_selection``
-    # is True, the final ``best_iter`` is chosen from the (mean, std) Pareto front via
-    # ``select_from_pareto`` with the user's risk knob.
+    # Pareto-aware post-hoc best_iter selection (opt-in). When ``pareto_best_iter_selection`` is True, the final ``best_iter`` is chosen from the (mean, std) Pareto
+    # front via ``select_from_pareto`` with the user's risk knob.
     pareto_best_iter_selection: bool = False
     pareto_risk_quantile: float = 0.9
 
-    # Pareto plot artifact (default ON per user). The plot is rendered through the existing
-    # ``mlframe.reporting.renderers.render_and_save`` multi-backend pipeline; paths land in
-    # ``ctx.metadata["slice_stable_es"][target][model]["pareto_plot_paths"]``.
+    # Pareto plot artifact (default ON per user). The plot is rendered through the existing ``mlframe.reporting.renderers.render_and_save`` multi-backend pipeline;
+    # paths land in ``ctx.metadata["slice_stable_es"][target][model]["pareto_plot_paths"]``.
     pareto_plot_enabled: bool = True
     pareto_plot_backends: List[str] = Field(default_factory=lambda: ["plotly", "matplotlib"])
     pareto_plot_formats: Dict[str, List[str]] = Field(default_factory=lambda: {"plotly": ["html"], "matplotlib": ["png"]})
@@ -115,9 +95,8 @@ class SliceStableESConfig(InertFieldsWarningMixin, BaseConfig):
     # the per-shard metric to be meaningful; smaller val auto-disables the feature.
     min_rows_per_shard: int = 100
 
-    # Optional knob for users who want ``min_delta`` to scale with the per-iteration std
-    # estimate (a "real" improvement must exceed a fraction of the noise). ``None`` keeps
-    # the classic absolute-delta semantics.
+    # Optional knob for users who want ``min_delta`` to scale with the per-iteration std estimate (a "real" improvement must exceed a fraction of the noise). ``None``
+    # keeps the classic absolute-delta semantics.
     min_delta_in_se: Optional[float] = None
 
     random_state: int = 42
@@ -126,8 +105,7 @@ class SliceStableESConfig(InertFieldsWarningMixin, BaseConfig):
 class TrainingConfig(BaseConfig):
     """Main configuration aggregating all training settings.
 
-    This is the top-level config that combines preprocessing, splitting,
-    feature selection, and model configurations.
+    This is the top-level config that combines preprocessing, splitting, feature selection, and model configurations.
 
     Parameters
     ----------
@@ -136,8 +114,7 @@ class TrainingConfig(BaseConfig):
     model_name : str
         Identifier for the trained model.
     mlframe_models : list of str, optional
-        Model types to train: "cb", "lgb", "xgb", "mlp", "ngb", "linear", etc.
-        Case-insensitive, normalized to lowercase.
+        Model types to train: "cb", "lgb", "xgb", "mlp", "ngb", "linear", etc. Case-insensitive, normalized to lowercase.
     use_ordinary_models : bool
         Whether to train individual models (default: True).
     use_mlframe_ensembles : bool
@@ -160,22 +137,19 @@ class TrainingConfig(BaseConfig):
     hyperparams : ModelHyperparamsConfig
         Model hyperparameters (iterations, learning rate, per-model kwargs).
     behavior : TrainingBehaviorConfig
-        Training behavior flags (GPU preference, calibration, fairness). Threaded into
-        ``train_mlframe_models_suite``'s ``behavior_config`` when this ``TrainingConfig`` is
-        passed via ``training_config=``.
+        Training behavior flags (GPU preference, calibration, fairness). Threaded into ``train_mlframe_models_suite``'s ``behavior_config`` when this ``TrainingConfig``
+        is passed via ``training_config=``.
     verbose : int
         Verbosity level (default: 1).
     metamodel_func : Callable, optional
         Function to wrap models (e.g., for target transformation).
         Note: ``imputer`` / ``scaler`` / ``category_encoder`` overrides moved to
-        ``PreprocessingConfig`` (the dict-typed pass-through that
-        previously held them was deleted).
+        ``PreprocessingConfig`` (the dict-typed pass-through that previously held them was deleted).
 
     Raises
     ------
     ValueError
-        If both use_ordinary_models and use_mlframe_ensembles are False.
-        If mlframe_models contains invalid model types.
+        If both use_ordinary_models and use_mlframe_ensembles are False. If mlframe_models contains invalid model types.
     """
 
     # Core inputs
@@ -193,11 +167,9 @@ class TrainingConfig(BaseConfig):
     pipeline: PreprocessingBackendConfig = Field(default_factory=PreprocessingBackendConfig)
     feature_selection: FeatureSelectionConfig = Field(default_factory=FeatureSelectionConfig)
 
-    # Linear-model hyperparameters (no unified-config equivalent exists; threaded into
-    # train_mlframe_models_suite's linear_model_config kwarg when this TrainingConfig is
-    # passed via training_config=). No tree_config / mlp_config / ngb_config here: those
-    # duplicated hyperparams (ModelHyperparamsConfig).hgb_kwargs / mlp_kwargs / ngb_kwargs,
-    # which is the actual consumed per-family kwargs surface.
+    # Linear-model hyperparameters (no unified-config equivalent exists; threaded into train_mlframe_models_suite's linear_model_config kwarg when this TrainingConfig
+    # is passed via training_config=). No tree_config / mlp_config / ngb_config here: those duplicated hyperparams (ModelHyperparamsConfig).hgb_kwargs / mlp_kwargs /
+    # ngb_kwargs, which is the actual consumed per-family kwargs surface.
     linear_config: Optional[LinearModelConfig] = None
 
     # Directory paths
@@ -297,13 +269,9 @@ class DataConfig(BaseConfig):
     val_target: Optional[Any] = None  # np.ndarray or pd.Series
     test_target: Optional[Any] = None  # np.ndarray or pd.Series
 
-    # target_type for downstream-correct chart dispatch.
-    # When set (caller knows the target_type), gates
-    # ``render_multi_target_panels`` to fire ONLY the matching branch
-    # (regression suppresses LTR / multilabel / multiclass panels;
-    # learning_to_rank suppresses regression-specific panels; etc.).
-    # Default None preserves shape-based heuristic behavior for
-    # back-compat callers.
+    # target_type for downstream-correct chart dispatch. When set (caller knows the target_type), gates ``render_multi_target_panels`` to fire ONLY the matching
+    # branch (regression suppresses LTR / multilabel / multiclass panels; learning_to_rank suppresses regression-specific panels; etc.). Default None preserves
+    # shape-based heuristic behavior for back-compat callers.
     target_type: Optional[str] = None
 
     # Indices
@@ -317,9 +285,8 @@ class DataConfig(BaseConfig):
     calib_df: Optional[Any] = None  # pd.DataFrame | pl.DataFrame - raw calib rows, same schema as train_df
     calib_target: Optional[Any] = None  # np.ndarray or pd.Series aligned with calib_df rows
     calib_idx: Optional[Any] = None  # np.ndarray - source positions of the calib rows (diagnostics only)
-    # Suite-supplied: calib_df is then already replayed through the suite-level fitted stages (post-main-pipeline), and this is
-    # the same rows stopped before the main pipeline. The trainer picks whichever carries test_df's columns. None for direct
-    # trainer callers, whose calib_df already has train_df's schema.
+    # Suite-supplied: calib_df is then already replayed through the suite-level fitted stages (post-main-pipeline), and this is the same rows stopped before the main
+    # pipeline. The trainer picks whichever carries test_df's columns. None for direct trainer callers, whose calib_df already has train_df's schema.
     calib_df_pre_pipeline: Optional[Any] = None
 
     # Additional data
@@ -360,9 +327,8 @@ class TrainingControlConfig(BaseConfig):
     skip_pre_pipeline_transform : bool
         Whether to skip pre_pipeline transform (default: False).
     skip_preprocessing : bool
-        Whether to skip only preprocessing (scaler/imputer/encoder) while still
-        running feature selectors (default: False). Used when polars-ds pipeline
-        was already applied globally.
+        Whether to skip only preprocessing (scaler/imputer/encoder) while still running feature selectors (default: False). Used when polars-ds pipeline was already
+        applied globally.
     fit_params : dict, optional
         Additional parameters passed to model.fit(). Keys depend on model type.
     callback_params : dict, optional
@@ -370,13 +336,9 @@ class TrainingControlConfig(BaseConfig):
     """
 
     verbose: Union[bool, int] = False
-    # default flipped False -> True. Cache loading is almost
-    # always faster than retraining; the previous False default was
-    # inconsistent with train_eval.py's use_cache_flag, which already read the
-    # internal common_params dict with .get("use_cache", True). Making
-    # both ends agree on True; users who want force-retrain pass False
-    # explicitly via TrainingControlConfig (suite-level wiring deferred -
-    # remains internal-only).
+    # default flipped False -> True. Cache loading is almost always faster than retraining; the previous False default was inconsistent with train_eval.py's
+    # use_cache_flag, which already read the internal common_params dict with .get("use_cache", True). Making both ends agree on True; users who want force-retrain
+    # pass False explicitly via TrainingControlConfig (suite-level wiring deferred - remains internal-only).
     use_cache: bool = True
     just_evaluate: bool = False
 
@@ -395,19 +357,16 @@ class TrainingControlConfig(BaseConfig):
     # Model category for early stopping callback setup (cb, xgb, lgb, etc.)
     model_category: Optional[str] = None
 
-    # Slice-stable early stopping configuration (opt-in; None preserves legacy ES path).
-    # Built and propagated by the suite layer (``train_mlframe_models_suite``) from
+    # Slice-stable early stopping configuration (opt-in; None preserves legacy ES path). Built and propagated by the suite layer (``train_mlframe_models_suite``) from
     # ``TrainingConfig.slice_stable_es``; not commonly set by hand.
     slice_stable_es: Optional[SliceStableESConfig] = None
     # Gates the sklearn partial_fit early-stopping wrap; populated from TrainingBehaviorConfig by the suite (audit 28-F11).
     auto_wrap_partial_fit_es: bool = True
 
-    # Row-wise extension replay config (row_summary_*/row_extreme_* columns), mirrored from
-    # ``metadata["row_wise_extensions_config"]`` stamped by ``apply_preprocessing_extensions`` at fit
-    # time. Built and propagated by the suite layer; needed so the disjoint calib-slice predict path
-    # (``compute_calib_and_oof_outputs``, which never sees train/val/test's own row-wise-extended
-    # frames) can recompute the same columns on the raw calib_df before predicting. Not commonly set
-    # by hand.
+    # Row-wise extension replay config (row_summary_*/row_extreme_* columns), mirrored from ``metadata["row_wise_extensions_config"]`` stamped by
+    # ``apply_preprocessing_extensions`` at fit time. Built and propagated by the suite layer; needed so the disjoint calib-slice predict path
+    # (``compute_calib_and_oof_outputs``, which never sees train/val/test's own row-wise-extended frames) can recompute the same columns on the raw calib_df before
+    # predicting. Not commonly set by hand.
     row_wise_extensions_config: Optional[Dict[str, Any]] = None
 
 
@@ -448,32 +407,23 @@ class MetricsConfig(BaseConfig):
 class FeatureImportanceConfig(BaseConfig):
     """Configuration for feature-importance plots.
 
-    Replaces the dict-typed ``fi_kwargs`` that previously lived on
-    the prior ``ReportingConfig`` (it was a separate dict field then) and
-    was reachable from the suite layer only via the deleted dict-typed
-    pass-through. Fields mirror the kwargs of
-    ``mlframe.training.evaluation.plot_model_feature_importances``.
+    Replaces the dict-typed ``fi_kwargs`` that previously lived on the prior ``ReportingConfig`` (it was a separate dict field then) and was reachable from the
+    suite layer only via the deleted dict-typed pass-through. Fields mirror the kwargs of ``mlframe.training.evaluation.plot_model_feature_importances``.
     """
 
     # History:
-    # * default 40 -> 10. Plots/log lines became readable on
-    #   the common feature counts (10-50) without horizontal scroll.
-    # * 10 -> 15. After shipping ~33 new TVT
-    #   features per the brainstorm rollout, the top-10 view truncates
-    #   informative tail features; 15 keeps the chart compact while
-    #   surfacing the next band of signals. Override via
-    #   ``FeatureImportanceConfig(num_factors=N)``.
+    # * default 40 -> 10. Plots/log lines became readable on the common feature counts (10-50) without horizontal scroll.
+    # * 10 -> 15. After shipping ~33 new TVT features per the brainstorm rollout, the top-10 view truncates informative tail features; 15 keeps the chart compact
+    #   while surfacing the next band of signals. Override via ``FeatureImportanceConfig(num_factors=N)``.
     num_factors: int = 15
-    # Mirrors ``mlframe.feature_selection.importance._FI_DEFAULT_FIGSIZE`` (compact width, legible height for
-    # ~15 bars); the two must stay in lock-step (the config documents the plot-function kwarg it forwards, so a
-    # drift here silently changes rendered plots). NOT the retired ``DEFAULT_FI_FIGSIZE`` in
+    # Mirrors ``mlframe.feature_selection.importance._FI_DEFAULT_FIGSIZE`` (compact width, legible height for ~15 bars); the two must stay in lock-step (the config
+    # documents the plot-function kwarg it forwards, so a drift here silently changes rendered plots). NOT the retired ``DEFAULT_FI_FIGSIZE`` in
     # training/_feature_importances.py, which still carries the old crushed-bars (7.5, 2.5) default.
     figsize: Tuple[float, float] = (8.0, 6.0)
     positive_fi_only: bool = False
     show_plots: bool = True
-    # cap zero-FI bars so the chart stays
-    # compact when most features were pruned by the model (eg an XGB on a
-    # residual target where ``lag_feature=0.99`` and everything else is 0).
+    # cap zero-FI bars so the chart stays compact when most features were pruned by the model (eg an XGB on a residual target where ``lag_feature=0.99`` and
+    # everything else is 0).
     # Shows AT MOST this many bars with |FI| ~ 0 in the magnitude-ranked
     # plot; non-zero bars always render in full.
     max_zero_fi_to_plot: int = 4
@@ -482,42 +432,29 @@ class FeatureImportanceConfig(BaseConfig):
 class OutputConfig(BaseConfig):
     """Filesystem destinations for saved artifacts.
 
-    Holds path/output knobs that previously lived on the prior
-    ReportingConfig (``plot_file``) or as top-level kwargs of ``train_mlframe_models_suite``
-    (``data_dir``, ``models_dir``, ``save_charts``). Pulled out so
-    ``ReportingConfig`` covers only "look of the report" and not "where
-    to write things".
+    Holds path/output knobs that previously lived on the prior ReportingConfig (``plot_file``) or as top-level kwargs of ``train_mlframe_models_suite``
+    (``data_dir``, ``models_dir``, ``save_charts``). Pulled out so ``ReportingConfig`` covers only "look of the report" and not "where to write things".
 
-    ``models_dir`` was previously named ``models_subdir`` on the report config
-    and ``models_dir`` at the suite level. Renamed to ``models_dir`` for
-    symmetry with ``data_dir`` (both are typed peers of the same noun
-    pattern).
+    ``models_dir`` was previously named ``models_subdir`` on the report config and ``models_dir`` at the suite level. Renamed to ``models_dir`` for symmetry with
+    ``data_dir`` (both are typed peers of the same noun pattern).
     """
 
     # Optional[str] (not bare str) so callers can pass None to disable saving:
-    # `data_dir=None` -> no charts/artifacts; `models_dir=None` -> no model
-    # files. Falsy paths short-circuit the save_split_artifacts /
-    # _setup_model_directories branches at training-loop level. Was the
-    # established suite-level semantics for the deleted top-level kwargs;
-    # preserved here.
+    # `data_dir=None` -> no charts/artifacts; `models_dir=None` -> no model files. Falsy paths short-circuit the save_split_artifacts / _setup_model_directories
+    # branches at training-loop level. Was the established suite-level semantics for the deleted top-level kwargs; preserved here.
     data_dir: Optional[str] = ""
     models_dir: Optional[str] = "models"
     plot_file: Optional[str] = ""
-    # True means "save charts wherever data_dir points": with the default empty data_dir nothing is written, and the
-    # suite says so at the end of every run (log_chart_summary: "0 charts saved; set output_config.data_dir").
-    # Only an explicit save_charts=True without a data_dir is an error (see the validator below).
+    # True means "save charts wherever data_dir points": with the default empty data_dir nothing is written, and the suite says so at the end of every run
+    # (log_chart_summary: "0 charts saved; set output_config.data_dir"). Only an explicit save_charts=True without a data_dir is an error (see the validator below).
     save_charts: bool = True
 
-    # Default ON: the five cheap registered evaluation diagnostics. Names resolve against
-    # ``mlframe.training.core._diagnostics_registry.DIAGNOSTICS_REGISTRY``. Results land under
-    # ``metadata["diagnostics"][name]``; a diagnostic that errors or can't be sensibly run from suite-local
-    # data reports ``{"error": ...}`` rather than aborting the suite, so a bad fit here never fails the suite.
-    # The five defaults (cv_informativeness, compare_cv_schemes, group_leakage, constant_group_leak,
-    # subpopulation_drift) are cheap statistics/permutation checks over already-computed CV/fold data.
-    # The sixth registered diagnostic, ``adversarial_fold_selection``, is OPT-IN: it cross-validates a LightGBM
-    # train-vs-test classifier (~37 s on 400k rows) only to suggest a "test-like" validation fold of train rows,
-    # which nothing in the suite consumes. Request it with
-    # ``OutputConfig(run_diagnostics=[..., "adversarial_fold_selection"])``.
+    # Default ON: the five cheap registered evaluation diagnostics. Names resolve against ``mlframe.training.core._diagnostics_registry.DIAGNOSTICS_REGISTRY``.
+    # Results land under ``metadata["diagnostics"][name]``; a diagnostic that errors or can't be sensibly run from suite-local data reports ``{"error": ...}`` rather
+    # than aborting the suite, so a bad fit here never fails the suite. The five defaults (cv_informativeness, compare_cv_schemes, group_leakage, constant_group_leak,
+    # subpopulation_drift) are cheap statistics/permutation checks over already-computed CV/fold data. The sixth registered diagnostic,
+    # ``adversarial_fold_selection``, is OPT-IN: it cross-validates a LightGBM train-vs-test classifier (~37 s on 400k rows) only to suggest a "test-like" validation
+    # fold of train rows, which nothing in the suite consumes. Request it with ``OutputConfig(run_diagnostics=[..., "adversarial_fold_selection"])``.
     run_diagnostics: Optional[List[str]] = Field(
         default_factory=lambda: [
             "cv_informativeness",
@@ -527,23 +464,18 @@ class OutputConfig(BaseConfig):
             "subpopulation_drift",
         ]
     )
-    # Per-diagnostic extra kwargs forwarded to the matching adapter, e.g.
-    # ``{"subpopulation_drift": {"subgroup_col": "region"}}``.
+    # Per-diagnostic extra kwargs forwarded to the matching adapter, e.g. ``{"subpopulation_drift": {"subgroup_col": "region"}}``.
     diagnostics_kwargs: Optional[Dict[str, Dict[str, Any]]] = None
 
     @model_validator(mode="after")
     def _check_save_charts_has_destination(self):
         """Raise when the user EXPLICITLY set save_charts=True but left data_dir empty.
 
-        Previously the save branch silently short-circuited on falsy data_dir
-        (per the comment at L2040-2044), so every chart the suite rendered got dropped
-        on the floor. An operator who explicitly opted into save_charts but forgot to
-        configure data_dir saw no saved artifacts and no log line.
+        Previously the save branch silently short-circuited on falsy data_dir (per the comment at L2040-2044), so every chart the suite rendered got dropped on the
+        floor. An operator who explicitly opted into save_charts but forgot to configure data_dir saw no saved artifacts and no log line.
 
-        Fires when save_charts=True was explicitly passed and data_dir is empty AND
-        was NOT itself explicitly passed by the caller. A caller that supplies BOTH
-        save_charts and data_dir (including data_dir="" via model_dump round-trip)
-        has made a deliberate choice and is not the misconfiguration we want to catch.
+        Fires when save_charts=True was explicitly passed and data_dir is empty AND was NOT itself explicitly passed by the caller. A caller that supplies BOTH
+        save_charts and data_dir (including data_dir="" via model_dump round-trip) has made a deliberate choice and is not the misconfiguration we want to catch.
         """
         if "save_charts" in self.model_fields_set and self.save_charts and not self.data_dir and "data_dir" not in self.model_fields_set:
             raise ValueError(
@@ -559,8 +491,7 @@ class OutputConfig(BaseConfig):
 class OutlierDetectionConfig(BaseConfig):
     """Configuration for the once-per-suite outlier-detection pass.
 
-    ``apply_to_val`` was previously named ``od_val_set`` at the suite
-    level - renamed for clarity.
+    ``apply_to_val`` was previously named ``od_val_set`` at the suite level - renamed for clarity.
     """
 
     detector: Optional[Any] = None  # sklearn OutlierMixin or None

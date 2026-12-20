@@ -1,11 +1,9 @@
 """Iter34 UCB revalidation A/B: baseline (UCB off) vs lever (UCB on) at C2, C3, C4.
 
-Phase 0 measurement (Phase 0 of the iter34 task spec) confirmed the joblib threading pool BATCHES
-at C3 with 60 honest fits over 8 workers: wall 4.86s vs per-fit 337 ms = 14.4x ratio (NOT
-saturation). Iter32's cull-gate didn't pay because at the live regime (width=1000, top_n=20) the
-per-fit cost is small and the pool absorbed everything in roughly one productive batch. iter34
-keeps all candidates eligible but stops DISPATCHING new batches once the running best stable_score
-is provably better than every remaining candidate's UCB lower bound.
+Phase 0 measurement (Phase 0 of the iter34 task spec) confirmed the joblib threading pool BATCHES at C3 with 60 honest fits over 8 workers: wall 4.86s vs
+per-fit 337 ms = 14.4x ratio (NOT saturation). Iter32's cull-gate didn't pay because at the live regime (width=1000, top_n=20) the per-fit cost is small and the
+pool absorbed everything in roughly one productive batch. iter34 keeps all candidates eligible but stops DISPATCHING new batches once the running best
+stable_score is provably better than every remaining candidate's UCB lower bound.
 
 Run::
 

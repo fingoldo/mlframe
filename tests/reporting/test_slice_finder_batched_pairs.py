@@ -1,6 +1,5 @@
-"""The parallel batched pair kernel (_batched_pair_sum_count) must be bit-identical to the serial per-pair
-_aggregate_combo path -- it only changes HOW the thousands of independent pair reductions are scheduled (one
-prange pass across cores instead of a single-core python loop), never the numerics."""
+"""The parallel batched pair kernel (_batched_pair_sum_count) must be bit-identical to the serial per-pair _aggregate_combo path -- it only changes HOW the
+thousands of independent pair reductions are scheduled (one prange pass across cores instead of a single-core python loop), never the numerics."""
 
 import numpy as np
 import pytest
@@ -58,9 +57,8 @@ def test_find_weak_slices_table_unchanged_by_batching(monkeypatch):
 def test_find_weak_slices_defers_labels_to_displayed_top_k(monkeypatch):
     """The human-readable ``bounds`` labels (``_bin_label`` + f-string + join) are built only for the
     displayed top_k rows, not for every candidate cell across all enumerated combos. Regression sensor:
-    pre-deferral the loop called ``_bin_label`` once per feature of every valid cell (thousands of calls,
-    all but top_k discarded); the deferral caps that at ``top_k * max_arity``. Also pins that the surfaced
-    bounds stay correct so the deferral did not corrupt the labels it now builds lazily."""
+    pre-deferral the loop called ``_bin_label`` once per feature of every valid cell (thousands of calls, all but top_k discarded); the deferral caps that at
+    ``top_k * max_arity``. Also pins that the surfaced bounds stay correct so the deferral did not corrupt the labels it now builds lazily."""
     rng = np.random.default_rng(7)
     n, p = 4000, 12
     X = rng.standard_normal((n, p))
@@ -86,8 +84,7 @@ def test_find_weak_slices_defers_labels_to_displayed_top_k(monkeypatch):
     assert (
         calls["n"] <= top_k * max_arity
     ), f"_bin_label called {calls['n']} times; deferral should cap at {top_k * max_arity} (one per feature of the displayed top_k rows)"
-    # And the lazily-built bounds are still correct: each 2-feature slice label names both features
-    # with a bracketed range and the ' & ' separator.
+    # And the lazily-built bounds are still correct: each 2-feature slice label names both features with a bracketed range and the ' & ' separator.
     for bounds, feats in zip(res.table["bounds"], res.table["features"]):
         for fname in feats:
             assert fname in bounds

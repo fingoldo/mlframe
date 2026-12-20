@@ -1,13 +1,10 @@
 """The masked-multilabel objective was a nested closure, so any model carrying it could not be pickled.
 
-`xgb.XGBRegressor(objective=masked_multilabel_logloss_objective())` raised
-`PicklingError: Can't pickle local object ...<locals>.objective` on both `pickle.dumps` and `joblib.dump`. The
-bundle writer falls back to dill, which serialises bytecode -- so the failure is invisible at save time and the
-saved bundle is not guaranteed to load under a different interpreter or xgboost version, which is exactly the
-fragility the safe-load allowlist exists to prevent.
+`xgb.XGBRegressor(objective=masked_multilabel_logloss_objective())` raised `PicklingError: Can't pickle local object ...<locals>.objective` on both
+`pickle.dumps` and `joblib.dump`. The bundle writer falls back to dill, which serialises bytecode -- so the failure is invisible at save time and the saved
+bundle is not guaranteed to load under a different interpreter or xgboost version, which is exactly the fragility the safe-load allowlist exists to prevent.
 
-It is now a module-level class with `__slots__` and explicit state hooks. The numerics are unchanged, and these
-tests check that rather than assume it.
+It is now a module-level class with `__slots__` and explicit state hooks. The numerics are unchanged, and these tests check that rather than assume it.
 """
 
 from __future__ import annotations

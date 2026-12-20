@@ -1,7 +1,6 @@
 """WIDE-FRAME validation bench that GATES the OFF->ON default flip of pairwise integer-lattice FE (gcd / lcm / and).
 
-Mirrors ``bench_pairwise_modular_wideframe`` for the integer-lattice sibling. Three things this proves so the default
-can go ON safely:
+Mirrors ``bench_pairwise_modular_wideframe`` for the integer-lattice sibling. Three things this proves so the default can go ON safely:
 
 1. COST -- the ADDED wall-time of the enabled lattice scan as a fraction of a FULL MRMR fit, swept over integer-eligible
    column count p in {15, 30, 31, 50} and n in {2000, 20000}. p>=31 must hit the max_int_cols=30 budget skip -> ~0 added

@@ -1,13 +1,9 @@
 """Regression tests for the training_loose_c.md audit fix wave (2026-07-21).
 
-F1/F2 and PR2 (LGB/XGB shim module-level Dataset cache + multi-eval-set val cache + the
-clone-cache-hit parity test) were already fixed/tested before this pass began --
-see tests/training/test_lgb_shim_fixes.py and
-tests/training/test_lgb_dataset_reuse_shim.py. One test per remaining finding (F3-F18)
-plus PR1 (cv_stability_check loss-type coverage) and PR3 (sklearn.clone regression for
-PartialFitESWrapper's external val set). PR6 is covered by a saved benchmark script
-(_benchmarks/bench_lgb_shim_clone_cache_reuse.py), not a pytest test. PR4/PR5/PR7 are
-implemented alongside F14/F7/F11 respectively.
+F1/F2 and PR2 (LGB/XGB shim module-level Dataset cache + multi-eval-set val cache + the clone-cache-hit parity test) were already fixed/tested before this pass
+began -- see tests/training/test_lgb_shim_fixes.py and tests/training/test_lgb_dataset_reuse_shim.py. One test per remaining finding (F3-F18) plus PR1
+(cv_stability_check loss-type coverage) and PR3 (sklearn.clone regression for PartialFitESWrapper's external val set). PR6 is covered by a saved benchmark
+script (_benchmarks/bench_lgb_shim_clone_cache_reuse.py), not a pytest test. PR4/PR5/PR7 are implemented alongside F14/F7/F11 respectively.
 """
 
 from __future__ import annotations
@@ -24,10 +20,8 @@ import pytest
 
 
 def test_f3_f18_model_factories_reexports_gpu_probe_cuda_is_available():
-    """Pre-fix, _model_factories.py ran its own unguarded ``from numba.cuda import
-    is_available`` at module scope -- crashes package import on hosts without numba / a
-    working CUDA driver, unlike the guarded _gpu_probe.py version. Now must be the SAME
-    object (single canonical probe, not a second independent one)."""
+    """Pre-fix, _model_factories.py ran its own unguarded ``from numba.cuda import is_available`` at module scope -- crashes package import on hosts without numba / a
+    working CUDA driver, unlike the guarded _gpu_probe.py version. Now must be the SAME object (single canonical probe, not a second independent one)."""
     from mlframe.training import _gpu_probe, _model_factories
 
     assert _model_factories.CUDA_IS_AVAILABLE is _gpu_probe.CUDA_IS_AVAILABLE
@@ -39,13 +33,10 @@ def test_f3_f18_model_factories_reexports_gpu_probe_cuda_is_available():
 
 
 def test_f4_pr3_sklearn_clone_preserves_external_val_and_type():
-    """Pre-fix, get_params() omitted external_X_val/external_y_val, so sklearn.clone()
-    silently dropped the caller's held-out val set and fell back to an internal random split
-    with no error. A SEPARATE, more severe bug was found while fixing this: PartialFitESWrapper's
-    __getattr__ unconditionally forwarded dunder names (including __sklearn_clone__) to the
-    wrapped estimator, so clone(wrapper) returned a clone of the INNER estimator, not the
-    wrapper at all -- verified this reproduces the exact failure signature pre-fix, fixed by
-    excluding dunder names from the forwarding."""
+    """Pre-fix, get_params() omitted external_X_val/external_y_val, so sklearn.clone() silently dropped the caller's held-out val set and fell back to an internal
+    random split with no error. A SEPARATE, more severe bug was found while fixing this: PartialFitESWrapper's __getattr__ unconditionally forwarded dunder names
+    (including __sklearn_clone__) to the wrapped estimator, so clone(wrapper) returned a clone of the INNER estimator, not the wrapper at all -- verified this
+    reproduces the exact failure signature pre-fix, fixed by excluding dunder names from the forwarding."""
     from sklearn.base import clone
     from sklearn.linear_model import LogisticRegression
 
@@ -76,8 +67,7 @@ def test_f4_getattr_still_delegates_non_dunder_attrs():
 
 
 def test_f4_getattr_dunder_probe_raises_attribute_error():
-    """A missing dunder must raise AttributeError from the wrapper itself, not silently
-    resolve via the wrapped estimator."""
+    """A missing dunder must raise AttributeError from the wrapper itself, not silently resolve via the wrapped estimator."""
     from sklearn.linear_model import LogisticRegression
 
     from mlframe.training._partial_fit_es_wrapper import PartialFitESWrapper
@@ -87,8 +77,7 @@ def test_f4_getattr_dunder_probe_raises_attribute_error():
 
 
 # =====================================================================
-# F5 -- train_lama_model's shape-aware LAMA->probs conversion (lightautoml not installed;
-# tested via the extracted pure helper, no source-inspection needed)
+# F5 -- train_lama_model's shape-aware LAMA->probs conversion (lightautoml not installed; tested via the extracted pure helper, no source-inspection needed)
 # =====================================================================
 
 
@@ -128,9 +117,8 @@ def test_f5_lama_data_to_probs_genuine_multiclass_not_fabricated():
 
 
 def test_f6_pr1_cv_stability_check_maximize_false_agrees_on_minimum_not_maximum():
-    """Pre-fix, cv_stability_check always used argmax regardless of metric direction, so a
-    loss-type curve's cross-seed agreement was silently measured against the WORST
-    hyperparameter. With maximize=False the agreement must be assessed via argmin instead."""
+    """Pre-fix, cv_stability_check always used argmax regardless of metric direction, so a loss-type curve's cross-seed agreement was silently measured against the
+    WORST hyperparameter. With maximize=False the agreement must be assessed via argmin instead."""
     from mlframe.training._overlapping_walk_forward_cv import cv_stability_check
 
     # Loss-type curves: minimum at index 2 for both seeds (best hyperparameter), maximum at
@@ -209,10 +197,8 @@ def test_pr5_shared_zero_floor_helper_used_by_all_three_carvers():
 
 
 def test_f8_setup_sample_weight_polars_series_with_boolean_mask():
-    """Pre-fix, this had no polars branch at all: a pl.Series sample_weight fell into the
-    generic sample_weight[train_idx] path, which raises InvalidOperationError for a boolean
-    train_idx on polars (works fine on numpy/pandas -- same backend-divergence class
-    _extract_target_subset was already fixed for)."""
+    """Pre-fix, this had no polars branch at all: a pl.Series sample_weight fell into the generic sample_weight[train_idx] path, which raises InvalidOperationError for
+    a boolean train_idx on polars (works fine on numpy/pandas -- same backend-divergence class _extract_target_subset was already fixed for)."""
     import polars as pl
 
     from mlframe.training._data_helpers import _setup_sample_weight
@@ -293,9 +279,8 @@ def test_f9_groupids_to_sizes_no_warning_when_sorted(caplog):
 
 
 def test_f10_model_name_token_check_not_substring(tmp_path):
-    """Pre-fix, model_type_name="CB" would spuriously match inside "CBOW-embeddings" (a raw
-    substring check), silently skipping the intended prefixing and risking a model_file_name
-    collision between two different model types."""
+    """Pre-fix, model_type_name="CB" would spuriously match inside "CBOW-embeddings" (a raw substring check), silently skipping the intended prefixing and risking a
+    model_file_name collision between two different model types."""
     from mlframe.training._data_helpers import _setup_model_info_and_paths
 
     _CB = type("CB", (), {})
@@ -377,11 +362,9 @@ def test_f12_perform_split_no_clamp_reports_requested_count():
 
 
 def test_f13_empty_train_raises_actionable_error():
-    """Direct exercise of the new guard: val_size is a fraction of the pool REMAINING after
-    test (not of the original total), so val_size=1.0 consumes the entire post-test remainder,
-    leaving 0 train rows -- exactly the "no equivalent guard for train" gap F13 flagged. Must
-    raise an actionable error naming the actual config, not silently hand back an empty split
-    (which would surface far downstream as an opaque booster crash)."""
+    """Direct exercise of the new guard: val_size is a fraction of the pool REMAINING after test (not of the original total), so val_size=1.0 consumes the entire
+    post-test remainder, leaving 0 train rows -- exactly the "no equivalent guard for train" gap F13 flagged. Must raise an actionable error naming the actual
+    config, not silently hand back an empty split (which would surface far downstream as an opaque booster crash)."""
     import pandas as pd
 
     from mlframe.training.splitting import make_train_test_split
@@ -450,10 +433,8 @@ def test_f15_precompute_stubs_actually_raise():
 
 
 def test_f16_sanitize_name_list_collision_safe_matches_frame():
-    """Pre-fix, sanitize_name_list had zero collision tracking; two hostile names that
-    collapse to the same safe base (e.g. "a[1]" and "a{1}" both -> "a_1_") would silently
-    both map to the identical safe name, corrupting the name list vs the frame's own
-    (collision-safe) renaming."""
+    """Pre-fix, sanitize_name_list had zero collision tracking; two hostile names that collapse to the same safe base (e.g. "a[1]" and "a{1}" both -> "a_1_") would
+    silently both map to the identical safe name, corrupting the name list vs the frame's own (collision-safe) renaming."""
     from mlframe.training._feature_name_sanitize import build_safe_mapping, sanitize_name_list
 
     cols = ["a[1]", "a{1}", "clean"]
@@ -485,9 +466,8 @@ def test_f16_sanitize_name_list_noop_when_nothing_hostile():
 
 
 def test_f17_bare_import_does_not_eagerly_load_formerly_eager_submodules():
-    """A bare `import mlframe.training` must not pull in the heavy conformal/calibration/
-    neural-adjacent submodules that used to be eager `from X import Y` statements at the
-    bottom of __init__.py -- contradicting the module's own stated lazy-import design."""
+    """A bare `import mlframe.training` must not pull in the heavy conformal/calibration/ neural-adjacent submodules that used to be eager `from X import Y` statements
+    at the bottom of __init__.py -- contradicting the module's own stated lazy-import design."""
     import subprocess
     import sys
 

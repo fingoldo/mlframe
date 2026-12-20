@@ -121,9 +121,9 @@ _NOT_LOADED = object()
 
 
 def _capture(name: str):
-    """The state of a guarded module before discovery: what ``sys.modules`` holds for it (``None`` means the caller blocked it on purpose),
-    or ``_NOT_LOADED`` when it is not loaded. Discovery never imports it just to protect it: that import was itself a change to the process
-    the module's docstring forbids (audit 31-F7)."""
+    """The state of a guarded module before discovery: what ``sys.modules`` holds for it (``None`` means the caller blocked it on purpose), or ``_NOT_LOADED`` when it
+    is not loaded. Discovery never imports it just to protect it: that import was itself a change to the process the module's docstring forbids (audit 31-F7).
+    """
     if name in sys.modules:
         return sys.modules[name]
     return _NOT_LOADED

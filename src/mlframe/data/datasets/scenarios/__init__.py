@@ -1,17 +1,14 @@
 """The scenario library: named beds, each declaring what it exists to break.
 
-A scenario is not just a spec. It carries the two things that keep a benchmark honest once its author also
-writes its arms:
+A scenario is not just a spec. It carries the two things that keep a benchmark honest once its author also writes its arms:
 
-* ``expected_to_break`` -- the methods the bed is designed to defeat, declared BEFORE the run. A suite where
-  every bed is expected to break nothing is a suite that cannot produce a negative result, and the
-  meta-tests require each arm to appear in at least two beds' lists.
+* ``expected_to_break`` -- the methods the bed is designed to defeat, declared BEFORE the run. A suite where every bed is expected to break nothing is a suite
+  that cannot produce a negative result, and the meta-tests require each arm to appear in at least two beds' lists.
 * ``primary_target_set`` -- which of the three answer keys this bed is scored against. On the causal beds
   the choice decides the winner outright, so leaving it implicit would report a preference as a finding.
 
-The registry is hashed into ``REGISTRY.lock.json``. Adding a scenario after looking at results is allowed --
-it is often the right response to a surprise -- but it bumps the lock, shows up in the diff, and is reported
-as a post-hoc addition rather than blending into the pre-registered set.
+The registry is hashed into ``REGISTRY.lock.json``. Adding a scenario after looking at results is allowed -- it is often the right response to a surprise -- but
+it bumps the lock, shows up in the diff, and is reported as a post-hoc addition rather than blending into the pre-registered set.
 """
 
 from __future__ import annotations
@@ -92,8 +89,7 @@ class Scenario:
 
         Raises:
             ValueError: When a bed marks itself varsortable without saying why. The flag exempts the bed
-                from the suite's strongest anti-rigging check, so an unexplained one is how a broken bed
-                would get through.
+                from the suite's strongest anti-rigging check, so an unexplained one is how a broken bed would get through.
         """
         if self.varsortable and not self.varsortable_reason.strip():
             raise ValueError(f"scenario {self.name!r} declares varsortable=True without a reason; the flag waives an anti-rigging check")
@@ -516,9 +512,8 @@ def get(name: str) -> Scenario:
 def build_lock(seed: int = 0) -> Dict[str, Any]:
     """Return the lock contents: each scenario's family, structural hash, key and expectations.
 
-    The hash is of the SPEC at a fixed seed, so it moves when the structure changes and stays put when a
-    scenario is merely run at a different seed. That is the distinction the lock exists to make: editing a
-    bed after seeing results is visible, running it again is not an edit.
+    The hash is of the SPEC at a fixed seed, so it moves when the structure changes and stays put when a scenario is merely run at a different seed. That is the
+    distinction the lock exists to make: editing a bed after seeing results is visible, running it again is not an edit.
     """
     return {
         "schema_version": 1,

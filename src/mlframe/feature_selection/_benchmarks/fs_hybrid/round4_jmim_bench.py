@@ -1,19 +1,15 @@
 """Round-4 idea #1 (the ONLY genuinely-unmeasured round-3 idea): JMIM redundancy aggregator.
 
-Round-3 marked JMIM "njit-gated, untested". That was WRONG: the thread-local set by
-MRMR(redundancy_aggregator='jmim') (mrmr.py:2570) is read at the PYTHON level in
-evaluate_candidate (evaluation.py:631) and PASSED as the njit arg use_jmim into evaluate_gain
-(evaluation.py:336/411) -- the njit kernel receives the bool, it does not read the thread-local.
-So JMIM is fully wired and benchable with ZERO code change.
+Round-3 marked JMIM "njit-gated, untested". That was WRONG: the thread-local set by MRMR(redundancy_aggregator='jmim') (mrmr.py:2570) is read at the PYTHON
+level in evaluate_candidate (evaluation.py:631) and PASSED as the njit arg use_jmim into evaluate_gain (evaluation.py:336/411) -- the njit kernel receives the
+bool, it does not read the thread-local. So JMIM is fully wired and benchable with ZERO code change.
 
 HYPOTHESIS: MRMR's CMIM conditional-min stop (current default) discards synergy -- on madelon it
-collapsed to 3 features (lgbm 0.69 vs all-features 0.87). JMIM scores a candidate by its best JOINT
-relevance I({X,Z};Y) with an already-selected feature, so an interaction operand whose marginal ~0
-but whose PAIR with a selected feature carries signal gets a high score.
+collapsed to 3 features (lgbm 0.69 vs all-features 0.87). JMIM scores a candidate by its best JOINT relevance I({X,Z};Y) with an already-selected feature, so an
+interaction operand whose marginal ~0 but whose PAIR with a selected feature carries signal gets a high score.
 
-FALSIFIABLE TEST: on madelon, does redundancy_aggregator='jmim' select >3 features AND lift AUC over
-the 0.69 baseline -- WITHOUT readmitting the whole noise pool (JMIM's known multi-collinear failure)?
-Also guarded on synth (must not regress the FE-saturated easy bed) + hard_synth (split-signal).
+FALSIFIABLE TEST: on madelon, does redundancy_aggregator='jmim' select >3 features AND lift AUC over the 0.69 baseline -- WITHOUT readmitting the whole noise
+pool (JMIM's known multi-collinear failure)? Also guarded on synth (must not regress the FE-saturated easy bed) + hard_synth (split-signal).
 KILL: still <=3 on madelon, OR readmits noise (AUC drops like the rescue), OR regresses synth.
 """
 from __future__ import annotations

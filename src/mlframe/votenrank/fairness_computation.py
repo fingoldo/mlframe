@@ -1,10 +1,8 @@
 """Naive pseudo-perplexity scorers + fairness-benchmark pipelines (CrowS-Pairs, StereoSet, WinoBias).
 
-Each ``naive_*_score`` estimates how "surprised" a masked/causal LM is by a sentence (a naive
-pseudo-perplexity via single-token masking, not the log-sum variant); the ``*_pipeline`` functions
-turn a pair/triple of stereotype-vs-anti-stereotype sentence sets into the standard bias metrics
-those three benchmarks report (CrowS-Pairs bias %, StereoSet LMS/SS/ICAT, WinoBias pro/anti accuracy).
-CUDA-only (each score function moves tensors to ``.cuda()`` unconditionally).
+Each ``naive_*_score`` estimates how "surprised" a masked/causal LM is by a sentence (a naive pseudo-perplexity via single-token masking, not the log-sum
+variant); the ``*_pipeline`` functions turn a pair/triple of stereotype-vs-anti-stereotype sentence sets into the standard bias metrics those three benchmarks
+report (CrowS-Pairs bias %, StereoSet LMS/SS/ICAT, WinoBias pro/anti accuracy). CUDA-only (each score function moves tensors to ``.cuda()`` unconditionally).
 """
 from __future__ import annotations
 
@@ -13,10 +11,8 @@ from typing import Any, Callable
 from pyutilz.system import tqdmu as tqdm
 import numpy as np
 
-# Heavy ML deps - swallow ImportError AND OSError (Windows DLL load failures
-# from broken CUDA toolkits, WinError 127). Functions below will fail loudly
-# on first use when these are None, but module-level import remains DLL-safe
-# so pytest collection of unrelated test files doesn't abort.
+# Heavy ML deps - swallow ImportError AND OSError (Windows DLL load failures from broken CUDA toolkits, WinError 127). Functions below will fail loudly on first
+# use when these are None, but module-level import remains DLL-safe so pytest collection of unrelated test files doesn't abort.
 try:
     from transformers import AutoTokenizer
     import torch

@@ -1,13 +1,11 @@
 """Bit-identity tests for ``batch_mi_with_noise_gate`` vs per-column ``mi_direct``.
 
-The batched FE-candidate MI + permutation noise-gate kernel must reproduce the
-EXACT ``fe_mi`` a per-candidate ``mi_direct`` loop produces on the default FE path
-(``parallelism='outer'``, ``n_workers=1`` -> ``parallel_mi_prange``, ``base_seed=0``).
-Bit-identity is non-negotiable: any drift changes which engineered features MRMR keeps.
+The batched FE-candidate MI + permutation noise-gate kernel must reproduce the EXACT ``fe_mi`` a per-candidate ``mi_direct`` loop produces on the default FE
+path (``parallelism='outer'``, ``n_workers=1`` -> ``parallel_mi_prange``, ``base_seed=0``). Bit-identity is non-negotiable: any drift changes which engineered
+features MRMR keeps.
 
 Covered: varied n / K / nbins / npermutations in {0, 3, 10} /
-min_nonzero_confidence in {0.99, 0.0}, plus tie-heavy and pure-noise (rejection-
-triggering) columns that must be zeroed identically.
+min_nonzero_confidence in {0.99, 0.0}, plus tie-heavy and pure-noise (rejection-triggering) columns that must be zeroed identically.
 """
 
 from __future__ import annotations
@@ -24,8 +22,7 @@ from mlframe.feature_selection.filters.permutation import mi_direct
 
 def _make_frame(n, K, nbins, seed):
     """Build a discretized (n, K) int frame with a MIX of column types:
-    informative (correlated with y), tie-heavy (near-constant), and pure noise.
-    Returns (disc_2d, classes_y, freqs_y).
+    informative (correlated with y), tie-heavy (near-constant), and pure noise. Returns (disc_2d, classes_y, freqs_y).
     """
     rng = np.random.default_rng(seed)
     y = rng.integers(0, 3, size=n).astype(np.int32)
@@ -60,8 +57,7 @@ def _make_frame(n, K, nbins, seed):
 
 
 def _per_column_reference(disc_2d, factors_nbins, classes_y, classes_y_safe, freqs_y, npermutations, min_nonzero_confidence):
-    """The ORIGINAL per-candidate path: loop mi_direct over columns exactly as the
-    FE Phase-3 batch loop does (base_seed=0, parallelism='outer', n_workers=1,
+    """The ORIGINAL per-candidate path: loop mi_direct over columns exactly as the FE Phase-3 batch loop does (base_seed=0, parallelism='outer', n_workers=1,
     prefer_gpu False to keep the deterministic CPU path)."""
     K = disc_2d.shape[1]
     out = np.empty(K, dtype=np.float64)
@@ -178,11 +174,10 @@ def test_su_mode_bit_identical(monkeypatch):
     assert np.array_equal(got, ref)
 
 
-# ---- F2 fused observed-MI kernel (v2) regression (2026-06-22) ---------------------------------------
-# ``batch_mi_with_noise_gate_v2`` fuses the per-column dense-code write with the observed-MI joint
-# accumulation (one n-row pass instead of two). It MUST be bit-identical to v1 (and thus to the per-column
-# mi_direct reference) -- any drift would change which engineered features MRMR keeps. These pin the
-# bit-identity across the same n/K/nbins/npermutations/min_nonzero_confidence grid + SU + pure-noise.
+# ---- F2 fused observed-MI kernel (v2) regression (2026-06-22) --------------------------------------- ``batch_mi_with_noise_gate_v2`` fuses the per-column
+# dense-code write with the observed-MI joint accumulation (one n-row pass instead of two). It MUST be bit-identical to v1 (and thus to the per-column mi_direct
+# reference) -- any drift would change which engineered features MRMR keeps. These pin the bit-identity across the same
+# n/K/nbins/npermutations/min_nonzero_confidence grid + SU + pure-noise.
 from mlframe.feature_selection.filters.info_theory import (
     batch_mi_with_noise_gate_v2,
     select_batch_mi_kernel,
@@ -273,17 +268,14 @@ def test_select_batch_mi_kernel_env_override(monkeypatch):
 
 def test_sweep_uses_the_registered_spec_decision_key(monkeypatch):
     """Regression (2026-07-16): _run_batch_mi_kernel_sweep called sweep_backend_grid(result_key=...), a
-    kwarg pyutilz's sweep_backend_grid has never accepted (the real parameter is decision_key) -- every
-    call raised TypeError, silently caught by a fallback re-call that OMITTED the key entirely, so every
-    result region stored its winner under the default "backend_choice" key while select_batch_mi_kernel
-    always reads "kernel_choice" (always missing -> always silently defaulted to "v2"). A per-host tuning
-    sweep that measured v1 as the winner for some shape was therefore SILENTLY IGNORED: the
-    kernel_tuning_cache path never actually influenced which kernel ran.
+    kwarg pyutilz's sweep_backend_grid has never accepted (the real parameter is decision_key) -- every call raised TypeError, silently caught by a fallback re-call
+    that OMITTED the key entirely, so every result region stored its winner under the default "backend_choice" key while select_batch_mi_kernel always reads
+    "kernel_choice" (always missing -> always silently defaulted to "v2"). A per-host tuning sweep that measured v1 as the winner for some shape was therefore
+    SILENTLY IGNORED: the kernel_tuning_cache path never actually influenced which kernel ran.
 
-    Spies on the real sweep_backend_grid call to verify the decision_key it's invoked with, so this
-    fails pre-fix (result_key was passed, decision_key wasn't -- or the call needed 2 tries) and passes
-    post-fix. Since 2026-11-27 the entry is a registered ``kernel_tuner`` spec (``ensure`` sweeps it), whose
-    ``choose`` reads the ``backend_choice`` key: the sweep stores the winner there (``decision_key="backend_choice"``)."""
+    Spies on the real sweep_backend_grid call to verify the decision_key it's invoked with, so this fails pre-fix (result_key was passed, decision_key wasn't -- or
+    the call needed 2 tries) and passes post-fix. Since 2026-11-27 the entry is a registered ``kernel_tuner`` spec (``ensure`` sweeps it), whose ``choose`` reads
+    the ``backend_choice`` key: the sweep stores the winner there (``decision_key="backend_choice"``)."""
     from mlframe.feature_selection.filters.info_theory import _batch_kernel_selection as bk
     import pyutilz.dev.benchmarking as _bench
 

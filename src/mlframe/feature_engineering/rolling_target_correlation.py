@@ -1,15 +1,12 @@
 """``rolling_target_correlation_tracker``: dynamic, time-varying "most-correlated-with-target" feature.
 
 Source: Ubiquant Market Prediction 2nd place -- "average by time_id for the most correlated feature with the
-target on the latest 1000 time_id with more than 31 observations." Feature SELECTION becomes itself a
-rolling-window operation: which feature is most predictive can drift over time (a regime shift, a market
-condition change), so recomputing "the current best single feature" on a trailing window and emitting its
-own value as a dynamic column captures that drift, rather than a static one-time correlation computed once
-over the whole training set and then frozen.
+target on the latest 1000 time_id with more than 31 observations." Feature SELECTION becomes itself a rolling-window operation: which feature is most predictive
+can drift over time (a regime shift, a market condition change), so recomputing "the current best single feature" on a trailing window and emitting its own
+value as a dynamic column captures that drift, rather than a static one-time correlation computed once over the whole training set and then frozen.
 
-Leakage discipline: the correlation used to SELECT the best feature at row ``i`` is computed over a
-STRICTLY PAST window (rows ``i-window .. i-1``, via a ``.shift(1)`` before the rolling correlation) -- row
-``i``'s own target is never used to decide which feature row ``i`` should read from. The VALUE gathered for
+Leakage discipline: the correlation used to SELECT the best feature at row ``i`` is computed over a STRICTLY PAST window (rows ``i-window .. i-1``, via a
+``.shift(1)`` before the rolling correlation) -- row ``i``'s own target is never used to decide which feature row ``i`` should read from. The VALUE gathered for
 row ``i`` is that (already-selected) feature's own current value, legitimately available at prediction time.
 """
 from __future__ import annotations
@@ -34,8 +31,7 @@ def rolling_target_correlation_tracker(
     Parameters
     ----------
     X
-        Feature frame, ROW-ORDERED (e.g. by time); row ``i``'s neighbors ``i-window..i-1`` are its trailing
-        window.
+        Feature frame, ROW-ORDERED (e.g. by time); row ``i``'s neighbors ``i-window..i-1`` are its trailing window.
     y
         ``(n,)`` target, same row order as ``X``.
     window

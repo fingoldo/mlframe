@@ -1,16 +1,12 @@
 """Bench: prune the wasted per-candidate melts in the hoisted CPU-CMI fast path.
 
-The DEFAULT wellbore redundancy path (MLFRAME_CMI_YZ_HOIST=1) is
-``_cpu_cmi_loop_hoisted_parallel`` -> ``_cmi_one_fixed_yz``, which for EACH
-candidate calls the full ``merge_vars`` twice:
+The DEFAULT wellbore redundancy path (MLFRAME_CMI_YZ_HOIST=1) is ``_cpu_cmi_loop_hoisted_parallel`` -> ``_cmi_one_fixed_yz``, which for EACH candidate calls the
+full ``merge_vars`` twice:
   * H(X,Z): merge_vars(xz) -> builds+remaps a length-n final_classes it discards.
-  * H(X,Y,Z): classes_yz.copy() (length n) + merge_vars melt onto it -> again a
-    discarded final_classes + remap.
+  * H(X,Y,Z): classes_yz.copy() (length n) + merge_vars melt onto it -> again a discarded final_classes + remap.
 
-``conditional_mi`` itself already avoids BOTH via the pruned freqs-only kernels
-``_entropy_xz_fused`` (joint_freqs_2var for the 2-var X u Z) and
-``_entropy_x_onto_classes`` (read-only melt of X onto the precomputed YZ classes,
-no copy, no remap). The hoisted fast path never adopted them.
+``conditional_mi`` itself already avoids BOTH via the pruned freqs-only kernels ``_entropy_xz_fused`` (joint_freqs_2var for the 2-var X u Z) and
+``_entropy_x_onto_classes`` (read-only melt of X onto the precomputed YZ classes, no copy, no remap). The hoisted fast path never adopted them.
 
 This bench A/Bs the OLD (merge_vars) vs NEW (pruned) per-candidate kernel at the
 real redundancy shape (n=30k screen subsample, p candidates, nbins~10-16, |Z|=1)

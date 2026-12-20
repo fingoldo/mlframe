@@ -2,27 +2,17 @@
 
 Covers the MEDIUM-tier fixes applied to `src/mlframe/training/composite*.py`:
 
-- M-COMP-M1: duplicate `from collections import deque` inside
-  ``CompositeTargetEstimator.update`` (the module already imports deque
-  at top). The test asserts the module-level deque is what gets used
-  and that no inner re-import survives in the function source.
-- M-COMP-M2: caches in ``composite_ensemble`` were labelled "LRU" but
-  the implementation was FIFO (no access-time bump). After the fix the
-  caches are backed by ``OrderedDict.move_to_end`` and behave as real
-  LRU.
-- M-COMP-M3: time-index Spearman demoter used ``argsort(argsort(x))``
-  which assigns arbitrary positions to tied values. The fix routes
-  through ``scipy.stats.rankdata`` (fractional ranks); the test feeds
-  a tied column that the old path would have wrongly demoted and
-  asserts the new path scores it below the threshold.
-- M-COMP-M4: stdlib imports promoted to module top in
-  ``composite_cache.py`` and ``composite_provenance.py``. Behavioural
-  test exercises the DiscoveryCache set/get round-trip and asserts no
-  lazy re-import marker is left behind in the source.
-- M-COMP-M5: ``feature_importances_`` / ``coef_`` / ``intercept_`` were
-  already raising ``NotFittedError`` (Wave-2 H-COMP-14); the M5 fix
-  unifies ``get_booster`` / ``booster_`` / ``n_features_in_`` to do the
-  same. Tests verify all six raise ``NotFittedError`` before fit.
+- M-COMP-M1: duplicate `from collections import deque` inside ``CompositeTargetEstimator.update`` (the module already imports deque at top). The test asserts
+  the module-level deque is what gets used and that no inner re-import survives in the function source.
+- M-COMP-M2: caches in ``composite_ensemble`` were labelled "LRU" but the implementation was FIFO (no access-time bump). After the fix the caches are backed by
+  ``OrderedDict.move_to_end`` and behave as real LRU.
+- M-COMP-M3: time-index Spearman demoter used ``argsort(argsort(x))`` which assigns arbitrary positions to tied values. The fix routes through
+  ``scipy.stats.rankdata`` (fractional ranks); the test feeds a tied column that the old path would have wrongly demoted and asserts the new path scores it below
+  the threshold.
+- M-COMP-M4: stdlib imports promoted to module top in ``composite_cache.py`` and ``composite_provenance.py``. Behavioural test exercises the DiscoveryCache
+  set/get round-trip and asserts no lazy re-import marker is left behind in the source.
+- M-COMP-M5: ``feature_importances_`` / ``coef_`` / ``intercept_`` were already raising ``NotFittedError`` (Wave-2 H-COMP-14); the M5 fix unifies
+  ``get_booster`` / ``booster_`` / ``n_features_in_`` to do the same. Tests verify all six raise ``NotFittedError`` before fit.
 """
 
 from __future__ import annotations
@@ -43,8 +33,7 @@ from mlframe.training.composite import ensemble as _cen
 
 def test_m1_update_uses_module_level_deque_no_local_reimport():
     """Behavioural: deque must be available via module-level binding,
-    i.e. ``composite_ensemble.deque`` resolves to ``collections.deque``
-    (not a lazy local). We verify by name resolution at module level.
+    i.e. ``composite_ensemble.deque`` resolves to ``collections.deque`` (not a lazy local). We verify by name resolution at module level.
     """
     from collections import deque as _deque
 
@@ -59,9 +48,8 @@ def test_m1_update_uses_module_level_deque_no_local_reimport():
 
 
 def test_m2_oof_cache_eviction_is_lru_not_fifo(monkeypatch):
-    """Real LRU: when an entry is re-accessed via ``_oof_cache_get``,
-    it should NOT be the next eviction candidate. Pre-fix the dict-only
-    impl would drop the oldest-INSERTED key regardless of last access.
+    """Real LRU: when an entry is re-accessed via ``_oof_cache_get``, it should NOT be the next eviction candidate. Pre-fix the dict-only impl would drop the
+    oldest-INSERTED key regardless of last access.
     """
     # Reset the module-level cache for an isolated test.
     # The get/put functions read these names from their defining module, so the patch must target it, not the facade.
@@ -87,10 +75,9 @@ def test_m2_oof_cache_eviction_is_lru_not_fifo(monkeypatch):
 def test_m2_dropout_predict_is_deterministic_no_refit():
     """Predict-time member dropout is a pure no-refit function of inputs.
 
-    The non-convex stacks (linear_stack / nnls_stack) previously refit a solver on a stashed train matrix
-    when a component failed at predict; that made predict batch-order-dependent and forced a multi-GB stash to
-    survive pickle. The deployed policy fills the failed column with that component's stored OOF mean and recombines
-    with the solved weights, deterministically.
+    The non-convex stacks (linear_stack / nnls_stack) previously refit a solver on a stashed train matrix when a component failed at predict; that made predict
+    batch-order-dependent and forced a multi-GB stash to survive pickle. The deployed policy fills the failed column with that component's stored OOF mean and
+    recombines with the solved weights, deterministically.
     """
     import numpy as np
     from mlframe.training.composite.ensemble import CompositeCrossTargetEnsemble
@@ -139,19 +126,16 @@ def test_m2_dropout_predict_is_deterministic_no_refit():
 def test_m3_spearman_demoter_handles_ties_with_rankdata():
     """``argsort(argsort(x))`` assigns arbitrary positions to tied values
     and inflates |Spearman| toward 1.0 on heavily-tied columns. The fix
-    uses ``scipy.stats.rankdata`` (fractional ranks) which keeps tied
-    values truly equal-rank, so a clearly non-monotonic column with
-    many ties no longer trips the >0.95 demote threshold.
+    uses ``scipy.stats.rankdata`` (fractional ranks) which keeps tied values truly equal-rank, so a clearly non-monotonic column with many ties no longer trips the
+    >0.95 demote threshold.
     """
     from scipy.stats import rankdata
 
     rng = np.random.default_rng(0)
     n = 500
     row_idx = np.arange(n, dtype=np.float64)
-    # A heavily-tied column where the unique values are reshuffled
-    # (definitely NOT a monotonic time index) but the argsort-of-argsort
-    # path can mislabel it because tied buckets get sequential integer
-    # ranks aligned to insertion order.
+    # A heavily-tied column where the unique values are reshuffled (definitely NOT a monotonic time index) but the argsort-of-argsort path can mislabel it because
+    # tied buckets get sequential integer ranks aligned to insertion order.
     col = np.repeat(rng.permutation(50).astype(np.float64), n // 50)
 
     # Old behaviour (argsort-of-argsort) - reproduce for comparison.
@@ -171,13 +155,9 @@ def test_m3_spearman_demoter_handles_ties_with_rankdata():
     old_corr = _abs_corr(old_ranks, row_idx)
     new_corr = _abs_corr(new_ranks, row_idx)
 
-    # Both ranking strategies must produce a low correlation on this
-    # heavily-tied non-monotonic column; the absolute value is what
-    # matters for the demote threshold (>0.95). On this fixture the
-    # rankdata path stays in the same low range as argsort-of-argsort
-    # rather than dramatically lower -- the bug it guards against is
-    # the OTHER direction (insertion-order ties producing a false
-    # monotonic signal). Both must be safely below 0.95.
+    # Both ranking strategies must produce a low correlation on this heavily-tied non-monotonic column; the absolute value is what matters for the demote threshold
+    # (>0.95). On this fixture the rankdata path stays in the same low range as argsort-of-argsort rather than dramatically lower -- the bug it guards against is the
+    # OTHER direction (insertion-order ties producing a false monotonic signal). Both must be safely below 0.95.
     assert new_corr < 0.95, f"Fixed Spearman {new_corr:.4f} unexpectedly above 0.95 demote threshold on a heavily-tied (non-monotonic) column."
     assert old_corr < 0.95, f"Reference argsort-of-argsort {old_corr:.4f} above threshold too; fixture not adversarial enough to differentiate."
 
@@ -216,9 +196,8 @@ def test_m3_spearman_demoter_uses_rankdata(monkeypatch):
 
 
 def test_m4_discovery_cache_round_trip(tmp_path):
-    """End-to-end set/get/invalidate/clear works after the lazy-import
-    cleanup. The cleanup is a no-functional-change refactor; this test
-    catches an accidental NameError from a missed promotion site.
+    """End-to-end set/get/invalidate/clear works after the lazy-import cleanup. The cleanup is a no-functional-change refactor; this test catches an accidental
+    NameError from a missed promotion site.
     """
     cache_dir = tmp_path / "discovery_cache"
     cache = _cc.DiscoveryCache(str(cache_dir), max_entries=4)
@@ -253,11 +232,8 @@ def test_m5_booster_raises_notfitted_before_fit():
 
 
 def test_m5_n_features_in_returns_none_before_fit():
-    """``n_features_in_`` is a metadata scalar with a long-standing
-    None-pre-fit convention in mlframe (introspection tools defensively
-    check ``if est.n_features_in_ is None: ...``). Distinct from
-    coefficient-style properties (``booster_`` / ``get_booster()``)
-    which DO raise NotFittedError pre-fit."""
+    """``n_features_in_`` is a metadata scalar with a long-standing None-pre-fit convention in mlframe (introspection tools defensively check ``if est.n_features_in_
+    is None: ...``). Distinct from coefficient-style properties (``booster_`` / ``get_booster()``) which DO raise NotFittedError pre-fit."""
     est = _ce.CompositeTargetEstimator(transform_name="diff", base_column="b")
     assert est.n_features_in_ is None
 

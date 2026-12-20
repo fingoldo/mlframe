@@ -2,19 +2,15 @@
 
 Motivation
 ----------
-A cProfile of the full-config suite at 200k attributed ~74% of suite wall to
-the BaselineDiagnostics ablation and flagged ``init_from_np2d`` (~0.82s tottime)
-as the binning hotspot. The ablation runs 6 bounded LightGBM fits per target
-(1 baseline + ``ablation_top_k`` drops), each rebuilding a fresh ``lgb.Dataset``
-from the SAME sampled frame, differing only by ONE dropped column. The premise:
+A cProfile of the full-config suite at 200k attributed ~74% of suite wall to the BaselineDiagnostics ablation and flagged ``init_from_np2d`` (~0.82s tottime) as
+the binning hotspot. The ablation runs 6 bounded LightGBM fits per target (1 baseline + ``ablation_top_k`` drops), each rebuilding a fresh ``lgb.Dataset`` from
+the SAME sampled frame, differing only by ONE dropped column. The premise:
 amortize binning by building the binned Dataset ONCE and reusing it.
 
 Two amortization leads were investigated:
 
-(a) Single full-feature ``lgb.Dataset`` built once, each ablation fit trained
-    with ``ignore_column`` to drop one column without re-binning.
-(b) Full-feature binned Dataset passed as ``reference=`` to each ablation
-    subset Dataset so bin boundaries are computed once and reused.
+(a) Single full-feature ``lgb.Dataset`` built once, each ablation fit trained with ``ignore_column`` to drop one column without re-binning.
+(b) Full-feature binned Dataset passed as ``reference=`` to each ablation subset Dataset so bin boundaries are computed once and reused.
 
 Verdict (measured here, LightGBM 4.6.0)
 ---------------------------------------
@@ -36,18 +32,14 @@ BOTH leads REJECTED. Neither is feasible AND bit-identical:
 
 Why the premise was misleading
 -------------------------------
-cProfile inflates deep pandas/numpy call timings ~10-13x vs wall (see
-CLAUDE.md "Calibrate against cProfile attribution overhead"). A warm wall-time
-microbench shows the binning pass (``Dataset.construct`` == ``init_from_np2d``)
-is only ~3.3-3.7% of a single fit's wall at 50k rows -- NOT the bottleneck.
-Even a hypothetical zero-cost binning amortization caps at ~3% of ablation wall,
-and it is not bit-identically achievable anyway. The real cost is tree-growing,
+cProfile inflates deep pandas/numpy call timings ~10-13x vs wall (see CLAUDE.md "Calibrate against cProfile attribution overhead"). A warm wall-time microbench
+shows the binning pass (``Dataset.construct`` == ``init_from_np2d``) is only ~3.3-3.7% of a single fit's wall at 50k rows -- NOT the bottleneck. Even a
+hypothetical zero-cost binning amortization caps at ~3% of ablation wall, and it is not bit-identically achievable anyway. The real cost is tree-growing,
 governed by ``quick_model_n_estimators`` (200) x ``ablation_top_k`` (5) = 6 fits.
 
 DOC finding (flagged, NOT changed -- accuracy-affecting default)
 ----------------------------------------------------------------
-``quick_model_n_estimators=200`` over-provisions a diagnostic whose only job is
-to rank FI and produce ablation deltas at percentage-point resolution. Measured
+``quick_model_n_estimators=200`` over-provisions a diagnostic whose only job is to rank FI and produce ablation deltas at percentage-point resolution. Measured
 FI-rank stability vs ne=200 on a 50k synthetic with 4 dominant features:
 
     ne= 50: wall=658ms  spearman=0.46  top5_overlap=4/5
@@ -56,11 +48,9 @@ FI-rank stability vs ne=200 on a 50k synthetic with 4 dominant features:
     ne=150: wall=1339ms spearman=0.84  top5_overlap=5/5  <-- identical top-5
     ne=200: wall=1677ms spearman=1.00  top5_overlap=5/5
 
-ne=150 keeps the identical top-5 dominant set at a ~20% wall cut. Below 150 the
-FI ranking drifts (top-5 overlap drops, Spearman < 0.7) and the ablation
-selection can change. Since FI-rank seeds which features get dropped, lowering
-``quick_model_n_estimators`` is genuinely accuracy-affecting -- left for the
-user to decide, NOT changed unilaterally.
+ne=150 keeps the identical top-5 dominant set at a ~20% wall cut. Below 150 the FI ranking drifts (top-5 overlap drops, Spearman < 0.7) and the ablation
+selection can change. Since FI-rank seeds which features get dropped, lowering ``quick_model_n_estimators`` is genuinely accuracy-affecting -- left for the user
+to decide, NOT changed unilaterally.
 
 Run: python -m mlframe.training._benchmarks.bench_ablation_shared_dataset
 """

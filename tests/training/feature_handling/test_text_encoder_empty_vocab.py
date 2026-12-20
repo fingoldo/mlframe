@@ -1,9 +1,7 @@
 """Regression: an all-empty / all-missing TF-IDF text column must NOT crash.
 
-sklearn ``TfidfVectorizer.fit`` raises ``ValueError: empty vocabulary`` when
-every document is empty (all-NaN / all-"" column, common on a tiny inner-CV
-fold). The encoder must degrade gracefully to a faithful, fixed-width matrix so
-the downstream concat layer keeps a stable schema instead of aborting the fit.
+sklearn ``TfidfVectorizer.fit`` raises ``ValueError: empty vocabulary`` when every document is empty (all-NaN / all-"" column, common on a tiny inner-CV fold).
+The encoder must degrade gracefully to a faithful, fixed-width matrix so the downstream concat layer keeps a stable schema instead of aborting the fit.
 """
 
 from __future__ import annotations

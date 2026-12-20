@@ -134,10 +134,8 @@ def test_create_date_features_dtypes(df_lib):
 # -----------------------------------------------------------------
 # 2026-04-19 — silent column-overwrite WARN sensor
 # -----------------------------------------------------------------
-# Pre-fix: create_date_features did `df[col + "_" + method] = ...`
-# with no collision check. A user column `date_year` (say, fiscal
-# year engineered upstream) got silently overwritten with calendar
-# year. No warning, no log line — data corruption.
+# Pre-fix: create_date_features did `df[col + "_" + method] = ...` with no collision check. A user column `date_year` (say, fiscal year engineered upstream) got
+# silently overwritten with calendar year. No warning, no log line — data corruption.
 
 
 def test_create_date_features_warns_on_column_clash_pandas(caplog):
@@ -179,8 +177,7 @@ def test_create_date_features_warns_on_column_clash_polars(caplog):
 
 
 def test_create_date_features_no_warn_without_clash(caplog):
-    """False-positive sensor: clean input must not warn (this runs on
-    every pipeline; false positives would spam logs)."""
+    """False-positive sensor: clean input must not warn (this runs on every pipeline; false positives would spam logs)."""
     import logging
     from datetime import datetime
 
@@ -193,8 +190,7 @@ def test_create_date_features_no_warn_without_clash(caplog):
 
 
 class TestResolvePandasMethod:
-    """Guards the getattr-once date-field resolver (extracts each pandas .dt
-    field once instead of hasattr-then-getattr extracting it twice)."""
+    """Guards the getattr-once date-field resolver (extracts each pandas .dt field once instead of hasattr-then-getattr extracting it twice)."""
 
     def _dt(self):
         """Build a 300-point hourly-stride pandas datetime accessor shared by the resolver tests."""
@@ -239,12 +235,10 @@ class TestResolvePandasMethod:
 
 
 def test_cyclical_pass_reuses_precomputed_date_fields_not_redecode(monkeypatch):
-    """create_date_features must NOT re-decode .dt for cyclical periods whose integer field
-    it already extracted (day/weekday/month/day_of_year overlap the default cyclical periods).
-    Pre-fix the pandas cyclical branch called _resolve_pandas_method once per cyclical period,
-    re-walking the int64-ns array; the fix reuses the already-extracted integer column.
-    Spy on _resolve_pandas_method: with the default methods+periods only `hour` (the single
-    cyclical period absent from the integer methods) may be resolved during the cyclical pass."""
+    """create_date_features must NOT re-decode .dt for cyclical periods whose integer field it already extracted (day/weekday/month/day_of_year overlap the default
+    cyclical periods). Pre-fix the pandas cyclical branch called _resolve_pandas_method once per cyclical period, re-walking the int64-ns array; the fix reuses the
+    already-extracted integer column. Spy on _resolve_pandas_method: with the default methods+periods only `hour` (the single cyclical period absent from the
+    integer methods) may be resolved during the cyclical pass."""
     import mlframe.feature_engineering.basic as basic
 
     dates = [datetime(2023, 1, 1) + timedelta(hours=i * 7) for i in range(200)]
@@ -261,8 +255,7 @@ def test_cyclical_pass_reuses_precomputed_date_fields_not_redecode(monkeypatch):
     monkeypatch.setattr(basic, "_resolve_pandas_method", spy)
     out = basic.create_date_features(df, cols=["ts"])
 
-    # Float (kind 'f') resolutions happen ONLY in the cyclical pass. With reuse, the only
-    # cyclical period not already extracted as an integer field is `hour`.
+    # Float (kind 'f') resolutions happen ONLY in the cyclical pass. With reuse, the only cyclical period not already extracted as an integer field is `hour`.
     float_methods = sorted({m for m, k in calls if k == "f"})
     assert float_methods == [
         "hour"
@@ -335,9 +328,8 @@ def test_cyclical_sincos_njit_dispatches_to_parallel_above_threshold(monkeypatch
 def test_cyclical_periods_follow_explicitly_requested_methods():
     """An explicit ``methods`` set must not silently gain cyclical pairs for parts it never named.
 
-    Defaulting ``cyclical_periods`` to the full hour/day/weekday/month/day_of_year list regardless of
-    ``methods`` meant a caller asking for {hour, day, weekday} also received month_sin/cos and
-    day_of_year_sin/cos -- features the suite's own redundancy analyzer then flagged as near-duplicates
+    Defaulting ``cyclical_periods`` to the full hour/day/weekday/month/day_of_year list regardless of ``methods`` meant a caller asking for {hour, day, weekday}
+    also received month_sin/cos and day_of_year_sin/cos -- features the suite's own redundancy analyzer then flagged as near-duplicates
     (|r|=0.97) and auto-dropped. The caller never asked for them in the first place.
     """
     df = pd.DataFrame({"ts": pd.to_datetime([datetime(2024, 1, 1) + timedelta(hours=7 * i) for i in range(60)])})

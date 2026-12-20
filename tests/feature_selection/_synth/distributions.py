@@ -1,47 +1,33 @@
 """Realistic-distribution synthetic data generation for MRMR feature-selection tests.
 
-The historical MRMR test suite drew every operand from ``np.random.rand`` -- i.e.
-a clean uniform marginal. Real tabular features are almost never uniform: they are
-skewed (income, counts), heavy-tailed (durations, prices), bimodal (mixtures of
-sub-populations), or carry a few gross outliers (sensor glitches, data-entry
-errors). MI is monotone-invariant, so the GENUINE signal a formula encodes is the
-SAME regardless of the marginal shape of its operands -- which makes varied
-marginals the perfect stress test: a selector that recovers ``a**2/b`` under
-uniform inputs but loses it under lognormal/outlier inputs has a *robustness* bug,
+The historical MRMR test suite drew every operand from ``np.random.rand`` -- i.e. a clean uniform marginal. Real tabular features are almost never uniform: they
+are skewed (income, counts), heavy-tailed (durations, prices), bimodal (mixtures of sub-populations), or carry a few gross outliers (sensor glitches, data-entry
+errors). MI is monotone-invariant, so the GENUINE signal a formula encodes is the SAME regardless of the marginal shape of its operands -- which makes varied
+marginals the perfect stress test: a selector that recovers ``a**2/b`` under uniform inputs but loses it under lognormal/outlier inputs has a *robustness* bug,
 not a data-shape mismatch.
 
 This module provides three composable, fully-seeded pieces:
 
-1. A **distribution REGISTRY** (:data:`DISTRIBUTIONS`): name -> ``(rng, n) -> float64``
-   sampler. Families: ``uniform``, ``normal``, ``lognormal``, ``exponential``,
-   ``gamma``, ``student_t`` (df=3, heavy-tailed), ``pareto`` (power-law),
-   ``beta_u`` (Beta(0.5,0.5), a U-shape that piles mass at both ends), and
+1. A **distribution REGISTRY** (:data:`DISTRIBUTIONS`): name -> ``(rng, n) -> float64`` sampler. Families: ``uniform``, ``normal``, ``lognormal``,
+   ``exponential``, ``gamma``, ``student_t`` (df=3, heavy-tailed), ``pareto`` (power-law), ``beta_u`` (Beta(0.5,0.5), a U-shape that piles mass at both ends), and
    ``bimodal`` (a two-component Gaussian mixture).
 
 2. :func:`with_outliers` -- inject a small fraction (1-5%) of gross outliers into
    any array, scaled to its own spread, for the "dirty real data" profile.
 
 3. **DOMAIN-AWARE** sampling (:func:`sample_operand`, :func:`sample_operands`):
-   each operand carries a declarative DOMAIN TAG -- ``"any"``, ``"positive"``
-   (a log/sqrt argument or a multiplicative factor that must stay > 0), or
-   ``"divisor"`` (a denominator that must stay bounded away from 0). The sampler
-   *picks or transforms* the chosen family so the realised values honour the
-   domain, so a formula like ``log(c)`` or ``a/b`` is always well defined -- no
-   ``log`` of a negative, no division by ~0 blow-up -- WITHOUT any per-formula
-   special-casing. The domain rule lives on the operand, not in the formula; that
-   declarative separation is the "elegant" bar.
+   each operand carries a declarative DOMAIN TAG -- ``"any"``, ``"positive"`` (a log/sqrt argument or a multiplicative factor that must stay > 0), or ``"divisor"``
+   (a denominator that must stay bounded away from 0). The sampler *picks or transforms* the chosen family so the realised values honour the domain, so a formula
+   like ``log(c)`` or ``a/b`` is always well defined -- no ``log`` of a negative, no division by ~0 blow-up -- WITHOUT any per-formula special-casing. The domain
+   rule lives on the operand, not in the formula; that declarative separation is the "elegant" bar.
 
-Everything is reproducible: every sampler takes a ``numpy.random.Generator`` and
-draws only from it, so a fixed seed yields byte-identical data. Per-operand family
-selection for the "mixed" profile is itself derived deterministically from the
-operand name + seed (:func:`family_for_operand`), so a profile is a pure function
-of ``(profile_name, seed, n, operand_names, domains)``.
+Everything is reproducible: every sampler takes a ``numpy.random.Generator`` and draws only from it, so a fixed seed yields byte-identical data. Per-operand
+family selection for the "mixed" profile is itself derived deterministically from the operand name + seed (:func:`family_for_operand`), so a profile is a pure
+function of ``(profile_name, seed, n, operand_names, domains)``.
 
-Design note -- why transform, not reject-sample: to keep a heavy-tailed *shape*
-while guaranteeing positivity we apply a monotone, shape-preserving map (shift to a
-positive support, or ``abs``/``exp``). Monotone maps do not change MI, so the
-genuine signal the formula encodes is preserved exactly -- the realised operand is
-still "lognormal-shaped" (or t-shaped, etc.), just relocated to a legal domain.
+Design note -- why transform, not reject-sample: to keep a heavy-tailed *shape* while guaranteeing positivity we apply a monotone, shape-preserving map (shift
+to a positive support, or ``abs``/``exp``). Monotone maps do not change MI, so the genuine signal the formula encodes is preserved exactly -- the realised
+operand is still "lognormal-shaped" (or t-shaped, etc.), just relocated to a legal domain.
 """
 
 from __future__ import annotations
@@ -64,8 +50,7 @@ DOMAIN_ANY = "any"
 DOMAIN_POSITIVE = "positive"
 DOMAIN_DIVISOR = "divisor"
 
-# Floors chosen so log/sqrt are well conditioned and a/b has bounded magnitude
-# while leaving the heavy tail intact (the tail is on the high side; only the low
+# Floors chosen so log/sqrt are well conditioned and a/b has bounded magnitude while leaving the heavy tail intact (the tail is on the high side; only the low
 # side is clipped/shifted).
 POSITIVE_FLOOR = 1e-3
 DIVISOR_FLOOR = 0.25
@@ -74,9 +59,8 @@ DIVISOR_FLOOR = 0.25
 # ---------------------------------------------------------------------------
 # Distribution registry: name -> (rng, n) -> float64 array
 # ---------------------------------------------------------------------------
-# Each sampler returns an unconstrained draw of the named family; domain
-# enforcement is layered on top by ``sample_operand`` (so the registry stays a
-# clean catalogue of marginal SHAPES, orthogonal to operand domains).
+# Each sampler returns an unconstrained draw of the named family; domain enforcement is layered on top by ``sample_operand`` (so the registry stays a clean
+# catalogue of marginal SHAPES, orthogonal to operand domains).
 
 
 def _uniform(rng: np.random.Generator, n: int) -> np.ndarray:
@@ -107,29 +91,25 @@ def _gamma(rng: np.random.Generator, n: int) -> np.ndarray:
 
 
 def _student_t(rng: np.random.Generator, n: int) -> np.ndarray:
-    # df=3 -> finite mean/variance but heavy tails (kurtosis undefined at df<=4);
-    # the canonical "heavy-tailed with extreme excursions" marginal.
+    # df=3 -> finite mean/variance but heavy tails (kurtosis undefined at df<=4); the canonical "heavy-tailed with extreme excursions" marginal.
     """Student t."""
     return rng.standard_t(df=3, size=n).astype(np.float64)
 
 
 def _pareto(rng: np.random.Generator, n: int) -> np.ndarray:
-    # Lomax/Pareto-II via numpy's pareto (shape a=2.0). Power-law right tail,
-    # strictly positive. Values are (1+X) so support starts at 0.
+    # Lomax/Pareto-II via numpy's pareto (shape a=2.0). Power-law right tail, strictly positive. Values are (1+X) so support starts at 0.
     """Returns ``rng.pareto(a=2.0, size=n).astype(np.float64)``."""
     return rng.pareto(a=2.0, size=n).astype(np.float64)
 
 
 def _beta_u(rng: np.random.Generator, n: int) -> np.ndarray:
-    # Beta(0.5, 0.5): U-shaped on (0,1) -- mass piles at both 0 and 1, the
-    # opposite of a bell. Stresses bin-edge / quantile-discretization paths.
+    # Beta(0.5, 0.5): U-shaped on (0,1) -- mass piles at both 0 and 1, the opposite of a bell. Stresses bin-edge / quantile-discretization paths.
     """Beta u."""
     return rng.beta(a=0.5, b=0.5, size=n).astype(np.float64)
 
 
 def _bimodal(rng: np.random.Generator, n: int) -> np.ndarray:
-    # Two-component Gaussian mixture (modes at -3 and +3): a mixture-of-
-    # subpopulations marginal that no single unimodal family captures.
+    # Two-component Gaussian mixture (modes at -3 and +3): a mixture-of-subpopulations marginal that no single unimodal family captures.
     """Returns ``(centers + rng.normal(0.0, 1.0, n)).astype(np.float64)`` (after 2 setup steps)."""
     comp = rng.integers(0, 2, size=n)
     centers = np.where(comp == 0, -3.0, 3.0)
@@ -148,9 +128,8 @@ DISTRIBUTIONS: Dict[str, Callable[[np.random.Generator, int], np.ndarray]] = {
     "bimodal": _bimodal,
 }
 
-# Families that are ALREADY strictly positive -- usable directly for a positive
-# operand with NO transform, so the heavy tail is preserved verbatim. (uniform is
-# >= 0 but can be ~0, so it needs a floor; it is intentionally NOT listed here.)
+# Families that are ALREADY strictly positive -- usable directly for a positive operand with NO transform, so the heavy tail is preserved verbatim. (uniform is >=
+# 0 but can be ~0, so it needs a floor; it is intentionally NOT listed here.)
 _POSITIVE_FAMILIES = ("lognormal", "exponential", "gamma", "pareto", "beta_u")
 
 # Families safe to use for the "heavy-tailed" profile (skewed / fat-tailed shapes).
@@ -168,16 +147,12 @@ def with_outliers(
     frac: float = 0.02,
     mag: float = 10.0,
 ) -> np.ndarray:
-    """Return a copy of ``arr`` with ``frac`` of its entries replaced by gross
-    outliers, scaled to the array's own robust spread.
+    """Return a copy of ``arr`` with ``frac`` of its entries replaced by gross outliers, scaled to the array's own robust spread.
 
-    An outlier is placed at ``median +/- mag * IQR`` (sign random), so the
-    injected extremes dwarf the bulk of the data the way real sensor glitches /
-    data-entry errors do, while staying on the array's own scale (a lognormal
-    column gets lognormal-scale outliers, a t column gets t-scale outliers).
+    An outlier is placed at ``median +/- mag * IQR`` (sign random), so the injected extremes dwarf the bulk of the data the way real sensor glitches / data-entry
+    errors do, while staying on the array's own scale (a lognormal column gets lognormal-scale outliers, a t column gets t-scale outliers).
 
-    ``frac`` in [0, 1]; typical 0.01-0.05. ``mag`` is the IQR multiple. Always
-    leaves at least one non-outlier point. Reproducible: draws only from ``rng``.
+    ``frac`` in [0, 1]; typical 0.01-0.05. ``mag`` is the IQR multiple. Always leaves at least one non-outlier point. Reproducible: draws only from ``rng``.
 
     >>> import numpy as np
     >>> rng = np.random.default_rng(0)
@@ -211,17 +186,13 @@ def with_outliers(
 
 
 def _enforce_domain(arr: np.ndarray, domain: str) -> np.ndarray:
-    """Map ``arr`` into the legal range for ``domain`` with a MONOTONE transform
-    (so MI -- hence the genuine signal -- is preserved exactly).
+    """Map ``arr`` into the legal range for ``domain`` with a MONOTONE transform (so MI -- hence the genuine signal -- is preserved exactly).
 
     - ``DOMAIN_ANY``: returned unchanged.
-    - ``DOMAIN_POSITIVE``: shifted so the realised minimum sits at
-      ``POSITIVE_FLOOR``. For an already-positive family this is a no-op when the
-      min already clears the floor; otherwise the whole array is translated up by
-      a constant (a monotone shift). For symmetric families (normal, t, bimodal)
-      the shift can be large, which is fine -- the SHAPE is unchanged.
-    - ``DOMAIN_DIVISOR``: same shift but to the larger ``DIVISOR_FLOOR`` so the
-      reciprocal stays bounded.
+    - ``DOMAIN_POSITIVE``: shifted so the realised minimum sits at ``POSITIVE_FLOOR``. For an already-positive family this is a no-op when the min already clears
+      the floor; otherwise the whole array is translated up by a constant (a monotone shift). For symmetric families (normal, t, bimodal) the shift can be large,
+      which is fine -- the SHAPE is unchanged.
+    - ``DOMAIN_DIVISOR``: same shift but to the larger ``DIVISOR_FLOOR`` so the reciprocal stays bounded.
     """
     arr = np.asarray(arr, dtype=np.float64)
     if domain == DOMAIN_ANY:
@@ -246,14 +217,10 @@ def family_for_operand(
 ) -> str:
     """Deterministically choose a family for one operand from ``candidates``.
 
-    The choice is a pure function of ``(operand, seed)`` so the "mixed-per-feature"
-    profile is fully reproducible AND assigns DIFFERENT families to different
-    operands of the same formula. If the operand has a positivity domain
-    (``positive`` / ``divisor``), the candidate pool is restricted to families
-    that can host it without destroying the shape (already-positive families, or
-    families that survive a monotone shift) -- we still allow symmetric families
-    because ``_enforce_domain`` shifts them, but we prefer genuinely-positive ones
-    so a "positive lognormal operand" reads as lognormal, not shifted-normal.
+    The choice is a pure function of ``(operand, seed)`` so the "mixed-per-feature" profile is fully reproducible AND assigns DIFFERENT families to different
+    operands of the same formula. If the operand has a positivity domain (``positive`` / ``divisor``), the candidate pool is restricted to families that can host it
+    without destroying the shape (already-positive families, or families that survive a monotone shift) -- we still allow symmetric families because
+    ``_enforce_domain`` shifts them, but we prefer genuinely-positive ones so a "positive lognormal operand" reads as lognormal, not shifted-normal.
     """
     pool = list(candidates)
     if domain in (DOMAIN_POSITIVE, DOMAIN_DIVISOR):
@@ -277,19 +244,16 @@ def _str_to_int(s: str) -> int:
 # ---------------------------------------------------------------------------
 # Profiles
 # ---------------------------------------------------------------------------
-# A profile is a named recipe for HOW to sample every operand. Each profile maps
-# an operand (name + domain) to a family + optional outlier injection. Resolved
+# A profile is a named recipe for HOW to sample every operand. Each profile maps an operand (name + domain) to a family + optional outlier injection. Resolved
 # lazily by ``sample_operand`` so a profile is just a small spec dict.
 
 PROFILES: Dict[str, dict] = {
     # Baseline: the historical regime -- every operand uniform[0,1].
     "uniform": {"mode": "fixed", "family": "uniform", "outliers": None},
-    # Every operand a heavy-tailed / skewed family (the SAME one across operands),
-    # chosen per-operand from the heavy-tailed pool so a formula sees realistic
-    # fat tails everywhere.
+    # Every operand a heavy-tailed / skewed family (the SAME one across operands), chosen per-operand from the heavy-tailed pool so a formula sees realistic fat tails
+    # everywhere.
     "heavy_tailed": {"mode": "per_operand", "candidates": HEAVY_TAILED_FAMILIES, "outliers": None},
-    # Each operand a DIFFERENT family (full marginal heterogeneity), drawn from
-    # the entire registry deterministically by operand name.
+    # Each operand a DIFFERENT family (full marginal heterogeneity), drawn from the entire registry deterministically by operand name.
     "mixed": {"mode": "per_operand", "candidates": tuple(DISTRIBUTIONS.keys()), "outliers": None},
     # Uniform marginals but with 1-5% gross outliers injected into every operand.
     "with_outliers": {"mode": "fixed", "family": "uniform", "outliers": {"frac": 0.03, "mag": 15.0}},
@@ -312,10 +276,8 @@ def sample_operand(
 ) -> np.ndarray:
     """Sample one operand of length ``n`` honouring its ``domain`` under ``profile``.
 
-    ``rng`` supplies the actual draw (so consecutive operands consume the stream
-    reproducibly); ``seed`` only seeds the deterministic per-operand FAMILY choice
-    for ``per_operand`` profiles (kept separate from ``rng`` so adding an operand
-    does not reshuffle the others' families).
+    ``rng`` supplies the actual draw (so consecutive operands consume the stream reproducibly); ``seed`` only seeds the deterministic per-operand FAMILY choice for
+    ``per_operand`` profiles (kept separate from ``rng`` so adding an operand does not reshuffle the others' families).
     """
     spec = PROFILES[profile]
     if spec["mode"] == "fixed":
@@ -327,8 +289,7 @@ def sample_operand(
     out_spec = spec.get("outliers")
     if out_spec:
         arr = with_outliers(rng, arr, frac=out_spec["frac"], mag=out_spec["mag"])
-        # Re-enforce the domain AFTER outliers so a negative low-side outlier on a
-        # positive/divisor operand can't reintroduce a log-of-negative / blow-up.
+        # Re-enforce the domain AFTER outliers so a negative low-side outlier on a positive/divisor operand can't reintroduce a log-of-negative / blow-up.
         arr = _enforce_domain(arr, domain)
     return arr
 
@@ -341,10 +302,8 @@ def sample_operands(
 ) -> Dict[str, np.ndarray]:
     """Sample a whole operand dict ``{name: domain}`` reproducibly under ``profile``.
 
-    Returns ``{name: float64 array}``. A single ``Generator`` seeded by ``seed``
-    backs every draw, so the full operand set is a pure function of
-    ``(seed, n, domains, profile)``. Operand order follows ``domains`` insertion
-    order, so the RNG stream assignment is stable.
+    Returns ``{name: float64 array}``. A single ``Generator`` seeded by ``seed`` backs every draw, so the full operand set is a pure function of ``(seed, n,
+    domains, profile)``. Operand order follows ``domains`` insertion order, so the RNG stream assignment is stable.
 
     >>> import numpy as np
     >>> doms = {"a": "any", "b": "divisor", "c": "positive"}

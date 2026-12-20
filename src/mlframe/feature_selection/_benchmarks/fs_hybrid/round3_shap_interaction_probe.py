@@ -1,8 +1,7 @@
-"""Round-3 S3-1 probe: does interaction_aware=True let ShapProxiedFS recover the pure-interaction operands
-(inf_4*inf_5, etc.) that the additive SHAP proxy misses (recall stalls at 5/8)? Off vs on, on the interaction-
-heavy cells, measuring interaction-operand recovery + base recall + downstream honest-holdout AUC. The wired path
-(shap_proxied_fs.py:1500) is the additivity COALITION objective (base+sum Phi_ik), NOT the closed interaction-
-ranking (S2/B3/R1); candidates still go through honest revalidation. KILL if operands still absent or AUC flat.
+"""Round-3 S3-1 probe: does interaction_aware=True let ShapProxiedFS recover the pure-interaction operands (inf_4*inf_5, etc.) that the additive SHAP proxy misses
+(recall stalls at 5/8)? Off vs on, on the interaction-heavy cells, measuring interaction-operand recovery + base recall + downstream honest-holdout AUC. The
+wired path (shap_proxied_fs.py:1500) is the additivity COALITION objective (base+sum Phi_ik), NOT the closed interaction-ranking (S2/B3/R1); candidates still go
+through honest revalidation. KILL if operands still absent or AUC flat.
 """
 from __future__ import annotations
 from typing import Any

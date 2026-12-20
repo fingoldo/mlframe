@@ -1,17 +1,14 @@
 """Enforce declared label-implication rules on multi-label prediction matrices.
 
-Real multi-label problems often have known domain constraints of the form "label A is never true without
-label B" (A implies B) — e.g. a premium product tier implies the base tier, a fraud sub-category implies the
-parent fraud flag, an upsell implies the base subscription. A trained model has no way to know this unless it
-is baked into the loss, so its raw predictions can rank A above B even when the constraint is known to hold.
-``apply_logical_constraints`` is a rank-preserving post-processor: for every row that violates a declared
-implication, it SWAPS the two predicted values (rather than clipping/zeroing one), which fixes the ordering
-while leaving the marginal distribution of predicted scores completely unchanged — no recalibration needed.
+Real multi-label problems often have known domain constraints of the form "label A is never true without label B" (A implies B) — e.g. a premium product tier
+implies the base tier, a fraud sub-category implies the parent fraud flag, an upsell implies the base subscription. A trained model has no way to know this
+unless it is baked into the loss, so its raw predictions can rank A above B even when the constraint is known to hold. ``apply_logical_constraints`` is a
+rank-preserving post-processor: for every row that violates a declared implication, it SWAPS the two predicted values (rather than clipping/zeroing one), which
+fixes the ordering while leaving the marginal distribution of predicted scores completely unchanged — no recalibration needed.
 
 Backend: fused ``numba.njit`` kernels (single-thread and ``prange``-parallel) plus a cupy GPU path, with a
-numpy fallback. The winning backend depends on shape AND hardware (measured: njit_single wins at n=1,000,
-njit_parallel at n=100,000, cupy at n=1,000,000 — see ``_ktc_dispatch.py``), so the choice routes through
-``kernel_tuning_cache`` rather than a hardcoded threshold. All backends are bit-identical by construction
+numpy fallback. The winning backend depends on shape AND hardware (measured: njit_single wins at n=1,000, njit_parallel at n=100,000, cupy at n=1,000,000 — see
+``_ktc_dispatch.py``), so the choice routes through ``kernel_tuning_cache`` rather than a hardcoded threshold. All backends are bit-identical by construction
 (integer-index swaps, no floating-point reduction reordering).
 """
 from __future__ import annotations
@@ -95,10 +92,9 @@ def _apply_cupy(out: np.ndarray, rules_arr: np.ndarray) -> np.ndarray:
 def _apply_soft(preds: np.ndarray, rules: Sequence[tuple[int, int, float]]) -> np.ndarray:
     """Blend child/parent columns toward each other proportionally to per-rule confidence, on violating rows only.
 
-    At ``confidence=1.0`` this reduces exactly to the hard swap (full exchange of the two values); at
-    ``confidence=0.0`` it is a no-op. Used when a discovered "implication" holds most but not all of the
-    time (see ``discover_logical_constraints_soft``), so a rare true counter-example isn't forcibly
-    overwritten by a rule that's only mostly-reliable.
+    At ``confidence=1.0`` this reduces exactly to the hard swap (full exchange of the two values); at ``confidence=0.0`` it is a no-op. Used when a discovered
+    "implication" holds most but not all of the time (see ``discover_logical_constraints_soft``), so a rare true counter-example isn't forcibly overwritten by a
+    rule that's only mostly-reliable.
     """
     out = np.array(preds, dtype=np.float64, copy=True)
     if out.ndim != 2:
@@ -137,19 +133,14 @@ def apply_logical_constraints(
     preds
         ``(n_samples, n_labels)`` array of per-label scores/probabilities.
     rules
-        In ``mode="hard"`` (default): sequence of ``(child_idx, parent_idx)`` column-index pairs, each
-        meaning "label ``child_idx`` implies label ``parent_idx``" (child is never true without parent —
-        e.g. a premium tier implies the base tier). A row VIOLATES the rule when
-        ``preds[row, child_idx] > preds[row, parent_idx]``: the model predicts the dependent label more
-        strongly than the label it requires, which is domain-inconsistent.
-        In ``mode="soft"``: sequence of ``(child_idx, parent_idx, confidence)`` triples, ``confidence`` in
-        ``[0, 1]`` — how reliable the discovered rule is (typically from ``discover_logical_constraints_soft``).
+        In ``mode="hard"`` (default): sequence of ``(child_idx, parent_idx)`` column-index pairs, each meaning "label ``child_idx`` implies label ``parent_idx``" (child
+        is never true without parent — e.g. a premium tier implies the base tier). A row VIOLATES the rule when ``preds[row, child_idx] > preds[row, parent_idx]``: the
+        model predicts the dependent label more strongly than the label it requires, which is domain-inconsistent. In ``mode="soft"``: sequence of ``(child_idx,
+        parent_idx, confidence)`` triples, ``confidence`` in ``[0, 1]`` — how reliable the discovered rule is (typically from ``discover_logical_constraints_soft``).
     mode
-        ``"hard"`` (default, unchanged from the original implementation): fully swap the two columns on every
-        violating row — appropriate for a rule that is known to hold with zero counter-examples.
-        ``"soft"``: opt-in. Instead of a full swap, blend the two columns toward each other proportionally to
-        ``confidence`` (``new = (1-confidence)*old + confidence*swapped``) — appropriate for a rule that is
-        only mostly-reliable, so a rare true exception isn't forcibly overcorrected.
+        ``"hard"`` (default, unchanged from the original implementation): fully swap the two columns on every violating row — appropriate for a rule that is known to
+        hold with zero counter-examples. ``"soft"``: opt-in. Instead of a full swap, blend the two columns toward each other proportionally to ``confidence`` (``new =
+        (1-confidence)*old + confidence*swapped``) — appropriate for a rule that is only mostly-reliable, so a rare true exception isn't forcibly overcorrected.
 
     Returns
     -------
@@ -229,21 +220,18 @@ def discover_logical_constraints(
 ) -> list[tuple[int, int]]:
     """Auto-discover ``(child, parent)`` implication rules from historical labels with ZERO counter-examples.
 
-    A rule ``child implies parent`` is proposed only when the training data contains not one single row where
-    ``child == 1`` and ``parent == 0`` — i.e. the implication holds with certainty over the observed history,
-    not just "mostly". This is deliberately conservative: with real, noisy labels a threshold like "child=1,
-    parent=0 in <1% of rows" would flag spurious co-occurrence patterns as hard domain rules and start
-    corrupting predictions that were actually correct. Pass rules discovered here straight into
-    ``apply_logical_constraints``.
+    A rule ``child implies parent`` is proposed only when the training data contains not one single row where ``child == 1`` and ``parent == 0`` — i.e. the
+    implication holds with certainty over the observed history, not just "mostly". This is deliberately conservative: with real, noisy labels a threshold like
+    "child=1, parent=0 in <1% of rows" would flag spurious co-occurrence patterns as hard domain rules and start corrupting predictions that were actually correct.
+    Pass rules discovered here straight into ``apply_logical_constraints``.
 
     Parameters
     ----------
     y
         ``(n_samples, n_labels)`` binary (0/1) label matrix — historical/training labels, NOT predictions.
     min_child_support
-        Minimum number of positive (``child == 1``) rows required before a column is even considered as a
-        child in a candidate rule. Guards against trivially "discovering" a rule from a handful of positives
-        (e.g. 2 out of 2 positives happen to also have parent=1 -- not enough evidence to call it a law).
+        Minimum number of positive (``child == 1``) rows required before a column is even considered as a child in a candidate rule. Guards against trivially
+        "discovering" a rule from a handful of positives (e.g. 2 out of 2 positives happen to also have parent=1 -- not enough evidence to call it a law).
 
     Returns
     -------
@@ -262,9 +250,8 @@ def discover_logical_constraints(
     # counter_examples[c, p] = count of rows where child c == 1 AND parent p == 0.
     counter_examples = y_arr.T @ (1.0 - y_arr)
 
-    # Vectorised candidate mask: zero counter-examples, adequate child support, no self-pairs. Replaces an
-    # O(n_labels^2) Python double loop (the dominant cost at n_labels>=100 -- profiled: 100 labels =
-    # 10,000 pure-Python iterations per call) with boolean matrix ops + a single ``nonzero``/``argsort`` pass.
+    # Vectorised candidate mask: zero counter-examples, adequate child support, no self-pairs. Replaces an O(n_labels^2) Python double loop (the dominant cost at
+    # n_labels>=100 -- profiled: 100 labels = 10,000 pure-Python iterations per call) with boolean matrix ops + a single ``nonzero``/``argsort`` pass.
     candidate_mask = (counter_examples == 0.0) & (child_support[:, None] >= min_child_support)
     np.fill_diagonal(candidate_mask, False)
     c_idx, p_idx = np.nonzero(candidate_mask)
@@ -281,12 +268,10 @@ def discover_logical_constraints_soft(
 ) -> list[tuple[int, int, float]]:
     """Auto-discover ``(child, parent, confidence)`` implication rules that hold with confidence >= threshold.
 
-    ``discover_logical_constraints`` is deliberately strict (ZERO counter-examples) because feeding a
-    "mostly true" rule into a HARD swap would forcibly overcorrect the genuine exceptions. This variant
-    relaxes that: it also surfaces rules with a handful of counter-examples, each tagged with its empirical
-    confidence ``1 - counter_examples / child_support``, meant for ``apply_logical_constraints(..., mode="soft")``
-    which blends rather than forcibly swaps — so the rare true exception is only partially corrected instead
-    of being overwritten outright.
+    ``discover_logical_constraints`` is deliberately strict (ZERO counter-examples) because feeding a "mostly true" rule into a HARD swap would forcibly overcorrect
+    the genuine exceptions. This variant relaxes that: it also surfaces rules with a handful of counter-examples, each tagged with its empirical confidence ``1 -
+    counter_examples / child_support``, meant for ``apply_logical_constraints(..., mode="soft")`` which blends rather than forcibly swaps — so the rare true
+    exception is only partially corrected instead of being overwritten outright.
 
     Parameters
     ----------
@@ -295,9 +280,8 @@ def discover_logical_constraints_soft(
     min_child_support
         Minimum number of positive (``child == 1``) rows required before a column is considered as a child.
     min_confidence
-        Minimum ``1 - counter_examples / child_support`` required to surface a candidate rule (e.g. ``0.9``
-        keeps rules that hold on at least 90% of the child-positive rows). Perfect rules (confidence 1.0,
-        the same ones ``discover_logical_constraints`` would find) are included too.
+        Minimum ``1 - counter_examples / child_support`` required to surface a candidate rule (e.g. ``0.9`` keeps rules that hold on at least 90% of the child-positive
+        rows). Perfect rules (confidence 1.0, the same ones ``discover_logical_constraints`` would find) are included too.
 
     Returns
     -------

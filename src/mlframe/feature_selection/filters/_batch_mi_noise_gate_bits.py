@@ -15,8 +15,11 @@ whole matrix never exist at once; only the ``(P, K)`` MI, or the ``(K,)`` gated 
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import logging
 import threading
+from collections import OrderedDict
 from typing import Any, Optional
 
 import numpy as np
@@ -48,6 +51,9 @@ _PACK_SRC = r"""
 #ifndef B0
 #define B0 0
 #endif
+#ifndef WPT
+#define WPT 4
+#endif
 // coalescing-ok: the strided access is the per-column bin count px[kl * CAP + a], updated once per bin after the word loop: CAP atomics per thread against CAP times words coalesced bit-set writes
 extern "C" __global__ void pack_bins(const {DT}* __restrict__ disc, const long long n, const int k_total, const int k0, const int kg, const int words,
                                      const int kout, const int o0, unsigned long long* __restrict__ bits, long long* __restrict__ px) {
@@ -71,6 +77,38 @@ extern "C" __global__ void pack_bins(const {DT}* __restrict__ disc, const long l
         bits[((long long)(a + B0) * words + w) * kout + o0 + kl] = acc[a];  // kout columns per bit-set row, this launch fills columns o0 .. o0 + kg
         atomicAdd((unsigned long long*)&px[(long long)(o0 + kl) * CAP + a + B0], (unsigned long long)__popcll(acc[a]));
     }
+}
+// pack_bins with WPT words a thread: the bin counts of a column's words add up in registers and reach px in one atomicAdd a bin a thread (pack_bins made one a bin a word)
+// coalescing-ok: as pack_bins, lanes read adjacent columns of one row and write adjacent bit-set words; px takes one atomicAdd a bin a thread
+extern "C" __global__ void pack_bins_wpt(const {DT}* __restrict__ disc, const long long n, const int k_total, const int k0, const int kg, const int words,
+                                         const int kout, const int o0, unsigned long long* __restrict__ bits, long long* __restrict__ px) {
+    const int kl = blockIdx.x * blockDim.x + threadIdx.x;
+    if (kl >= kg) return;
+    const int col = k0 + kl;
+    unsigned int cnt[CAPT];
+    #pragma unroll
+    for (int a = 0; a < CAPT; ++a) cnt[a] = 0u;
+    const int w_end = min(words, (int)(blockIdx.y + 1) * WPT);
+    for (int w = blockIdx.y * WPT; w < w_end; ++w) {
+        unsigned long long acc[CAPT];
+        #pragma unroll
+        for (int a = 0; a < CAPT; ++a) acc[a] = 0ull;
+        const long long r0 = (long long)w * 64;
+        const int rows = (int)min(64LL, n - r0);
+        for (int r = 0; r < rows; ++r) {
+            const int code = (int)disc[(r0 + r) * k_total + col];
+            #pragma unroll
+            for (int a = 0; a < CAPT; ++a) acc[a] |= ((unsigned long long)(code == a + B0)) << r;
+        }
+        #pragma unroll
+        for (int a = 0; a < CAPT; ++a) {
+            bits[((long long)(a + B0) * words + w) * kout + o0 + kl] = acc[a];
+            cnt[a] += (unsigned int)__popcll(acc[a]);
+        }
+    }
+    #pragma unroll
+    for (int a = 0; a < CAPT; ++a)
+        if (cnt[a]) atomicAdd((unsigned long long*)&px[(long long)(o0 + kl) * CAP + a + B0], (unsigned long long)cnt[a]);
 }
 extern "C" __global__ void pack_cls(const int* __restrict__ y_all, const long long n, const int words, const int n_y,
                                     unsigned long long* __restrict__ cls, long long* __restrict__ cnt) {
@@ -154,6 +192,156 @@ extern "C" __global__ void colmax_multi(const unsigned long long* __restrict__ p
     m0 = m1 > m0 ? m1 : m0; m2 = m3 > m2 ? m3 : m2; m0 = m2 > m0 ? m2 : m0;
     out[g] = (long long)m0 + 1;  // the level count: one more than the largest code
 }
+// coalescing-ok: as pack_bins_multi, lanes read adjacent columns of a batch row and write adjacent bit-set words; px takes one atomicAdd a bin a thread
+// pack_bins_multi with WPT words a thread: the bin counts of a column's words add up in registers and reach px in one atomicAdd a bin a thread (pack_bins_multi made one a
+// bin a word: 100000 rows, 180 columns of 10 bins were 2.8 million atomics on 1800 counters)
+extern "C" __global__ void pack_bins_multi_wpt(const unsigned long long* __restrict__ ptrs, const long long* __restrict__ ld, const int* __restrict__ bstart, const int nb, const long long n,
+                                               const int words, const int g0, const int kg, unsigned long long* __restrict__ bits, long long* __restrict__ px) {
+    // coalescing-ok: the thread index is the COLUMN (kl -> col), so the lanes of a warp read adjacent columns of one batch row; ldb is the row step every lane takes together
+    const int kl = blockIdx.x * blockDim.x + threadIdx.x;
+    if (kl >= kg) return;
+    const int g = g0 + kl;
+    const int b = batch_of(bstart, nb, g);
+    const {DT}* __restrict__ disc = (const {DT}*)ptrs[b];
+    const long long ldb = ld[b];
+    const int col = g - bstart[b];
+    unsigned int cnt[CAPT];
+    #pragma unroll
+    for (int a = 0; a < CAPT; ++a) cnt[a] = 0u;
+    const int w_end = min(words, (int)(blockIdx.y + 1) * WPT);
+    for (int w = blockIdx.y * WPT; w < w_end; ++w) {
+        unsigned long long acc[CAPT];
+        #pragma unroll
+        for (int a = 0; a < CAPT; ++a) acc[a] = 0ull;
+        const long long r0 = (long long)w * 64;
+        const int rows = (int)min(64LL, n - r0);
+        for (int r = 0; r < rows; ++r) {
+            const int code = (int)disc[(r0 + r) * ldb + col];
+            #pragma unroll
+            for (int a = 0; a < CAPT; ++a) acc[a] |= ((unsigned long long)(code == a + B0)) << r;
+        }
+        #pragma unroll
+        for (int a = 0; a < CAPT; ++a) {
+            bits[((long long)(a + B0) * words + w) * kg + kl] = acc[a];
+            cnt[a] += (unsigned int)__popcll(acc[a]);
+        }
+    }
+    #pragma unroll
+    for (int a = 0; a < CAPT; ++a)
+        if (cnt[a]) atomicAdd((unsigned long long*)&px[(long long)kl * CAP + a + B0], (unsigned long long)cnt[a]);
+}
+// colmax_multi read every column by one thread walking all n rows (k threads in all: 180 columns kept 6 SMs at about 3 GB/s). colmax_rows_cap splits the rows: block
+// (x, b) reads row chunk x of batch b, its lanes laid over (row, column) so that neighbouring lanes read neighbouring codes of a row (a batch of w <= blockDim columns
+// takes blockDim / w rows a step; a wider one goes blockDim columns at a time). A lane folds its codes in registers, the block folds per column in shared memory, and one
+// atomicMax a column lands in ws[1 + g] (codes offset by 2^31, so the zero of a fresh workspace is below every int code). The last block to arrive (ws[0]) writes the level
+// counts out[g] = max + 1 and their maximum cap[0], and puts every word it read back to zero for the next call on the stream.
+__device__ __forceinline__ void colmax_publish(unsigned int* __restrict__ ws, long long* __restrict__ out, long long* __restrict__ cap, const int ntot, unsigned int* smax, bool* last) {
+    const int t = threadIdx.x;
+    if (t == 0) {
+        __threadfence();
+        *last = atomicAdd(&ws[0], 1u) == gridDim.x * gridDim.y - 1;
+    }
+    __syncthreads();
+    if (!*last) return;
+    __threadfence();
+    int top = -2147483647 - 1;
+    for (int g = t; g < ntot; g += blockDim.x) {
+        const int m = (int)(__ldcg(&ws[1 + g]) ^ 0x80000000u);
+        ws[1 + g] = 0u;
+        out[g] = (long long)m + 1;  // the level count: one more than the largest code
+        top = m > top ? m : top;
+    }
+    if (t == 0) smax[0] = 0u;
+    __syncthreads();
+    atomicMax(&smax[0], (unsigned int)top ^ 0x80000000u);
+    __syncthreads();
+    if (t == 0) {
+        cap[0] = (long long)(int)(smax[0] ^ 0x80000000u) + 1;
+        ws[0] = 0u;
+    }
+}
+extern "C" __global__ void colmax_rows_cap(const unsigned long long* __restrict__ ptrs, const long long* __restrict__ ld, const int* __restrict__ bstart, const int nb, const long long n,
+                                           const int ntot, const long long chunk, long long* __restrict__ out, unsigned int* __restrict__ ws, long long* __restrict__ cap) {
+    __shared__ unsigned int smax[1024];
+    __shared__ bool last;
+    const int b = blockIdx.y;
+    const int t = threadIdx.x;
+    const int w = bstart[b + 1] - bstart[b];
+    const {DT}* __restrict__ disc = (const {DT}*)ptrs[b];
+    const long long ldb = ld[b];
+    const long long r_begin = (long long)blockIdx.x * chunk;
+    const long long r_end = min(n, r_begin + chunk);
+    for (int c0 = 0; c0 < w; c0 += blockDim.x) {
+        const int wc = min(w - c0, (int)blockDim.x);  // columns of this pass
+        const int step = blockDim.x / wc;               // rows a pass reads at once
+        if (t < wc) smax[t] = 0u;
+        __syncthreads();
+        const int col = t % wc, lane_row = t / wc;
+        if (lane_row < step) {
+            int m0 = -2147483647 - 1, m1 = m0, m2 = m0, m3 = m0;
+            const {DT}* __restrict__ p = disc + c0 + col;
+            long long r = r_begin + lane_row;
+            for (; r + 3 * step < r_end; r += 4 * step) {  // four loads in flight a lane
+                const int a0 = (int)p[r * ldb], a1 = (int)p[(r + step) * ldb], a2 = (int)p[(r + 2 * step) * ldb], a3 = (int)p[(r + 3 * step) * ldb];
+                m0 = a0 > m0 ? a0 : m0; m1 = a1 > m1 ? a1 : m1; m2 = a2 > m2 ? a2 : m2; m3 = a3 > m3 ? a3 : m3;
+            }
+            for (; r < r_end; r += step) {
+                const int a0 = (int)p[r * ldb];
+                m0 = a0 > m0 ? a0 : m0;
+            }
+            m0 = m1 > m0 ? m1 : m0; m2 = m3 > m2 ? m3 : m2; m0 = m2 > m0 ? m2 : m0;
+            atomicMax(&smax[col], (unsigned int)m0 ^ 0x80000000u);
+        }
+        __syncthreads();
+        if (t < wc) atomicMax(&ws[1 + bstart[b] + c0 + t], smax[t]);
+        __syncthreads();
+    }
+    colmax_publish(ws, out, cap, ntot, smax, &last);
+}
+// colmax_rows_cap for batches the host found contiguous (row stride = width), on a 4-byte boundary and at most blockDim wide, of 1- or 2-byte codes: a lane reads a 4-byte
+// word (VPW codes) at a time and steps by S words, a multiple of w / gcd(w, VPW), so the codes of its words always belong to the same VPW columns and fold in VPW
+// registers; the chunk starts on a multiple of 4 rows, so its words start on the batch's word grid. The codes past the chunk's last whole word go one by one.
+extern "C" __global__ void colmax_rows_cap_vec(const unsigned long long* __restrict__ ptrs, const int* __restrict__ bstart, const long long n, const int ntot, const long long chunk,
+                                               long long* __restrict__ out, unsigned int* __restrict__ ws, long long* __restrict__ cap) {
+    __shared__ unsigned int smax[1024];
+    __shared__ bool last;
+    constexpr int VPW = sizeof({DT}) >= 4 ? 1 : (int)(4 / sizeof({DT}));  // the module is built for every code type; the host launches this kernel for 1- and 2-byte codes only
+    const int b = blockIdx.y;
+    const int t = threadIdx.x;
+    const int w = bstart[b + 1] - bstart[b];
+    const {DT}* __restrict__ disc = (const {DT}*)ptrs[b];
+    const long long r_begin = (long long)blockIdx.x * chunk;
+    const long long r_end = min(n, r_begin + chunk);
+    int gw = VPW;
+    while (w % gw) gw >>= 1;
+    const int L = w / gw;
+    const int S = ((int)blockDim.x / L) * L;
+    if (t < w) smax[t] = 0u;
+    __syncthreads();
+    if (t < S) {
+        const long long e_end = r_end * w;
+        const long long q_end = e_end / VPW;
+        const unsigned int* __restrict__ words = (const unsigned int*)disc;
+        int mk[VPW];
+        #pragma unroll
+        for (int k = 0; k < VPW; ++k) mk[k] = -2147483647 - 1;
+        const long long q_first = r_begin * w / VPW + t;
+        for (long long q = q_first; q < q_end; q += S) {
+            const unsigned int wv = words[q];
+            const {DT}* c = (const {DT}*)&wv;
+            #pragma unroll
+            for (int k = 0; k < VPW; ++k) mk[k] = (int)c[k] > mk[k] ? (int)c[k] : mk[k];
+        }
+        const int col0 = (int)((q_first * (long long)VPW) % w);
+        #pragma unroll
+        for (int k = 0; k < VPW; ++k) atomicMax(&smax[(col0 + k) % w], (unsigned int)mk[k] ^ 0x80000000u);
+        for (long long e = q_end * VPW + t; e < e_end; e += S) atomicMax(&smax[e % w], (unsigned int)(int)disc[e] ^ 0x80000000u);
+    }
+    __syncthreads();
+    if (t < w) atomicMax(&ws[1 + bstart[b] + t], smax[t]);
+    __syncthreads();
+    colmax_publish(ws, out, cap, ntot, smax, &last);
+}
 """
 
 _modules: dict = {}
@@ -162,7 +350,8 @@ _LOCK = threading.Lock()
 
 def _pack_module(cp: Any, cap: int, n_y: int, c_type: str, b0: int = 0, capt: "int | None" = None) -> Any:
     """The compiled packing kernels for ``cap`` bins, ``n_y`` classes and one code type, built once per process. ``b0`` / ``capt``: the tile of bins ``b0 .. b0 + capt`` one launch
-    packs (the bit sets of a thread are registers, so a column of more than ``PACK_TILE_BINS`` bins is packed in tiles; the default packs all ``cap`` bins at once)."""
+    packs (the bit sets of a thread are registers, so a column of more than ``PACK_TILE_BINS`` bins is packed in tiles; the default packs all ``cap`` bins at once).
+    """
     capt = int(cap) if capt is None else int(capt)
     key = (cap, n_y, c_type, int(b0), capt)
     with _LOCK:
@@ -241,6 +430,76 @@ def recall_observed(codes: Any, key: str) -> Optional[np.ndarray]:
     return entry[2]
 
 
+# GATE MEMO: the external-value route scores the same candidate chunk again when two base columns hold equal values (the pool keeps equal columns under different indices), and the
+# gated vector is a pure function of the codes, the shuffled targets, the bin counts and the confidence. Keyed by device content keys of the codes and the targets (16 bytes each cross the
+# bus), a repeat costs two hash launches instead of the gate, and its scores are not copied back a second time. The keys cost about a sixth of a gate per column, so only a caller whose
+# chunks do repeat opens a :func:`gate_memo_scope`: the external-value route, and the pair search of a fit with more than one FE step (a pair rejected in one step is gated
+# again in the next on the same chunk); within one FE step the pair-search chunks never repeat, and hashing them would cost more than every hit saves.
+_GATE_MEMO_LOCK = threading.Lock()
+_GATE_MEMO: "OrderedDict[tuple, tuple[np.ndarray, Optional[np.ndarray]]]" = OrderedDict()
+_GATE_MEMO_MAX_BYTES = 32 << 20
+_GATE_MEMO_SCOPE: "contextvars.ContextVar[bool]" = contextvars.ContextVar("mlframe_gate_memo_scope", default=False)
+
+
+@contextlib.contextmanager
+def gate_memo_scope() -> Any:
+    """Gate calls made inside the block (on this thread or task) look up and store their results in the gate memo."""
+    token = _GATE_MEMO_SCOPE.set(True)
+    try:
+        yield
+    finally:
+        _GATE_MEMO_SCOPE.reset(token)
+
+
+def _gate_memo_key(cp: Any, codes: Any, y_all: Any, nbins: np.ndarray, n_y: int, gate: tuple) -> Optional[tuple]:
+    """The memo key of one gate call, or ``None`` when an operand has no content key (a non-contiguous view)."""
+    from ._fe_gpu_batch._devices import crit_float_dtype
+    from ._fe_resident_operands import _content_hash
+    from ._resident_content_key import device_content_key
+
+    codes_key = device_content_key(cp, codes)
+    if codes_key is None:
+        return None
+    y_key = device_content_key(cp, y_all)
+    if y_key is None:
+        return None
+    return (codes_key, y_key, _content_hash(np.ascontiguousarray(nbins)), int(n_y), float(gate[0]), np.dtype(crit_float_dtype()).str)
+
+
+def _gate_memo_get(key: tuple, need_observed: bool) -> "Optional[tuple[np.ndarray, Optional[np.ndarray]]]":
+    """Copies of the stored ``(gated, observed)`` for ``key``; ``None`` on a miss, or when the caller needs the observed vector and the entry has none."""
+    with _GATE_MEMO_LOCK:
+        hit = _GATE_MEMO.get(key)
+        if hit is None or (need_observed and hit[1] is None):
+            return None
+        _GATE_MEMO.move_to_end(key)
+    return hit[0].copy(), None if hit[1] is None else hit[1].copy()
+
+
+def _gate_memo_put(key: Optional[tuple], gated: np.ndarray, observed: Optional[np.ndarray]) -> None:
+    """Store copies of one call's vectors and evict the oldest entries beyond the byte bound."""
+    if key is None:
+        return
+    entry = (gated.copy(), None if observed is None else observed.copy())
+    with _GATE_MEMO_LOCK:
+        _GATE_MEMO[key] = entry
+        _GATE_MEMO.move_to_end(key)
+        total = sum(g.nbytes + (0 if o is None else o.nbytes) for g, o in _GATE_MEMO.values())
+        while total > _GATE_MEMO_MAX_BYTES and len(_GATE_MEMO) > 1:
+            _, (g, o) = _GATE_MEMO.popitem(last=False)  # evict-ok: memo; a miss recomputes the gate
+            total -= g.nbytes + (0 if o is None else o.nbytes)
+
+
+def crit_scores_to_host(cp: Any, vec: Any) -> np.ndarray:
+    """Host double precision copy of the device MI vector ``vec``, carried in the criterion dtype: float32 by default (half the bytes), the values the float32 rounding of the double ones.
+    Rounding is monotone, so equal values stay equal and an ordering never reverses; two values within one float32 step may become equal."""
+    from ._fe_gpu_batch._devices import crit_float_dtype
+
+    # Intentional float64: MI output contract of the gate is double precision (the values carried in the criterion dtype)
+    out: np.ndarray = cp.asnumpy(vec.astype(crit_float_dtype(), copy=False)).astype(np.float64, copy=False)
+    return out
+
+
 def bits_gate_mi(d_disc: Any, nbins_arr: np.ndarray, d_y_all: Any, n_y: int, gate: "Optional[tuple]" = None, observed_key: Optional[str] = None) -> Optional[np.ndarray]:
     """``(P, K)`` plug-in MI (host double precision) of every column of the resident ``(n, K)`` codes against every row of the resident ``(P, n)`` target matrix, or ``None`` when the bit-set kernel does not apply.
 
@@ -249,6 +508,9 @@ def bits_gate_mi(d_disc: Any, nbins_arr: np.ndarray, d_y_all: Any, n_y: int, gat
 
     ``observed_key`` (a :func:`labels_key`) makes the call keep the UNGATED observed MI of every column for :func:`recall_observed`: the vector and the zeroing mask (one bit per column) cross the bus
     instead of the gated vector alone, and the next stage that needs the observed MI of the same columns (the family max-T gate) reads it instead of computing and copying it again.
+
+    The MI vector crosses in the criterion dtype (float32 by default, half the bytes) and is widened on the host: one copy serves the pair search and the family gate, and the family gate
+    rounds its own statistics to the same dtype (``_FamilyOnDevice``), so a tie in double precision is a tie here too.
 
     It declines a code type it has no packing kernel for, more bins than ``MAX_BINS``, class bit sets that do not fit a block's shared memory, and any device failure (the caller then runs the histogram gate).
     """
@@ -271,6 +533,13 @@ def bits_gate_mi(d_disc: Any, nbins_arr: np.ndarray, d_y_all: Any, n_y: int, gat
         if y_all.dtype != cp.int32:
             y_all = y_all.astype(cp.int32)
         n_perm = int(y_all.shape[0])
+        memo_key = _gate_memo_key(cp, codes, y_all, nbins, n_y, gate) if gate is not None and _GATE_MEMO_SCOPE.get() else None
+        if memo_key is not None:
+            hit = _gate_memo_get(memo_key, observed_key is not None)
+            if hit is not None:
+                if observed_key is not None and hit[1] is not None:  # need_observed: a hit then always carries the observed vector
+                    remember_observed(d_disc, observed_key, hit[1])
+                return hit[0]
         mod = _pack_module(cp, cap, n_y, _C_TYPES[codes.dtype])
         cls = cp.empty((n_perm, n_y, words), dtype=cp.uint64)
         cnt = cp.zeros((n_perm, n_y), dtype=cp.int64)
@@ -312,17 +581,24 @@ def bits_gate_mi(d_disc: Any, nbins_arr: np.ndarray, d_y_all: Any, n_y: int, gat
                 failed = ((out[1:] >= original[None, :]) & (original[None, :] > 0)).sum(axis=0)
                 zeroed = (original > 0) & (failed >= max_failed)
                 kept = cp.where(zeroed, 0.0, original)
-            if observed_key is not None:
-                # The ungated vector and the zeroing mask cross the bus (an eighth of a byte per column more than the gated vector alone); the gated vector is rebuilt on the host with the same values.
-                observed: np.ndarray = cp.asnumpy(original).astype(np.float64, copy=False)  # Intentional float64: MI output contract of the kernel is double precision
-                gated_host: np.ndarray = observed.copy()
-                if zeroed is not None:
-                    # the mask crosses packed, one bit per column
-                    packed = cp.asnumpy(cp.packbits(zeroed))
-                    gated_host[np.unpackbits(packed, count=int(zeroed.shape[0])).astype(np.bool_)] = 0.0
-                remember_observed(d_disc, observed_key, observed)
-                return gated_host
-            gated: np.ndarray = cp.asnumpy(kept).astype(np.float64, copy=False)  # Intentional float64: MI output contract of the kernel is double precision
+            from ._gpu_strict_fe._audit import audit_tag
+
+            # The score table the host search ranks its candidates on: a documented host handoff of one criterion-dtype number (and one mask bit) per scored column, filed
+            # under its own tag so the residency audit bounds it per column instead of counting it as an intermediate.
+            with audit_tag("noise_gate_scores_host"):
+                if observed_key is not None:
+                    # The ungated vector and the zeroing mask cross the bus (an eighth of a byte per column more than the gated vector alone); the gated vector is rebuilt on the host with the same values.
+                    observed: np.ndarray = crit_scores_to_host(cp, original)
+                    gated_host: np.ndarray = observed.copy()
+                    if zeroed is not None:
+                        # the mask crosses packed, one bit per column
+                        packed = cp.asnumpy(cp.packbits(zeroed))
+                        gated_host[np.unpackbits(packed, count=int(zeroed.shape[0])).astype(np.bool_)] = 0.0
+                    remember_observed(d_disc, observed_key, observed)
+                    _gate_memo_put(memo_key, gated_host, observed)
+                    return gated_host
+                gated: np.ndarray = crit_scores_to_host(cp, kept)
+            _gate_memo_put(memo_key, gated, None)
             return gated
         host: np.ndarray = cp.asnumpy(out).astype(np.float64, copy=False)  # Intentional float64: MI output contract of the kernel is double precision
         return host

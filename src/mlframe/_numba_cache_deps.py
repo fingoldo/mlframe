@@ -10,9 +10,12 @@ the kernels that depend on it, and nothing else. Kernels reaching a callee throu
 """
 from __future__ import annotations
 
+import atexit
+import getpass
 import hashlib
 import os
 import re
+import tempfile
 import threading
 from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 import logging
@@ -49,6 +52,86 @@ class _FileFacts(NamedTuple):
 
 # path -> (stamp, facts); facts are re-derived when the file's stamp moves.
 _FACTS: Dict[str, Tuple[Tuple[float, int], _FileFacts]] = {}
+
+
+#: Facts parsed by an earlier process, kept as JSON in the temp directory under ``MLFRAME_NUMBA_FACTS_CACHE`` (``0`` or empty value after the name turns it off). An entry is used only when the file's
+#: (mtime, size) still equals the stored stamp, so an edited file is parsed again and the entry replaced; reading a few hundred sources by regex cost about 0.45 s per process on one subpackage.
+_FACTS_FILE_ENV = "MLFRAME_NUMBA_FACTS_CACHE"
+_FACTS_ON_DISK: Dict[str, Any] = {}
+_FACTS_DISK_LOADED = False
+_FACTS_DISK_DIRTY = False
+
+
+def _user_tag() -> str:
+    """The login of the process owner (or its numeric id), so two users of one machine do not share a facts file in the shared temp directory."""
+    try:
+        return re.sub(r"[^A-Za-z0-9_.-]", "_", getpass.getuser())
+    except (KeyError, OSError, ImportError) as _exc:
+        logger.debug("login of the process owner unavailable (%s); the facts file is keyed by the process id", type(_exc).__name__)
+        return str(os.getpid())
+
+
+def _facts_file() -> Optional[str]:
+    """The JSON file of persisted facts, or None when the persistence is turned off."""
+    raw = os.environ.get(_FACTS_FILE_ENV)
+    if raw is not None and raw.strip().lower() in ("", "0", "false", "off", "no"):
+        return None
+    if raw:
+        return raw
+    tag = hashlib.sha1(_PACKAGES["mlframe"].encode(), usedforsecurity=False).hexdigest()[:12]  # one file per source tree: two checkouts do not share facts
+    return os.path.join(tempfile.gettempdir(), f"mlframe_numba_facts_v1_{_user_tag()}_{tag}.json")  # tmp-path-ok: the name carries the login of the process owner
+
+
+def _load_facts_from_disk() -> None:
+    """Read the persisted facts once per process; an unreadable or malformed file is ignored."""
+    global _FACTS_DISK_LOADED
+    _FACTS_DISK_LOADED = True
+    path = _facts_file()
+    if path is None:
+        return
+    try:
+        import orjson
+
+        with open(path, "rb") as f:
+            data = orjson.loads(f.read())
+        if isinstance(data, dict):
+            _FACTS_ON_DISK.update(data)
+    except (OSError, ValueError) as _exc:
+        logger.debug("persisted numba facts not loaded after %s", type(_exc).__name__)
+
+
+def _save_facts_to_disk() -> None:
+    """Write the facts of this process next to those of earlier ones (atomic replace); runs at exit when a file was parsed."""
+    path = _facts_file()
+    if path is None or not _FACTS_DISK_DIRTY:
+        return
+    try:
+        import orjson
+
+        with _LOCK:
+            merged = dict(_FACTS_ON_DISK)
+            for fpath, (stamp, facts) in _FACTS.items():
+                merged[fpath] = [stamp[0], stamp[1], sorted(facts.jit_names), [list(i) for i in facts.imports]]
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, "wb") as f:
+            f.write(orjson.dumps(merged))
+        os.replace(tmp, path)
+    except (OSError, TypeError, ValueError) as _exc:
+        logger.debug("numba facts not persisted after %s", type(_exc).__name__)
+
+
+def _facts_from_disk(path: str, stamp: Tuple[float, int]) -> Optional[_FileFacts]:
+    """The persisted facts of ``path`` when its stored (mtime, size) equals ``stamp``."""
+    if not _FACTS_DISK_LOADED:
+        _load_facts_from_disk()
+    entry = _FACTS_ON_DISK.get(path)
+    try:
+        if entry is None or float(entry[0]) != stamp[0] or int(entry[1]) != stamp[1]:
+            return None
+        return _FileFacts(frozenset(entry[2]), tuple(_Import(str(i[0]), str(i[1]), str(i[2])) for i in entry[3]))
+    except (TypeError, ValueError, IndexError) as _exc:
+        logger.debug("persisted numba facts of %s malformed (%s)", path, type(_exc).__name__)
+        return None
 
 
 def _stamp(path: str) -> Optional[Tuple[float, int]]:
@@ -113,6 +196,10 @@ def _facts(path: str) -> Optional[_FileFacts]:
         cached = _FACTS.get(path)
         if cached is not None and cached[0] == stamp:
             return cached[1]
+        persisted = _facts_from_disk(path, stamp)
+        if persisted is not None:
+            _FACTS[path] = (stamp, persisted)
+            return persisted
         try:
             with open(path, encoding="utf-8", errors="replace") as f:
                 text = f.read()
@@ -137,6 +224,10 @@ def _facts(path: str) -> Optional[_FileFacts]:
                     imports.append(_Import(pieces[-1], pieces[0], target))
         facts = _FileFacts(frozenset(jit_names), tuple(imports))
         _FACTS[path] = (stamp, facts)
+        global _FACTS_DISK_DIRTY
+        if not _FACTS_DISK_DIRTY:
+            _FACTS_DISK_DIRTY = True
+            atexit.register(_save_facts_to_disk)
     return facts
 
 
@@ -145,18 +236,33 @@ def _resolve_jit(module: str, name: str, seen: Set[Tuple[str, str]]) -> Optional
     if (module, name) in seen:
         return None
     seen.add((module, name))
-    path = _module_path(module)
-    facts = _facts(path) if path is not None else None
+    path = _once("module_path", module, _module_path)
+    facts = _once("facts", path, _facts) if path is not None else None
     if path is None or facts is None:
         return None
     if name in facts.jit_names:
-        return path
+        return str(path)
     for imp in facts.imports:
         if imp.local == name:
             hit = _resolve_jit(imp.module, imp.name, seen)
             if hit is not None:
                 return hit
     return None
+
+
+_WALK_MEMO: dict = {}  # per-process memo of the module paths, facts and stamps the dependency walks read: the walks of different kernel files share most of
+# their files, and each read stat-ed the file again (5190 facts reads and 5546 stats, 1.5 s of a 100000 x 500 fit); sources do not change under a running process
+_WALK_MISSING = object()
+
+
+def _once(kind: str, key: str, fn: Any) -> Any:
+    """``fn(key)`` computed once per process for the dependency walks (``clear_dependency_memos`` forgets it)."""
+    with _DEPENDENCY_LOCK:
+        got = _WALK_MEMO.get((kind, key), _WALK_MISSING)
+        if got is _WALK_MISSING:
+            got = fn(key)
+            _WALK_MEMO[(kind, key)] = got
+        return got
 
 
 _DEPENDENCY_FILES: dict = {}  # per-process memo: numba asks for the dependency list on every kernel cache load, and the walk stats every file each time
@@ -178,7 +284,7 @@ def dependency_files(py_file: str) -> List[str]:
             if current in visited:
                 continue
             visited.add(current)
-            facts = _facts(current)
+            facts = _once("facts", current, _facts)
             if facts is None:
                 continue
             for imp in facts.imports:
@@ -192,21 +298,61 @@ def dependency_files(py_file: str) -> List[str]:
         return list(_DEPENDENCY_FILES[start])
 
 
+_DEPENDENCY_DIGESTS: dict = {}  # per-process memo of ``dependency_digest``: numba asks for the stamp on every kernel cache load, and each ask stat-ed every dependency file (1048 asks, 2.3 s of a 21 s 10000 x 5 fit)
+
+
+def clear_dependency_memos() -> None:
+    """Forget the per-process dependency lists and digests (a test that edits a dependency file in place, or a session that reloads sources)."""
+    with _DEPENDENCY_LOCK:
+        _DEPENDENCY_FILES.clear()
+        _DEPENDENCY_DIGESTS.clear()
+        _WALK_MEMO.clear()
+
+
 def dependency_digest(py_file: str) -> str:
-    """Digest of the (path, mtime, size) of every dependency file of ``py_file``; empty string when there are none."""
-    deps = dependency_files(py_file)
-    if not deps:
-        return ""
-    h = hashlib.sha1(usedforsecurity=False)
-    for dep in deps:
-        h.update(f"{_module_name_for(dep)}|{_stamp(dep)}".encode())
-    return h.hexdigest()
+    """Digest of the (path, mtime, size) of every dependency file of ``py_file``; empty string when there are none. Taken once per process for each file: the sources a running process imports do not change under it,
+    and the next process stamps them again."""
+    start = os.path.abspath(py_file)
+    with _DEPENDENCY_LOCK:
+        got = _DEPENDENCY_DIGESTS.get(start)
+        if got is not None:
+            return str(got)
+        deps = dependency_files(py_file)
+        if not deps:
+            _DEPENDENCY_DIGESTS[start] = ""
+            return ""
+        h = hashlib.sha1(usedforsecurity=False)
+        for dep in deps:
+            h.update(f"{_module_name_for(dep)}|{_once('stamp', dep, _stamp)}".encode())
+        _DEPENDENCY_DIGESTS[start] = h.hexdigest()
+        return str(_DEPENDENCY_DIGESTS[start])
 
 
 def track_package(name: str, root: str) -> None:
     """Also give kernels under ``root`` (the directory of top-level package ``name``) the dependency-aware stamp."""
     with _LOCK:
         _PACKAGES[name] = os.path.abspath(root)
+    with _DEPENDENCY_LOCK:
+        _WALK_MEMO.clear()  # module paths are memoised by dotted name, which now resolves under the new root
+
+
+#: ``(locator class, source directory) -> bool``: whether that numba locator accepted a kernel of a file in that directory. numba's ``from_function`` makes the cache directory and writes a
+#: test temp file into it for EVERY kernel (1082 times in a 100000 x 1000 fit, 1.2 s under load, while the device waited); the answer depends only on the class and the directory.
+_LOCATOR_OK: "dict[tuple, bool]" = {}
+
+
+def _inner_locator(base: Any, py_func: Any, py_file: str) -> Any:
+    """``base.from_function(py_func, py_file)``, with the directory probe done once per ``(base, directory)``: a known-good pair builds the locator directly, a known-bad one returns ``None``."""
+    with _LOCK:
+        key = (base, os.path.dirname(os.path.abspath(py_file)))
+        ok = _LOCATOR_OK.get(key)
+        if ok is None:
+            inner = base.from_function(py_func, py_file)
+            _LOCATOR_OK[key] = inner is not None
+            return inner
+        if not ok:
+            return None
+        return base(py_func, py_file)
 
 
 def _make_locator_class() -> type:
@@ -237,8 +383,14 @@ def _make_locator_class() -> type:
             """A locator for kernels in mlframe files, wrapping the first regular numba locator that accepts the function."""
             if _package_of(py_file) is None:
                 return None
-            for base in (caching.UserProvidedCacheLocator, caching.InTreeCacheLocator, caching.UserWideCacheLocator):
-                inner = base.from_function(py_func, py_file)
+            if not os.path.exists(py_file):
+                return None
+            # numba before 0.6x names some locators with a leading underscore (_UserProvidedCacheLocator); the floor build has only those, so look up both spellings
+            names = ("UserProvidedCacheLocator", "InTreeCacheLocator", "UserWideCacheLocator")
+            for base in (getattr(caching, nm, getattr(caching, "_" + nm, None)) for nm in names):
+                if base is None:
+                    continue
+                inner = _inner_locator(base, py_func, py_file)
                 if inner is not None:
                     return cls(inner, py_file)
             return None

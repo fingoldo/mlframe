@@ -46,13 +46,11 @@ class GroupTimeSeriesSplit(_BaseKFold):
         Parameters
         ----------
         X : array-like of shape (n_samples, n_features)
-            Training data, where n_samples is the number of samples
-            and n_features is the number of features.
+            Training data, where n_samples is the number of samples and n_features is the number of features.
         y : array-like of shape (n_samples,)
             Always ignored, exists for compatibility.
         groups : array-like of shape (n_samples,)
-            Group labels for the samples used while splitting the dataset into
-            train/test set.
+            Group labels for the samples used while splitting the dataset into train/test set.
         Yields
         ------
         train : ndarray
@@ -84,11 +82,10 @@ class GroupTimeSeriesSplit(_BaseKFold):
             raise ValueError(f"Cannot have number of folds={n_folds} greater than" f" the number of groups={n_groups}")
         group_test_size = n_groups // n_folds
         group_test_starts = range(n_groups - n_splits * group_test_size, n_groups, group_test_size)
-        # group_test_start is strictly increasing, so the train prefix unique_groups[:group_test_start] only grows each fold.
-        # Accumulate the train indices incrementally: each fold sorts only the small batch of newly-added groups' indices and
-        # merges it into the running sorted buffer (C-level np.sort), instead of rebuilding sorted(set(...)) over a Python list
-        # of the whole growing prefix every fold (~3x faster, bench_cpx15_selection.py). Sample indices are unique across the
-        # disjoint groups, so the concatenated-then-sorted result is already deduplicated -> bit-identical to sorted(set(...)).
+        # group_test_start is strictly increasing, so the train prefix unique_groups[:group_test_start] only grows each fold. Accumulate the train indices incrementally:
+        # each fold sorts only the small batch of newly-added groups' indices and merges it into the running sorted buffer (C-level np.sort), instead of rebuilding
+        # sorted(set(...)) over a Python list of the whole growing prefix every fold (~3x faster, bench_cpx15_selection.py). Sample indices are unique across the disjoint
+        # groups, so the concatenated-then-sorted result is already deduplicated -> bit-identical to sorted(set(...)).
         full_train = np.empty(0, dtype=np.int64)
         prev_start = 0
         for group_test_start in group_test_starts:

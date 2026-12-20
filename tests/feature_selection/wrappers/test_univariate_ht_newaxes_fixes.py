@@ -2,12 +2,9 @@
 
 Covers:
   [7] _classify_target: high-cardinality integer regression targets were routed
-      to 'multiclass' (Kruskal-Wallis) because the max(10, sqrt(n)) threshold
-      grows with n. The cardinality-ratio guard (<= 0.05 * n) now sends them to
-      'continuous'.
+      to 'multiclass' (Kruskal-Wallis) because the max(10, sqrt(n)) threshold grows with n. The cardinality-ratio guard (<= 0.05 * n) now sends them to 'continuous'.
   [8] _chi2_sf scipy-free fallback: previously erfc(sqrt(x/2)) collapsed every df
-      to df=1, producing wrong p-values for df >> 1. The df-aware fallback now
-      uses Q(df/2, x/2) (regularized upper incomplete gamma).
+      to df=1, producing wrong p-values for df >> 1. The df-aware fallback now uses Q(df/2, x/2) (regularized upper incomplete gamma).
 
 These are focused unit tests of the smallest callables; no training run.
 """
@@ -26,11 +23,9 @@ from mlframe.feature_selection.wrappers import _univariate_ht as uht
 
 
 def test_classify_high_cardinality_integer_regression_is_continuous():
-    # The headline bug: 300 distinct integer values even on a huge dataset.
-    # OLD threshold was max(10, sqrt(n)); at n=200_000 sqrt(n)~=447 >= 300 so the
-    # 300-distinct-integer regression target was (wrongly) called 'multiclass' and
-    # routed to Kruskal-Wallis. The absolute label cap (50) now sends it to
-    # 'continuous' regardless of n.
+    # The headline bug: 300 distinct integer values even on a huge dataset. OLD threshold was max(10, sqrt(n)); at n=200_000 sqrt(n)~=447 >= 300 so the
+    # 300-distinct-integer regression target was (wrongly) called 'multiclass' and routed to Kruskal-Wallis. The absolute label cap (50) now sends it to 'continuous'
+    # regardless of n.
     """Classify high cardinality integer regression is continuous."""
     rng = np.random.default_rng(0)
     n = 200_000
@@ -96,8 +91,7 @@ def test_regularized_upper_gamma_matches_scipy_chi2_sf_for_large_df():
 
 
 def test_chi2_sf_fallback_is_df_aware_not_df1_collapse(monkeypatch):
-    # Force the scipy-free fallback branch by making the scipy import fail, then
-    # confirm the fallback differs from the OLD df=1 formula for df>1.
+    # Force the scipy-free fallback branch by making the scipy import fail, then confirm the fallback differs from the OLD df=1 formula for df>1.
     """Chi2 sf fallback is df aware not df1 collapse."""
     scipy_stats = pytest.importorskip("scipy.stats")
     chi2_ref = scipy_stats.chi2
@@ -121,8 +115,7 @@ def test_chi2_sf_fallback_is_df_aware_not_df1_collapse(monkeypatch):
 
     # Fallback tracks the true df-aware SF, not the df=1 collapse.
     assert abs(fallback - true_sf) < 1e-6
-    # And it is materially different from the old (wrong) df=1 value: the buggy
-    # collapse underestimates the true SF by ~4 orders of magnitude here.
+    # And it is materially different from the old (wrong) df=1 value: the buggy collapse underestimates the true SF by ~4 orders of magnitude here.
     assert fallback > 10.0 * old_df1_formula
 
 

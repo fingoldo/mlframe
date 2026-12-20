@@ -47,7 +47,7 @@ def test_blocks_of_one_column_give_the_same_values(monkeypatch):
     """A budget that forces one column per block changes nothing."""
     cols, v = _columns(4000, np.float32, seed=7)
     want = gpu._host(cols, v)
-    monkeypatch.setattr(gpu, "_BUDGET_FRACTION", 1e-9)
+    monkeypatch.setattr(gpu, "fit_items", lambda *a, **k: 1)  # the block sizing reads the bytes the device has (``fit_items``): one column a block
     got = gpu.tail_dependence_columns_device(cols, v, 0.95)
     assert got is not None
     assert np.array_equal(got, want), (got, want)

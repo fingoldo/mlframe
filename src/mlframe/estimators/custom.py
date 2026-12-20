@@ -38,9 +38,8 @@ from sklearn.base import clone
 # Module-level PowerTransformer removed: it was never fit and unsafe across threads.
 # Callers should pass a fitted PowerTransformer to inv_box_cox_plus_c via the `transformer` kwarg.
 
-# sklearn 1.6 renamed check_array's force_all_finite -> ensure_all_finite (force_all_finite
-# is deprecated in 1.6 and removed in 1.8). Resolve once at import time so call sites stay
-# clean and the same source supports the 1.5-1.8 matrix.
+# sklearn 1.6 renamed check_array's force_all_finite -> ensure_all_finite (force_all_finite is deprecated in 1.6 and removed in 1.8). Resolve once at import time
+# so call sites stay clean and the same source supports the 1.5-1.8 matrix.
 import sklearn as _skl
 _skl_ver = tuple(int(p) for p in _skl.__version__.split(".")[:2])
 _FORCE_ALL_FINITE_KW = {"ensure_all_finite": True} if _skl_ver >= (1, 6) else {"force_all_finite": True}
@@ -62,11 +61,8 @@ class ESTransformedTargetRegressor(TransformedTargetRegressor):
         check_inverse=True,
         es_fit_param_name: str | None = None,
     ):
-        # forward to parent __init__ so any new sklearn
-        # TransformedTargetRegressor attrs (e.g. validate_inverse, _n_features_out)
-        # added in minor sklearn releases are populated -- the prior manual
-        # re-assignment of the 5 known attrs would silently drop new ones from
-        # get_params/clone introspection.
+        # forward to parent __init__ so any new sklearn TransformedTargetRegressor attrs (e.g. validate_inverse, _n_features_out) added in minor sklearn releases are
+        # populated -- the prior manual re-assignment of the 5 known attrs would silently drop new ones from get_params/clone introspection.
         super().__init__(
             regressor=regressor,
             transformer=transformer,
@@ -97,9 +93,8 @@ class ESTransformedTargetRegressor(TransformedTargetRegressor):
             y_2d = y
         # transform y and convert back to 1d array if needed
         y_trans = self.transformer_.transform(y_2d)
-        # sklearn FunctionTransformer can return a 1D array
-        # even with validate=True (when the wrapped func returns a 1D array
-        # itself). The dim-check below handles both shapes; not actionable.
+        # sklearn FunctionTransformer can return a 1D array even with validate=True (when the wrapped func returns a 1D array itself). The dim-check below handles both
+        # shapes; not actionable.
         if y_trans.ndim == 2 and y_trans.shape[1] == 1:
             y_trans = y_trans.squeeze(axis=1)
 
@@ -111,15 +106,13 @@ class ESTransformedTargetRegressor(TransformedTargetRegressor):
         Parameters
         ----------
         X : {array-like, sparse matrix} of shape (n_samples, n_features)
-            Training vector, where `n_samples` is the number of samples and
-            `n_features` is the number of features.
+            Training vector, where `n_samples` is the number of samples and `n_features` is the number of features.
 
         y : array-like of shape (n_samples,)
             Target values.
 
         **fit_params : dict
-            Parameters passed to the `fit` method of the underlying
-            regressor.
+            Parameters passed to the `fit` method of the underlying regressor.
 
         Returns
         -------
@@ -138,12 +131,10 @@ class ESTransformedTargetRegressor(TransformedTargetRegressor):
             **_FORCE_ALL_FINITE_KW,
         )
 
-        # store the number of dimension of the target to predict an array of
-        # similar shape at predict
+        # store the number of dimension of the target to predict an array of similar shape at predict
         self._training_dim = y.ndim
 
-        # transformers are designed to modify X which is 2d dimensional, we
-        # need to modify y accordingly.
+        # transformers are designed to modify X which is 2d dimensional, we need to modify y accordingly.
         if y.ndim == 1:
             y_2d = y.reshape(-1, 1)
         else:
@@ -191,18 +182,14 @@ class ESTransformedTargetRegressor(TransformedTargetRegressor):
 class PdOrdinalEncoder(OrdinalEncoder):
     """Ordinal encoder that preserves pandas column names and always emits int32 codes.
 
-    Wraps sklearn's ``OrdinalEncoder``: ``transform`` returns a DataFrame with the
-    original column labels when given a DataFrame, else an ndarray. Missing values are
-    encoded as ``-1`` by default (not NaN) so codes stay in a well-defined integer range;
-    NaN codes in the output raise rather than silently casting to a platform ``INT_MIN``.
+    Wraps sklearn's ``OrdinalEncoder``: ``transform`` returns a DataFrame with the original column labels when given a DataFrame, else an ndarray. Missing values
+    are encoded as ``-1`` by default (not NaN) so codes stay in a well-defined integer range; NaN codes in the output raise rather than silently casting to a
+    platform ``INT_MIN``.
     """
 
-    # default ``encoded_missing_value`` flipped from
-    # ``np.nan`` to ``-1``. Pre-fix, NaN -> int32 produced platform-dependent
-    # INT_MIN sentinels that broke downstream code expecting codes in [0, K)
-    # AND collided with no real category but obscured the missing-value contract.
-    # Callers needing nan-on-missing behaviour should pass it explicitly and
-    # NOT use ``.astype(np.int32)`` -- this class always coerces to int.
+    # default ``encoded_missing_value`` flipped from ``np.nan`` to ``-1``. Pre-fix, NaN -> int32 produced platform-dependent INT_MIN sentinels that broke downstream
+    # code expecting codes in [0, K) AND collided with no real category but obscured the missing-value contract. Callers needing nan-on-missing behaviour should pass
+    # it explicitly and NOT use ``.astype(np.int32)`` -- this class always coerces to int.
     def __init__(self, categories='auto', dtype=np.float32, handle_unknown='error', unknown_value=None, encoded_missing_value=-1, min_frequency=None, max_categories=None):
         super().__init__(categories=categories,dtype=dtype,handle_unknown=handle_unknown,unknown_value=unknown_value,encoded_missing_value=encoded_missing_value,min_frequency=min_frequency,max_categories=max_categories)
 
@@ -216,18 +203,15 @@ class PdOrdinalEncoder(OrdinalEncoder):
             row_index = None
 
         X = super().transform(X)
-        # if caller overrode encoded_missing_value=np.nan,
-        # surface NaN explicitly instead of producing platform-dependent INT_MIN
-        # via astype(int32). NaN-in-int32 is undefined behaviour.
-        # pd.isna reads the native dtype; the old float64 cast copied the whole output just to test for NaN (22-F36).
+        # if caller overrode encoded_missing_value=np.nan, surface NaN explicitly instead of producing platform-dependent INT_MIN via astype(int32). NaN-in-int32 is
+        # undefined behaviour. pd.isna reads the native dtype; the old float64 cast copied the whole output just to test for NaN (22-F36).
         if np.any(pd.isna(np.asarray(X))):
             raise ValueError(
                 "PdOrdinalEncoder.transform: NaN codes in output -- caller set "
                 "encoded_missing_value=np.nan but transform unconditionally casts to int32. "
                 "Either keep encoded_missing_value=-1 (default) or change dtype contract."
             )
-        # Cast the ndarray first (copy=False reuses the buffer when it is already int32),
-        # only wrapping into a DataFrame when the caller passed named columns. The prior
+        # Cast the ndarray first (copy=False reuses the buffer when it is already int32), only wrapping into a DataFrame when the caller passed named columns. The prior
         # ``pd.DataFrame(X).astype(np.int32)`` forced a full broadcast-copy on every call.
         X = np.asarray(X).astype(np.int32, copy=False)
         if col_names:
@@ -239,9 +223,8 @@ class PdOrdinalEncoder(OrdinalEncoder):
 class PdKBinsDiscretizer(KBinsDiscretizer):
     """K-bins discretizer that preserves pandas column names and emits int32 bin codes.
 
-    Wraps sklearn's ``KBinsDiscretizer``: ``transform`` densifies any sparse (onehot)
-    output and returns a DataFrame with the original column labels when given a DataFrame,
-    else an ndarray, casting the result to int32.
+    Wraps sklearn's ``KBinsDiscretizer``: ``transform`` densifies any sparse (onehot) output and returns a DataFrame with the original column labels when given a
+    DataFrame, else an ndarray, casting the result to int32.
     """
 
     def __init__(self, n_bins=5, encode="onehot", strategy="quantile", dtype=None, subsample=200_000, random_state=None):
@@ -273,12 +256,10 @@ class PdKBinsDiscretizer(KBinsDiscretizer):
 
 def _avg_classifier_fit(self, X, y):
     """Shared ``fit`` for the nprobs-averaging classifier siblings (ArithmAvgClassifier/GeomAvgClassifier):
-    validate ``nprobs`` against the actual feature count and record ``classes_``/``n_features_in_``; does no
-    real training."""
+    validate ``nprobs`` against the actual feature count and record ``classes_``/``n_features_in_``; does no real training."""
     X = check_array(X)
-    # ``nprobs`` columns are averaged in predict_proba; a value exceeding the
-    # available feature count would silently average an empty / short slice
-    # (NaN or a wrong-width mean) instead of erroring.
+    # ``nprobs`` columns are averaged in predict_proba; a value exceeding the available feature count would silently average an empty / short slice (NaN or a
+    # wrong-width mean) instead of erroring.
     if self.nprobs is None or self.nprobs < 1 or self.nprobs > X.shape[1]:
         raise ValueError(f"nprobs must be in [1, n_features={X.shape[1]}]; got {self.nprobs!r}.")
     self.classes_ = np.unique(y)
@@ -287,8 +268,7 @@ def _avg_classifier_fit(self, X, y):
 
 
 def _avg_classifier_predict(self, X):
-    """Shared ``predict`` for the nprobs-averaging classifier siblings: argmax class over ``predict_proba``'s
-    two columns."""
+    """Shared ``predict`` for the nprobs-averaging classifier siblings: argmax class over ``predict_proba``'s two columns."""
     check_is_fitted(self)
     X = check_array(X)
     return self.classes_[np.argmax(self.predict_proba(X), axis=1)]
@@ -297,9 +277,8 @@ def _avg_classifier_predict(self, X):
 class ArithmAvgClassifier(ClassifierMixin, BaseEstimator):
     """Binary classifier that averages the first ``nprobs`` columns of X as the positive-class probability.
 
-    Treats X as a matrix of pre-computed probabilities (e.g. outputs of several base models).
-    ``predict_proba`` clips those columns to [0, 1], takes their arithmetic mean as P(class=1),
-    and returns ``[1 - p, p]``; ``predict`` is the argmax over ``classes_``.
+    Treats X as a matrix of pre-computed probabilities (e.g. outputs of several base models). ``predict_proba`` clips those columns to [0, 1], takes their
+    arithmetic mean as P(class=1), and returns ``[1 - p, p]``; ``predict`` is the argmax over ``classes_``.
     """
 
     def __init__(self, nprobs):
@@ -312,9 +291,8 @@ class ArithmAvgClassifier(ClassifierMixin, BaseEstimator):
         """Average the first ``nprobs`` columns of ``X`` (clipped to [0, 1]) into P(class=1) and return ``[1-p, p]``."""
         check_is_fitted(self)
         X = check_array(X)
-        # X carries pre-computed probability columns; clip into [0, 1] so a stray
-        # out-of-range feature does not yield negative / >1 "probabilities" (the
-        # GeomAvgClassifier sibling already clips -- keep the two consistent).
+        # X carries pre-computed probability columns; clip into [0, 1] so a stray out-of-range feature does not yield negative / >1 "probabilities" (the GeomAvgClassifier
+        # sibling already clips -- keep the two consistent).
         posProbs = np.mean(np.clip(X[:, : self.nprobs], 0.0, 1.0), axis=1).reshape(-1, 1)
         return np.concatenate([1 - posProbs, posProbs], axis=1)
 
@@ -322,9 +300,8 @@ class ArithmAvgClassifier(ClassifierMixin, BaseEstimator):
 class GeomAvgClassifier(ClassifierMixin, BaseEstimator):
     """Binary classifier that geometrically averages the first ``nprobs`` columns of X as the positive-class probability.
 
-    Like ``ArithmAvgClassifier`` but combines the pre-computed probability columns via a
-    geometric mean, computed in log space (``exp(mean(log(clip(x, eps, 1))))``) for numerical
-    stability. Returns ``[1 - p, p]`` from ``predict_proba``; ``predict`` is the argmax.
+    Like ``ArithmAvgClassifier`` but combines the pre-computed probability columns via a geometric mean, computed in log space (``exp(mean(log(clip(x, eps, 1))))``)
+    for numerical stability. Returns ``[1 - p, p]`` from ``predict_proba``; ``predict`` is the argmax.
     """
 
     def __init__(self, nprobs):
@@ -337,19 +314,12 @@ class GeomAvgClassifier(ClassifierMixin, BaseEstimator):
         """Geometrically average the first ``nprobs`` columns of ``X`` (log-space, clipped to [0, 1]) into P(class=1)."""
         check_is_fitted(self)
         X = check_array(X)
-        # Geometric mean is undefined on negatives, and ``a ** (1/n)`` returns
-        # NaN with a RuntimeWarning when ``np.prod(...) < 0``. The estimator
-        # documents that X carries pre-computed probability columns (values
-        # in [0, 1]) - silently clip into the valid domain so a stray
-        # ``-0.0`` from a downstream softmax-eps doesn't poison every row,
-        # and use the log-sum-exp form to avoid intermediate over/underflow
-        # for nprobs>=2 (a 10-way product of small probs collapses to 0.0
-        # in float64). Pre-fix the test cluster around np.prod hit
-        # "invalid value encountered in sqrt" on every check_estimator call
-        # because sklearn's synthetic X is N(0, 1) including negatives.
+        # Geometric mean is undefined on negatives, and ``a ** (1/n)`` returns NaN with a RuntimeWarning when ``np.prod(...) < 0``. The estimator documents that X carries
+        # pre-computed probability columns (values in [0, 1]) - silently clip into the valid domain so a stray ``-0.0`` from a downstream softmax-eps doesn't poison every
+        # row, and use the log-sum-exp form to avoid intermediate over/underflow for nprobs>=2 (a 10-way product of small probs collapses to 0.0 in float64). Pre-fix the
+        # test cluster around np.prod hit "invalid value encountered in sqrt" on every check_estimator call because sklearn's synthetic X is N(0, 1) including negatives.
         _x = np.clip(X[:, : self.nprobs].astype(np.float64), 0.0, 1.0)
-        # log-mean-exp: posProbs = exp(mean(log(x))) so 0-prob rows return 0
-        # instead of nan from log(0); use a tiny epsilon to keep the log finite.
+        # log-mean-exp: posProbs = exp(mean(log(x))) so 0-prob rows return 0 instead of nan from log(0); use a tiny epsilon to keep the log finite.
         _logx = np.log(np.clip(_x, 1e-300, 1.0))
         posProbs = np.exp(_logx.mean(axis=1)).reshape(-1, 1)
         return np.concatenate([1 - posProbs, posProbs], axis=1)
@@ -358,11 +328,9 @@ class GeomAvgClassifier(ClassifierMixin, BaseEstimator):
 class PureRandomClassifier(ClassifierMixin, BaseEstimator):
     """Random-prediction baseline. Respects `random_state` for reproducibility.
 
-    ``nprobs`` is accepted for signature parity with the averaging classifiers and is ignored: the number of probability columns
-    always follows ``len(classes_)``.
+    ``nprobs`` is accepted for signature parity with the averaging classifiers and is ignored: the number of probability columns always follows ``len(classes_)``.
 
-    Follows sklearn conventions: stores `classes_`, `n_features_in_` in fit,
-    and `predict` returns original class labels (not argmax indices).
+    Follows sklearn conventions: stores `classes_`, `n_features_in_` in fit, and `predict` returns original class labels (not argmax indices).
     """
 
     def __init__(self, nprobs=2, random_state=None):
@@ -374,9 +342,8 @@ class PureRandomClassifier(ClassifierMixin, BaseEstimator):
         X = np.asarray(X)
         y = np.asarray(y)
         self.random_state_ = check_random_state(self.random_state)
-        # Concrete predict-time seed so predict_proba is DETERMINISTIC given X (sklearn contract: repeated
-        # predict on the same X must return the same output). Consuming self.random_state_ per predict would
-        # advance the RNG and make two identical predict() calls differ.
+        # Concrete predict-time seed so predict_proba is DETERMINISTIC given X (sklearn contract: repeated predict on the same X must return the same output). Consuming
+        # self.random_state_ per predict would advance the RNG and make two identical predict() calls differ.
         self._predict_seed_ = int(self.random_state_.randint(0, 2**31 - 1))
         self.classes_ = np.unique(y)
         self.n_features_in_ = X.shape[1] if X.ndim > 1 else 1
@@ -415,18 +382,15 @@ class MyDecorrelator(TransformerMixin, BaseEstimator):
         feature_names_in = list(X.columns) if isinstance(X, pd.DataFrame) else None
         X = pd.DataFrame(X)
         corr_matrix = X.corr()
-        # Vectorized upper-triangle (k=1) decorrelation: a column is dropped when its absolute correlation
-        # with any EARLIER column exceeds the threshold. ``np.triu(..., k=1)`` keeps only the entries above
-        # the diagonal, so for column index ``c`` the kept rows are ``i < c`` -- the later column of each
-        # correlated pair is the one dropped, matching the original ``for j in range(i)`` double loop exactly.
+        # Vectorized upper-triangle (k=1) decorrelation: a column is dropped when its absolute correlation with any EARLIER column exceeds the threshold. ``np.triu(...,
+        # k=1)`` keeps only the entries above the diagonal, so for column index ``c`` the kept rows are ``i < c`` -- the later column of each correlated pair is the one
+        # dropped, matching the original ``for j in range(i)`` double loop exactly.
         cols = corr_matrix.columns
         abs_corr = np.abs(corr_matrix.to_numpy())
-        # Canonical form: always INTEGER POSITIONS, resolved against the fit-time column order, regardless
-        # of whether `fit` saw a DataFrame (string names) or an ndarray (already positions). Pre-fix,
-        # correlated_features_ was keyed by whatever `fit` happened to see, so calling `transform` with the
-        # OTHER container type (e.g. fit on a DataFrame, transform on an ndarray) made `j not in
-        # correlated_features_` True for every j (a string set never contains an int) -- every column was
-        # silently kept, defeating the transformer with no error.
+        # Canonical form: always INTEGER POSITIONS, resolved against the fit-time column order, regardless of whether `fit` saw a DataFrame (string names) or an ndarray
+        # (already positions). Pre-fix, correlated_features_ was keyed by whatever `fit` happened to see, so calling `transform` with the OTHER container type (e.g. fit
+        # on a DataFrame, transform on an ndarray) made `j not in correlated_features_` True for every j (a string set never contains an int) -- every column was silently
+        # kept, defeating the transformer with no error.
         # Greedy pass (audit 03-F7): a column is dropped only when it correlates with a column that was KEPT, so a chain A~B~C does not also drop C.
         kept: list[int] = []
         dropped: set[int] = set()
@@ -464,12 +428,12 @@ class MyDecorrelator(TransformerMixin, BaseEstimator):
 
 
 def create_dummy_lagged_predictions(y_true: np.ndarray, strategy: str = "constant_lag", lag: int = 1) -> np.ndarray:
-    """We can't created such estimator directly, as y_true is never passed during predict().
-    So this helper func is just for train set.
-    """
+    """We can't created such estimator directly, as y_true is never passed during predict(). So this helper func is just for train set."""
     # Only "constant_lag" is implemented; accepting "adaptive_lag" would leave ``y_pred`` unassigned -> UnboundLocalError at return.
     if strategy != "constant_lag":
         raise ValueError(f"strategy must be 'constant_lag'; got {strategy!r}.")
+    if lag < 1:
+        raise ValueError(f"lag must be at least 1 (a lag <= 0 would shift future values into the prediction); got {lag}.")
     if y_true.size == 0:
         raise ValueError("y_true is empty; cannot compute a median-imputed lagged prediction.")
     if strategy == "constant_lag":
@@ -481,13 +445,7 @@ def create_dummy_lagged_predictions(y_true: np.ndarray, strategy: str = "constan
         else:
             raise ValueError("Not supported target dimensionality")
 
-        if lag > 0:
-            if y_true.ndim == 1:
-                cval = np.median(y_true, axis=0)
-            elif y_true.ndim == 2:
-                cval = np.median(y_true.flatten(), axis=0)
-        else:
-            cval = np.nan
+        cval = np.median(y_true, axis=0) if y_true.ndim == 1 else np.median(y_true.flatten(), axis=0)
 
         y_pred = shift(y_true, shift=shift_params, cval=cval)
 
@@ -528,8 +486,7 @@ def box_cox_plus_c(x: np.ndarray, c: float = 50.0, lmbda: float = -1) -> np.ndar
 def inv_box_cox_plus_c(x: np.ndarray, c: float = 50.0, lmbda: float = -1, transformer: "PowerTransformer | None" = None) -> np.ndarray:
     """Inverse of ``box_cox_plus_c``: undo the Box-Cox with the given ``lmbda`` then subtract ``c``.
 
-    Requires a fitted ``PowerTransformer`` passed via ``transformer=`` (used for the inverse
-    Box-Cox); raises ``NotFittedError`` otherwise.
+    Requires a fitted ``PowerTransformer`` passed via ``transformer=`` (used for the inverse Box-Cox); raises ``NotFittedError`` otherwise.
     """
     if transformer is None:
         raise NotFittedError(
@@ -572,13 +529,11 @@ def soft_winsorize(
     distribution: str = "quantile",
     inplace: bool = False,
 ) -> np.ndarray:
-    """Analog of np.clip, but soft: does not lose SO much information.
-    Instead of simple clipping, applies linear transformation so that max datapoint (subject to clipping to upper_clipping_threshold otherwise)
-    becomes upper_clipping_threshold+rel_upper_limit.
+    """Analog of np.clip, but soft: does not lose SO much information. Instead of simple clipping, applies linear transformation so that max datapoint (subject to
+    clipping to upper_clipping_threshold otherwise) becomes upper_clipping_threshold+rel_upper_limit.
 
-    >>arr = np.array([1,2,156,3,4,5,150,],dtype="float32")
-    >>soft_winsorize(arr, 2, 0.2, 140, 5, distribution="quantile") # everything above 140 will be distributed between 140 and 145 (+5 is relative), and under 2 between 1.8 and 2 (0.2 is relative)
-    >>arr
+    >>arr = np.array([1,2,156,3,4,5,150,],dtype="float32") >>soft_winsorize(arr, 2, 0.2, 140, 5, distribution="quantile") # everything above 140 will be distributed
+    between 140 and 145 (+5 is relative), and under 2 between 1.8 and 2 (0.2 is relative) >>arr
     array([  1.8,   2. , 145. ,   3. ,   4. ,   5. , 142.5], dtype=float32)
 
     """
@@ -612,8 +567,7 @@ def identity(x: np.ndarray) -> np.ndarray:
 
 def clip_to_quantiles(arr: np.ndarray, quantile: float = 0.01, method: str = "winsor_quantile", winsor_rel_muliplier: float = 0.05) -> np.ndarray:
     """Clips ndarray to its symmetric quantiles either soft (soft_winsorize) or hard (np.clip) way."""
-    # assert -> ValueError so -O preserves input validation.
-    # Pre-fix bad ``method`` slipped past and the elif chain returned None.
+    # assert -> ValueError so -O preserves input validation. Pre-fix bad ``method`` slipped past and the elif chain returned None.
     if method not in ("hard", "winsor_linear", "winsor_quantile"):
         raise ValueError(f"method must be 'hard', 'winsor_linear', or 'winsor_quantile'; " f"got {method!r}.")
     if not isinstance(quantile, Number):
@@ -625,9 +579,8 @@ def clip_to_quantiles(arr: np.ndarray, quantile: float = 0.01, method: str = "wi
     if not (0 <= winsor_rel_muliplier <= 1):
         raise ValueError(f"winsor_rel_muliplier must be in [0, 1]; got {winsor_rel_muliplier!r}.")
 
-    # np.quantile on empty input raises an opaque IndexError
-    # in numpy>=1.22. Public utility may receive post-filter empty arrays; treat
-    # empty as identity (nothing to clip).
+    # np.quantile on empty input raises an opaque IndexError in numpy>=1.22. Public utility may receive post-filter empty arrays; treat empty as identity (nothing to
+    # clip).
     arr_arr = np.asarray(arr)
     if arr_arr.size == 0:
         return np.asarray(arr_arr.copy())
@@ -672,9 +625,8 @@ def clip_to_quantiles_hard(arr: np.ndarray) -> np.ndarray:
 class IdentityEstimator(BaseEstimator):
     """Pass-through estimator: returns selected existing feature(s) as-is instead of learning & predicting.
 
-    This is useful for benchmarking: treats a pre-computed column as the model's "prediction", so you can
-    compare downstream metrics against real models. For classifier usage (IdentityClassifier), the caller
-    must ensure the selected feature already contains values drawn from `self.classes_` (fitted from y).
+    This is useful for benchmarking: treats a pre-computed column as the model's "prediction", so you can compare downstream metrics against real models. For
+    classifier usage (IdentityClassifier), the caller must ensure the selected feature already contains values drawn from `self.classes_` (fitted from y).
 
     Note: `predict` returns the raw feature slice — it is NOT sklearn-standard label-from-argmax behaviour.
     """
@@ -693,11 +645,9 @@ class IdentityEstimator(BaseEstimator):
         if len(_shape) == 2:
             self.n_features_in_ = int(_shape[1])
         if isinstance(self, ClassifierMixin):
-            # object-dtype label set with mixed types
-            # (None + str) would TypeError on Python sorted(); use np.sort
-            # when dtype is numeric, str-key fallback otherwise.
-            # np.unique SORTS, so an object ndarray holding None next to strings raised before the sorted-key fallback below could run; pd.unique
-            # collects the distinct values without comparing them (audit 22-F19).
+            # object-dtype label set with mixed types (None + str) would TypeError on Python sorted(); use np.sort when dtype is numeric, str-key fallback otherwise.
+            # np.unique SORTS, so an object ndarray holding None next to strings raised before the sorted-key fallback below could run; pd.unique collects the distinct values
+            # without comparing them (audit 22-F19).
             if isinstance(y, pd.Series):
                 _y_arr = y.unique()
             else:
@@ -718,11 +668,8 @@ class IdentityEstimator(BaseEstimator):
             if self.feature_names:
                 return X.loc[:, self.feature_names].to_numpy()
             else:
-                # assert -> ValueError so -O doesn't
-                # strip the guard. Constructor default is None for both
-                # feature_names and feature_indices; calling predict()
-                # without setting EITHER would raise an opaque IndexError
-                # rather than a clear missing-config message.
+                # assert -> ValueError so -O doesn't strip the guard. Constructor default is None for both feature_names and feature_indices; calling predict() without setting
+                # EITHER would raise an opaque IndexError rather than a clear missing-config message.
                 if self.feature_indices is None:
                     raise ValueError("IdentityEstimator: neither feature_names nor " "feature_indices set on the instance; pass one at " "construction time.")
                 return X.iloc[:, self.feature_indices].to_numpy()
@@ -741,9 +688,8 @@ class IdentityRegressor(RegressorMixin, IdentityEstimator):
 class IdentityClassifier(ClassifierMixin, IdentityEstimator):
     """Classifier flavour of ``IdentityEstimator``: treats selected feature column(s) as pre-computed class probabilities.
 
-    ``predict`` returns the raw feature slice; ``predict_proba`` coerces it into a valid
-    probability matrix (one clipped, row-normalised column per class in ``classes_`` order).
-    Useful as a benchmarking baseline that feeds an existing probability column through the metrics.
+    ``predict`` returns the raw feature slice; ``predict_proba`` coerces it into a valid probability matrix (one clipped, row-normalised column per class in
+    ``classes_`` order). Useful as a benchmarking baseline that feeds an existing probability column through the metrics.
     """
 
     def predict_proba(self, X):
@@ -754,10 +700,8 @@ class IdentityClassifier(ClassifierMixin, IdentityEstimator):
             # Clip like the multiclass branch: an out-of-range score must not yield a negative or >1 probability (audit 22-F20).
             _p = np.clip(np.asarray(last_class_probs, dtype=np.float64), 0.0, 1.0)
             return np.vstack([1 - _p, _p]).T
-        # Multiclass: the raw feature slice is neither clipped, normalised, nor aligned
-        # to ``classes_``. Coerce it into a valid probability matrix (one column per class,
-        # in ``classes_`` order, clipped to [0, 1] and row-normalised to sum to 1) so it
-        # honours the sklearn predict_proba contract instead of returning arbitrary values.
+        # Multiclass: the raw feature slice is neither clipped, normalised, nor aligned to ``classes_``. Coerce it into a valid probability matrix (one column per class,
+        # in ``classes_`` order, clipped to [0, 1] and row-normalised to sum to 1) so it honours the sklearn predict_proba contract instead of returning arbitrary values.
         probs = np.asarray(last_class_probs, dtype=np.float64)
         if probs.ndim == 1:
             probs = probs.reshape(-1, 1)

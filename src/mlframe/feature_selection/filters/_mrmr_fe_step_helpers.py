@@ -10,7 +10,8 @@ Both take the ``MRMR`` instance as ``self`` so they read the frozen ``fe_*`` / `
 
 Backends and memory (2026-11-16): the blocks here own no array work. The order-2 maxT floor goes through ``pooled_pair_permutation_null_joint_mi_floor`` of ``_permutation_null`` (the one-launch ``pair_mi_perm``
 kernel of ``_pair_mi_perm_cuda`` when the host's tuning entry and the shape rules allow, else the cupy twin, else the njit kernel); the device holds the code columns of the pair pool as a column block and the
-(K, pairs) result, and the pair index arrays are built by ``pair_operand_arrays`` without a tuple list. ``audits/2026-10-22/profiles/_mrmr_fe_step_helpers.md`` has the measured figures."""
+(K, pairs) result, and the pair index arrays are built by ``pair_operand_arrays`` without a tuple list. ``audits/2026-10-22/profiles/_mrmr_fe_step_helpers.md`` has the measured figures.
+"""
 from __future__ import annotations
 
 import logging
@@ -79,13 +80,11 @@ def _synergy_raw_numeric_pool(self: Any, cols: list[str], target_indices: Sequen
 
 def _exhaustive_sweep_selected(self: Any, n_rows_for_synergy: int, n_raw: int, verbose: int) -> bool:
     """Ask the exhaustive-sweep decision whether every raw numeric column should be swept; any failure keeps the pre-rank path."""
-    # SECOND FUNNEL STAGE - GPU-EXHAUSTIVE SYNERGY SWEEP. The pre-rank below is an O(p)
-    # propensity score; it PROVABLY cannot recover a perfectly-balanced (L=0) interaction whose every
-    # univariate higher moment vs y is zero (balanced XOR / sign product). Only the EXHAUSTIVE C(p,2)
-    # joint-MI sweep recovers such a pair. When ``fe_synergy_exhaustive`` is "force"/True AND a CUDA GPU is
-    # available AND the predicted wall-time (measured CUDA pairs/s via kernel_tuning_cache, ~5e4 fallback) is
-    # under ``fe_synergy_exhaustive_max_seconds`` (default 180s), bypass the cap + pre-rank + sweep-cost gate
-    # and sweep ALL raw numeric columns. "auto" (default) keeps the pre-rank + capped behaviour below.
+    # SECOND FUNNEL STAGE - GPU-EXHAUSTIVE SYNERGY SWEEP. The pre-rank below is an O(p) propensity score; it PROVABLY cannot recover a perfectly-balanced (L=0)
+    # interaction whose every univariate higher moment vs y is zero (balanced XOR / sign product). Only the EXHAUSTIVE C(p,2) joint-MI sweep recovers such a pair.
+    # When ``fe_synergy_exhaustive`` is "force"/True AND a CUDA GPU is available AND the predicted wall-time (measured CUDA pairs/s via kernel_tuning_cache, ~5e4
+    # fallback) is under ``fe_synergy_exhaustive_max_seconds`` (default 180s), bypass the cap + pre-rank + sweep-cost gate and sweep ALL raw numeric columns. "auto"
+    # (default) keeps the pre-rank + capped behaviour below.
     _exhaustive_on = False
     try:
         from ._fe_synergy_exhaustive import decide_exhaustive_sweep
@@ -105,18 +104,14 @@ def _exhaustive_sweep_selected(self: Any, n_rows_for_synergy: int, n_raw: int, v
 
 def _prerank_wide_frame(self: Any, data: np.ndarray, target_indices: Sequence[int] | np.ndarray, raw_numeric_idx: set, synergy_cap: int, verbose: int) -> list | None:
     """Keep the top ``synergy_cap`` raw columns by interaction propensity; ``None`` when the pre-rank degrades (legacy skip-past-cap)."""
-    # WIDE-FRAME PRE-RANK. Above the cap the bootstrap historically SKIPPED entirely, so a
-    # zero-marginal interaction on a wide frame (p >> cap) was engineered as NOTHING. Marginal MI cannot
-    # pick the surviving cap columns (the operands have ~0 marginal MI by construction - the whole reason
+    # WIDE-FRAME PRE-RANK. Above the cap the bootstrap historically SKIPPED entirely, so a zero-marginal interaction on a wide frame (p >> cap) was engineered as
+    # NOTHING. Marginal MI cannot pick the surviving cap columns (the operands have ~0 marginal MI by construction - the whole reason
     # the bootstrap exists). Instead rank by an interaction-propensity score |corr(x^2,y)|+|corr(x,y^2)|
-    # (higher moments leak even when the linear marginal is flat) and keep the top ``synergy_cap`` so the
-    # exhaustive O(cap^2) sweep runs on the columns most likely to carry interaction signal. Bench
-    # (test_fe_interaction_prerank): recovers the planted operands into the top-250 at recall
-    # ~0.88 (L=0.1) vs marginal-MI 0.68 / random 0.12, at O(p*n) ~5s for p=10k. IRREDUCIBLE: a perfectly
-    # balanced zero-higher-moment interaction (L=0) is invisible to any O(p) score and still needs the full
-    # exhaustive sweep - the pre-rank does not claim it. Default ON (fe_synergy_prerank); set False to
-    # restore the legacy skip-past-cap behaviour. The ranking uses the discretised ``data`` codes (a
-    # monotone transform preserves the higher-moment structure; bench-confirmed code-path recall holds).
+    # (higher moments leak even when the linear marginal is flat) and keep the top ``synergy_cap`` so the exhaustive O(cap^2) sweep runs on the columns most likely to
+    # carry interaction signal. Bench (test_fe_interaction_prerank): recovers the planted operands into the top-250 at recall ~0.88 (L=0.1) vs marginal-MI 0.68 /
+    # random 0.12, at O(p*n) ~5s for p=10k. IRREDUCIBLE: a perfectly balanced zero-higher-moment interaction (L=0) is invisible to any O(p) score and still needs the
+    # full exhaustive sweep - the pre-rank does not claim it. Default ON (fe_synergy_prerank); set False to restore the legacy skip-past-cap behaviour. The ranking
+    # uses the discretised ``data`` codes (a monotone transform preserves the higher-moment structure; bench-confirmed code-path recall holds).
     try:
         from ._fe_interaction_prerank import top_k_by_interaction_propensity
 
@@ -185,9 +180,8 @@ def _apply_synergy_bootstrap_part1(
     self._fe_synergy_exhaustive_active_ = False
     synergy_min_rows = int(getattr(self, "fe_synergy_min_rows", 300) or 0)
     n_rows_for_synergy = int(data.shape[0]) if hasattr(data, "shape") else 0
-    # `or float("inf")` here would additionally clobber a legitimately-set 0.0 (which naturally
-    # disables the sweep -- any real n*p^2 cost exceeds a 0 budget) with the opposite, unlimited
-    # budget; only widen on a genuine None/unset value.
+    # `or float("inf")` here would additionally clobber a legitimately-set 0.0 (which naturally disables the sweep -- any real n*p^2 cost exceeds a 0 budget) with the
+    # opposite, unlimited budget; only widen on a genuine None/unset value.
     _synergy_max_sweep_cost_raw = getattr(self, "fe_synergy_max_sweep_cost", 5e8)
     synergy_max_sweep_cost = float(_synergy_max_sweep_cost_raw) if _synergy_max_sweep_cost_raw is not None else float("inf")
     if synergy_cap > 0 and num_fs_steps == 0 and n_rows_for_synergy >= synergy_min_rows:
@@ -196,18 +190,15 @@ def _apply_synergy_bootstrap_part1(
         _exhaustive_on = _exhaustive_sweep_selected(self, n_rows_for_synergy, _n_raw, verbose)
         _prerank_on = bool(getattr(self, "fe_synergy_prerank", True))
         if _exhaustive_on:
-            # FULL exhaustive sweep selected: treat EVERY raw numeric column as in-pool. Lift the cap to _n_raw
-            # (no pre-rank trimming) and disable the n*p^2 cost gate so the all-pairs joint-MI sweep runs over all
-            # columns - the only path that recovers a balanced (L=0) interaction. The exhaustive CUDA kernel is
-            # the dispatch target downstream (_step_core force_backend="cuda").
+            # FULL exhaustive sweep selected: treat EVERY raw numeric column as in-pool. Lift the cap to _n_raw (no pre-rank trimming) and disable the n*p^2 cost gate so the
+            # all-pairs joint-MI sweep runs over all columns - the only path that recovers a balanced (L=0) interaction. The exhaustive CUDA kernel is the dispatch target
+            # downstream (_step_core force_backend="cuda").
             synergy_cap = _n_raw
             synergy_max_sweep_cost = float("inf")
             self._fe_synergy_exhaustive_active_ = True
         elif _prerank_on and _n_raw > synergy_cap and (n_rows_for_synergy * (synergy_cap**2) > synergy_max_sweep_cost):
-            # COST-GATE FIRST. After the pre-rank keeps exactly ``synergy_cap``
-            # columns the sweep cost is n*cap^2; if THAT already exceeds the budget the sweep below will be
-            # skipped regardless - so do NOT pay the O(p*n) pre-rank (which also risks OOM on a very wide
-            # frame at large n). Skip straight to the legacy log path.
+            # COST-GATE FIRST. After the pre-rank keeps exactly ``synergy_cap`` columns the sweep cost is n*cap^2; if THAT already exceeds the budget the sweep below will be
+            # skipped regardless - so do NOT pay the O(p*n) pre-rank (which also risks OOM on a very wide frame at large n). Skip straight to the legacy log path.
             if verbose:
                 logger.info(
                     "MRMR FE synergy bootstrap: %d raw cols > cap %d, but the post-pre-rank sweep cost "
@@ -252,20 +243,15 @@ def apply_surrogate_gbm_seeder(
 ) -> tuple[set, list]:
     """Surrogate-GBM split-co-occurrence interaction seeder + its order-3 maxT rail (#7).
 
-    Fits one shallow LightGBM on the discretised matrix, walks root-to-leaf paths, and tallies
-    depth-discounted split-gain co-occurrence to propose interaction PAIRS + TRIPLES whose operands
-    have ~0 univariate MI (so the univariate ``seed_count`` never reaches them). The proposer
-    SELF-GATES on a permuted-y OOF comparison (pure noise -> no seeds). Seeded PAIRS are MERGED into
-    ``numeric_vars_to_consider`` so their joint MI is screened by the existing pair pipeline (the
-    seed_count bypass). Seeded TRIPLES are gated by the order-3 Westfall-Young maxT permutation-null
-    floor (``batch_triple_mi_prange``-based, the #7 rail) and the survivors stamped onto
-    ``self._seeded_triplets_`` for the triplet FE stage. Runs only on the FIRST FE step.
+    Fits one shallow LightGBM on the discretised matrix, walks root-to-leaf paths, and tallies depth-discounted split-gain co-occurrence to propose interaction
+    PAIRS + TRIPLES whose operands have ~0 univariate MI (so the univariate ``seed_count`` never reaches them). The proposer SELF-GATES on a permuted-y OOF
+    comparison (pure noise -> no seeds). Seeded PAIRS are MERGED into ``numeric_vars_to_consider`` so their joint MI is screened by the existing pair pipeline (the
+    seed_count bypass). Seeded TRIPLES are gated by the order-3 Westfall-Young maxT permutation-null floor (``batch_triple_mi_prange``-based, the #7 rail) and the
+    survivors stamped onto ``self._seeded_triplets_`` for the triplet FE stage. Runs only on the FIRST FE step.
 
-    Returns ``(numeric_vars_to_consider, seeded_pairs)`` - the (possibly widened) operand pool and
-    the surviving seeded pair-index tuples (empty when the seeder is off / self-gate fails). The
-    seeded triples + raw seeder diagnostics are stamped on ``self`` (``_seeded_pairs_`` /
-    ``_seeded_triplets_`` / ``fe_gbm_seeder_info_``). OPT-IN (``fe_gbm_seeder_enable``); self-routes
-    OFF below ``fe_gbm_seeder_min_features`` columns where seed_count is not the blocker.
+    Returns ``(numeric_vars_to_consider, seeded_pairs)`` - the (possibly widened) operand pool and the surviving seeded pair-index tuples (empty when the seeder is
+    off / self-gate fails). The seeded triples + raw seeder diagnostics are stamped on ``self`` (``_seeded_pairs_`` / ``_seeded_triplets_`` /
+    ``fe_gbm_seeder_info_``). OPT-IN (``fe_gbm_seeder_enable``); self-routes OFF below ``fe_gbm_seeder_min_features`` columns where seed_count is not the blocker.
     """
     self._seeded_pairs_ = []
     self._seeded_triplets_ = []
@@ -274,8 +260,7 @@ def apply_surrogate_gbm_seeder(
     if not bool(getattr(self, "fe_gbm_seeder_enable", False)) or num_fs_steps != 0:
         return numeric_vars_to_consider, []
 
-    # Self-routing cost gate: seed_count is not the blocker on a narrow pool (it already
-    # sees every operand), so the LightGBM fit cost is not worth paying there.
+    # Self-routing cost gate: seed_count is not the blocker on a narrow pool (it already sees every operand), so the LightGBM fit cost is not worth paying there.
     # feature_names_in_ is an ndarray; "or []" would test truthiness and raise on a multi-element array.
     from ._gbm_seeder_prefetch import seeder_candidates, seeder_kwargs, take_prefetched
 
@@ -297,9 +282,8 @@ def apply_surrogate_gbm_seeder(
         _pre = take_prefetched(self, data, classes_y, _cand, _kw)
         seeded_pairs, seeded_triples, info = _pre if _pre is not None else surrogate_gbm_interaction_seeds(data, np.ascontiguousarray(classes_y), _cand, **_kw)
         self.fe_gbm_seeder_info_ = {k: v for k, v in info.items() if k in ("oof_real", "oof_perm", "self_gate_z", "gated", "n_pairs", "n_triples")}
-        # The seeder fit failed entirely (no surrogate) -> nothing to do. ``gated`` is the PAIR
-        # self-gate; TRIPLES are emitted regardless (the order-3 floor gates them), so we do NOT
-        # early-return on ``gated=False`` - only when there is no co-occurrence output at all.
+        # The seeder fit failed entirely (no surrogate) -> nothing to do. ``gated`` is the PAIR self-gate; TRIPLES are emitted regardless (the order-3 floor gates them),
+        # so we do NOT early-return on ``gated=False`` - only when there is no co-occurrence output at all.
         if not seeded_pairs and not seeded_triples:
             return numeric_vars_to_consider, []
 
@@ -311,9 +295,8 @@ def apply_surrogate_gbm_seeder(
         )
         self._seeded_pairs_ = list(seeded_pairs)
         self._seeded_triplets_ = list(_kept_triples)
-        # Map the surviving triple COLUMN INDICES -> column NAMES for the triplet FE stage
-        # (which operates on the original X DataFrame). Only RAW-column triples (all three
-        # legs map to a name) are forwarded; an index out of range is skipped defensively.
+        # Map the surviving triple COLUMN INDICES -> column NAMES for the triplet FE stage (which operates on the original X DataFrame). Only RAW-column triples (all
+        # three legs map to a name) are forwarded; an index out of range is skipped defensively.
         _ncols = len(cols)
         _named = []
         for a, b, c in _kept_triples:
@@ -321,10 +304,8 @@ def apply_surrogate_gbm_seeder(
                 _named.append((cols[a], cols[b], cols[c]))
         self._seeded_triplets_names_ = _named
 
-        # Merge seeded-pair operands into the pool so their JOINT MI gets screened by the
-        # existing pair pipeline (bypassing the univariate seed_count that dropped them).
-        # ``seeded_pairs`` is non-empty ONLY when the OOF pair self-gate passed; the order-2
-        # maxT floor in that pipeline is the outer guard on the merged pairs.
+        # Merge seeded-pair operands into the pool so their JOINT MI gets screened by the existing pair pipeline (bypassing the univariate seed_count that dropped them).
+        # ``seeded_pairs`` is non-empty ONLY when the OOF pair self-gate passed; the order-2 maxT floor in that pipeline is the outer guard on the merged pairs.
         _new_ops = set()
         for a, b in seeded_pairs:
             _new_ops.add(int(a)); _new_ops.add(int(b))
@@ -355,11 +336,9 @@ def _gate_seeded_triples_order3(
 ) -> list:
     """Apply the order-3 Westfall-Young maxT permutation-null floor (#7) to the seeded triples.
 
-    Computes the floor ONCE over the proposed-triple pool (smaller proposer family => less
-    punishing, still bounds the chance-max 3-way joint MI), scores each seeded triple's observed
-    3-way joint MI with the SAME ``batch_triple_mi_prange`` estimator, and keeps only triples whose
-    joint MI clears the floor. SELF-GATING: below ``fe_triple_maxt_min_triples`` candidate triples
-    (or ``fe_triple_maxt_null_permutations=0``) the floor is 0.0 (no-op => all seeded triples kept).
+    Computes the floor ONCE over the proposed-triple pool (smaller proposer family => less punishing, still bounds the chance-max 3-way joint MI), scores each
+    seeded triple's observed 3-way joint MI with the SAME ``batch_triple_mi_prange`` estimator, and keeps only triples whose joint MI clears the floor. SELF-GATING:
+    below ``fe_triple_maxt_min_triples`` candidate triples (or ``fe_triple_maxt_null_permutations=0``) the floor is 0.0 (no-op => all seeded triples kept).
     """
     if not seeded_triples:
         return []
@@ -428,11 +407,17 @@ def _pair_maxt_floor_cupy_twin(self, floor, data, nbins, classes_y, freqs_y, pai
                 mm_bias=_bias_vec,
                 random_seed=getattr(self, "random_seed", None),
             )
-    except Exception:
-        # A silent bare fallback here made a ~1h CPU floor invisible (the resident cupy path faults
-        # on WDDM-TDR / cudaErrorLaunchFailure on a 4 GB GTX 1050 Ti). WARN once and TRIP the process
-        # circuit breaker so every later pair-maxT floor skips the poisoned GPU context immediately
-        # and goes straight to the exact CPU njit floor below (no futile per-call re-fault).
+    except Exception as exc:
+        from ._oom_retry import is_device_oom, release_after_oom
+
+        if is_device_oom(exc):
+            # a short pool or card leaves the context intact: this call takes the exact CPU floor below and the next one tries the card again
+            release_after_oom()
+            logger.warning("MRMR FE: resident-GPU order-2 maxT floor ran short of device memory (%s); this call uses the CPU njit floor, the GPU path stays armed", exc)
+            return None
+        # A silent bare fallback here made a ~1h CPU floor invisible (the resident cupy path faults on WDDM-TDR / cudaErrorLaunchFailure on a 4 GB GTX 1050 Ti). WARN once
+        # and TRIP the process circuit breaker so every later pair-maxT floor skips the poisoned GPU context immediately and goes straight to the exact CPU njit floor
+        # below (no futile per-call re-fault).
         logger.warning(
             "MRMR FE: resident-GPU order-2 maxT permutation-null floor faulted; tripping the GPU "
             "circuit breaker and falling back to the CPU njit floor for the rest of this process.",
@@ -441,10 +426,8 @@ def _pair_maxt_floor_cupy_twin(self, floor, data, nbins, classes_y, freqs_y, pai
         try:
             trip_pair_maxt_gpu_circuit_breaker()
         except Exception as e:
-            # The breaker's whole job is to make the fault above recoverable: without it every later
-            # pair re-faults the same poisoned CUDA context and re-enters this handler, which is how a
-            # ~1h CPU floor went invisible once already. A failure to ARM it must not be quieter than
-            # the fault it guards against.
+            # The breaker's whole job is to make the fault above recoverable: without it every later pair re-faults the same poisoned CUDA context and re-enters this handler,
+            # which is how a ~1h CPU floor went invisible once already. A failure to ARM it must not be quieter than the fault it guards against.
             logger.warning(
                 "MRMR FE: failed to trip the pair-maxT GPU circuit breaker (%s: %s); every later pair "
                 "will re-fault the poisoned CUDA context instead of skipping straight to the CPU floor.",
@@ -476,38 +459,34 @@ def compute_pair_maxt_floor(
     _pair_maxt_floor: float | None = 0.0
     # Reset per call: a stale True from an earlier FE step would otherwise mark this step's floor as failed.
     self._pair_maxt_floor_failed_ = False
-    # MM-DEBIAS (IRON RULE): per-pair Miller-Madow joint-MI bias
-    # (sorted-index tuple -> bias). Subtracted from BOTH the floor's per-shuffle joint MIs
-    # (inside the null kernel) AND the observed ``pair_mi`` at the gate-floor comparison,
-    # so debiasing the prevalence ratio does NOT weaken this outer best-of-pool guard.
-    _pair_mm_bias: dict = {}
+    # MM-DEBIAS (IRON RULE): per-pair Miller-Madow joint-MI bias (sorted-index tuple -> bias). Subtracted from BOTH the floor's per-shuffle joint MIs (inside the null
+    # kernel) AND the observed ``pair_mi`` at the gate-floor comparison, so debiasing the prevalence ratio does NOT weaken this outer best-of-pool guard.
+    from ._pair_operand_arrays import PairBiasMap
+
+    _pair_mm_bias: dict = PairBiasMap()
     _mm_debias = bool(getattr(self, "fe_mm_debias_prevalence", False))
     _pair_maxt_perms = int(getattr(self, "fe_pair_maxt_null_permutations", 25) or 0)
     if _pair_maxt_perms > 0 and len(numeric_vars_to_consider) >= 2 and n_pairs >= int(getattr(self, "fe_pair_maxt_min_pairs", 30)):
         try:
             from ._permutation_null import pooled_pair_permutation_null_joint_mi_floor, pairwise_mm_joint_bias
 
-            # Emit the pair index arrays directly via triu_indices (same lexicographic order as
-            # itertools.combinations) instead of materialising a Python tuple list - at k~5000 the tuple
-            # list alone is ~700MB of objects before the kernel even runs. _bias_vec stays index-aligned.
-            # np.fromiter (not np.asarray): the caller passes a SET, which asarray cannot convert, and
-            # fromiter also preserves the exact iteration order combinations() would have walked.
+            # Emit the pair index arrays directly via triu_indices (same lexicographic order as itertools.combinations) instead of materialising a Python tuple list - at
+            # k~5000 the tuple list alone is ~700MB of objects before the kernel even runs. _bias_vec stays index-aligned. np.fromiter (not np.asarray): the caller passes a
+            # SET, which asarray cannot convert, and fromiter also preserves the exact iteration order combinations() would have walked.
             _k_vars = np.fromiter(numeric_vars_to_consider, dtype=np.int64, count=len(numeric_vars_to_consider))
             from ._pair_operand_arrays import fill_pair_bias, pair_operand_arrays
 
             with fe_family_timer("stage:maxt_pair_arrays"):
                 _maxt_pa, _maxt_pb = pair_operand_arrays(_k_vars)
-            # Per-pair MM joint-MI bias (permutation-invariant) is needed BOTH at the gate (mapped into
-            # _pair_mm_bias below) AND, when mm-debias, by the floor itself; compute it once up front so the
-            # resident-GPU floor can subtract the IDENTICAL per-pair term the CPU floor does (consistent debias).
+            # Per-pair MM joint-MI bias (permutation-invariant) is needed BOTH at the gate (mapped into _pair_mm_bias below) AND, when mm-debias, by the floor itself; compute
+            # it once up front so the resident-GPU floor can subtract the IDENTICAL per-pair term the CPU floor does (consistent debias).
             _bias_vec = None
             if _mm_debias:
                 _k_y = int(shape_of(freqs_y)[0])
                 with fe_family_timer("stage:maxt_mm_bias"):
                     _bias_vec = pairwise_mm_joint_bias(data, _maxt_pa, _maxt_pb, nbins, _k_y)
-            # Resident-GPU branch (selection-equivalent device twin: same pooled-MAX construction, device-born
-            # shuffles, host-owned quantile). DEFAULT ON under the resident FE path / opt-out
-            # MLFRAME_FE_PAIR_MAXT_PERM_NULL_GPU=0; returns None on any cupy fault -> exact CPU njit floor below.
+            # Resident-GPU branch (selection-equivalent device twin: same pooled-MAX construction, device-born shuffles, host-owned quantile). DEFAULT ON under the resident
+            # FE path / opt-out MLFRAME_FE_PAIR_MAXT_PERM_NULL_GPU=0; returns None on any cupy fault -> exact CPU njit floor below.
             _pair_maxt_floor = None
             # The one-launch device kernel replays every shuffle for each pair block (several times faster than the CPU kernel or the cupy twin below on a wide pool); when the host's
             # tuning-cache entry or the shape rules it out, the twin and then the CPU kernel run as before.
@@ -557,18 +536,16 @@ def compute_pair_maxt_floor(
                     _pair_maxt_perms, _mm_debias,
                 )
         except Exception:
-            # 0.0 is ALSO the deliberate self-gating no-op value (see the docstring: narrow pools floor at
-            # 0.0 to stay byte-identical), so a failure that substitutes 0.0 is indistinguishable in the DATA
-            # from "the floor was intentionally not applied". Keep the permissive degradation -- a failed
-            # floor must not kill the fit -- but record the failure on the estimator so a caller, a
-            # diagnostic or a test can tell the two apart afterwards, and say in the log what is now OFF.
+            # 0.0 is ALSO the deliberate self-gating no-op value (see the docstring: narrow pools floor at 0.0 to stay byte-identical), so a failure that substitutes 0.0 is
+            # indistinguishable in the DATA from "the floor was intentionally not applied". Keep the permissive degradation -- a failed floor must not kill the fit -- but
+            # record the failure on the estimator so a caller, a diagnostic or a test can tell the two apart afterwards, and say in the log what is now OFF.
             logger.warning(
                 "MRMR FE: order-2 maxT permutation-null floor failed; best-of-p chance-max noise-pair "
                 "rejection is DISABLED for this FE step (floor=0.0, same value as the deliberate no-op).",
                 exc_info=True,
             )
             _pair_maxt_floor = 0.0
-            _pair_mm_bias = {}
+            _pair_mm_bias = PairBiasMap()
             self._pair_maxt_floor_failed_ = True
     assert _pair_maxt_floor is not None  # resolved to a float by the None-check branch above, or reset to 0.0 in the except handler
     return _pair_maxt_floor, _pair_mm_bias
@@ -605,9 +582,8 @@ def run_cluster_aggregate_emission(
                 run_cluster_aggregate_step,
             )
 
-            # kernel_tuning_cache-route the two threshold knobs when the user left them at the
-            # package default (explicit user overrides always win) - docs backlog: "kernel_tuning_
-            # cache for cluster thresholds", mirroring the DCD layer's existing pattern.
+            # kernel_tuning_cache-route the two threshold knobs when the user left them at the package default (explicit user overrides always win) - docs backlog:
+            # "kernel_tuning_ cache for cluster thresholds", mirroring the DCD layer's existing pattern.
             _corr_threshold = self.cluster_aggregate_corr_threshold
             if _corr_threshold == CLUSTER_AGGREGATE_CORR_THRESHOLD_DEFAULT:
                 _corr_threshold = _kernel_tuning_cache_lookup_cluster_threshold(
@@ -638,9 +614,8 @@ def run_cluster_aggregate_emission(
             )
             n_recommended_features += int(_ca_added)
             if _ca_indices:
-                # The aggregate already passed the supervised MI gate (beats best member), so select it
-                # directly - don't rely on a re-screen (with the default fe_max_steps=1 the loop breaks
-                # before re-screening). Remap routes the engineered name into _engineered_recipes_.
+                # The aggregate already passed the supervised MI gate (beats best member), so select it directly - don't rely on a re-screen (with the default fe_max_steps=1 the
+                # loop breaks before re-screening). Remap routes the engineered name into _engineered_recipes_.
                 _sv = list(selected_vars) if not isinstance(selected_vars, list) else selected_vars
                 _sv_set = set(_sv)
                 selected_vars = _sv + [i for i in _ca_indices if i not in _sv_set]
@@ -673,13 +648,11 @@ def apply_interaction_information_routing(
 ) -> dict:
     """Signed interaction-information routing over the prospective pairs (backlog idea #8).
 
-    Computes the order-2 permutation-null floor on the MAX positive interaction information over the SAME
-    prospective-pair pool, then tags every pair by signed MM-corrected ``II(a;b;y) = I((a,b);y) - I(a;y) - I(b;y)``
-    and DEMOTES the additive cross-mix (``II <= floor``) speculative pairs out of the FE search so no spurious
-    cross-mix surrogate is built. Positive II -> synergy (product/cross-basis), negative II -> redundant
-    (cluster-aggregate). Changes routing/ranking only; the order-2 maxT floor + ratio gate remain the detection
-    guards. SELF-GATING: below ``fe_ii_routing_min_pairs`` candidate pairs (or floor==0.0 / disabled) every pair
-    is kept (byte-stable). Stamps ``self.fe_interaction_routes_`` / ``self.fe_interaction_ii_`` for provenance.
+    Computes the order-2 permutation-null floor on the MAX positive interaction information over the SAME prospective-pair pool, then tags every pair by signed
+    MM-corrected ``II(a;b;y) = I((a,b);y) - I(a;y) - I(b;y)`` and DEMOTES the additive cross-mix (``II <= floor``) speculative pairs out of the FE search so no
+    spurious cross-mix surrogate is built. Positive II -> synergy (product/cross-basis), negative II -> redundant (cluster-aggregate). Changes routing/ranking only;
+    the order-2 maxT floor + ratio gate remain the detection guards. SELF-GATING: below ``fe_ii_routing_min_pairs`` candidate pairs (or floor==0.0 / disabled) every
+    pair is kept (byte-stable). Stamps ``self.fe_interaction_routes_`` / ``self.fe_interaction_ii_`` for provenance.
 
     Returns the (possibly trimmed) ``prospective_pairs`` dict.
     """
@@ -785,12 +758,9 @@ def log_fe_summary(
             float(fe_good_to_best_feature_mi_threshold),
         )
         if n_recommended_features == 0 and _n_pairs_considered > 0:
-            # Suggest a value STRICTLY BELOW the value actually in effect - the
-            # old text hardcoded "lower to 0.90", which is a no-op once 0.90 IS
-            # the default (regression: it literally told the operator to set the
-            # knob to the value it was already at). Derive the suggestion from the
-            # live threshold (5% under it, floored away from 0) so it is always
-            # actionable regardless of how the knob was configured.
+            # Suggest a value STRICTLY BELOW the value actually in effect - the old text hardcoded "lower to 0.90", which is a no-op once 0.90 IS the default (regression: it
+            # literally told the operator to set the knob to the value it was already at). Derive the suggestion from the live threshold (5% under it, floored away from 0) so
+            # it is always actionable regardless of how the knob was configured.
             _cur_eng = float(fe_min_engineered_mi_prevalence)
             _suggest_eng = round(max(0.50, _cur_eng * 0.95), 3)
             _cur_pair = float(fe_min_pair_mi_prevalence)

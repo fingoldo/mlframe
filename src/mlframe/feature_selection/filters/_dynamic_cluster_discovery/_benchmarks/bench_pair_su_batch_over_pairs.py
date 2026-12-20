@@ -1,11 +1,9 @@
 """A/B: prange-OVER-PAIRS batched joint-entropy for the DCD ``discover_cluster_members`` hot loop (2026-07).
 
-Distinct from the REJECTED ``bench_pair_su_joint_entropy_prange.py`` (which parallelised the sample loop of a
-SINGLE pair -> 0.46x, spawn dominates). The real DCD hot site is ``discover_cluster_members``: for one freshly
-selected ANCHOR it computes ``pair_su(c, anchor)`` for EVERY candidate ``c`` in the pool -- K joint histograms
-that all share the anchor column. Parallelising OVER THE K PAIRS (each thread runs the existing serial joint
-histogram for a different candidate) amortises the one thread-spawn across K pairs and keeps the shared anchor
-column hot in cache. This is what a batched ``discover`` path would call.
+Distinct from the REJECTED ``bench_pair_su_joint_entropy_prange.py`` (which parallelised the sample loop of a SINGLE pair -> 0.46x, spawn dominates). The real
+DCD hot site is ``discover_cluster_members``: for one freshly selected ANCHOR it computes ``pair_su(c, anchor)`` for EVERY candidate ``c`` in the pool -- K
+joint histograms that all share the anchor column. Parallelising OVER THE K PAIRS (each thread runs the existing serial joint histogram for a different
+candidate) amortises the one thread-spawn across K pairs and keeps the shared anchor column hot in cache. This is what a batched ``discover`` path would call.
 
 BIT-IDENTICAL by construction: each pair's joint histogram is the identical single-thread reduction in the same
 ascending class-id order as ``joint_entropy_2var``; only the OUTER pair loop is parallel (independent outputs).

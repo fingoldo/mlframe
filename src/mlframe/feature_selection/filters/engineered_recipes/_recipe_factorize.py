@@ -1,9 +1,7 @@
 """Cat-FE factorize replay: pair (k=2) + chained k-way merge-class lookup.
 
-``_apply_factorize`` handles the common pair case and delegates to
-``_apply_factorize_kway`` when the recipe carries a chained-lookup payload.
-Both read only ``X`` (no y) via the shared extraction helpers, so transform()
-is leakage-free.
+``_apply_factorize`` handles the common pair case and delegates to ``_apply_factorize_kway`` when the recipe carries a chained-lookup payload. Both read only
+``X`` (no y) via the shared extraction helpers, so transform() is leakage-free.
 """
 
 from __future__ import annotations
@@ -57,9 +55,8 @@ def _apply_factorize(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, np.
 
     vals_a = _extract_column(X, name_a, col_cache=col_cache)
     vals_b = _extract_column(X, name_b, col_cache=col_cache)
-    # Handle NaN / non-integer values per unknown_strategy. ``cat_code_maps`` (per-source
-    # ``raw_value -> fit_code`` tables) reproduces fit-time discretiser codes for categorical /
-    # string sources; absent (numeric sources / legacy pickles) the int-cast path is used.
+    # Handle NaN / non-integer values per unknown_strategy. ``cat_code_maps`` (per-source ``raw_value -> fit_code`` tables) reproduces fit-time discretiser codes for
+    # categorical / string sources; absent (numeric sources / legacy pickles) the int-cast path is used.
     _cat_maps = recipe.extra.get("cat_code_maps") or {}
     _edges = recipe.extra.get("src_bin_edges") or {}
     vals_a_i = _coerce_to_int_with_nan_handling(vals_a, nbins_a, recipe.name, name_a, recipe.unknown_strategy, _cat_maps.get(name_a), _edges.get(name_a))
@@ -122,15 +119,10 @@ def _apply_factorize_kway(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str
     pre_prune = vals_0 + vals_1 * int(nbins_tuple[0])
     running = chain_lookups[0][pre_prune]
     running_nuniq = chain_nuniqs[0]
-    # Under unknown_strategy='raise'
-    # we MUST raise BEFORE the next chain step uses ``running`` as an index.
-    # If we don't, ``pre_prune = running + vals_next * running_nuniq`` with
-    # ``running[i] == -1`` (unseen prefix) computes a negative-or-small
-    # index that Python wraps to the tail of ``chain_lookups[step-1]``,
-    # silently returning a real class code. The post-loop ``(running < 0)``
-    # check then sees no -1 and fails to raise. Confirmed live: a 3-way
-    # recipe with raise mode + unseen prefix returned [1] instead of
-    # raising ValueError.
+    # Under unknown_strategy='raise' we MUST raise BEFORE the next chain step uses ``running`` as an index. If we don't, ``pre_prune = running + vals_next *
+    # running_nuniq`` with ``running[i] == -1`` (unseen prefix) computes a negative-or-small index that Python wraps to the tail of ``chain_lookups[step-1]``,
+    # silently returning a real class code. The post-loop ``(running < 0)`` check then sees no -1 and fails to raise. Confirmed live: a 3-way recipe with raise mode +
+    # unseen prefix returned [1] instead of raising ValueError.
     if recipe.unknown_strategy == "raise" and (running < 0).any():
         n_unseen = int((running < 0).sum())
         raise ValueError(
@@ -150,8 +142,7 @@ def _apply_factorize_kway(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str
         pre_prune = running + vals_next * running_nuniq
         running = chain_lookups[step - 1][pre_prune]
         running_nuniq = chain_nuniqs[step - 1]
-        # Same guard at every intermediate step: any -1 here would get
-        # silently overwritten by the next negative-index wrap.
+        # Same guard at every intermediate step: any -1 here would get silently overwritten by the next negative-index wrap.
         if recipe.unknown_strategy == "raise" and (running < 0).any():
             n_unseen = int((running < 0).sum())
             raise ValueError(

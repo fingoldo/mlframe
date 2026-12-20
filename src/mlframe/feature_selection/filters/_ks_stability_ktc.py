@@ -1,5 +1,6 @@
 """Kernel-tuning entry of the two-sample KS test of ``_ks_stability`` (``scipy.stats.ks_2samp``: statistic and p-value): scipy against the device twin, which sorts on the device and takes the
-p-value from the statistic by the scipy rule (exact below 10000 samples, Smirnov asymptotics above). Swept in every placement; the key is the row count of the first sample."""
+p-value from the statistic by the scipy rule (exact below 10000 samples, Smirnov asymptotics above). Swept in every placement; the key is the row count of the first sample.
+"""
 
 from __future__ import annotations
 

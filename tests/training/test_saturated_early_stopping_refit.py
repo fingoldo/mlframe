@@ -1,9 +1,8 @@
 """Regression tests for the training-log audit 2026-09-20, ``TRN-01`` / ``TRN-02``.
 
-Early stopping is aligned to the chosen objective, so a robust loss (Huber / MAE / quantile) makes the ES surface
-bounded-influence too. Bounded influence is precisely indifference to large residuals -- the population RMSE and R^2
-are made of -- so the eval metric can improve monotonically while the reported error diverges. A production fit ran
-to ``es_best_iter: 999`` of 1000 that way and reached val R^2 = -4.61 against a per-group-mean baseline's +0.029.
+Early stopping is aligned to the chosen objective, so a robust loss (Huber / MAE / quantile) makes the ES surface bounded-influence too. Bounded influence is
+precisely indifference to large residuals -- the population RMSE and R^2 are made of -- so the eval metric can improve monotonically while the reported error
+diverges. A production fit ran to ``es_best_iter: 999`` of 1000 that way and reached val R^2 = -4.61 against a per-group-mean baseline's +0.029.
 
 ``_maybe_refit_on_degenerate_best_iter`` covered only the opposite side (ES firing far too early).
 """
@@ -101,8 +100,7 @@ def test_saturated_robust_loss_with_negative_r2_is_refit_on_rmse():
 
 
 def test_saturated_robust_loss_with_healthy_r2_is_left_alone():
-    """Hitting the cap is not by itself a defect -- a model that is still winning should keep training, not be
-    swapped onto another loss."""
+    """Hitting the cap is not by itself a defect -- a model that is still winning should keep training, not be swapped onto another loss."""
     model = _FakeBooster(bad=False)
     assert _call(model) is None
     assert model.loss_function.startswith("Huber")
@@ -110,16 +108,14 @@ def test_saturated_robust_loss_with_healthy_r2_is_left_alone():
 
 
 def test_non_saturated_best_iter_is_left_alone():
-    """Early stopping fired, so it did its job regardless of how bad the model is -- that case belongs to the
-    degenerate-best-iter policy, not this one."""
+    """Early stopping fired, so it did its job regardless of how bad the model is -- that case belongs to the degenerate-best-iter policy, not this one."""
     model = _FakeBooster()
     assert _call(model, best_iter=29) is None
     assert model.n_fits == 0
 
 
 def test_rmse_loss_at_the_cap_is_left_alone():
-    """A non-robust loss that saturates is ordinary under-training; refitting it onto itself would be a no-op that
-    doubles the fit cost."""
+    """A non-robust loss that saturates is ordinary under-training; refitting it onto itself would be a no-op that doubles the fit cost."""
     model = _FakeBooster(loss_function="RMSE", eval_metric="RMSE")
     assert _call(model) is None
     assert model.n_fits == 0

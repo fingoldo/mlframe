@@ -1,12 +1,10 @@
 """Three selectors crashed on the splitter every classification user reaches for first.
 
-`greedy_backward_elimination`, `iterative_zero_importance_pruning` and `stochastic_bandit_selection` each
-declared a CV splitter argument and then called `cv.split(X)` -- or `cv.split(np.empty(n))` -- without the
-target. `KFold` ignores `y`, so every existing test passed. `StratifiedKFold` requires it, and raised
+`greedy_backward_elimination`, `iterative_zero_importance_pruning` and `stochastic_bandit_selection` each declared a CV splitter argument and then called
+`cv.split(X)` -- or `cv.split(np.empty(n))` -- without the target. `KFold` ignores `y`, so every existing test passed. `StratifiedKFold` requires it, and raised
 `TypeError: split() missing 1 required positional argument: 'y'` on the first fold.
 
-Found while building benchmark arms around these three: a stratified splitter is the natural choice for a
-binary target, and none of the three could accept one.
+Found while building benchmark arms around these three: a stratified splitter is the natural choice for a binary target, and none of the three could accept one.
 """
 
 from __future__ import annotations

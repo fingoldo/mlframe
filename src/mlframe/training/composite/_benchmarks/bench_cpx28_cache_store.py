@@ -1,9 +1,7 @@
 """CPX28 bench: DiscoveryCache sequential set/get throughput.
 
-The pre-fix store rewrote the whole ``.lru`` JSON file on every touch and
-``glob`` + ``getsize`` over all ``*.pkl`` on every ``set`` (eviction sizing),
-giving O(N^2) cost over a run. This bench drives N sequential set + get ops
-against a temp dir and reports total wall.
+The pre-fix store rewrote the whole ``.lru`` JSON file on every touch and ``glob`` + ``getsize`` over all ``*.pkl`` on every ``set`` (eviction sizing), giving
+O(N^2) cost over a run. This bench drives N sequential set + get ops against a temp dir and reports total wall.
 
 Run (CPU-only, python on PATH):
     CUDA_VISIBLE_DEVICES="" python src/mlframe/training/composite/_benchmarks/bench_cpx28_cache_store.py

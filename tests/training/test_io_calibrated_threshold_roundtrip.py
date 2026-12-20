@@ -1,12 +1,10 @@
 """Save/load round-trip fidelity for post-hoc calibrated models + enum-keyed decision thresholds.
 
 Exercises the REAL ``save_mlframe_model`` / ``load_mlframe_model(safe=True)`` path (zstd + ``_SafeUnpickler``):
-a fitted binary / multiclass classifier wrapped in a post-hoc isotonic calibrator must predict BIT-IDENTICALLY
-after a reload, the ``TargetTypes``-keyed ``decision_thresholds`` entry must survive (StrEnum f-string keys
-re-match the slug-map enum at read time), the reloaded enum must keep its identity, and a non-ASCII feature
-name + a full-precision float in metadata must survive verbatim. Pre-fix-proof: if any persisted-state element
-(calibrator, class order, threshold value, target_type enum, unicode key) were dropped or coerced on the
-round-trip, the corresponding assert below fails.
+a fitted binary / multiclass classifier wrapped in a post-hoc isotonic calibrator must predict BIT-IDENTICALLY after a reload, the ``TargetTypes``-keyed
+``decision_thresholds`` entry must survive (StrEnum f-string keys re-match the slug-map enum at read time), the reloaded enum must keep its identity, and a
+non-ASCII feature name + a full-precision float in metadata must survive verbatim. Pre-fix-proof: if any persisted-state element (calibrator, class order,
+threshold value, target_type enum, unicode key) were dropped or coerced on the round-trip, the corresponding assert below fails.
 """
 
 from __future__ import annotations

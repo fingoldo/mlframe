@@ -1,17 +1,14 @@
 """Unit + biz_value tests for the auto-chain discovery prototype.
 
-``_auto_chain.discover_chains`` composes residual->tail-compress chains on the
-fly and surfaces only those that beat BOTH single stages on y-scale OOF RMSE.
+``_auto_chain.discover_chains`` composes residual->tail-compress chains on the fly and surfaces only those that beat BOTH single stages on y-scale OOF RMSE.
 
 biz_value (the headline): on a synthetic whose generating process IS
 residual-then-tail-compress (``y = alpha*base + z**3`` with ``z`` linear in the
 features), the auto-discovered ``linres+{cbrt|sp}`` chain beats both the single
-residual and the single unary on y-scale OOF RMSE across the MAJORITY of seeds.
-A regression that breaks the chain machinery drops the win and trips the floor.
+residual and the single unary on y-scale OOF RMSE across the MAJORITY of seeds. A regression that breaks the chain machinery drops the win and trips the floor.
 
-The unit tests pin: the chain Transform is well-formed + round-trips, MI-gain is
-monotone-blind to the second stage (the documented reason MI cannot rank chains),
-the "beats both singles" gate is enforced, and an unwinnable target yields [].
+The unit tests pin: the chain Transform is well-formed + round-trips, MI-gain is monotone-blind to the second stage (the documented reason MI cannot rank
+chains), the "beats both singles" gate is enforced, and an unwinnable target yields [].
 """
 
 from __future__ import annotations
@@ -59,8 +56,7 @@ def test_build_chain_transform_is_wellformed_and_roundtrips():
     params = tf.fit(y, base)
     t = tf.forward(y, base, params)
     y_back = tf.inverse(t, base, params)
-    # The chain is an exact bijection on its in-domain rows: forward then inverse
-    # recovers y (both stages are invertible point maps).
+    # The chain is an exact bijection on its in-domain rows: forward then inverse recovers y (both stages are invertible point maps).
     assert np.allclose(y_back, y, atol=1e-6)
 
 
@@ -75,9 +71,8 @@ def test_build_chain_transform_rejects_unknown_stage():
 def test_mi_gain_is_monotone_blind_to_second_stage():
     """MI(chain) == MI(residual) under the bin estimator (cbrt is monotone).
 
-    This is WHY MI-gain cannot rank tail-compression chains -- the documented
-    reason the scorer is y-scale RMSE, not MI. If this ever stops holding the
-    module docstring's central claim is wrong, so we pin it.
+    This is WHY MI-gain cannot rank tail-compression chains -- the documented reason the scorer is y-scale RMSE, not MI. If this ever stops holding the module
+    docstring's central claim is wrong, so we pin it.
     """
     from mlframe.training.composite.discovery._auto_chain import _mi_gain_of
     from mlframe.training.composite.discovery.screening import _mi_to_target
@@ -94,8 +89,7 @@ def test_mi_gain_is_monotone_blind_to_second_stage():
 def test_discover_chains_returns_empty_when_no_chain_wins():
     """Pure-linear target: residual already optimal, no tail to compress.
 
-    y = 2*base + linear(f) + light gaussian noise. The single residual cannot be
-    improved by any tail compression -> discover_chains returns []. A high margin
+    y = 2*base + linear(f) + light gaussian noise. The single residual cannot be improved by any tail compression -> discover_chains returns []. A high margin
     requirement makes the gate strict.
     """
     rng = np.random.default_rng(3)
@@ -165,10 +159,8 @@ def test_y_scale_cv_rmse_raw_baseline_finite():
 def test_biz_val_auto_chain_beats_both_singles_majority_of_seeds():
     """Floor: chain beats BOTH singles on >=6 of 8 seeds (measured 8/8).
 
-    The 8/8 measured win has comfortable headroom; the >=6 floor absorbs seed
-    noise while still failing hard if the chain machinery regresses (a broken
-    chain drops to 0 wins). This is the production-correctness lock for the
-    auto-chaining feature.
+    The 8/8 measured win has comfortable headroom; the >=6 floor absorbs seed noise while still failing hard if the chain machinery regresses (a broken chain drops
+    to 0 wins). This is the production-correctness lock for the auto-chaining feature.
     """
     wins = 0
     margins = []
@@ -196,8 +188,7 @@ def test_biz_val_auto_chain_beats_both_singles_majority_of_seeds():
 def test_biz_val_chain_also_beats_raw_y():
     """The winning chain must also beat untransformed raw-y OOF RMSE.
 
-    A target that needs the chain is, by construction, hard for a model on raw y;
-    the chain's whole value is making it learnable. Pin that the chain RMSE is
+    A target that needs the chain is, by construction, hard for a model on raw y; the chain's whole value is making it learnable. Pin that the chain RMSE is
     materially below raw_rmse (measured ~2.47 vs ~3.27, a >20% reduction).
     """
     y, base, x = _synth_chain_target(4)

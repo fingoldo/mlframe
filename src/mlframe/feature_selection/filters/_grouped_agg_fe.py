@@ -1,11 +1,8 @@
 """Grouped multi-stat aggregator with CMI gate (Layer 87, 2026-06-01).
 
-The single most-critical FE family in tabular ML competitions (NVIDIA cuDF
-Kaggle Grandmaster blog, technique #1): for a categorical / low-cardinality
-*group* key and a continuous *numeric* column, compute a per-group statistic
-(mean / std / min / max / nunique / skew / median) and broadcast it back to
-every row in the group. Two derived "anomaly-from-norm" residuals are also
-emitted per (group, num) pair:
+The single most-critical FE family in tabular ML competitions (NVIDIA cuDF Kaggle Grandmaster blog, technique #1): for a categorical / low-cardinality *group*
+key and a continuous *numeric* column, compute a per-group statistic (mean / std / min / max / nunique / skew / median) and broadcast it back to every row in
+the group. Two derived "anomaly-from-norm" residuals are also emitted per (group, num) pair:
 
 * ``z-within-group``   ``(x - mean(x | group)) / std(x | group)`` - how many
   group-local standard deviations a row sits from its group centre.
@@ -14,30 +11,23 @@ emitted per (group, num) pair:
 Why this matters
 ----------------
 
-A raw column ``x`` can carry near-zero marginal MI about ``y`` while the
-*group-conditioned* statistic of ``x`` is the real signal. Example: customer
+A raw column ``x`` can carry near-zero marginal MI about ``y`` while the *group-conditioned* statistic of ``x`` is the real signal. Example: customer
 spend ``x`` is noisy, but ``mean(spend | region)`` (the region's typical
-spend) drives ``y``. Broadcasting the per-group mean recovers the signal that
-raw ``x`` hides.
+spend) drives ``y``. Broadcasting the per-group mean recovers the signal that raw ``x`` hides.
 
 The CMI gate (reusing the Layer 60 conditional-MI primitives in
 ``_mi_greedy_cmi_fe``) ranks each engineered aggregate by ``CMI(agg; y |
-base_cols)`` - i.e. the NEW information the aggregate adds on top of the
-already-present raw columns. An aggregate that merely re-expresses a raw
-column already in the support (e.g. a group-mean that just shifts ``x`` when
-the group is degenerate) scores near zero CMI and is gated out. The gate
-additionally requires the aggregate's CMI to exceed the source num_col's own
-marginal MI by a margin (uplift), so redundant broadcasts are dropped.
+base_cols)`` - i.e. the NEW information the aggregate adds on top of the already-present raw columns. An aggregate that merely re-expresses a raw column already
+in the support (e.g. a group-mean that just shifts ``x`` when the group is degenerate) scores near zero CMI and is gated out. The gate additionally requires the
+aggregate's CMI to exceed the source num_col's own marginal MI by a margin (uplift), so redundant broadcasts are dropped.
 
 Recipe-based replay
 -------------------
 
-Each surviving aggregate is stored as a ``grouped_agg`` recipe carrying
-``{group_col, num_col, stat, group_lookup_dict, global_value}`` (plus the
-mean/std lookups needed by the two residual variants). Replay reads ONLY X:
-each test row maps its group key through the stored lookup; unseen groups
-fall back to the global statistic computed at fit. No y reference is captured
-at fit time, so ``transform`` is leakage-free by construction.
+Each surviving aggregate is stored as a ``grouped_agg`` recipe carrying ``{group_col, num_col, stat, group_lookup_dict, global_value}`` (plus the mean/std
+lookups needed by the two residual variants). Replay reads ONLY X:
+each test row maps its group key through the stored lookup; unseen groups fall back to the global statistic computed at fit. No y reference is captured at fit
+time, so ``transform`` is leakage-free by construction.
 """
 from __future__ import annotations
 
@@ -47,6 +37,7 @@ import logging
 from typing import Any, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._agg_stat_helpers import agg_func_for_stat
 from ._fe_usability_signal import _crit_np_dtype
 import pandas as pd
@@ -102,19 +93,32 @@ def _global_value_for_stat(x: np.ndarray, stat: str) -> float:
 def _broadcast_lookup(
     group_keys: np.ndarray, lookup: dict, global_value: float, dtype: Any = None,
 ) -> np.ndarray:
-    """Map each row's group key through ``lookup`` (str-keyed), unseen ->
-    global. Result NaN-scrubbed to ``global_value`` then to 0 as last resort.
+    """Map each row's group key through ``lookup`` (str-keyed), unseen -> global. Result NaN-scrubbed to ``global_value`` then to 0 as last resort.
 
-    Group columns are low-cardinality, so the ``str(key)`` + ``dict.get`` is
-    resolved once per UNIQUE key and broadcast back via the inverse index
-    rather than once per row. On n=40k with ~8 groups this turns ~40k Python
-    str()/get calls into ~8 (the per-row listcomp dominated the Layer 87
-    grouped-agg profile: 2.9s tottime / 144 calls). Bit-identical to the
-    per-row mapping (same str()+get per distinct key, deduplicated).
+    Group columns are low-cardinality, so the ``str(key)`` + ``dict.get`` is resolved once per UNIQUE key and broadcast back via the inverse index rather than once
+    per row. On n=40k with ~8 groups this turns ~40k Python str()/get calls into ~8 (the per-row listcomp dominated the Layer 87 grouped-agg profile: 2.9s tottime /
+    144 calls). Bit-identical to the per-row mapping (same str()+get per distinct key, deduplicated).
     """
     from ._grouped_coerce_shared import broadcast_lookup
 
     return broadcast_lookup(group_keys, lookup, global_value, dtype)
+
+def _batched_group_moments(X: pd.DataFrame, g: Any, cur_num_cols: Sequence[str]) -> "tuple | None":
+    """``(means, stds, group values)`` of all ``cur_num_cols`` by one batched call (kernel-tuned host or device), or ``None`` when there is no column or the batch failed (the per-column groupby then answers)."""
+    batch_moments = None
+    if cur_num_cols:
+        try:
+            from ._grouped_agg_moments_ktc import grouped_moments_auto
+
+            _codes, _uniques = pd.factorize(g, sort=False)
+            _m, _s = grouped_moments_auto(np.column_stack([np.asarray(X[c].to_numpy(), dtype=np.float64) for c in cur_num_cols]), np.asarray(_codes, dtype=np.int64))  # Intentional float64: group statistics
+            if _m.shape[0] == len(_uniques):
+                batch_moments = (_m, _s, _uniques)
+        except Exception as exc:  # best-effort: the batch is an accelerator, the groupby answer stands (same values)
+            log_throttle(logger, "grouped_agg_batch_moments", logging.DEBUG, "batched moments failed (%s: %s); the groupby answer stands", type(exc).__name__, exc)
+            batch_moments = None
+    return batch_moments
+
 
 @fe_timed("grouped_agg")
 def generate_grouped_agg_features(
@@ -123,15 +127,12 @@ def generate_grouped_agg_features(
     num_cols: Sequence[str],
     stats: Sequence[str] = STAT_NAMES,
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
-    """Compute per-(group_col, num_col, stat) broadcasts plus the z-within-group
-    and ratio-to-group residuals.
+    """Compute per-(group_col, num_col, stat) broadcasts plus the z-within-group and ratio-to-group residuals.
 
-    Returns ``(enc_df, raw_recipes)`` where ``raw_recipes[name]`` is the
-    kwargs dict for :func:`engineered_recipes.build_grouped_agg_recipe`.
+    Returns ``(enc_df, raw_recipes)`` where ``raw_recipes[name]`` is the kwargs dict for :func:`engineered_recipes.build_grouped_agg_recipe`.
 
-    The per-group stat lookup table (str-keyed group value -> statistic) is
-    stored in each recipe so :func:`apply` reads only X at replay. Unseen
-    groups fall back to the fit-time global statistic.
+    The per-group stat lookup table (str-keyed group value -> statistic) is stored in each recipe so :func:`apply` reads only X at replay. Unseen groups fall back
+    to the fit-time global statistic.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"generate_grouped_agg_features: X must be a pandas DataFrame; " f"got {type(X).__name__}")
@@ -150,33 +151,20 @@ def generate_grouped_agg_features(
         gb = X.groupby(group_col, observed=True, sort=False)
         cur_num_cols = [c for c in num_cols if c in X.columns and c != group_col and pd.api.types.is_numeric_dtype(X[c])]
         # the group means and stds of all the numeric columns in one batched call (kernel-tuned host/device); a failure keeps the per-column groupby below
-        batch_moments = None
-        if cur_num_cols:
-            try:
-                from ._grouped_agg_moments_ktc import grouped_moments_auto
-
-                _codes, _uniques = pd.factorize(g, sort=False)
-                _m, _s = grouped_moments_auto(np.column_stack([np.asarray(X[c].to_numpy(), dtype=np.float64) for c in cur_num_cols]), np.asarray(_codes, dtype=np.int64))  # Intentional float64: group statistics
-                if _m.shape[0] == len(_uniques):
-                    batch_moments = (_m, _s, _uniques)
-            except Exception as exc:  # best-effort: the batch is an accelerator, the groupby answer stands (same values)
-                log_throttle(logger, "grouped_agg_batch_moments", logging.DEBUG, "batched moments failed (%s: %s); the groupby answer stands", type(exc).__name__, exc)
-                batch_moments = None
+        batch_moments = _batched_group_moments(X, g, cur_num_cols)
         for num_idx, num_col in enumerate(cur_num_cols):
             x = np.asarray(X[num_col].to_numpy(), dtype=_crit_np_dtype())
             x64 = np.asarray(X[num_col].to_numpy(), dtype=np.float64)  # Intentional float64: subtracted from / divided by float64 group statistics
             grouped = gb[num_col]
-            # Mean / std lookups are always needed for the residual variants
-            # even if the user didn't request them as broadcast stats.
+            # Mean / std lookups are always needed for the residual variants even if the user didn't request them as broadcast stats.
             if batch_moments is not None:
                 mean_series = pd.Series(batch_moments[0][:, num_idx], index=batch_moments[2])
                 std_series = pd.Series(batch_moments[1][:, num_idx], index=batch_moments[2])
             else:
                 mean_series = grouped.mean()
                 std_series = grouped.std(ddof=1)
-            # Keys built from the RAW group column (native dtype) - canonicalise
-            # so they match the canonical per-row keys (group_key_strings) at
-            # both fit and a dtype-drifted predict (int<->float).
+            # Keys built from the RAW group column (native dtype) - canonicalise so they match the canonical per-row keys (group_key_strings) at both fit and a dtype-drifted
+            # predict (int<->float).
             lookup_mean = {canonical_group_token(k): float(v) for k, v in mean_series.items()}
             lookup_std = {canonical_group_token(k): (float(v) if np.isfinite(v) else 0.0) for k, v in std_series.items()}
             global_mean = _global_value_for_stat(x, "mean")
@@ -192,15 +180,19 @@ def generate_grouped_agg_features(
                     agg_series = std_series
                 else:
                     agg_series = grouped.agg(agg_func_for_stat(stat, STAT_NAMES, "grouped_agg"))
-                lookup = {canonical_group_token(k): (float(v) if np.isfinite(v) else 0.0) for k, v in agg_series.items()}
+                # A group whose statistic is non-finite (e.g. an all-NaN column) is left out of the lookup so it takes the global fallback like an unseen group;
+                # std keeps 0.0 there, as a one-row group has an undefined std that is the natural zero spread (same as ``lookup_std``).
+                _nonfinite_fill = 0.0 if stat == "std" else None
+                lookup = {
+                    canonical_group_token(k): float(v) if np.isfinite(v) else _nonfinite_fill
+                    for k, v in agg_series.items()
+                    if np.isfinite(v) or _nonfinite_fill is not None
+                }
                 if stat == "nunique":
-                    # The whole-population
-                    # np.unique(finite).size fallback used to emit a WILDLY out-of-distribution value for
-                    # an unseen group (confirmed by direct execution: real per-group nunique 241-283 vs a
-                    # global fallback of 4882, ~18x, at n=5000/20 groups) - every OTHER stat's fallback
-                    # stays on the SAME SCALE as a per-group value (a population mean/std/min/max/median IS
-                    # a plausible per-group value), but the whole-population cardinality is not a plausible
-                    # per-group cardinality. Use the median PER-GROUP nunique across fit-time groups instead
+                    # The whole-population np.unique(finite).size fallback used to emit a WILDLY out-of-distribution value for an unseen group (confirmed by direct execution: real
+                    # per-group nunique 241-283 vs a global fallback of 4882, ~18x, at n=5000/20 groups) - every OTHER stat's fallback stays on the SAME SCALE as a per-group value (a
+                    # population mean/std/min/max/median IS a plausible per-group value), but the whole-population cardinality is not a plausible per-group cardinality. Use the
+                    # median PER-GROUP nunique across fit-time groups instead
                     # - scale-consistent with every other stat's fallback.
                     global_value = float(np.median(agg_series.to_numpy())) if len(agg_series) else 0.0
                 else:
@@ -265,9 +257,8 @@ def generate_grouped_agg_features(
     return enc_df, raw_recipes
 
 def apply_grouped_agg(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
-    """Replay one grouped-agg column from the stored recipe dict, reading
-    only ``X_test``. ``op`` selects the variant: ``broadcast`` (per-group
-    stat), ``z_within`` (per-group z-score), ``ratio`` (x / per-group mean).
+    """Replay one grouped-agg column from the stored recipe dict, reading only ``X_test``. ``op`` selects the variant: ``broadcast`` (per-group stat), ``z_within``
+    (per-group z-score), ``ratio`` (x / per-group mean).
     """
     if not isinstance(X_test, pd.DataFrame):
         raise TypeError(f"apply_grouped_agg: X_test must be a DataFrame; got " f"{type(X_test).__name__}")
@@ -302,8 +293,7 @@ def apply_grouped_agg(X_test: pd.DataFrame, recipe: dict) -> np.ndarray:
     raise ValueError(f"apply_grouped_agg: unknown op {op!r}")
 
 def _apply_grouped_agg_recipe(recipe, X) -> np.ndarray:
-    """Adapter consumed by ``engineered_recipes.apply_recipe``: pulls the
-    stored payload out of ``recipe.extra`` and replays via
+    """Adapter consumed by ``engineered_recipes.apply_recipe``: pulls the stored payload out of ``recipe.extra`` and replays via
     :func:`apply_grouped_agg`."""
     group_col = str(recipe.extra["group_col"])
     num_col = str(recipe.extra["num_col"])
@@ -398,14 +388,12 @@ def score_grouped_agg_by_cmi_uplift(
     ``heldout_uplift=True`` adds the held-out marginal redundancy test of ``_grouped_agg_heldout_uplift``: the aggregate is compared with the best partition of its
     source, fitted on one half of the rows and measured on the other, and its ``z`` is recorded in the ``heldout_z`` column. The default keeps the conditional ``uplift``.
 
-    Reuses the Layer 60 CMI primitives (``score_candidates_by_cmi`` for the
-    conditional term, ``_cmi_from_binned`` for the marginal source MI).
+    Reuses the Layer 60 CMI primitives (``score_candidates_by_cmi`` for the conditional term, ``_cmi_from_binned`` for the marginal source MI).
 
     Parameters
     ----------
     raw_X : DataFrame
-        Original (pre-engineering) frame holding ``base_cols`` and the source
-        num_cols.
+        Original (pre-engineering) frame holding ``base_cols`` and the source num_cols.
     eng_X : DataFrame
         Engineered aggregate columns to score.
     y : ndarray
@@ -413,14 +401,12 @@ def score_grouped_agg_by_cmi_uplift(
     base_cols : sequence of str
         Conditioning support - typically the raw columns already present.
     eng_to_source : dict or None
-        Maps each engineered column name to its source num_col name (for the
-        uplift baseline). When ``None``, the uplift baseline is 0 (pure CMI
-        ranking, no redundancy gate).
+        Maps each engineered column name to its source num_col name (for the uplift baseline). When ``None``, the uplift baseline is 0 (pure CMI ranking, no redundancy
+        gate).
 
     Returns
     -------
-    DataFrame sorted by ``cmi`` descending with columns
-    ``[engineered_col, source_col, cmi, source_mi, uplift]``.
+    DataFrame sorted by ``cmi`` descending with columns ``[engineered_col, source_col, cmi, source_mi, uplift]``.
     """
     from ._mi_greedy_cmi_fe import (
         score_candidates_by_cmi,
@@ -504,10 +490,10 @@ def _marginal_mis_batched(cols: Sequence[str], binned: Sequence[np.ndarray], y_b
 
     The batched CMI without a conditioning code is the marginal MI with the Miller-Madow term, the value of the per-column call (to rounding)."""
     try:
-        from ._mi_greedy_cmi_fe import _cmi_gpu_enabled
+        from ._mi_greedy_cmi_fe_steps import _cmi_candidates_on_device
 
         n = int(length_of(y_bin))
-        if len(cols) < 2 or not _cmi_gpu_enabled(n=n, p=len(cols), min_p=2):
+        if len(cols) < 2 or not _cmi_candidates_on_device(n=n, p=len(cols), min_p=2):
             return None
         from ._fe_batched_mi import batched_cmi_gpu
 
@@ -518,7 +504,7 @@ def _marginal_mis_batched(cols: Sequence[str], binned: Sequence[np.ndarray], y_b
             vals = np.asarray(batched_cmi_gpu(mat, y_host, None, kx=int(mat.max()) + 1, ky=int(y_host.max()) + 1, codes_trusted=True), dtype=np.float64)  # Intentional float64: MI statistic vector
         else:
             vals = np.asarray(batched_cmi_gpu(mat, y_host, np.zeros(n, dtype=np.int64)), dtype=np.float64)  # Intentional float64: MI statistic vector
-        if vals.shape != (len(cols),) or not np.isfinite(vals).all():
+        if vals.shape != (len(cols),) or not all_finite(vals):
             return None
         return {c: float(v) for c, v in zip(cols, vals)}
     except Exception as exc:
@@ -571,15 +557,13 @@ def hybrid_grouped_agg_fe(
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]:
     """End-to-end grouped-agg FE pipeline.
 
-    1. Auto-detect ``group_cols`` (int-as-cat heuristic, cardinality 3..500)
-       and ``num_cols`` (continuous) when not supplied.
+    1. Auto-detect ``group_cols`` (int-as-cat heuristic, cardinality 3..500) and ``num_cols`` (continuous) when not supplied.
     2. Materialise every (group, num, stat) broadcast + z / ratio residual.
     3. Score by ``CMI(agg; y | base_cols)`` and gate by uplift over the source
        num_col marginal MI; keep the top ``top_k`` survivors.
     4. Append survivors to X; return ``(X_aug, appended, recipes, scores)``.
 
-    ``y`` is consumed ONLY by the CMI scorer / gate; the recipes carry no y
-    reference, so transform-time replay is leakage-free.
+    ``y`` is consumed ONLY by the CMI scorer / gate; the recipes carry no y reference, so transform-time replay is leakage-free.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"hybrid_grouped_agg_fe: X must be a pandas DataFrame; got " f"{type(X).__name__}")
@@ -592,12 +576,11 @@ def hybrid_grouped_agg_fe(
     _num_cols_auto = num_cols is None or len(num_cols) == 0
     if _num_cols_auto:
         num_cols = _auto_detect_num_cols(X, group_cols)
-        # y-aware relevance filter (auto-detect only). A grouped aggregate of a source column that is INDEPENDENT of y can only
-        # re-encode the group key's own marginal info about y (the aggregate is constant within each group), so it adds nothing the
-        # group identity does not already carry - yet its in-sample CMI ties the genuine signal aggregate, letting the downstream
-        # screen pick a pure-noise aggregate by chance. Restrict the auto-detected sources to those with marginal MI about y above a
-        # noise floor so only columns carrying real signal (e.g. a per-group-mean-driven x) get aggregated. Manual num_cols (caller
-        # supplied) are trusted as-is and never filtered. Best-effort: any failure falls back to the unfiltered auto set.
+        # y-aware relevance filter (auto-detect only). A grouped aggregate of a source column that is INDEPENDENT of y can only re-encode the group key's own marginal
+        # info about y (the aggregate is constant within each group), so it adds nothing the group identity does not already carry - yet its in-sample CMI ties the
+        # genuine signal aggregate, letting the downstream screen pick a pure-noise aggregate by chance. Restrict the auto-detected sources to those with marginal MI
+        # about y above a noise floor so only columns carrying real signal (e.g. a per-group-mean-driven x) get aggregated. Manual num_cols (caller supplied) are trusted
+        # as-is and never filtered. Best-effort: any failure falls back to the unfiltered auto set.
         num_cols = _filter_num_cols_by_relevance(X, y, num_cols, n_bins=n_bins)
     else:
         assert num_cols is not None  # _num_cols_auto is False here, so num_cols was not None/empty above

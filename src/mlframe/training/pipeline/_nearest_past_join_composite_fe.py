@@ -1,13 +1,10 @@
-"""Nearest-past as-of join (``feature_engineering.nearest_past_join.nearest_past_join``), applied
-at the same pre-encoding point as the other composite-FE steps.
+"""Nearest-past as-of join (``feature_engineering.nearest_past_join.nearest_past_join``), applied at the same pre-encoding point as the other composite-FE steps.
 
-Like ``latent_interaction_svd``, this consumes the SEPARATE ``auxiliary_events_df`` reference table
-rather than columns generated from train/val/test alone -- but unlike that module, there's no
-fit-time state to persist: the join itself is inherently leak-safe by construction (backward as-of
-match, ``right_df[on] <= left_df[on]``), so predict-time replay just re-runs the same join against a
-FRESH ``auxiliary_events_df`` (the predict-time entities' own up-to-date historical reference rows).
-``on``/``by`` must be real columns present in BOTH ``train_df``/``val_df``/``test_df`` AND
-``auxiliary_events_df`` -- explicit declaration, mirrors ``tfidf_columns``.
+Like ``latent_interaction_svd``, this consumes the SEPARATE ``auxiliary_events_df`` reference table rather than columns generated from train/val/test alone --
+but unlike that module, there's no fit-time state to persist: the join itself is inherently leak-safe by construction (backward as-of match, ``right_df[on] <=
+left_df[on]``), so predict-time replay just re-runs the same join against a FRESH ``auxiliary_events_df`` (the predict-time entities' own up-to-date historical
+reference rows). ``on``/``by`` must be real columns present in BOTH ``train_df``/``val_df``/``test_df`` AND ``auxiliary_events_df`` -- explicit declaration,
+mirrors ``tfidf_columns``.
 """
 from __future__ import annotations
 
@@ -71,12 +68,10 @@ def apply_nearest_past_join_composite_fe(
             out[split_name] = df
             continue
         try:
-            # The suite's own preprocessing (e.g. ensure_float32_dtypes) can coerce train/val/test's
-            # by/on columns to a dtype that no longer matches auxiliary_events_df's (e.g. an entity
-            # id widened to float32 while the auxiliary table keeps int64) -- the underlying
-            # polars as-of join hard-rejects a by-key dtype mismatch. Align right_pd's by/on columns
-            # to left_pd's dtypes (not the reverse: left_df's dtype reflects what the REST of the
-            # pipeline downstream already committed to) before joining.
+            # The suite's own preprocessing (e.g. ensure_float32_dtypes) can coerce train/val/test's by/on columns to a dtype that no longer matches auxiliary_events_df's
+            # (e.g. an entity id widened to float32 while the auxiliary table keeps int64) -- the underlying polars as-of join hard-rejects a by-key dtype mismatch. Align
+            # right_pd's by/on columns to left_pd's dtypes (not the reverse: left_df's dtype reflects what the REST of the pipeline downstream already committed to) before
+            # joining.
             right_aligned = right_pd
             for _key_col in [on, *by]:
                 if right_aligned[_key_col].dtype != left_pd[_key_col].dtype:

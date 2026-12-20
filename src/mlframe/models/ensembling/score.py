@@ -1,15 +1,10 @@
 """Main ``score_ensemble`` entry point for ``mlframe.models.ensembling``.
 
-Split out of ``ensembling.py`` to keep the parent below the 1k-line monolith
-threshold. The parent re-exports ``score_ensemble`` so historical
-``from mlframe.models.ensembling import score_ensemble`` imports continue
-to resolve.
+Split out of ``ensembling.py`` to keep the parent below the 1k-line monolith threshold. The parent re-exports ``score_ensemble`` so historical ``from
+mlframe.models.ensembling import score_ensemble`` imports continue to resolve.
 
-Most of the heavy work happens via sibling helpers
-(``_process_single_ensemble_method``, ``compute_high_correlation_pairs``,
-the ``score_flavours`` gate/blend dispatchers, and
-``_build_votenrank_leaderboard_from_results``); some imported lazily here to
-dodge the ``ensembling -> score -> ensembling`` import cycle.
+Most of the heavy work happens via sibling helpers (``_process_single_ensemble_method``, ``compute_high_correlation_pairs``, the ``score_flavours`` gate/blend
+dispatchers, and ``_build_votenrank_leaderboard_from_results``); some imported lazily here to dodge the ``ensembling -> score -> ensembling`` import cycle.
 """
 from __future__ import annotations
 
@@ -19,10 +14,8 @@ from typing import Any, Callable, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-# Shared helpers + constants come from the leaf; sibling-defined dispatchers
-# (quality_gate / predict / process_method) come from their own siblings.
-# No ``from .ensembling import`` here: the parent re-imports this module at
-# its bottom; routing every dependency through leaves breaks the cycle.
+# Shared helpers + constants come from the leaf; sibling-defined dispatchers (quality_gate / predict / process_method) come from their own siblings. No ``from
+# .ensembling import`` here: the parent re-imports this module at its bottom; routing every dependency through leaves breaks the cycle.
 from .base import (
     SIMPLE_ENSEMBLING_METHODS,
     compute_high_correlation_pairs,
@@ -49,16 +42,12 @@ from .score_flavours import (
     maybe_build_votenrank_leaderboard,
     run_stacking_aware_gate,
 )
-# ``_build_votenrank_leaderboard_from_results`` lives in ``ensembling.py``
-# (defined after this sibling is loaded), so it can only be imported lazily
-# inside the call site that uses it.
+# ``_build_votenrank_leaderboard_from_results`` lives in ``ensembling.py`` (defined after this sibling is loaded), so it can only be imported lazily inside the
+# call site that uses it.
 from pyutilz.parallel import parallel_run
 
-# Use the parent module's logger name so caplog filters on
-# ``"mlframe.models.ensembling"`` continue to capture our records.
-# The sibling lives at ``mlframe.models.score`` but the public
-# API surface (and the tests that assert on log lines) all reference the
-# parent module name.
+# Use the parent module's logger name so caplog filters on ``"mlframe.models.ensembling"`` continue to capture our records. The sibling lives at
+# ``mlframe.models.score`` but the public API surface (and the tests that assert on log lines) all reference the parent module name.
 logger = logging.getLogger("mlframe.models.ensembling")
 
 
@@ -85,11 +74,9 @@ def _run_quality_gates(
 ) -> _GateState:
     """Run the ONE-pass member quality gates (select source split, K>=3 / K=2 catastrophic drop, peer-median gate) before the flavour loop."""
     members: list = list(members_in)
-    # ONE-pass member quality gate before iterating ensemble flavors. The previous behaviour ran the same outlier
-    # filter inside ``ensemble_probabilistic_predictions`` once per flavor x split, which on a 4-model x 5-flavor x
-    # (full+conf) x 2-split layout printed the same "ens member N excluded ..." line ~20x per suite call. Compute
-    # ONCE here, log the decision once, then pass only kept members to the flavor loop and disable the embedded
-    # filter so no duplicate prints fire.
+    # ONE-pass member quality gate before iterating ensemble flavors. The previous behaviour ran the same outlier filter inside ``ensemble_probabilistic_predictions``
+    # once per flavor x split, which on a 4-model x 5-flavor x (full+conf) x 2-split layout printed the same "ens member N excluded ..." line ~20x per suite call.
+    # Compute ONCE here, log the decision once, then pass only kept members to the flavor loop and disable the embedded filter so no duplicate prints fire.
     #
     # Source ordering: OOF preds/probs come FIRST -- the gate's job is to drop members whose preds are outliers vs
     # the ensemble median, and val_preds are already burned for early-stopping (gating on them double-dips val).
@@ -259,79 +246,56 @@ def _apply_diversity_and_flavour_filters(
         _gate_source_split=gate.source_split,
         res=res,
         verbose=verbose,
+        members_auto_dropped=bool(_auto_dropped),
     )
 
 
 # Design notes for the ``score_ensemble`` parameters (moved out of the signature, in parameter order):
-# Outlier-member-filter thresholds. The historical absolute defaults
-# (``max_mae=0.05``, ``max_std=0.06``) excluded all 6 members of a
-# uniform tree-model suite (CB / XGB / LGB x 2 weight schemas) on
-# the prod log -- turning the filter into a no-op + 36
-# noisy WARN lines per ensemble. Defaults flipped to relative
-# (``2.5xmedian``); pass non-zero ``max_mae`` / ``max_std`` to keep
-# the legacy behaviour.
-# NO-SW / NO-GROUPS: per-row weights and group identifiers, plumbed through the quality gate,
-# diversity check, member-quality metric aggregation, and downstream weight-fit. Both default
-# to None to preserve legacy unweighted-i.i.d. semantics; ctx auto-passes when available.
+# Outlier-member-filter thresholds. The historical absolute defaults (``max_mae=0.05``, ``max_std=0.06``) excluded all 6 members of a uniform tree-model suite (CB
+# / XGB / LGB x 2 weight schemas) on the prod log -- turning the filter into a no-op + 36 noisy WARN lines per ensemble. Defaults flipped to relative
+# (``2.5xmedian``); pass non-zero ``max_mae`` / ``max_std`` to keep the legacy behaviour. NO-SW / NO-GROUPS: per-row weights and group identifiers, plumbed
+# through the quality gate, diversity check, member-quality metric aggregation, and downstream weight-fit. Both default to None to preserve legacy
+# unweighted-i.i.d. semantics; ctx auto-passes when available.
 # TargetTypes (or its value): rank-fusion flavours are built only for learning-to-rank (``flavour_policy``); None = infer from members.
-# NO-GUARD-IDENTICAL: short-circuit when every member's predictions on the gate split match
-# numerically (Pearson corr == 1.0 AND elementwise close). One arithmetic-mean ensemble is
-# returned to skip every redundant flavour. Disabled by default so legacy reports keep their
-# shape; opt in via the suite caller.
+# NO-GUARD-IDENTICAL: short-circuit when every member's predictions on the gate split match numerically (Pearson corr == 1.0 AND elementwise close). One
+# arithmetic-mean ensemble is returned to skip every redundant flavour. Disabled by default so legacy reports keep their shape; opt in via the suite caller.
 # GATE-DOUBLE-DIP: when True, the quality-gate source is restricted to OOF predictions; legacy
 # callers that only stamped val_/test_/train_ preds fall through to the disabled gate path.
-# C-P1-1: default flipped to True. Pre-fix the gate silently fell through to ``val_preds``
-# (the same surface early-stopping already burned) for any member without OOF, biasing the
-# gate-survivors selection. The suite caller (_phase_train_one_target.py) NEVER overrode this
-# so every default suite ran with a val-biased gate. Setting to False explicitly re-enables
-# the legacy fallback chain (oof -> val -> test -> train) when the suite has not stamped OOF.
+# C-P1-1: default flipped to True. Pre-fix the gate silently fell through to ``val_preds`` (the same surface early-stopping already burned) for any member without
+# OOF, biasing the gate-survivors selection. The suite caller (_phase_train_one_target.py) NEVER overrode this so every default suite ran with a val-biased gate.
+# Setting to False explicitly re-enables the legacy fallback chain (oof -> val -> test -> train) when the suite has not stamped OOF.
 # COARSE-GATE-FALLBACK: when require_oof_for_gate=True AND OOF is unavailable, the strict gate
 # skips entirely. That's the right call for FINE thresholds (2.5x median), but it lets
-# CATASTROPHIC outliers survive: prod log had an MLP with R^2=-4.75 sitting in the
-# ensemble alongside three R^2~0.99 members because no member stamped OOF. This fallback runs
-# a SECOND gate at a much higher relative threshold (5x median by default) against the
-# val/test/train fallback chain -- enough to drop the catastrophic disasters while leaving
-# honest near-median members alone. Setting to <=0 disables the coarse fallback entirely.
-# K2-CATASTROPHIC-DROPOUT: when K == 2, the peer-median gate is symmetric
-# (both members are equidistant from (a+b)/2 by construction), so the
-# legacy K=2 branch returned kept-all unconditionally. Observed prod failure
-# had Ridge MAE=7.89 alongside MLP MAE=11442 (ratio = 1450x); the ensemble
-# arithm-mean was MAE=5720 -- half-broken. When true target is available
-# for the gate-source split, this NEW gate compares per-member MAE-to-target
-# directly and drops the obvious catastrophic outlier (ratio >= threshold).
-# Conservative default 20.0 -- only catches disasters, not normal variance
-# between honest models (Ridge vs LightGBM typically differ by <2x MAE).
-# Set <= 1.0 to disable.
-# VOTENRANK: build a votenrank.Leaderboard over the resulting per-flavour metrics and stamp it
-# in the returned dict under ``_leaderboard``. Defaults True for classification; regression-only
-# flavours skip rank-based methods automatically.
-# Stacking-aware gate hook. When True, runs the NNLS-weight gate from composite_stacking on the
-# ensemble's OOF predictions and persists the survivors / weights under ``_stacking_gate``. The
-# gate is observational unless the suite caller wires it into a follow-up linear stack.
-# C-P1-5: default flipped to True. The gate is observational (does not drop members) and
-# surfaces per-member NNLS-weight info operators want for audit; previously this required the
-# suite caller to opt in, so the default suite path lost the diagnostics entirely.
-# AP7: when True, the NNLS weights computed by ``stacking_aware_gate`` are fed into
-# ``combine_probs`` as ``precomputed_weights`` (replacing the uniform 1/M weight on
-# arithm / harm / quad / qube / geo flavours). Default True -- the gate already runs
-# observationally so wiring its output into the blend is the natural finalisation. Set
-# False to restore the legacy uniform-mean behaviour while keeping the NNLS diagnostic.
-# Alternative to NNLS: when True, the blend weights are fit by Caruana greedy selection (metric-direct, hill-climbs
-# AUC on the OOF member preds) instead of the squared-error NNLS fit, fed into ``combine_probs`` via the same
-# ``precomputed_weights`` path. OFF by default (NNLS stays the default weight fit); takes precedence when enabled.
-# Auto-drop one member from each high-correlation pair. The MEMBER WITH HIGHER MEAN ABSOLUTE GATE-METRIC
-# (mae from the gate) is dropped, so the surviving one is the closer to the median.
+# CATASTROPHIC outliers survive: prod log had an MLP with R^2=-4.75 sitting in the ensemble alongside three R^2~0.99 members because no member stamped OOF. This
+# fallback runs a SECOND gate at a much higher relative threshold (5x median by default) against the val/test/train fallback chain -- enough to drop the
+# catastrophic disasters while leaving honest near-median members alone. Setting to <=0 disables the coarse fallback entirely.
+# K2-CATASTROPHIC-DROPOUT: when K == 2, the peer-median gate is symmetric (both members are equidistant from (a+b)/2 by construction), so the legacy K=2 branch
+# returned kept-all unconditionally. Observed prod failure had Ridge MAE=7.89 alongside MLP MAE=11442 (ratio = 1450x); the ensemble arithm-mean was MAE=5720 --
+# half-broken. When true target is available for the gate-source split, this NEW gate compares per-member MAE-to-target directly and drops the obvious
+# catastrophic outlier (ratio >= threshold). Conservative default 20.0 -- only catches disasters, not normal variance between honest models (Ridge vs LightGBM
+# typically differ by <2x MAE). Set <= 1.0 to disable.
+# VOTENRANK: build a votenrank.Leaderboard over the resulting per-flavour metrics and stamp it in the returned dict under ``_leaderboard``. Defaults True for
+# classification; regression-only flavours skip rank-based methods automatically. Stacking-aware gate hook. When True, runs the NNLS-weight gate from
+# composite_stacking on the ensemble's OOF predictions and persists the survivors / weights under ``_stacking_gate``. The gate is observational unless the suite
+# caller wires it into a follow-up linear stack.
+# C-P1-5: default flipped to True. The gate is observational (does not drop members) and surfaces per-member NNLS-weight info operators want for audit; previously
+# this required the suite caller to opt in, so the default suite path lost the diagnostics entirely.
+# AP7: when True, the NNLS weights computed by ``stacking_aware_gate`` are fed into ``combine_probs`` as ``precomputed_weights`` (replacing the uniform 1/M weight
+# on arithm / harm / quad / qube / geo flavours). Default True -- the gate already runs observationally so wiring its output into the blend is the natural
+# finalisation. Set False to restore the legacy uniform-mean behaviour while keeping the NNLS diagnostic.
+# Alternative to NNLS: when True, the blend weights are fit by Caruana greedy selection (metric-direct, hill-climbs AUC on the OOF member preds) instead of the
+# squared-error NNLS fit, fed into ``combine_probs`` via the same ``precomputed_weights`` path. OFF by default (NNLS stays the default weight fit); takes
+# precedence when enabled. Auto-drop one member from each high-correlation pair. The MEMBER WITH HIGHER MEAN ABSOLUTE GATE-METRIC (mae from the gate) is dropped,
+# so the surviving one is the closer to the median.
 #
-# 0.99, not None: the observational-only default meant a production run WARNed that two members correlated at
-# 0.996 and then built five aggregations of them anyway -- all four numeric flavours returned identical test
-# AUC 0.71 and Brier 20.75%, i.e. minutes spent confirming that the mean of two equal numbers is that number.
-# A pair above 0.99 carries no independent information; 0.95-0.98 still does, so the floor leaves genuine
-# diversity untouched. Set None to restore the observe-and-warn behaviour.
+# 0.99, not None: the observational-only default meant a production run WARNed that two members correlated at 0.996 and then built five aggregations of them
+# anyway -- all four numeric flavours returned identical test AUC 0.71 and Brier 20.75%, i.e. minutes spent confirming that the mean of two equal numbers is that
+# number. A pair above 0.99 carries no independent information; 0.95-0.98 still does, so the floor leaves genuine diversity untouched. Set None to restore the
+# observe-and-warn behaviour.
 # W16D / A3#3: when True, the simple-ensembling blends (arithm / harm / quad / qube / geo / median) consume
-# AP12-calibrated probs stamped by ``post_calibrate_model`` (``member.calibrated_val_probs`` /
-# ``calibrated_test_probs``) when available, falling back transparently to raw probs on members without the
-# stamp. RRF is rank-based and is bypassed (scale-invariant). Default True per user directive.
-# Set False to restore the legacy raw-probs blend behaviour.
+# AP12-calibrated probs stamped by ``post_calibrate_model`` (``member.calibrated_val_probs`` / ``calibrated_test_probs``) when available, falling back
+# transparently to raw probs on members without the stamp. RRF is rank-based and is bypassed (scale-invariant). Default True per user directive. Set False to
+# restore the legacy raw-probs blend behaviour.
 def score_ensemble(
     models_and_predictions: Sequence,
     ensemble_name: str,
@@ -387,18 +351,15 @@ def score_ensemble(
     Parameters
     ----------
     n_jobs : int, optional
-        Number of parallel jobs. If None, automatically determined based on
-        sample count and min_samples_for_parallel. Use 1 for sequential processing.
+        Number of parallel jobs. If None, automatically determined based on sample count and min_samples_for_parallel. Use 1 for sequential processing.
     min_samples_for_parallel : int, default=1_000_000
         Minimum number of samples required to enable parallel processing when n_jobs is None.
     """
 
     level_models_and_predictions = models_and_predictions
-    # F8: default was the module-level SIMPLE_ENSEMBLING_METHODS list object itself (a classic mutable-
-    # default foot-gun) -- no current code path mutates it in place today (both
-    # filter_sign_sensitive_flavours/collapse_to_single_flavour_if_identical below always rebind to a
-    # fresh list), but a future in-place edit (.append/.remove) would silently corrupt the shared
-    # default for every subsequent call in the process. None + materialize-a-copy is immune regardless.
+    # F8: default was the module-level SIMPLE_ENSEMBLING_METHODS list object itself (a classic mutable-default foot-gun) -- no current code path mutates it in place
+    # today (both filter_sign_sensitive_flavours/collapse_to_single_flavour_if_identical below always rebind to a fresh list), but a future in-place edit
+    # (.append/.remove) would silently corrupt the shared default for every subsequent call in the process. None + materialize-a-copy is immune regardless.
     if ensembling_methods is None:
         ensembling_methods = list(SIMPLE_ENSEMBLING_METHODS)
     res, is_regression, ensembling_methods, ensure_prob_limits = _validate_score_ensemble_inputs(

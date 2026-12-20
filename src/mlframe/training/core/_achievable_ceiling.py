@@ -1,11 +1,9 @@
 """Measured achievable-ceiling pre-screen for composite-target discovery.
 
-CompositeTargetDiscovery decides whether to build residual-target composites. On a strong-AR sequential target (well log;
-lag-1 autocorr ~1) composites cannot beat the ``lag_predict`` failsafe (``y_hat = y_prev``), so running the full MI /
-Wilcoxon / tiny-rerank discovery is minutes of wasted compute that ship specs which all lose to the lag. The legacy skip
-(``_ar_skip._extreme_ar_discovery_skip``) fired off a crude per-group ``lag1_autocorr >= 0.99`` heuristic gated on the
-single ``extreme_ar_group_aware_skip`` flag -- so flipping that one flag OFF disabled the ENTIRE skip and let discovery
-churn (the prod footgun).
+CompositeTargetDiscovery decides whether to build residual-target composites. On a strong-AR sequential target (well log; lag-1 autocorr ~1) composites cannot
+beat the ``lag_predict`` failsafe (``y_hat = y_prev``), so running the full MI / Wilcoxon / tiny-rerank discovery is minutes of wasted compute that ship specs
+which all lose to the lag. The legacy skip (``_ar_skip._extreme_ar_discovery_skip``) fired off a crude per-group ``lag1_autocorr >= 0.99`` heuristic gated on
+the single ``extreme_ar_group_aware_skip`` flag -- so flipping that one flag OFF disabled the ENTIRE skip and let discovery churn (the prod footgun).
 
 This module replaces the heuristic with a MEASUREMENT on a bounded subsample (cap ~30k rows). It measures three RMSEs on
 a group-disjoint holdout (or a random holdout when no group key is available):
@@ -15,21 +13,17 @@ a group-disjoint holdout (or a random holdout when no group key is available):
                                 ``causal_lag_predict_rmse``); NaN when no causal-lag column exists;
   (c) ``best_composite_rmse`` -- an OPTIMISTIC achievable-composite ceiling: for the best level-carrying base (the causal
                                 lag plus the top features by ``|corr(base, y)|``) fit ``alpha,beta`` by OLS of y on the
-                                base on the seen rows, residualise ``T = y - (alpha*base + beta)``, fit a tiny model on
-                                the seen rows predicting T, invert ``y_hat = T_hat + alpha*base + beta`` on the holdout,
-                                and take the BEST (min RMSE) across candidate bases. Base selection is the only "oracle"
-                                (we peek at which base is best); the fit itself is honest group-disjoint, so a residual of
-                                pure noise (the strong-AR case) cannot be over-fit into a spurious win.
+                                base on the seen rows, residualise ``T = y - (alpha*base + beta)``, fit a tiny model on the seen rows predicting T, invert ``y_hat = T_hat + alpha*base + beta``
+                                on the holdout, and take the BEST (min RMSE) across candidate bases. Base selection is the only "oracle" (we peek at which base is best); the fit itself is
+                                honest group-disjoint, so a residual of pure noise (the strong-AR case) cannot be over-fit into a spurious win.
 
 If the optimistic composite cannot beat ``min(raw, lag)`` by a configurable relative margin, the verdict is SKIP:
-even the best-case composite loses to the model / failsafe already deployed, so discovery is futile. This MEASURED signal
-is authoritative; the crude per-group lag-1 autocorr is retained only as a cheap observability field (``lag1_ar``) in the
-verdict, never as the decision.
+even the best-case composite loses to the model / failsafe already deployed, so discovery is futile. This MEASURED signal is authoritative; the crude per-group
+lag-1 autocorr is retained only as a cheap observability field (``lag1_ar``) in the verdict, never as the decision.
 
-Footgun guard (the whole point): the measured precheck reads its OWN flag ``composite_achievable_ceiling_precheck``
-(``getattr(config, ..., True)``) and is ORTHOGONAL to ``extreme_ar_group_aware_skip``. Setting the legacy flag to False
-disables ONLY the legacy autocorr-heuristic skip in ``_ar_skip`` -- it does NOT disable this measured ceiling precheck nor
-the ``lag_predict`` failsafe.
+Footgun guard (the whole point): the measured precheck reads its OWN flag ``composite_achievable_ceiling_precheck`` (``getattr(config, ..., True)``) and is
+ORTHOGONAL to ``extreme_ar_group_aware_skip``. Setting the legacy flag to False disables ONLY the legacy autocorr-heuristic skip in ``_ar_skip`` -- it does NOT
+disable this measured ceiling precheck nor the ``lag_predict`` failsafe.
 
 100GB-frame rule: only narrow per-column gathers on the bounded (<=30k) subsample are materialised; no frame copy.
 
@@ -59,10 +53,9 @@ _METHOD = "measured_achievable_ceiling"
 
 # The optimistic composite must beat ``min(raw, lag)`` by at least this RELATIVE RMSE margin to justify discovery.
 _DEFAULT_CEILING_MARGIN = 0.02
-# SKIP only when the floor (raw model / AR failsafe) is ALREADY a strong predictor: floor_rmse <= this fraction of
-# std(y). On a weak / near-random target the floor is close to std(y) and the optimistic-ceiling estimate is unreliable
-# (everything is noise), so we PROCEED and let discovery decide rather than skipping on a low-confidence measurement.
-# 0.5 => the failsafe must explain >=75% of variance (R^2 >= 1 - 0.5^2) before a "composites are futile" skip fires.
+# SKIP only when the floor (raw model / AR failsafe) is ALREADY a strong predictor: floor_rmse <= this fraction of std(y). On a weak / near-random target the
+# floor is close to std(y) and the optimistic-ceiling estimate is unreliable (everything is noise), so we PROCEED and let discovery decide rather than skipping on
+# a low-confidence measurement. 0.5 => the failsafe must explain >=75% of variance (R^2 >= 1 - 0.5^2) before a "composites are futile" skip fires.
 _DEFAULT_STRONG_FLOOR_FRAC = 0.5
 # Bounded subsample size -- MI / RMSE saturate far below millions of rows, so measuring on <=30k is representative.
 _DEFAULT_CEILING_SAMPLE_N = 30_000
@@ -275,10 +268,9 @@ def _collapsed_ceiling_verdict_kwargs(
 ) -> dict:
     """``headroom``/``decision``/``reason`` for a verdict where no candidate base produced a finite composite RMSE.
 
-    "No candidate was evaluated" and "every evaluated candidate collapsed" both leave the best composite RMSE at inf,
-    and used to reach the same "unmeasurable -> proceed" verdict with no way to tell them apart. The first is an
-    absence of evidence; the second IS evidence, honoured only where the strong-floor rule already trusts the ceiling
-    estimate -- on a weak floor the tiny model is not reliable enough to conclude anything either way.
+    "No candidate was evaluated" and "every evaluated candidate collapsed" both leave the best composite RMSE at inf, and used to reach the same "unmeasurable ->
+    proceed" verdict with no way to tell them apart. The first is an absence of evidence; the second IS evidence, honoured only where the strong-floor rule already
+    trusts the ceiling estimate -- on a weak floor the tiny model is not reliable enough to conclude anything either way.
     """
     if n_evaluated == 0:
         return dict(

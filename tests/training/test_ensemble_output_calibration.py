@@ -1,19 +1,15 @@
 """Unit + biz_value tests for the cross-target ensemble OUTPUT recalibration.
 
-Covers ``mlframe.training.composite.ensemble._calibration.OutputCalibrator`` /
-``fit_output_calibrator`` and the opt-in ``calibrate_output`` wiring on
+Covers ``mlframe.training.composite.ensemble._calibration.OutputCalibrator`` / ``fit_output_calibrator`` and the opt-in ``calibrate_output`` wiring on
 ``CompositeCrossTargetEnsemble``.
 
 Properties pinned:
   * monotone: the fitted map preserves ordering (isotonic / sigmoid / linear).
-  * off == identity: with no calibrator attached predict is bit-identical to
-    the raw blend (the default state).
-  * leakage-free: the calibrator is fit only on caller-supplied OOF preds;
-    fitting on OOF then scoring OOF must lower RMSE; the map never inverts
-    the ensemble ranking.
-  * biz_value: on a synthetic where the raw ensemble blend has a systematic
-    S-shaped miscalibration, isotonic recalibration lowers holdout RMSE and
-    straightens the calibration curve vs the raw blend.
+  * off == identity: with no calibrator attached predict is bit-identical to the raw blend (the default state).
+  * leakage-free: the calibrator is fit only on caller-supplied OOF preds; fitting on OOF then scoring OOF must lower RMSE; the map never inverts the ensemble
+    ranking.
+  * biz_value: on a synthetic where the raw ensemble blend has a systematic S-shaped miscalibration, isotonic recalibration lowers holdout RMSE and straightens
+    the calibration curve vs the raw blend.
 """
 
 from __future__ import annotations
@@ -56,9 +52,8 @@ def _rmse(a, b) -> float:
 def _s_shaped_miscal(y: np.ndarray) -> np.ndarray:
     """Map truth -> an S-shaped (logit-link) miscalibrated raw prediction.
 
-    A monotone but non-affine distortion: compresses the mid-range and
-    stretches the tails -- exactly the systematic bias a least-squares blend
-    of biased components leaves behind, and exactly what an isotonic map fixes.
+    A monotone but non-affine distortion: compresses the mid-range and stretches the tails -- exactly the systematic bias a least-squares blend of biased components
+    leaves behind, and exactly what an isotonic map fixes.
     """
     lo, hi = float(y.min()), float(y.max())
     yn = (y - lo) / (hi - lo + 1e-12)
@@ -139,8 +134,7 @@ def _build_ensemble_with_oof(n=2000, seed=7):
     """Two anti-/co-component ensemble whose convex blend is S-miscalibrated."""
     rng = np.random.default_rng(seed)
     y = rng.uniform(0, 10, size=n)
-    # Raw blend = miscalibrated S map of y; split it across two components so the
-    # equal-weight mean reproduces the miscalibrated surface.
+    # Raw blend = miscalibrated S map of y; split it across two components so the equal-weight mean reproduces the miscalibrated surface.
     blend = _s_shaped_miscal(y) + rng.normal(0, 0.1, size=n)
     c0 = blend + rng.normal(0, 0.5, size=n)
     c1 = 2.0 * blend - c0  # mean(c0, c1) == blend exactly
@@ -226,13 +220,11 @@ def test_export_metadata_includes_calibration():
 
 
 def test_biz_val_isotonic_recalibration_lowers_holdout_rmse():
-    """On a synthetic where the raw ensemble blend is S-shaped miscalibrated,
-    fitting an isotonic calibrator on OOF and applying it on an INDEPENDENT
-    holdout lowers RMSE by a clear margin AND straightens the calibration curve.
+    """On a synthetic where the raw ensemble blend is S-shaped miscalibrated, fitting an isotonic calibrator on OOF and applying it on an INDEPENDENT holdout lowers
+    RMSE by a clear margin AND straightens the calibration curve.
 
-    Leakage-free by construction: the calibrator is fit on the OOF split only;
-    the win is measured on a disjoint holdout the calibrator never saw.
-    Measured isotonic holdout RMSE ~0.55x the raw blend; floor at 0.85x (15%).
+    Leakage-free by construction: the calibrator is fit on the OOF split only; the win is measured on a disjoint holdout the calibrator never saw. Measured isotonic
+    holdout RMSE ~0.55x the raw blend; floor at 0.85x (15%).
     """
     rng = np.random.default_rng(2024)
     n = 6000
@@ -263,8 +255,7 @@ def test_biz_val_isotonic_recalibration_lowers_holdout_rmse():
         rmse_cal <= 0.85 * rmse_raw
     ), f"isotonic OOF recalibration should cut holdout RMSE to <=0.85x; raw={rmse_raw:.4f}, cal={rmse_cal:.4f} (ratio={rmse_cal / rmse_raw:.3f})"
 
-    # Calibration-curve straightness: slope of (binned mean pred vs binned mean
-    # truth) should be closer to 1.0 after recalibration.
+    # Calibration-curve straightness: slope of (binned mean pred vs binned mean truth) should be closer to 1.0 after recalibration.
     def _curve_slope(pred):
         """Curve slope."""
         order = np.argsort(pred)
@@ -278,9 +269,8 @@ def test_biz_val_isotonic_recalibration_lowers_holdout_rmse():
 
 
 def test_biz_val_linear_corrects_affine_shrinkage_bias():
-    """NNLS-style shrinkage leaves an affine (scale<1) bias; a LINEAR calibrator
-    recovers it. Holdout RMSE after linear recalibration <= 0.5x the shrunk
-    blend's RMSE on a disjoint holdout (measured ~0.05x; floor very loose)."""
+    """NNLS-style shrinkage leaves an affine (scale<1) bias; a LINEAR calibrator recovers it. Holdout RMSE after linear recalibration <= 0.5x the shrunk blend's RMSE
+    on a disjoint holdout (measured ~0.05x; floor very loose)."""
     rng = np.random.default_rng(99)
     n = 4000
     y_all = rng.uniform(-5, 15, size=n)
@@ -304,25 +294,20 @@ def test_biz_val_linear_corrects_affine_shrinkage_bias():
 
 
 # --------------------------------------------------------------------------
-# biz_value / verdict-pin: isotonic is the most-accurate calibration DEFAULT
-# even at small OOF (the regime where the 2-param sigmoid was hypothesised to
-# generalise better). qual-15 shootout REJECTED that hypothesis: isotonic beats
-# sigmoid on honest holdout RMSE in 8/8 seeds at every OOF size down to n=60.
-# bench: composite/ensemble/_benchmarks/bench_calibration_method.py.
+# biz_value / verdict-pin: isotonic is the most-accurate calibration DEFAULT even at small OOF (the regime where the 2-param sigmoid was hypothesised to
+# generalise better). qual-15 shootout REJECTED that hypothesis: isotonic beats sigmoid on honest holdout RMSE in 8/8 seeds at every OOF size down to n=60. bench:
+# composite/ensemble/_benchmarks/bench_calibration_method.py.
 # --------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("n_oof", [60, 150, 400])
 def test_biz_val_isotonic_beats_sigmoid_on_small_oof_holdout(n_oof):
-    """The OutputCalibrator default ``method='isotonic'`` is the most-accurate
-    map on an INDEPENDENT honest holdout even at the smallest OOF the cross-target
-    ensemble uses, contradicting the "sigmoid is more robust at small n" prior.
+    """The OutputCalibrator default ``method='isotonic'`` is the most-accurate map on an INDEPENDENT honest holdout even at the smallest OOF the cross-target ensemble
+    uses, contradicting the "sigmoid is more robust at small n" prior.
 
-    On an S-shaped (tanh-squashed) miscalibration the free-form isotonic PAV map
-    tracks the distortion that the 2-parameter logistic-link sigmoid cannot, and
-    the holdout-RMSE gap WIDENS as OOF shrinks (sigmoid's logit-OLS fit degrades
-    faster than isotonic's). Measured isotonic/sigmoid holdout RMSE ratio ~0.49
-    at n_oof=60; floor the win at <=0.85 (15% margin)."""
+    On an S-shaped (tanh-squashed) miscalibration the free-form isotonic PAV map tracks the distortion that the 2-parameter logistic-link sigmoid cannot, and the
+    holdout-RMSE gap WIDENS as OOF shrinks (sigmoid's logit-OLS fit degrades faster than isotonic's). Measured isotonic/sigmoid holdout RMSE ratio ~0.49 at
+    n_oof=60; floor the win at <=0.85 (15% margin)."""
     rng = np.random.default_rng(7000 + n_oof)
     n_hold = 4000
 
@@ -347,13 +332,10 @@ def test_biz_val_isotonic_beats_sigmoid_on_small_oof_holdout(n_oof):
 
 
 # --------------------------------------------------------------------------
-# biz_value / verdict-pin: the sigmoid OPTION now uses a proper maximum-likelihood
-# Platt fit (qual-16), not the legacy OLS-on-centred-logit surrogate. On a genuine
-# logistic miscalibration of a probability target -- the regime a sigmoid is the
-# right tool for -- the MLE Platt map beats BOTH the raw blend AND the old OLS-logit
-# map on an INDEPENDENT honest holdout. (The default method stays isotonic; this
-# pins that the sigmoid OPTION is now actually useful.)
-# bench: composite/ensemble/_benchmarks/bench_sigmoid_platt_vs_ols_logit.py.
+# biz_value / verdict-pin: the sigmoid OPTION now uses a proper maximum-likelihood Platt fit (qual-16), not the legacy OLS-on-centred-logit surrogate. On a
+# genuine logistic miscalibration of a probability target -- the regime a sigmoid is the right tool for -- the MLE Platt map beats BOTH the raw blend AND the old
+# OLS-logit map on an INDEPENDENT honest holdout. (The default method stays isotonic; this pins that the sigmoid OPTION is now actually useful.) bench:
+# composite/ensemble/_benchmarks/bench_sigmoid_platt_vs_ols_logit.py.
 # --------------------------------------------------------------------------
 
 
@@ -368,10 +350,9 @@ def _logistic_miscal_surface(m, rng):
 
 @pytest.mark.parametrize("n_oof", [60, 150, 400])
 def test_biz_val_platt_sigmoid_beats_ols_logit_and_raw_on_holdout(n_oof):
-    """The Platt (MLE) sigmoid_fit beats the legacy OLS-logit map AND the raw blend
-    on a disjoint honest holdout for a genuinely-logistic probability miscalibration,
-    at every OOF size down to n=60. Measured platt/ols_logit RMSE ratio ~0.92 and
-    platt/raw ~0.92 at n_oof=60; floor the wins at <=0.98 (loose, regression-catching)."""
+    """The Platt (MLE) sigmoid_fit beats the legacy OLS-logit map AND the raw blend on a disjoint honest holdout for a genuinely-logistic probability miscalibration,
+    at every OOF size down to n=60. Measured platt/ols_logit RMSE ratio ~0.92 and platt/raw ~0.92 at n_oof=60; floor the wins at <=0.98 (loose,
+    regression-catching)."""
     rng = np.random.default_rng(9100 + n_oof)
     p_oof, y_oof = _logistic_miscal_surface(n_oof, rng)
     p_hold, y_hold = _logistic_miscal_surface(4000, rng)
@@ -389,8 +370,7 @@ def test_biz_val_platt_sigmoid_beats_ols_logit_and_raw_on_holdout(n_oof):
 
 
 def test_default_sigmoid_fit_is_platt():
-    """The shipped sigmoid_fit default is the maximum-likelihood Platt map (qual-16).
-    A future flip back to the OLS-logit surrogate must trip this sensor."""
+    """The shipped sigmoid_fit default is the maximum-likelihood Platt map (qual-16). A future flip back to the OLS-logit surrogate must trip this sensor."""
     assert OutputCalibrator(method="sigmoid").sigmoid_fit == "platt"
     assert OutputCalibrator(method="sigmoid").export().get("method") == "sigmoid"
 
@@ -419,9 +399,8 @@ def test_ols_logit_sigmoid_fit_still_reachable_for_replay():
 
 
 def test_default_calibration_method_is_isotonic():
-    """The shipped default for both the OutputCalibrator and the cross-target
-    discovery config stays ``isotonic`` (qual-15 verdict). A future flip to
-    sigmoid/linear must trip this sensor + re-run the shootout bench."""
+    """The shipped default for both the OutputCalibrator and the cross-target discovery config stays ``isotonic`` (qual-15 verdict). A future flip to sigmoid/linear
+    must trip this sensor + re-run the shootout bench."""
     assert OutputCalibrator().method == "isotonic"
     from mlframe.training._composite_target_discovery_config import (
         CompositeTargetDiscoveryConfig,

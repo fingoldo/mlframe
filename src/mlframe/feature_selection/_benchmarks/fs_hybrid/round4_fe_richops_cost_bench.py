@@ -1,9 +1,7 @@
-"""Task A bench: should rich binary ops (abs_diff/signed/ratio_abs/hypot) be promoted
-to the DEFAULT `minimal` preset, or stay in `medium`?
+"""Task A bench: should rich binary ops (abs_diff/signed/ratio_abs/hypot) be promoted to the DEFAULT `minimal` preset, or stay in `medium`?
 
-We bench MRMR with fe_binary_preset="minimal" (6 ops) vs "medium" (10 ops; the
-rich ops live there now). Measures BOTH downstream AUC (40% honest holdout, lgbm+logit)
-AND MRMR.fit wall-time (the FE pair-search cost scales with operator count).
+We bench MRMR with fe_binary_preset="minimal" (6 ops) vs "medium" (10 ops; the rich ops live there now). Measures BOTH downstream AUC (40% honest holdout,
+lgbm+logit) AND MRMR.fit wall-time (the FE pair-search cost scales with operator count).
 
 Beds:
   synth  -- mild bilinear interaction + linear signal (the "synth" baseline)

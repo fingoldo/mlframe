@@ -1,15 +1,12 @@
-"""TRAINING_LOOSE_C-4 (2026-08-05 audit): on a val-Dataset cache hit, lgb_shim only called
-dval.set_weight() when w_val was not None -- asymmetric with the train-Dataset cache-hit path (which
-explicitly resets to uniform ones when sample_weight is omitted). A later call that omits the eval-set
-weight after an earlier call supplied one used to silently keep the reused Dataset's stale weight instead
-of resetting to uniform. Fixed by mirroring the train path's reset in the val-Dataset branch too.
+"""TRAINING_LOOSE_C-4 (2026-08-05 audit): on a val-Dataset cache hit, lgb_shim only called dval.set_weight() when w_val was not None -- asymmetric with the
+train-Dataset cache-hit path (which explicitly resets to uniform ones when sample_weight is omitted). A later call that omits the eval-set weight after an
+earlier call supplied one used to silently keep the reused Dataset's stale weight instead of resetting to uniform. Fixed by mirroring the train path's reset in
+the val-Dataset branch too.
 
-Fixing this surfaced a deeper, pre-existing bug in the train-Dataset reset itself: LightGBM's
-``Dataset.set_weight(weight)`` treats an all-ones array as equivalent to "no weight" and SKIPS the
-underlying field write entirely in that case, so ``set_weight(np.ones(...))`` on a Dataset that already
-has a REAL prior weight silently no-ops -- confirmed live via direct LightGBM API probing. Both the train
-and val reset paths now go through ``_reset_weight_to_uniform``, which uses the lower-level ``set_field``
-to bypass that optimization.
+Fixing this surfaced a deeper, pre-existing bug in the train-Dataset reset itself: LightGBM's ``Dataset.set_weight(weight)`` treats an all-ones array as
+equivalent to "no weight" and SKIPS the underlying field write entirely in that case, so ``set_weight(np.ones(...))`` on a Dataset that already has a REAL prior
+weight silently no-ops -- confirmed live via direct LightGBM API probing. Both the train and val reset paths now go through ``_reset_weight_to_uniform``, which
+uses the lower-level ``set_field`` to bypass that optimization.
 """
 
 from __future__ import annotations
@@ -44,8 +41,7 @@ def small_regression_data():
 
 
 def test_second_fit_without_eval_weight_resets_stale_val_weight(small_regression_data):
-    """A second fit reusing the cached val Dataset but OMITTING eval_sample_weight must reset to
-    uniform weights, not silently keep the first fit's stale weight."""
+    """A second fit reusing the cached val Dataset but OMITTING eval_sample_weight must reset to uniform weights, not silently keep the first fit's stale weight."""
     X_train, y_train, X_val, y_val = small_regression_data
     m = LGBMRegressorWithDatasetReuse(n_estimators=3, **_QUIET_LGB)
 
@@ -68,10 +64,9 @@ def test_second_fit_without_eval_weight_resets_stale_val_weight(small_regression
 
 
 def test_second_fit_without_train_weight_resets_stale_train_weight(small_regression_data):
-    """The train-Dataset side of this same bug class: a second fit reusing the cached train Dataset
-    but OMITTING sample_weight must reset it to uniform weight, not silently keep the first fit's
-    stale (non-uniform) weight -- LightGBM's Dataset.set_weight(ones) alone is not sufficient once a
-    real prior weight is set (see _reset_weight_to_uniform's docstring)."""
+    """The train-Dataset side of this same bug class: a second fit reusing the cached train Dataset but OMITTING sample_weight must reset it to uniform weight, not
+    silently keep the first fit's stale (non-uniform) weight -- LightGBM's Dataset.set_weight(ones) alone is not sufficient once a real prior weight is set (see
+    _reset_weight_to_uniform's docstring)."""
     X_train, y_train, _X_val, _y_val = small_regression_data
     m = LGBMRegressorWithDatasetReuse(n_estimators=3, **_QUIET_LGB)
 

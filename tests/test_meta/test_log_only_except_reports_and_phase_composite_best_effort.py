@@ -1,12 +1,9 @@
-"""log_only_except wave 4: closes 24 findings across evaluation/reports.py (3, best-effort chart
-overlay/log-format), training/honest_diagnostics.py (3, already escalated via the returned
-status="skipped"/reason contract), training/_feature_importances.py (3, best-effort -- feature
-importance degrades to None), training/core/_phase_composite_discovery.py (3),
+"""log_only_except wave 4: closes 24 findings across evaluation/reports.py (3, best-effort chart overlay/log-format), training/honest_diagnostics.py (3, already
+escalated via the returned status="skipped"/reason contract), training/_feature_importances.py (3, best-effort -- feature importance degrades to None),
+training/core/_phase_composite_discovery.py (3),
 training/core/_phase_dummy_baselines.py (3), training/core/_phase_train_one_target_schema.py (3),
-training/pipeline/_pipeline_extensions.py (3), and training/reporting/_reporting_diagnostics.py
-(3, one already escalated via charts["failed"].append(...), two best-effort) -- all genuinely
-non-fatal graceful-degradation sites marked with the scanner's recognized "best-effort" rationale
-comment.
+training/pipeline/_pipeline_extensions.py (3), and training/reporting/_reporting_diagnostics.py (3, one already escalated via charts["failed"].append(...), two
+best-effort) -- all genuinely non-fatal graceful-degradation sites marked with the scanner's recognized "best-effort" rationale comment.
 """
 
 from __future__ import annotations
@@ -41,8 +38,7 @@ def test_feature_importances_sites_marked_best_effort():
 def test_phase_composite_discovery_sites_marked_best_effort():
     """Every composite-discovery except handler carries a marker.
 
-    The third site (the per-target discovery handler) was carved into ``_phase_composite_discovery_target.py``, so both
-    modules are scanned.
+    The third site (the per-target discovery handler) was carved into ``_phase_composite_discovery_target.py``, so both modules are scanned.
     """
     import mlframe.training.core._phase_composite_discovery as disc
     import mlframe.training.core._phase_composite_discovery_target as disc_target
@@ -70,9 +66,8 @@ def test_phase_train_one_target_schema_sites_marked_best_effort():
 def test_pipeline_extensions_sites_marked_best_effort():
     """Every optional preprocessing-extension except handler carries a marker.
 
-    One of the 3 original sites (the PySR symbolic-FE stage) was carved out into
-    ``_pipeline_extensions_pysr.py`` and the row-wise steps into ``_pipeline_extensions_row_wise.py`` after this test
-    was written, taking their markers with them -- scan all three modules, not just the parent.
+    One of the 3 original sites (the PySR symbolic-FE stage) was carved out into ``_pipeline_extensions_pysr.py`` and the row-wise steps into
+    ``_pipeline_extensions_row_wise.py`` after this test was written, taking their markers with them -- scan all three modules, not just the parent.
     """
     import mlframe.training.pipeline._pipeline_extensions as ext
     import mlframe.training.pipeline._pipeline_extensions_pysr as ext_pysr

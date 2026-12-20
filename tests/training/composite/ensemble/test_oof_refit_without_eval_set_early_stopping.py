@@ -1,9 +1,8 @@
 """An early-stopping booster refit for the ensemble OOF without an eval set must train, not raise and drop out.
 
-The OOF carve skips its eval slice below 1000 rows (and when a group carve is impossible), but the cloned booster kept
-``early_stopping_rounds``, so LightGBM raised "For early stopping, at least one dataset and eval metric is required" and
-every LightGBM component was excluded from the cross-target ensemble on such folds. With no eval slice the clone now
-trains the deployed model's best iteration count with early stopping off.
+The OOF carve skips its eval slice below 1000 rows (and when a group carve is impossible), but the cloned booster kept ``early_stopping_rounds``, so LightGBM
+raised "For early stopping, at least one dataset and eval metric is required" and every LightGBM component was excluded from the cross-target ensemble on such
+folds. With no eval slice the clone now trains the deployed model's best iteration count with early stopping off.
 """
 
 from __future__ import annotations

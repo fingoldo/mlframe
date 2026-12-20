@@ -1,11 +1,8 @@
 """Param-oracle CPU-backend selection + HW-tuned crossover lookup for polyeval.
 
-Houses the ``polyeval`` njit-vs-njit_par CPU-backend ParamOracle (the
-"learning to optimize" migration, gated OFF by default) and the
-kernel-tuning-cache threshold lookup ``_lookup_polyeval_thresholds``. The
-polyeval kernels + the ``polyeval_dispatch`` router stay in the parent
-``hermite_fe``; ``benchmark_polyeval_cpu_backends`` lazy-imports the kernel
-dicts from the parent so the kernel registry is never split from the kernels.
+Houses the ``polyeval`` njit-vs-njit_par CPU-backend ParamOracle (the "learning to optimize" migration, gated OFF by default) and the kernel-tuning-cache
+threshold lookup ``_lookup_polyeval_thresholds``. The polyeval kernels + the ``polyeval_dispatch`` router stay in the parent ``hermite_fe``;
+``benchmark_polyeval_cpu_backends`` lazy-imports the kernel dicts from the parent so the kernel registry is never split from the kernels.
 """
 from __future__ import annotations
 
@@ -28,13 +25,13 @@ _CUDA_THRESHOLD = env_int("MLFRAME_POLYEVAL_CUDA_THRESHOLD", 500000, minimum=0)
 
 
 def _lookup_polyeval_thresholds(basis: str, n: int) -> tuple[int, int]:
-    """Consult kernel_tuning_cache for HW-tuned
-    (par_threshold, cuda_threshold) crossovers; fall back to the
-    source-code defaults (which are env-var-overridable for tests).
+    """Consult kernel_tuning_cache for HW-tuned (par_threshold, cuda_threshold) crossovers; fall back to the source-code defaults (which are env-var-overridable for
+    tests).
 
     The entry holds one region per basis (``basis`` field, measured per basis by ``_run_sweep_polyeval``). The cache matcher only reads ``<axis>_max`` / ``<axis>_eq`` keys, so a
     ``lookup(basis=...)`` of an entry written with a bare ``basis`` field returned the FIRST region (hermite) for every basis and the other bases ran on hermite's thresholds. The region
-    of the requested basis is therefore picked here from the entry's regions (``basis`` or ``basis_eq``), and a basis with no region of its own takes the source defaults (``lookup`` answers only for an entry that carries no basis field)."""
+    of the requested basis is therefore picked here from the entry's regions (``basis`` or ``basis_eq``), and a basis with no region of its own takes the source defaults (``lookup`` answers only for an entry that carries no basis field).
+    """
     try:
         from pyutilz.performance.kernel_tuning.cache import KernelTuningCache
         _cache = KernelTuningCache.load_or_create()
@@ -57,18 +54,15 @@ def _lookup_polyeval_thresholds(basis: str, n: int) -> tuple[int, int]:
         return _PAR_THRESHOLD, _CUDA_THRESHOLD
 
 
-# --- Param-Oracle CPU-backend migration (proof-of-concept) -----------------
-# The njit-vs-njit_par CPU crossover is the FIRST kernel_tuning_cache decision
-# migrated to the ParamOracle ("learning to optimize") path. It is gated OFF by
-# default (MLFRAME_POLYEVAL_ORACLE unset/"0") so the legacy threshold path stays
-# byte-identical. When enabled, a ParamOracle keyed on the array-size fingerprint
-# picks njit vs njit_par from RECORDED wall-times instead of a hardcoded crossover.
+# --- Param-Oracle CPU-backend migration (proof-of-concept) ----------------- The njit-vs-njit_par CPU crossover is the FIRST kernel_tuning_cache decision
+# migrated to the ParamOracle ("learning to optimize") path. It is gated OFF by default (MLFRAME_POLYEVAL_ORACLE unset/"0") so the legacy threshold path stays
+# byte-identical. When enabled, a ParamOracle keyed on the array-size fingerprint picks njit vs njit_par from RECORDED wall-times instead of a hardcoded
+# crossover.
 #
-# The cuda branch stays EXACTLY on kernel_tuning_cache (_lookup_polyeval_thresholds), HW-tuned per host by
-# _run_sweep_polyeval. On transfer-bound laptop GPUs (e.g. RTX 500 Ada) the cheap degree-N Horner kernel
-# never beats njit_par because the H2D+D2H round trip dwarfs the compute, so the sweep persists a sentinel
-# cuda_threshold above the swept range - the dispatcher then never routes to the slower cuda path on that host.
-# The oracle here governs ONLY the {njit, njit_par} CPU choice.
+# The cuda branch stays EXACTLY on kernel_tuning_cache (_lookup_polyeval_thresholds), HW-tuned per host by _run_sweep_polyeval. On transfer-bound laptop GPUs
+# (e.g. RTX 500 Ada) the cheap degree-N Horner kernel never beats njit_par because the H2D+D2H round trip dwarfs the compute, so the sweep persists a sentinel
+# cuda_threshold above the swept range - the dispatcher then never routes to the slower cuda path on that host. The oracle here governs ONLY the {njit, njit_par}
+# CPU choice.
 
 _POLYEVAL_ORACLE_FN_NAME = "polyeval_cpu_backend"
 _POLYEVAL_ORACLE_PARAM_SPACE = {"backend": ["njit", "njit_par"]}
@@ -82,17 +76,14 @@ def _polyeval_oracle_enabled() -> bool:
 
 
 def _polyeval_size_fingerprint(n: int) -> dict:
-    """Stat-only fingerprint for the CPU-backend choice: array length only.
-    Buckets at half-decade resolution (handled downstream by the oracle), so
-    n=200 and n=210 collapse to one region but n=200 and n=500k do not."""
+    """Stat-only fingerprint for the CPU-backend choice: array length only. Buckets at half-decade resolution (handled downstream by the oracle), so n=200 and n=210
+    collapse to one region but n=200 and n=500k do not."""
     return {"n": int(n), "p": 1, "dtype_kind": "f"}
 
 
 def get_polyeval_oracle() -> ParamOracle:
-    """Lazily build (once per process) the ParamOracle that governs the CPU
-    njit/njit_par backend choice. Seeds cold-start observations from the
-    existing ``polyeval`` kernel_tuning_cache regions (read-only bridge) so the
-    migration inherits any HW-tuned history rather than starting blind."""
+    """Lazily build (once per process) the ParamOracle that governs the CPU njit/njit_par backend choice. Seeds cold-start observations from the existing ``polyeval``
+    kernel_tuning_cache regions (read-only bridge) so the migration inherits any HW-tuned history rather than starting blind."""
     global _polyeval_oracle_singleton
     if _polyeval_oracle_singleton is not None:
         return _polyeval_oracle_singleton
@@ -104,11 +95,9 @@ def get_polyeval_oracle() -> ParamOracle:
         mode="inference",
         min_observations=1,
     )
-    # Read-only import of any njit/njit_par history the kernel cache holds. The
-    # legacy 'polyeval' KTC entry stores par_threshold/cuda_threshold, not a
-    # per-size backend label, so this is usually a no-op today; the bridge is
-    # exercised by Layer-103 tests with synthetic KTC data and is ready for the
-    # day a per-size CPU sweep is recorded.
+    # Read-only import of any njit/njit_par history the kernel cache holds. The legacy 'polyeval' KTC entry stores par_threshold/cuda_threshold, not a per-size
+    # backend label, so this is usually a no-op today; the bridge is exercised by Layer-103 tests with synthetic KTC data and is ready for the day a per-size CPU
+    # sweep is recorded.
     try:
         oracle.read_ktc_regions(
             "polyeval_cpu_backend", param_field="backend",
@@ -122,12 +111,10 @@ def get_polyeval_oracle() -> ParamOracle:
 
 
 def benchmark_polyeval_cpu_backends(basis: str, sizes: Sequence[int] = (200, 500_000), repeats: int = 3, oracle: ParamOracle | None = None) -> dict:
-    """Sweep njit vs njit_par at the given array sizes, timing each, and record
-    the wall-times into the CPU-backend ParamOracle. Populates the oracle so
-    later ``inference`` calls recommend the empirically faster backend per size.
+    """Sweep njit vs njit_par at the given array sizes, timing each, and record the wall-times into the CPU-backend ParamOracle. Populates the oracle so later
+    ``inference`` calls recommend the empirically faster backend per size.
 
-    Returns ``{(n, backend): median_elapsed_s}`` for inspection. CPU-only: never
-    touches the cuda path (unbenchable here)."""
+    Returns ``{(n, backend): median_elapsed_s}`` for inspection. CPU-only: never touches the cuda path (unbenchable here)."""
     import time as _time
     if oracle is None:
         oracle = get_polyeval_oracle()

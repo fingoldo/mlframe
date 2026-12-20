@@ -1,12 +1,10 @@
-"""RESIDENT UPLOAD (wave 10): ``_polyeval_cuda`` must upload the fit-constant ``x`` column ONCE across
-repeated calls with the SAME content (mirrors successive CMA-ES/Optuna trials re-evaluating the SAME
-column with DIFFERENT coefficient vectors ``c``), instead of a fresh ``cp.asarray`` every call. ``c``
-genuinely varies per trial and stays a raw upload. Proves the ``resident_operand`` adoption fix in
-``hermite_fe/__init__.py`` engages and stays bit-identical to the pre-fix raw-upload path.
+"""RESIDENT UPLOAD (wave 10): ``_polyeval_cuda`` must upload the fit-constant ``x`` column ONCE across repeated calls with the SAME content (mirrors successive
+CMA-ES/Optuna trials re-evaluating the SAME column with DIFFERENT coefficient vectors ``c``), instead of a fresh ``cp.asarray`` every call. ``c`` genuinely
+varies per trial and stays a raw upload. Proves the ``resident_operand`` adoption fix in ``hermite_fe/__init__.py`` engages and stays bit-identical to the
+pre-fix raw-upload path.
 
-Only reachable via ``MLFRAME_POLYEVAL_BACKEND=cuda`` (never the un-forced default -- see
-``polyeval_dispatch``'s own docstring), so this test calls ``_polyeval_cuda`` directly rather than
-through the dispatcher.
+Only reachable via ``MLFRAME_POLYEVAL_BACKEND=cuda`` (never the un-forced default -- see ``polyeval_dispatch``'s own docstring), so this test calls
+``_polyeval_cuda`` directly rather than through the dispatcher.
 """
 
 from __future__ import annotations
@@ -47,9 +45,8 @@ def _clear_cache():
 
 def test_polyeval_cuda_uploads_x_once_across_trials_with_same_column():
     # parity-ok: counts device uploads of x across trials; the outputs are not compared with the host
-    """Two calls on the SAME x column content but DIFFERENT coefficient vectors (mirrors two CMA-ES/Optuna
-    trials scoring the same column) must upload the x-shaped array via cp.asarray only ONCE; c must still
-    upload every call (it genuinely varies per trial)."""
+    """Two calls on the SAME x column content but DIFFERENT coefficient vectors (mirrors two CMA-ES/Optuna trials scoring the same column) must upload the x-shaped
+    array via cp.asarray only ONCE; c must still upload every call (it genuinely varies per trial)."""
     import cupy as cp
 
     rng = np.random.default_rng(7)
@@ -99,9 +96,8 @@ def test_polyeval_cuda_bit_identical_to_prefix_raw_path():
 
     import cupy as cp
 
-    # _ensure_cuda_kernels populates the _hermite_fe_mi module's _CUDA_KERNELS dict (the one _polyeval_cuda
-    # actually reads via `_hfmi._CUDA_KERNELS`) -- the hermite_fe package-level dict of the same name is a
-    # stale, always-empty local (see _polyeval_cuda's own comment on this).
+    # _ensure_cuda_kernels populates the _hermite_fe_mi module's _CUDA_KERNELS dict (the one _polyeval_cuda actually reads via `_hfmi._CUDA_KERNELS`) -- the
+    # hermite_fe package-level dict of the same name is a stale, always-empty local (see _polyeval_cuda's own comment on this).
     import mlframe.feature_selection.filters._hermite_fe_mi as hfmi
     from mlframe.feature_selection.filters.hermite_fe import _ensure_cuda_kernels
 

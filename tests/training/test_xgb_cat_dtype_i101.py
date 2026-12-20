@@ -1,28 +1,16 @@
 """Regression: at predict, ``predict_from_models`` must cast known
-``cat_features`` columns to ``pandas.Categorical`` (or ``pl.Categorical``
-for polars) before calling XGB's predict path so XGB's QuantileDMatrix
-builder doesn't reject ``object`` / ``pl.String`` / ``pl.LargeString``
-dtype with ``Invalid columns: cat_low: object`` or
-``KeyError: DataType(large_string)``.
+``cat_features`` columns to ``pandas.Categorical`` (or ``pl.Categorical`` for polars) before calling XGB's predict path so XGB's QuantileDMatrix builder doesn't
+reject ``object`` / ``pl.String`` / ``pl.LargeString`` dtype with ``Invalid columns: cat_low: object`` or ``KeyError: DataType(large_string)``.
 
-Pre-fix path (fuzz iter-101 family, esp. XGB variants iter-228 /
-iter-243 / iter-258 / iter-264 / iter-275 / iter-307 / iter-313 /
-iter-322 / iter-326):
-- Suite trains XGB with ``enable_categorical=True`` on a pandas frame
-  where cat cols were already cast to pd.Categorical.
-- The saved model stores ``cat_features`` in metadata but at serving
-  time the serve frame's cat cols are raw object / pl.String (because
-  the polars-fastpath skipped the explicit cat-cast).
-- XGB at predict raises ``Invalid columns: cat_low: object`` (pandas)
-  or ``KeyError: DataType(large_string)`` (polars), the model is
-  dropped from the prediction set, and parity vs PREDICT_LOADED is
-  skipped.
+Pre-fix path (fuzz iter-101 family, esp. XGB variants iter-228 / iter-243 / iter-258 / iter-264 / iter-275 / iter-307 / iter-313 / iter-322 / iter-326):
+- Suite trains XGB with ``enable_categorical=True`` on a pandas frame where cat cols were already cast to pd.Categorical.
+- The saved model stores ``cat_features`` in metadata but at serving time the serve frame's cat cols are raw object / pl.String (because the polars-fastpath
+  skipped the explicit cat-cast).
+- XGB at predict raises ``Invalid columns: cat_low: object`` (pandas) or ``KeyError: DataType(large_string)`` (polars), the model is dropped from the prediction
+  set, and parity vs PREDICT_LOADED is skipped.
 
-Post-fix: predict.py adds an XGB-specific cat-dtype coercion block
-mirroring the existing LGB block (line ~1393). pl.String / object cat
-cols are cast to pl.Categorical / pd.Categorical respectively before
-the model.predict call. Unknown vocab values map to the polars/pandas
-unknown sentinel which XGB tolerates.
+Post-fix: predict.py adds an XGB-specific cat-dtype coercion block mirroring the existing LGB block (line ~1393). pl.String / object cat cols are cast to
+pl.Categorical / pd.Categorical respectively before the model.predict call. Unknown vocab values map to the polars/pandas unknown sentinel which XGB tolerates.
 """
 
 from __future__ import annotations
@@ -33,9 +21,7 @@ import polars as pl
 
 
 def _xgb_pandas_cat_cast(input_for_model, cat_features):
-    """Mirror of predict.py XGB cat-cast block (pandas path). Kept here
-    so behavioural drift between test and prod is caught at unit-test
-    time."""
+    """Mirror of predict.py XGB cat-cast block (pandas path). Kept here so behavioural drift between test and prod is caught at unit-test time."""
     if not cat_features or not hasattr(input_for_model, "columns"):
         return input_for_model
     _to_cast = {}
@@ -121,8 +107,7 @@ def test_polars_already_categorical_is_a_noop():
 
 
 def test_polars_numeric_col_named_in_cat_features_is_left_untouched():
-    """Defence-in-depth: if a metadata mistake lists a numeric col as a
-    cat feature, the cast block must NOT corrupt its dtype."""
+    """Defence-in-depth: if a metadata mistake lists a numeric col as a cat feature, the cast block must NOT corrupt its dtype."""
     df = pl.DataFrame({"num_listed_as_cat": pl.Series([1.0, 2.0], dtype=pl.Float64)})
     out = _xgb_polars_cat_cast(df, ["num_listed_as_cat"])
     assert out.schema["num_listed_as_cat"] == pl.Float64

@@ -35,7 +35,7 @@ import numpy as np
 import polars as pl
 
 from ._smote_kernels_shared import smote_interpolate_from_neighbour_table
-from ._utils import require_seed, validate_numeric_input, kth_nearest_dists, class_or_quantile_slice, pos_loggap_columns, far_pos_loggap_columns
+from ._utils import require_seed, validate_numeric_input, kth_nearest_dists, class_or_quantile_slice, pos_loggap_columns
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +86,7 @@ def compute_smote_distance_features(
     y_train_f = np.asarray(y_train, dtype=np.float32).ravel()
 
     def _process(Xt: np.ndarray, Xq: np.ndarray, y_t: np.ndarray, fold_seed: int) -> np.ndarray:
-        """Fit on training fold ``Xt``/``y_t`` and score query rows ``Xq``: optionally standardize, build a SMOTE-synthesized virtual-positive cloud, then return per-query distances to that cloud plus the signed log-gap against real-negative distances. Returns an all-zero feature block when either class has fewer than 2 rows (too sparse to fit neighbors)."""
+        """Fit on training fold ``Xt``/``y_t`` and score query rows ``Xq``: optionally standardize, build a SMOTE-synthesized virtual-positive cloud, then return per-query distances to that cloud plus the signed log-gap against real-negative distances. Returns an all-NaN block (no estimate, not a far sentinel) when either class has fewer than 2 rows (too sparse to fit neighbors)."""
         if standardize:
             from sklearn.preprocessing import RobustScaler
             scaler = RobustScaler().fit(Xt)
@@ -97,7 +97,8 @@ def compute_smote_distance_features(
             Xq_s = Xq
         Xt_pos, Xt_neg = class_or_quantile_slice(Xt_s, y_t, task, q_high)
         if Xt_pos.shape[0] < 2 or Xt_neg.shape[0] < 2:
-            return far_pos_loggap_columns(Xq_s.shape[0], len(_K_SCALES))
+            # A degenerate fold has no estimate: NaN, matching pure_pos_smote and density_weighted_smote.
+            return np.full((Xq_s.shape[0], 2 * len(_K_SCALES)), np.nan, dtype=np.float32)
         n_synthetic = max(2 * Xt_pos.shape[0], int(Xt_pos.shape[0] * oversample))
         X_synth_pos = _smote_synthesize(Xt_pos, n_synthetic=n_synthetic, k_neighbors=k_smote, seed=fold_seed)
         # Combine REAL + SYNTHETIC positives for virtual cloud.

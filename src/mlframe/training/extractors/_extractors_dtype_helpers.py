@@ -1,8 +1,6 @@
 """Dtype / weight / dataframe-info helpers carved out of ``mlframe.training.extractors``.
 
-Re-imported at the parent module's bottom so historical
-``from mlframe.training.extractors import get_sample_weights_by_recency`` import
-sites keep working.
+Re-imported at the parent module's bottom so historical ``from mlframe.training.extractors import get_sample_weights_by_recency`` import sites keep working.
 """
 from __future__ import annotations
 
@@ -11,6 +9,7 @@ from typing import Dict, Union
 
 import numba
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 import polars as pl
 
@@ -21,10 +20,9 @@ from pyutilz.polarslib import polars_df_info
 def _recency_weights_fused(delta_secs: np.ndarray, base: float, log_min_age: float, min_age_days: float, weight_drop_per_year: float) -> np.ndarray:
     """One fused prange pass for the recency-weight arithmetic chain (divide / floor / log / affine).
 
-    Replaces four full-array numpy sweeps (``/86400``, ``np.maximum``, ``np.log``, the affine combine) with a single
-    cache-friendly loop. ``base = min_weight + max_drop + log_min_age * weight_drop_per_year`` folds the loop-invariant
-    constants so the per-element body is just ``base - log(d) * weight_drop_per_year``. fastmath reduction-order makes the
-    result differ from the numpy chain by <=1 ULP (~4e-16), which cannot move a training-weight decision.
+    Replaces four full-array numpy sweeps (``/86400``, ``np.maximum``, ``np.log``, the affine combine) with a single cache-friendly loop. ``base = min_weight +
+    max_drop + log_min_age * weight_drop_per_year`` folds the loop-invariant constants so the per-element body is just ``base - log(d) * weight_drop_per_year``.
+    fastmath reduction-order makes the result differ from the numpy chain by <=1 ULP (~4e-16), which cannot move a training-weight decision.
     """
     n = delta_secs.shape[0]
     out = np.empty(n, dtype=np.float64)
@@ -60,14 +58,10 @@ def get_dataframe_info(df: Union[pd.DataFrame, pl.DataFrame]) -> str:
 def _smallest_safe_int_dtype(min_val: int, max_val: int) -> np.dtype:
     """Pick the smallest signed-int numpy dtype that can hold [min_val, max_val].
 
-    Promotion ladder: int8 -> int16 -> int32 -> int64. Multiclass classification
-    targets routinely have ``n_classes`` up to thousands (label-encoded
-    categorical features, ID-based class assignments); the historical default of
-    forcing every classification target to ``int8`` silently wrapped any label
-    >127 on the pandas path (``np.array([200]).astype(np.int8) -> -56``) and
-    raised hard on the polars path (asymmetric, the trap that surfaced this).
-    Polars Series.cast(pl.Int8) raises ``InvalidOperationError``; pandas just
-    wraps without warning -- pandas users got scrambled labels downstream.
+    Promotion ladder: int8 -> int16 -> int32 -> int64. Multiclass classification targets routinely have ``n_classes`` up to thousands (label-encoded categorical
+    features, ID-based class assignments); the historical default of forcing every classification target to ``int8`` silently wrapped any label >127 on the pandas
+    path (``np.array([200]).astype(np.int8) -> -56``) and raised hard on the polars path (asymmetric, the trap that surfaced this). Polars Series.cast(pl.Int8)
+    raises ``InvalidOperationError``; pandas just wraps without warning -- pandas users got scrambled labels downstream.
     """
     if -128 <= min_val and max_val <= 127:
         return np.dtype(np.int8)
@@ -86,7 +80,7 @@ def _safe_int_cast_numpy(arr: np.ndarray, target_name: str) -> np.ndarray:
         _min, _max = int(arr.min()), int(arr.max())
     elif np.issubdtype(arr.dtype, np.floating):
         # Refuse fractional floats (e.g. accidentally-numeric target); only allow integer-valued floats.
-        if not np.isfinite(arr).all() or not np.all(np.equal(np.mod(arr, 1), 0)):
+        if not all_finite(arr) or not np.all(np.equal(np.mod(arr, 1), 0)):
             raise ValueError(
                 f"target {target_name!r}: numeric target contains non-integer or non-finite values; "
                 f"cannot safely cast to int. Drop NaN/inf rows or use a regression target type."
@@ -98,7 +92,7 @@ def _safe_int_cast_numpy(arr: np.ndarray, target_name: str) -> np.ndarray:
         # Object targets: convert to float first (non-numeric raises here, as before) and refuse non-integer values, which the
         # int8 cast used to truncate silently, as the float branch does (audit 39-F1).
         as_float = arr.astype(np.float64)
-        if not np.all(np.isfinite(as_float)) or not np.all(as_float == np.floor(as_float)):
+        if not all_finite(as_float) or not np.all(as_float == np.floor(as_float)):
             raise ValueError("object-dtype target has non-integer or non-finite values; cannot cast to an integer dtype")
         return as_float.astype(np.int8)
     _dtype = _smallest_safe_int_dtype(_min, _max)
@@ -110,15 +104,14 @@ def _safe_int_cast_numpy(arr: np.ndarray, target_name: str) -> np.ndarray:
 def _labelled_class_values(arr: np.ndarray, missing: np.ndarray, target_name: str) -> np.ndarray:
     """A class column with missing labels, kept float so they stay NaN; its labelled values must still be integers.
 
-    An object column goes through the same cast its labelled values would get without the gaps, so string labels are
-    refused exactly as in a fully labelled column.
+    An object column goes through the same cast its labelled values would get without the gaps, so string labels are refused exactly as in a fully labelled column.
     """
     labelled = arr[~missing]
     if arr.dtype.kind == "O":
         _safe_int_cast_numpy(labelled, target_name)
         labelled = labelled.astype(np.float64)
         arr = np.where(missing, np.nan, pd.to_numeric(pd.Series(arr), errors="coerce").to_numpy(dtype=np.float64))
-    if not np.isfinite(labelled).all() or not np.all(np.equal(np.mod(labelled, 1), 0)):
+    if not all_finite(labelled) or not np.all(np.equal(np.mod(labelled, 1), 0)):
         raise ValueError(
             f"target {target_name!r}: numeric target contains non-integer or infinite labels; "
             f"cannot safely treat it as classes. Use a regression target type."
@@ -129,12 +122,9 @@ def _labelled_class_values(arr: np.ndarray, missing: np.ndarray, target_name: st
 def intize_targets(targets: Dict[str, Union[pd.Series, pl.Series, np.ndarray]]) -> None:
     """Convert target values to the smallest signed-int numpy dtype that preserves every value.
 
-    Multiclass labels with cardinality >127 used to silently wrap on the pandas
-    path (``astype(np.int8)`` is modulo arithmetic for over-range ints) while
-    failing loudly on the polars path. Now promotes int8 -> int16 -> int32 -> int64
-    based on the actual value range. Multiclass datasets with thousands of
-    classes (label-encoded categorical IDs, hash-encoded targets) round-trip
-    correctly under this fix.
+    Multiclass labels with cardinality >127 used to silently wrap on the pandas path (``astype(np.int8)`` is modulo arithmetic for over-range ints) while failing
+    loudly on the polars path. Now promotes int8 -> int16 -> int32 -> int64 based on the actual value range. Multiclass datasets with thousands of classes
+    (label-encoded categorical IDs, hash-encoded targets) round-trip correctly under this fix.
 
     Args:
         targets: Dictionary mapping target names to target arrays/series.
@@ -151,9 +141,8 @@ def intize_targets(targets: Dict[str, Union[pd.Series, pl.Series, np.ndarray]]) 
         if isinstance(target, np.ndarray):
             arr = target
         elif isinstance(target, (pl.Series, pd.Series)):
-            # to_numpy first (zero-copy on contiguous numeric), then route through the
-            # numpy-side range-aware cast so polars + pandas paths share one promotion table.
-            # A polars integer column with nulls comes back as float with NaN.
+            # to_numpy first (zero-copy on contiguous numeric), then route through the numpy-side range-aware cast so polars + pandas paths share one promotion table. A
+            # polars integer column with nulls comes back as float with NaN.
             arr = target.to_numpy()
         else:
             raise TypeError(f"Unsupported target type for '{target_name}': {type(target).__name__}")
@@ -171,24 +160,17 @@ def get_sample_weights_by_recency(
 ) -> np.ndarray:
     """Compute sample weights based on recency.
 
-    More recent samples get higher weights. The formula is log-linear
-    in days-from-most-recent so that very old samples don't vanish
-    entirely while the newest samples get the highest weight.
+    More recent samples get higher weights. The formula is log-linear in days-from-most-recent so that very old samples don't vanish entirely while the newest
+    samples get the highest weight.
 
-    Bug fix 2026-04-19: the previous implementation applied
-    ``np.log((max - date).days)`` directly. For the single most-recent
-    sample (where ``max - date == 0 days``), ``np.log(0) = -inf``, so
-    the weight evaluated to ``+inf``. Training-time weighted loss was
-    then dominated by that single row (CatBoost/sklearn treat +inf
-    weights by clamping or NaN-ing the sample, producing silent fit
-    bias that was invisible in the training curve). Also: if all dates
-    are identical (``span == 0``), ``np.log(0) -> -inf`` produces an
-    all-NaN weight array.
+    Bug fix 2026-04-19: the previous implementation applied ``np.log((max - date).days)`` directly. For the single most-recent sample (where ``max - date == 0
+    days``), ``np.log(0) = -inf``, so the weight evaluated to ``+inf``. Training-time weighted loss was then dominated by that single row (CatBoost/sklearn treat
+    +inf weights by clamping or NaN-ing the sample, producing silent fit bias that was invisible in the training curve). Also: if all dates are identical (``span ==
+    0``), ``np.log(0) -> -inf`` produces an all-NaN weight array.
 
     Now: days-from-max is clipped to ``>= 1`` before the log so the
-    newest sample gets a *large finite* weight (floor at
-    ``min_weight + max_drop``), and a zero-span series returns uniform
-    ``min_weight`` for every row (log-span itself is clipped too).
+    newest sample gets a *large finite* weight (floor at ``min_weight + max_drop``), and a zero-span series returns uniform ``min_weight`` for every row (log-span
+    itself is clipped too).
 
     Args:
         date_series: Series of datetime values.
@@ -198,25 +180,17 @@ def get_sample_weights_by_recency(
     Returns:
         Array of sample weights (all finite, no NaN / +inf).
     """
-    # Use total_seconds() / 86400 instead of .days: ``.days`` floors to integer
-    # days and returns 0 for intraday-only datasets (e.g. a single trading day
-    # of tick data), which then triggers the uniform-weight branch even though
-    # the data has meaningful sub-day age structure.
+    # Use total_seconds() / 86400 instead of .days: ``.days`` floors to integer days and returns 0 for intraday-only datasets (e.g. a single trading day of tick
+    # data), which then triggers the uniform-weight branch even though the data has meaningful sub-day age structure.
     #
-    # Polymorphic input: callers historically pass a pandas datetime Series
-    # (where max - min returns a Timedelta with .total_seconds()) but the
-    # FTE also accepts a numeric ts column (int64 / float64 epoch-seconds
-    # or any monotone numeric proxy). Numeric (max - min) returns a scalar
-    # that has no .total_seconds() method and raises
-    # ``AttributeError: 'int' object has no attribute 'total_seconds'``.
-    # Detect the numeric path via dtype kind ('i', 'u', 'f') and interpret
-    # the raw difference as already-seconds; preserve the datetime path
-    # via the original .total_seconds() call.
+    # Polymorphic input: callers historically pass a pandas datetime Series (where max - min returns a Timedelta with .total_seconds()) but the FTE also accepts a
+    # numeric ts column (int64 / float64 epoch-seconds or any monotone numeric proxy). Numeric (max - min) returns a scalar that has no .total_seconds() method and
+    # raises ``AttributeError: 'int' object has no attribute 'total_seconds'``. Detect the numeric path via dtype kind ('i', 'u', 'f') and interpret the raw
+    # difference as already-seconds; preserve the datetime path via the original .total_seconds() call.
     _dtype_kind = getattr(getattr(date_series, "dtype", None), "kind", None)
     _is_numeric_ts = _dtype_kind in ("i", "u", "f")
     if _is_numeric_ts:
-        # Numeric ts: treat values as seconds-since-some-epoch. max-min is
-        # already in seconds; just divide by 86400 to get days.
+        # Numeric ts: treat values as seconds-since-some-epoch. max-min is already in seconds; just divide by 86400 to get days.
         span_seconds = float(date_series.max() - date_series.min())
         span_days = span_seconds / 86400.0
     else:
@@ -225,22 +199,18 @@ def get_sample_weights_by_recency(
     if span_days <= 0:
         return np.full(len(date_series), float(min_weight))
 
-    # Sub-day resolution preserved via total_seconds(). Floor at one
-    # second (~ 1/86400 day) so log never hits zero -- the previous
-    # one-day floor erased intraday gradient by clamping every row to
-    # log(1)=0.
+    # Sub-day resolution preserved via total_seconds(). Floor at one second (~ 1/86400 day) so log never hits zero -- the previous one-day floor erased intraday
+    # gradient by clamping every row to log(1)=0.
     if _is_numeric_ts:
-        # Numeric path: max-row is a scalar; subtraction is element-wise
-        # numeric and the result is already seconds-since-row.
+        # Numeric path: max-row is a scalar; subtraction is element-wise numeric and the result is already seconds-since-row.
         _delta_secs = np.asarray(date_series.max() - date_series, dtype=np.float64)
     else:
         _delta_secs = (date_series.max() - date_series).dt.total_seconds().to_numpy()
     _min_age_days = 1.0 / 86400.0  # one-second floor
     _log_min_age = np.log(_min_age_days)
-    # log(span_days) alone would go negative for span<1 day, but subtracting _log_min_age here makes
-    # this log(span_days) - log(min_age_days) = log(span_days / min_age_days) = log(span_in_seconds)
-    # by ratio-cancellation (min_age_days is the one-second floor in days) -- so max_drop stays
-    # non-negative for sub-day spans without ever needing to convert span_days to seconds directly.
+    # log(span_days) alone would go negative for span<1 day, but subtracting _log_min_age here makes this log(span_days) - log(min_age_days) = log(span_days /
+    # min_age_days) = log(span_in_seconds) by ratio-cancellation (min_age_days is the one-second floor in days) -- so max_drop stays non-negative for sub-day spans
+    # without ever needing to convert span_days to seconds directly.
     max_drop = (np.log(span_days) - _log_min_age) * weight_drop_per_year
 
     # base folds every loop-invariant term of ``min_weight + max_drop - (log(days_from_max) - log_min_age) * wdpy``

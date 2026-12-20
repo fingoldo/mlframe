@@ -9,8 +9,10 @@ from mlframe.feature_selection.filters import _gpu_resident_select as grs
 
 
 def test_scratch_fits_compares_against_a_fraction_of_the_free_memory(monkeypatch):
-    """A scratch buffer within half the free VRAM fits; one over it does not; unknown free memory means try."""
-    monkeypatch.setattr(grs, "_free_vram_bytes", lambda: 1000)
+    """A scratch buffer with its margin within the free VRAM fits; one over it does not; unknown free memory means try."""
+    from mlframe.feature_selection.filters._device_budget import with_margin
+
+    monkeypatch.setattr(grs, "_free_vram_bytes", lambda: with_margin(500))
     assert grs._scratch_fits(500)
     assert not grs._scratch_fits(501)
     monkeypatch.setattr(grs, "_free_vram_bytes", lambda: None)

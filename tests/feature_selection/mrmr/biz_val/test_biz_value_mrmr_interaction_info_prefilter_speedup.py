@@ -1,31 +1,22 @@
 """Layer 96 biz_value: O(p^2) -> O(p) + O(p^2)-cheap II pre-filter speedup.
 
-Layer 89 scores ALL C(p, 2) categorical pairs by interaction information
-``II(a, b; y) = I(a, b; y) - I(a; y) - I(b; y)``. The naive scorer recomputes
-each parent's dense codes, its cardinality, and its marginal ``I(cat; y)`` for
-EVERY pair it appears in -- O(p^2) work in the per-column quantities. Layer 96
-HOISTS that per-column work out of the pair loop and caches it: each cat's
-codes, Horner radix (``card + 1``), and marginal MI are computed exactly once
-(O(p)); only the joint ``I(a, b; y)`` stays per-pair (O(p^2) but irreducible).
+Layer 89 scores ALL C(p, 2) categorical pairs by interaction information ``II(a, b; y) = I(a, b; y) - I(a; y) - I(b; y)``. The naive scorer recomputes each
+parent's dense codes, its cardinality, and its marginal ``I(cat; y)`` for EVERY pair it appears in -- O(p^2) work in the per-column quantities. Layer 96 HOISTS
+that per-column work out of the pair loop and caches it: each cat's codes, Horner radix (``card + 1``), and marginal MI are computed exactly once (O(p)); only
+the joint ``I(a, b; y)`` stays per-pair (O(p^2) but irreducible).
 
-Since ``II = I(a,b;y) - I(a;y) - I(b;y)``, caching the two marginals removes
-2/3 of the redundant MI estimator calls. The speedup comes ENTIRELY from
-caching shared computation -- NO candidate pair is dropped. That distinction is
-load-bearing: the pure categorical XOR ``y = a XOR b`` has BOTH marginals ~0
-yet a large II, so any "prune by marginal MI" filter would silently discard the
-single synergy the whole module exists to surface. Contract 3 pins that the
-hoisting does NOT prune the XOR pair.
+Since ``II = I(a,b;y) - I(a;y) - I(b;y)``, caching the two marginals removes 2/3 of the redundant MI estimator calls. The speedup comes ENTIRELY from caching
+shared computation -- NO candidate pair is dropped. That distinction is load-bearing: the pure categorical XOR ``y = a XOR b`` has BOTH marginals ~0 yet a large
+II, so any "prune by marginal MI" filter would silently discard the single synergy the whole module exists to surface. Contract 3 pins that the hoisting does
+NOT prune the XOR pair.
 
 Contracts pinned (real numbers, never xfail):
 
-* Speedup: cached pair scorer >= 1.5x faster than naive per-pair recompute at
-  p=30, n=5000.
+* Speedup: cached pair scorer >= 1.5x faster than naive per-pair recompute at p=30, n=5000.
 * Bit-equivalence: cached II identical to naive II (rtol 1e-9, in fact 0.0).
-* XOR preserved: marginal hoisting does NOT prune the pure-XOR pair (both
-  marginals ~0, II large, pair still scored and top-ranked).
+* XOR preserved: marginal hoisting does NOT prune the pure-XOR pair (both marginals ~0, II large, pair still scored and top-ranked).
 * L89 contracts intact: XOR synergy still recovered, redundancy still negative.
-* L94 triple speedup: cached triple scorer (mi_cache) >= 1.5x faster than a
-  naive per-term recompute on the same beam.
+* L94 triple speedup: cached triple scorer (mi_cache) >= 1.5x faster than a naive per-term recompute on the same beam.
 
 2026-06-01 Layer 96.
 """
@@ -50,9 +41,8 @@ warnings.filterwarnings("ignore")
 def _count_plug_in_mi_calls(monkeypatch) -> list:
     """Count every ``_plug_in_mi`` evaluation, whoever calls it.
 
-    Both the naive reference and the production scorer resolve the kernel from ``_adaptive_nbins`` at call
-    time, so patching it there covers both arms. The hoisting these tests exist for is a call-count
-    property -- O(p) marginals instead of O(p^2) -- which is what makes it worth doing at all.
+    Both the naive reference and the production scorer resolve the kernel from ``_adaptive_nbins`` at call time, so patching it there covers both arms. The hoisting
+    these tests exist for is a call-count property -- O(p) marginals instead of O(p^2) -- which is what makes it worth doing at all.
     """
     from mlframe.feature_selection.filters import _adaptive_nbins
 
@@ -202,10 +192,8 @@ class TestXorPreserved:
     """Groups tests covering TestXorPreserved."""
     @pytest.mark.parametrize("seed", (1, 7, 13, 42, 101))
     def test_pure_xor_pair_not_pruned_by_marginal_hoist(self, seed):
-        """The KEY subtlety: pure XOR has BOTH marginals ~0 yet II large. The
-        Layer 96 caching must NOT prune a pair by its marginal MI -- it only
-        hoists the marginal COMPUTATION out of the loop, it never gates on it.
-        Pin that the XOR pair is (a) still scored, (b) has near-zero marginals,
+        """The KEY subtlety: pure XOR has BOTH marginals ~0 yet II large. The Layer 96 caching must NOT prune a pair by its marginal MI -- it only hoists the marginal
+        COMPUTATION out of the loop, it never gates on it. Pin that the XOR pair is (a) still scored, (b) has near-zero marginals,
         (c) has a large positive II, and (d) ranks top-1."""
         from mlframe.feature_selection.filters._cat_pair_fe import (
             score_cat_pairs_by_interaction_information,
@@ -219,13 +207,11 @@ class TestXorPreserved:
         xor_rows = sc[sc["engineered_col"] == xor_name]
         assert len(xor_rows) == 1, f"seed={seed}: the XOR pair was DROPPED from scoring ({len(xor_rows)} rows). Marginal hoisting must never prune."
         row = xor_rows.iloc[0]
-        # Both marginals near-zero -- a naive "needs marginal signal" filter
-        # would have killed this pair.
+        # Both marginals near-zero -- a naive "needs marginal signal" filter would have killed this pair.
         assert (
             abs(float(row["mi_i"])) < 0.02 and abs(float(row["mi_j"])) < 0.02
         ), f"seed={seed}: XOR parent marginals are not ~0 (mi_i={row['mi_i']:.4f}, mi_j={row['mi_j']:.4f}); fixture is not a pure-synergy XOR."
-        # ...yet the interaction information is large and the pair tops the
-        # ranking -- proving the synergy survived the hoist.
+        # ...yet the interaction information is large and the pair tops the ranking -- proving the synergy survived the hoist.
         assert float(row["ii"]) > 0.2, f"seed={seed}: XOR pair II={row['ii']:.4f} <= 0.2; the synergy was lost by the optimization."
         assert str(sc.iloc[0]["engineered_col"]) == xor_name, f"seed={seed}: XOR pair not top-1 after caching (top={sc.iloc[0]['engineered_col']})."
 
@@ -289,8 +275,7 @@ class TestL89ContractsIntact:
 
 def _naive_triple_beam_ii3(X, y, cat_cols, evaluated_triples, n_bins: int = 10):
     """BEFORE: recompute EVERY MI term (7 per triple: 3 singles, 3 pairs, 1
-    triple) for each evaluated triple, with no frozenset mi_cache. The shape
-    the Layer 94 mi_cache replaces."""
+    triple) for each evaluated triple, with no frozenset mi_cache. The shape the Layer 94 mi_cache replaces."""
     from mlframe.feature_selection.filters._cat_pair_fe import _bin_target
     from mlframe.feature_selection.filters._cat_triple_fe import (
         _dense_codes,
@@ -325,8 +310,7 @@ class TestTripleScoringSpeedup:
             score_cat_triples_by_interaction_information,
         )
 
-        # Wide cat set so the beam evaluates many triples sharing sub-joints
-        # (where the frozenset mi_cache pays off).
+        # Wide cat set so the beam evaluates many triples sharing sub-joints (where the frozenset mi_cache pays off).
         rng = np.random.default_rng(7)
         n, p = 5000, 10
         a = rng.integers(0, 2, n)
@@ -341,8 +325,7 @@ class TestTripleScoringSpeedup:
         cat_cols = list(X.columns)
         _warm_numba()
 
-        # Run the cached beam once to capture which triples it evaluates, so the
-        # naive baseline scores the SAME candidate set (apples to apples).
+        # Run the cached beam once to capture which triples it evaluates, so the naive baseline scores the SAME candidate set (apples to apples).
         sc = score_cat_triples_by_interaction_information(
             X,
             y,

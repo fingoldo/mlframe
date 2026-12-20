@@ -1,140 +1,54 @@
 """GPU-resident FE: prewarp/orth-basis device build (Tier E carve).
 
-Carved VERBATIM out of ``_gpu_resident_fe.py`` (sibling re-export pattern) to bring the parent under the
-1k-LOC ceiling: the GPU port of the per-operand PRE-WARP apply + the matrix-native orth-FE basis-column
-evaluation (the ``_*_clenshaw_gpu`` recurrences, ``_gpu_evaluate_basis_*``, ``_gpu_route_bases_batched``,
-``_gpu_apply_prewarp`` - all numpy/cupy, no parent dependency).
+Carved VERBATIM out of ``_gpu_resident_fe.py`` (sibling re-export pattern) to bring the parent under the 1k-LOC ceiling: the GPU port of the per-operand
+PRE-WARP apply + the matrix-native orth-FE basis-column evaluation (the ``_*_clenshaw_gpu`` recurrences, ``_gpu_evaluate_basis_*``,
+``_gpu_route_bases_batched``, ``_gpu_apply_prewarp`` - all numpy/cupy, no parent dependency).
 
-The analytic pair-MI / grand-fusion / dispatch block that used to live here (``gpu_pairs_fe_mi``,
-``grand_fused_pair_mi[_fused]``, ``gpu_resident_pair_recipes``, ``pair_candidate_mi_dispatch``) was carved
-again into the sibling ``_gpu_resident_pair_mi.py`` (a carve of this carve) - it had zero references into
-this file's basis-evaluation block. The gate helpers and the candidate-grid primitives stay in the PARENT
-and are imported below; the parent re-exports every public/used name moved here so all
-``from .._gpu_resident_fe import X`` paths still resolve byte-for-byte. No kernel-source,
+The analytic pair-MI / grand-fusion / dispatch block that used to live here (``gpu_pairs_fe_mi``, ``grand_fused_pair_mi[_fused]``,
+``gpu_resident_pair_recipes``, ``pair_candidate_mi_dispatch``) was carved again into the sibling ``_gpu_resident_pair_mi.py`` (a carve of this carve) - it had
+zero references into this file's basis-evaluation block. The gate helpers and the candidate-grid primitives stay in the PARENT and are imported below; the
+parent re-exports every public/used name moved here so all ``from .._gpu_resident_fe import X`` paths still resolve byte-for-byte. No kernel-source,
 dispatch-threshold, residency, or selection behavior changed.
 """
 from __future__ import annotations
 
+import os
 import threading
-
-from mlframe.utils.log_throttle import log_throttle
+from typing import Any
 
 import numpy as np
-
 from pyutilz.performance.gpu_hw_launch import block_size_for
-from ._fe_gpu_batch._devices import crit_float_dtype
-from ._abs_corr_tiled_gpu import MIN_COLUMNS, abs_corr_tiled
-from .hermite_fe.shared import NONPOLY_BASES
-from .hermite_fe.shared import nonpoly_block_gpu
 
-from mlframe.feature_selection.filters._safe_scale import guarded_scale
 from mlframe.feature_selection.filters._device_sort_safe import device_median, device_percentile  # thrust aborts the process on a short pool
+from mlframe.feature_selection.filters._safe_scale import _REL_TOL, guarded_scale
+from mlframe.utils.log_throttle import log_throttle
+from mlframe.utils.numeric_floors import ROBUST_SCALE_FLOOR
+
+from ._abs_corr_tiled_gpu import MIN_COLUMNS, abs_corr_tiled
+from ._fe_gpu_batch._devices import crit_float_dtype
+from ._kernel_types import has_ctype
+from ._operand_scope_memo import memoised, operand_scope, register
 from ._gpu_resident_basis_kernel_src import (  # noqa: F401 - kernel sources moved to the sibling module; re-exported here for the existing importers
-    _CLENSHAW_SRC,
-    _CLENSHAW_FWD_SRC,
-    _ROBUST_SCALE_COMBINE_SRC,
-    _HEAVY_TAIL_STATS_TILED_SRC,
-    _BASIS_PREPROCESS_SRC,
+    _BASIS_PREPROCESS_NR_RCP_SRC,
     _BASIS_PREPROCESS_NR_SRC,
+    _BASIS_PREPROCESS_SRC,
+    _CLENSHAW_FWD_RCP_SRC,
+    _CLENSHAW_FWD_SRC,
+    _CLENSHAW_SRC,
     _COL_MEANSTD_TILED_SRC,
     _COL_MINMAX_TILED_SRC,
+    _HEAVY_TAIL_STATS_TILED_SRC,
+    _ROBUST_SCALE_COMBINE_SRC,
 )
+from .hermite_fe.shared import NONPOLY_BASES, nonpoly_block_gpu
 
-# --- GPU port of the per-operand PRE-WARP apply (phase R1) ----------------------------------------------
-# Mirrors hermite_fe.apply_operand_prewarp so the operand-table mirror can BUILD a prewarp operand column on
-# the device (from the resident raw input + the tiny stored spec) instead of COPYING the host-computed column
-# (the 1.68 MB non-plain H2D floor). The preprocess (z-score / min-max / shift, all elementwise + a clip) and
-# the Clenshaw polynomial recurrences below replicate NUMPY's chebval/legval/hermeval(He)/lagval to fp
-# round-off (same Clenshaw algorithm + double precision op order). SELECTION-EQUIVALENCE NOTE (P2-2): the production
-# HOST path (polyeval_dispatch -> njit) evaluates these three (cheb/leg/herme) by a FORWARD recurrence, which
-# differs from numpy/GPU-Clenshaw by ~1e-12 at degree>=3 (laguerre is forward on both, so it is bit-consistent
-# across device+host). So a candidate MI-RANKED on GPU-Clenshaw values and later REPLAYED via host-forward
-# differs by ~1e-12 - far below any selection threshold (selection is decided on the consistent GPU values
-# within the resident path; test_gpu_basis_column_parity pins the host<->GPU bound). Unifying both onto one
-# recurrence is a FUTURE kernel change, unneeded at the default max_degree. Any unsupported basis / failure
-# RAISES so the caller falls back to the host copy (never a correctness regression). fourier_adaptive
-# (escalation only - not in the main operand table) is ported too for completeness.
-
-def _cheb_clenshaw_gpu(cp, x, c):
-    """Clenshaw-recurrence evaluation of a Chebyshev series with coefficients ``c`` at cupy array ``x``, matching the host ``_chebval_njit``."""
-    if len(c) == 1:
-        c0 = c[0]; c1 = 0.0
-    elif len(c) == 2:
-        c0 = c[0]; c1 = c[1]
-    else:
-        x2 = 2.0 * x
-        c0 = c[-2]; c1 = c[-1]
-        for i in range(3, len(c) + 1):
-            tmp = c0
-            c0 = c[-i] - c1
-            c1 = tmp + c1 * x2
-    return c0 + c1 * x
-
-
-def _leg_clenshaw_gpu(cp, x, c):
-    """Clenshaw-recurrence evaluation of a Legendre series with coefficients ``c`` at cupy array ``x``, matching the host ``_legval_njit``."""
-    if len(c) == 1:
-        return c[0] + 0.0 * x
-    if len(c) == 2:
-        c0 = c[0]; c1 = c[1]
-    else:
-        nd = len(c)
-        c0 = c[-2]; c1 = c[-1]
-        for i in range(3, len(c) + 1):
-            tmp = c0
-            nd = nd - 1
-            c0 = c[-i] - (c1 * (nd - 1)) / nd
-            c1 = tmp + (c1 * x * (2 * nd - 1)) / nd
-    return c0 + c1 * x
-
-
-def _herme_clenshaw_gpu(cp, x, c):
-    """Clenshaw-recurrence evaluation of a (probabilists') Hermite series with coefficients ``c`` at cupy array ``x``, matching the host ``_hermeval_njit``."""
-    if len(c) == 1:
-        return c[0] + 0.0 * x
-    if len(c) == 2:
-        c0 = c[0]; c1 = c[1]
-    else:
-        nd = len(c)
-        c0 = c[-2]; c1 = c[-1]
-        for i in range(3, len(c) + 1):
-            tmp = c0
-            nd = nd - 1
-            c0 = c[-i] - c1 * (nd - 1)
-            c1 = tmp + c1 * x
-    return c0 + c1 * x
-
-
-def _lag_clenshaw_gpu(cp, x, c):
-    """Forward-recurrence evaluation of a Laguerre series with coefficients ``c`` at cupy array ``x``. Uses the forward form (not Clenshaw) since Laguerre's Clenshaw variant was found wrong here - see the comment below."""
-    # FORWARD recurrence ``out = sum_k c[k] L_k`` matching the host _lagval_njit EXACTLY
-    # (L_0=1, L_1=1-x, L_k = ((2k-1-x)L_{k-1} - (k-1)L_{k-2})/k). The prior Clenshaw-style
-    # recurrence here was WRONG for Laguerre (verified: L_2(0) gave -0.5 vs the correct 1) -
-    # it was never exercised because the canonical prewarp uses the chebyshev basis, so no pin
-    # caught it; the matrix-native basis parity test (test_gpu_basis_column_parity) surfaced it.
-    nc = len(c)
-    if nc == 0:
-        return cp.zeros_like(x)
-    out = cp.full(x.shape, c[0], dtype=x.dtype)
-    if nc == 1:
-        return out
-    p_prev = cp.ones_like(x)  # L_0
-    p_curr = 1.0 - x  # L_1
-    out = out + c[1] * p_curr
-    for k in range(2, nc):
-        p_next = ((2 * k - 1 - x) * p_curr - (k - 1) * p_prev) / k
-        out = out + c[k] * p_next
-        p_prev = p_curr
-        p_curr = p_next
-    return out
-
-
-_PREWARP_CLENSHAW_GPU = {
-    "chebyshev": _cheb_clenshaw_gpu,
-    "legendre": _leg_clenshaw_gpu,
-    "hermite": _herme_clenshaw_gpu,
-    "laguerre": _lag_clenshaw_gpu,
-}
+from ._gpu_resident_basis_clenshaw import (  # noqa: F401 - carved to the sibling module; re-exported here for the existing importers
+    _PREWARP_CLENSHAW_GPU,
+    _cheb_clenshaw_gpu,
+    _herme_clenshaw_gpu,
+    _lag_clenshaw_gpu,
+    _leg_clenshaw_gpu,
+)
 
 
 def device_bases() -> frozenset:
@@ -144,12 +58,10 @@ def device_bases() -> frozenset:
 
 _BASIS_ID = {"chebyshev": 0, "legendre": 1, "hermite": 2, "laguerre": 3}
 
-# FUSED CLENSHAW BASIS RawKernel (launch-reduction): one launch evaluates the one-hot
-# orthonormal basis polynomial B_d(Z) for EVERY (column, degree) of a preprocessed (n,m) Z block, output
-# (n, m*nd) in the concatenate layout [deg0: all m cols][deg1: ...]. Replaces the per-degree clen() cupy
-# chains (~nd*degree elementwise ops -> the measured #1 launch source _gpu_evaluate_basis_matrix). Each
-# in-kernel recurrence reproduces _{cheb,leg,herme}_clenshaw_gpu (backward Clenshaw, one-hot coef) and
-# _lag_clenshaw_gpu (forward) op-for-op in double precision -> bit-identical basis values.
+# FUSED CLENSHAW BASIS RawKernel (launch-reduction): one launch evaluates the one-hot orthonormal basis polynomial B_d(Z) for EVERY (column, degree) of a
+# preprocessed (n,m) Z block, output (n, m*nd) in the concatenate layout [deg0: all m cols][deg1: ...]. Replaces the per-degree clen() cupy chains (~nd*degree
+# elementwise ops -> the measured #1 launch source _gpu_evaluate_basis_matrix). Each in-kernel recurrence reproduces _{cheb,leg,herme}_clenshaw_gpu (backward
+# Clenshaw, one-hot coef) and _lag_clenshaw_gpu (forward) op-for-op in double precision -> bit-identical basis values.
 
 
 # FORWARD-RECURRENCE variant (a NEW kernel beside ``clenshaw_basis``, which stays as the reference and the rollback): one thread per (row, column) cell walks the three-term recurrence ONCE up to the
@@ -158,6 +70,8 @@ _BASIS_ID = {"chebyshev": 0, "legendre": 1, "hermite": 2, "laguerre": 3}
 
 
 _CLENSHAW_FWD_KERNELS: dict = {}
+_CLENSHAW_FWD_RCP_KERNELS: dict = {}
+_DEGREE_RECIPROCALS: dict = {}  # (device id, length) -> the device table 1 / d (index 0 unused) of ``clenshaw_basis_fwd_rcp``
 _CLENSHAW_KERNELS: dict = {}
 _KERNEL_CACHE_LOCK = threading.RLock()
 
@@ -191,23 +105,78 @@ def _get_clenshaw_fwd_kernel(real_t: str = "double"):
     return kern
 
 
+def _get_clenshaw_fwd_rcp_kernel(real_t: str = "double", acc: Any = None):
+    """Lazily compile-and-cache the ``clenshaw_basis_fwd_rcp`` RawKernel for ``real_t`` (``"float"`` or ``"double"``) and the arithmetic dtype ``acc`` (default: the factories' ``acc_dtype``)."""
+    real = np.float32 if real_t == "float" else np.float64  # Intentional float64: built in the data's own precision
+    acc = np.dtype(_basis_factories().acc_dtype(real) if acc is None else acc)
+    with _KERNEL_CACHE_LOCK:
+        kern = _CLENSHAW_FWD_RCP_KERNELS.get((real_t, acc.str))
+        if kern is None:
+            import cupy as cp
+            kern = _basis_factories().kernel_clenshaw_fwd_rcp(cp, real, acc)
+            _CLENSHAW_FWD_RCP_KERNELS[(real_t, acc.str)] = kern
+    return kern
+
+
+def _degree_reciprocals(cp, top: int, acc: Any = np.float64):  # Intentional float64: the strict arithmetic type is the default
+    """The device table ``1 / d`` for ``d`` up to at least ``top`` (index 0 unused), in the recurrence's arithmetic dtype ``acc`` (each the double quotient rounded once): one upload per device,
+    length and type, at least 64 entries so the usual degrees share one table."""
+    length = max(65, int(top) + 1)
+    acc = np.dtype(acc)
+    key = (int(cp.cuda.Device().id), length, acc.str)
+    with _KERNEL_CACHE_LOCK:
+        table = _DEGREE_RECIPROCALS.get(key)
+        if table is None:
+            # Intentional float64: the quotients are formed in double and rounded once to the arithmetic type
+            table = cp.asarray(np.concatenate([[0.0], 1.0 / np.arange(1, length, dtype=np.float64)]).astype(acc))
+            _DEGREE_RECIPROCALS[key] = table
+    return table
+
+
+_DEGREE_LISTS: dict = {}
+
+
+def _degree_list(cp, degrees: "list[int]"):
+    """The device int32 array of ``degrees``, uploaded once per device and list (the routing sweep asks the same few lists for every block)."""
+    key = (int(cp.cuda.Device().id), tuple(int(d) for d in degrees))
+    with _KERNEL_CACHE_LOCK:
+        got = _DEGREE_LISTS.get(key)
+        if got is None:
+            if len(_DEGREE_LISTS) >= 64:
+                _DEGREE_LISTS.pop(next(iter(_DEGREE_LISTS)))  # evict-ok: a miss re-uploads a handful of ints
+            got = cp.asarray(np.asarray(key[1], dtype=np.int32))
+            _DEGREE_LISTS[key] = got
+    return got
+
+
+def _clenshaw_fwd_rcp_on() -> bool:
+    """Whether the forward block runs the reciprocal kernel (default); ``MLFRAME_CLENSHAW_FWD_RCP=0`` restores ``clenshaw_basis_fwd``, which divides per step."""
+    return os.environ.get("MLFRAME_CLENSHAW_FWD_RCP", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
 def _clenshaw_basis_block_gpu(cp, Zg, basis, degrees):
-    """Fused (n, m*nd) one-hot basis block for ``basis`` over (n,m) ``Zg``, columns ordered
-    [degrees[0]: all m][degrees[1]: ...] (== the per-degree clen()+concatenate layout). Returns None for an
-    unsupported basis (caller per-degree cupy fallback). Bit-identical to clen() per degree."""
+    """Fused (n, m*nd) one-hot basis block for ``basis`` over (n,m) ``Zg``, columns ordered [degrees[0]: all m][degrees[1]: ...] (== the per-degree clen()+concatenate
+    layout). Returns None for an unsupported basis (caller per-degree cupy fallback). Bit-identical to clen() per degree."""
     bid = _BASIS_ID.get(basis)
     if bid is None:
         return None
     Z = cp.ascontiguousarray(Zg.astype(crit_float_dtype(), copy=False))
     n, m = int(Z.shape[0]), int(Z.shape[1])
     nd = len(degrees)
-    degs = cp.asarray(np.asarray([int(d) for d in degrees], dtype=np.int32))
+    degs = _degree_list(cp, degrees)
     out = cp.empty((n, m * nd), dtype=crit_float_dtype())
     total = n * m * nd
     dl = [int(d) for d in degrees]
     if nd and dl[0] >= 0 and all(a < b for a, b in zip(dl, dl[1:])):
-        fwd = _get_clenshaw_fwd_kernel("float" if Z.dtype == cp.float32 else "double")
+        real_t = "float" if Z.dtype == cp.float32 else "double"
         cells = n * m
+        if _clenshaw_fwd_rcp_on():
+            acc = _basis_factories().acc_dtype(Z.dtype)
+            fwd = _get_clenshaw_fwd_rcp_kernel(real_t, acc)
+            threads = block_size_for(fwd, work_items=cells)
+            fwd(((cells + threads - 1) // threads,), (threads,), (Z, degs, np.int64(n), np.int32(m), np.int32(nd), np.int32(bid), out, _degree_reciprocals(cp, dl[-1], acc)))
+            return out
+        fwd = _get_clenshaw_fwd_kernel(real_t)
         threads = block_size_for(fwd, work_items=cells)
         fwd(((cells + threads - 1) // threads,), (threads,), (Z, degs, np.int64(n), np.int32(m), np.int32(nd), np.int32(bid), out))
         return out
@@ -218,16 +187,14 @@ def _clenshaw_basis_block_gpu(cp, Zg, basis, degrees):
 
 # --- GPU port of the orth-FE basis-column evaluation (matrix-native, Piece 2) --------------------------
 # Faithful cupy mirror of _orthogonal_univariate_fe._evaluate_basis_column (no-aux, no-replay path):
-# the robust heavy-tail axis detection (_hermite_robust._detect_heavy_tail_numpy/_robust_scale/
-# _robust_lo_hi) + the per-basis preprocess (z-score / min-max / shift, robust + plain branches) + the
-# one-hot Clenshaw eval (the _*_clenshaw_gpu above). Lets the orth-FE candidate matrix be built ON the
-# device (operands resident) so it feeds _plugin_mi_classif_batch_cuda_resident with NO H2D - removing
-# the np.median (robust axis) + argsort/reduce (plug-in MI) of the CPU tail. Constants mirror
-# _hermite_robust (K=3, OUTER_K=10, GAP=3, MAX_FRAC=0.20). cp.median/percentile match np to fp round-off;
-# parity is asserted by test_gpu_basis_column_parity (uniform/gaussian/heavytail/skewed x 4 bases).
-# These MIRROR hermite_fe._hermite_robust._ROBUST_AXIS_* (NOT imported: the GPU module avoids a top-level
-# hermite_fe import - the cycle the in-function lazy imports work around). Keep in sync; the drift is
-# guarded by tests/feature_selection/gpu/test_gpu_cpu_robust_constants_in_sync.py.
+# the robust heavy-tail axis detection (_hermite_robust._detect_heavy_tail_numpy/_robust_scale/ _robust_lo_hi) + the per-basis preprocess (z-score / min-max /
+# shift, robust + plain branches) + the one-hot Clenshaw eval (the _*_clenshaw_gpu above). Lets the orth-FE candidate matrix be built ON the device (operands
+# resident) so it feeds _plugin_mi_classif_batch_cuda_resident with NO H2D - removing the np.median (robust axis) + argsort/reduce (plug-in MI) of the CPU tail.
+# Constants mirror _hermite_robust (K=3, OUTER_K=10, GAP=3, MAX_FRAC=0.20). cp.median/percentile match np to fp round-off; parity is asserted by
+# test_gpu_basis_column_parity (uniform/gaussian/heavytail/skewed x 4 bases). These MIRROR hermite_fe._hermite_robust._ROBUST_AXIS_* (NOT imported: the GPU module
+# avoids a top-level hermite_fe import - the cycle the in-function lazy imports work around). Keep in sync; the drift is guarded by
+# tests/feature_selection/gpu/test_gpu_cpu_robust_constants_in_sync.py.
+_GPU_ROBUST_SCALE_FLOOR = 1e-12  # the robust scale below which a column is degenerate (mirrors hermite_fe._hermite_robust._ROBUST_SCALE_FLOOR)
 _GPU_ROBUST_AXIS_K = 3.0
 _GPU_ROBUST_AXIS_OUTER_K = 10.0
 _GPU_ROBUST_AXIS_GAP = 3.0
@@ -235,11 +202,10 @@ _GPU_ROBUST_AXIS_MAX_FRAC = 0.20
 
 
 def _batched_quantiles(cp, M, q_fracs):
-    """Per-column quantiles ``(len(q_fracs), K)`` over finite (n, K) ``M``, via the sort-free radix-select
-    machinery (``_gpu_resident_select._radix_quantiles``) - BIT-IDENTICAL to ``cp.percentile(M,
-    [q*100 ...], axis=0)`` and to ``cp.median`` at q=0.5. Replaces the per-call full sort of cp.median /
-    cp.percentile in the robust-scale / heavy-tail batched path (the measured #1 GPU-launch source, 672)
-    with one select+interp launch pair. Falls back to cp.percentile on any radix inapplicability / error."""
+    """Per-column quantiles ``(len(q_fracs), K)`` over finite (n, K) ``M``, via the sort-free radix-select machinery (``_gpu_resident_select._radix_quantiles``) -
+    BIT-IDENTICAL to ``cp.percentile(M, [q*100 ...], axis=0)`` and to ``cp.median`` at q=0.5. Replaces the per-call full sort of cp.median / cp.percentile in the
+    robust-scale / heavy-tail batched path (the measured #1 GPU-launch source, 672) with one select+interp launch pair. Falls back to cp.percentile on any radix
+    inapplicability / error."""
     try:
         from ._gpu_resident_select import _radix_quantiles
 
@@ -256,11 +222,11 @@ def _gpu_robust_scale(cp, xf, med):
     """cupy mirror of _hermite_robust._robust_scale: 1.4826*MAD, IQR/1.349 fallback, 0.0 if degenerate."""
     mad = float(device_median(cp.abs(xf - med)))
     scale = 1.4826 * mad
-    if scale > 1e-12:
+    if scale > ROBUST_SCALE_FLOOR:
         return scale
     q25, q75 = (float(v) for v in device_percentile(xf, cp.asarray([25.0, 75.0])))
     iqr_scale = (q75 - q25) / 1.349
-    return iqr_scale if iqr_scale > 1e-12 else 0.0
+    return iqr_scale if iqr_scale > ROBUST_SCALE_FLOOR else 0.0
 
 
 def _gpu_detect_heavy_tail(cp, xf):
@@ -269,7 +235,7 @@ def _gpu_detect_heavy_tail(cp, xf):
         return False
     med = float(device_median(xf))
     scale = _gpu_robust_scale(cp, xf, med)
-    if scale <= 1e-12:
+    if scale <= ROBUST_SCALE_FLOOR:
         return False
     dev = cp.abs(xf - med)
     thr = _GPU_ROBUST_AXIS_OUTER_K * scale
@@ -285,7 +251,7 @@ def _gpu_detect_heavy_tail(cp, xf):
 def _gpu_robust_lo_hi(cp, x, xf, med):
     """Robust ``[lo, hi]`` bounds around the median for basis-domain rescaling; falls back to ``[min, max]`` when the robust scale collapses to near-zero."""
     scale = _gpu_robust_scale(cp, xf, med)
-    if scale <= 1e-12:
+    if scale <= ROBUST_SCALE_FLOOR:
         return float(cp.min(xf)), float(cp.max(xf))
     return med - _GPU_ROBUST_AXIS_K * scale, med + _GPU_ROBUST_AXIS_K * scale
 
@@ -323,9 +289,8 @@ def _gpu_basis_preprocess(cp, x, basis, *, robust: bool):
 
 
 def _gpu_evaluate_basis_column(cp, x, basis, degree, *, robust_axis: bool):
-    """Device port of _evaluate_basis_column (no-aux / no-replay path). ``x`` is an (n,) cupy double precision
-    operand; returns the (n,) cupy double precision basis-column values. ``robust_axis`` = _robust_axis_enabled()
-    (host env, passed in to avoid a per-call import). Heavy-tail is detected on-device. Raises for an
+    """Device port of _evaluate_basis_column (no-aux / no-replay path). ``x`` is an (n,) cupy double precision operand; returns the (n,) cupy double precision
+    basis-column values. ``robust_axis`` = _robust_axis_enabled() (host env, passed in to avoid a per-call import). Heavy-tail is detected on-device. Raises for an
     unported basis so the caller falls back to the host _evaluate_basis_column (never a correctness loss)."""
     xf64 = x.astype(crit_float_dtype())
     use_robust = bool(robust_axis) and _gpu_detect_heavy_tail(cp, xf64[cp.isfinite(xf64)])
@@ -338,34 +303,54 @@ def _gpu_evaluate_basis_column(cp, x, basis, degree, *, robust_axis: bool):
     return clen(cp, z, coef)
 
 
-# --- BATCHED device basis build (matrix-native Piece 3b) -----------------------------------------------
-# Vectorized port of the per-column _gpu_evaluate_basis_column: process ALL columns of a (basis, robust)
-# group in ONE preprocess + ONE Clenshaw call per degree (axis=0 stats over the (n, g) submatrix),
-# killing the per-column cupy launch overhead that made the per-column loop perf-lose at high feature
-# count (p200). Bit-equivalent to the per-column path (same math, just vectorised); guarded by
-# test_gpu_basis_column_parity's batched leg.
+# --- BATCHED device basis build (matrix-native Piece 3b) ----------------------------------------------- Vectorized port of the per-column
+# _gpu_evaluate_basis_column: process ALL columns of a (basis, robust) group in ONE preprocess + ONE Clenshaw call per degree (axis=0 stats over the (n, g)
+# submatrix), killing the per-column cupy launch overhead that made the per-column loop perf-lose at high feature count (p200). Bit-equivalent to the per-column
+# path (same math, just vectorised); guarded by test_gpu_basis_column_parity's batched leg.
 
 _ROBUST_SCALE_COMBINE_KERNELS: dict = {}
 
 
-def _get_robust_scale_combine_kernel(cp, real_t: str = "double"):
-    """Lazily compile-and-cache the ``robust_scale_combine`` RawKernel for the element type ``real_t`` (fuses the MAD/IQR-fallback/degenerate combine into one launch)."""
+def _get_robust_scale_combine_kernel(cp, real_t: str = "double", stat: Any = None):
+    """Lazily compile-and-cache the ``robust_scale_combine`` RawKernel for the element type ``real_t`` and statistics of dtype ``stat`` (default the element type); it fuses the MAD / IQR-fallback /
+    degenerate combine into one launch."""
+    real = np.float32 if real_t == "float" else np.float64  # Intentional float64: the device kernel is built in the data's own precision: float64 data keeps double
+    key = (real_t, np.dtype(real if stat is None else stat))
     with _KERNEL_CACHE_LOCK:
-        kern = _ROBUST_SCALE_COMBINE_KERNELS.get(real_t)
+        kern = _ROBUST_SCALE_COMBINE_KERNELS.get(key)
         if kern is None:
-            kern = _basis_factories().kernel_robust_scale(cp, np.float32 if real_t == "float" else np.float64)  # Intentional float64: the device kernel is built in the data's own precision: float64 data keeps double
-            _ROBUST_SCALE_COMBINE_KERNELS[real_t] = kern
+            kern = _basis_factories().kernel_robust_scale(cp, real, key[1])
+            _ROBUST_SCALE_COMBINE_KERNELS[key] = kern
     return kern
+
+
+def _mad_median(cp, M, med):
+    """``median(|M - med|)`` per column (double). By default the deviations are written straight into the column-major double block the radix select reads (one tiled launch for the
+    subtraction, the absolute value and the transpose); ``MLFRAME_ABSDEV_TRANSPOSE=0`` or an inapplicable layout takes ``_batched_quantiles(cp.abs(M - med))``. Same values either way."""
+    from ._absdev_transpose_gpu import absdev_cm, fused_on
+
+    if fused_on():
+        try:
+            dev_cm = absdev_cm(cp, M, med)
+            if dev_cm is not None:
+                from ._gpu_resident_select import _radix_quantiles
+
+                q = _radix_quantiles(dev_cm, [0.5], data_is_cm=True)
+                if q is not None:
+                    return q[0]
+        except Exception as e:  # the chain below gives the same values
+            import logging
+            log_throttle(logging.getLogger(__name__), "gpu_resident_basis.absdev_cm", logging.WARNING, "fused MAD deviations failed, using the subtract / abs chain: %s", e)
+    return _batched_quantiles(cp, cp.abs(M - med), [0.5])[0]
 
 
 def _gpu_robust_scale_batched(cp, M, med, *, q25=None, q75=None):
     """Per-column (axis=0) robust scale over finite (n, g) M: 1.4826*MAD, IQR/1.349 fallback, 0 degenerate.
 
-    Quantiles routed through ``_batched_quantiles`` (sort-free radix-select, bit-identical to cp.median /
-    cp.percentile) to drop the per-call full sort - the measured #1 GPU-launch source. ``q25`` / ``q75``
-    may be passed pre-computed by a caller that already extracted M's quartiles (e.g. heavy-tail folds
-    them into one [0.25,0.5,0.75] radix call) to skip the redundant q25/q75 select+interp here."""
-    mad = _batched_quantiles(cp, cp.abs(M - med), [0.5])[0]  # median(|M-med|) per column
+    Quantiles routed through ``_batched_quantiles`` (sort-free radix-select, bit-identical to cp.median / cp.percentile) to drop the per-call full sort - the
+    measured #1 GPU-launch source. ``q25`` / ``q75`` may be passed pre-computed by a caller that already extracted M's quartiles (e.g. heavy-tail folds them into
+    one [0.25,0.5,0.75] radix call) to skip the redundant q25/q75 select+interp here."""
+    mad = _mad_median(cp, M, med)  # median(|M-med|) per column
     if q25 is None or q75 is None:
         q = _batched_quantiles(cp, M, [0.25, 0.75])  # (2, g) == cp.percentile(M,[25,75],axis=0)
         q25, q75 = q[0], q[1]
@@ -374,13 +359,12 @@ def _gpu_robust_scale_batched(cp, M, med, *, q25=None, q75=None):
     try:
         K = int(mad.shape[0])
         out = cp.empty(K, dtype=crit_float_dtype())
-        combine = _get_robust_scale_combine_kernel(cp, "float" if out.dtype == cp.float32 else "double")
+        # The statistics are read at the type the quantile select wrote them (one type for the three, else the crit dtype) and narrowed to the crit dtype in the kernel:
+        # the values the casts before the launch gave, without their three launches.
+        stat = mad.dtype if mad.dtype == q25.dtype == q75.dtype and has_ctype(mad.dtype) else out.dtype
+        mad_c, q25_c, q75_c = (cp.ascontiguousarray(a.astype(stat, copy=False)) for a in (mad, q25, q75))
+        combine = _get_robust_scale_combine_kernel(cp, "float" if out.dtype == cp.float32 else "double", stat)
         threads = block_size_for(combine, work_items=K)
-        # The kernel's element type follows the buffers actually launched (cast to the crit dtype), not the dtype ``mad`` arrived in:
-        # a float64 ``mad`` under a float32 crit dtype would otherwise read the float32 vectors as doubles.
-        mad_c = cp.ascontiguousarray(mad.astype(crit_float_dtype(), copy=False))
-        q25_c = cp.ascontiguousarray(q25.astype(crit_float_dtype(), copy=False))
-        q75_c = cp.ascontiguousarray(q75.astype(crit_float_dtype(), copy=False))
         combine(((K + threads - 1) // threads,), (threads,), (mad_c, q25_c, q75_c, np.int32(K), out))
         return out
     except Exception as e:
@@ -389,12 +373,12 @@ def _gpu_robust_scale_batched(cp, M, med, *, q25=None, q75=None):
                      "robust-scale RawKernel failed, falling back to the cupy chain: %s", e)
         scale = 1.4826 * mad
         iqr = (q75 - q25) / 1.349
-        return cp.where(scale > 1e-12, scale, cp.where(iqr > 1e-12, iqr, 0.0))
+        return cp.where(scale > ROBUST_SCALE_FLOOR, scale, cp.where(iqr > ROBUST_SCALE_FLOOR, iqr, 0.0))
 
 
 def _gpu_robust_lo_hi_batched(cp, M, med, scale):
     """Per-column robust ``[lo, hi]`` bounds around ``med``; columns with a degenerate (near-zero) scale fall back to their raw ``[min, max]``."""
-    deg = scale <= 1e-12
+    deg = scale <= ROBUST_SCALE_FLOOR
     lo = cp.where(deg, M.min(axis=0), med - _GPU_ROBUST_AXIS_K * scale)
     hi = cp.where(deg, M.max(axis=0), med + _GPU_ROBUST_AXIS_K * scale)
     return lo, hi
@@ -404,14 +388,17 @@ def _gpu_robust_lo_hi_batched(cp, M, med, scale):
 _HEAVY_TAIL_STATS_TILED_KERNELS: dict = {}
 
 
-def _get_heavy_tail_stats_tiled_kernel(cp, real_t: str = "double"):
-    """The tiled ``heavy_tail_stats`` and ``heavy_tail_finish`` RawKernels for the element type ``real_t`` (one module per type, cached under the kernel lock)."""
+def _get_heavy_tail_stats_tiled_kernel(cp, real_t: str = "double", stat: Any = None):
+    """The tiled ``heavy_tail_stats`` and ``heavy_tail_finish`` RawKernels for the element type ``real_t`` and medians of dtype ``stat`` (default the element type); one module per pair, cached
+    under the kernel lock."""
+    real = np.float32 if real_t == "float" else np.float64  # Intentional float64: the device kernel is built in the data's own precision: float64 data keeps double
+    key = (real_t, np.dtype(real if stat is None else stat))
     with _KERNEL_CACHE_LOCK:
-        kern = _HEAVY_TAIL_STATS_TILED_KERNELS.get(real_t)
+        kern = _HEAVY_TAIL_STATS_TILED_KERNELS.get(key)
         if kern is None:
             f = _basis_factories()
-            kern = (f.kernel_heavy_tail(cp, np.float32 if real_t == "float" else np.float64), f.kernel_heavy_tail_finish(cp, np.float32 if real_t == "float" else np.float64))  # Intentional float64: the device kernel is built in the data's own precision: float64 data keeps double
-            _HEAVY_TAIL_STATS_TILED_KERNELS[real_t] = kern
+            kern = (f.kernel_heavy_tail(cp, real, key[1]), f.kernel_heavy_tail_finish(cp, real, key[1]))
+            _HEAVY_TAIL_STATS_TILED_KERNELS[key] = kern
     return kern
 
 
@@ -419,7 +406,7 @@ def _launch_heavy_tail(cp, Mc, med_c, scale_c, n: int, K: int, out_v, shares: "i
     """Write the per-column heavy-tail verdicts (int8) of the contiguous (n, K) matrix ``Mc`` into ``out_v``: the tiled stats kernel over ``shares`` row shares (default: enough for about eight blocks per
     SM) and the finishing kernel that combines the partials."""
     real_t = "float" if Mc.dtype == cp.float32 else "double"
-    heavy, finish = _get_heavy_tail_stats_tiled_kernel(cp, real_t)
+    heavy, finish = _get_heavy_tail_stats_tiled_kernel(cp, real_t, med_c.dtype)
     col_blocks = (K + 31) // 32
     if shares is None:
         sms = int(cp.cuda.Device().attributes["MultiProcessorCount"])
@@ -434,13 +421,16 @@ def _launch_heavy_tail(cp, Mc, med_c, scale_c, n: int, K: int, out_v, shares: "i
 
 
 def _gpu_detect_heavy_tail_batched(cp, M):
-    """Vectorized per-column heavy-tail over a FINITE (n, K) matrix (caller skips non-finite cols).
-    Returns (K,) cupy bool, matching _gpu_detect_heavy_tail per column.
+    """Vectorized per-column heavy-tail over a FINITE (n, K) matrix (caller skips non-finite cols). Returns (K,) cupy bool, matching _gpu_detect_heavy_tail per column.
 
     The post-quantile outlier stats + verdict (dev=|M-med|, outer mask, n_outer, bulk_edge max, outer_min,
-    gap, the bool AND-chain - ~10 cuLaunchKernel) fuse into ONE block-per-column RawKernel: max/min reduce
-    order-independently (bit-identical to cp.max/min), n_outer is an exact int, and thread 0 emits the final
-    bool. Falls back to the cupy reduction chain on any kernel error."""
+    gap, the bool AND-chain - ~10 cuLaunchKernel) fuse into ONE block-per-column RawKernel: max/min reduce order-independently (bit-identical to cp.max/min),
+    n_outer is an exact int, and thread 0 emits the final bool. Falls back to the cupy reduction chain on any kernel error."""
+    return memoised("heavy_tail", M, lambda: _detect_heavy_tail_batched(cp, M))  # once per operand inside an operand_scope (the routing and the cell build of one block)
+
+
+def _detect_heavy_tail_batched(cp, M):
+    """The body of :func:`_gpu_detect_heavy_tail_batched`."""
     n = int(M.shape[0])
     # med + q25 + q75 of M fold into ONE radix-select call (same M); MAD's median(|M-med|) stays separate
     # (needs med first). Bit-identical to cp.median(M)/cp.percentile(M,[25,75]).
@@ -450,9 +440,11 @@ def _gpu_detect_heavy_tail_batched(cp, M):
     try:
         Mc = cp.ascontiguousarray(M.astype(crit_float_dtype(), copy=False))
         K = int(Mc.shape[1])
-        out_v = cp.empty(K, dtype=cp.int8)
-        _launch_heavy_tail(cp, Mc, cp.ascontiguousarray(med.astype(crit_float_dtype(), copy=False)), cp.ascontiguousarray(scale.astype(crit_float_dtype(), copy=False)), n, K, out_v)
-        return out_v.astype(cp.bool_)
+        out_v = cp.empty(K, dtype=cp.bool_)  # the finishing kernel writes 0 / 1 bytes: the bool verdicts as they are, no cast launch
+        # the median is read at the type the quantile select wrote it and narrowed in the kernel (one cast launch less); the scale is the combine's crit-dtype output
+        med_c = cp.ascontiguousarray(med if has_ctype(med.dtype) else med.astype(crit_float_dtype()))
+        _launch_heavy_tail(cp, Mc, med_c, cp.ascontiguousarray(scale.astype(crit_float_dtype(), copy=False)), n, K, out_v)
+        return out_v
     except Exception as e:
         import logging
         log_throttle(logging.getLogger(__name__), "gpu_resident_basis.robust_axis_kernel", logging.WARNING,
@@ -463,7 +455,7 @@ def _gpu_detect_heavy_tail_batched(cp, M):
         bulk_edge = cp.where(outer, -cp.inf, dev).max(axis=0)
         outer_min = cp.where(outer, dev, cp.inf).min(axis=0)
         gap_ok = (outer_min / cp.maximum(bulk_edge, 1e-12)) >= _GPU_ROBUST_AXIS_GAP
-        return (scale > 1e-12) & (n_outer > 0) & (n_outer <= _GPU_ROBUST_AXIS_MAX_FRAC * n) & gap_ok
+        return (scale > ROBUST_SCALE_FLOOR) & (n_outer > 0) & (n_outer <= _GPU_ROBUST_AXIS_MAX_FRAC * n) & gap_ok
 
 
 _BASIS_PREPROCESS_KERNELS: dict = {}
@@ -484,6 +476,7 @@ _BASIS_PREPROCESS_CODE = {"hermite": 0, "legendre": 1, "chebyshev": 1, "laguerre
 # Non-robust preprocess fused: hermite z = (x-mean)/std (no clip); legendre/cheb z = 2(x-lo)/span - 1 (no
 # clip); laguerre z = x-lo+1e-9. p0/p1 are the per-column params; ONE launch vs the cupy reduction+arith chain.
 _BASIS_PREPROCESS_NR_KERNELS: dict = {}
+_BASIS_PREPROCESS_NR_RCP_KERNELS: dict = {}
 
 
 def _get_basis_preprocess_nr_kernel(cp, real_t: str = "double"):
@@ -496,6 +489,24 @@ def _get_basis_preprocess_nr_kernel(cp, real_t: str = "double"):
     return kern
 
 
+def _get_basis_preprocess_nr_rcp_kernel(cp, real_t: str = "double", acc: Any = None):
+    """Lazily compile-and-cache the ``basis_preprocess_nr_rcp`` RawKernel (the non-robust rescale with the per-column reciprocals of p1) for ``real_t`` and the arithmetic dtype ``acc`` (default:
+    the factories' ``acc_dtype``)."""
+    real = np.float32 if real_t == "float" else np.float64  # Intentional float64: built in the data's own precision
+    acc = np.dtype(_basis_factories().acc_dtype(real) if acc is None else acc)
+    with _KERNEL_CACHE_LOCK:
+        kern = _BASIS_PREPROCESS_NR_RCP_KERNELS.get((real_t, acc.str))
+        if kern is None:
+            kern = _basis_factories().kernel_preprocess_nr_rcp(cp, real, acc)
+            _BASIS_PREPROCESS_NR_RCP_KERNELS[(real_t, acc.str)] = kern
+    return kern
+
+
+def _preprocess_nr_rcp_on() -> bool:
+    """Whether the non-robust preprocess runs ``basis_preprocess_nr_rcp`` (default); ``MLFRAME_BASIS_PREPROCESS_RCP=0`` restores ``basis_preprocess_nr``, which divides per element."""
+    return os.environ.get("MLFRAME_BASIS_PREPROCESS_RCP", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
 # Tiled version: a thread's column is the block's x index, so a warp reads 32 adjacent columns of one row (one coalesced transaction);
 # the older one-block-per-column kernel read M[i*K + col] with the threads of one block K elements apart. The row groups (y) are
 # summed in one shared tile, the same two passes as above.
@@ -504,7 +515,11 @@ _COL_MEANSTD_TILED_KERNELS: dict = {}
 
 def _col_meanstd(cp, Mc):
     """Per-column mean AND std (ddof=0, two-pass) of a C-contiguous (n, K) f64 matrix in ONE launch (vs
-    Mc.mean(axis=0) + Mc.std(axis=0)). Same two-pass formula as cupy std -> rel ~1e-13 (basis path tol 1e-6)."""
+    Mc.mean(axis=0) + Mc.std(axis=0)). Same two-pass formula as cupy std -> rel ~1e-13 (basis path tol 1e-6). The fused column-moments pass by default
+    (float32 blocks: std within 1e-6 of the double value, the group sums run in float), the tiled kernel under ``MLFRAME_COL_MOMENTS_FUSED=0``."""
+    if _col_moments_fused_on():
+        mean, std, _mn, _mx = _col_moments(cp, Mc)
+        return mean.astype(Mc.dtype), std.astype(Mc.dtype)
     real_t = "float" if Mc.dtype == cp.float32 else "double"
     n, K = int(Mc.shape[0]), int(Mc.shape[1])
     mean = cp.empty(K, dtype=Mc.dtype)
@@ -524,6 +539,70 @@ def _col_meanstd_tiled_kernel(cp, real_t):
     return kern
 
 
+_CENTRE_KERNELS: dict = {}
+
+
+def _centred_block(cp, M, out_dtype):
+    """``(M - column mean)`` of the ``(n, g)`` block ``M`` with the mean taken and subtracted in double and the result written as ``out_dtype``: one reduction and one elementwise launch, and no
+    double-precision copy of the block (the earlier form made one, centred it and narrowed it in four launches)."""
+    key = (str(M.dtype), str(np.dtype(out_dtype)))
+    with _KERNEL_CACHE_LOCK:
+        kern = _CENTRE_KERNELS.get(key)
+        if kern is None:
+            # Intentional float64: the centring mean is a double accumulator; dtype dispatch
+            kern = _CENTRE_KERNELS.setdefault(key, cp.ElementwiseKernel("T x, float64 m", "O y", "y = (O)((double)x - m)", "basis_centre_block"))
+
+    def _centre():
+        """The centred block, registered with the active operand scope."""
+        # Intentional float64: the centring mean is a double accumulator; dtype dispatch
+        mean = _col_moments(cp, cp.ascontiguousarray(M))[0] if _col_moments_fused_on() and M.dtype in (cp.float32, cp.float64) else M.mean(axis=0, dtype=cp.float64)
+        return register(kern(M, mean[None, :], cp.empty(M.shape, dtype=out_dtype)))  # registered: the moments of the centred block are memoised in the scope too
+
+    return memoised(("centred_block", str(np.dtype(out_dtype))), M, _centre)
+
+
+_PREPROCESS_PARAMS = None
+
+
+def _preprocess_params_fused_on() -> bool:
+    """Whether the non-robust preprocess builds its per-column ``(p0, 1 / p1)`` in one launch (default) or through the reference chain (``MLFRAME_BASIS_PREPROCESS_PARAMS_FUSED=0``)."""
+    return os.environ.get("MLFRAME_BASIS_PREPROCESS_PARAMS_FUSED", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def _preprocess_params_kernel(cp):
+    """The elementwise kernel of the per-column preprocess parameters, the same operations in the same types as the reference chain: hermite ``p0 = (T) mean``, ``p1 = guarded_scale((T) std,
+    max(|min|, |max|))``; legendre / chebyshev ``p0 = min``, ``p1 = guarded_scale(max - min, max(|min|, |max|))``; laguerre ``p0 = p1 = min``; then ``1 / (double) p1`` rounded to ``R``."""
+    global _PREPROCESS_PARAMS
+    if _PREPROCESS_PARAMS is None:
+        _PREPROCESS_PARAMS = cp.ElementwiseKernel(
+            # Intentional float64: the moments pass gives the mean and std in double
+            "float64 mean, float64 sd, T mn, T mx, int32 code, T tol",
+            # R: the rescaling kernel's arithmetic type; the quotient is formed in double and rounded once to it
+            "T p0, R rcp",
+            """
+            T a, p1;
+            if (code == 0) {
+                a = (T)mean;
+                const T s = (T)sd;
+                const T mag = fmax(fabs(mn), fabs(mx));
+                p1 = s > tol * fabs(mag) ? s : (T)1;
+            } else if (code == 1) {
+                a = mn;
+                const T span = mx - mn;
+                const T mag = fmax(fabs(mn), fabs(mx));
+                p1 = span > tol * fabs(mag) ? span : (T)1;
+            } else {
+                a = mn;
+                p1 = mn;
+            }
+            p0 = a;
+            rcp = (R)(1.0 / (double)p1);
+            """,
+            "basis_preprocess_params",
+        )
+    return _PREPROCESS_PARAMS
+
+
 def _gpu_basis_preprocess_nonrobust_fused(cp, M, basis):
     """Non-robust preprocess for a (n, g) M sharing one basis, FUSED into a single kernel (the per-column
     mean/std or min/max reductions + the per-element transform) - bit-identical to the cupy chain."""
@@ -531,25 +610,49 @@ def _gpu_basis_preprocess_nonrobust_fused(cp, M, basis):
     n, g = int(M.shape[0]), int(M.shape[1])
     # Centre in float64 BEFORE narrowing: a large offset (1e10 + unit spread) has a float32 step of about 1e3, so narrowing first erased
     # the spread. The transforms are affine in the data, so the statistics of the centred block give the same output.
-    M64 = cp.asarray(M, dtype=cp.float64)  # Intentional float64: the basis moments and the median shift are computed in double
-    Mc = cp.ascontiguousarray((M64 - M64.mean(axis=0)).astype(crit_float_dtype(), copy=False))
-    del M64
-    if code == 0:                                  # hermite: (M-mean)/std
-        _mean, _std = _col_meanstd(cp, Mc)         # mean + std in ONE launch
-        p0 = _mean; p1 = guarded_scale(_std, cp.abs(Mc).max(axis=0), xp=cp)
+    # Intentional float64: the column means are accumulated and subtracted in double, the centred block is written in the criterion dtype in the same launch (no double copy of the block)
+    Mc = _centred_block(cp, M, crit_float_dtype())
+    if _preprocess_params_fused_on() and _preprocess_nr_rcp_on() and _col_moments_fused_on() and has_ctype(Mc.dtype):
+        # the column statistics of one moments pass, then ONE launch for (p0, 1 / p1) in place of the cast / abs / maximum / guarded-scale / widen / divide chain below
+        m64, s64, mn, mx = _col_moments(cp, Mc)
+        acc = _basis_factories().acc_dtype(Mc.dtype)
+        p0c = cp.empty(g, dtype=Mc.dtype)
+        second = cp.empty(g, dtype=acc)  # the reciprocal the rescaling kernel multiplies by, in its arithmetic type
+        _preprocess_params_kernel(cp)(m64, s64, mn, mx, np.int32(code), Mc.dtype.type(_REL_TOL), p0c, second)
+        out = cp.empty((n, g), dtype=Mc.dtype)
+        preprocess_nr = _get_basis_preprocess_nr_rcp_kernel(cp, "float" if Mc.dtype == cp.float32 else "double", acc)
+        threads = block_size_for(preprocess_nr, work_items=n * g)
+        preprocess_nr(((n * g + threads - 1) // threads,), (threads,), (Mc, p0c, second, np.int32(code), np.int64(n), np.int32(g), out))
+        return out
+    if code == 0:  # hermite: (M-mean)/std
+        if _col_moments_fused_on():  # mean, std and the max |v| (from the min and max) in ONE pass
+            _m64, _s64, _mn, _mx = _col_moments(cp, Mc)
+            _mean, _std = _m64.astype(Mc.dtype), _s64.astype(Mc.dtype)
+            _mag = cp.maximum(cp.abs(_mn), cp.abs(_mx))
+        else:
+            _mean, _std = _col_meanstd(cp, Mc)  # mean + std in ONE launch
+            _mag = cp.abs(Mc).max(axis=0)
+        p0 = _mean; p1 = guarded_scale(_std, _mag, xp=cp)
     elif code == 1:                                # legendre/cheb: 2(M-lo)/span - 1
         lo, hi = _col_minmax(cp, Mc)               # min + max in ONE launch (bit-identical)
         p0 = lo; p1 = guarded_scale(hi - lo, cp.maximum(cp.abs(lo), cp.abs(hi)), xp=cp)
     else:                                          # laguerre: M-lo+1e-9 (p1 unused)
-        p0 = Mc.min(axis=0); p1 = p0
+        p0 = _col_minmax(cp, Mc)[0] if _col_moments_fused_on() else Mc.min(axis=0); p1 = p0
     out = cp.empty((n, g), dtype=crit_float_dtype())
     total = n * g
-    preprocess_nr = _get_basis_preprocess_nr_kernel(cp, "float" if Mc.dtype == cp.float32 else "double")
+    real_t = "float" if Mc.dtype == cp.float32 else "double"
+    p1c = cp.ascontiguousarray(p1.astype(crit_float_dtype(), copy=False))
+    if _preprocess_nr_rcp_on():
+        acc = _basis_factories().acc_dtype(Mc.dtype)
+        preprocess_nr = _get_basis_preprocess_nr_rcp_kernel(cp, real_t, acc)
+        # Intentional float64: the quotient is formed in double and rounded once to the kernel's arithmetic type
+        second = (1.0 / p1c.astype(cp.float64)).astype(acc, copy=False)
+    else:
+        preprocess_nr = _get_basis_preprocess_nr_kernel(cp, real_t)
+        second = p1c
     threads = block_size_for(preprocess_nr, work_items=total)
     preprocess_nr(((total + threads - 1) // threads,), (threads,),
-        (Mc, cp.ascontiguousarray(p0.astype(crit_float_dtype(), copy=False)),
-         cp.ascontiguousarray(p1.astype(crit_float_dtype(), copy=False)),
-         np.int32(code), np.int64(n), np.int32(g), out))
+        (Mc, cp.ascontiguousarray(p0.astype(crit_float_dtype(), copy=False)), second, np.int32(code), np.int64(n), np.int32(g), out))
     return out
 
 
@@ -557,9 +660,25 @@ def _gpu_basis_preprocess_nonrobust_fused(cp, M, basis):
 _COL_MINMAX_TILED_KERNELS: dict = {}
 
 
+def _col_moments_fused_on() -> bool:
+    """Whether the column statistics run through the fused column-moments kernel (default); ``MLFRAME_COL_MOMENTS_FUSED=0`` restores the tiled kernels of version 1."""
+    return os.environ.get("MLFRAME_COL_MOMENTS_FUSED", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def _col_moments(cp, Mc):
+    """``(mean, std, min, max)`` of the columns of the finite (n, K) ``Mc`` in ONE pass (``_column_moments_fused_gpu``): mean and std (ddof 0) in double, min and max in ``Mc``'s dtype."""
+    from ._column_moments_fused_gpu import column_moments
+
+    return memoised("column_moments", Mc, lambda: column_moments(cp, Mc))  # once per operand inside a routing sweep's operand_scope
+
+
 def _col_minmax(cp, Mc):
     """Per-column min AND max of a C-contiguous (n, K) f64 matrix in ONE launch (vs Mc.min(axis=0) +
-    Mc.max(axis=0)). min/max reduce order-independently -> bit-identical. Returns (mn (K,), mx (K,))."""
+    Mc.max(axis=0)). min/max reduce order-independently -> bit-identical. Returns (mn (K,), mx (K,)). The fused column-moments pass by default (its grid
+    spreads the row chunks: the tiled kernel ran K / 32 blocks, a flat 1.5 ms at 100000 rows), the tiled kernel under ``MLFRAME_COL_MOMENTS_FUSED=0``."""
+    if _col_moments_fused_on():
+        _mean, _std, mn, mx = _col_moments(cp, Mc)
+        return mn, mx
     real_t = "float" if Mc.dtype == cp.float32 else "double"
     n, K = int(Mc.shape[0]), int(Mc.shape[1])
     mn = cp.empty(K, dtype=Mc.dtype)
@@ -580,10 +699,9 @@ def _col_minmax_tiled_kernel(cp, real_t):
 
 
 def _gpu_basis_preprocess_robust_fused(cp, M, basis):
-    """Robust preprocess for a (n, g) M sharing one basis, FUSED into a single kernel (lo/hi from the
-    median+scale, the std-fallback, and the per-basis clip/scale done per-element in ONE launch) instead of
-    the cupy where/clip/arith chain. med + scale come from the radix-quantile path; mn/mx (and std for the
-    hermite fallback) are per-column reductions. Bit-identical to the cupy chain (same f64 ops)."""
+    """Robust preprocess for a (n, g) M sharing one basis, FUSED into a single kernel (lo/hi from the median+scale, the std-fallback, and the per-basis clip/scale done
+    per-element in ONE launch) instead of the cupy where/clip/arith chain. med + scale come from the radix-quantile path; mn/mx (and std for the hermite fallback)
+    are per-column reductions. Bit-identical to the cupy chain (same f64 ops)."""
     med = _batched_quantiles(cp, M, [0.5])[0]
     scale = _gpu_robust_scale_batched(cp, M, med)
     code = _BASIS_PREPROCESS_CODE[basis]
@@ -649,17 +767,14 @@ def _gpu_basis_preprocess_batched(cp, M, basis, *, robust):
 
 
 def _gpu_evaluate_basis_matrix(cp, M, bases, degrees, *, robust_axis, heavy_host=None):
-    """BATCHED device build. ``M`` is a finite (n, K) cupy operand matrix; ``bases`` a per-column basis
-    list; ``degrees`` the degree sequence. Groups columns by (basis, robust-decision) and runs the
-    preprocess + one-hot Clenshaw VECTORISED per group/degree. Returns ``(cand_matrix (n, total), meta)``
-    where ``meta`` is a list of ``(col_idx, basis, degree)`` aligned with the candidate columns (any column
-    whose basis is not GPU-ported is dropped - the caller host-fallbacks those). ``(None, [])`` if empty.
+    """BATCHED device build. ``M`` is a finite (n, K) cupy operand matrix; ``bases`` a per-column basis list; ``degrees`` the degree sequence. Groups columns by
+    (basis, robust-decision) and runs the preprocess + one-hot Clenshaw VECTORISED per group/degree. Returns ``(cand_matrix (n, total), meta)`` where ``meta`` is a
+    list of ``(col_idx, basis, degree)`` aligned with the candidate columns (any column whose basis is not GPU-ported is dropped - the caller host-fallbacks those).
+    ``(None, [])`` if empty.
 
-    ``heavy_host`` (optional (K,) bool): the per-column heavy-tail verdict. It is BASIS-INDEPENDENT (a
-    function of M's values only), so a caller that evaluates the SAME M under several candidate bases (the
-    routing sweep) computes it ONCE and passes it in - avoiding the 4x redundant cp.median/percentile
-    reduction _gpu_detect_heavy_tail_batched would otherwise run per basis. Bit-identical (same M -> same
-    verdict)."""
+    ``heavy_host`` (optional (K,) bool): the per-column heavy-tail verdict. It is BASIS-INDEPENDENT (a function of M's values only), so a caller that evaluates the
+    SAME M under several candidate bases (the routing sweep) computes it ONCE and passes it in - avoiding the 4x redundant cp.median/percentile reduction
+    _gpu_detect_heavy_tail_batched would otherwise run per basis. Bit-identical (same M -> same verdict)."""
     _n, K = M.shape
     if heavy_host is None:
         if robust_axis:
@@ -668,13 +783,18 @@ def _gpu_evaluate_basis_matrix(cp, M, bases, degrees, *, robust_axis, heavy_host
             heavy_host = np.zeros(K, dtype=bool)
     groups: dict = {}
     for ci in range(K):
-        groups.setdefault((bases[ci], bool(heavy_host[ci])), []).append(ci)
+        groups.setdefault((bases[ci], False if bases[ci] in NONPOLY_BASES else bool(heavy_host[ci])), []).append(ci)  # the non-polynomial fits ignore the robust axis: one group per basis, not one more for its heavy-tailed columns
     cand_blocks: list = []
     meta: list = []
+
+    def _columns(idx):
+        """``M[:, idx]``, or ``M`` itself when ``idx`` is every column in order (the routing sweep's one-basis groups): the gather was a full copy of the block per basis."""
+        return M if len(idx) == K and idx[0] == 0 and idx[-1] == K - 1 else M[:, idx]
+
     for (basis, robust), idx in groups.items():
         if basis in NONPOLY_BASES:
             # fourier / rbf / sigmoid / pade: one launch builds every (column, degree) cell of the group (their fit does not use the robust axis)
-            built = nonpoly_block_gpu(cp, M[:, idx], basis, list(degrees))
+            built = nonpoly_block_gpu(cp, _columns(idx), basis, list(degrees))
             if built is not None:
                 cand_blocks.append(built[0])
                 meta.extend((idx[c], basis, d) for c, d in built[1])
@@ -682,7 +802,7 @@ def _gpu_evaluate_basis_matrix(cp, M, bases, degrees, *, robust_axis, heavy_host
         clen = _PREWARP_CLENSHAW_GPU.get(basis)
         if clen is None:
             continue
-        Mg = M[:, idx]
+        Mg = _columns(idx)
         Zg = _gpu_basis_preprocess_batched(cp, Mg, basis, robust=robust)
         # FUSED: one RawKernel builds B_d(Zg) for ALL degrees x columns (layout [d0: all cols][d1: ...]),
         # bit-identical to the per-degree clen() chain it replaces. Fallback to clen() per degree on miss.
@@ -705,16 +825,38 @@ def _gpu_evaluate_basis_matrix(cp, M, bases, degrees, *, robust_axis, heavy_host
 
 
 from ._gpu_resident_basis_factories import _ABS_CORR_KERNELS, _ABS_CORR_SRC, _get_abs_corr_kernel  # noqa: F401 -- carved with its compile point
+_TARGET_MOMENTS: "dict[tuple, tuple]" = {}
+_TARGET_MOMENTS_LOCK = threading.Lock()
+
+
+def _centred_target(cp, y_cont, work_dtype):
+    """``(centred target, its sum of squares)`` of ``y_cont`` in ``work_dtype``, kept for the last few targets: every candidate block of a fit scores against the same continuous target, and the mean, the
+    subtraction and the square-sum were five launches per block. The entry holds the target array itself, so its device pointer cannot be reused by another array while the entry lives.
+    """
+    key = (int(y_cont.data.ptr), tuple(y_cont.shape), str(y_cont.dtype), str(work_dtype))
+    with _TARGET_MOMENTS_LOCK:
+        hit = _TARGET_MOMENTS.get(key)
+    if hit is not None and hit[0] is y_cont:
+        return hit[1], hit[2]
+    yv = y_cont.astype(work_dtype, copy=False).ravel()
+    yc = cp.ascontiguousarray(yv - yv.mean())
+    syy = (yc * yc).sum().astype(cp.float64)  # Intentional float64: held as double once, so the tiled finish reads it without a per-block cast
+    with _TARGET_MOMENTS_LOCK:
+        if len(_TARGET_MOMENTS) >= 4:
+            _TARGET_MOMENTS.pop(next(iter(_TARGET_MOMENTS)))  # evict-ok: a miss recomputes the centred target from y_cont
+        _TARGET_MOMENTS[key] = (y_cont, yc, syy)
+    return yc, syy
+
+
 def _gpu_batched_abs_corr(cp, cand, y_cont, mu=None):
     """|Pearson corr| of every column of ``cand`` (n, m) with the (n,) continuous ``y_cont``, on device.
     Degenerate columns (std <= 1e-12) or non-finite results -> -1.0 (so the host argmax skips them, mirroring
     the host router's ``if std(v) < 1e-12: continue``). Same Pearson definition as np.corrcoef(v, y)[0,1].
 
     FUSED (launch-reduction): one RawKernel (one block per column, one-pass sums) computes corr =
-    cov/sqrt(vx*vy) - algebraically identical to the centered cupy form - instead of the
-    subtract/multiply/sum(axis) chain (~10 cuLaunchKernel). Parity <1e-6 vs the centered form (one-pass
-    re-association), within the router's documented <1e-6 corr tolerance (the argmax/tie logic is unchanged).
-    Falls back to the cupy chain on any kernel error."""
+    cov/sqrt(vx*vy) - algebraically identical to the centered cupy form - instead of the subtract/multiply/sum(axis) chain (~10 cuLaunchKernel). Parity <1e-6 vs the
+    centered form (one-pass re-association), within the router's documented <1e-6 corr tolerance (the argmax/tie logic is unchanged). Falls back to the cupy chain
+    on any kernel error."""
     try:
         cand2 = cand if cand.ndim == 2 else cand[:, None]
         n, m = int(cand2.shape[0]), int(cand2.shape[1])
@@ -723,12 +865,13 @@ def _gpu_batched_abs_corr(cp, cand, y_cont, mu=None):
         # Intentional float64: a float32 column with a large offset loses its signal before centring (1e10 offset = 1024 float32 spacing).
         work_dtype = cand2.dtype if cand2.dtype in (cp.float32, cp.float64) else cp.dtype(cp.float64)
         cand2 = cp.ascontiguousarray(cand2.astype(work_dtype, copy=False))
-        yv = y_cont.astype(work_dtype, copy=False).ravel()
-        yc = cp.ascontiguousarray(yv - yv.mean())
-        mu = cp.ascontiguousarray(cand2.mean(axis=0) if mu is None else cp.asarray(mu, dtype=cand2.dtype))  # ``mu``: the column means when the caller already has them (the fused validity pass)
-        syy_dev = (yc * yc).sum()
+        yc, syy_dev = _centred_target(cp, y_cont, work_dtype)
         if m >= MIN_COLUMNS:
+            # ``mu``: the column means when the caller already has them (the fused validity pass); otherwise the fused column-moments pass
+            # the means go in as they come (double from the moments pass): the tiled kernel reads either type, so no narrowing launch
+            mu = _col_moments(cp, cand2)[0] if mu is None else cp.ascontiguousarray(cp.asarray(mu))
             return abs_corr_tiled(cp, cand2, yc, mu, syy_dev)  # version 2: a warp reads consecutive columns of one row; the result stays on the device
+        mu = cp.ascontiguousarray(cand2.mean(axis=0) if mu is None else cp.asarray(mu, dtype=cand2.dtype))
         Syy = float(syy_dev)
         out = cp.empty(m, dtype=cp.float64)  # Intentional float64: statistic vector (|corr|), accumulated in double
         real_t = "float" if cand2.dtype == cp.float32 else "double"
@@ -752,17 +895,19 @@ def _gpu_batched_abs_corr(cp, cand, y_cont, mu=None):
         return cp.where(cp.isfinite(corr) & (cn > 1e-12), corr, -1.0)
 
 
+#: the |corr| margin a later basis needs over the best one when the cells ran in float arithmetic: above the float noise of a degree-9 recurrence (measured 1.5e-6 of the column scale)
+ROUTE_TIE_TOL_FLOAT = 2e-6
+
+
 def _gpu_route_bases_batched(cp, M, y_cont, candidate_bases, degrees, *, robust_axis):
     """Device port of the no-aux ``basis_route_by_signal`` for ALL columns of finite (n, K) ``M`` at once.
     For each candidate basis it evaluates every column x degree on the device (reusing
     ``_gpu_evaluate_basis_matrix``), computes the |corr| vs ``y_cont``, then runs the EXACT host argmax
-    (per-column ``bcorr = max over degrees`` with degenerate-skip, then first-basis-wins argmax over
-    ``candidate_bases``). Returns a length-K list of chosen basis names, or ``None`` at a column index where
-    no basis produced a usable expansion (caller host-fallbacks that column to basis_route_by_moments).
+    (per-column ``bcorr = max over degrees`` with degenerate-skip, then first-basis-wins argmax over ``candidate_bases``). Returns a length-K list of chosen basis
+    names, or ``None`` at a column index where no basis produced a usable expansion (caller host-fallbacks that column to basis_route_by_moments).
 
-    Only the corr VALUES come from the GPU (parity-<1e-6); the argmax/tie logic is byte-identical to the host
-    router (same loop order, same strict ``>``, same ``bcorr`` init 0.0), so a routing divergence can only
-    arise from a genuine <1e-6 near-tie between two bases - exactly the case the opt-in default guards."""
+    Only the corr VALUES come from the GPU (parity-<1e-6); the argmax/tie logic is byte-identical to the host router (same loop order, same strict ``>``, same
+    ``bcorr`` init 0.0), so a routing divergence can only arise from a genuine <1e-6 near-tie between two bases - exactly the case the opt-in default guards."""
     K = int(M.shape[1])
     # Heavy-tail verdict is BASIS-INDEPENDENT -> compute ONCE here and reuse for all candidate bases instead
     # of _gpu_evaluate_basis_matrix recomputing the cp.median/percentile reduction per basis (4x redundant).
@@ -773,11 +918,12 @@ def _gpu_route_bases_batched(cp, M, y_cont, candidate_bases, degrees, *, robust_
     # corr_by_basis[basis] = (K,) host array of bcorr (max over degrees, degenerate-skipped), init 0.0
     corr_by_basis: dict = {}
     pending: list = []  # (basis, meta, device |corr| vector): every basis is launched before the one read below
-    for basis in candidate_bases:
-        cand, meta = _gpu_evaluate_basis_matrix(cp, M, [basis] * K, list(degrees), robust_axis=robust_axis, heavy_host=_heavy)
-        if cand is not None:
-            pending.append((basis, meta, _gpu_batched_abs_corr(cp, cand, y_cont)))
-        del cand
+    with operand_scope(M):  # the column moments, the centred block and the decile centres of M are taken once for all the bases, not once per basis
+        for basis in candidate_bases:
+            cand, meta = _gpu_evaluate_basis_matrix(cp, M, [basis] * K, list(degrees), robust_axis=robust_axis, heavy_host=_heavy)
+            if cand is not None:
+                pending.append((basis, meta, _gpu_batched_abs_corr(cp, cand, y_cont)))
+            del cand
     flat = cp.asnumpy(cp.concatenate([cp.asarray(ac_dev, dtype=cp.float64).ravel() for _b, _m, ac_dev in pending])) if pending else np.zeros(0, dtype=np.float64)  # Intentional float64: |corr| statistic
     offset = 0
     for basis in candidate_bases:
@@ -791,12 +937,15 @@ def _gpu_route_bases_batched(cp, M, y_cont, candidate_bases, degrees, *, robust_
             if ac[j] > bcorr[ci]:
                 bcorr[ci] = ac[j]
     chosen: list = []
+    # the basis cells run in float arithmetic for float32 values (``acc_dtype``): two bases equal in exact arithmetic (P2 and T2 are both affine in x^2) differ by float noise, so a later basis
+    # must beat the best by more than that noise to take it; with double arithmetic the strict comparison of the host stands
+    tie = ROUTE_TIE_TOL_FLOAT if np.dtype(_basis_factories().acc_dtype(np.float32)) == np.float32 else 0.0
     for ci in range(K):
         best_corr = -1.0
         best_basis = None
         for basis in candidate_bases:  # candidate_bases order -> first basis wins a tie (host parity)
             bc = float(corr_by_basis[basis][ci])
-            if bc > best_corr:
+            if bc > best_corr + (tie if best_basis is not None else 0.0):
                 best_corr = bc
                 best_basis = basis
         chosen.append(best_basis)

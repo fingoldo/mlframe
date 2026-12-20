@@ -1,9 +1,8 @@
 """Find bounded-eviction sites that discard the evicted entry, and registries whose readers treat a miss as "nothing to do".
 
-A cache may evict freely: a missing entry is recomputed. A registry of pending work may not: each entry is an
-obligation (fill this buffer, release this handle), and a reader that finds nothing simply returns, so a dropped
-entry silently cancels the work. ``_DEFERRED_HOST_FILL`` was such a registry; its eviction dropped unfilled host
-buffers and the CPU kernel then read uninitialised memory.
+A cache may evict freely: a missing entry is recomputed. A registry of pending work may not: each entry is an obligation (fill this buffer, release this
+handle), and a reader that finds nothing simply returns, so a dropped entry silently cancels the work. ``_DEFERRED_HOST_FILL`` was such a registry; its eviction
+dropped unfilled host buffers and the CPU kernel then read uninitialised memory.
 """
 
 from __future__ import annotations
@@ -33,10 +32,9 @@ def _is_next_iter_of(node: ast.AST, name_ok) -> bool:
 def discarded_evictions(tree: ast.Module, imported: dict[str, str] | None = None) -> list[tuple[int, str, str]]:
     """``[(lineno, func, dict_name), ...]`` for evictions of a module-level dict whose evicted value is thrown away.
 
-    Matches ``X.popitem(...)`` / ``X.pop(next(iter(X)))`` as a bare statement, and ``del X[next(iter(X))]``.
-    An eviction whose result is used (``_fill(X.popitem()[1])``) is not discarded and is not reported.
-    ``imported`` maps local names bound to ANOTHER module's dict to an ``"origin.module:NAME"`` label, which is what
-    the row then reports, so an eviction in one module of a dict defined in another is seen too.
+    Matches ``X.popitem(...)`` / ``X.pop(next(iter(X)))`` as a bare statement, and ``del X[next(iter(X))]``. An eviction whose result is used
+    (``_fill(X.popitem()[1])``) is not discarded and is not reported. ``imported`` maps local names bound to ANOTHER module's dict to an ``"origin.module:NAME"``
+    label, which is what the row then reports, so an eviction in one module of a dict defined in another is seen too.
     """
     imported = imported or {}
     names = set(module_level_dicts(tree)) | set(imported)
@@ -79,9 +77,8 @@ def silent_miss_readers(tree: ast.Module) -> dict[str, list[str]]:
 
     Computed once per tree; the returned dict is shared and must not be mutated.
 
-    The shape is ``h = X.get(k)`` (or ``X.pop(k, None)``) followed by ``if h is None: return``, in a function that
-    never returns a value. That is a procedure acting on the entry, so a missing entry means the action is skipped.
-    A cache reader returns the value (or computes it), which this does not match.
+    The shape is ``h = X.get(k)`` (or ``X.pop(k, None)``) followed by ``if h is None: return``, in a function that never returns a value. That is a procedure acting
+    on the entry, so a missing entry means the action is skipped. A cache reader returns the value (or computes it), which this does not match.
     """
     hit = _READERS.get(id(tree))
     if hit is not None and hit[0] is tree:

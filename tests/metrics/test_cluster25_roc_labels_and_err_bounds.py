@@ -1,8 +1,7 @@
 """Audit 2026-11-20 findings 25-F33 and 25-F46 in the metrics.
 
-25-F33: fast_roc_curve picks the positive class the same way fast_roc_auc does (the larger of two labels), so {1, 2} labels
-give the curve sklearn gives, and a NaN score is refused.
-25-F46: expected_reciprocal_rank rejects a negative grade, which would push the remain probability out of [0, 1].
+25-F33: fast_roc_curve picks the positive class the same way fast_roc_auc does (the larger of two labels), so {1, 2} labels give the curve sklearn gives, and a
+NaN score is refused. 25-F46: expected_reciprocal_rank rejects a negative grade, which would push the remain probability out of [0, 1].
 """
 
 import numpy as np

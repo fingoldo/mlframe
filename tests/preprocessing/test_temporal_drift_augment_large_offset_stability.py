@@ -1,9 +1,8 @@
 """Regression test: augment_temporal_drift's expanding variance must stay numerically stable on
 large-offset/small-spread columns (e.g. a revenue-scale feature), not collapse to a fake zero.
 
-Pre-fix, the running sum(x^2) - (sum(x))^2/n formula suffered catastrophic cancellation on such
-data, sometimes going NEGATIVE; clipped to 0, the "safe_std" guard then silently treated a
-genuinely-varying column as zero-variance and z-scored every synthetic row to a flat 0.0.
+Pre-fix, the running sum(x^2) - (sum(x))^2/n formula suffered catastrophic cancellation on such data, sometimes going NEGATIVE; clipped to 0, the "safe_std"
+guard then silently treated a genuinely-varying column as zero-variance and z-scored every synthetic row to a flat 0.0.
 """
 
 from __future__ import annotations
@@ -40,8 +39,7 @@ def test_augmented_rows_are_not_flattened_to_zero_on_large_offset_data():
 
 def test_expanding_variance_matches_stable_reference_on_large_offset_data():
     """Augmented z-scores must match an independent stable expanding-variance reference."""
-    # Directly cross-check the augmented z-scores against an independent, brute-force stable
-    # per-entity expanding-variance reference (two-pass, no cancellation risk).
+    # Directly cross-check the augmented z-scores against an independent, brute-force stable per-entity expanding-variance reference (two-pass, no cancellation risk).
     df = _make_large_offset_panel(seed=1)
     out = augment_temporal_drift(df, entity_col="entity_id", time_col="t", feature_cols=["x"], n_drop_options=(1,), min_history=2)
     synth = out.loc[out["_temporal_drift_augmented"]].sort_values(["entity_id", "t"]).reset_index(drop=True)
@@ -59,10 +57,9 @@ def test_synthetic_row_keeps_its_truncated_vintage_timestamp():
     """A synthetic row's `time_col` must stay at the period it was truncated to, not the entity's true last.
 
     Regression: carrying non-feature columns back from the entity's TRUE last period (so a per-period label is
-    not taken from the truncated vintage) initially excluded only `entity_col`, which swept up `time_col` too.
-    Every synthetic row then claimed the entity's final timestamp while carrying deliberately truncated
-    features, so a caller slicing history by time reconstructed the untruncated window and the augmentation
-    silently did nothing. Nothing raised; the rows simply described a period they did not come from.
+    not taken from the truncated vintage) initially excluded only `entity_col`, which swept up `time_col` too. Every synthetic row then claimed the entity's final
+    timestamp while carrying deliberately truncated features, so a caller slicing history by time reconstructed the untruncated window and the augmentation silently
+    did nothing. Nothing raised; the rows simply described a period they did not come from.
     """
     df = _make_large_offset_panel(seed=3)
     out = augment_temporal_drift(df, entity_col="entity_id", time_col="t", feature_cols=["x"], n_drop_options=(1,), min_history=2)

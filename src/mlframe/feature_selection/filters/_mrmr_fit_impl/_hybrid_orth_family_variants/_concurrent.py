@@ -116,7 +116,8 @@ def run_groups_concurrently(
     _fold_recipes(recipes, base_recipes, private_recipes[0])
     acc = _fe_merge_new_columns(X, out1, X)
     # then the tail of group 1 (the last families of its sequential order), then group 2 on the frame both left
-    tail_dup = [c for c in _new_names(out_tail, base_cols) if c in set(map(str, acc.columns))]
+    acc_names = set(map(str, acc.columns))  # built once: the membership test ran a fresh set of every column per candidate
+    tail_dup = [c for c in _new_names(out_tail, base_cols) if c in acc_names]
     merge_stage_state(self, base_state, [by_slot[3]])
     _drop_repeated_features(self)
     _fold_recipes(recipes, base_recipes, private_recipes[3], skip=set(tail_dup))

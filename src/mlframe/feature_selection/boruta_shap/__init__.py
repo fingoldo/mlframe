@@ -1,6 +1,5 @@
 """BorutaShap: a wrapper feature-selection method combining the Boruta shadow-feature
-all-relevant test with SHAP importances instead of Boruta's original impurity/permutation
-importance, for a model-agnostic, more stable relevance signal."""
+all-relevant test with SHAP importances instead of Boruta's original impurity/permutation importance, for a model-agnostic, more stable relevance signal."""
 from __future__ import annotations
 
 from typing import Any, Literal, Optional
@@ -19,13 +18,11 @@ import functools as _functools
 
 @_functools.lru_cache(maxsize=100_000)
 def _binom_test_cached(x_int: int, n: int, p: float, alternative: str = "two-sided"):
-    """Memoized ``binom_test``: BorutaShap runs it per FEATURE per iteration (tens of thousands of
-    calls on a wide frame), but ``(n, p, alternative)`` are fixed within a step and the hit count
-    ``x`` is a small integer, so the distinct ``(x, n, p, alternative)`` set is tiny. Caching
-    collapses ~36k per-call scipy ``binomtest`` constructions (profiled ~7s = 21% of a 299-feature
-    fit) to a handful - bit-identical p-values. ``maxsize`` is bounded (not ``None``) so a
-    long-lived process that runs BorutaShap across many differently-sized frames cannot pin the
-    cache unbounded; 100k dwarfs the distinct-key count of any single fit, so hit rate is unaffected."""
+    """Memoized ``binom_test``: BorutaShap runs it per FEATURE per iteration (tens of thousands of calls on a wide frame), but ``(n, p, alternative)`` are fixed within
+    a step and the hit count ``x`` is a small integer, so the distinct ``(x, n, p, alternative)`` set is tiny. Caching collapses ~36k per-call scipy ``binomtest``
+    constructions (profiled ~7s = 21% of a 299-feature fit) to a handful - bit-identical p-values. ``maxsize`` is bounded (not ``None``) so a long-lived process
+    that runs BorutaShap across many differently-sized frames cannot pin the cache unbounded; 100k dwarfs the distinct-key count of any single fit, so hit rate is
+    unaffected."""
     return binom_test(x_int, n=n, p=p, alternative=alternative)
 
 
@@ -52,71 +49,58 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-# Pure selector (shadow features are internal, transform emits a column subset), but it intentionally hand-rolls the
-# SelectorMixin surface (get_support / get_feature_names_out) rather than inheriting SelectorMixin, to keep full control
-# over the fitted-mask semantics; SelectorMixin is deliberately NOT added to avoid clashing with those hand-rolled methods.
-# TODO(naming): rename this class/module from BorutaShap to plain Boruta - track every call site, docs
-# reference, and pickle-compat shim (``__module__``/``__qualname__`` rewrites, like MRMR's) needed for a
-# non-breaking rename, since existing pickles + user code reference the current name.
+# Pure selector (shadow features are internal, transform emits a column subset), but it intentionally hand-rolls the SelectorMixin surface (get_support /
+# get_feature_names_out) rather than inheriting SelectorMixin, to keep full control over the fitted-mask semantics; SelectorMixin is deliberately NOT added to
+# avoid clashing with those hand-rolled methods. TODO(naming): rename this class/module from BorutaShap to plain Boruta - track every call site, docs reference,
+# and pickle-compat shim (``__module__``/``__qualname__`` rewrites, like MRMR's) needed for a non-breaking rename, since existing pickles + user code reference
+# the current name.
 class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
     """
     BorutaShap is a wrapper feature selection method built on the foundations of both the SHAP and Boruta algorithms.
 
-    KNOWN LIMITATION - single-sample false positives via the shadow comparison. Shadow features are produced by
-    permuting each real column independently, which destroys not only the column's relationship to y but ALL of its
-    joint/covariance structure with the other columns. A real column always retains its (often spurious, finite-sample)
-    joint structure, so a model's importance fit on a single training sample systematically scores structure-bearing
-    real columns above the structure-less shadows. The net effect: the TOP one or two pure-noise features in the pool
-    tend to clear the shadow gate and get accepted, even though their importance is barely above the noise median and
-    does not survive on an independent draw. This is intrinsic to the permutation-shadow design and is NOT cured by:
+    KNOWN LIMITATION - single-sample false positives via the shadow comparison. Shadow features are produced by permuting each real column independently, which
+    destroys not only the column's relationship to y but ALL of its joint/covariance structure with the other columns. A real column always retains its (often
+    spurious, finite-sample) joint structure, so a model's importance fit on a single training sample systematically scores structure-bearing real columns above the
+    structure-less shadows. The net effect: the TOP one or two pure-noise features in the pool tend to clear the shadow gate and get accepted, even though their
+    importance is barely above the noise median and does not survive on an independent draw. This is intrinsic to the permutation-shadow design and is NOT cured by:
       - raising ``percentile`` to 100 (the leak beats even the MAX shadow), nor
-      - switching ``importance_measure`` between 'gini' and 'shap' (BOTH impurity- and SHAP-importance leak the top
-        real-noise feature), nor
+      - switching ``importance_measure`` between 'gini' and 'shap' (BOTH impurity- and SHAP-importance leak the top real-noise feature), nor
       - ``train_or_test='test'`` when train and test come from the same draw (the spurious structure is in both halves).
     Partial mitigation via cross-subsample stability (built in: set ``stability_subsamples`` > 1). Run the selector on
     several row-subsamples WITHOUT replacement and keep features by their accept FREQUENCY. Measured on a 52-feature
     synthetic: a single fit accepted the top noise column (~58/60 hits even at percentile=100); over 10 distinct 75%
-    subsamples the strongly-relevant features were accepted 10/10, while that spurious column's frequency was UNSTABLE
-    across seed sets (3/10 .. 8/10) - its spurious correlation is a property of the whole data DRAW, so most subsamples
-    of that draw inherit it. Consequences, both verified: a MAJORITY vote (threshold ~0.6) does NOT reliably drop it;
-    only the INTERSECTION (``stability_threshold=1.0``, the default once stability is enabled) does - the spurious
-    column is never accepted by ALL subsamples (7/10 and 0/10 across seeds -> dropped) while strongly-relevant features
-    are (10/10 -> kept). The cost is recall: intersection also drops weakly / inconsistently-relevant features (e.g.
-    pure interaction operands with ~zero marginal signal). Subsample WITHOUT replacement, NOT bootstrap with
-    replacement (duplicate rows let the model memorise, so every feature beats its shadow and the gate accepts
-    ~everything). FUNDAMENTAL LIMIT: a spurious correlation present throughout the draw cannot be removed by resampling
-    that same draw; only an INDEPENDENT validation draw (or a downstream model robust to a few extra features) resolves it.
+    subsamples the strongly-relevant features were accepted 10/10, while that spurious column's frequency was UNSTABLE across seed sets (3/10 .. 8/10) - its
+    spurious correlation is a property of the whole data DRAW, so most subsamples of that draw inherit it. Consequences, both verified: a MAJORITY vote (threshold
+    ~0.6) does NOT reliably drop it; only the INTERSECTION (``stability_threshold=1.0``, the default once stability is enabled) does - the spurious column is never
+    accepted by ALL subsamples (7/10 and 0/10 across seeds -> dropped) while strongly-relevant features are (10/10 -> kept). The cost is recall: intersection also
+    drops weakly / inconsistently-relevant features (e.g. pure interaction operands with ~zero marginal signal). Subsample WITHOUT replacement, NOT bootstrap with
+    replacement (duplicate rows let the model memorise, so every feature beats its shadow and the gate accepts ~everything). FUNDAMENTAL LIMIT: a spurious
+    correlation present throughout the draw cannot be removed by resampling that same draw; only an INDEPENDENT validation draw (or a downstream model robust to a
+    few extra features) resolves it.
 
-    DRIVER SELECTION (importance_measure), measured on the fs_hybrid bed (6 scenarios x 2 seeds, downstream
-    honest-holdout AUC over LightGBM/Logistic/kNN). The default is 'gini': SHAP is dominated on BOTH axes (worst
-    mean AUC 0.755 AND ~137x slower than gini - 20-30 min/fit - because it recomputes per-trial SHAP values),
-    so it is no longer the default. gini (mean 0.762, ~11 s) is the fast, robust default. 'permutation' in its
-    honest held-out mode (train_or_test='test', which permutes on the 30% holdout this class already carves) is
-    the ACCURACY + PRECISION leader: it topped mean AUC (0.766) and drove accepted-noise to ~0 in 10/12 cells
-    (gini leaks 1-5, SHAP up to 11), at ~11x gini's cost; choose it when false-positive control matters. Held-out
-    permutation reduces the generic in-sample-optimism leak but does NOT erase the fundamental same-draw spurious
-    structure above. A further measured win for redundant/monotone data is to collapse raw-correlation clusters to
-    one representative BEFORE the gate and re-expand accepted reps afterward (the gate sees cleaner, fewer columns);
-    this lives naturally in a caller that already computes the clustering (see the fs_hybrid HybridSelector).
+    DRIVER SELECTION (importance_measure), measured on the fs_hybrid bed (6 scenarios x 2 seeds, downstream honest-holdout AUC over LightGBM/Logistic/kNN). The
+    default is 'gini': SHAP is dominated on BOTH axes (worst mean AUC 0.755 AND ~137x slower than gini - 20-30 min/fit - because it recomputes per-trial SHAP
+    values), so it is no longer the default. gini (mean 0.762, ~11 s) is the fast, robust default. 'permutation' in its honest held-out mode (train_or_test='test',
+    which permutes on the 30% holdout this class already carves) is the ACCURACY + PRECISION leader: it topped mean AUC (0.766) and drove accepted-noise to ~0 in
+    10/12 cells (gini leaks 1-5, SHAP up to 11), at ~11x gini's cost; choose it when false-positive control matters. Held-out permutation reduces the generic
+    in-sample-optimism leak but does NOT erase the fundamental same-draw spurious structure above. A further measured win for redundant/monotone data is to collapse
+    raw-correlation clusters to one representative BEFORE the gate and re-expand accepted reps afterward (the gate sees cleaner, fewer columns); this lives
+    naturally in a caller that already computes the clustering (see the fs_hybrid HybridSelector).
 
-    AUTO DISPATCH (importance_measure='auto', opt-in): one cheap RandomForest probe on (X, y) at fit
-    start picks the driver per-fit - permutation on noisy / overfit-prone / small-n-relative-to-p beds
-    (where gini over-credits noise via split-frequency bias), gini on clean / large-n beds (where the
-    ~11x permutation cost buys nothing). Signals: n/p ratio, train-vs-OOB gap, real-vs-shadow impurity
-    fraction. The resolution + signals are exposed on ``auto_dispatch_diagnostics_`` after fit. The
-    default stays 'gini': on the fs_hybrid bed auto matched gini's holdout on clean beds without paying
-    permutation there and tied/won permutation on noisy beds, but did NOT beat the static gini default
-    on a REPLICATED majority of scenarios+seeds, so auto remains opt-in (see _benchmarks bench). See
-    ``_auto_dispatch.py``.
+    AUTO DISPATCH (importance_measure='auto', opt-in): one cheap RandomForest probe on (X, y) at fit start picks the driver per-fit - permutation on noisy /
+    overfit-prone / small-n-relative-to-p beds (where gini over-credits noise via split-frequency bias), gini on clean / large-n beds (where the ~11x permutation
+    cost buys nothing). Signals: n/p ratio, train-vs-OOB gap, real-vs-shadow impurity fraction. The resolution + signals are exposed on
+    ``auto_dispatch_diagnostics_`` after fit. The default stays 'gini': on the fs_hybrid bed auto matched gini's holdout on clean beds without paying permutation
+    there and tied/won permutation on noisy beds, but did NOT beat the static gini default on a REPLICATED majority of scenarios+seeds, so auto remains opt-in (see
+    _benchmarks bench). See ``_auto_dispatch.py``.
 
     Args:
         model: Estimator used to score importances. If None, a base Random Forest is built at fit time.
         importance_measure: Which importance measure to use: "Shap", "gini"/"gain", "permutation", or "auto". "auto" runs a cheap
-            noise/overfit probe on (X, y) at fit start and routes to permutation on noisy/small-n-per-feature beds and
-            gini on clean/large-n beds (resolution stored on auto_dispatch_diagnostics_; see _auto_dispatch.py).
-            Permutation uses sklearn's permutation_importance on the held-out 30% split when train_or_test="test" (debiased
-            held-out degradation, the signal that beat impurity/SHAP in the importance shootout), else falls back to
-            in-bag permutation on the full data. permutation_n_repeats controls its repeat count.
+            noise/overfit probe on (X, y) at fit start and routes to permutation on noisy/small-n-per-feature beds and gini on clean/large-n beds (resolution stored on
+            auto_dispatch_diagnostics_; see _auto_dispatch.py). Permutation uses sklearn's permutation_importance on the held-out 30% split when train_or_test="test"
+            (debiased held-out degradation, the signal that beat impurity/SHAP in the importance shootout), else falls back to in-bag permutation on the full data.
+            permutation_n_repeats controls its repeat count.
         permutation_n_repeats: Number of shuffles per feature used by the permutation importance measure.
         classification: If True the problem is binary or multiclass classification, otherwise regression.
         percentile: Integer in 0-100 selecting which percentile of the shadow importances is the bar a real feature must beat.
@@ -142,21 +126,19 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
         stability_threshold: Fraction of subsamples in which a feature must be accepted to be kept; 1.0 is the intersection.
         stability_n_jobs: Threads for the independent stability sub-fits (joblib threading); ``-1`` uses all cores, ``1`` runs them serially.
         early_stop_tentative: Opt-in margin-gated adaptive trial-stop for the residual tentative tail. Default OFF, so behaviour is
-            byte-identical to the prior fixed-cap run. When True the trial loop stops early (before the n_trials cap)
-            once the tail is provably stuck: the accepted set has been unchanged for ``early_stop_patience`` trials AND
-            no still-tentative feature is within ``early_stop_margin`` of crossing either binomial decision threshold.
-            This is decision-equivalent to running the full cap (the tail never resolves) but reclaims the dominant
-            per-trial model-fit cost. NOT the naive accepted-set-stability stop (that is a measured correctness trap).
+            byte-identical to the prior fixed-cap run. When True the trial loop stops early (before the n_trials cap) once the tail is provably stuck: the accepted set has
+            been unchanged for ``early_stop_patience`` trials AND no still-tentative feature is within ``early_stop_margin`` of crossing either binomial decision threshold.
+            This is decision-equivalent to running the full cap (the tail never resolves) but reclaims the dominant per-trial model-fit cost. NOT the naive
+            accepted-set-stability stop (that is a measured correctness trap).
         early_stop_patience: Number of consecutive trials the accepted set must stay unchanged before the margin gate is evaluated.
         early_stop_margin: Relative slack on the binomial decision threshold. A still-tentative feature counts as "near a boundary"
             (so the stop is refused) when its Bonferroni-corrected accept- or reject-p-value < ``pvalue * (1 + margin)``.
         max_runtime_mins: Wall-clock budget in minutes for the trial loop; None or 0 means no limit.
         stop_file: Optional path (default None = disabled) checked for existence on each trial; creating it aborts the run cleanly with the features classified so far.
         shadow_min_pad: Minimum number of shadow attributes the information system is extended by (the canonical Boruta >=5 pad).
-            On frames with fewer real columns the shadow side is padded with recycled real columns (each independently
-            re-permuted, so still uncorrelated with y) up to this count, so the per-trial shadow-importance MAX (the
-            gate threshold) is estimated from a well-populated null rather than 1-2 noisy draws. Wide frames
-            (n_features >= shadow_min_pad) are unaffected. Set 0 for the legacy exactly-one-shadow-per-column null.
+            On frames with fewer real columns the shadow side is padded with recycled real columns (each independently re-permuted, so still uncorrelated with y) up to this
+            count, so the per-trial shadow-importance MAX (the gate threshold) is estimated from a well-populated null rather than 1-2 noisy draws. Wide frames (n_features
+            >= shadow_min_pad) are unaffected. Set 0 for the legacy exactly-one-shadow-per-column null.
     """
 
     # history_x accumulates as an ndarray across trials (run()), then is promoted to a DataFrame
@@ -164,10 +146,8 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
     history_x_: "np.ndarray | pd.DataFrame"
     # tentative starts as a plain list (set difference at fit entry), then TentativeRoughFix() rebinds it to an ndarray for boolean-mask filtering.
     tentative_: "list | np.ndarray"
-    # Set in _fit_explain.py's fit() (``self.X_ = X.copy()``) - a different module in this cross-file
-    # mixin pattern, invisible to mypy without this class-level annotation (a
-    # `self.X_ = self.X_.drop(...)` self-referential assignment in __init__.py can't infer self.X_'s
-    # type without it).
+    # Set in _fit_explain.py's fit() (``self.X_ = X.copy()``) - a different module in this cross-file mixin pattern, invisible to mypy without this class-level
+    # annotation (a `self.X_ = self.X_.drop(...)` self-referential assignment in __init__.py can't infer self.X_'s type without it).
     X_: pd.DataFrame
 
     def __init__(
@@ -201,9 +181,8 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
         stop_file: Optional[str] = None,
         shadow_min_pad: int = 5,
     ):
-        # sklearn contract: __init__ stores params VERBATIM (no mutation / validation), so the estimator is
-        # clone-able (GridSearchCV / Pipeline). importance_measure is lowercased at its comparison sites, fit_params
-        # defaults to {} at use, and model defaulting + validation (check_model) is deferred to fit().
+        # sklearn contract: __init__ stores params VERBATIM (no mutation / validation), so the estimator is clone-able (GridSearchCV / Pipeline). importance_measure is
+        # lowercased at its comparison sites, fit_params defaults to {} at use, and model defaulting + validation (check_model) is deferred to fit().
         self.importance_measure = importance_measure
         self.permutation_n_repeats = permutation_n_repeats
         self.percentile = percentile
@@ -211,28 +190,24 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
         self.classification = classification
         self.model = model
 
-        # sklearn contract: __init__ stores params verbatim and derives nothing that mutates them. ``model_`` is built in
-        # ``check_model`` so ``get_params``/``clone`` round-trip the constructor args (``model=None`` stays None when
-        # fitted). ``_rng`` is a fresh ``default_rng(random_state)`` - an INDEPENDENT Generator that does NOT touch the
-        # process-global ``np.random``, so clone re-runs __init__ and re-derives the same RNG from the unchanged seed.
+        # sklearn contract: __init__ stores params verbatim and derives nothing that mutates them. ``model_`` is built in ``check_model`` so ``get_params``/``clone``
+        # round-trip the constructor args (``model=None`` stays None when fitted). ``_rng`` is a fresh ``default_rng(random_state)`` - an INDEPENDENT Generator that does
+        # NOT touch the process-global ``np.random``, so clone re-runs __init__ and re-derives the same RNG from the unchanged seed.
         self.random_state = random_state
         self._rng = np.random.default_rng(random_state)
 
         self.n_trials = n_trials
-        # Canonical Boruta extends the system by AT LEAST ``shadow_min_pad`` shadow attributes even when the real
-        # frame is narrower, so the per-trial shadow-importance MAX (the gate threshold) is not estimated from 1-2
-        # draws. On narrow frames the extra shadows are recycled real columns (re-permuted), each still independent
-        # of y, only widening the null pool. Default 5 (the canonical value, bench-validated neutral-or-better on
-        # narrow frames). Set 0 to opt out (legacy exactly-one-shadow-per-column behaviour); wide frames (>= pad) are
-        # unaffected. See ``create_shadow_features``.
+        # Canonical Boruta extends the system by AT LEAST ``shadow_min_pad`` shadow attributes even when the real frame is narrower, so the per-trial shadow-importance
+        # MAX (the gate threshold) is not estimated from 1-2 draws. On narrow frames the extra shadows are recycled real columns (re-permuted), each still independent of
+        # y, only widening the null pool. Default 5 (the canonical value, bench-validated neutral-or-better on narrow frames). Set 0 to opt out (legacy
+        # exactly-one-shadow-per-column behaviour); wide frames (>= pad) are unaffected. See ``create_shadow_features``.
         self.shadow_min_pad = shadow_min_pad
         self.sample = sample
         self.train_or_test = train_or_test
         self.resample_holdout_per_trial = resample_holdout_per_trial  # opt-in; see Check_if_chose_train_or_test_and_train_model
         # premerge_clusters (off by default): collapse raw |corr| >= premerge_corr_thr clusters to one representative
-        # BEFORE the shadow gate, then re-expand accepted reps to their members. De-dilutes the shadow comparison on
-        # redundant data -> measured (R2b-6) +recall, -noise, and faster (the gate sees fewer columns). 7/12 cells won
-        # on the fs_hybrid bed; already shipped inside the HybridSelector, now available standalone.
+        # BEFORE the shadow gate, then re-expand accepted reps to their members. De-dilutes the shadow comparison on redundant data -> measured (R2b-6) +recall, -noise,
+        # and faster (the gate sees fewer columns). 7/12 cells won on the fs_hybrid bed; already shipped inside the HybridSelector, now available standalone.
         self.premerge_clusters = premerge_clusters
         self.premerge_corr_thr = premerge_corr_thr
         self.stratify = stratify
@@ -242,49 +217,40 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
         self.optimistic = optimistic
         self.fit_params = fit_params
 
-        # Cross-subsample stability gate (opt-in; see class docstring). When stability_subsamples>1 the fit runs that
-        # many sub-fits on distinct row-subsamples WITHOUT replacement (each of size stability_subsample_fraction*n)
-        # and keeps features ACCEPTED in >= stability_threshold of them. stability_threshold=1.0 (INTERSECTION, the
-        # default once enabled) keeps only features accepted by ALL subsamples: this is the setting that reliably
-        # drops a draw-level-spurious noise column (never accepted by all) while keeping strongly-relevant features;
-        # a MAJORITY threshold (~0.6) is high-variance for such columns. Use >= ~8-10 subsamples so strongly-relevant
-        # features hit the all-accept bar reliably. Default stability_subsamples=0 = off (single-fit, bit-stable).
+        # Cross-subsample stability gate (opt-in; see class docstring). When stability_subsamples>1 the fit runs that many sub-fits on distinct row-subsamples WITHOUT
+        # replacement (each of size stability_subsample_fraction*n) and keeps features ACCEPTED in >= stability_threshold of them. stability_threshold=1.0 (INTERSECTION,
+        # the default once enabled) keeps only features accepted by ALL subsamples: this is the setting that reliably drops a draw-level-spurious noise column (never
+        # accepted by all) while keeping strongly-relevant features; a MAJORITY threshold (~0.6) is high-variance for such columns. Use >= ~8-10 subsamples so
+        # strongly-relevant features hit the all-accept bar reliably. Default stability_subsamples=0 = off (single-fit, bit-stable).
         self.stability_subsamples = stability_subsamples
         self.stability_subsample_fraction = stability_subsample_fraction
         self.stability_threshold = stability_threshold
         self.stability_n_jobs = stability_n_jobs  # a real constructor parameter, so get_params and clone keep it (audit 13-F20)
 
-        # Margin-gated adaptive trial-stop for the residual TENTATIVE TAIL (opt-in; default OFF -> byte-identical
-        # to the prior behaviour). The shipped all-decided early-stop (in the trial loop) only fires when ZERO
-        # features are tentative; on real data a small tail of features whose binomial p-value sits permanently
-        # between the accept and reject thresholds NEVER resolves, so the loop always burns the full n_trials cap.
-        # When early_stop_tentative=True the loop also stops once the tail is PROVABLY STUCK: the accepted set has
-        # been unchanged for ``early_stop_patience`` consecutive trials AND no still-tentative feature is within a
+        # Margin-gated adaptive trial-stop for the residual TENTATIVE TAIL (opt-in; default OFF -> byte-identical to the prior behaviour). The shipped all-decided
+        # early-stop (in the trial loop) only fires when ZERO features are tentative; on real data a small tail of features whose binomial p-value sits permanently
+        # between the accept and reject thresholds NEVER resolves, so the loop always burns the full n_trials cap. When early_stop_tentative=True the loop also stops once
+        # the tail is PROVABLY STUCK: the accepted set has been unchanged for ``early_stop_patience`` consecutive trials AND no still-tentative feature is within a
         # binomial-decision margin (``early_stop_margin``) of crossing either threshold (so none can resolve soon).
-        # CRITICAL: this is the MARGIN-GATED rule, NOT the naive 'accepted-set stable for W trials' rule. The naive
-        # rule is a measured CORRECTNESS TRAP - it fires on a transient plateau and locks a WRONG accepted set
-        # (measured synth Jaccard-vs-cap 1.0 but hard_synth Jaccard 0.0). The margin gate refuses to stop while any
-        # tentative feature is still close to a boundary, so the accepted/rejected sets at the stop are
-        # decision-equivalent to running the full cap (measured synth Jaccard 1.0 ~72% wall saved, hard_synth
-        # Jaccard 0.842 ~63% wall saved). See ``_should_stop_tentative_tail`` (and the documented-but-disabled
-        # naive contrast ``_naive_accepted_set_stable``) in ``_fit_explain.py``.
+        # CRITICAL: this is the MARGIN-GATED rule, NOT the naive 'accepted-set stable for W trials' rule. The naive rule is a measured CORRECTNESS TRAP - it fires on a
+        # transient plateau and locks a WRONG accepted set (measured synth Jaccard-vs-cap 1.0 but hard_synth Jaccard 0.0). The margin gate refuses to stop while any
+        # tentative feature is still close to a boundary, so the accepted/rejected sets at the stop are decision-equivalent to running the full cap (measured synth
+        # Jaccard 1.0 ~72% wall saved, hard_synth Jaccard 0.842 ~63% wall saved). See ``_should_stop_tentative_tail`` (and the documented-but-disabled naive contrast
+        # ``_naive_accepted_set_stable``) in ``_fit_explain.py``.
         self.early_stop_tentative = early_stop_tentative
         self.early_stop_patience = early_stop_patience
         self.early_stop_margin = early_stop_margin
 
-        # Control/safety knobs mirroring MRMR / RFECV: a wall-clock budget and a
-        # filesystem stop-flag, both honoured inside the trial loop (see ``_fit_func``
-        # in ``_fit_explain``). ``max_runtime_mins`` of 0 or None = no limit
-        # (``mlframe.utils.budgets``); ``stop_file`` is checked for existence each trial (touch it to abort
-        # the run cleanly, returning the features classified so far).
+        # Control/safety knobs mirroring MRMR / RFECV: a wall-clock budget and a filesystem stop-flag, both honoured inside the trial loop (see ``_fit_func`` in
+        # ``_fit_explain``). ``max_runtime_mins`` of 0 or None = no limit (``mlframe.utils.budgets``); ``stop_file`` is checked for existence each trial (touch it to
+        # abort the run cleanly, returning the features classified so far).
         self.max_runtime_mins = max_runtime_mins
         self.stop_file = stop_file
 
     def _active_importance_measure(self) -> str:
-        """The concrete importance measure in effect for this fit. Equals ``importance_measure`` for
-        the explicit choices; for ``"auto"`` it is the per-fit resolution (gini/permutation) computed
-        once in ``fit`` via the cheap noise/overfit probe (``_resolved_importance_measure_``). Falls
-        back to the raw value if accessed before resolution (e.g. a direct helper call in a test)."""
+        """The concrete importance measure in effect for this fit. Equals ``importance_measure`` for the explicit choices; for ``"auto"`` it is the per-fit resolution
+        (gini/permutation) computed once in ``fit`` via the cheap noise/overfit probe (``_resolved_importance_measure_``). Falls back to the raw value if accessed
+        before resolution (e.g. a direct helper call in a test)."""
         _resolved = getattr(self, "_resolved_importance_measure_", None)
         return str(_resolved if _resolved is not None else self.importance_measure).lower()
 
@@ -309,11 +275,10 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
         return take_x, take_y
 
     def _resolve_auto_importance_measure(self, X, y) -> None:
-        """When ``importance_measure='auto'``, probe (X, y) ONCE and pin the concrete driver for this
-        fit into ``_resolved_importance_measure_`` (+ diagnostics in ``auto_dispatch_diagnostics_``).
-        permutation needs a holdout to be the honest noise-leader, so auto also pins the resolved
-        ``_train_or_test_`` to 'test' for that branch (only when the user left the default 'train'); the
-        constructor param ``train_or_test`` itself is never mutated (sklearn clone contract). Explicit measures untouched."""
+        """When ``importance_measure='auto'``, probe (X, y) ONCE and pin the concrete driver for this fit into ``_resolved_importance_measure_`` (+ diagnostics in
+        ``auto_dispatch_diagnostics_``). permutation needs a holdout to be the honest noise-leader, so auto also pins the resolved ``_train_or_test_`` to 'test' for
+        that branch (only when the user left the default 'train'); the constructor param ``train_or_test`` itself is never mutated (sklearn clone contract). Explicit
+        measures untouched."""
         # Resolved working copy of the train/test choice. Never mutate the verbatim ``self.train_or_test`` param.
         self._train_or_test_ = str(self.train_or_test)
         if str(self.importance_measure).lower() != "auto":
@@ -350,10 +315,9 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
     def check_model(self):
         """
         Resolve the working surrogate model into the learned attribute ``self.model_`` (sklearn contract:
-        the constructor param ``self.model`` is stored verbatim and NEVER mutated, so ``get_params`` on a
-        fitted instance still returns the value the caller passed - ``None`` stays ``None`` - and ``clone``
-        reconstructs from the original args). When ``self.model is None`` the default RandomForest surrogate
-        is built into ``model_``; otherwise the caller-supplied estimator is used as-is.
+        the constructor param ``self.model`` is stored verbatim and NEVER mutated, so ``get_params`` on a fitted instance still returns the value the caller passed -
+        ``None`` stays ``None`` - and ``clone`` reconstructs from the original args). When ``self.model is None`` the default RandomForest surrogate is built into
+        ``model_``; otherwise the caller-supplied estimator is used as-is.
 
         Raises
         ------
@@ -366,19 +330,17 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
         # not ``"predict_proba"``. Variable now matches the attribute it actually probes.
         check_predict = hasattr(self.model, "predict")
 
-        # On the CLASS as well as the instance: before fit, ``feature_importances_`` is a property that raises
-        # NotFittedError on LightGBM, XGBoost and sklearn's own trees, so ``hasattr(model, ...)`` was False and every
-        # such model was refused for importance_measure='gini' - only RandomForest got through, by a name exemption.
+        # On the CLASS as well as the instance: before fit, ``feature_importances_`` is a property that raises NotFittedError on LightGBM, XGBoost and sklearn's own
+        # trees, so ``hasattr(model, ...)`` was False and every such model was refused for importance_measure='gini' - only RandomForest got through, by a name exemption.
         try:
             check_feature_importance = hasattr(type(self.model), "feature_importances_") or hasattr(self.model, "feature_importances_")
         except (AttributeError, TypeError):
             check_feature_importance = True
 
         if self.model is None:
-            # The default surrogate is refit every trial and the tree fit is ~82% of wall (profiled); sklearn's
-            # default n_jobs=None runs it single-threaded. n_jobs=-1 parallelizes the independent trees across
-            # cores - selection is bit-identical (fixed random_state makes the forest deterministic regardless
-            # of worker count). Resolved into ``model_`` so the verbatim ``self.model`` param stays None.
+            # The default surrogate is refit every trial and the tree fit is ~82% of wall (profiled); sklearn's default n_jobs=None runs it single-threaded. n_jobs=-1
+            # parallelizes the independent trees across cores - selection is bit-identical (fixed random_state makes the forest deterministic regardless of worker count).
+            # Resolved into ``model_`` so the verbatim ``self.model`` param stays None.
             if self.classification:
                 self.model_ = RandomForestClassifier(n_jobs=-1, random_state=self.random_state)
             else:
@@ -395,13 +357,11 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
 
     @staticmethod
     def _ordinal_encode_object_cols_inplace(df: pd.DataFrame) -> list[str]:
-        """Replace every object / pandas-Categorical column in ``df`` with
-        int32 ordinal codes. Returns the list of touched column names so
-        the caller can log / unit-test the path.
+        """Replace every object / pandas-Categorical column in ``df`` with int32 ordinal codes. Returns the list of touched column names so the caller can log / unit-test
+        the path.
 
-        NaN preserved as ``-1`` so the surrogate model can still split on
-        "missing"; non-NaN values get stable codes derived from the unique
-        set seen in that column (pandas Categorical default).
+        NaN preserved as ``-1`` so the surrogate model can still split on "missing"; non-NaN values get stable codes derived from the unique set seen in that column
+        (pandas Categorical default).
         """
         touched: list[str] = []
         for _col in df.columns:
@@ -411,12 +371,8 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
                 df[_col] = _ser.cat.codes.astype("int32")
                 touched.append(str(_col))
             elif pd.api.types.is_string_dtype(_dtype):
-                # Use ``is_string_dtype`` (not ``== object``) so pandas
-                # 2.1+ ``infer_string`` / pyarrow-backed string columns
-                # also get encoded. Pre-fix the ``== object`` gate
-                # missed StringDtype columns on modern pandas and the
-                # surrogate fit downstream crashed with the original
-                # "pandas dtypes must be int, float or bool" error.
+                # Use ``is_string_dtype`` (not ``== object``) so pandas 2.1+ ``infer_string`` / pyarrow-backed string columns also get encoded. Pre-fix the ``== object`` gate
+                # missed StringDtype columns on modern pandas and the surrogate fit downstream crashed with the original "pandas dtypes must be int, float or bool" error.
                 df[_col] = pd.Categorical(_ser).codes.astype("int32")
                 touched.append(str(_col))
         return touched
@@ -483,9 +439,8 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
 
         models_to_check = ("xgb", "catboost", "lgbm", "lightgbm")
 
-        # Inspect the surrogate's type to decide warn-vs-raise on NaN. This method is callable standalone
-        # (before ``check_model`` resolves ``model_``), so fall back to the verbatim constructor param when
-        # the learned attribute is not yet built.
+        # Inspect the surrogate's type to decide warn-vs-raise on NaN. This method is callable standalone (before ``check_model`` resolves ``model_``), so fall back to
+        # the verbatim constructor param when the learned attribute is not yet built.
         resolved_model = getattr(self, "model_", None)
         if resolved_model is None:
             resolved_model = self.model
@@ -502,8 +457,7 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
 
     def Check_if_chose_train_or_test_and_train_model(self):
         """
-        Decides to fit the model to either the training data or the test/unseen data a great discussion on the
-        differences can be found here.
+        Decides to fit the model to either the training data or the test/unseen data a great discussion on the differences can be found here.
 
         https://compstat-lmu.github.io/iml_methods_limitations/pfi-data.html#introduction-to-test-vs.training-data
 
@@ -511,17 +465,15 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
         if self.stratify is not None and not self.classification:
             raise ValueError("Cannot take a strtified sample from continuous variable please bucket the variable and try again !")
 
-        # Read the RESOLVED working copy (``_train_or_test_``), not the verbatim param: 'auto' importance may
-        # pin it to 'test' for held-out permutation without mutating the clone-able constructor arg. Falls back
-        # to the param for direct helper calls that bypass ``_resolve_auto_importance_measure``.
+        # Read the RESOLVED working copy (``_train_or_test_``), not the verbatim param: 'auto' importance may pin it to 'test' for held-out permutation without mutating
+        # the clone-able constructor arg. Falls back to the param for direct helper calls that bypass ``_resolve_auto_importance_measure``.
         _resolved_train_or_test = getattr(self, "_train_or_test_", None)
         train_or_test = _resolved_train_or_test if _resolved_train_or_test is not None else self.train_or_test
         if train_or_test.lower() == "test":
-            # keeping the same naming convenetion as to not add complexit later on
-            # One fixed partition unless ``resample_holdout_per_trial``. Redrawing per trial answers a real concern - with one
-            # holdout, features are removed adaptively on one partition's evidence - but
-            # bench-attempt-rejected (2026-09-24) as the default: on test_biz_val_boruta_auto_beats_gini_on_noisy_replicated it made 'auto' lose to gini on 2 of 3
-            # seeds (held-out AUC deltas -0.003 / -0.108 / -0.007) while the fixed holdout passes.
+            # keeping the same naming convenetion as to not add complexit later on One fixed partition unless ``resample_holdout_per_trial``. Redrawing per trial answers a
+            # real concern - with one holdout, features are removed adaptively on one partition's evidence - but bench-attempt-rejected (2026-09-24) as the default: on
+            # test_biz_val_boruta_auto_beats_gini_on_noisy_replicated it made 'auto' lose to gini on 2 of 3 seeds (held-out AUC deltas -0.003 / -0.108 / -0.007) while the
+            # fixed holdout passes.
             _base_seed = self.random_state
             _trial = int(getattr(self, "_current_trial_", 0) or 0)
             _resample = bool(getattr(self, "resample_holdout_per_trial", False)) and isinstance(_base_seed, (int, np.integer))
@@ -550,8 +502,7 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
 
     def Train_model(self, X, y):
         """
-        Trains Model also checks to see if the model is an instance of catboost as it needs extra parameters
-        also the try except is for models with a verbose statement
+        Trains Model also checks to see if the model is an instance of catboost as it needs extra parameters also the try except is for models with a verbose statement
 
         Parameters
         ----------
@@ -586,31 +537,22 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
         X,
     ):
         """Column-select X down to the accepted features, realigned by name."""
-        # Name-based selection: ``self.X_`` was mutated in place during fit
-        # (rejected columns dropped by ``remove_features_if_rejected``), so its
-        # column ordering is NOT the input X's ordering. Using ``X[selected]`` /
-        # ``X.loc[:, selected]`` is stable across caller-side column reordering
-        # (train vs serve drift) where the prior ``iloc[:, sorted(indices)]``
-        # silently selected the wrong columns.
+        # Name-based selection: ``self.X_`` was mutated in place during fit (rejected columns dropped by ``remove_features_if_rejected``), so its column ordering is NOT
+        # the input X's ordering. Using ``X[selected]`` / ``X.loc[:, selected]`` is stable across caller-side column reordering (train vs serve drift) where the prior
+        # ``iloc[:, sorted(indices)]`` silently selected the wrong columns.
         #
-        # Fit-state guard: surfaced iter-347 (cb,lgb regression + boruta=True,
-        # weight=recency) - the per-weight pre_pipeline path can hand a cloned
-        # (unfit) BorutaShap to ``transform`` directly, raising
-        # ``AttributeError: 'BorutaShap' object has no attribute
-        # 'selected_features_'`` and dropping the entire model from the suite.
-        # Raise the canonical sklearn NotFittedError so the caller's
-        # check_is_fitted-aware fallback path (see ``predict.py`` iter-59
-        # recovery branch and ``_pipeline_helpers._is_fitted``) can react.
+        # Fit-state guard: surfaced iter-347 (cb,lgb regression + boruta=True, weight=recency) - the per-weight pre_pipeline path can hand a cloned (unfit) BorutaShap to
+        # ``transform`` directly, raising ``AttributeError: 'BorutaShap' object has no attribute 'selected_features_'`` and dropping the entire model from the suite.
+        # Raise the canonical sklearn NotFittedError so the caller's check_is_fitted-aware fallback path (see ``predict.py`` iter-59 recovery branch and
+        # ``_pipeline_helpers._is_fitted``) can react.
         from sklearn.exceptions import NotFittedError
         if not hasattr(self, "selected_features_"):
             raise NotFittedError(
                 "BorutaShap.transform called before fit. Call fit_transform " "or fit + transform before using the selector.",
             )
-        # sklearn contract: validate the transform-time feature space against what fit saw. For a BARE ndarray
-        # (no column names to realign by) a width mismatch means the caller is transforming an unrelated frame.
-        # Named DataFrames instead rely solely on the name-based "missing selected feature" check just below -
-        # an ETL-prepended extra column (harmless width mismatch) must still realign by name and succeed, not
-        # raise here before that check gets a chance to run.
+        # sklearn contract: validate the transform-time feature space against what fit saw. For a BARE ndarray (no column names to realign by) a width mismatch means the
+        # caller is transforming an unrelated frame. Named DataFrames instead rely solely on the name-based "missing selected feature" check just below - an ETL-prepended
+        # extra column (harmless width mismatch) must still realign by name and succeed, not raise here before that check gets a chance to run.
         if not hasattr(X, "columns"):
             n_in = getattr(self, "n_features_in_", None)
             _width = X.shape[1] if getattr(X, "ndim", 1) >= 2 else None
@@ -648,12 +590,11 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
         self.accepted_ = [c for c in self.all_columns_ if c in accepted_set]
         self.tentative_ = [c for c in self.all_columns_ if c not in rejected_set and c not in accepted_set]
 
-        # Empty acceptance is a defensible-but-silent outcome (single-class target -> RF fits, importances ~0, the
-        # shadow gate accepts nothing; or every importance collapsed to ~0). Emit a logger warning so the caller gets
-        # a signal instead of an unexplained empty support_. Always on (corrective), independent of ``verbose``: a
-        # downstream selector silently keeping zero features is a failure the user must see. The two probed causes are
-        # the ones a caller can act on (degenerate target / no discriminative signal); other empty-accept cases still
-        # warn generically. ``getattr`` keeps the check robust for partially-built / pickled instances.
+        # Empty acceptance is a defensible-but-silent outcome (single-class target -> RF fits, importances ~0, the shadow gate accepts nothing; or every importance
+        # collapsed to ~0). Emit a logger warning so the caller gets a signal instead of an unexplained empty support_. Always on (corrective), independent of
+        # ``verbose``: a downstream selector silently keeping zero features is a failure the user must see. The two probed causes are the ones a caller can act on
+        # (degenerate target / no discriminative signal); other empty-accept cases still warn generically. ``getattr`` keeps the check robust for partially-built /
+        # pickled instances.
         if not self.accepted_:
             _y = getattr(self, "y_", None)
             _single_class = False
@@ -723,8 +664,7 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
 
     def store_feature_importance(self):
         """
-        Reshapes the columns in the historical feature importance scores object also adds the mean, median, max, min
-        shadow feature scores.
+        Reshapes the columns in the historical feature importance scores object also adds the mean, median, max, min shadow feature scores.
 
         Returns
         -------
@@ -747,13 +687,11 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
         """
 
         if len(self.features_to_remove_) != 0:
-            # Single-call drop instead of a per-feature loop: each in-place ``DataFrame.drop`` rebuilds the
-            # block manager, so dropping N rejected features one at a time was the dominant mlframe-side cost
-            # (profiled 1.56 s = 5.2% of a 299/120-col SHAP fit, almost all in pandas ``base.drop``). Dropping
-            # the whole list in one call rebuilds the manager once. ``errors="ignore"`` reproduces the prior
-            # per-feature ``except KeyError: pass`` exactly (a feature already dropped in a prior trial is
-            # skipped), and the resulting column set + ORDER is bit-identical to the loop (drop preserves the
-            # surviving columns' relative order regardless of how many are removed per call).
+            # Single-call drop instead of a per-feature loop: each in-place ``DataFrame.drop`` rebuilds the block manager, so dropping N rejected features one at a time was
+            # the dominant mlframe-side cost (profiled 1.56 s = 5.2% of a 299/120-col SHAP fit, almost all in pandas ``base.drop``). Dropping the whole list in one call
+            # rebuilds the manager once. ``errors="ignore"`` reproduces the prior per-feature ``except KeyError: pass`` exactly (a feature already dropped in a prior trial is
+            # skipped), and the resulting column set + ORDER is bit-identical to the loop (drop preserves the surviving columns' relative order regardless of how many are
+            # removed per call).
             self.X_ = self.X_.drop(list(self.features_to_remove_), axis=1, errors="ignore")
 
         else:
@@ -771,9 +709,8 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
 
     def create_mapping_between_cols_and_indices(self):
         """Build the column-name <-> positional-index maps used by the shadow-feature loop."""
-        # Refuse duplicate-column input - prior dict(zip(...))
-        # silently collapsed dupes to the LAST index, so any earlier-duplicated column
-        # would never be shuffled / tested by Boruta's shadow-feature loop.
+        # Refuse duplicate-column input - prior dict(zip(...)) silently collapsed dupes to the LAST index, so any earlier-duplicated column would never be shuffled /
+        # tested by Boruta's shadow-feature loop.
         cols = self.X_.columns.to_list()
         if len(set(cols)) != len(cols):
             from collections import Counter
@@ -786,13 +723,11 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
 
     def TentativeRoughFix(self):
         """
-        Sometimes no matter how many iterations are run a feature may neither be rejected or
-        accepted. This method is used in this case to make a decision on a tentative feature
-        by comparing its median importance value with the median max shadow value.
+        Sometimes no matter how many iterations are run a feature may neither be rejected or accepted. This method is used in this case to make a decision on a
+        tentative feature by comparing its median importance value with the median max shadow value.
 
-        Reads ``self.tentative_`` (the pending features) and appends the resulting decisions to
-        ``self.accepted_`` / ``self.rejected_`` in place, clearing ``self.tentative_``; does not
-        return a value.
+        Reads ``self.tentative_`` (the pending features) and appends the resulting decisions to ``self.accepted_`` / ``self.rejected_`` in place, clearing
+        ``self.tentative_``; does not return a value.
         """
 
         # history_x is promoted from ndarray to DataFrame by run() before TentativeRoughFix is ever called.
@@ -821,9 +756,8 @@ class BorutaShap(BorutaShapProtocolMixin, TransformerMixin, BaseEstimator):
 
         self.rejected_ = self.rejected_ + newly_rejected.tolist()
         self.accepted_ = self.accepted_ + newly_accepted.tolist()
-        # Every tentative feature is resolved into accepted or rejected above -- clear self.tentative_ so
-        # a caller reading it directly (or Subset(tentative=True)) doesn't see already-resolved features
-        # as still undecided.
+        # Every tentative feature is resolved into accepted or rejected above -- clear self.tentative_ so a caller reading it directly (or Subset(tentative=True)) doesn't
+        # see already-resolved features as still undecided.
         self.tentative_ = []
 
     def Subset(self, tentative=False):

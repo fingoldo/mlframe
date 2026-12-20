@@ -2,10 +2,9 @@
 collapse PURE-INTERACTION operands to 1 bin (= constant) BEFORE feature engineering, destroying
 their joint MI and thus blocking the madelon / synergy-bootstrap rescue?
 
-Hypothesis A1-7 operand_mi_preserve_binning: MDLP (nbins_strategy='mdlp' = MRMR default) minimizes
-description length vs y. A pure-interaction operand has ~0 MARGINAL MI with y, so no single split
-improves the marginal MDL -> MDLP returns the trivial 1-bin partition -> the operand is a CONSTANT
--> its JOINT MI with any partner is destroyed before FE can pair them.
+Hypothesis A1-7 operand_mi_preserve_binning: MDLP (nbins_strategy='mdlp' = MRMR default) minimizes description length vs y. A pure-interaction operand has ~0
+MARGINAL MI with y, so no single split improves the marginal MDL -> MDLP returns the trivial 1-bin partition -> the operand is a CONSTANT -> its JOINT MI with
+any partner is destroyed before FE can pair them.
 
 We test THREE binning layers per column and count bins:
   (R) RAW MDLP  -- supervised_binning.mdlp_bin_edges (the literal hypothesis target).
@@ -17,13 +16,11 @@ We test THREE binning layers per column and count bins:
 bins reported = len(inner_edges) + 1. 1 bin == collapsed-to-constant.
 
 Beds:
-  1. hard_synth (n=5000): KNOWN operands -- ia, ib (pure interaction: only ia*ib enters logit),
-     sq (quadratic: only sq^2-1 enters); strong str_* (large marginal); weak_* (small marginal);
-     noise_* (none). Count bins per known group.
+  1. hard_synth (n=5000): KNOWN operands -- ia, ib (pure interaction: only ia*ib enters logit), sq (quadratic: only sq^2-1 enters); strong str_* (large marginal);
+     weak_* (small marginal); noise_* (none). Count bins per known group.
   2. designed pure-interaction frame: y=sign(a*b), a,b ~ N(0,1) + a few marginal + noise columns.
-  3. madelon (load_real, n=2600 x 500): count how many of 500 cols collapse to 1 bin under each layer;
-     cross-tab against an lgbm-importance top-20 (madelon's informative set) -- are the informative
-     features among the MDLP-1-bin-collapsed?
+  3. madelon (load_real, n=2600 x 500): count how many of 500 cols collapse to 1 bin under each layer; cross-tab against an lgbm-importance top-20 (madelon's
+     informative set) -- are the informative features among the MDLP-1-bin-collapsed?
 
 VERDICT: CONFIRMED if operands collapse to 1 bin under RAW MDLP but keep >1 bin under quantile
 (and we report whether the PRODUCTION fallback already rescues them); REFUTED otherwise.

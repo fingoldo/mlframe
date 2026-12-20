@@ -1,12 +1,11 @@
 """Swap-noise data augmentation for tabular denoising-autoencoder training.
 
 Source: Porto Seguro Safe Driver Prediction 1st place -- trained a denoising autoencoder on train+test
-features corrupted by "swap noise" (per row, resample a fraction of columns with the SAME-COLUMN value
-taken from a randomly chosen OTHER row) rather than additive/multiplicative Gaussian noise. Swap noise keeps
-every corrupted value on its column's true marginal distribution (no out-of-range values, no distributional
-shift for skewed/categorical-coded numeric columns), which is why it out-performs Gaussian corruption for
-tabular DAEs specifically. Reused independently (same 1st-place-writeup corroboration) by MoA prediction's
-DeepInsight CNN pipeline and Santander Customer Transaction Prediction's NN augmentation.
+features corrupted by "swap noise" (per row, resample a fraction of columns with the SAME-COLUMN value taken from a randomly chosen OTHER row) rather than
+additive/multiplicative Gaussian noise. Swap noise keeps every corrupted value on its column's true marginal distribution (no out-of-range values, no
+distributional shift for skewed/categorical-coded numeric columns), which is why it out-performs Gaussian corruption for tabular DAEs specifically. Reused
+independently (same 1st-place-writeup corroboration) by MoA prediction's DeepInsight CNN pipeline and Santander Customer Transaction Prediction's NN
+augmentation.
 """
 from __future__ import annotations
 
@@ -18,8 +17,7 @@ ColumnSwapProbs = Union[Mapping[int, float], Sequence[float], np.ndarray]
 
 
 def _resolve_column_probs(column_swap_probs: ColumnSwapProbs, d: int, default: float) -> np.ndarray:
-    """Build a per-column ``(d,)`` probability array from a dict (sparse, ``default`` fills the rest) or a
-    dense array-like of length ``d``."""
+    """Build a per-column ``(d,)`` probability array from a dict (sparse, ``default`` fills the rest) or a dense array-like of length ``d``."""
     if isinstance(column_swap_probs, Mapping):
         probs = np.full(d, default, dtype=float)
         for idx, p in column_swap_probs.items():
@@ -41,8 +39,7 @@ def swap_noise_augment(
     rng: Optional[np.random.Generator] = None,
     column_swap_probs: Optional[ColumnSwapProbs] = None,
 ) -> np.ndarray:
-    """Corrupt ``X`` by replacing a fraction of each column's cells with that column's value from a
-    different, randomly permuted row.
+    """Corrupt ``X`` by replacing a fraction of each column's cells with that column's value from a different, randomly permuted row.
 
     Parameters
     ----------
@@ -55,13 +52,10 @@ def swap_noise_augment(
         ``np.random.Generator``. If None, a DETERMINISTIC ``default_rng(0)`` is created per call, so every call without ``rng`` applies the identical
         corruption (reproducible, but looping per epoch without ``rng`` trains on one fixed corruption). Pass one Generator and reuse it across epochs.
     column_swap_probs
-        Opt-in per-column override of ``swap_prob``: either a ``{column_index: prob}`` dict (columns absent
-        from the dict fall back to ``swap_prob``) or a dense length-``d`` array-like of per-column rates.
-        Lets callers corrupt noisy/low-signal columns more aggressively than clean/informative ones when
-        pretraining a denoising autoencoder -- uniform corruption wastes DAE capacity reconstructing noise
-        columns exactly while under-corrupting (and thus under-learning robust structure for) the columns
-        that actually carry signal. ``None`` (default) reproduces the original uniform-``swap_prob``
-        behavior bit-for-bit.
+        Opt-in per-column override of ``swap_prob``: either a ``{column_index: prob}`` dict (columns absent from the dict fall back to ``swap_prob``) or a dense
+        length-``d`` array-like of per-column rates. Lets callers corrupt noisy/low-signal columns more aggressively than clean/informative ones when pretraining a
+        denoising autoencoder -- uniform corruption wastes DAE capacity reconstructing noise columns exactly while under-corrupting (and thus under-learning robust
+        structure for) the columns that actually carry signal. ``None`` (default) reproduces the original uniform-``swap_prob`` behavior bit-for-bit.
 
     Returns
     -------
@@ -88,11 +82,9 @@ def swap_noise_augment(
             continue
         dest_idx = np.flatnonzero(col_mask)
         perm = rng.permutation(n)[:n_swap]
-        # Exclude self-assignment (the docstring's contract is "a genuinely different row"): an
-        # unrestricted permutation can, by chance, draw a swapped row's own index as its own
-        # replacement source (probability ~n_swap/n per cell), silently no-op'ing that cell instead
-        # of corrupting it. Bounded rejection-redraw for the colliding entries only -- collisions are
-        # rare (n_swap/n), so this converges in O(1) expected iterations.
+        # Exclude self-assignment (the docstring's contract is "a genuinely different row"): an unrestricted permutation can, by chance, draw a swapped row's own index as
+        # its own replacement source (probability ~n_swap/n per cell), silently no-op'ing that cell instead of corrupting it. Bounded rejection-redraw for the colliding
+        # entries only -- collisions are rare (n_swap/n), so this converges in O(1) expected iterations.
         self_collision = perm == dest_idx
         _max_retries = 20
         for _ in range(_max_retries):

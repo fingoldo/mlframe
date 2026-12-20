@@ -1,16 +1,11 @@
-"""Regression sensor S45 (Wave 4b): verify that the size-aware dispatcher
-for the per-bin reduction in ``_median_residual_fit`` and
-``_quantile_residual_fit`` returns numerically-identical results to the
-reference v1 pyloop across the routed size classes.
+"""Regression sensor S45 (Wave 4b): verify that the size-aware dispatcher for the per-bin reduction in ``_median_residual_fit`` and ``_quantile_residual_fit``
+returns numerically-identical results to the reference v1 pyloop across the routed size classes.
 
-The dispatcher routes to a pandas-groupby variant on small n (<=200k) and
-falls back to the numpy mask-loop on larger n. Both variants MUST agree
-bit-for-bit with the pre-dispatch reference implementation; otherwise
-discovery / scoring on composite targets silently changes value.
+The dispatcher routes to a pandas-groupby variant on small n (<=200k) and falls back to the numpy mask-loop on larger n. Both variants MUST agree bit-for-bit
+with the pre-dispatch reference implementation; otherwise discovery / scoring on composite targets silently changes value.
 
-A perf assertion is intentionally NOT included -- the measured speedup is
-modest (1.05-1.45x) and platform-noise-dominated; the numerical-identity
-sensor is the load-bearing guarantee.
+A perf assertion is intentionally NOT included -- the measured speedup is modest (1.05-1.45x) and platform-noise-dominated; the numerical-identity sensor is the
+load-bearing guarantee.
 """
 
 from __future__ import annotations

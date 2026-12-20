@@ -43,19 +43,26 @@ def test_unreadable_tree_count_is_logged(caplog: pytest.LogCaptureFixture) -> No
     assert any("could not be read" in r.getMessage() for r in caplog.records)
 
 
-def test_unreadable_catboost_params_is_logged(caplog: pytest.LogCaptureFixture) -> None:
-    """A CatBoost model whose params cannot be read is treated as symmetric and the log says so."""
+def test_catboost_params_without_a_dict_are_treated_as_symmetric_and_unreadable_ones_are_logged(caplog: pytest.LogCaptureFixture) -> None:
+    """A model whose ``get_params`` is missing or not a parameter dict is treated as symmetric; one that cannot be read is treated so too, with a warning."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap_catboost import is_nonsymmetric_catboost
 
+    assert is_nonsymmetric_catboost(object()) is False
     with caplog.at_level(logging.WARNING):
         assert is_nonsymmetric_catboost(_Broken()) is False
-    assert any("treated as symmetric" in r.getMessage() for r in caplog.records)
+    assert any("could not be read" in r.getMessage() for r in caplog.records)
 
 
-def test_unreadable_catboost_classes_is_logged(caplog: pytest.LogCaptureFixture) -> None:
-    """A CatBoost model whose classes_ cannot be read is not explained here and the log says so."""
+def test_catboost_classes_without_a_length_are_not_single_output_and_unreadable_ones_are_logged(caplog: pytest.LogCaptureFixture) -> None:
+    """``classes_`` without a length is not the single-margin case (False); ``classes_`` that cannot be read is not either, with a warning."""
     from mlframe.inference.tree_shap import TreeExplainer
 
+    class _NoLen:
+        """An estimator whose ``classes_`` has no length."""
+
+        classes_ = 3
+
+    assert TreeExplainer._catboost_single_output(_NoLen()) is False
     with caplog.at_level(logging.WARNING):
         assert TreeExplainer._catboost_single_output(_Broken()) is False
     assert any("classes_ unreadable" in r.getMessage() for r in caplog.records)

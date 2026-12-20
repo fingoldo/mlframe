@@ -1,8 +1,7 @@
 """Fairness/attribution control for the ALLrich gain found in fe_richops_bench.
 
-Main bench result: on madelon, tree_top25+ALLrich (n=121) beat tree_top25+product (n=37) by ~+0.020
-mean AUC. But ALLrich adds 96 engineered columns vs products' 12 -> the gain could be feature-COUNT
-capacity, not the operator class. This control disentangles it on the two real beds:
+Main bench result: on madelon, tree_top25+ALLrich (n=121) beat tree_top25+product (n=37) by ~+0.020 mean AUC. But ALLrich adds 96 engineered columns vs
+products' 12 -> the gain could be feature-COUNT capacity, not the operator class. This control disentangles it on the two real beds:
 
   base               = tree_top25 raw (25)  -- substrate
   +product           = base + a*b for the 12 pairs        (37)  -- products-only reference

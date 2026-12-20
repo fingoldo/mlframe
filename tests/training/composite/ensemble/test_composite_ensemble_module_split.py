@@ -1,12 +1,8 @@
-"""Wave 101 (2026-05-21): split training/composite_ensemble.py
-(1292 lines) into composite_ensemble.py (now 588 lines) + new
-_composite_cross_target_ensemble.py (744 lines).
+"""Wave 101 (2026-05-21): split training/composite_ensemble.py (1292 lines) into composite_ensemble.py (now 588 lines) + new _composite_cross_target_ensemble.py
+(744 lines).
 
-Moved to the sibling file: the ``CompositeCrossTargetEnsemble`` class
-(~710 lines). The class is the central composite-target ensemble type,
-re-exported from ``composite_ensemble`` so every existing caller
-(``from mlframe.training.composite.ensemble import CompositeCrossTargetEnsemble``)
-keeps working unchanged.
+Moved to the sibling file: the ``CompositeCrossTargetEnsemble`` class (~710 lines). The class is the central composite-target ensemble type, re-exported from
+``composite_ensemble`` so every existing caller (``from mlframe.training.composite.ensemble import CompositeCrossTargetEnsemble``) keeps working unchanged.
 """
 
 from __future__ import annotations
@@ -59,8 +55,7 @@ def test_sibling_owns_the_moved_class() -> None:
 
 
 def test_from_uniform_weights_round_trip() -> None:
-    """Functional smoke: the moved class's from_uniform_weights factory
-    still constructs a valid instance after the split."""
+    """Functional smoke: the moved class's from_uniform_weights factory still constructs a valid instance after the split."""
     import numpy as np
     from mlframe.training.composite.ensemble import CompositeCrossTargetEnsemble
 

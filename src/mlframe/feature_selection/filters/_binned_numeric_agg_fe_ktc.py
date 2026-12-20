@@ -1,4 +1,4 @@
-"""Kernel-tuning entry of ``_binned_numeric_agg_fe._centered_moments_njit`` (mean and centred sums of squares, cubes and fourth powers of one column): host numba against the device
+"""Kernel-tuning entry of ``_binned_numeric_agg_moments._centered_moments_njit`` (mean and centred sums of squares, cubes and fourth powers of one column): host numba against the device
 twin, swept in every placement. Both sides return a four-element array; the key is the row count."""
 
 from __future__ import annotations

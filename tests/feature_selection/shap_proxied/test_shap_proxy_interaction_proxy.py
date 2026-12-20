@@ -154,19 +154,14 @@ def _best_subset(cands, names):
 
 
 def test_biz_val_interaction_proxy_beats_additive_on_competing_xor():
-    """Mean delta across 3 seeds must clear +0.12 honest-holdout AUC; measured mean ~+0.24, individual
-    seeds ~+0.22..+0.26. Averaged (not per-seed asserted) for the same reason the sibling
-    ``test_biz_val_hybrid_cooccur_gain_beats_count_on_interaction_bed`` averages across seeds: this
-    pipeline chains two brute-force top-N rankings (additive brier loss, then interaction-aware
-    re-rank) whose winner can be a razor-thin margin apart from the runner-up on some seeds -- CI's
-    Linux XGBoost build occasionally lands the additive search's own top-1 pick on a genuine XOR pair
-    (rather than the expected chance-level cross-pair confound) purely from its own SHAP-value
-    noise, zeroing that one seed's delta even though the interaction mechanism itself is intact
-    (reproduced locally: at these exact parameters delta=0.0 occurs on an occasional seed while the
-    other two stay ~+0.22-0.26 -- confirmed NOT a fixture-size/signal-strength issue, since widening n
-    or the XOR coefficient made the interaction proxy's OWN recovery less reliable instead of more).
-    Averaging across 3 seeds keeps a wide margin (mean ~0.16-0.24) even when one seed lands on this
-    single-point-of-failure zero, while still catching a genuine regression across all three.
+    """Mean delta across 3 seeds must clear +0.12 honest-holdout AUC; measured mean ~+0.24, individual seeds ~+0.22..+0.26. Averaged (not per-seed asserted) for the
+    same reason the sibling ``test_biz_val_hybrid_cooccur_gain_beats_count_on_interaction_bed`` averages across seeds: this pipeline chains two brute-force top-N
+    rankings (additive brier loss, then interaction-aware re-rank) whose winner can be a razor-thin margin apart from the runner-up on some seeds -- CI's Linux
+    XGBoost build occasionally lands the additive search's own top-1 pick on a genuine XOR pair (rather than the expected chance-level cross-pair confound) purely
+    from its own SHAP-value noise, zeroing that one seed's delta even though the interaction mechanism itself is intact (reproduced locally: at these exact
+    parameters delta=0.0 occurs on an occasional seed while the other two stay ~+0.22-0.26 -- confirmed NOT a fixture-size/signal-strength issue, since widening n
+    or the XOR coefficient made the interaction proxy's OWN recovery less reliable instead of more). Averaging across 3 seeds keeps a wide margin (mean ~0.16-0.24)
+    even when one seed lands on this single-point-of-failure zero, while still catching a genuine regression across all three.
 
     At cap=2 the additive proxy keeps one operand per XOR pair (AUC ~chance); the interaction proxy
     keeps a full pair (AUC ~0.76). A regression in the per-row interaction term drops the ratio to ~0."""

@@ -1,5 +1,4 @@
-"""iter75 bench: ShapProxiedFS default ``cluster_backend='auto'`` vs explicit ``'pearson'`` at
-two regimes.
+"""iter75 bench: ShapProxiedFS default ``cluster_backend='auto'`` vs explicit ``'pearson'`` at two regimes.
 
 Regime A: width=2000 / n_rows=5000 - auto picks SU (under default auto cap 2000).
 Regime B: width=10000 / n_rows=10000 (C3-style) - auto falls back to Pearson (above auto cap).

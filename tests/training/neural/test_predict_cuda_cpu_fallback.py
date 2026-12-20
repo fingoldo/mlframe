@@ -1,18 +1,12 @@
 """Regression: ``prediction_trainer.predict(...)`` CUDA-runtime errors
-(``illegal memory access`` / OOM / ``device-side assert``) must trigger
-a one-shot CPU fallback inside ``PytorchLightningEstimator._predict_
-common`` instead of propagating and killing the whole suite.
+(``illegal memory access`` / OOM / ``device-side assert``) must trigger a one-shot CPU fallback inside ``PytorchLightningEstimator._predict_ common`` instead of
+propagating and killing the whole suite.
 
-Driven by iter293 (2026-05-26): concurrent GPU usage on a single host
-during a multi-process fuzz run made predict step hit
-``CUDA error: an illegal memory access was encountered`` and the
-exception killed the whole train/predict cycle for that combo. The
-narrow CPU retry catches CUDA-fingerprinted RuntimeError and runs
-``Trainer(accelerator='cpu').predict`` exactly once; the underlying
-CUDA fault stays visible as a WARNING.
+Driven by iter293 (2026-05-26): concurrent GPU usage on a single host during a multi-process fuzz run made predict step hit ``CUDA error: an illegal memory
+access was encountered`` and the exception killed the whole train/predict cycle for that combo. The narrow CPU retry catches CUDA-fingerprinted RuntimeError and
+runs ``Trainer(accelerator='cpu').predict`` exactly once; the underlying CUDA fault stays visible as a WARNING.
 
-These tests monkey-patch ``L.Trainer.predict`` so the fault is
-deterministic on any host regardless of GPU availability.
+These tests monkey-patch ``L.Trainer.predict`` so the fault is deterministic on any host regardless of GPU availability.
 """
 
 from __future__ import annotations
@@ -52,8 +46,7 @@ def _make_regressor():
 
 
 def test_predict_cpu_fallback_on_cuda_runtime_error(caplog, monkeypatch):
-    """First Trainer.predict call raises a CUDA RuntimeError; estimator
-    must retry on CPU and the second call must succeed."""
+    """First Trainer.predict call raises a CUDA RuntimeError; estimator must retry on CPU and the second call must succeed."""
     import lightning as L
     import torch
 
@@ -70,8 +63,7 @@ def test_predict_cpu_fallback_on_cuda_runtime_error(caplog, monkeypatch):
                 "CUDA kernel errors might be asynchronously reported at some "
                 "other API call, so the stacktrace below might be incorrect."
             )
-        # Second call (CPU fallback) -- return a dummy 1-batch prediction.
-        # Use real torch.zeros so downstream torch.cat works.
+        # Second call (CPU fallback) -- return a dummy 1-batch prediction. Use real torch.zeros so downstream torch.cat works.
         return [torch.zeros(8, 1)]
 
     np.random.seed(0)
@@ -80,14 +72,12 @@ def test_predict_cpu_fallback_on_cuda_runtime_error(caplog, monkeypatch):
     est = _make_regressor()
     est.fit(X, y, eval_set=(X, y))
 
-    # Reset call count -- ``fit()`` calls trainer.fit() not predict(), so
-    # the counter is still 0, but be defensive in case fit() did probe.
+    # Reset call count -- ``fit()`` calls trainer.fit() not predict(), so the counter is still 0, but be defensive in case fit() did probe.
     invocations["count"] = 0
     monkeypatch.setattr(L.Trainer, "predict", _fake_predict)
 
-    # Force the predict path to think the trainer wanted CUDA so the
-    # narrow ``trainer_params.get('accelerator') in ('cuda', 'gpu', 'auto')``
-    # filter fires. We mutate the post-fit instance.
+    # Force the predict path to think the trainer wanted CUDA so the narrow ``trainer_params.get('accelerator') in ('cuda', 'gpu', 'auto')`` filter fires. We mutate
+    # the post-fit instance.
     est.trainer_params = {**est.trainer_params, "accelerator": "cuda"}
 
     caplog.set_level(logging.WARNING, logger="mlframe.training.neural.base")
@@ -101,12 +91,9 @@ def test_predict_cpu_fallback_on_cuda_runtime_error(caplog, monkeypatch):
 
 
 def test_predict_3rd_tier_cuda_fail_moves_model_to_cpu_before_retry(caplog, monkeypatch):
-    """iter420 regression: when the FIRST CPU fallback ALSO raises a CUDA
-    error (context already invalidated), the recovery path hides CUDA at
-    the torch module level AND moves ``self.model`` to CPU. Pre-fix the
-    third-tier retry left model parameters on the invalidated GPU and
-    Lightning re-raised the same illegal-memory-access. Surfaced on c0005
-    LTR 2026-05-27."""
+    """iter420 regression: when the FIRST CPU fallback ALSO raises a CUDA error (context already invalidated), the recovery path hides CUDA at the torch module level
+    AND moves ``self.model`` to CPU. Pre-fix the third-tier retry left model parameters on the invalidated GPU and Lightning re-raised the same
+    illegal-memory-access. Surfaced on c0005 LTR 2026-05-27."""
     import lightning as L
     import torch
 
@@ -117,8 +104,7 @@ def test_predict_3rd_tier_cuda_fail_moves_model_to_cpu_before_retry(caplog, monk
         """Fake predict."""
         invocations["count"] += 1
         if invocations["count"] in (1, 2):
-            # First call: GPU path. Second call: first CPU retry, which
-            # also fails with CUDA fingerprint (context invalidated).
+            # First call: GPU path. Second call: first CPU retry, which also fails with CUDA fingerprint (context invalidated).
             raise RuntimeError("CUDA error: an illegal memory access was encountered")
         # Third call: only succeeds if model is now on CPU.
         return [torch.zeros(8, 1)]
@@ -153,8 +139,7 @@ def test_predict_3rd_tier_cuda_fail_moves_model_to_cpu_before_retry(caplog, monk
 
 
 def test_predict_non_cuda_runtime_error_still_raises(monkeypatch):
-    """Narrow filter sanity: a non-CUDA RuntimeError must propagate so
-    we don't mask genuine training bugs as transient CUDA faults."""
+    """Narrow filter sanity: a non-CUDA RuntimeError must propagate so we don't mask genuine training bugs as transient CUDA faults."""
     import lightning as L
 
     np.random.seed(0)

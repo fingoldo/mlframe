@@ -1,11 +1,9 @@
 """Regression tests for MEDIUM findings in neural/ + ranker_suite + ranking.
 
-Wave 3 of the 2026-05-17 audit. Each test pins a specific fix; tests fail on
-pre-fix code and pass on post-fix.
+Wave 3 of the 2026-05-17 audit. Each test pins a specific fix; tests fail on pre-fix code and pass on post-fix.
 
 Categories covered (matches the wave 3 prompt enumeration):
-- Correctness: BCEWithLogits dtype, lengths=0 pack_padded_sequence,
-  multilabel argmax, content-hash predict cache.
+- Correctness: BCEWithLogits dtype, lengths=0 pack_padded_sequence, multilabel argmax, content-hash predict cache.
 - Numerical: R2 single-sample NaN guard.
 - Performance: ThreadPool sequencing threshold, _ranks_within_group vectorised.
 - API: ensemble silent method fallthrough warn, catboost init_kwargs ordering.
@@ -29,9 +27,7 @@ pytest.importorskip("lightning")
 
 
 def test_m_neu_02_pack_padded_sequence_handles_zero_length() -> None:
-    """Pre-fix: any zero-length entry in the lengths tensor raised RuntimeError
-    in pack_padded_sequence. Post-fix clamps to >=1 and the encoder still runs.
-    """
+    """Pre-fix: any zero-length entry in the lengths tensor raised RuntimeError in pack_padded_sequence. Post-fix clamps to >=1 and the encoder still runs."""
     from mlframe.training.neural._recurrent_config import RecurrentConfig, InputMode, RNNType
     from mlframe.training.neural.recurrent import RecurrentTorchModel
 
@@ -69,20 +65,17 @@ def test_m_neu_02_pack_padded_sequence_handles_zero_length() -> None:
 
 
 def test_m_neu_03_multilabel_argmax_not_used() -> None:
-    """Pre-fix: ``compute_metrics`` did ``raw_predictions.argmax(dim=1)``
-    unconditionally; for multilabel (each output independent binary) argmax
-    over the label dim returns a single class index per row, which is wrong.
+    """Pre-fix: ``compute_metrics`` did ``raw_predictions.argmax(dim=1)`` unconditionally; for multilabel (each output independent binary) argmax over the label dim
+    returns a single class index per row, which is wrong.
 
-    Post-fix: argmax only computed for multi-class; multilabel uses sigmoid >= 0.5
-    per-label threshold; regression / binary single-output skips the metric.
+    Post-fix: argmax only computed for multi-class; multilabel uses sigmoid >= 0.5 per-label threshold; regression / binary single-output skips the metric.
     """
     from mlframe.training.neural.flat import MLPTorchModel
     from mlframe.training.neural.base import MetricSpec
 
     K = 3
     network = torch.nn.Linear(4, K)
-    # accuracy-style metric: requires argmax preds. Post-fix should pass per-label
-    # thresholded shape (N, K), not a scalar-class shape (N,).
+    # accuracy-style metric: requires argmax preds. Post-fix should pass per-label thresholded shape (N, K), not a scalar-class shape (N,).
     captured: dict = {}
 
     def _acc_like(y_true, y_score):
@@ -106,9 +99,8 @@ def test_m_neu_03_multilabel_argmax_not_used() -> None:
 
 
 def test_m_neu_03_regression_argmax_skipped() -> None:
-    """For dim==1 regression logits, argmax has no semantic meaning. Pre-fix
-    crashed with ``argmax`` on a 1-D tensor producing a scalar; post-fix skips
-    the metric silently.
+    """For dim==1 regression logits, argmax has no semantic meaning. Pre-fix crashed with ``argmax`` on a 1-D tensor producing a scalar; post-fix skips the metric
+    silently.
     """
     from mlframe.training.neural.flat import MLPTorchModel
     from mlframe.training.neural.base import MetricSpec
@@ -136,9 +128,8 @@ def test_m_neu_03_regression_argmax_skipped() -> None:
 
 
 def test_m_neu_03_cpu_cache_no_id_collision() -> None:
-    """Pre-fix: cpu numpy memoisation keyed on id(preds); id values get reused
-    after garbage collection across loop iterations, returning the wrong cached
-    array for a different tensor. Post-fix keys on a tag string (argmax / softmax / raw).
+    """Pre-fix: cpu numpy memoisation keyed on id(preds); id values get reused after garbage collection across loop iterations, returning the wrong cached array for a
+    different tensor. Post-fix keys on a tag string (argmax / softmax / raw).
     """
     from mlframe.training.neural.flat import MLPTorchModel
     from mlframe.training.neural.base import MetricSpec
@@ -181,9 +172,8 @@ def test_m_neu_03_cpu_cache_no_id_collision() -> None:
 
 
 def test_m_neu_13_content_hash_distinguishes_subtle_changes() -> None:
-    """Pre-fix hash sampled (shape, dtype, first/mid/last value) - two arrays
-    that agreed on those returned the same cached prediction. Post-fix hashes
-    the full tobytes payload so any single-cell change invalidates the cache.
+    """Pre-fix hash sampled (shape, dtype, first/mid/last value) - two arrays that agreed on those returned the same cached prediction. Post-fix hashes the full
+    tobytes payload so any single-cell change invalidates the cache.
     """
     from mlframe.training.neural.recurrent import _RecurrentWrapperBase
 
@@ -207,9 +197,7 @@ def test_m_neu_13_content_hash_distinguishes_subtle_changes() -> None:
 
 
 def test_m_neu_08_ranks_within_group_correctness_and_perf() -> None:
-    """Verify both correctness (rank assignment) and that the lexsort path
-    handles many groups without quadratic blow-up.
-    """
+    """Verify both correctness (rank assignment) and that the lexsort path handles many groups without quadratic blow-up."""
     from mlframe.training.ranking.ranking import _ranks_within_group, _group_starts_from_ids
 
     # Tiny correctness case.
@@ -218,8 +206,7 @@ def test_m_neu_08_ranks_within_group_correctness_and_perf() -> None:
     sort_idx, group_starts = _group_starts_from_ids(group_ids)
     # data already sorted by group; scores[sort_idx] == scores.
     ranks = _ranks_within_group(scores[sort_idx], group_starts, descending=True)
-    # group 0: scores [0.1, 0.9, 0.5] desc-ranks should be [3, 1, 2]
-    # group 1: scores [0.3, 0.7] desc-ranks [2, 1]
+    # group 0: scores [0.1, 0.9, 0.5] desc-ranks should be [3, 1, 2] group 1: scores [0.3, 0.7] desc-ranks [2, 1]
     assert list(ranks.astype(int)) == [3, 1, 2, 2, 1]
 
 
@@ -272,8 +259,7 @@ def test_m_neu_09_ensemble_method_conflict_is_rejected() -> None:
 
 
 def test_m_neu_10_obj_kwargs_win_over_model_kwargs(caplog) -> None:
-    """Pre-fix: model_kwargs overrode obj_kwargs via ``{**obj_kwargs, **model_kwargs}``,
-    so a caller-passed ``loss_function`` silently clobbered the strategy-chosen
+    """Pre-fix: model_kwargs overrode obj_kwargs via ``{**obj_kwargs, **model_kwargs}``, so a caller-passed ``loss_function`` silently clobbered the strategy-chosen
     ranking objective. Post-fix logs a WARN AND obj_kwargs wins (reversed ordering).
     """
     # Pure-logic shim of the relevant branch.
@@ -294,11 +280,9 @@ def test_m_neu_10_obj_kwargs_win_over_model_kwargs(caplog) -> None:
 
 
 def test_m_neu_11_no_lazy_import_in_create_dataset(monkeypatch) -> None:
-    """ThreadPoolExecutor was lazily imported inside _create_dataset on every
-    fit/predict pass. Post-fix it is imported once at module top of the module
-    that defines _create_dataset (the recurrent monolith was carved into
-    submodules; _create_dataset now lives in _recurrent_wrapper_base --
-    recurrent_dataset_helpers is a pure re-export shim over it).
+    """ThreadPoolExecutor was lazily imported inside _create_dataset on every fit/predict pass. Post-fix it is imported once at module top of the module that defines
+    _create_dataset (the recurrent monolith was carved into submodules; _create_dataset now lives in _recurrent_wrapper_base -- recurrent_dataset_helpers is a pure
+    re-export shim over it).
 
     The fan-out above 100k sequences must go through the module-level name: a per-call import would bypass this spy.
     """
@@ -334,9 +318,8 @@ def test_m_neu_11_no_lazy_import_in_create_dataset(monkeypatch) -> None:
 
 
 def test_m_neu_11_no_lazy_xxhash_in_cache_key() -> None:
-    """Hash backend (xxhash / hashlib) was imported per-call inside
-    _compute_cache_key. Post-fix _HAS_XXHASH + _hashlib are module-top of the
-    module that defines _compute_cache_key (carved into _recurrent_cat_embeddings).
+    """Hash backend (xxhash / hashlib) was imported per-call inside _compute_cache_key. Post-fix _HAS_XXHASH + _hashlib are module-top of the module that defines
+    _compute_cache_key (carved into _recurrent_cat_embeddings).
     """
     import ast
 
@@ -345,9 +328,8 @@ def test_m_neu_11_no_lazy_xxhash_in_cache_key() -> None:
     assert hasattr(ce, "_HAS_XXHASH")
     assert hasattr(ce, "_hashlib")
 
-    # Presence at module top does not EXCLUDE the per-call import: a module that hoists the names and still
-    # runs `import xxhash` inside `_compute_cache_key` satisfies both hasattr checks while the regression --
-    # an import executed on every call of a hot-path function -- is fully intact. Assert the absence directly.
+    # Presence at module top does not EXCLUDE the per-call import: a module that hoists the names and still runs `import xxhash` inside `_compute_cache_key` satisfies
+    # both hasattr checks while the regression -- an import executed on every call of a hot-path function -- is fully intact. Assert the absence directly.
     from tests._source_ast import module_ast
 
     _tree = module_ast(ce)
@@ -362,10 +344,8 @@ def test_m_neu_11_no_lazy_xxhash_in_cache_key() -> None:
 
 
 def test_m_neu_11_no_lazy_import_in_mlp_ranker_fit() -> None:
-    """``MLPRanker.fit`` invoked ``_import_lightning()`` again on every fit.
-    Post-fix the module-top resolved ``_L_MODULE`` is reused; the EarlyStopping
-    callback is also hoisted to ``_EarlyStopping`` so the try/except isn't on
-    the hot fit path.
+    """``MLPRanker.fit`` invoked ``_import_lightning()`` again on every fit. Post-fix the module-top resolved ``_L_MODULE`` is reused; the EarlyStopping callback is
+    also hoisted to ``_EarlyStopping`` so the try/except isn't on the hot fit path.
     """
     import ast
 
@@ -374,9 +354,8 @@ def test_m_neu_11_no_lazy_import_in_mlp_ranker_fit() -> None:
     assert hasattr(rk, "_L_MODULE")
     assert hasattr(rk, "_EarlyStopping")
 
-    # Same shape: the module-top names can exist while `fit` still calls `_import_lightning()` on every fit.
-    # Checked on the AST rather than by substring -- the fix's own explanatory comment quotes the old call, so a
-    # substring search matches the comment and fails on correct code.
+    # Same shape: the module-top names can exist while `fit` still calls `_import_lightning()` on every fit. Checked on the AST rather than by substring -- the fix's
+    # own explanatory comment quotes the old call, so a substring search matches the comment and fails on correct code.
 
     from tests._source_ast import function_ast
 
@@ -395,10 +374,8 @@ def test_m_neu_11_no_lazy_import_in_mlp_ranker_fit() -> None:
 
 
 def test_m_neu_13a_dataloader_generator_seeded_reproducibility() -> None:
-    """Two wrappers with the same random_state must produce identical shuffle
-    orders. Pre-fix DataLoader without explicit generator pulled from the
-    global torch RNG, so two wrappers w/ same self.random_state produced
-    different batches when other torch RNG users were interleaved.
+    """Two wrappers with the same random_state must produce identical shuffle orders. Pre-fix DataLoader without explicit generator pulled from the global torch RNG,
+    so two wrappers w/ same self.random_state produced different batches when other torch RNG users were interleaved.
     """
     from mlframe.training.neural.recurrent import (
         RecurrentClassifierWrapper,
@@ -448,8 +425,7 @@ def test_m_neu_13a_dataloader_generator_seeded_reproducibility() -> None:
 
 
 def test_m_neu_14_set_epoch_called_each_epoch() -> None:
-    """Pre-fix: no callback advanced GroupBatchSampler._epoch; every epoch
-    visited queries in the same shuffled order (seed-fixed). Post-fix the
+    """Pre-fix: no callback advanced GroupBatchSampler._epoch; every epoch visited queries in the same shuffled order (seed-fixed). Post-fix the
     _SamplerSetEpochCallback bumps _epoch on every train_epoch_start.
     """
     from mlframe.training.neural.ranker import (
@@ -487,12 +463,10 @@ def test_m_neu_14_set_epoch_called_each_epoch() -> None:
 
 
 def test_m_neu_r2_single_sample_skipped() -> None:
-    """torchmetrics.R2Score returns NaN with <2 samples (variance undefined).
-    Logging a NaN val_r2 stalls EarlyStopping silently. Post-fix skips the R2
-    update when batch size < 2.
+    """torchmetrics.R2Score returns NaN with <2 samples (variance undefined). Logging a NaN val_r2 stalls EarlyStopping silently. Post-fix skips the R2 update when
+    batch size < 2.
     """
-    # Minimal smoke: invoke validation_step on a 1-sample batch and ensure no
-    # NaN propagates into the model's val_r2 internal state.
+    # Minimal smoke: invoke validation_step on a 1-sample batch and ensure no NaN propagates into the model's val_r2 internal state.
     from mlframe.training.neural._recurrent_config import RecurrentConfig, InputMode
     from mlframe.training.neural.recurrent import RecurrentTorchModel
 

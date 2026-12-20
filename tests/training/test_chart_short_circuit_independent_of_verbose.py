@@ -1,11 +1,8 @@
 """Regression: the chart-render kill-switch must fire regardless of verbose.
 
-INV-5 bug class: the block that clears ``output_config.plot_file`` when the run
-is non-interactive and ``save_charts=False`` lived inside ``if verbose:``. A
-``verbose=0`` run with a stale non-empty ``plot_file`` would then render 100+
-charts to a temp dir nobody sees (~60s wasted on 1M-row multiclass). The gating
-computation + mutation are now hoisted out of the verbose block; only the INFO
-log lines stay verbose-gated.
+INV-5 bug class: the block that clears ``output_config.plot_file`` when the run is non-interactive and ``save_charts=False`` lived inside ``if verbose:``. A
+``verbose=0`` run with a stale non-empty ``plot_file`` would then render 100+ charts to a temp dir nobody sees (~60s wasted on 1M-row multiclass). The gating
+computation + mutation are now hoisted out of the verbose block; only the INFO log lines stay verbose-gated.
 """
 
 from __future__ import annotations

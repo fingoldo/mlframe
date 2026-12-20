@@ -1,23 +1,18 @@
 """Regression tests for the shared-memory-staged histogram kernel in ``batch_pair_mi_cuda_row_chunked``.
 
 Root cause (2026-07-10 wellbore 100k-row ncu profiling, admin-elevated to get past ``ERR_NVGPUCTRPERM``):
-the row-chunked kernel's plain global-atomics design achieved 99.22% occupancy but only 2.53% compute
-throughput -- ncu's Warp State Statistics attributed 93.5% of the 703.7-cycle average stall between
-issued instructions to "LG Throttle" (the L1 instruction queue for local/global memory operations
-staying full), with ncu's own guidance reading "avoid redundant global memory accesses... combine
-multiple lower-width memory operations into fewer wider memory operations". Each thread issued 2 GLOBAL
-atomic adds PER ROW processed (up to chunk_rows per block -- 79,237 at the profiled shape), a volume the
-LG queue could not keep up with.
+the row-chunked kernel's plain global-atomics design achieved 99.22% occupancy but only 2.53% compute throughput -- ncu's Warp State Statistics attributed 93.5%
+of the 703.7-cycle average stall between issued instructions to "LG Throttle" (the L1 instruction queue for local/global memory operations staying full), with
+ncu's own guidance reading "avoid redundant global memory accesses... combine multiple lower-width memory operations into fewer wider memory operations". Each
+thread issued 2 GLOBAL atomic adds PER ROW processed (up to chunk_rows per block -- 79,237 at the profiled shape), a volume the LG queue could not keep up with.
 
-The fix (:func:`_cuda_hist_kernel_shared_factory`) mirrors what :func:`_cuda_kernel_factory`'s original
-non-chunked kernel already does: stage counts in a per-block dynamic SHARED-memory buffer (int32, fast,
-on-chip) and flush to the persistent global int64 accumulator once per histogram cell, cutting global
+The fix (:func:`_cuda_hist_kernel_shared_factory`) mirrors what :func:`_cuda_kernel_factory`'s original non-chunked kernel already does: stage counts in a
+per-block dynamic SHARED-memory buffer (int32, fast, on-chip) and flush to the persistent global int64 accumulator once per histogram cell, cutting global
 atomic traffic from O(chunk_rows) to O(max_joint*n_classes_y) per block. Gated by
 :func:`_hist_kernel_shared_fits_budget` on the device's actual per-block shared-memory budget; falls
-back to the plain global-atomics kernel when the histogram is too large to stage (never over-allocates
-shared memory, never a correctness risk). Measured 1.34x faster end-to-end at the production shape
-(n_samples=79,237, one pair-subchunk of 5,427 pairs, max_joint=441, n_classes_y=20: 2.157s -> 1.613s),
-bit-identical to both the CPU reference and the global-only kernel.
+back to the plain global-atomics kernel when the histogram is too large to stage (never over-allocates shared memory, never a correctness risk). Measured 1.34x
+faster end-to-end at the production shape (n_samples=79,237, one pair-subchunk of 5,427 pairs, max_joint=441, n_classes_y=20: 2.157s -> 1.613s), bit-identical
+to both the CPU reference and the global-only kernel.
 """
 
 from __future__ import annotations
@@ -45,16 +40,14 @@ def _build_pair_inputs(n_samples, n_cols, nbins_val, n_classes_y, seed=0):
 
 
 def test_hist_kernel_shared_fits_budget_at_production_shape():
-    """The production shape from the wellbore profiling run (max_joint=441, n_classes_y=20) must fit
-    the shared-memory budget -- this is the shape the fix targets."""
+    """The production shape from the wellbore profiling run (max_joint=441, n_classes_y=20) must fit the shared-memory budget -- this is the shape the fix targets."""
     n = bpmg._hist_kernel_shared_fits_budget(max_joint=441, n_classes_y=20)
     assert n > 0
     assert n == (441 * 20 + 441) * 4
 
 
 def test_hist_kernel_shared_fits_budget_rejects_oversized_histogram():
-    """A pathologically large max_joint*n_classes_y combination must be rejected (0 bytes), not
-    silently truncated or over-allocated."""
+    """A pathologically large max_joint*n_classes_y combination must be rejected (0 bytes), not silently truncated or over-allocated."""
     n = bpmg._hist_kernel_shared_fits_budget(max_joint=4000, n_classes_y=30)
     assert n == 0
 

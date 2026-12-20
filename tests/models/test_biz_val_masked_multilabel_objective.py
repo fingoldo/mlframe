@@ -1,11 +1,10 @@
 """biz_value test for ``models.masked_multilabel_objective``.
 
 Source: 4th_santander-product-recommendation.md -- flattened row*label labels with a "don't care" sentinel
-for already-owned products, avoiding the row-explosion group-ranking API. When ownership correlates with true
-propensity (a realistic confound: customers likely to want a product often already own it), naively coding
-"already owned" as a negative label systematically teaches the model that propensity-correlated features
-predict NON-acquisition -- exactly backwards. Masking those cells out of the loss entirely should recover
-materially better held-out discrimination on the genuinely-undetermined (not-yet-owned) cells.
+for already-owned products, avoiding the row-explosion group-ranking API. When ownership correlates with true propensity (a realistic confound: customers likely
+to want a product often already own it), naively coding "already owned" as a negative label systematically teaches the model that propensity-correlated features
+predict NON-acquisition -- exactly backwards. Masking those cells out of the loss entirely should recover materially better held-out discrimination on the
+genuinely-undetermined (not-yet-owned) cells.
 """
 
 from __future__ import annotations
@@ -135,11 +134,9 @@ def _make_imbalanced_multilabel_data(n_rows: int, n_features: int, seed: int):
 
 
 def test_biz_val_masked_objective_class_weighting_beats_uniform_on_rare_labels():
-    # a single shared model over all flattened (row, label) cells: with max_depth=2 and few boosting rounds,
-    # split/round budget is scarce, so which label's loss dominates each round's gain calculation matters --
-    # the common class (40% positive, ~10x the other classes' sample-weighted gradient mass) crowds out the
-    # rare classes' splits under uniform weighting. This is precisely the shared-capacity effect inverse-
-    # frequency weighting is meant to counter.
+    # a single shared model over all flattened (row, label) cells: with max_depth=2 and few boosting rounds, split/round budget is scarce, so which label's loss
+    # dominates each round's gain calculation matters -- the common class (40% positive, ~10x the other classes' sample-weighted gradient mass) crowds out the rare
+    # classes' splits under uniform weighting. This is precisely the shared-capacity effect inverse-frequency weighting is meant to counter.
     """Biz val masked objective class weighting beats uniform on rare labels."""
     n_rows, n_features = 5000, 8
     X_flat, y, dont_care_mask, n_labels = _make_imbalanced_multilabel_data(n_rows, n_features, seed=3)
@@ -169,9 +166,8 @@ def test_biz_val_masked_objective_class_weighting_beats_uniform_on_rare_labels()
     label_idx_test = np.tile(np.arange(n_labels), n_rows)[split:]
 
     rare_mask = care_test & np.isin(label_idx_test, [1, 2, 3])
-    # rare-class positives are ~4% of cells; ROC-AUC is dominated by the easy majority of true negatives and
-    # barely moves, while average precision (PR-AUC) is far more sensitive to ranking the few true positives
-    # correctly -- the metric that actually matters for "did upweighting the rare class help find it".
+    # rare-class positives are ~4% of cells; ROC-AUC is dominated by the easy majority of true negatives and barely moves, while average precision (PR-AUC) is far
+    # more sensitive to ranking the few true positives correctly -- the metric that actually matters for "did upweighting the rare class help find it".
     ap_uniform_rare = float(average_precision_score(y_true_test[rare_mask], pred_uniform[rare_mask]))
     ap_weighted_rare = float(average_precision_score(y_true_test[rare_mask], pred_weighted[rare_mask]))
 
@@ -278,9 +274,8 @@ def test_masked_objective_non_default_sentinel_survives_float32_roundtrip():
     """MODELS-6: care_mask must still recognize the sentinel after it has round-tripped through XGBoost's
     internal float32 label storage, for a sentinel value not exactly representable in float32.
 
-    Real DMatrix.get_label() returns labels already rounded to float32 precision -- a sentinel like pi
-    (outside {0, 1}, but not float32-exact) would silently fail the old exact-float64-equality check for
-    ANY cell it was written to, leaking a "don't care" cell into the loss as a bogus real label."""
+    Real DMatrix.get_label() returns labels already rounded to float32 precision -- a sentinel like pi (outside {0, 1}, but not float32-exact) would silently fail
+    the old exact-float64-equality check for ANY cell it was written to, leaking a "don't care" cell into the loss as a bogus real label."""
     class _FakeDMatrix:
         """Mimics get_label() returning labels already rounded to float32, like the real XGBoost DMatrix."""
 

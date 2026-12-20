@@ -1,14 +1,11 @@
 """Unit tests for the extreme-AR + group-aware model-skip decision.
 
-The skip is a COST optimisation: on a group-aware split + lag1~1.0 RAW
-target, neural nets collapse (and are dropped by the ensemble gate anyway),
-so skip the expensive fit. Critically it must:
-  * fire ONLY on the RAW target, NEVER on a composite (diff/linres/residual
-    targets bound the variance -- neural nets belong there);
+The skip is a COST optimisation: on a group-aware split + lag1~1.0 RAW target, neural nets collapse (and are dropped by the ensemble gate anyway), so skip the
+expensive fit. Critically it must:
+  * fire ONLY on the RAW target, NEVER on a composite (diff/linres/residual targets bound the variance -- neural nets belong there);
   * gate the whole neural family (mlp/ngb/lstm/gru/rnn/transformer);
   * NEVER gate trees (cb/xgb/lgb) or, by default, the linear family;
-  * still report ``fired`` for the MLP so its weight_decay / output-act
-    protections engage even when the hard skip is disabled.
+  * still report ``fired`` for the MLP so its weight_decay / output-act protections engage even when the hard skip is disabled.
 """
 
 from __future__ import annotations

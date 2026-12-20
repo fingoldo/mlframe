@@ -1,10 +1,8 @@
-"""The usability lists must NOT embed full-n training arrays in the fitted/pickled estimator
-(audit, 2026-06-13).
+"""The usability lists must NOT embed full-n training arrays in the fitted/pickled estimator (audit, 2026-06-13).
 
-`support_linear_` / `support_universal_` hold `UsableCandidate`s; the greedy needs their full-n
-`values` arrays DURING selection, but `transform_usability` replays each feature from its `recipe`
-(or a raw column by name) and never reads `values`. Keeping them would embed the TRAINING DATA in the
-pickle (privacy leak + ~n*8 bytes per selected candidate of bloat). build_usability_lists clears them.
+`support_linear_` / `support_universal_` hold `UsableCandidate`s; the greedy needs their full-n `values` arrays DURING selection, but `transform_usability`
+replays each feature from its `recipe` (or a raw column by name) and never reads `values`. Keeping them would embed the TRAINING DATA in the pickle (privacy
+leak + ~n*8 bytes per selected candidate of bloat). build_usability_lists clears them.
 """
 
 from __future__ import annotations

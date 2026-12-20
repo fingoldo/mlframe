@@ -1,11 +1,10 @@
 """Regression + biz_value tests for the Wave-4 feature-selection fixes (A1-01..13).
 
 Covers:
-  A1-01 groups: strict_groups raises; warn-only path stamps groups_ignored_ into fit metadata.
-  A1-04 rename: skip_retraining_on_same_content alias; same-shape-different-y does NOT replay a cached fit.
-  A1-06 identity-cache y-correlation gate: distinct uncorrelated target is refused; correlated target hits.
-  A1-09 medoid SU corr_method: SU captures non-monotone redundancy Pearson misses.
-  A1-13 fallback metadata: fallback_used_ + fallback_metadata_ populated when the count floor fires.
+  A1-01 groups: strict_groups raises; warn-only path stamps groups_ignored_ into fit metadata. A1-04 rename: skip_retraining_on_same_content alias;
+  same-shape-different-y does NOT replay a cached fit. A1-06 identity-cache y-correlation gate: distinct uncorrelated target is refused; correlated target hits.
+  A1-09 medoid SU corr_method: SU captures non-monotone redundancy Pearson misses. A1-13 fallback metadata: fallback_used_ + fallback_metadata_ populated when the
+  count floor fires.
 """
 
 from __future__ import annotations

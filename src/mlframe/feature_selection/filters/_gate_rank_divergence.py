@@ -21,6 +21,7 @@ import os
 from typing import Any, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.core.shared import median_sorted
 from numba import njit, prange
 
@@ -184,7 +185,7 @@ def gate_divergence(mat: np.ndarray, y: np.ndarray, probe_idx: "list[int]", nbin
     y = np.asarray(y).ravel()
     if y.shape[0] != mat.shape[0]:
         raise ValueError(f"gate_divergence: y has {y.shape[0]} rows, mat has {mat.shape[0]}")
-    if not np.isfinite(mat).all():
+    if not all_finite(mat):
         return None
     order = probe_orders(mat[:, probe_idx])
     classes, y_dense = np.unique(y, return_inverse=True)
@@ -258,24 +259,29 @@ def _device_block(cp: Any, mat: Any, meds: Any, y: Any, n_classes: int, probe_id
 
 def gate_divergence_device(cp: Any, mat: Any, y: Any, probe_idx: "list[int]", nbins: int, medians: Any = None) -> Optional[np.ndarray]:
     """Device form of :func:`gate_divergence` for the resident finite matrix ``mat`` ``(n, p)`` and class codes ``y`` (a device vector); the columns go through in column blocks of
-    ``_DEVICE_BLOCK_BYTES`` of temporaries. ``medians`` (device, ``(p,)``) when the caller already has them. A host ``(p,)`` double precision vector, or ``None`` on any device fault."""
+    ``_DEVICE_BLOCK_BYTES`` of temporaries. ``medians`` (device, ``(p,)``) when the caller already has them. A host ``(p,)`` double precision vector, or ``None`` on any device fault.
+    """
     try:
         n, p = int(mat.shape[0]), int(mat.shape[1])
         classes, y_dense = cp.unique(y, return_inverse=True)
         y32 = y_dense.astype(cp.int32).ravel()
         n_classes = int(classes.size)
         width = max(1, _DEVICE_BLOCK_BYTES // max(1, n * _DEVICE_BYTES_PER_CELL))
-        meds = medians if medians is not None else cp.median(mat, axis=0)
-        parts = []
-        for lo in range(0, p, width):
-            hi = min(p, lo + width)
+        # the medians are taken per block (a whole-matrix median sorts a copy of the matrix, 120 MB at 100000 x 300, outside the blocks' out-of-memory retry); the probe columns' once
+        probe_meds = medians[list(probe_idx)] if medians is not None else cp.median(mat[:, list(probe_idx)], axis=0)
+        from ._device_blocks import run_column_blocks
+
+        def block_work(lo: int, hi: int) -> Any:
+            """Divergence of the columns ``lo:hi``; a block that runs out of device memory is retried by ``run_column_blocks`` at half the width instead of leaving the whole walk to the host."""
             # the probe columns must be inside every block: they are gathered from the full matrix by index, so each block carries them as its first columns
             block = mat[:, lo:hi]
             probe_cols = mat[:, list(probe_idx)]
             full = cp.concatenate([probe_cols, block], axis=1)
-            meds_full = cp.concatenate([meds[list(probe_idx)], meds[lo:hi]])
+            meds_full = cp.concatenate([probe_meds, medians[lo:hi] if medians is not None else cp.median(block, axis=0)])
             res = _device_block(cp, full, meds_full, y32, n_classes, list(range(len(probe_idx))), nbins)
-            parts.append(res[len(probe_idx) :])
+            return res[len(probe_idx) :]
+
+        parts = run_column_blocks(cp, p, width, block_work)
         return np.asarray(cp.asnumpy(cp.concatenate(parts)), dtype=np.float64)  # Intentional float64: statistic vector
     except Exception as exc:
         log_throttle(logger, "gate_rank_divergence_device_gate_divergence_unavailable", logging.WARNING, "device gate divergence unavailable (%s: %s)", type(exc).__name__, exc)

@@ -1,6 +1,5 @@
-"""Coverage for metrics.classification._threshold_optimization.optimal_threshold, previously
-untested. Validated by brute-force: sweep every candidate threshold, recompute the target metric via
-sklearn, and confirm the O(n log n) incremental-sweep kernel's arg-max matches."""
+"""Coverage for metrics.classification._threshold_optimization.optimal_threshold, previously untested. Validated by brute-force: sweep every candidate threshold,
+recompute the target metric via sklearn, and confirm the O(n log n) incremental-sweep kernel's arg-max matches."""
 
 from __future__ import annotations
 

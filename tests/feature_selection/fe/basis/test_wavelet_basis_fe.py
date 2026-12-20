@@ -1,10 +1,7 @@
-"""Unit + biz_value + cProfile triad for the Haar wavelet / localized
-multiresolution basis (backlog #13, 2026-06-09).
+"""Unit + biz_value + cProfile triad for the Haar wavelet / localized multiresolution basis (backlog #13, 2026-06-09).
 
-A Haar wavelet captures a LOCALIZED bump / multiscale piecewise structure --
-``y`` jumps only inside a narrow sub-window of x, or has step/contrast structure
-at several scales at once -- a signal shape the catalog cannot: Fourier is GLOBAL
-(Gibbs-rings a bump), the cubic B-spline's FIXED quantile knots smooth a narrow
+A Haar wavelet captures a LOCALIZED bump / multiscale piecewise structure -- ``y`` jumps only inside a narrow sub-window of x, or has step/contrast structure at
+several scales at once -- a signal shape the catalog cannot: Fourier is GLOBAL (Gibbs-rings a bump), the cubic B-spline's FIXED quantile knots smooth a narrow
 bump away, and rounding is a global flat-step quantiser.
 
 UNIT contracts:
@@ -14,24 +11,17 @@ UNIT contracts:
 * the dispatcher routes the ``orth_wavelet`` kind;
 * held-out scale-selection bounds the candidate count (<= max_legs).
 
-BIZ_VALUE contracts (the decisive ones -- a Haar leg is NON-monotone, hence
-MI-VISIBLE, so the value IS measurable as held-out incremental information /
+BIZ_VALUE contracts (the decisive ones -- a Haar leg is NON-monotone, hence MI-VISIBLE, so the value IS measurable as held-out incremental information /
 Ridge R^2 of the leg SET over raw x):
-* LOCALIZED-STEP WIN: held-out Ridge R^2 of [x, Haar leg set] BEATS the best
-  Fourier leg set AND the best B-spline leg set on a dyadic step fixture;
-* MULTISCALE WIN: on a step + narrow bump the Haar set beats the global Fourier
-  set (Gibbs) -- the multiresolution showcase;
-* SMOOTH COMPLEMENTARITY: on y = sin(2*pi*x) Fourier WINS and the Haar set does
-  NOT beat it (proves it is localized-complementary, not a Fourier-clone), and
-  the admission gate admits ZERO legs on smooth data.
+* LOCALIZED-STEP WIN: held-out Ridge R^2 of [x, Haar leg set] BEATS the best Fourier leg set AND the best B-spline leg set on a dyadic step fixture;
+* MULTISCALE WIN: on a step + narrow bump the Haar set beats the global Fourier set (Gibbs) -- the multiresolution showcase;
+* SMOOTH COMPLEMENTARITY: on y = sin(2*pi*x) Fourier WINS and the Haar set does NOT beat it (proves it is localized-complementary, not a Fourier-clone), and the
+  admission gate admits ZERO legs on smooth data.
 
-DEFAULT-PATH contracts (the operator is DEFAULT-ON, 2026-06-09): the win must
-manifest with a plain ``MRMR()`` (no opt-in flag) and self-limit to zero columns
+DEFAULT-PATH contracts (the operator is DEFAULT-ON, 2026-06-09): the win must manifest with a plain ``MRMR()`` (no opt-in flag) and self-limit to zero columns
 on data without localized structure:
-* a localized-step target gets a Haar leg selected into support on the default
-  transform output;
-* on pure noise / a smooth sin / the canonical pair-FE fixture the default path
-  retains ZERO wavelet legs (no spurious columns, canonical recovery intact).
+* a localized-step target gets a Haar leg selected into support on the default transform output;
+* on pure noise / a smooth sin / the canonical pair-FE fixture the default path retains ZERO wavelet legs (no spurious columns, canonical recovery intact).
 """
 
 from __future__ import annotations
@@ -66,8 +56,7 @@ def _heldout_r2(feat_cols, y):
 
 
 def _best_set_r2(legs, x, y, k=4):
-    """Held-out Ridge R^2 of [x, top-k legs by train-side MI] -- the real
-    operator behaviour (small scale-selected SET, not a single leg)."""
+    """Held-out Ridge R^2 of [x, top-k legs by train-side MI] -- the real operator behaviour (small scale-selected SET, not a single leg)."""
     from mlframe.feature_selection.filters._wavelet_basis_fe import _binned_mi
 
     n = len(y)
@@ -127,8 +116,7 @@ def _spline_set(x, lo, hi, n_inner=8, degree=3):
 #                                   UNIT                                       #
 # --------------------------------------------------------------------------- #
 def test_dyadic_haar_leg_closed_form():
-    """psi_{j,k} is +1 on the left half, -1 on the right half of the dyadic cell
-    [k/2^j, (k+1)/2^j), 0 outside."""
+    """psi_{j,k} is +1 on the left half, -1 on the right half of the dyadic cell [k/2^j, (k+1)/2^j), 0 outside."""
     from mlframe.feature_selection.filters._wavelet_basis_fe import _dyadic_haar_leg
 
     z = np.linspace(0.0, 1.0, 1001)
@@ -147,8 +135,7 @@ def test_dyadic_haar_leg_closed_form():
 
 
 def test_recipe_replay_is_leak_safe_and_bit_exact():
-    """The emitted column == apply_recipe replay byte-for-byte, and the recipe
-    reads only X (no y)."""
+    """The emitted column == apply_recipe replay byte-for-byte, and the recipe reads only X (no y)."""
     from mlframe.feature_selection.filters._wavelet_basis_fe_recipes import (
         generate_wavelet_features,
         build_orth_wavelet_recipe,
@@ -195,8 +182,7 @@ def test_dispatcher_routes_orth_wavelet():
 
 
 def test_pure_noise_admits_no_wavelet():
-    """Held-out scale-selection + the incremental gate reject every leg on pure
-    noise -> 0 legs."""
+    """Held-out scale-selection + the incremental gate reject every leg on pure noise -> 0 legs."""
     from mlframe.feature_selection.filters._wavelet_basis_fe_recipes import (
         hybrid_wavelet_fe_with_recipes,
     )
@@ -220,13 +206,10 @@ def test_pure_noise_admits_no_wavelet():
 
 def test_noise_columns_admit_no_wavelet_with_correlated_target():
     """Regression: noise columns must emit 0 wavelet legs even when y carries strong
-    signal from OTHER (non-noise) columns. The held-out incremental MI of a leg over
-    binned raw noise x is finite-sample positively biased AND high-variance on the
-    small held-out slice, so a bare absolute floor lets a chance noise leg through
-    (it rode on the nonzero baseline MI of a y correlated to the signal columns). The
-    permutation-null gate (subtract the worst shuffle's incremental MI) must reject all
-    noise legs. Pre-fix this emitted 5 noise legs on the n=1500 / seed=49 sensor mesh,
-    which polluted the DCD tau-auto calibration and broke the 5-pack clustering."""
+    signal from OTHER (non-noise) columns. The held-out incremental MI of a leg over binned raw noise x is finite-sample positively biased AND high-variance on the
+    small held-out slice, so a bare absolute floor lets a chance noise leg through (it rode on the nonzero baseline MI of a y correlated to the signal columns). The
+    permutation-null gate (subtract the worst shuffle's incremental MI) must reject all noise legs. Pre-fix this emitted 5 noise legs on the n=1500 / seed=49 sensor
+    mesh, which polluted the DCD tau-auto calibration and broke the 5-pack clustering."""
     from mlframe.feature_selection.filters._wavelet_basis_fe_recipes import (
         hybrid_wavelet_fe_with_recipes,
     )
@@ -252,8 +235,7 @@ def test_noise_columns_admit_no_wavelet_with_correlated_target():
 
 
 def test_scale_selection_bounds_candidate_count():
-    """Even on a richly localized column the emitted leg count is capped at
-    max_legs (candidate-explosion control)."""
+    """Even on a richly localized column the emitted leg count is capped at max_legs (candidate-explosion control)."""
     from mlframe.feature_selection.filters._wavelet_basis_fe_recipes import (
         generate_wavelet_features,
     )
@@ -277,8 +259,7 @@ def test_scale_selection_bounds_candidate_count():
 #                                 BIZ_VALUE                                    #
 # --------------------------------------------------------------------------- #
 def test_bizval_localized_step_beats_fourier_and_spline():
-    """Decisive WIN: on a dyadic step y=1[x>0.5] the Haar leg SET held-out Ridge
-    R^2 beats the best Fourier set AND the best B-spline set."""
+    """Decisive WIN: on a dyadic step y=1[x>0.5] the Haar leg SET held-out Ridge R^2 beats the best Fourier set AND the best B-spline set."""
     rng = np.random.default_rng(3)
     x = rng.uniform(0, 1, N)
     y = (x > 0.5).astype(float) + rng.normal(0, 0.3, N)
@@ -292,8 +273,7 @@ def test_bizval_localized_step_beats_fourier_and_spline():
 
 
 def test_bizval_multiscale_beats_fourier():
-    """MULTISCALE showcase: step + narrow bump -> Haar set beats the global
-    Fourier set (Gibbs rings the discontinuities)."""
+    """MULTISCALE showcase: step + narrow bump -> Haar set beats the global Fourier set (Gibbs rings the discontinuities)."""
     rng = np.random.default_rng(4)
     x = rng.uniform(0, 1, N)
     y = (x > 0.5).astype(float) + 0.8 * ((x > 0.75) & (x < 0.875)) + rng.normal(0, 0.25, N)
@@ -305,8 +285,7 @@ def test_bizval_multiscale_beats_fourier():
 
 
 def test_bizval_smooth_complementarity_fourier_wins():
-    """COMPLEMENTARITY control: on y=sin(2*pi*x) Fourier WINS and the Haar set
-    does NOT beat it -> Haar is localized-complementary, not a Fourier clone."""
+    """COMPLEMENTARITY control: on y=sin(2*pi*x) Fourier WINS and the Haar set does NOT beat it -> Haar is localized-complementary, not a Fourier clone."""
     rng = np.random.default_rng(5)
     x = rng.uniform(0, 1, N)
     y = np.sin(2 * np.pi * x) + rng.normal(0, 0.3, N)
@@ -318,8 +297,7 @@ def test_bizval_smooth_complementarity_fourier_wins():
 
 
 def test_bizval_smooth_admits_zero_legs():
-    """The admission gate's complementarity guard admits ZERO wavelet legs on a
-    smooth sin column (Fourier owns that regime)."""
+    """The admission gate's complementarity guard admits ZERO wavelet legs on a smooth sin column (Fourier owns that regime)."""
     from mlframe.feature_selection.filters._wavelet_basis_fe_recipes import (
         hybrid_wavelet_fe_with_recipes,
     )
@@ -344,8 +322,7 @@ def test_bizval_smooth_admits_zero_legs():
 
 
 def test_bizval_localized_step_admits_legs():
-    """The gate DOES admit legs on a localized step (positive control for the
-    complementarity test above)."""
+    """The gate DOES admit legs on a localized step (positive control for the complementarity test above)."""
     from mlframe.feature_selection.filters._wavelet_basis_fe_recipes import (
         hybrid_wavelet_fe_with_recipes,
     )
@@ -367,8 +344,7 @@ def test_bizval_localized_step_admits_legs():
 #                              DEFAULT-PATH                                    #
 # --------------------------------------------------------------------------- #
 def test_default_on_selects_wavelet_on_localized_step():
-    """A plain MRMR() (no opt-in) selects a Haar leg into support on a localized
-    step target, and transform() replays it leak-free."""
+    """A plain MRMR() (no opt-in) selects a Haar leg into support on a localized step target, and transform() replays it leak-free."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     rng = np.random.default_rng(6)
@@ -385,8 +361,7 @@ def test_default_on_selects_wavelet_on_localized_step():
 
 
 def test_default_on_canonical_recovery_not_perturbed():
-    """On the canonical pair-FE fixture y=a^2/b+log(c)*sin(d) the wavelet stage
-    admits ZERO legs -> it does NOT perturb genuine pair-FE recovery."""
+    """On the canonical pair-FE fixture y=a^2/b+log(c)*sin(d) the wavelet stage admits ZERO legs -> it does NOT perturb genuine pair-FE recovery."""
     from mlframe.feature_selection.filters._wavelet_basis_fe_recipes import (
         hybrid_wavelet_fe_with_recipes,
     )
@@ -409,12 +384,10 @@ def test_default_on_canonical_recovery_not_perturbed():
 def test_the_leg_caps_bound_what_the_stage_emits(capsys):
     """The stage stays cheap because the held-out MAD floor and the ``max_legs`` cap bound the leg count.
 
-    That count is the contract, and it is what this test now asserts. The previous form timed
-    ``hybrid_wavelet_fe_with_recipes`` with `cProfile.Profile()` enabled around the timed region and
-    asserted `elapsed < 5.0` -- a number anchored to one host, inflated by a profiler whose overhead scales
-    with call count (and so with the Python version and with NUMBA_DISABLE_JIT=1), and equally green if the
-    caps were removed on a box fast enough to absorb the extra legs. The profile is still printed, from
-    outside any assertion, because it is genuinely useful in the perf log.
+    That count is the contract, and it is what this test now asserts. The previous form timed ``hybrid_wavelet_fe_with_recipes`` with `cProfile.Profile()` enabled
+    around the timed region and asserted `elapsed < 5.0` -- a number anchored to one host, inflated by a profiler whose overhead scales with call count (and so with
+    the Python version and with NUMBA_DISABLE_JIT=1), and equally green if the caps were removed on a box fast enough to absorb the extra legs. The profile is still
+    printed, from outside any assertion, because it is genuinely useful in the perf log.
     """
     import cProfile
     import io
@@ -502,12 +475,10 @@ def test_binned_mi_histogram_bit_identical_to_legacy_double_loop(monkeypatch):
     """perf iter47: the bincount joint-histogram rewrite of ``_binned_mi`` must be bit-identical
     to the prior double-loop across ternary-Haar-leg, discrete-class, and continuous-y inputs.
 
-    This is a CPU-vs-CPU bit-identity contract, so it is pinned to the CPU ``_binned_mi`` path: a
-    suite-global ``MLFRAME_FE_GPU_STRICT`` or ``MLFRAME_CMI_GPU`` routes ``_binned_mi`` to the GPU twin
-    (``_binnedmi_gpu_enabled``) whose float reduction order differs at ~1e-16, which would break the exact
-    ``==`` here (STRICT is selection-equivalent, not bit-identical). Clearing those flags keeps this
-    contract on the CPU bincount path; the GPU twin's selection-equivalence is covered by
-    ``test_wavelet_batched_mi_parity``."""
+    This is a CPU-vs-CPU bit-identity contract, so it is pinned to the CPU ``_binned_mi`` path: a suite-global ``MLFRAME_FE_GPU_STRICT`` or ``MLFRAME_CMI_GPU``
+    routes ``_binned_mi`` to the GPU twin (``_binnedmi_gpu_enabled``) whose float reduction order differs at ~1e-16, which would break the exact ``==`` here (STRICT
+    is selection-equivalent, not bit-identical). Clearing those flags keeps this contract on the CPU bincount path; the GPU twin's selection-equivalence is covered
+    by ``test_wavelet_batched_mi_parity``."""
     monkeypatch.delenv("MLFRAME_FE_GPU_STRICT", raising=False)
     monkeypatch.delenv("MLFRAME_FE_GPU_STRICT_RESIDENT", raising=False)
     monkeypatch.delenv("MLFRAME_CMI_GPU", raising=False)

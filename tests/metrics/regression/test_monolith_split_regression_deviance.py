@@ -1,7 +1,6 @@
 """Sensor: ``_regression_extras.py`` deviance carve into ``_regression_deviance.py``.
 
-Verifies parent + ``metrics.core`` re-export identity AND calls into the moved
-kernels (forcing the njit compile + cross-ref resolution), with sklearn parity.
+Verifies parent + ``metrics.core`` re-export identity AND calls into the moved kernels (forcing the njit compile + cross-ref resolution), with sklearn parity.
 """
 
 from __future__ import annotations
@@ -50,9 +49,8 @@ def test_deviance_invalid_rows_return_nan():
 def test_general_tweedie_pow_reuse_matches_sklearn_tightly():
     """General-kernel pow-reuse (yp**(2-p) == yp**(1-p)*yp) must stay bit-tight to sklearn.
 
-    Pins the optimization that drops one variable-exponent pow per row; a regression to a
-    separate yp**(2-p) call would not move this assertion, but any algebraic mistake would.
-    Covers 1<p<2 (compound Poisson-Gamma), p>2, p>3 and the y_true==0 support branch.
+    Pins the optimization that drops one variable-exponent pow per row; a regression to a separate yp**(2-p) call would not move this assertion, but any algebraic
+    mistake would. Covers 1<p<2 (compound Poisson-Gamma), p>2, p>3 and the y_true==0 support branch.
     """
     from sklearn.metrics import mean_tweedie_deviance
     from mlframe.metrics.regression._regression_deviance import fast_tweedie_deviance

@@ -1,11 +1,9 @@
 """biz_value test for ``models.additive_interaction_diagnostic``.
 
-The win: on a purely additive dataset (no true feature interactions), the ``num_leaves=2`` additive-only
-model should nearly match the full model's CV score (high ``additive_signal_ratio``, no interaction
-engineering recommended). On a purely interaction-driven dataset (target = product of two features, zero
-marginal/additive signal), the additive model should score far worse than the full model (low/negative
-ratio, interaction engineering correctly recommended) -- the diagnostic must actually distinguish the two
-regimes, not just report a number.
+The win: on a purely additive dataset (no true feature interactions), the ``num_leaves=2`` additive-only model should nearly match the full model's CV score
+(high ``additive_signal_ratio``, no interaction engineering recommended). On a purely interaction-driven dataset (target = product of two features, zero
+marginal/additive signal), the additive model should score far worse than the full model (low/negative ratio, interaction engineering correctly recommended) --
+the diagnostic must actually distinguish the two regimes, not just report a number.
 """
 
 from __future__ import annotations
@@ -45,12 +43,10 @@ def test_biz_val_additive_interaction_diagnostic_distinguishes_additive_from_int
 
 
 def test_additive_interaction_diagnostic_pandas_series_y_with_nondefault_index_matches_ndarray():
-    """MODELS-9 (2026-08-05 audit): _cv_score indexed y[train_idx]/y[test_idx] directly; for a pandas
-    Series y with a non-default index (the common real-world case -- e.g. a Series carried over from an
-    upstream .sample()/.sort_values() call), this performs LABEL-based indexing instead of positional,
-    silently misaligning train/test rows against cv_splits' positional index arrays. Pins that passing y
-    as a pandas Series with a shuffled (non-default) index gives the SAME result as the equivalent plain
-    ndarray."""
+    """MODELS-9 (2026-08-05 audit): _cv_score indexed y[train_idx]/y[test_idx] directly; for a pandas Series y with a non-default index (the common real-world case --
+    e.g. a Series carried over from an upstream .sample()/.sort_values() call), this performs LABEL-based indexing instead of positional, silently misaligning
+    train/test rows against cv_splits' positional index arrays. Pins that passing y as a pandas Series with a shuffled (non-default) index gives the SAME result as
+    the equivalent plain ndarray."""
     rng = np.random.default_rng(1)
     n = 800
     X = rng.normal(0, 1, (n, 3))

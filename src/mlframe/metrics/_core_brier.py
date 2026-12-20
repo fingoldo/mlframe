@@ -1,6 +1,5 @@
-"""Brier score kernels + scorers, carved out of ``_core_auc_brier.py`` to keep it under the 1k LOC
-ceiling. Public symbols are re-exported from ``_core_auc_brier.py`` (and transitively from
-``mlframe.metrics``) so existing importers are unaffected.
+"""Brier score kernels + scorers, carved out of ``_core_auc_brier.py`` to keep it under the 1k LOC ceiling. Public symbols are re-exported from
+``_core_auc_brier.py`` (and transitively from ``mlframe.metrics``) so existing importers are unaffected.
 """
 
 from __future__ import annotations
@@ -27,16 +26,13 @@ _BRIER_REDUCTION_CHUNKS = 256  # fixed, data-independent partition: see ``_fast_
 
 @numba.njit(**NUMBA_NJIT_PARAMS, parallel=True)
 def _fast_brier_score_loss_par(y_true: np.ndarray, y_prob: np.ndarray) -> float:
-    """Parallel variant. ~7.7x faster than seq at N=10M (verified
-    on 8-thread numba runtime). Loses to seq below N~50k due to
-    thread-spawn overhead -- the public ``fast_brier_score_loss``
-    wrapper auto-dispatches based on N.
+    """Parallel variant. ~7.7x faster than seq at N=10M (verified on 8-thread numba runtime). Loses to seq below N~50k due to thread-spawn overhead -- the public
+    ``fast_brier_score_loss`` wrapper auto-dispatches based on N.
 
-    The sum is accumulated into a FIXED number of per-chunk partials and combined in chunk order, not as a bare
-    ``prange`` reduction: a bare one combines the per-thread partials in whatever order the threads finish, so the same
-    input gave a different last ulp on every call (measured: five runs of the same 300k-row report returned five
-    distinct Brier values, and ICE inherited the drift). The partition depends only on ``n``, so the result is
-    reproducible across runs, thread counts and the sort backend upstream."""
+    The sum is accumulated into a FIXED number of per-chunk partials and combined in chunk order, not as a bare ``prange`` reduction: a bare one combines the
+    per-thread partials in whatever order the threads finish, so the same input gave a different last ulp on every call (measured: five runs of the same 300k-row
+    report returned five distinct Brier values, and ICE inherited the drift). The partition depends only on ``n``, so the result is reproducible across runs, thread
+    counts and the sort backend upstream."""
     n = len(y_true)
     n_chunks = _BRIER_REDUCTION_CHUNKS if n >= _BRIER_REDUCTION_CHUNKS else 1
     chunk = (n + n_chunks - 1) // n_chunks
@@ -57,12 +53,9 @@ def _fast_brier_score_loss_par(y_true: np.ndarray, y_prob: np.ndarray) -> float:
 
 @numba.njit(**NUMBA_NJIT_PARAMS)
 def _fast_brier_checked_seq(y_true: np.ndarray, y_prob: np.ndarray) -> float:
-    """Fused validation + Brier in ONE pass. Returns nan if any ``y_prob`` is
-    non-finite or outside [0, 1] (``not (0.0 <= p <= 1.0)`` catches nan/inf AND
-    out-of-range in a single comparison), else the mean squared error. Replaces the
-    3 separate numpy reduction passes (isfinite, min, max) the Python wrapper did
-    before the kernel -- those dominated the cost (~80% at n=1M). Brier value is
-    bit-identical to ``_fast_brier_score_loss_seq`` on valid input."""
+    """Fused validation + Brier in ONE pass. Returns nan if any ``y_prob`` is non-finite or outside [0, 1] (``not (0.0 <= p <= 1.0)`` catches nan/inf AND out-of-range
+    in a single comparison), else the mean squared error. Replaces the 3 separate numpy reduction passes (isfinite, min, max) the Python wrapper did before the
+    kernel -- those dominated the cost (~80% at n=1M). Brier value is bit-identical to ``_fast_brier_score_loss_seq`` on valid input."""
     n = len(y_true)
     s = 0.0
     bad = 0
@@ -79,9 +72,8 @@ def _fast_brier_checked_seq(y_true: np.ndarray, y_prob: np.ndarray) -> float:
 
 @numba.njit(**NUMBA_NJIT_PARAMS, parallel=True)
 def _fast_brier_checked_par(y_true: np.ndarray, y_prob: np.ndarray) -> float:
-    """Parallel fused validation + Brier, over the same fixed chunk partition as ``_fast_brier_score_loss_par`` so the
-    value is reproducible run to run. ``bad`` stays an ordinary count (integer addition is order-independent). See
-    ``_fast_brier_checked_seq``."""
+    """Parallel fused validation + Brier, over the same fixed chunk partition as ``_fast_brier_score_loss_par`` so the value is reproducible run to run. ``bad`` stays
+    an ordinary count (integer addition is order-independent). See ``_fast_brier_checked_seq``."""
     n = len(y_true)
     n_chunks = _BRIER_REDUCTION_CHUNKS if n >= _BRIER_REDUCTION_CHUNKS else 1
     chunk = (n + n_chunks - 1) // n_chunks
@@ -106,29 +98,22 @@ def _fast_brier_checked_par(y_true: np.ndarray, y_prob: np.ndarray) -> float:
     return s / n
 
 
-# Crossover threshold for parallel kernels. See ``_numba_params.py`` (SSOT).
-# Sum-reduction kernels (brier, log loss, prf1 counts) parallel-win from
-# N~50-100k upwards. Multilabel row-loop kernels (subset accuracy, jaccard)
-# win from N~10-50k. Conservative thresholds chosen to avoid the lose-band
-# at low N.
+# Crossover threshold for parallel kernels. See ``_numba_params.py`` (SSOT). Sum-reduction kernels (brier, log loss, prf1 counts) parallel-win from N~50-100k
+# upwards. Multilabel row-loop kernels (subset accuracy, jaccard) win from N~10-50k. Conservative thresholds chosen to avoid the lose-band at low N.
 
 
 def fast_brier_score_loss(y_true: np.ndarray, y_prob: np.ndarray) -> float:
     """Brier score (mean squared error of probabilities), auto seq/par.
 
-    Sequential numba kernel below ~100k rows (cold-start cost
-    of the parallel runtime exceeds the per-element gain). Parallel
-    kernel above the threshold -- 7.7x faster at N=10M on an 8-thread
-    runtime. Tunable via ``_PARALLEL_REDUCTION_THRESHOLD``.
+    Sequential numba kernel below ~100k rows (cold-start cost of the parallel runtime exceeds the per-element gain). Parallel kernel above the threshold -- 7.7x
+    faster at N=10M on an 8-thread runtime. Tunable via ``_PARALLEL_REDUCTION_THRESHOLD``.
 
-    Returns ``np.nan`` on out-of-[0,1] or NaN probabilities, mirroring
-    ``fast_log_loss_binary``: the kernels would otherwise square whatever
-    garbage was passed and report a plausible-looking but meaningless score.
+    Returns ``np.nan`` on out-of-[0,1] or NaN probabilities, mirroring ``fast_log_loss_binary``: the kernels would otherwise square whatever garbage was passed and
+    report a plausible-looking but meaningless score.
     """
     _check_equal_length(y_true, y_prob)
-    # Fused validation + Brier: the finite/[0,1] guard now happens INSIDE the njit
-    # sweep (single pass) instead of 3 separate numpy reductions (isfinite/min/max)
-    # that dominated wall time (~80% at n=1M). nan on invalid probs, unchanged.
+    # Fused validation + Brier: the finite/[0,1] guard now happens INSIDE the njit sweep (single pass) instead of 3 separate numpy reductions (isfinite/min/max) that
+    # dominated wall time (~80% at n=1M). nan on invalid probs, unchanged.
     if len(y_true) == 0:
         return float(np.nan)
     y_true = np.asarray(y_true)
@@ -156,10 +141,8 @@ def brier_and_precision_score(
 ) -> float:
     """precision_score - fast_brier_score_loss when both thresholds pass, else 0.
 
-    Brier must be <= brier_threshold and precision must be >= precision_threshold
-    (at a 0.5 decision boundary) for a non-zero result. Useful as a conservative
-    optimisation objective that rewards only models that are simultaneously
-    calibrated AND precise at the top.
+    Brier must be <= brier_threshold and precision must be >= precision_threshold (at a 0.5 decision boundary) for a non-zero result. Useful as a conservative
+    optimisation objective that rewards only models that are simultaneously calibrated AND precise at the top.
     """
     from ._core_precision_mape import fast_precision
 
@@ -173,11 +156,9 @@ def brier_and_precision_score(
     if not np.isfinite(brier) or brier > brier_threshold:
         return 0.0
     y_pred = (y_proba > 0.5).astype(int)
-    # This is a strictly binary scorer. A multiclass y_true (labels outside {0, 1}) is a real input-contract
-    # violation that must surface, not be silently ignored -- fast_precision(nclasses=2) would drop the extra
-    # classes and report a corrupted precision, so validate before the numba kernel (mirrors what sklearn's
-    # precision_score raised on this input). Returning 0.0 here would make the model-selection scorer report
-    # the worst value and silently change which model wins.
+    # This is a strictly binary scorer. A multiclass y_true (labels outside {0, 1}) is a real input-contract violation that must surface, not be silently ignored --
+    # fast_precision(nclasses=2) would drop the extra classes and report a corrupted precision, so validate before the numba kernel (mirrors what sklearn's
+    # precision_score raised on this input). Returning 0.0 here would make the model-selection scorer report the worst value and silently change which model wins.
     labels = np.unique(y_true)
     if labels.size and (labels.min() < 0 or labels.max() > 1):
         raise ValueError(f"brier_and_precision_score requires binary y_true in {{0, 1}}; got labels {labels.tolist()}")
@@ -193,8 +174,7 @@ def make_brier_precision_scorer(precision_threshold: float = 0.5, brier_threshol
     """Return an sklearn scorer wrapping brier_and_precision_score (needs_proba=True)."""
     from sklearn.metrics import make_scorer
 
-    # New sklearn (>=1.4) replaces `needs_proba` with `response_method`; fall back
-    # to the legacy kwarg for older versions.
+    # New sklearn (>=1.4) replaces `needs_proba` with `response_method`; fall back to the legacy kwarg for older versions.
     try:
         return cast(Callable, make_scorer(
             brier_and_precision_score,

@@ -1,12 +1,10 @@
 """biz_val: gt_09 two-phase residual attribution recovers weak-signal recall that ``parsimony_tol``
 (see ``test_biz_val_shap_proxied_parsimony_tol_recall.py``) documents as lost by default.
 
-Same mixed-strength fixture (6 strong w=1.0 at cols 0-5, 6 weak w=0.25 at cols 50-55): the weak
-features carry real signal but the additive proxy under-credits them because the strong features
-absorb most of the shared SHAP credit, so ``within_cluster_refine``'s ``parsimony_tol`` greedy
-pruner drops them (measured baseline: weak recall 0/6 at defaults). A second SHAP pass on pass-1's
-residual re-attributes what the strong features failed to explain, which is dominated by the weak
-features once the strong signal is subtracted out -- this pins that recovery end-to-end.
+Same mixed-strength fixture (6 strong w=1.0 at cols 0-5, 6 weak w=0.25 at cols 50-55): the weak features carry real signal but the additive proxy under-credits
+them because the strong features absorb most of the shared SHAP credit, so ``within_cluster_refine``'s ``parsimony_tol`` greedy pruner drops them (measured
+baseline: weak recall 0/6 at defaults). A second SHAP pass on pass-1's residual re-attributes what the strong features failed to explain, which is dominated by
+the weak features once the strong signal is subtracted out -- this pins that recovery end-to-end.
 """
 
 from __future__ import annotations
@@ -86,9 +84,8 @@ def test_biz_val_residual_passes_recovers_weak_recall():
     residual_weak_recall = len(weak_names & sel_residual)
     # Re-framed (was ">=3/6"): at n=3000/p=3000 a weight-0.25 weak feature is not separable from the best of ~3000 noise
     # columns (pass-2 mean|phi2| top-50 distribution is identical on the mixed and pure-strong beds, pass 2 explains no
-    # residual variance), so the old 3/6 bar was only reachable by protecting ~28 rescue columns, ~25 of them noise
-    # (27 selected vs 6; the no-inflation test caught this on the pure bed). The behavioural contract is: strictly better
-    # weak recall than default, with zero non-signal columns selected.
+    # residual variance), so the old 3/6 bar was only reachable by protecting ~28 rescue columns, ~25 of them noise (27 selected vs 6; the no-inflation test caught
+    # this on the pure bed). The behavioural contract is: strictly better weak recall than default, with zero non-signal columns selected.
     assert (
         residual_weak_recall > default_weak_recall
     ), f"residual_passes=1 recovered {residual_weak_recall}/6 weak features, expected more than default's {default_weak_recall}/6"
@@ -105,10 +102,9 @@ def test_biz_val_residual_passes_recovers_weak_recall():
 @pytest.mark.slow
 @pytest.mark.timeout(perf_time_budget(900))
 def test_biz_val_residual_passes_no_noise_inflation():
-    """On a pure-strong bed (no real weak signal anywhere), residual_passes=1 must not inflate the
-    selection with noise columns: n_selected grows by at most 1 vs default, and zero noise columns
-    (outside the strong set) are selected -- the residual of a well-explained target is noise, and
-    pass 2's top-k rescue candidates must fail refine/revalidation arbitration."""
+    """On a pure-strong bed (no real weak signal anywhere), residual_passes=1 must not inflate the selection with noise columns: n_selected grows by at most 1 vs
+    default, and zero noise columns (outside the strong set) are selected -- the residual of a well-explained target is noise, and pass 2's top-k rescue candidates
+    must fail refine/revalidation arbitration."""
     X, y, strong = _make_pure_strong_fixture()
     strong_names = {f"f{i}" for i in strong}
 
@@ -135,9 +131,8 @@ def test_biz_val_residual_hard_vs_soft():
 
     soft_recall = len(weak_names & sel_soft)
     hard_recall = len(weak_names & sel_hard)
-    # Re-framed (was "hard >= soft"): measured hard=0/6, soft=1/6 on this fixture (seed 0); both are single-feature
-    # outcomes at the noise floor, so the ordering carries no signal. The pinned contract is precision: neither
-    # variant may select a column outside the strong+weak sets, and neither may lose strong features.
+    # Re-framed (was "hard >= soft"): measured hard=0/6, soft=1/6 on this fixture (seed 0); both are single-feature outcomes at the noise floor, so the ordering
+    # carries no signal. The pinned contract is precision: neither variant may select a column outside the strong+weak sets, and neither may lose strong features.
     strong_names = {f"f{i}" for i in _strong}
     for label, sel in (("soft", sel_soft), ("hard", sel_hard)):
         assert strong_names <= sel, f"residual_exclude_top {label} lost strong features: {sorted(strong_names - sel)}"

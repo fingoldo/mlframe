@@ -46,11 +46,9 @@ def _fit_baseline_predict(Xt: np.ndarray, y_t: np.ndarray, Xq: np.ndarray, task:
     """Fit a small LightGBM baseline (classifier for ``task="binary"``, regressor otherwise) and return
     (OUT-OF-FOLD train predictions via an inner KFold(3), query predictions from a single full-Xt fit).
 
-    ``p_train`` drives ``surprise_train`` (the per-row "hardness" signal below); an in-sample p_train is
-    close to y_t almost by construction, understating the true surprise. ``p_query`` is a genuinely
-    held-out prediction regardless (Xq was never part of the fit), so it stays a single full fit for
-    maximum data efficiency. Matches residual_stratified_distance.py's own OOF pattern in this same
-    cluster.
+    ``p_train`` drives ``surprise_train`` (the per-row "hardness" signal below); an in-sample p_train is close to y_t almost by construction, understating the true
+    surprise. ``p_query`` is a genuinely held-out prediction regardless (Xq was never part of the fit), so it stays a single full fit for maximum data efficiency.
+    Matches residual_stratified_distance.py's own OOF pattern in this same cluster.
     """
     try:
         import lightgbm as lgb

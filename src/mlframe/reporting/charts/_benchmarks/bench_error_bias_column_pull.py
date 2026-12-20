@@ -1,11 +1,10 @@
 """Bench: error_bias_per_feature densifies the WHOLE feature matrix then uses only max_features columns.
 
-``error_bias_per_feature`` overlays the value distribution of at most ``max_features`` (default 4) feature columns
-across OVER / UNDER / MAJORITY error groups. It calls ``_resolve_feature_matrix`` which column-stacks EVERY feature
-column into one dense float64 matrix (O(n*cols)), then reads only ``mat[:, sel]`` for ``sel`` = the first
-``max_features`` columns (or a named subset). At the diagnostics shape (100k rows x DIAG_MAX_FEATURES=200 cols) that
-is ~100k*200 float64 (160 MB) built and discarded so 4 columns can be histogrammed. Pulling only the needed columns
-is bit-identical by construction (same label-encoding, same finite filter, same histogram edges).
+``error_bias_per_feature`` overlays the value distribution of at most ``max_features`` (default 4) feature columns across OVER / UNDER / MAJORITY error groups.
+It calls ``_resolve_feature_matrix`` which column-stacks EVERY feature column into one dense float64 matrix (O(n*cols)), then reads only ``mat[:, sel]`` for
+``sel`` = the first ``max_features`` columns (or a named subset). At the diagnostics shape (100k rows x DIAG_MAX_FEATURES=200 cols) that is ~100k*200 float64
+(160 MB) built and discarded so 4 columns can be histogrammed. Pulling only the needed columns is bit-identical by construction (same label-encoding, same
+finite filter, same histogram edges).
 
 Run:
     CUDA_VISIBLE_DEVICES="" python -m mlframe.reporting.charts._benchmarks.bench_error_bias_column_pull

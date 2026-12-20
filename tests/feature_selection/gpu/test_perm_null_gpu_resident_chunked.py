@@ -1,13 +1,11 @@
 """Regression: the VRAM-chunked resident perm-null helper must equal a single batched CMI call.
 
 ``conditional_perm_null_gpu`` scores CMI(perm_col; y | z) for every column of a resident (n, nperm) permutation
-matrix. The conditional ``batched_cmi_gpu`` densifies a ``(nperm, Kx*Kyz)`` joint histogram; at the full-n
-redundancy-gate calls the conditioning support is near-continuous (Kz ~ 1e5 -> Kyz multi-million), so the whole
-batch is multi-GB (measured 7-11 GB at nperm=25) and OOMs a 4 GB card -- which used to force the gate onto the
-800 MB host-key path + per-perm CPU loop. ``_batched_cmi_resident_chunked`` splits the perms into VRAM-sized
-chunks; because each perm's CMI is INDEPENDENT of how many perms share a batched call, the chunked result must
-equal the single-call result column-for-column. This pins that equivalence (incl. the chunk=1 path) so the
-residency win never silently changes a null value.
+matrix. The conditional ``batched_cmi_gpu`` densifies a ``(nperm, Kx*Kyz)`` joint histogram; at the full-n redundancy-gate calls the conditioning support is
+near-continuous (Kz ~ 1e5 -> Kyz multi-million), so the whole batch is multi-GB (measured 7-11 GB at nperm=25) and OOMs a 4 GB card -- which used to force the
+gate onto the 800 MB host-key path + per-perm CPU loop. ``_batched_cmi_resident_chunked`` splits the perms into VRAM-sized chunks; because each perm's CMI is
+INDEPENDENT of how many perms share a batched call, the chunked result must equal the single-call result column-for-column. This pins that equivalence (incl.
+the chunk=1 path) so the residency win never silently changes a null value.
 """
 
 from __future__ import annotations

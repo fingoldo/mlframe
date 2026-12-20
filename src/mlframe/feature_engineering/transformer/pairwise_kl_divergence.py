@@ -2,9 +2,8 @@
 
 Iter 76 mechanism. Info-theoretic agent's #2 ranked.
 
-For each query: compute 3 pairwise KL divergences between 3 baseline predictive distributions + their
-max + symmetric Jensen-Shannon divergence (mean over swaps). 5 features. Captures distributional
-disagreement beyond point-prediction disagreement (iter 69).
+For each query: compute 3 pairwise KL divergences between 3 baseline predictive distributions + their max + symmetric Jensen-Shannon divergence (mean over
+swaps). 5 features. Captures distributional disagreement beyond point-prediction disagreement (iter 69).
 
 Binary: Bernoulli KL.
 Regression: Gaussian KL with per-baseline residual sigma estimated on train fold.
@@ -60,7 +59,7 @@ def _fit_3baselines_with_sigma(Xt: np.ndarray, y_t: np.ndarray, Xq: np.ndarray, 
             m3.fit(Xt, y_t.astype(np.int32))
             p3_query = m3.predict_proba(Xq)[:, 1].astype(np.float32)
         except Exception as e:
-            logger.info("pairwise_kl_divergence: LogisticRegression member fit/predict failed (%s); falling back to constant class prior.", e)
+            logger.warning("pairwise_kl_divergence: LogisticRegression member fit/predict failed (%s); falling back to constant class prior.", e)
             prior = float(y_t.mean())
             p3_query = np.full(Xq.shape[0], prior, dtype=np.float32)
     else:
@@ -139,11 +138,9 @@ def compute_pairwise_kl_features(
             # For Gaussian JS, use mixture mean.
             mean_mu = (p1 + p2 + p3) / 3.0
             mean_var = ((sigmas[0] ** 2 + sigmas[1] ** 2 + sigmas[2] ** 2) / 3.0) + ((p1 - mean_mu) ** 2 + (p2 - mean_mu) ** 2 + (p3 - mean_mu) ** 2) / 3.0
-            # Per-row mixture sigma, NOT a single query-set-wide scalar (mean_var.mean() previously
-            # collapsed every row's mixture spread into one average, so js silently blended each
-            # row's true divergence with the query-set average on every call, not just an edge case).
-            # _gaussian_kl is purely elementwise numpy arithmetic, so an array sigma_j broadcasts
-            # through it identically to a scalar -- no change needed inside the function itself.
+            # Per-row mixture sigma, NOT a single query-set-wide scalar (mean_var.mean() previously collapsed every row's mixture spread into one average, so js silently
+            # blended each row's true divergence with the query-set average on every call, not just an edge case). _gaussian_kl is purely elementwise numpy arithmetic, so an
+            # array sigma_j broadcasts through it identically to a scalar -- no change needed inside the function itself.
             mean_sigma = np.sqrt(mean_var).astype(np.float32)
             js = ((_gaussian_kl(p1, mean_mu, sigmas[0], mean_sigma) + _gaussian_kl(p2, mean_mu, sigmas[1], mean_sigma) + _gaussian_kl(p3, mean_mu, sigmas[2], mean_sigma)) / 3.0).astype(np.float32)
         max_kl = np.maximum(kl12, np.maximum(kl23, kl13)).astype(np.float32)

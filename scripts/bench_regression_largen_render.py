@@ -2,11 +2,10 @@
 
 Run: python scripts/bench_regression_largen_render.py [--n 1000000 5000000 10000000] [--profile]
 
-Measures wall time of the SCATTER (hexbin/log-density) panel and the full default 4-panel template at very large n
-(the user's "slow on big data" concern). The expensive work is spec-construction (the O(n) binning / residual passes),
-NOT the matplotlib draw -- above the hexbin threshold the cloud is a fixed density_bins x density_bins matrix, so the
-renderer cost is n-independent. With --profile, dumps a cProfile cumulative-time breakdown so the hotspot (histogram2d
-binning, the per-panel _finite_pair float64 copy, residual hist, decile quantile) is attributable.
+Measures wall time of the SCATTER (hexbin/log-density) panel and the full default 4-panel template at very large n (the user's "slow on big data" concern). The
+expensive work is spec-construction (the O(n) binning / residual passes), NOT the matplotlib draw -- above the hexbin threshold the cloud is a fixed
+density_bins x density_bins matrix, so the renderer cost is n-independent. With --profile, dumps a cProfile cumulative-time breakdown so the hotspot
+(histogram2d binning, the per-panel _finite_pair float64 copy, residual hist, decile quantile) is attributable.
 """
 
 from __future__ import annotations

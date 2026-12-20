@@ -1,13 +1,10 @@
 """CV resolution + early-stopping val_cv build for ``RFECV.fit``.
 
-Carved out of ``_rfecv_fit``'s pre-while setup. Resolves the ``cv``
-argument into a concrete splitter:
+Carved out of ``_rfecv_fit``'s pre-while setup. Resolves the ``cv`` argument into a concrete splitter:
 
 * a splitter name (``"KFold"``) or class -> instantiated (``n_splits=3`` when it takes one); a numeric string -> int.
-* int cv -> auto-detect time-series via a 4-source priority chain
-  (suite-level ``timestamps`` hint -> polars schema hint ->
-  pandas DatetimeIndex monotonicity -> single polars datetime column
-  monotonicity). If detected, swap to ``TimeSeriesSplit``.
+* int cv -> auto-detect time-series via a 4-source priority chain (suite-level ``timestamps`` hint -> polars schema hint -> pandas DatetimeIndex monotonicity ->
+  single polars datetime column monotonicity). If detected, swap to ``TimeSeriesSplit``.
 * int cv + a ``timestamps`` hint whose values are NOT sorted -> ``TimestampOrderedSplit`` (forward-chains in timestamp
   order, at the group level when groups are given), since every positional splitter would chain in the wrong order.
 * int cv + groups + a temporal signal -> ``GroupTimeSeriesSplit`` (entity isolation AND forward-chained time
@@ -19,9 +16,7 @@ argument into a concrete splitter:
 
 If ``early_stopping_val_nsplits`` is set, ``val_cv`` is ``cv`` rebuilt with that many folds (see ``_derive_val_cv``).
 
-Re-imported at the parent's module bottom so historical
-``from ._fit import _resolve_cv_and_val_cv`` keeps resolving
-transparently.
+Re-imported at the parent's module bottom so historical ``from ._fit import _resolve_cv_and_val_cv`` keeps resolving transparently.
 """
 from __future__ import annotations
 
@@ -98,9 +93,8 @@ def _coerce_cv_spec(cv: Any, cv_shuffle: bool, random_state: Any) -> Any:
 def _derive_val_cv(cv: Any, n_splits: int) -> Any:
     """The early-stopping splitter: ``cv`` rebuilt with ``n_splits`` folds.
 
-    sklearn splitters have no ``get_params``; like their own ``__repr__``, the constructor signature is read and every
-    parameter taken from the same-named attribute. Only a splitter with no ``n_splits`` slot at all (LeaveOneOut and
-    other data-sized splitters) cannot honour the override, and only that case warns.
+    sklearn splitters have no ``get_params``; like their own ``__repr__``, the constructor signature is read and every parameter taken from the same-named
+    attribute. Only a splitter with no ``n_splits`` slot at all (LeaveOneOut and other data-sized splitters) cannot honour the override, and only that case warns.
     """
     custom = getattr(cv, "early_stopping_val_cv", None)
     if callable(custom):
@@ -216,9 +210,8 @@ def _resolve_cv_and_val_cv(
 ):
     """Resolve ``cv`` -> concrete splitter and build optional ``val_cv``.
 
-    Returns ``(cv, val_cv, early_stopping_rounds)``. ``val_cv`` is None
-    when ``early_stopping_val_nsplits`` was falsy. ``cv`` is the original
-    object when it was already a splitter (no int / numeric-string).
+    Returns ``(cv, val_cv, early_stopping_rounds)``. ``val_cv`` is None when ``early_stopping_val_nsplits`` was falsy. ``cv`` is the original object when it was
+    already a splitter (no int / numeric-string).
     """
     random_state = _fixed_shuffle_seed(cv_shuffle, random_state)
     cv = _coerce_cv_spec(cv, cv_shuffle, random_state)
@@ -231,9 +224,8 @@ def _resolve_cv_and_val_cv(
         # Pandas path: DatetimeIndex.is_monotonic_increasing. Polars path: scan for a single datetime / date column that is
         # monotonically increasing (polars has no row index; the time axis is necessarily a column).
         _is_time_series = False
-        # Suite-level timestamps hint: callers pass ``timestamps=`` via fit_params (1-D monotonic array-like). This
-        # catches the case where X has no DatetimeIndex / no polars datetime col but the suite knows the row order is
-        # temporal (e.g. integer epoch seconds in a separate array). Honour the hint regardless of X's schema.
+        # Suite-level timestamps hint: callers pass ``timestamps=`` via fit_params (1-D monotonic array-like). This catches the case where X has no DatetimeIndex / no
+        # polars datetime col but the suite knows the row order is temporal (e.g. integer epoch seconds in a separate array). Honour the hint regardless of X's schema.
         _ts_hint = fit_params.pop("timestamps", None) if isinstance(fit_params, dict) else None
         # A hint whose values are not sorted still says the rows are temporal, just not in row order: every positional
         # splitter (TimeSeriesSplit, GroupTimeSeriesSplit) would then chain in the wrong order, so it gets TimestampOrderedSplit.
@@ -244,12 +236,10 @@ def _resolve_cv_and_val_cv(
         # Polars-input path: the schema-level monotonic-datetime check happens BEFORE the to_pandas() at fit entry; the hint is set
         # there so the conversion doesn't erase the per-column polars dtype information needed for unambiguous detection.
         _is_time_series = _default_time_series_cv(_is_time_series, groups, _polars_time_series_hint, X, verbose)
-        # groups + a temporal signal: every branch above is gated on ``groups is None``, so a caller with BOTH a group
-        # key and time-ordered rows would otherwise get GroupKFold / StratifiedGroupKFold, which isolate entities but
-        # do NOT order folds in time (a future-dated group can land in train while a past-dated group is in test),
-        # inflating the CV score on any non-stationary signal. Detect the temporal signal here and route to
-        # GroupTimeSeriesSplit, which forward-chains at the group level (entity isolation AND temporal order). Honour
-        # an explicit cv_shuffle=True opt-out, mirroring the non-group temporal path.
+        # groups + a temporal signal: every branch above is gated on ``groups is None``, so a caller with BOTH a group key and time-ordered rows would otherwise get
+        # GroupKFold / StratifiedGroupKFold, which isolate entities but do NOT order folds in time (a future-dated group can land in train while a past-dated group is in
+        # test), inflating the CV score on any non-stationary signal. Detect the temporal signal here and route to GroupTimeSeriesSplit, which forward-chains at the group
+        # level (entity isolation AND temporal order). Honour an explicit cv_shuffle=True opt-out, mirroring the non-group temporal path.
         _use_group_time_series = _wants_group_time_series(_ts_hint, _ts_hint_unsorted, _polars_time_series_hint, groups, cv_shuffle, X)
         # Respect explicit cv_shuffle=True: the auto-swap to TimeSeriesSplit voids the user's explicit shuffle request silently. Treat ``cv_shuffle=True`` as an opt-out from temporal auto-detect and
         # WARN so the caller knows their explicit choice took precedence (and that the temporal-leakage guarantee is consequently their responsibility, not the auto-detector's).
@@ -334,9 +324,7 @@ def _default_time_series_cv(_is_time_series, groups, _polars_time_series_hint, X
     elif groups is None and isinstance(X, pd.DataFrame):
         _idx = X.index
         if isinstance(_idx, pd.DatetimeIndex):
-            # E13: NaT in DatetimeIndex makes
-            # is_monotonic_increasing False; pre-fix silently falls back
-            # to KFold and loses the temporal guarantee. Warn loudly.
+            # E13: NaT in DatetimeIndex makes is_monotonic_increasing False; pre-fix silently falls back to KFold and loses the temporal guarantee. Warn loudly.
             if _idx.hasnans:
                 if verbose:
                     logger.warning(

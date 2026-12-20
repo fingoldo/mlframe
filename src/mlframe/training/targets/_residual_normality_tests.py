@@ -1,7 +1,6 @@
 """Shim: residual-normality tests moved to ``pyutilz.stats.normality``.
 
-Kept as a thin re-export so existing import paths inside mlframe stay
-green. New code should import from ``pyutilz.stats.normality`` directly.
+Kept as a thin re-export so existing import paths inside mlframe stay green. New code should import from ``pyutilz.stats.normality`` directly.
 """
 from pyutilz.stats.normality import (
     anderson_darling_normal as _anderson_darling_normal,

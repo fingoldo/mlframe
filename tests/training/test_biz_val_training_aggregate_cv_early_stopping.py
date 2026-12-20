@@ -1,10 +1,8 @@
 """biz_value + unit tests for ``training.select_best_iteration_by_aggregate_cv``.
 
-The win: on synthetic per-fold validation curves sharing the same TRUE optimal round but each individually
-perturbed by autocorrelated noise (so each fold's OWN argmax drifts away from the true optimum), averaging
-the CURVES across folds before taking the argmax recovers a round substantially closer to the true optimum
-than averaging the already-noisy per-fold argmaxes — the standard "average each fold's best_iteration"
-approach.
+The win: on synthetic per-fold validation curves sharing the same TRUE optimal round but each individually perturbed by autocorrelated noise (so each fold's OWN
+argmax drifts away from the true optimum), averaging the CURVES across folds before taking the argmax recovers a round substantially closer to the true optimum
+than averaging the already-noisy per-fold argmaxes — the standard "average each fold's best_iteration" approach.
 """
 
 from __future__ import annotations
@@ -15,13 +13,11 @@ from mlframe.training import select_best_iteration_by_aggregate_cv
 
 
 def _make_noisy_fold_curves(n_folds: int, n_rounds: int, true_best_round: int, seed: int, spurious_prob: float = 0.6, spurious_amp: float = 0.15):
-    """Simulate REAL boosting validation curves: a monotonic rise to the true optimum then a gentle
-    overfitting decline (not a symmetric noisy parabola), PLUS a per-fold spurious early bump at a random
-    round, uncorrelated across folds -- the actual mechanism that makes naive per-fold argmax early
-    stopping unreliable (some folds get randomly "lucky" with an early noise spike that looks like a local
-    optimum). Averaging the CURVES cancels these uncorrelated bumps (they don't stack at any one round)
-    while reinforcing the true peak (same location in every fold); averaging per-fold ARGMAXES cannot
-    cancel a bump once a fold has already committed to it as ITS best round.
+    """Simulate REAL boosting validation curves: a monotonic rise to the true optimum then a gentle overfitting decline (not a symmetric noisy parabola), PLUS a
+    per-fold spurious early bump at a random round, uncorrelated across folds -- the actual mechanism that makes naive per-fold argmax early stopping unreliable
+    (some folds get randomly "lucky" with an early noise spike that looks like a local optimum). Averaging the CURVES cancels these uncorrelated bumps (they don't
+    stack at any one round) while reinforcing the true peak (same location in every fold); averaging per-fold ARGMAXES cannot cancel a bump once a fold has already
+    committed to it as ITS best round.
     """
     rng = np.random.default_rng(seed)
     rounds = np.arange(n_rounds, dtype=np.float64)
@@ -81,9 +77,8 @@ def test_select_best_iteration_by_aggregate_cv_zero_folds_raises():
 
 
 def test_biz_val_aggregate_curve_selection_beats_naive_per_fold_average():
-    """Single-seed comparisons are a coin flip on noisy synthetic data -- run many independent trials and
-    compare the DISTRIBUTION of errors, which is the statistically honest way to validate "averaging curves
-    before argmax beats averaging argmaxes" (both estimators use the SAME underlying noise process, so the
+    """Single-seed comparisons are a coin flip on noisy synthetic data -- run many independent trials and compare the DISTRIBUTION of errors, which is the
+    statistically honest way to validate "averaging curves before argmax beats averaging argmaxes" (both estimators use the SAME underlying noise process, so the
     comparison is paired/low-variance across trials even though any single trial can go either way)."""
     true_best_round = 80
     n_rounds = 120
@@ -108,10 +103,9 @@ def test_biz_val_aggregate_curve_selection_beats_naive_per_fold_average():
     mean_naive_error = float(np.mean(naive_errors))
     win_rate = float(np.mean(np.array(aggregate_errors) <= np.array(naive_errors)))
 
-    # averaging curves BEFORE the argmax cancels uncorrelated per-fold spurious early bumps (they don't
-    # stack at any single round); averaging per-fold argmaxes cannot undo a fold that already committed to
-    # its own spurious peak. Floor set well below the measured ~7.3x gap (2.52 vs 18.45) to absorb seed
-    # variance while still catching a regression toward parity.
+    # averaging curves BEFORE the argmax cancels uncorrelated per-fold spurious early bumps (they don't stack at any single round); averaging per-fold argmaxes cannot
+    # undo a fold that already committed to its own spurious peak. Floor set well below the measured ~7.3x gap (2.52 vs 18.45) to absorb seed variance while still
+    # catching a regression toward parity.
     assert (
         mean_aggregate_error < mean_naive_error / 2.0
     ), f"mean aggregate error ({mean_aggregate_error:.2f}) should be far lower than mean naive error ({mean_naive_error:.2f}) across {n_trials} trials"
@@ -119,12 +113,10 @@ def test_biz_val_aggregate_curve_selection_beats_naive_per_fold_average():
 
 
 def _make_curves_with_one_anomalous_fold(n_folds: int, n_rounds: int, true_best_round: int, seed: int, anomaly_amp: float):
-    """Every fold shares the same clean rise-then-decline shape peaking at ``true_best_round``, except fold
-    0 which gets a huge single-round spike far from the true optimum -- e.g. one fold hitting a data glitch,
-    a rare unstable split, or a metric-computation fluke. Under plain-mean aggregation, that one outlier
-    fold's spike drags the AVERAGE curve's max away from the true peak (mean is not outlier-robust); a
-    trimmed-mean/median aggregate drops (or downweights) that fold's extreme value at the spike round and
-    keeps tracking the true peak shared by the rest.
+    """Every fold shares the same clean rise-then-decline shape peaking at ``true_best_round``, except fold 0 which gets a huge single-round spike far from the true
+    optimum -- e.g. one fold hitting a data glitch, a rare unstable split, or a metric-computation fluke. Under plain-mean aggregation, that one outlier fold's
+    spike drags the AVERAGE curve's max away from the true peak (mean is not outlier-robust); a trimmed-mean/median aggregate drops (or downweights) that fold's
+    extreme value at the spike round and keeps tracking the true peak shared by the rest.
     """
     rng = np.random.default_rng(seed)
     rounds = np.arange(n_rounds, dtype=np.float64)
@@ -145,9 +137,8 @@ def _make_curves_with_one_anomalous_fold(n_folds: int, n_rounds: int, true_best_
 
 
 def test_biz_val_aggregate_curve_selection_trimmed_mean_beats_plain_mean_with_outlier_fold():
-    """One anomalous fold with a large spike far from the true optimum should mislead plain-mean
-    aggregation (mean is not outlier-robust) but not trimmed-mean/median aggregation, which drop or
-    downweight that single fold's extreme value at each round."""
+    """One anomalous fold with a large spike far from the true optimum should mislead plain-mean aggregation (mean is not outlier-robust) but not trimmed-mean/median
+    aggregation, which drop or downweight that single fold's extreme value at each round."""
     true_best_round = 80
     n_rounds = 120
     n_folds = 9
@@ -175,9 +166,8 @@ def test_biz_val_aggregate_curve_selection_trimmed_mean_beats_plain_mean_with_ou
 
 
 def test_biz_val_aggregate_curve_default_aggregation_matches_plain_mean_bit_identical():
-    """The new ``aggregation``/``trim_proportion`` params must be strictly opt-in: omitting them must
-    reproduce the original plain-mean behavior bit-for-bit (no accuracy or selection drift from the
-    robust-aggregation extension)."""
+    """The new ``aggregation``/``trim_proportion`` params must be strictly opt-in: omitting them must reproduce the original plain-mean behavior bit-for-bit (no
+    accuracy or selection drift from the robust-aggregation extension)."""
     curves = _make_noisy_fold_curves(7, 60, true_best_round=30, seed=3)
     default_result = select_best_iteration_by_aggregate_cv(curves, maximize=True)
     explicit_mean_result = select_best_iteration_by_aggregate_cv(curves, maximize=True, aggregation="mean")

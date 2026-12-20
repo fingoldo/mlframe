@@ -1,8 +1,7 @@
 """A plotly colorbar title is drawn horizontally above a 12px bar, so a long one runs off the figure.
 
-The bar is pinned to the right edge of its subplot under a fixed 40 px right margin. The codebase already
-passes labels that do not fit -- ``error_analysis`` sends "mean error (darker = worse); cell number = rows
-in cell" (55 chars) and ``interaction_strength`` sends "H (0 additive .. 1 pure interaction)".
+The bar is pinned to the right edge of its subplot under a fixed 40 px right margin. The codebase already passes labels that do not fit -- ``error_analysis``
+sends "mean error (darker = worse); cell number = rows in cell" (55 chars) and ``interaction_strength`` sends "H (0 additive .. 1 pure interaction)".
 
 The matplotlib twin needs no equivalent: its colorbar title is drawn VERTICALLY along the bar, where the
 room available is the panel height, so the same label fits. That asymmetry is why this is a plotly-only fix.

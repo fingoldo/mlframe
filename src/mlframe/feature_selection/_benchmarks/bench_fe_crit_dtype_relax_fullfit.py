@@ -1,10 +1,9 @@
 """Full-fit A/B: FE-decision f64 upcast vs f32 relaxation (MLFRAME_CRIT_DTYPE_RELAXED) on the batched-MI ranking.
 
-The orth-FE families materialised their seed-ranking matrix with a hardcoded ``X[cols].to_numpy(np.float64)``. On f32
-source data (the common case -- e.g. the wellbore frame) that is a pure upcast COPY + wider MI compute. This routes the
-dominant batched-MI sites through the existing ``_crit_np_dtype()`` knob (f32 by default). This bench measures the REALISED
-full-``MRMR.fit`` wall of strict-f64 (MLFRAME_CRIT_DTYPE_RELAXED=0) vs relaxed-f32 (=1) on the SAME f32 frame, alternating
-for paired timing, and asserts the SELECTION is unchanged (the FE/MRMR bar is selection-equivalence, not bit-identity).
+The orth-FE families materialised their seed-ranking matrix with a hardcoded ``X[cols].to_numpy(np.float64)``. On f32 source data (the common case -- e.g. the
+wellbore frame) that is a pure upcast COPY + wider MI compute. This routes the dominant batched-MI sites through the existing ``_crit_np_dtype()`` knob (f32 by
+default). This bench measures the REALISED full-``MRMR.fit`` wall of strict-f64 (MLFRAME_CRIT_DTYPE_RELAXED=0) vs relaxed-f32 (=1) on the SAME f32 frame,
+alternating for paired timing, and asserts the SELECTION is unchanged (the FE/MRMR bar is selection-equivalence, not bit-identity).
 
 Run: python -m mlframe.feature_selection._benchmarks.bench_fe_crit_dtype_relax_fullfit
 """

@@ -1,12 +1,10 @@
 """A log-scaled histogram labelled one decade and silently dropped its empty bins.
 
-``HistogramPanelSpec.yscale`` is public API. matplotlib installs a ``LogLocator`` with the 1/2/5
-subdivisions because the stock locator labels only decades -- a histogram spanning a decade and a bit then
-carries a scale name and no readable values. Plotly set ``type="log"`` and took the defaults.
+``HistogramPanelSpec.yscale`` is public API. matplotlib installs a ``LogLocator`` with the 1/2/5 subdivisions because the stock locator labels only decades -- a
+histogram spanning a decade and a bit then carries a scale name and no readable values. Plotly set ``type="log"`` and took the defaults.
 
-Worse on both: ``log(0)`` is undefined, so an empty bin is not drawn small, it is not drawn at all. On a
-tight cluster plus one far outlier that is 24 of 30 bars gone, with nothing saying the gaps are empty
-rather than unplotted.
+Worse on both: ``log(0)`` is undefined, so an empty bin is not drawn small, it is not drawn at all. On a tight cluster plus one far outlier that is 24 of 30
+bars gone, with nothing saying the gaps are empty rather than unplotted.
 """
 
 from __future__ import annotations

@@ -1,25 +1,20 @@
 """``DualDirectionCompositeEstimator`` -- shape/scale two-stage composite (LANL earthquake 1st-place pattern).
 
 Source: 1st_lanl-earthquake-prediction.md -- "normalized the ttf targets to be in range 0-1 and then predicts
-this normalized target and scales it by ttf+tsl prediction": a SHAPE model predicts a bounded, cycle-normalized
-value; a separate SCALE model predicts the magnitude/duration multiplier; the two combine as
-``y = shape_prediction * scale_prediction``.
+this normalized target and scales it by ttf+tsl prediction": a SHAPE model predicts a bounded, cycle-normalized value; a separate SCALE model predicts the
+magnitude/duration multiplier; the two combine as ``y = shape_prediction * scale_prediction``.
 
-mlframe's existing ``CompositeTargetEstimator`` ratio transform (``T = y / base``, inverted as
-``y = T_pred * base``) already implements the shape*scale MATH -- but ``base_column`` is always a raw,
-already-materialized column in ``X`` (a plain lookup, never a model call), so nothing automates the two-stage
-pipeline the source idea actually describes: fit a SCALE model, and feed its PREDICTION (not a precomputed
-feature) as the ratio's base at both fit and predict time. This class is that thin auto-wiring wrapper --
-no new transform math, just orchestration:
+mlframe's existing ``CompositeTargetEstimator`` ratio transform (``T = y / base``, inverted as ``y = T_pred * base``) already implements the shape*scale MATH --
+but ``base_column`` is always a raw, already-materialized column in ``X`` (a plain lookup, never a model call), so nothing automates the two-stage pipeline the
+source idea actually describes: fit a SCALE model, and feed its PREDICTION (not a precomputed feature) as the ratio's base at both fit and predict time. This
+class is that thin auto-wiring wrapper -- no new transform math, just orchestration:
 
-1. ``fit``: leakage-free OOF scale predictions (``sklearn.model_selection.cross_val_predict`` -- reusing an
-   existing, well-tested library primitive rather than writing a new OOF loop) become the ratio's base column
-   for fitting the shape-side ``CompositeTargetEstimator``; the scale estimator is then refit on the FULL
-   training data for predict-time use (OOF-then-refit-on-full is the standard mlframe pattern used elsewhere
-   for this same reason -- OOF predictions avoid the scale model leaking its own train-fit bias into the shape
-   model's training signal, while the refit-on-full model gives the best available scale estimator for new data).
-2. ``predict``: the refit scale model predicts on new ``X``; its prediction becomes the ratio base column fed
-   to the fitted shape-side composite estimator.
+1. ``fit``: leakage-free OOF scale predictions (``sklearn.model_selection.cross_val_predict`` -- reusing an existing, well-tested library primitive rather than
+   writing a new OOF loop) become the ratio's base column for fitting the shape-side ``CompositeTargetEstimator``; the scale estimator is then refit on the FULL
+   training data for predict-time use (OOF-then-refit-on-full is the standard mlframe pattern used elsewhere for this same reason -- OOF predictions avoid the
+   scale model leaking its own train-fit bias into the shape model's training signal, while the refit-on-full model gives the best available scale estimator for
+   new data).
+2. ``predict``: the refit scale model predicts on new ``X``; its prediction becomes the ratio base column fed to the fitted shape-side composite estimator.
 """
 from __future__ import annotations
 
@@ -62,18 +57,14 @@ class DualDirectionCompositeEstimator(RegressorMixin, BaseEstimator):
     Attributes (post-``fit``)
     --------------------------
     oof_scale_predictions_
-        The leakage-free ``cross_val_predict`` scale predictions computed during ``fit``, aligned to
-        ``X_train``'s original row order -- otherwise computed internally and discarded. Lets a caller
-        diagnose the scale stage (e.g. correlate against a known ground-truth scale) without re-running
-        ``cross_val_predict`` themselves.
+        The leakage-free ``cross_val_predict`` scale predictions computed during ``fit``, aligned to ``X_train``'s original row order -- otherwise computed internally
+        and discarded. Lets a caller diagnose the scale stage (e.g. correlate against a known ground-truth scale) without re-running ``cross_val_predict`` themselves.
     oof_scale_score_
-        ``r2_score(scale_y, oof_scale_predictions_)`` (sample-weighted when ``fit`` got ``sample_weight``) -- an honest (leakage-free) quality signal for the
-        scale stage alone. Low/negative values flag a scale model too weak to support the shape*scale
-        decomposition even before looking at end-to-end ``y`` error.
+        ``r2_score(scale_y, oof_scale_predictions_)`` (sample-weighted when ``fit`` got ``sample_weight``) -- an honest (leakage-free) quality signal for the scale
+        stage alone. Low/negative values flag a scale model too weak to support the shape*scale decomposition even before looking at end-to-end ``y`` error.
     shape_transform_target_
-        The ratio-transformed shape target actually fed to the shape estimator, ``y_train / oof_scale_predictions_``
-        (``NaN`` where ``oof_scale_predictions_ <= 0``, mirroring the ``"ratio"`` transform's domain guard).
-        Useful for inspecting the shape target's distribution for domain-shift / heavy-tail issues.
+        The ratio-transformed shape target actually fed to the shape estimator, ``y_train / oof_scale_predictions_`` (``NaN`` where ``oof_scale_predictions_ <= 0``,
+        mirroring the ``"ratio"`` transform's domain guard). Useful for inspecting the shape target's distribution for domain-shift / heavy-tail issues.
     """
 
     oof_scale_predictions_: np.ndarray
@@ -138,9 +129,8 @@ class DualDirectionCompositeEstimator(RegressorMixin, BaseEstimator):
         shape_fit_kwargs = {"sample_weight": sample_weight} if sample_weight is not None else {}
         self.shape_estimator_.fit(X_with_scale, y_arr, **shape_fit_kwargs)
 
-        # Refit the scale estimator on the FULL training data for predict-time use -- the OOF predictions above
-        # exist only to keep the shape model's training signal leakage-free; a full-data refit is the best
-        # available scale estimator once that purpose is served (standard OOF-then-refit-on-full pattern).
+        # Refit the scale estimator on the FULL training data for predict-time use -- the OOF predictions above exist only to keep the shape model's training signal
+        # leakage-free; a full-data refit is the best available scale estimator once that purpose is served (standard OOF-then-refit-on-full pattern).
         self.scale_estimator_ = clone(self.scale_estimator)
         self.scale_estimator_.fit(X, scale_y_arr, **shape_fit_kwargs)
         return self

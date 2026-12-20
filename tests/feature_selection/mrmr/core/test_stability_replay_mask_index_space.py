@@ -1,13 +1,11 @@
 """The stability-replay mask must name the columns that were actually selected (mrmr_audit_2026-09-14 FIT_IMPL-1).
 
-``_build_stability_replay_state`` received ``selected_vars`` in ``feature_names_in_`` index space (the fit
-body rebinds it before ``_assign_support`` runs) but indexed ``cols`` -- categorize_dataset's output, which
-injects the target column, appends every engineered column, and reorders categoricals first. The two spaces
-coincide only for an all-numeric frame with no FE; with any categorical the report silently named the wrong
-columns and cut at the wrong K. It never raised: it returned a plausible-looking table.
+``_build_stability_replay_state`` received ``selected_vars`` in ``feature_names_in_`` index space (the fit body rebinds it before ``_assign_support`` runs) but
+indexed ``cols`` -- categorize_dataset's output, which injects the target column, appends every engineered column, and reorders categoricals first. The two
+spaces coincide only for an all-numeric frame with no FE; with any categorical the report silently named the wrong columns and cut at the wrong K. It never
+raised: it returned a plausible-looking table.
 
-Verified empirically before the fix: on the fixture below the replay claimed ['n2', 'n3'] while ``support_``
-held ['n1', 'n2'].
+Verified empirically before the fix: on the fixture below the replay claimed ['n2', 'n3'] while ``support_`` held ['n1', 'n2'].
 """
 
 import numpy as np

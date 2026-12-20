@@ -1,21 +1,13 @@
-"""Meta-test — for every per-estimator ``<flavor>_kwargs`` config field
-(``cb_kwargs``, ``lgb_kwargs``, ``xgb_kwargs``, ``hgb_kwargs``, ``mlp_kwargs``,
-``ngb_kwargs``, ``rfecv_kwargs``), the production code must contain at least
-one site that splat-unpacks the field into a kwargs-style sink (``**hgb_kwargs``,
-``HGB_GENERAL_PARAMS.update(hgb_kwargs)``, or a direct ``HistGradientBoosting*``
-construction immediately downstream of the kwarg).
+"""Meta-test — for every per-estimator ``<flavor>_kwargs`` config field (``cb_kwargs``, ``lgb_kwargs``, ``xgb_kwargs``, ``hgb_kwargs``, ``mlp_kwargs``,
+``ngb_kwargs``, ``rfecv_kwargs``), the production code must contain at least one site that splat-unpacks the field into a kwargs-style sink (``**hgb_kwargs``,
+``HGB_GENERAL_PARAMS.update(hgb_kwargs)``, or a direct ``HistGradientBoosting*`` construction immediately downstream of the kwarg).
 
-Catches the failure mode encountered in the audit-2026-04-28 sweep: the typed
-``ModelHyperparamsConfig`` had ``hgb_kwargs`` and ``ngb_kwargs`` defined, but
-no caller pulled them out of the config — the only consumer was
-``helpers.py:get_training_configs`` which accepted a *standalone* ``hgb_kwargs``
-parameter (not the typed-config field). Adding a new estimator family to the
-typed config without wiring would silently no-op until someone debugs it.
+Catches the failure mode encountered in the audit-2026-04-28 sweep: the typed ``ModelHyperparamsConfig`` had ``hgb_kwargs`` and ``ngb_kwargs`` defined, but no
+caller pulled them out of the config — the only consumer was ``helpers.py:get_training_configs`` which accepted a *standalone* ``hgb_kwargs`` parameter (not the
+typed-config field). Adding a new estimator family to the typed config without wiring would silently no-op until someone debugs it.
 
-The test BUILDS the expectation matrix from ``configs.py`` itself (every field
-matching ``r"^[a-z]+_kwargs$"`` on every config class), so adding a new
-estimator family or a new ``<flavor>_kwargs`` field forces wiring or an
-explicit skip — no static list to keep in sync.
+The test BUILDS the expectation matrix from ``configs.py`` itself (every field matching ``r"^[a-z]+_kwargs$"`` on every config class), so adding a new estimator
+family or a new ``<flavor>_kwargs`` field forces wiring or an explicit skip — no static list to keep in sync.
 """
 
 from __future__ import annotations
@@ -32,18 +24,15 @@ from mlframe.training import configs as configs_module
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 
-# Field name pattern: ``<estimator>_kwargs``. Excludes generic names like
-# ``fit_params`` / ``init_params`` (these aren't estimator-family-specific).
+# Field name pattern: ``<estimator>_kwargs``. Excludes generic names like ``fit_params`` / ``init_params`` (these aren't estimator-family-specific).
 _FLAVOR_KWARGS_RE = re.compile(r"^[a-z]+_kwargs$")
 
-# Hard whitelist for kwargs fields known to be consumed via routes the
-# splat-detector can't see. Cite consumer location.
+# Hard whitelist for kwargs fields known to be consumed via routes the splat-detector can't see. Cite consumer location.
 _KNOWN_INDIRECT_KWARGS: dict[str, str] = {
     # Empty by default; entries are technical debt — drain over time.
 }
 
-# Same severity as ``_USER_DEFERRED_DEAD`` in
-# test_config_field_consumption.py — fields surfaced and explicitly deferred.
+# Same severity as ``_USER_DEFERRED_DEAD`` in test_config_field_consumption.py — fields surfaced and explicitly deferred.
 _USER_DEFERRED_KWARGS: dict[str, str] = {}
 
 
@@ -105,27 +94,21 @@ def _is_routed(field_name: str, corpus: str) -> bool:
                                         elsewhere in the corpus (extract-then-
                                         splat pattern from ``model_dump`` paths)
 
-    Bare attribute access ``.field_name`` alone is NOT enough — the field
-    must demonstrably reach a constructor. (Matches the audit's intent:
-    ``cb_fit_params`` showing up in a comment doesn't prove the params
-    reach CatBoost.)
+    Bare attribute access ``.field_name`` alone is NOT enough — the field must demonstrably reach a constructor. (Matches the audit's intent:
+    ``cb_fit_params`` showing up in a comment doesn't prove the params reach CatBoost.)
     """
     if f"**{field_name}" in corpus:
         return True
     if re.search(rf"\.update\(\s*{re.escape(field_name)}\s*\)", corpus):
         return True
-    # Nested-dict pattern: field_name.get(...) or field_name[...].
-    # Require ≥2 distinct ``.get(...)`` / ``[...]`` reads to avoid matching
-    # a single boilerplate "`field_name.get("x", default)`" that doesn't
-    # really wire the user's value through.
+    # Nested-dict pattern: field_name.get(...) or field_name[...]. Require ≥2 distinct ``.get(...)`` / ``[...]`` reads to avoid matching a single boilerplate
+    # "`field_name.get("x", default)`" that doesn't really wire the user's value through.
     get_hits = len(re.findall(rf"\b{re.escape(field_name)}\.get\(", corpus))
     bracket_hits = len(re.findall(rf"\b{re.escape(field_name)}\[", corpus))
     if get_hits + bracket_hits >= 2:
         return True
-    # Extract-then-splat: ``cfg.field_name`` extracted into a local that's
-    # later ``**``-splatted. Two-pass approximation: any ``.field_name`` plus
-    # any ``**<local>`` in the corpus means *some* extract-and-splat pipeline
-    # could exist. Brittle but correct on observed mlframe patterns.
+    # Extract-then-splat: ``cfg.field_name`` extracted into a local that's later ``**``-splatted. Two-pass approximation: any ``.field_name`` plus any ``**<local>``
+    # in the corpus means *some* extract-and-splat pipeline could exist. Brittle but correct on observed mlframe patterns.
     if f".{field_name}" in corpus and re.search(r"\*\*[A-Za-z_]\w*", corpus):
         return True
     return False

@@ -1,8 +1,7 @@
 """A nullable boolean column must reach the sklearn-bridge pipeline, not be dropped as "non-numeric".
 
-pandas' ``bool`` dtype cannot hold NA, so a polars Boolean with any null converts to ``object``. That made it
-invisible to the bool-to-int8 promotion and then to the numeric gate, which dropped it and told the operator to
-"encode these upstream" -- advice that makes no sense for a column that was already boolean.
+pandas' ``bool`` dtype cannot hold NA, so a polars Boolean with any null converts to ``object``. That made it invisible to the bool-to-int8 promotion and then
+to the numeric gate, which dropped it and told the operator to "encode these upstream" -- advice that makes no sense for a column that was already boolean.
 
 Production case: ``hide_budget`` with 476,193 False, 6 True and 2,217,431 null. Most of its signal is in the
 missingness, so the null has to survive the promotion too.

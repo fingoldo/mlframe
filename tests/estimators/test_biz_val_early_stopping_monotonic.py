@@ -47,9 +47,8 @@ def _fit_sgd(X, y, *, monotonic, patience, eta0, max_iter=120):
         SGDRegressor(max_iter=1, tol=None, random_state=0, learning_rate="constant", eta0=eta0),
         max_iter=max_iter,
         validation_fraction=0.2,
-        # Seed the wrapper so its held-out val fold (and thus the monotonic-decline trajectory + the
-        # iteration at which it stops) is deterministic; without it the split is reshuffled every call and
-        # the mono-vs-none iteration comparison flickers run-to-run.
+        # Seed the wrapper so its held-out val fold (and thus the monotonic-decline trajectory + the iteration at which it stops) is deterministic; without it the split
+        # is reshuffled every call and the mono-vs-none iteration comparison flickers run-to-run.
         patience=patience,
         monotonic_decline_patience=monotonic,
         random_state=0,
@@ -61,10 +60,9 @@ def _fit_sgd(X, y, *, monotonic, patience, eta0, max_iter=120):
 
 
 def test_biz_val_monotonic_stops_earlier_without_holdout_loss():
-    # A moderate constant learning rate on a mostly-noise target -> the val curve converges, peaks early,
-    # then strictly diverges, exactly the confident-overfitting shape the monotonic detector is built to catch.
-    # (Too-aggressive eta0 puts SGD in a chaotic-divergence regime where NO iterate is good and "stop early
-    # vs run long" is a coin-flip on which catastrophic point you land -- not the early-peak shape under test.)
+    # A moderate constant learning rate on a mostly-noise target -> the val curve converges, peaks early, then strictly diverges, exactly the confident-overfitting
+    # shape the monotonic detector is built to catch. (Too-aggressive eta0 puts SGD in a chaotic-divergence regime where NO iterate is good and "stop early vs run
+    # long" is a coin-flip on which catastrophic point you land -- not the early-peak shape under test.)
     """Monotonic stops earlier without holdout loss."""
     X, y = _overfit_data()
     n_val = max(1, int(len(X) * 0.2))

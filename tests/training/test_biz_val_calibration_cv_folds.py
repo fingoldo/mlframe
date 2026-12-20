@@ -1,7 +1,6 @@
 """biz_value: DEFAULT_CALIBRATION_CV_FOLDS=5 beats the legacy 3 on honest Brier.
 
-Pins the bench verdict (15/20 cells, mean Brier 0.1112 vs 0.1135). A regression
-that flips the default back to 3 (or breaks the calibrator's data usage) drops
+Pins the bench verdict (15/20 cells, mean Brier 0.1112 vs 0.1135). A regression that flips the default back to 3 (or breaks the calibrator's data usage) drops
 the honest-holdout Brier and trips this test.
 """
 
@@ -42,8 +41,7 @@ def _mean_brier(k: int, scenarios, seeds) -> float:
 
 @pytest.mark.slow
 def test_biz_val_calibration_k5_lowers_honest_brier_vs_k3():
-    """k=5 must beat k=3 (the legacy default) on mean honest-holdout Brier.
-    Measured delta ~0.002 (0.1112 vs 0.1135); floor at >0 with a noise guard."""
+    """k=5 must beat k=3 (the legacy default) on mean honest-holdout Brier. Measured delta ~0.002 (0.1112 vs 0.1135); floor at >0 with a noise guard."""
     scenarios = [(25, 10, [0.85, 0.15], 7), (60, 12, [0.5, 0.5], 7)]
     seeds = (0, 1, 2)
     b5 = _mean_brier(5, scenarios, seeds)

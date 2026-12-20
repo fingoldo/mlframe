@@ -32,11 +32,9 @@ def test_facade_loc_budget(parent_module):
     """Facade loc budget."""
     path = Path(parent_module.__file__)
     n_lines = len(path.read_text(encoding="utf-8").splitlines())
-    # Budget raised 600 -> 800: the binary-sigmoid-head + per-fit task_type
-    # routing + sample-weight broadcast + NaN/Inf guards grew the facade
-    # past the original 600 cap. Sibling carve (``_flat_torch_module``)
-    # already owns the model class; next reasonable split is the build /
-    # ``generate_mlp`` body into a ``_flat_build.py`` sibling.
+    # Budget raised 600 -> 800: the binary-sigmoid-head + per-fit task_type routing + sample-weight broadcast + NaN/Inf guards grew the facade past the original 600
+    # cap. Sibling carve (``_flat_torch_module``) already owns the model class; next reasonable split is the build / ``generate_mlp`` body into a ``_flat_build.py``
+    # sibling.
     assert n_lines <= 800, f"flat.py facade is {n_lines} LOC, expected <= 800"
 
 

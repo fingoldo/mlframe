@@ -1,7 +1,6 @@
 """Bench for CPX3: apply_target_encoding per-row dict.get -> vectorized map.
 
-OLD side loaded from ``git show HEAD:<path>`` (pre-edit per-row loop); NEW from
-the live module (pd.Series.map + fillna). Warm + median-of-N. Run:
+OLD side loaded from ``git show HEAD:<path>`` (pre-edit per-row loop); NEW from the live module (pd.Series.map + fillna). Warm + median-of-N. Run:
     python src/mlframe/feature_selection/filters/_benchmarks/bench_target_encoding_apply.py
 """
 

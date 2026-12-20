@@ -1,5 +1,6 @@
 """Kernel-tuning entries of the inner bin edges of one column (key: the row count): ``_edges_from_quantiles`` and ``_edges_from_uniform`` against the device twins
-``quantile_edges_dev`` / ``uniform_edges_dev``, swept in every placement. The quantile entry covers the path without distinct-value facts; with facts the host answers."""
+``quantile_edges_dev`` / ``uniform_edges_dev``, swept in every placement. The quantile entry covers the path without distinct-value facts; with facts the host answers.
+"""
 
 from __future__ import annotations
 

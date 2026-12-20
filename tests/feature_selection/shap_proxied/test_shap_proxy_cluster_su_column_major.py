@@ -1,15 +1,11 @@
 """Column-major bins-packed layout regression locks for the parallel SU kernel.
 
-iter69 switched ``_pack_bins_for_kernel`` from ``(n_samples, n_features)``
-row-major to ``(n_features, n_samples)`` column-major so the kernel's inner
-sample-scan reads two contiguous int32 strips per pair (1 cache line per ~16
-samples) instead of jumping ``n_features * 4`` bytes per sample. Locks:
+iter69 switched ``_pack_bins_for_kernel`` from ``(n_samples, n_features)`` row-major to ``(n_features, n_samples)`` column-major so the kernel's inner
+sample-scan reads two contiguous int32 strips per pair (1 cache line per ~16 samples) instead of jumping ``n_features * 4`` bytes per sample. Locks:
 
 1. The packed shape is ``(n_features, n_samples)`` and writes per-feature rows.
-2. Column-major path produces cluster labels identical to the serial Python
-   path on a non-trivial input.
-3. At ``n_features >= 800, n_samples=1500`` the column-major path beats a
-   row-major reference kernel (verbatim copy of iter68) by at least 2x.
+2. Column-major path produces cluster labels identical to the serial Python path on a non-trivial input.
+3. At ``n_features >= 800, n_samples=1500`` the column-major path beats a row-major reference kernel (verbatim copy of iter68) by at least 2x.
 """
 
 from __future__ import annotations
@@ -114,9 +110,8 @@ def _numba_thread_count() -> int:
 def test_column_major_speedup_vs_row_major_reference():
     """At width=800, column-major beats a verbatim row-major reference kernel >=2x.
 
-    The reference kernel is defined inline so the comparison is purely the
-    inner-loop memory access pattern, not a wall-clock anchored against the
-    landed code (which already uses the new layout).
+    The reference kernel is defined inline so the comparison is purely the inner-loop memory access pattern, not a wall-clock anchored against the landed code
+    (which already uses the new layout).
     """
     from numba import njit, prange
 

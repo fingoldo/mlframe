@@ -1,9 +1,8 @@
 """transform()'s identity fast-path must prove the columns are the SAME ones (mrmr_audit_2026-09-14 PERIPHERY-1).
 
-The fast-path returns the caller's frame unchanged when the selected-count equals ``X.shape[1]``. The bare
-width check above it is deliberately skipped for named frames so the actionable column-name ``RuntimeError``
-further down can fire -- but the fast-path returned before that check ran, so a same-width frame with
-different or merely reordered columns came back unchanged with every column silently mis-mapped.
+The fast-path returns the caller's frame unchanged when the selected-count equals ``X.shape[1]``. The bare width check above it is deliberately skipped for
+named frames so the actionable column-name ``RuntimeError`` further down can fire -- but the fast-path returned before that check ran, so a same-width frame
+with different or merely reordered columns came back unchanged with every column silently mis-mapped.
 
 ``transform`` is a plain function bound onto MRMR, so these exercise the branch directly with a fitted-shaped
 stub rather than paying a full fit (which engineers recipes and never reaches the fast-path at all).

@@ -1,13 +1,11 @@
 """predict_from_models parity for multiclass (K=3) and multilabel (3 labels) suite output.
 
-Covers the P0 inference path for K>2 and multi-output targets, which the regression/binary parity
-tests do not exercise: per-class probability shape, per-row sum-to-1 (multiclass), determinism across
-two predict calls on identical input, and float-precision round-trip after save/load.
+Covers the P0 inference path for K>2 and multi-output targets, which the regression/binary parity tests do not exercise: per-class probability shape, per-row
+sum-to-1 (multiclass), determinism across two predict calls on identical input, and float-precision round-trip after save/load.
 
-Multilabel ensemble combine: ``predict_from_models`` builds the per-model per-label probabilities
-correctly (a list of (N, 2) arrays) AND now canonicalizes them to an (N, K) per-label matrix for the
-ensemble path, so ``ensemble_probabilities`` is populated with one column of P(label=1) per label.
-The per-model ``results["probabilities"][model]`` stays the raw list for consumers that need it.
+Multilabel ensemble combine: ``predict_from_models`` builds the per-model per-label probabilities correctly (a list of (N, 2) arrays) AND now canonicalizes them
+to an (N, K) per-label matrix for the ensemble path, so ``ensemble_probabilities`` is populated with one column of P(label=1) per label. The per-model
+``results["probabilities"][model]`` stays the raw list for consumers that need it.
 """
 
 from __future__ import annotations
@@ -176,12 +174,10 @@ def test_multiclass_predict_twice_and_after_load_parity(tmp_path):
 def _multilabel_per_model_probs(res):
     """Return the per-model multilabel probabilities as the canonical (N, K) P(label=1) matrix.
 
-    ``_wrap_predict_result`` (``cb/_cb_pool.py``) now canonicalises ANY list-form
-    ``predict_proba`` result -- including ``MultiOutputClassifier``'s per-label list of
-    (N, 2) arrays -- to a single ``(N, K)`` ndarray before it ever reaches
-    ``predict_from_models``, specifically so a blind ``np.asarray`` on the list elsewhere
-    can't silently mis-stack it into ``(K, N, 2)``. So ``results["probabilities"][model_name]``
-    is this canonical ``(N, K)`` matrix (one P(label=1) column per label), not the raw list.
+    ``_wrap_predict_result`` (``cb/_cb_pool.py``) now canonicalises ANY list-form ``predict_proba`` result -- including ``MultiOutputClassifier``'s per-label list
+    of (N, 2) arrays -- to a single ``(N, K)`` ndarray before it ever reaches ``predict_from_models``, specifically so a blind ``np.asarray`` on the list elsewhere
+    can't silently mis-stack it into ``(K, N, 2)``. So ``results["probabilities"][model_name]`` is this canonical ``(N, K)`` matrix (one P(label=1) column per
+    label), not the raw list.
     """
     probs = res.get("probabilities", {})
     key = next((k for k in probs if k.startswith("multilabel_classification")), None)
@@ -220,8 +216,7 @@ def test_multilabel_per_label_probability_shapes():
 
 
 def test_multilabel_predict_twice_and_after_load_parity(tmp_path):
-    """Per-label multilabel probabilities + the per-label ensemble matrix are deterministic across
-    predict-twice and round-trip to disk to float precision."""
+    """Per-label multilabel probabilities + the per-label ensemble matrix are deterministic across predict-twice and round-trip to disk to float precision."""
     pytest.importorskip("lightgbm")
     df = _make_multilabel_df()
     fte, models, metadata = _train_suite(df, TargetTypes.MULTILABEL_CLASSIFICATION, tmp_path, "ml_parity")

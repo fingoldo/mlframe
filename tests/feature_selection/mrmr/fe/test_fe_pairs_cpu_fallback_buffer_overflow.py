@@ -1,13 +1,11 @@
 """Regression: the per-pair FE materialise must not overrun ``final_transformed_vals`` on the CPU fallback path.
 
-``_score_one_pair`` builds GPU op-codes and runs a candidate-sizing loop that advances the column cursor ``i`` to
-``_K`` to size the fused GPU materialise+bin launch. When the GPU-binning gate declines (no visible CUDA device, or
-below the size crossover) that fused block is skipped WITHOUT raising, so the ``except``-branch ``i = 0`` reset never
-ran and the CPU materialise loop started writing at column ``_K`` instead of 0 -> ``IndexError: index K is out of
-bounds for axis 1 with size K``. This is the default path on any GPU-less host (and under CUDA_VISIBLE_DEVICES="").
+``_score_one_pair`` builds GPU op-codes and runs a candidate-sizing loop that advances the column cursor ``i`` to ``_K`` to size the fused GPU materialise+bin
+launch. When the GPU-binning gate declines (no visible CUDA device, or below the size crossover) that fused block is skipped WITHOUT raising, so the
+``except``-branch ``i = 0`` reset never ran and the CPU materialise loop started writing at column ``_K`` instead of 0 -> ``IndexError: index K is out of bounds
+for axis 1 with size K``. This is the default path on any GPU-less host (and under CUDA_VISIBLE_DEVICES="").
 
-Pre-fix: an MRMR fit that reaches the per-pair FE scan crashes with that IndexError. Post-fix: the cursor is reset
-before the CPU loop, so the fit completes.
+Pre-fix: an MRMR fit that reaches the per-pair FE scan crashes with that IndexError. Post-fix: the cursor is reset before the CPU loop, so the fit completes.
 """
 
 from __future__ import annotations

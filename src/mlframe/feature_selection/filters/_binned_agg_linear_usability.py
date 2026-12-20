@@ -6,22 +6,20 @@ raw group already explains ``y`` in the tree-like, binned sense. A low-capacity 
 ``aux ~ N(0, sigma(g))`` and ``y = sigma(g) + noise`` a ridge model on the raw columns scores held-out R^2 of 0.00 and 0.86 once the
 cell-spread column is added, while a boosted-tree model scores 0.89 either way. This module measures that gap directly.
 
-The gain is the out-of-fold increase in R^2 of a linear model of the class indicators of ``y`` on the raw sources (group and agg
-values) when the candidate column is added. The acceptance bound is calibrated, not fixed. The null must keep what the candidate is: a
-function of the group's cell. Shuffling the candidate across rows destroys that and makes every aggregate of a noise column look
-useful whenever the group itself is informative (a random value per cell correlates with a target that varies by cell). The null is
-therefore the candidate with its per-cell values permuted among the cells.
+The gain is the out-of-fold increase in R^2 of a linear model of the class indicators of ``y`` on the raw sources (group and agg values) when the candidate
+column is added. The acceptance bound is calibrated, not fixed. The null must keep what the candidate is: a function of the group's cell. Shuffling the
+candidate across rows destroys that and makes every aggregate of a noise column look useful whenever the group itself is informative (a random value per cell
+correlates with a target that varies by cell). The null is therefore the candidate with its per-cell values permuted among the cells.
 
 The decision is a permutation test, not a z bound: with about ten cells the correlation of a random per-cell column is bounded by one,
 so a family-wise z of four standard deviations would lie outside what any permutation can reach and nothing would pass. The column is kept
 when the share of permutations whose gain is at least the observed one, ``(hits + 1) / (draws + 1)``, is at most ``level``. That needs about
 ``2 / level`` draws, so they are made in batches and the test stops as soon as the level can no longer be reached.
 
-The statistics of one pair (mean, std, skew, kurt of the agg column over the cells of the group) are tested together with a single-step
-max-T adjustment: every permutation of the cells is applied to all of them and a column's p-value is the share of permutations whose largest
-gain is at least its own. The caller splits ``0.05`` over the pairs (Bonferroni), so the chance of keeping any column of any pair under the null
-is at most ``0.05``. Splitting over every column instead would put the level below what a genuine column can reach: with ten cells its p-value
-is near ``1e-4`` to ``1e-3``, the resolution of the test.
+The statistics of one pair (mean, std, skew, kurt of the agg column over the cells of the group) are tested together with a single-step max-T adjustment: every
+permutation of the cells is applied to all of them and a column's p-value is the share of permutations whose largest gain is at least its own. The caller splits
+``0.05`` over the pairs (Bonferroni), so the chance of keeping any column of any pair under the null is at most ``0.05``. Splitting over every column instead
+would put the level below what a genuine column can reach: with ten cells its p-value is near ``1e-4`` to ``1e-3``, the resolution of the test.
 
 Everything that depends only on the (group, agg) pair is built once per pair: the row subsample, the folds, the base design (intercept
 and raw sources), the class indicators, the cells, the base model's per-fold errors and the per-(fold, cell) sums. A permutation then costs a
@@ -32,6 +30,7 @@ from __future__ import annotations
 
 from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
+import logging
 import math
 import zlib
 
@@ -42,6 +41,8 @@ from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtyp
 from typing import Any
 
 from numba import njit
+
+logger = logging.getLogger(__name__)
 
 _MAX_ROWS = 100_000
 _N_FOLDS = 5
@@ -97,7 +98,8 @@ def _standardised(col: np.ndarray) -> np.ndarray:
     """``col`` centred and scaled, non-finite entries set to the mean; a constant column becomes all zeros. Double precision.
 
     One compiled pass without the interpreter lock for a float column (the numpy form, ``_standardised_numpy``, is eight array operations, each of which re-takes the lock: 2.3 ms per call
-    inside a fit against 0.3 ms alone, six calls per pair). The moments are accumulated in double precision, so the values agree with the numpy form of a float32 column to about 1e-6."""
+    inside a fit against 0.3 ms alone, six calls per pair). The moments are accumulated in double precision, so the values agree with the numpy form of a float32 column to about 1e-6.
+    """
     arr = np.asarray(col)
     if arr.ndim == 1 and arr.dtype.kind == "f":
         out = np.empty(arr.shape[0], dtype=np.float64)  # Intentional float64: design columns of the normal equations
@@ -194,16 +196,19 @@ def _prepare(base: np.ndarray, Y: np.ndarray, folds: np.ndarray) -> dict:
     Y_s = np.ascontiguousarray(Y[order], dtype=np.float64)  # Intentional float64: class indicators of the normal equations
     starts = np.concatenate([[0], np.cumsum(np.bincount(folds))])[:-1]
     gram, rhs_arr, yy_arr, sst = _fold_grams(base_s, Y_s, np.ascontiguousarray(starts, dtype=np.int64))
+    return {"order": order, "base": base_s, "Y": Y_s, "starts": starts, **_prepare_from_grams(gram, rhs_arr, yy_arr, sst)}
+
+
+def _prepare_from_grams(gram: np.ndarray, rhs_arr: np.ndarray, yy_arr: np.ndarray, sst: np.ndarray) -> dict:
+    """The per-fold quantities of :func:`_prepare` that follow from the fold Gram tables alone: the base out-of-fold errors and the inverse training normal matrices
+    (shared by the host pass over the rows and the device pass of ``_binned_agg_linear_usability_pair_gpu``)."""
     beta = _solve_batch(gram.sum(axis=0) - gram, rhs_arr.sum(axis=0) - rhs_arr)
     sse_base = yy_arr - 2.0 * (beta * rhs_arr).sum(axis=(1, 2)) + (beta * (gram @ beta)).sum(axis=(1, 2))
     a_train = gram.sum(axis=0) - gram
     a_train = a_train + _RIDGE * np.trace(a_train, axis1=-2, axis2=-1)[:, None, None] * np.eye(a_train.shape[-1])
     a_inv = np.linalg.inv(a_train)
     b_train = rhs_arr.sum(axis=0) - rhs_arr
-    return {
-        "order": order, "base": base_s, "Y": Y_s, "starts": starts, "gram": gram, "rhs": rhs_arr, "yy": yy_arr, "sst": sst, "sse_base": sse_base,
-        "a_inv": a_inv, "b_train": b_train, "a_inv_b": a_inv @ b_train,
-    }
+    return {"gram": gram, "rhs": rhs_arr, "yy": yy_arr, "sst": sst, "sse_base": sse_base, "a_inv": a_inv, "b_train": b_train, "a_inv_b": a_inv @ b_train}
 
 
 def _gains_from_sums(prep: dict, u: np.ndarray, cc: np.ndarray, cy: np.ndarray) -> np.ndarray:
@@ -266,13 +271,42 @@ def _cell_sums(prep: dict, cells_s: np.ndarray, n_cells: int) -> dict:
     return {"count": count.astype(_crit_np_dtype()), "base": sb, "Y": sy}
 
 
-def _mean_gains_by_cell(prep: dict, sums: dict, cell_values: np.ndarray) -> np.ndarray:
-    """Mean over folds of the gain for each row of ``cell_values`` (D, cells): the column equal to ``cell_values[d][cell]`` on every row."""
+def _fold_gains_by_cell(prep: dict, sums: dict, cell_values: np.ndarray) -> np.ndarray:
+    """Per-fold gain (D, folds) for each row of ``cell_values`` (D, cells): the column equal to ``cell_values[d][cell]`` on every row."""
     u = np.einsum("kcp,dc->dkp", sums["base"], cell_values)
     cc = (cell_values * cell_values) @ sums["count"].T
     cy = np.einsum("kcj,dc->dkj", sums["Y"], cell_values)
-    mean_gains: np.ndarray = _gains_from_sums(prep, u, cc, cy).mean(axis=1)
+    fold_gains: np.ndarray = _gains_from_sums(prep, u, cc, cy)
+    return fold_gains
+
+
+def _mean_gains_by_cell(prep: dict, sums: dict, cell_values: np.ndarray) -> np.ndarray:
+    """Mean over folds of the gain for each row of ``cell_values`` (D, cells): the column equal to ``cell_values[d][cell]`` on every row."""
+    mean_gains: np.ndarray = _fold_gains_by_cell(prep, sums, cell_values).mean(axis=1)
     return mean_gains
+
+
+def _two_se_gain(per_fold: np.ndarray) -> "float | None":
+    """The fold-mean gain, or ``None`` when it is not above 2 standard errors over the folds."""
+    gain = float(per_fold.mean())
+    if gain <= 0.0 or gain <= 2.0 * float(per_fold.std(ddof=1)) / math.sqrt(per_fold.size):
+        return None
+    return gain
+
+
+def _cell_level_keep(prep: dict, sums: dict, cell_means: np.ndarray, oof_per_fold: "np.ndarray | None" = None) -> "float | None":
+    """The smaller of the fold-mean gains of the out-of-fold column (``oof_per_fold``) and of the column constant on each cell at ``cell_means`` (the replayed
+    column), or ``None`` when either is not above 2 standard errors over the folds.
+
+    The null below permutes cell means. The out-of-fold column also varies from fold to fold inside a cell: that variation carried the whole gain of a skew of a
+    noise column over ``qbin(s1)`` (0.0125 of out-of-fold R2, against no gain from its cell means), a gain no cell permutation reproduces. The cell-mean gain
+    alone is not enough either: it sits on the permutation null exactly, and a ten-cell coding of an informative group that happens to line up with the target
+    then clears the level at the Monte Carlo resolution of the draws (three panel runs of ten). Taking the smaller of the two keeps a column only when both say so."""
+    cell = _two_se_gain(_fold_gains_by_cell(prep, sums, np.asarray(cell_means, dtype=np.float64)[None, :])[0])
+    if cell is None or oof_per_fold is None:
+        return cell
+    oof = _two_se_gain(np.asarray(oof_per_fold, dtype=np.float64))
+    return None if oof is None else min(cell, oof)
 
 
 def _pair_state(X, srcs, y_cls, cell_ids, pair_key: str):
@@ -315,13 +349,22 @@ def _sampled_rows_batch(cands: dict, rows_dev: Any) -> "dict | None":
 def linear_usability_keeps(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids: Any, level: float, pair_key: str) -> set:
     """Names of the candidates of ONE (group, agg) pair that improve an out-of-fold linear fit of ``y`` beyond what a random per-cell column does.
 
-    ``cands`` maps a candidate name to its numeric values or bin codes, ``X[srcs]`` are the raw group and agg columns, ``y_cls`` the
-    integer class labels, ``cell_ids`` the group column's cell of every row and ``level`` the family-wise level for this pair. The
-    statistics of one pair are tested together: every permutation of the cells is applied to all candidates, and a candidate's p-value is
-    the share of permutations whose LARGEST gain over the candidates is at least its observed gain (a single-step max-T adjustment), so
-    the chance that any candidate of a pair is kept under the null is at most ``level``. Rows are subsampled to ``_MAX_ROWS``. A candidate
-    whose gain is not above 2 standard errors over the folds, or that is constant, is dropped before the permutations.
+    ``cands`` maps a candidate name to its numeric values or bin codes, ``X[srcs]`` are the raw group and agg columns, ``y_cls`` the integer class labels,
+    ``cell_ids`` the group column's cell of every row and ``level`` the family-wise level for this pair. The statistics of one pair are tested together: every
+    permutation of the cells is applied to all candidates, and a candidate's p-value is the share of permutations whose LARGEST gain over the candidates is at least
+    its observed gain (a single-step max-T adjustment), so the chance that any candidate of a pair is kept under the null is at most ``level``. Rows are subsampled
+    to ``_MAX_ROWS``. A candidate whose gain is not above 2 standard errors over the folds, or that is constant, is dropped before the permutations.
     """
+    from ._binned_agg_linear_usability_pair_gpu import observed_gains_dev, pair_device_enabled
+
+    dev = None
+    if pair_device_enabled():  # opt-in: slower than the host form under the fit's pair pool (see the module's note)
+        try:
+            dev = observed_gains_dev(X, srcs, cands, y_cls, cell_ids, pair_key)  # device candidates: the pair state and every observed gain on the device, None otherwise
+        except Exception as exc:  # a device fault keeps the host form
+            logger.warning("binned-agg usability: device pair state failed (%s); host form", exc)
+    if dev is not None:
+        return keeps_from_observed(dev, level, pair_key)
     state = _pair_state(X, srcs, y_cls, cell_ids, pair_key)
     if state is None:
         return set()
@@ -339,15 +382,38 @@ def linear_usability_keeps(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_ids:
         if not cand.any():
             continue
         cand_s = cand[prep["order"]]
-        per_fold = _gain(prep, cand_s)
-        gain = float(per_fold.mean())
-        if gain <= 0.0 or gain <= 2.0 * float(per_fold.std(ddof=1)) / math.sqrt(per_fold.size):
+        cell_means = np.bincount(cells_s, weights=cand_s, minlength=n_cells) / cell_counts
+        gain = _cell_level_keep(prep, state["sums"], cell_means, _gain(prep, cand_s))
+        if gain is None:
             continue
         names.append(name)
         gains.append(gain)
-        means.append(np.bincount(cells_s, weights=cand_s, minlength=n_cells) / cell_counts)
+        means.append(cell_means)
+    return _permutation_keeps(state, names, gains, means, level, pair_key)
+
+
+def keeps_from_observed(dev: dict, level: float, pair_key: str) -> set:
+    """The second half of :func:`linear_usability_keeps` from a device pair state and observed gains (``observed_gains_dev`` or ``observed_gains_batches``):
+    the candidates whose gain is above 2 standard errors over the folds, tested together by the cell permutations."""
+    state = dev["state"]
+    if state is None:
+        return set()
+    names, gains, means = [], [], []
+    for name, per_fold, cell_means in zip(dev["names"], dev["per_fold"], dev["means"]):
+        gain = _cell_level_keep(state["prep"], state["sums"], _to_host(cell_means), _to_host(per_fold))
+        if gain is None:
+            continue
+        names.append(name)
+        gains.append(gain)
+        means.append(cell_means)
+    return _permutation_keeps(state, names, gains, means, level, pair_key)
+
+
+def _permutation_keeps(state: dict, names: list, gains: list, means: list, level: float, pair_key: str) -> set:
+    """The candidates among ``names`` whose max-T permutation p-value over the cell permutations is at most ``level`` (the second half of :func:`linear_usability_keeps`)."""
     if not names:
         return set()
+    prep, n_cells = state["prep"], state["n_cells"]
     total = int(min(_MAX_DRAWS, max(_MIN_DRAWS, math.ceil(2.0 / level)))) if level > 0 else _MAX_DRAWS
     rng = np.random.default_rng(zlib.crc32(pair_key.encode("utf-8")) + 1)
     hits = np.zeros(len(names), dtype=np.int64)

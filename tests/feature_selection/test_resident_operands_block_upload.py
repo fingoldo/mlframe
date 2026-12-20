@@ -31,8 +31,8 @@ def test_block_upload_equals_per_column_and_counts_one_copy(monkeypatch):
     real = cp.asarray
 
     def counting(obj, *a, **k):
-        """Record the host arrays copied to the device."""
-        if isinstance(obj, np.ndarray):
+        """Record the host column data copied to the device (the uint64 address table of the one-launch row split is metadata, not a column upload)."""
+        if isinstance(obj, np.ndarray) and obj.dtype != np.uint64:
             copies.append(obj.shape)
         return real(obj, *a, **k)
 
@@ -61,8 +61,8 @@ def test_only_the_missing_columns_go_up():
     real = cp.asarray
 
     def counting(obj, *a, **k):
-        """Record the host arrays copied to the device."""
-        if isinstance(obj, np.ndarray):
+        """Record the host column data copied to the device (the uint64 address table of the one-launch row split is metadata, not a column upload)."""
+        if isinstance(obj, np.ndarray) and obj.dtype != np.uint64:
             seen.append(obj.shape)
         return real(obj, *a, **k)
 

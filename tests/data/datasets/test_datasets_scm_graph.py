@@ -1,8 +1,7 @@
 """Graph queries, role derivation and target-set derivation (``mlframe.data.datasets._scm``).
 
-The point of these tests is that ground truth cannot drift from the generator: roles and answer keys are
-computed from the edge list the generator itself consumes, so changing an arrow changes the key in the same
-commit or not at all.
+The point of these tests is that ground truth cannot drift from the generator: roles and answer keys are computed from the edge list the generator itself
+consumes, so changing an arrow changes the key in the same commit or not at all.
 """
 
 import pytest

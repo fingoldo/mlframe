@@ -1,9 +1,8 @@
 """Keeping the models a feature search already paid for, and being honest about what that buys.
 
-The arm's claim is narrow and the tests below hold it to exactly that: the fits are already paid for by
-any wrapper doing this search, so the only new cost is storing predictions. It does NOT claim to make the
-search cheaper, and it is not a feature selector -- it reports which columns the ensemble leaned on, which
-is a different question from which columns matter.
+The arm's claim is narrow and the tests below hold it to exactly that: the fits are already paid for by any wrapper doing this search, so the only new cost is
+storing predictions. It does NOT claim to make the search cheaper, and it is not a feature selector -- it reports which columns the ensemble leaned on, which is
+a different question from which columns matter.
 """
 
 from __future__ import annotations

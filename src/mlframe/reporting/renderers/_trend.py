@@ -1,9 +1,8 @@
 """Robust fit-line helper shared by both renderers.
 
-Returns two endpoint coordinates for a robust line (Theil-Sen or Huber) so a renderer can draw it with a single
-two-point ``plot`` regardless of point count. Theil-Sen (median of pairwise slopes) and Huber (M-estimator)
-resist the heavy-tailed outliers a pred-vs-actual cloud carries, where an OLS line would tilt toward the worst
-points -- exactly the residual structure these overlays are meant to expose against the y=x reference.
+Returns two endpoint coordinates for a robust line (Theil-Sen or Huber) so a renderer can draw it with a single two-point ``plot`` regardless of point count.
+Theil-Sen (median of pairwise slopes) and Huber (M-estimator) resist the heavy-tailed outliers a pred-vs-actual cloud carries, where an OLS line would tilt
+toward the worst points -- exactly the residual structure these overlays are meant to expose against the y=x reference.
 """
 
 from __future__ import annotations
@@ -18,29 +17,25 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# Theil-Sen pairwise-slope cost grows with n and Huber iterates over every point; a robust line is a visual
-# guide, so fit on at most this many points (x extremes always kept so the endpoints anchor the true range).
-# Bounds the default-ON hexbin pred-vs-actual overlay on multi-million-row clouds.
+# Theil-Sen pairwise-slope cost grows with n and Huber iterates over every point; a robust line is a visual guide, so fit on at most this many points (x extremes
+# always kept so the endpoints anchor the true range). Bounds the default-ON hexbin pred-vs-actual overlay on multi-million-row clouds.
 #
-# Set to 3000 (was 20000): Theil-Sen's slope is dominated by its ``max_subpopulation=1000`` stochastic pair sample,
-# NOT by how many rows it draws those pairs from, so the fitted line is essentially cap-insensitive above ~2-3k points.
-# Measured across 25 diverse pred-vs-actual clouds (heteroscedastic + up to 5% outliers), dropping the cap 20000 -> 3000
-# shifts the drawn endpoints by <=1.7% of the y-range -- within Theil-Sen's own run-to-run sampling variance at the old
-# cap -- while cutting the per-fit cost ~5.5x (820ms -> 149ms at n=60k). The overlay is an explicit visual guide, so a
-# sub-2% endpoint shift on an already-stochastic robust line is imperceptible; the ~5.5x pays back directly on the
-# default-ON regression pred-vs-actual panel (this fit was ~786ms/call, one of the largest single reporting costs).
+# Set to 3000 (was 20000): Theil-Sen's slope is dominated by its ``max_subpopulation=1000`` stochastic pair sample, NOT by how many rows it draws those pairs
+# from, so the fitted line is essentially cap-insensitive above ~2-3k points. Measured across 25 diverse pred-vs-actual clouds (heteroscedastic + up to 5%
+# outliers), dropping the cap 20000 -> 3000 shifts the drawn endpoints by <=1.7% of the y-range -- within Theil-Sen's own run-to-run sampling variance at the old
+# cap -- while cutting the per-fit cost ~5.5x (820ms -> 149ms at n=60k). The overlay is an explicit visual guide, so a sub-2% endpoint shift on an
+# already-stochastic robust line is imperceptible; the ~5.5x pays back directly on the default-ON regression pred-vs-actual panel (this fit was ~786ms/call, one
+# of the largest single reporting costs).
 _TREND_FIT_CAP = 3_000
 
 
-# The default ``plot_outputs`` renders BOTH backends from the same frozen FigureSpec, so every trend panel
-# was fitted twice from the identical arrays for the identical answer -- 0.24 s and 0.25 s of the two
-# renders of one regression figure, and ~1.6 s per figure before ``_TREND_FIT_CAP`` was cut.
+# The default ``plot_outputs`` renders BOTH backends from the same frozen FigureSpec, so every trend panel was fitted twice from the identical arrays for the
+# identical answer -- 0.24 s and 0.25 s of the two renders of one regression figure, and ~1.6 s per figure before ``_TREND_FIT_CAP`` was cut.
 #
-# Keyed on array IDENTITY rather than content: hashing two 2M-row arrays to avoid a 0.25 s fit would cost
-# more than the fit. Identity alone is not safe on its own -- a freed array's id is reused -- so each entry
-# holds WEAK references and a hit is confirmed by checking they still resolve to these very arrays. Weak,
-# not strong, because pinning a 2M-row cloud to keep a cache entry warm is the trade this package's memory
-# rules exist to prevent. Guarded because ``render_and_save`` renders the two backends concurrently.
+# Keyed on array IDENTITY rather than content: hashing two 2M-row arrays to avoid a 0.25 s fit would cost more than the fit. Identity alone is not safe on its own
+# -- a freed array's id is reused -- so each entry holds WEAK references and a hit is confirmed by checking they still resolve to these very arrays. Weak, not
+# strong, because pinning a 2M-row cloud to keep a cache entry warm is the trade this package's memory rules exist to prevent. Guarded because ``render_and_save``
+# renders the two backends concurrently.
 _FIT_CACHE_MAX = 8
 _FIT_CACHE: Dict[tuple, tuple] = {}
 _FIT_CACHE_LOCK = threading.Lock()

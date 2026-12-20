@@ -11,9 +11,8 @@ then call e.g. ``pr.apply_polars_categorical_fixes(...)``. This:
 - Keeps the per-phase modules small and individually testable
 - Documents the public phase surface in one place
 
-Add new phase entry points here when you introduce one, and import the module rather than the
-symbol from ``main.py``. Existing per-phase modules remain importable directly for tests that
-need finer-grained patching.
+Add new phase entry points here when you introduce one, and import the module rather than the symbol from ``main.py``. Existing per-phase modules remain
+importable directly for tests that need finer-grained patching.
 """
 from __future__ import annotations
 

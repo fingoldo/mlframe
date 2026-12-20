@@ -2,15 +2,13 @@
 
 Two flavours of regression check:
 
-1. **bit-identity** ``slice_stable_es.enabled=False`` (default) must give the same per-iter
-   booster trace, the same best_iter, and the same final test predictions as a fit that
-   wouldn't have the feature in the codebase at all. We compare two fits with identical
+1. **bit-identity** ``slice_stable_es.enabled=False`` (default) must give the same per-iter booster trace, the same best_iter, and the same final test
+   predictions as a fit that wouldn't have the feature in the codebase at all. We compare two fits with identical
    seeds: one through the legacy path, one through the new code with the feature disabled.
 
-2. **per-iteration overhead** ``slice_stable_es.enabled=True, k=5`` must not balloon the
-   per-iteration wall-time beyond a sane multiplier (~2.5x ceiling on a tiny dataset where
-   metric-eval dominates). Real boosters cross-amortize: at production iteration counts the
-   penalty is < 25%, but we test a conservative upper bound here so regressions surface.
+2. **per-iteration overhead** ``slice_stable_es.enabled=True, k=5`` must not balloon the per-iteration wall-time beyond a sane multiplier (~2.5x ceiling on a
+   tiny dataset where metric-eval dominates). Real boosters cross-amortize: at production iteration counts the penalty is < 25%, but we test a conservative upper
+   bound here so regressions surface.
 """
 
 from __future__ import annotations
@@ -38,13 +36,10 @@ def _make_data(seed: int = 0, n_train: int = 300, n_val: int = 200, n_test: int 
 
 
 def test_lgb_explicit_slice_k_zero_is_bit_identical_to_pure_baseline() -> None:
-    """When the operator explicitly disables slice ES (``slice_k=0`` on the callback),
-    the fit is bit-identical to pure LGB with no mlframe callback at all. Used by
-    operators who set ``TrainingConfig.slice_stable_es.enabled=False`` to opt out of the
-    default slice-stable path.
+    """When the operator explicitly disables slice ES (``slice_k=0`` on the callback), the fit is bit-identical to pure LGB with no mlframe callback at all. Used by
+    operators who set ``TrainingConfig.slice_stable_es.enabled=False`` to opt out of the default slice-stable path.
 
-    We run two LGB fits with the same seed: the first without our callback at all, the
-    second with our callback configured but ``slice_k=0``. Best iteration, final
+    We run two LGB fits with the same seed: the first without our callback at all, the second with our callback configured but ``slice_k=0``. Best iteration, final
     predictions, and metric trace must match exactly.
     """
     pytest.importorskip("lightgbm")
@@ -83,9 +78,8 @@ def test_lgb_explicit_slice_k_zero_is_bit_identical_to_pure_baseline() -> None:
 def test_lgb_slice_es_per_iter_overhead_under_ceiling() -> None:
     """K=5 shards should add < 2.5x wall-time on a tiny dataset (per-iter eval dominates).
 
-    The ceiling is generous because at this scale (200 val rows, 30 iters) the per-iteration
-    metric-eval is the dominant cost. At production iteration counts (1000+) the overhead
-    drops well below 25%.
+    The ceiling is generous because at this scale (200 val rows, 30 iters) the per-iteration metric-eval is the dominant cost. At production iteration counts
+    (1000+) the overhead drops well below 25%.
     """
     pytest.importorskip("lightgbm")
     import lightgbm as lgb
@@ -130,11 +124,9 @@ def test_lgb_slice_es_per_iter_overhead_under_ceiling() -> None:
 def test_default_training_config_slice_es_disabled() -> None:
     """``TrainingConfig.slice_stable_es`` defaults to ``enabled=False`` post-empirical-study.
 
-    A 27-configuration bench (``scripts/bench_slice_es_synthetics{,_v2,_v3}.py``) found that
-    the only positive configuration (LGB regression + temporal-K5 + mean, +0.55% p=0.006) did
-    not generalise across boosters or scenarios (CatBoost on the same scenario gave -0.50%,
-    heavy-tail / rare-class regimes gave -0.10% to -35.7%). The default reverted to off; the
-    infrastructure remains opt-in for operators with their own calibration data.
+    A 27-configuration bench (``scripts/bench_slice_es_synthetics{,_v2,_v3}.py``) found that the only positive configuration (LGB regression + temporal-K5 + mean,
+    +0.55% p=0.006) did not generalise across boosters or scenarios (CatBoost on the same scenario gave -0.50%, heavy-tail / rare-class regimes gave -0.10% to
+    -35.7%). The default reverted to off; the infrastructure remains opt-in for operators with their own calibration data.
     """
     from mlframe.training.configs import TrainingConfig
 

@@ -1,11 +1,9 @@
 """A composite whose reconstruction IS the raw model's prediction must not ship.
 
-The honest-holdout RMSE gate keeps a spec within 5% of the raw baseline, so that a spec trading a little accuracy for a
-different view of the data survives. A spec whose reconstruction reproduces raw's predictions offers neither accuracy
-nor a different view: it ships a second trained model for nothing. The canonical case is a unary transform on data with
-none of the structure it models - ``seasonal_residual`` on a non-periodic frame subtracts near-constant phase means, the
-tiny model learns the same function, and the inverse puts the shift back (measured corr 1.000000, y-RMSE 39.665 against
-raw 39.665).
+The honest-holdout RMSE gate keeps a spec within 5% of the raw baseline, so that a spec trading a little accuracy for a different view of the data survives. A
+spec whose reconstruction reproduces raw's predictions offers neither accuracy nor a different view: it ships a second trained model for nothing. The canonical
+case is a unary transform on data with none of the structure it models - ``seasonal_residual`` on a non-periodic frame subtracts near-constant phase means, the
+tiny model learns the same function, and the inverse puts the shift back (measured corr 1.000000, y-RMSE 39.665 against raw 39.665).
 """
 
 from __future__ import annotations

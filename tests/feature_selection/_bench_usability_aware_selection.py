@@ -4,9 +4,8 @@ See MRMR_USABILITY_AWARE_SELECTION_DESIGN.md. Builds the full all-pairs-all-form
 candidate pool on the F2 target, then runs a greedy selection with relevance =
 (1-w)*(MI - redundancy) + w*|held-out partial corr with the RESIDUAL after selected|.
 Measured: w=0 (pure MI) -> linear MAE 0.134 (no (c,d) feature); w=0.8 -> 0.052 (the
-irreducible floor), selecting genuine mul(log(c),...) interaction forms. NOT a pytest
-(standalone bench: run with the repo PYTHONPATH). The residual-partial-corr usability
-target is the key -- an R^2-based term is dominated by the a**2/b heavy tail and fails.
+irreducible floor), selecting genuine mul(log(c),...) interaction forms. NOT a pytest (standalone bench: run with the repo PYTHONPATH). The
+residual-partial-corr usability target is the key -- an R^2-based term is dominated by the a**2/b heavy tail and fails.
 """
 
 import numpy as np, itertools, warnings

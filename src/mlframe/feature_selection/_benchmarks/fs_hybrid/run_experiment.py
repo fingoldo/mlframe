@@ -1,7 +1,6 @@
 """Phase 0 runner for the pre-registered feature-selection benchmark (`docs/BENCHMARK_PREREGISTRATION.md`).
 
-This benchmark is designed and run by the author of one of the arms it judges. The scenario distribution
-is not a sample from any real problem population.
+This benchmark is designed and run by the author of one of the arms it judges. The scenario distribution is not a sample from any real problem population.
 
 What one cell is::
 
@@ -10,17 +9,15 @@ What one cell is::
     score:  downstream PANEL {logistic, LightGBM} on the holdout, at matched K = 1x/2x/5x the target-set
             size, plus the arm's self-chosen K reported separately
 
-`all-features` is the null hypothesis, not a baseline row: it is run as an arm on every single cell so
-that every other arm has a paired partner on the identical holdout. The aggregation in `analyze.py` scores
-each arm as a paired per-`dataset_seed` difference against it and reports every scenario where nothing
+`all-features` is the null hypothesis, not a baseline row: it is run as an arm on every single cell so that every other arm has a paired partner on the
+identical holdout. The aggregation in `analyze.py` scores each arm as a paired per-`dataset_seed` difference against it and reports every scenario where nothing
 clears it as `FS does not pay here`.
 
 Cost is `n_model_fits`, which is deterministic. Wall-clock is recorded but advisory: this host routinely
 runs over a hundred python processes, so every figure using it must say so.
 
-Results are JSONL, one object per cell, resumable: the cell key is a sha256 over the canonically encoded
-cell spec, and a cell that fails writes its status (`error` / `timeout` / `crashed` / `oom`) rather than
-disappearing from the file.
+Results are JSONL, one object per cell, resumable: the cell key is a sha256 over the canonically encoded cell spec, and a cell that fails writes its status
+(`error` / `timeout` / `crashed` / `oom`) rather than disappearing from the file.
 """
 
 from __future__ import annotations
@@ -71,13 +68,11 @@ ScenarioGen = Callable[[int], Tuple[pd.DataFrame, np.ndarray, Dict[str, Any]]]
 def compute_auc_mean(aucs: Dict[str, Optional[float]]) -> Optional[float]:
     """Return the mean of the panel's non-``None`` AUCs, or ``None`` when every model failed.
 
-    The gate is "any value is not None", never ``any(aucs.values())``. A model that legitimately scores
-    exactly 0.0 -- a systematically inverted classifier, rare but real -- is falsy, so the truthy form
-    reports ``None`` for a cell that produced a genuine result and drops the only surviving measurement.
+    The gate is "any value is not None", never ``any(aucs.values())``. A model that legitimately scores exactly 0.0 -- a systematically inverted classifier, rare
+    but real -- is falsy, so the truthy form reports ``None`` for a cell that produced a genuine result and drops the only surviving measurement.
 
-    Restored after a refactor removed it while its regression test kept importing it. That is a COLLECTION
-    error, and pytest-split collects the whole tree in every shard, so one missing name failed all of them
-    rather than the single shard that owns the test.
+    Restored after a refactor removed it while its regression test kept importing it. That is a COLLECTION error, and pytest-split collects the whole tree in every
+    shard, so one missing name failed all of them rather than the single shard that owns the test.
     """
     present = [value for value in aucs.values() if value is not None]
     if not present:
@@ -88,10 +83,9 @@ def compute_auc_mean(aucs: Dict[str, Optional[float]]) -> Optional[float]:
 def _declared_target_size(truth: Dict[str, Any], n_features: int) -> Optional[int]:
     """Return the predeclared primary target-set size, or `None` when the bed declares none.
 
-    Synthetic beds carry it in `truth["base"]`; a bed may also state it outright as
-    `truth["declared_target_size"]`. A real bed has no ground truth and declares neither -- that is not an
-    error, it selects the absolute K grid instead (pre-registration section 3a). What stays forbidden is
-    GUESSING a target size from the data, which would let the K grid be chosen after seeing results.
+    Synthetic beds carry it in `truth["base"]`; a bed may also state it outright as `truth["declared_target_size"]`. A real bed has no ground truth and declares
+    neither -- that is not an error, it selects the absolute K grid instead (pre-registration section 3a). What stays forbidden is GUESSING a target size from the
+    data, which would let the K grid be chosen after seeing results.
     """
     base = truth.get("base")
     if base is not None:
@@ -105,9 +99,8 @@ def _declared_target_size(truth: Dict[str, Any], n_features: int) -> Optional[in
 def build_arm_roster(n_features: int, *, k: Optional[int] = None, random_state: int = 0, relevant: Optional[Sequence[str]] = None) -> Dict[str, Callable[[], Any]]:
     """Return `{arm_name: factory}` from the real roster in `_arms`, with `all-features` as the null hypothesis.
 
-    Delegates rather than duplicating: `_arms` is where each arm's verified `score_kind` lives, and a second
-    roster here would drift from it silently -- the arm would keep running while its declared score kind no
-    longer matched what it returns, which is exactly what the `ArmResult` contract exists to make impossible.
+    Delegates rather than duplicating: `_arms` is where each arm's verified `score_kind` lives, and a second roster here would drift from it silently -- the arm
+    would keep running while its declared score kind no longer matched what it returns, which is exactly what the `ArmResult` contract exists to make impossible.
     """
     from ._arms import build_arm_roster as _real_roster
 
@@ -122,10 +115,9 @@ def _fit_arm(factory: Callable[[], Any], x_train: pd.DataFrame, y_train: np.ndar
 
     An arm exposing a `cv_seed` attribute receives the nuisance seed; the rest simply ignore it.
 
-    Two shapes are accepted. `_arms.BaseArm` exposes `run(X, y) -> ArmResult` and times itself around the
-    selector call only, so its own numbers are tighter than anything measured out here and are preferred.
-    A bare sklearn-style object exposing `fit` is timed here and returned as-is, which is what the protocol
-    tests use; without that fallback every duck-typed test double would have to grow a `run`.
+    Two shapes are accepted. `_arms.BaseArm` exposes `run(X, y) -> ArmResult` and times itself around the selector call only, so its own numbers are tighter than
+    anything measured out here and are preferred. A bare sklearn-style object exposing `fit` is timed here and returned as-is, which is what the protocol tests use;
+    without that fallback every duck-typed test double would have to grow a `run`.
     """
     arm = factory()
     if hasattr(arm, "cv_seed"):
@@ -142,9 +134,8 @@ def _fit_arm(factory: Callable[[], Any], x_train: pd.DataFrame, y_train: np.ndar
 def _selection_sets(ranking: Ranking, target_size: Optional[int], n_features: int, constant_selection: bool = False) -> Tuple[Dict[str, Optional[List[str]]], str]:
     """Build `({K label: selected columns}, k_grid_mode)` for the matched-K grid plus the self-chosen-K row.
 
-    `constant_selection` is for the `all-features` null hypothesis, whose selection is the whole column
-    set at every K label: it is the paired partner every other arm is differenced against, so it must
-    carry a value in every matched-K row rather than being skipped as unrankable.
+    `constant_selection` is for the `all-features` null hypothesis, whose selection is the whole column set at every K label: it is the paired partner every other
+    arm is differenced against, so it must carry a value in every matched-K row rather than being skipped as unrankable.
 
     The mode is returned, not just used, because a synthetic `2k` and a real `k20` label answer different
     questions -- pooling them would average over two different denominators.
@@ -156,9 +147,8 @@ def _selection_sets(ranking: Ranking, target_size: Optional[int], n_features: in
     return sets, mode
 
 
-# A selection wider than this is not stored column by column: the analyses that read selections (stability
-# across seeds, support recovery) are about narrow sets, and a 5000-name list per cell would dominate the
-# results file without answering a question anyone asks of it.
+# A selection wider than this is not stored column by column: the analyses that read selections (stability across seeds, support recovery) are about narrow sets,
+# and a 5000-name list per cell would dominate the results file without answering a question anyone asks of it.
 MAX_STORED_SELECTION = 500
 
 
@@ -181,8 +171,7 @@ def _selection_payload(selection_sets: Dict[str, Optional[List[str]]], constant_
 def _declared_relevant(truth: Dict[str, Any]) -> Optional[List[str]]:
     """Return the scenario's declared relevant columns, or `None` when the bed declares no truth.
 
-    A real bed has no ground truth, and `None` says so; an empty list would claim the truth is "nothing
-    is relevant", which is a different and false statement.
+    A real bed has no ground truth, and `None` says so; an empty list would claim the truth is "nothing is relevant", which is a different and false statement.
     """
     relevant = truth.get("relevant")
     base = truth.get("base")
@@ -227,11 +216,9 @@ def run_cell(
         target_size = _declared_target_size(truth, len(feature_names))
         record["target_size"] = target_size
 
-        # Both of these happen BEFORE the fit and both exist to make its timing quotable. The drain
-        # removes the memoized fit that this benchmark's own design guarantees a hit on; the anchor
-        # records how fast this machine is at this instant, so the wall-clock can be expressed as a ratio
-        # rather than as a second. A cell that cannot verify its drain carries `memo_drained=False`, which
-        # invalidates its timing instead of publishing a dictionary lookup as an arm's cost.
+        # Both of these happen BEFORE the fit and both exist to make its timing quotable. The drain removes the memoized fit that this benchmark's own design guarantees a
+        # hit on; the anchor records how fast this machine is at this instant, so the wall-clock can be expressed as a ratio rather than as a second. A cell that cannot
+        # verify its drain carries `memo_drained=False`, which invalidates its timing instead of publishing a dictionary lookup as an arm's cost.
         record.update(drain_memo_caches().as_dict())
         record.update(measure_anchor().as_dict())
 
@@ -239,10 +226,8 @@ def run_cell(
         record["wall_time_s"] = round(wall_s, 3)
         record["process_time_s"] = round(proc_s, 3)
 
-        # Tie-breaking is seeded per cell rather than left to column order: an arm that ties every
-        # survivor would otherwise inherit the spec's column order, which on a generated bed is the
-        # answer key itself.
-        # Derived from both seeds jointly: ``dataset * 1000 + cv`` collided once cv_seed reached 1000 (12-F100).
+        # Tie-breaking is seeded per cell rather than left to column order: an arm that ties every survivor would otherwise inherit the spec's column order, which on a
+        # generated bed is the answer key itself. Derived from both seeds jointly: ``dataset * 1000 + cv`` collided once cv_seed reached 1000 (12-F100).
         tie_seed = int(np.random.SeedSequence([int(spec.dataset_seed), int(spec.cv_seed)]).generate_state(1)[0])
         ranking = ranking_from_arm_result(arm, feature_names, tie_break_seed=tie_seed)
         record["score_kind"] = ranking.score_kind
@@ -260,11 +245,9 @@ def run_cell(
         record["base_rate"] = base_rate
 
         scores: Dict[str, Any] = {}
-        # The field on ArmResult is `n_model_fits`, no trailing underscore. Reading the sklearn-style name
-        # made the ARM term silently zero, so the pre-registered primary cost axis was measuring the
-        # downstream panel alone -- rfecv and variance-sort reported the same cost while their wall-clock
-        # differed by four orders of magnitude. Unmeasured is recorded as unknown, never as zero: an arm
-        # whose fits nobody counted is not a free arm.
+        # The field on ArmResult is `n_model_fits`, no trailing underscore. Reading the sklearn-style name made the ARM term silently zero, so the pre-registered primary
+        # cost axis was measuring the downstream panel alone -- rfecv and variance-sort reported the same cost while their wall-clock differed by four orders of
+        # magnitude. Unmeasured is recorded as unknown, never as zero: an arm whose fits nobody counted is not a free arm.
         arm_fits = getattr(arm, "n_model_fits", None)
         arm_fits_known = arm_fits is not None
         total_fits = int(arm_fits) if arm_fits is not None else 0
@@ -293,10 +276,9 @@ def run_cell(
             panel_blocks[cols_key] = block
 
         record["scores"] = scores
-        # Selections are persisted, not just their sizes: stability across seeds and support recovery
-        # against the declared truth are both properties of WHICH columns were chosen, and neither can be
-        # recovered from a count afterwards. A selection too wide to be worth storing is marked as omitted
-        # rather than dropped, so an analysis can tell "not stored" from "nothing selected".
+        # Selections are persisted, not just their sizes: stability across seeds and support recovery against the declared truth are both properties of WHICH columns were
+        # chosen, and neither can be recovered from a count afterwards. A selection too wide to be worth storing is marked as omitted rather than dropped, so an analysis
+        # can tell "not stored" from "nothing selected".
         record["selected"] = _selection_payload(selection_sets, spec.arm == NULL_ARM)
         record["truth_relevant"] = _declared_relevant(truth)
         # The bed's pre-run prediction about which arms it defeats, carried into the results so the
@@ -307,9 +289,8 @@ def run_cell(
         record["spec_hash"] = truth.get("spec_hash")
         record["n_model_fits"] = total_fits if arm_fits_known else None
         record["n_model_fits_panel_only"] = not arm_fits_known
-        # Split, because the total is the same for every arm up to its own contribution: the downstream
-        # panel is paid identically by all of them, so a total makes a free filter and a costly one look
-        # alike (both read 8 on a two-model panel) and the cost axis stops discriminating.
+        # Split, because the total is the same for every arm up to its own contribution: the downstream panel is paid identically by all of them, so a total makes a free
+        # filter and a costly one look alike (both read 8 on a two-model panel) and the cost axis stops discriminating.
         own_fits = int(arm_fits) if arm_fits is not None else 0
         record["n_model_fits_arm"] = own_fits if arm_fits_known else None
         record["n_model_fits_panel"] = total_fits - own_fits
@@ -403,9 +384,8 @@ def _narrow_roster_to_arms(cell_roster: Dict[str, Callable[[], Any]], arms: Sequ
     """Keep the requested arms plus the null hypothesis; a name no roster builds at any width is a typo and raises."""
     wanted = set(arms) | {NULL_ARM}
     missing = wanted - set(cell_roster)
-    # Two different absences. A name no roster builds at ANY width is a typo and must stop the run. A
-    # quadratic wrapper is simply not built past its width cap, and skipping it on this bed is the tier
-    # doing what it declared -- raising would make every wide bed unrunnable for any grid naming one.
+    # Two different absences. A name no roster builds at ANY width is a typo and must stop the run. A quadratic wrapper is simply not built past its width cap, and
+    # skipping it on this bed is the tier doing what it declared -- raising would make every wide bed unrunnable for any grid naming one.
     unknown = missing - set(build_arm_roster(1, relevant=["_"]))
     if unknown:
         raise ValueError(f"these arms were requested but the roster has no such name: {sorted(unknown)}")
@@ -426,9 +406,8 @@ def run_grid(
 ) -> int:
     """Run the whole grid, appending one JSONL record per cell. Returns the number of cells executed.
 
-    `arms` narrows the roster by name, for a tier that runs a subset. The null hypothesis is kept whatever
-    the filter says: every other arm is scored as a paired difference against it, so a grid without it has
-    no comparator at all and its cells cannot be analysed.
+    `arms` narrows the roster by name, for a tier that runs a subset. The null hypothesis is kept whatever the filter says: every other arm is scored as a paired
+    difference against it, so a grid without it has no comparator at all and its cells cannot be analysed.
     """
     if len(set(int(s) for s in cv_seeds)) != 1:
         # CellSpec.key() includes cv_seed, so several of them would write the same (arm, scenario, dataset_seed) once per
@@ -439,9 +418,8 @@ def run_grid(
         raise ValueError(f"the roster must contain the null hypothesis {NULL_ARM!r} on every cell")
 
     store = JsonlCellStore(results_path)
-    # A failure caused by a fixed adapter bug must be retried, or the arm keeps carrying a reliability penalty
-    # and a seed count it no longer deserves. A deterministic crash simply re-pays its cost; that is the trade
-    # this flag makes explicit instead of deciding it for the caller.
+    # A failure caused by a fixed adapter bug must be retried, or the arm keeps carrying a reliability penalty and a seed count it no longer deserves. A deterministic
+    # crash simply re-pays its cost; that is the trade this flag makes explicit instead of deciding it for the caller.
     done = store.completed_keys({"ok"} if retry_failed else None) if resume else set()
     executed = 0
     status_counts: Counter = Counter()
@@ -452,9 +430,8 @@ def run_grid(
             try:
                 x_all, y_all, truth = gen(int(dataset_seed))
                 x_train, x_test, y_train, y_test = train_test_split(x_all, y_all, test_size=HOLDOUT_FRACTION, random_state=int(dataset_seed), stratify=y_all)
-                # Built per scenario, not once for the grid: the fixed-cardinality arms (random-k, variance-sort)
-                # need this bed's feature count, and a roster carried over from a wider bed would ask them for
-                # more columns than exist here.
+                # Built per scenario, not once for the grid: the fixed-cardinality arms (random-k, variance-sort) need this bed's feature count, and a roster carried over from a
+                # wider bed would ask them for more columns than exist here.
                 cell_roster = dict(roster) if roster is not None else build_arm_roster(int(x_all.shape[1]), random_state=int(dataset_seed), relevant=_declared_relevant(truth))
             except _recordable_cell_errors() as exc:
                 # A bed that cannot be generated or split (a single-class draw, a failing generator) is recorded as a failed
@@ -469,9 +446,8 @@ def run_grid(
             if NULL_ARM not in cell_roster:
                 raise ValueError(f"the roster must contain the null hypothesis {NULL_ARM!r} on every cell")
             if not manifest_written:
-                # Written once, on the first roster, and never rewritten: a resumed run that redeclared
-                # itself would declare exactly the seeds it ended up running, which is the opposite of a
-                # declaration. An existing manifest is left alone for the same reason.
+                # Written once, on the first roster, and never rewritten: a resumed run that redeclared itself would declare exactly the seeds it ended up running, which is the
+                # opposite of a declaration. An existing manifest is left alone for the same reason.
                 manifest_written = True
                 if load_manifest(results_path) is None:
                     write_manifest(
@@ -517,10 +493,9 @@ def run_grid(
 def main(argv: Optional[Sequence[str]] = None) -> None:
     """Run one tier of the grid, or price it without running anything.
 
-    `--dry-run` exists because the difference between the tiers is the difference between a coffee break
-    and two days, and that is not a thing to discover forty hours in. It prices the chosen tier from the
-    per-arm medians of whatever run is already on disk and prints the prediction, naming the arms it could
-    not price so the figure reads as the floor it is.
+    `--dry-run` exists because the difference between the tiers is the difference between a coffee break and two days, and that is not a thing to discover forty
+    hours in. It prices the chosen tier from the per-arm medians of whatever run is already on disk and prints the prediction, naming the arms it could not price so
+    the figure reads as the floor it is.
     """
     import argparse
 
@@ -553,8 +528,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             print(line)
         return
 
-    # Refuses rather than warns: the two halves of a mixed-schema file disagree about what a field means,
-    # and resume is exactly where nobody is watching the output.
+    # Refuses rather than warns: the two halves of a mixed-schema file disagree about what a field means, and resume is exactly where nobody is watching the output.
     store.assert_single_schema_version()
     executed = run_grid(
         scenarios=scenarios,

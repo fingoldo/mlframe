@@ -1,22 +1,19 @@
 """Per-instance SHAP attribution for the TOP-K worst (most-confident-wrong) predictions.
 
-Global SHAP (beeswarm / dependence / interactions) explains the model in aggregate; it cannot answer
-"WHY was THIS costly case predicted the way it was". This panel ranks instances by error severity, picks
-the K most-confident-wrong, and renders a per-instance signed-SHAP attribution so a reviewer sees which
-features drove each expensive error.
+Global SHAP (beeswarm / dependence / interactions) explains the model in aggregate; it cannot answer "WHY was THIS costly case predicted the way it was". This
+panel ranks instances by error severity, picks the K most-confident-wrong, and renders a per-instance signed-SHAP attribution so a reviewer sees which features
+drove each expensive error.
 
-Compute gate (``is_tree_model``): only tree / GBDT models qualify -- ``shap.TreeExplainer`` is exact and
-fast (cost scales with tree size + the K explained rows, not n). Non-tree models would need the per-row
-KernelExplainer, far too slow for a niche panel, so they are SKIPPED with an annotation (no fallback).
+Compute gate (``is_tree_model``): only tree / GBDT models qualify -- ``shap.TreeExplainer`` is exact and fast (cost scales with tree size + the K explained
+rows, not n). Non-tree models would need the per-row KernelExplainer, far too slow for a niche panel, so they are SKIPPED with an annotation (no fallback).
 
 Error severity:
 * binary (a 1-D score in [0,1]): confidence-wrong magnitude ``|y_true - y_score|`` -- a confident-wrong
   positive (true=0, score~1) or negative (true=1, score~0) sits at the top; ties broken by raw |residual|.
 * otherwise (regression / generic score): raw ``|y_true - y_score|``.
 
-The explainer is built ONCE on a bounded background sample (``max_explain_rows`` cap) and SHAP values are
-computed ONCE for the K worst rows; one horizontal signed-SHAP bar per instance, annotated with the
-predicted prob, the true label, and the top contributing features.
+The explainer is built ONCE on a bounded background sample (``max_explain_rows`` cap) and SHAP values are computed ONCE for the K worst rows; one horizontal
+signed-SHAP bar per instance, annotated with the predicted prob, the true label, and the top contributing features.
 """
 
 from __future__ import annotations
@@ -60,10 +57,9 @@ _TOP_FEATURES_PER_INSTANCE: int = 8
 class ShapPerInstanceResult:
     """Outcome of :func:`shap_worst_errors_explanation`.
 
-    ``figure`` is the small-multiples figure, already CLOSED on return (the render's ``finally`` closes every figure it opened, so
-    it is for inspection only; add a report from ``paths``, not from ``figure``) (21-F26). ``paths`` are files written.
-    ``worst_idx`` are the original-row indices of the explained instances (worst error first).
-    ``severities`` parallels ``worst_idx``. ``contributions`` is a list of (feature_name, signed_shap)
+    ``figure`` is the small-multiples figure, already CLOSED on return (the render's ``finally`` closes every figure it opened, so it is for inspection only; add a
+    report from ``paths``, not from ``figure``) (21-F26). ``paths`` are files written. ``worst_idx`` are the original-row indices of the explained instances (worst
+    error first). ``severities`` parallels ``worst_idx``. ``contributions`` is a list of (feature_name, signed_shap)
     lists per instance (sorted by |shap| desc). ``skipped`` is a reason string when nothing ran.
     """
 
@@ -125,10 +121,9 @@ def shap_worst_errors_explanation(
     """Per-instance SHAP attribution for the K most-confident-wrong predictions (tree models only).
 
     Ranks rows by error severity (binary: ``|y_true - y_score|``; else raw |residual|), takes the K
-    worst, builds ONE ``shap.TreeExplainer`` on a background capped to ``max_explain_rows``, computes
-    SHAP values ONCE for the K rows, and draws a small-multiples of signed-SHAP horizontal bars (one per
-    instance, annotated with predicted prob / true label / top drivers). Non-tree models are SKIPPED
-    (per-row KernelExplainer is too slow); a perfectly-separated input (no errors) is annotated.
+    worst, builds ONE ``shap.TreeExplainer`` on a background capped to ``max_explain_rows``, computes SHAP values ONCE for the K rows, and draws a small-multiples
+    of signed-SHAP horizontal bars (one per instance, annotated with predicted prob / true label / top drivers). Non-tree models are SKIPPED (per-row
+    KernelExplainer is too slow); a perfectly-separated input (no errors) is annotated.
 
     Returns a :class:`ShapPerInstanceResult`; degenerate / skipped input returns ``skipped`` set.
     """
@@ -138,31 +133,30 @@ def shap_worst_errors_explanation(
     _shape = shape_of(carrier)
     n = int(_shape[0])
     if n == 0 or (len(_shape) > 1 and int(_shape[1]) == 0):
-        return _skip("empty input")
+        return _skip("empty input", plot_file, plot_outputs)
 
     if not is_tree_model(model):
-        return _skip("non-tree model; per-instance KernelExplainer is too slow -- skipped")
+        return _skip("non-tree model; per-instance KernelExplainer is too slow -- skipped", plot_file, plot_outputs)
     if _is_multi_output_catboost(model):
         # The multi-output CatBoost leaf layout crashes shap's TreeExplainer natively (see shap_panels._catboost_unsupported_skip).
-        return _skip("multi-output CatBoost: shap's TreeExplainer cannot parse its leaf layout")
+        return _skip("multi-output CatBoost: shap's TreeExplainer cannot parse its leaf layout", plot_file, plot_outputs)
     if _model_has_catboost_embedding_features(model):
         # Same Pool-rebuild crash class as the main SHAP panel (38-F11): embedding features are not forwarded.
-        return _skip("CatBoost model has embedding_features: shap's Pool rebuild drops them and can crash the process")
+        return _skip("CatBoost model has embedding_features: shap's Pool rebuild drops them and can crash the process", plot_file, plot_outputs)
 
     yt = np.asarray(y_true).ravel()
     ys = np.asarray(y_score, dtype=np.float64).ravel()
     if yt.shape[0] != n or ys.shape[0] != n:
-        return _skip("y_true / y_score length mismatch with X")
+        return _skip("y_true / y_score length mismatch with X", plot_file, plot_outputs)
 
     severity = _error_severity(yt, ys)
     binary = _is_binary_score(yt, ys)
-    # A row with a missing label or score has NO severity, and `argsort(...)[::-1]` puts NaN FIRST -- so the
-    # "most-confident-wrong" panel led with rows carrying no label information at all, and the binary title then
-    # raised on `int(nan)`. Rank only rows whose severity is defined, and say how many were set aside.
+    # A row with a missing label or score has NO severity, and `argsort(...)[::-1]` puts NaN FIRST -- so the "most-confident-wrong" panel led with rows carrying no
+    # label information at all, and the binary title then raised on `int(nan)`. Rank only rows whose severity is defined, and say how many were set aside.
     finite_sev = np.isfinite(severity)
     n_dropped = int((~finite_sev).sum())
     if not finite_sev.any():
-        return _skip(f"no row has both a finite label and a finite score ({n:,} rows, all unusable)")
+        return _skip(f"no row has both a finite label and a finite score ({n:,} rows, all unusable)", plot_file, plot_outputs)
     # A "no misclassification" panel is informative on its own: annotate rather than silently emit nothing.
     no_errors = binary and float(np.nanmax(severity)) < 0.5
 
@@ -199,17 +193,23 @@ def shap_worst_errors_explanation(
     return ShapPerInstanceResult(fig, paths, worst_idx, severities, contributions, n_background=len(explain_idx))
 
 
-def _skip(reason: str) -> ShapPerInstanceResult:
+def _skip(reason: str, plot_file: Optional[str] = None, plot_outputs: Optional[str] = None) -> ShapPerInstanceResult:
     """Build a ``ShapPerInstanceResult`` whose figure STATES ``reason``, so the skip is visible in the report itself.
 
     The reason used to live only on the dataclass, readable by a caller inspecting it and by nobody looking at the
     rendered report -- where the panel simply was not there, indistinguishable from a panel nobody asked for.
     """
     fig = None
+    paths: List[str] = []
     if plt is not None:
         fig = plt.figure(figsize=FIGSIZE_BANNER)
         fig.text(0.5, 0.5, "Per-instance SHAP not produced:\n" + reason, ha="center", va="center", fontsize=11, wrap=True)
-    return ShapPerInstanceResult(fig, [], np.empty(0, dtype=int), np.empty(0), [], skipped=reason)
+        if plot_file:
+            try:
+                paths = _save_figure(fig, plot_file, plot_outputs)
+            finally:
+                _close_figs([fig])  # written to disk: close it; without plot_file the caller owns the open figure
+    return ShapPerInstanceResult(fig, paths, np.empty(0, dtype=int), np.empty(0), [], skipped=reason)
 
 
 def _render(

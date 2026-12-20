@@ -1,8 +1,7 @@
 """A published result has to carry its own expiry date, or it reads as true forever.
 
-This repository already contains two hundred `bench_*` scripts whose results nobody can date. They are not
-wrong; they went stale silently, which is worse, because a number with no expiry is quoted with the same
-confidence on the day it stops being true as on the day it was measured.
+This repository already contains two hundred `bench_*` scripts whose results nobody can date. They are not wrong; they went stale silently, which is worse,
+because a number with no expiry is quoted with the same confidence on the day it stops being true as on the day it was measured.
 """
 
 from __future__ import annotations

@@ -1,8 +1,7 @@
 """Regression: the honest-retrain path slices feature columns to a NAMELESS numpy array before
-fitting / predicting the booster (speed lever 2026-06-08 -- strips xgboost's per-call
-``from_cstr_to_pystr`` + ``_validate_features`` feature-name marshalling). The lever is gated on
-being BIT-IDENTICAL to the legacy named-DataFrame path: tree splits depend only on column values +
-positions, never names, and fit / predict use the same ``cols`` order so positional == named.
+fitting / predicting the booster (speed lever 2026-06-08 -- strips xgboost's per-call ``from_cstr_to_pystr`` + ``_validate_features`` feature-name marshalling).
+The lever is gated on being BIT-IDENTICAL to the legacy named-DataFrame path: tree splits depend only on column values + positions, never names, and fit /
+predict use the same ``cols`` order so positional == named.
 
 These tests pin that invariant so a future refactor that re-introduces named-DataFrame slicing (or
 breaks the numpy gather) is caught. They also exercise the ndarray-input branch of the helper.

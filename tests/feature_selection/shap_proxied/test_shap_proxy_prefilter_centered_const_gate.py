@@ -19,9 +19,8 @@ def test_large_mean_low_variance_informative_column_not_dropped():
     n = 2000
     y = (np.arange(n) % 2).astype(int)
 
-    # Large mean (1e7), small but class-correlated variance -> genuinely informative for f_classif.
-    # The huge uncentered total_sumsq is what the pre-fix gate scaled against, ballooning the
-    # threshold above this column's real centered variance and dropping it.
+    # Large mean (1e7), small but class-correlated variance -> genuinely informative for f_classif. The huge uncentered total_sumsq is what the pre-fix gate scaled
+    # against, ballooning the threshold above this column's real centered variance and dropping it.
     big_mean = 1.0e7
     col = big_mean + np.where(y == 1, 1.0, -1.0) + rng.normal(scale=0.05, size=n)
     # A noise reference column with no class signal.

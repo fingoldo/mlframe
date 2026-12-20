@@ -1,5 +1,4 @@
-"""FS_BORUTA_ROOT-5 (2026-08-05 audit): ``TentativeRoughFix`` must clear ``self.tentative`` after resolving
-every tentative feature into ``accepted``/``rejected``.
+"""FS_BORUTA_ROOT-5 (2026-08-05 audit): ``TentativeRoughFix`` must clear ``self.tentative`` after resolving every tentative feature into ``accepted``/``rejected``.
 
 Before this fix, ``self.tentative`` was left unchanged -- any caller reading it directly (or
 ``Subset(tentative=True)``) saw already-resolved features as still undecided.

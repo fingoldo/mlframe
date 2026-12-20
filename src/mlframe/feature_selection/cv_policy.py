@@ -1,9 +1,8 @@
 """One split policy for every feature selector that cross-validates or holds out rows internally.
 
-The suite decides ONCE per target whether the rows are temporal, grouped or i.i.d. (``decide_cv_policy``) and every selector
-then builds its folds / hold-out through this module, so RFECV, BorutaShap, ShapProxiedFS, ACE, ForwardSelect,
-GreedyBackwardElimination, ZeroImportancePruning, CascadeSelect, MRMR's FE gates and the trainer's OOF pass cannot disagree
-about what "the validation rows" are. An explicit ``cv`` the caller supplied always wins (see ``apply_cv_param``).
+The suite decides ONCE per target whether the rows are temporal, grouped or i.i.d. (``decide_cv_policy``) and every selector then builds its folds / hold-out
+through this module, so RFECV, BorutaShap, ShapProxiedFS, ACE, ForwardSelect, GreedyBackwardElimination, ZeroImportancePruning, CascadeSelect, MRMR's FE gates
+and the trainer's OOF pass cannot disagree about what "the validation rows" are. An explicit ``cv`` the caller supplied always wins (see ``apply_cv_param``).
 
 Decision table (first match wins):
     * ``hyperparams_config.has_time`` set explicitly -> that value (the same switch CatBoost's ``has_time`` reads);

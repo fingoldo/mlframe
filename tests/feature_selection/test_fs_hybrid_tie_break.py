@@ -1,14 +1,12 @@
 """Regression tests for how a tied ranking is cut at K.
 
-This is the bug that produced the benchmark's most striking result and its most embarrassing one. RFECV
-assigns rank 1 to every survivor, so an arm that keeps all columns has a completely tied ranking. The cut
-used a stable sort, a stable sort preserves the input order, and the generated beds declare their
-informative columns first -- so cutting a tied ranking at K returned exactly the answer key, and the arm
-scored a perfect recovery it never earned, on every seed, which then read as perfect stability too.
+This is the bug that produced the benchmark's most striking result and its most embarrassing one. RFECV assigns rank 1 to every survivor, so an arm that keeps
+all columns has a completely tied ranking. The cut used a stable sort, a stable sort preserves the input order, and the generated beds declare their informative
+columns first -- so cutting a tied ranking at K returned exactly the answer key, and the arm scored a perfect recovery it never earned, on every seed, which
+then read as perfect stability too.
 
-The fix has two halves and both are tested here: ties are permuted with a per-cell seed, so a tied arm
-scores at chance rather than at column order, and the ranking reports the size of its largest tie group so a
-consumer can tell a ranking from a coin flip.
+The fix has two halves and both are tested here: ties are permuted with a per-cell seed, so a tied arm scores at chance rather than at column order, and the
+ranking reports the size of its largest tie group so a consumer can tell a ranking from a coin flip.
 """
 
 from __future__ import annotations

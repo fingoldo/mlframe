@@ -2,9 +2,8 @@
 
 Covers the contract that distinguishes the QRF composite from the dense-quantile
 estimator: a SINGLE fitted forest serves ANY query quantile (no per-level refit),
-the returned quantiles are monotone (non-crossing) per row, per-quantile coverage is
-near-nominal on held-out data, the CDF is a valid monotone step function, and the
-CRPS is finite. Pure sklearn backend -- no optional inner lib required.
+the returned quantiles are monotone (non-crossing) per row, per-quantile coverage is near-nominal on held-out data, the CDF is a valid monotone step function,
+and the CRPS is finite. Pure sklearn backend -- no optional inner lib required.
 """
 
 from __future__ import annotations
@@ -49,9 +48,8 @@ def _fit_split(seed: int = 0, n: int = 3000):
 def test_single_fit_serves_many_quantiles():
     """ONE fitted forest answers many different quantile sets, all (n, n_q) shaped.
 
-    The whole point of the QRF composite: no per-level refit. We request three
-    DIFFERENT level sets from the same fitted model and each returns the right shape
-    with finite values.
+    The whole point of the QRF composite: no per-level refit. We request three DIFFERENT level sets from the same fitted model and each returns the right shape with
+    finite values.
     """
     est, Xte, _ = _fit_split()
     for levels in ([0.5], [0.1, 0.9], [0.05, 0.25, 0.5, 0.75, 0.95]):
@@ -71,8 +69,7 @@ def test_quantiles_are_monotone_non_crossing():
 def test_per_quantile_coverage_near_nominal():
     """Held-out P(y <= Q(q)) ~= q for several q from the single fit.
 
-    For a calibrated conditional distribution the empirical fraction of held-out y
-    below the predicted q-quantile should track q. We allow a 0.06 tolerance band
+    For a calibrated conditional distribution the empirical fraction of held-out y below the predicted q-quantile should track q. We allow a 0.06 tolerance band
     (finite-sample + forest smoothing).
     """
     est, Xte, yte = _fit_split(n=4000)
@@ -169,8 +166,7 @@ def test_weighted_quantiles_respect_weights():
 def test_leaf_residual_forest_njit_matches_numpy_fallback():
     """The njit leaf-weight kernel is numerically identical to the numpy fallback.
 
-    Toggles the module-level numba flag to force the numpy path and asserts the two
-    weight matrices (hence the resulting quantiles) agree to float tolerance.
+    Toggles the module-level numba flag to force the numpy path and asserts the two weight matrices (hence the resulting quantiles) agree to float tolerance.
     """
     import mlframe.training.composite.qrf as qrf_mod
 

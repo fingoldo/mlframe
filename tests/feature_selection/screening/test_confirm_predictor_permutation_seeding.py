@@ -1,21 +1,20 @@
 """Regression tests for mrmr_audit_2026-07-20 findings B-5/B-6/B-7 (all in ``_confirm_predictor.py``):
 
-* B-5 -- ``confirm_candidate``'s marginal-confirmation ``mi_direct``/``mi_direct_gpu`` calls never
-  received a seed, so the CPU branch always drew the identical ``base_seed=0`` permutation stream for
-  every candidate regardless of ``ctx.random_seed`` (the GPU branch drew fresh unseeded entropy every
-  call, non-reproducible either way). Fixed via a per-candidate ``_marginal_base_seed`` folding both
-  ``random_seed`` and ``hash(X)`` into the seed passed to ``mi_direct``.
-* B-6 -- ``_fleuret_base_seed`` omitted the candidate's own identity, so every distinct candidate
-  confirmed at the same ``selected_vars`` depth within one greedy round drew the IDENTICAL permutation
-  stream for the Fleuret conditional recheck. Fixed by folding ``hash(X)`` into the formula.
-* B-7 -- ``mi_direct_gpu``/``mi_direct_gpu_batched``/``mi_direct_gpu_batched_streamed`` had no seed
-  parameter at all; their permutation shuffle was unconditionally unseeded ``cp.random.default_rng()``.
-  Fixed by adding an optional ``base_seed`` that seeds the CuPy Generator when given.
+* B-5 -- ``confirm_candidate``'s marginal-confirmation ``mi_direct``/``mi_direct_gpu`` calls never received a seed, so the CPU branch always drew the identical
+  ``base_seed=0`` permutation stream for every candidate regardless of ``ctx.random_seed`` (the GPU branch drew fresh unseeded entropy every call,
+  non-reproducible either way). Fixed via a per-candidate ``_marginal_base_seed`` folding both ``random_seed`` and ``hash(X)`` into the seed passed to
+  ``mi_direct``.
+* B-6 -- ``_fleuret_base_seed`` omitted the candidate's own identity, so every distinct candidate confirmed at the same ``selected_vars`` depth within one
+  greedy round drew the IDENTICAL permutation stream for the Fleuret conditional recheck. Fixed by folding ``hash(X)`` into the formula.
+* B-7 -- ``mi_direct_gpu``/``mi_direct_gpu_batched``/``mi_direct_gpu_batched_streamed`` had no seed parameter at all; their permutation shuffle was
+  unconditionally unseeded ``cp.random.default_rng()``. Fixed by adding an optional ``base_seed`` that seeds the CuPy Generator when given.
 """
 
 from __future__ import annotations
 
 import warnings
+
+import sys
 
 import numpy as np
 import pandas as pd
@@ -165,3 +164,69 @@ class TestB7GpuSeedReproducibility:
         r1 = mi_direct_gpu(factors_data, x=(0,), y=(1,), factors_nbins=np.array([4, 4], dtype=np.int64), npermutations=16, base_seed=123)
         r2 = mi_direct_gpu(factors_data, x=(0,), y=(1,), factors_nbins=np.array([4, 4], dtype=np.int64), npermutations=16, base_seed=123)
         assert r1 == r2, f"mi_direct_gpu(base_seed=123) was not reproducible across calls: {r1} != {r2}"
+
+
+def test_forder_view_without_create_returns_only_an_existing_copy():
+    """``create=False`` hands back the copy an earlier caller made for the same matrix, and the matrix itself (no copy made) when there is none."""
+    from mlframe.feature_selection.filters.info_theory import _cmi_cuda as cc
+
+    cc.reset_cmi_forder_cache()
+    m = np.ascontiguousarray(np.random.default_rng(0).integers(0, 7, (500, 40)).astype(np.int8))
+    assert cc._cmi_forder_view(m, create=False) is m
+    assert not cc._FORDER_CACHE
+    made = cc._cmi_forder_view(m)
+    again = cc._cmi_forder_view(m, create=False)
+    assert again.flags.f_contiguous and np.shares_memory(again, made) and np.array_equal(again, m)
+    other = np.ascontiguousarray(m + 1)
+    assert cc._cmi_forder_view(other, create=False) is other
+    cc.reset_cmi_forder_cache()
+
+
+def test_cpu_confirm_never_copies_the_code_matrix_and_selects_the_same(monkeypatch):
+    """The CPU marginal confirm reads the fit's column-major copy only when one exists and never makes one (the FE steps' inner fits confirm a candidate or two per matrix, where the
+    copy costs more than the strided reads); with the copy turned on or off the fit confirms the same gains and selects the same columns."""
+    from mlframe.feature_selection.filters import _confirm_predictor as cp
+    from mlframe.feature_selection.filters.info_theory import _cmi_cuda as cc
+    from mlframe.feature_selection.filters.info_theory import shared
+    from mlframe.feature_selection.filters.mrmr import MRMR
+
+    def run(forder: str):
+        """Fit with the F-order copy on or off; the copies alive at each confirm, the results ``mi_direct`` returned, and the selection."""
+        monkeypatch.setenv("MLFRAME_CMI_FORDER", forder)
+        cc.reset_cmi_forder_cache()
+        seen: list = []
+        made: list = []
+        real, real_view = cp.mi_direct, cc._cmi_forder_view
+
+        def spy(*args, **kwargs):
+            """Record the result."""
+            out = real(*args, **kwargs)
+            seen.append((kwargs.get("x"), tuple(np.round(np.asarray(out, dtype=float), 12))))
+            return out
+
+        def view_spy(a, **kwargs):
+            """For the confirm's calls: whether the matrix it asked about got a copy it did not have before."""
+            if sys._getframe(1).f_code.co_filename.endswith("_confirm_predictor.py"):
+                had = any(ref() is a for ref, _ in list(cc._FORDER_CACHE.values()))
+                out = real_view(a, **kwargs)
+                made.append(not had and any(ref() is a for ref, _ in list(cc._FORDER_CACHE.values())))
+                return out
+            return real_view(a, **kwargs)
+
+        monkeypatch.setattr(cp, "mi_direct", spy)
+        monkeypatch.setattr(cc, "_cmi_forder_view", view_spy)
+        monkeypatch.setattr(shared, "cmi_forder_view", view_spy)  # the name the confirm imports at call time
+        X, y = _multi_signal_fixture()
+        est = MRMR(**_mrmr_kw(random_state=3))
+        est._skip_fit_cache = True  # the second fit must not be served from the process-wide fit cache
+        names = list(est.fit(X, y).get_feature_names_out())
+        monkeypatch.setattr(cp, "mi_direct", real)
+        monkeypatch.setattr(cc, "_cmi_forder_view", real_view)
+        monkeypatch.setattr(shared, "cmi_forder_view", real_view)
+        return seen, names, made
+
+    on, names_on, made_on = run("1")
+    off, names_off, _ = run("0")
+    assert on and made_on and not any(made_on), "the confirm made a column-major copy of a matrix no screen had copied"
+    assert dict(on) == dict(off)  # by candidate: confirms may run on several threads
+    assert names_on == names_off

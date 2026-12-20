@@ -1,14 +1,12 @@
 """Optional CUDA (cupy) backend for the exact subset-sum proxy scan.
 
-The subset-scan is the *cheapest* stage of the pipeline (the research clocked ~0.005 s for the
-proven case; SHAP compute + honest re-validation dominate). So this backend earns its keep only for
-very large combo counts (>~1e7) on a GPU box - it is opt-in via ``optimizer="bruteforce_gpu"`` and
-the facade falls back to the numba path when cupy / a device is unavailable.
+The subset-scan is the *cheapest* stage of the pipeline (the research clocked ~0.005 s for the proven case; SHAP compute + honest re-validation dominate). So
+this backend earns its keep only for very large combo counts (>~1e7) on a GPU box - it is opt-in via ``optimizer="bruteforce_gpu"`` and the facade falls back to
+the numba path when cupy / a device is unavailable.
 
-One CUDA thread per combination computes its proxy loss by accumulating ``base[i] + sum phi[i, comb]``
-per sample and reducing the chosen metric (same integer codes as the numba kernel). Top-N is taken
-on-device via argpartition. Lazy kernel compile is guarded by ``multiprocessing.Lock`` + double-
-checked locking and cached as a module global, mirroring ``filters/gpu.py`` (Windows-spawn safe).
+One CUDA thread per combination computes its proxy loss by accumulating ``base[i] + sum phi[i, comb]`` per sample and reducing the chosen metric (same integer
+codes as the numba kernel). Top-N is taken on-device via argpartition. Lazy kernel compile is guarded by ``multiprocessing.Lock`` + double-checked locking and
+cached as a module global, mirroring ``filters/gpu.py`` (Windows-spawn safe).
 """
 
 from __future__ import annotations

@@ -16,18 +16,15 @@ from __future__ import annotations
 import logging
 from typing import Optional, Dict, List
 
-# NOTE: torch + mlframe.lightninglib are imported lazily inside `get_training_configs`
-# (only needed for MLP configs). Top-level import cost ~2-3s — avoided for CB/LGB/XGB-only runs.
-# lightgbm is likewise not imported here: it was an unused module-level import whose
-# transitive ``lightgbm -> dask.distributed`` pull cost ~1s; the LGBM config paths import
-# it where actually needed.
+# NOTE: torch + mlframe.lightninglib are imported lazily inside `get_training_configs` (only needed for MLP configs). Top-level import cost ~2-3s — avoided for
+# CB/LGB/XGB-only runs. lightgbm is likewise not imported here: it was an unused module-level import whose transitive ``lightgbm -> dask.distributed`` pull cost
+# ~1s; the LGBM config paths import it where actually needed.
 
 from pyutilz.system import get_gpuinfo_gpu_info
 from ._gpu_probe import CUDA_IS_AVAILABLE  # noqa: F401 -- re-exported so `helpers.CUDA_IS_AVAILABLE` keeps resolving for existing callers
 
 # `_probe_xgb_gpu_support` / `_probe_lgb_gpu_support` re-export was dropped:
-# they are private to `_gpu_probe.py` (only used to compute the module-level
-# XGB_GPU_AVAILABLE / LGB_GPU_AVAILABLE booleans imported above), and no other
+# they are private to `_gpu_probe.py` (only used to compute the module-level XGB_GPU_AVAILABLE / LGB_GPU_AVAILABLE booleans imported above), and no other
 # module ever imported them via this re-export. Removing closes the "noqa F401
 # on private name" anti-pattern.
 from ._classif_helpers import (  # noqa: F401
@@ -51,8 +48,7 @@ logger = logging.getLogger(__name__)
 
 def parse_catboost_devices(devices: str, all_gpus: list | None = None) -> List[Dict]:
     """
-    Parses a GPU devices string and returns a list of GPU info dicts
-    corresponding to the specified device indices.
+    Parses a GPU devices string and returns a list of GPU info dicts corresponding to the specified device indices.
 
     Parameters
     ----------
@@ -128,56 +124,39 @@ from ._helpers_training_configs import get_training_configs  # noqa: F401
 # -----------------------------------------------------------------------------------------------------------------------------------------------------
 
 
-# CB's default occurrence_lower_bound (CatBoost master, 2026). Words appearing
-# in fewer rows than this are pruned from the TF-IDF dictionary. On small
-# training sets the default is too aggressive and can either raise
-# "Dictionary size is 0" or - in the C++ _train loop - HANG indefinitely
-# while the empty dictionary stalls bag-of-words feature construction.
+# CB's default occurrence_lower_bound (CatBoost master, 2026). Words appearing in fewer rows than this are pruned from the TF-IDF dictionary. On small training
+# sets the default is too aggressive and can either raise "Dictionary size is 0" or - in the C++ _train loop - HANG indefinitely while the empty dictionary stalls
+# bag-of-words feature construction.
 CB_DEFAULT_OCCURRENCE_LOWER_BOUND = 50
 
-# Above this row count we keep CB's defaults; production-sized data needs
-# the original 50-occurrence floor to keep dictionaries bounded. Below it
-# we scale the floor down proportionally so RFECV inner CV folds and
-# small-n training runs do not collapse the dictionary.
+# Above this row count we keep CB's defaults; production-sized data needs the original 50-occurrence floor to keep dictionaries bounded. Below it we scale the
+# floor down proportionally so RFECV inner CV folds and small-n training runs do not collapse the dictionary.
 CB_TEXT_PROC_DEFAULT_THRESHOLD_ROWS = 1000
 
-# Fraction of training rows used for the occurrence floor when scaling.
-# 5% means: a word appearing in 5%+ of the fold survives the prune, even
-# with as few as 40 rows (where it becomes 2 — the absolute minimum that
-# still excludes truly singleton terms).
+# Fraction of training rows used for the occurrence floor when scaling. 5% means: a word appearing in 5%+ of the fold survives the prune, even with as few as 40
+# rows (where it becomes 2 — the absolute minimum that still excludes truly singleton terms).
 CB_TEXT_PROC_OCCURRENCE_FRACTION = 0.05
 CB_TEXT_PROC_OCCURRENCE_FLOOR = 2
 
 
 def compute_cb_text_processing(n_train_rows: int) -> Optional[dict]:
-    """Return a CatBoost ``text_processing`` config that scales
-    ``occurrence_lower_bound`` to the training set size, or ``None`` if
-    CB's defaults are appropriate.
+    """Return a CatBoost ``text_processing`` config that scales ``occurrence_lower_bound`` to the training set size, or ``None`` if CB's defaults are appropriate.
 
-    CatBoost's default ``occurrence_lower_bound=50`` rejects any token
-    that appears in fewer than 50 rows. On small training sets (RFECV
-    inner CV folds, single-pass training with ``n_train_rows`` < ~1000),
-    this default rejects the entire vocabulary and either:
-      * raises ``"Dictionary size is 0"`` — handled by the existing
-        fallback at ``trainer._train_model_with_fallback``; or
-      * hangs inside CB's C++ ``_train`` loop waiting for an empty
-        dictionary to materialise (fuzz c0056 / c0070).
+    CatBoost's default ``occurrence_lower_bound=50`` rejects any token that appears in fewer than 50 rows. On small training sets (RFECV inner CV folds, single-pass
+    training with ``n_train_rows`` < ~1000), this default rejects the entire vocabulary and either:
+      * raises ``"Dictionary size is 0"`` — handled by the existing fallback at ``trainer._train_model_with_fallback``; or
+      * hangs inside CB's C++ ``_train`` loop waiting for an empty dictionary to materialise (fuzz c0056 / c0070).
 
-    The fix is a row-proportional floor: a word that appears in at least
-    5 % of the rows survives, clamped to >= 2 (so a single-occurrence
-    word never builds a dictionary entry — that would inflate the
-    artefact and cause zero generalisation).
+    The fix is a row-proportional floor: a word that appears in at least 5 % of the rows survives, clamped to >= 2 (so a single-occurrence word never builds a
+    dictionary entry — that would inflate the artefact and cause zero generalisation).
 
     Args:
         n_train_rows: Number of rows in the *fit-time* training set. For
-            RFECV this is the inner-fold train size, NOT the outer suite
-            input size.
+            RFECV this is the inner-fold train size, NOT the outer suite input size.
 
     Returns:
-        ``text_processing`` dict suitable for ``CatBoost.set_params(
-        text_processing=...)`` / ``CatBoost.__init__(text_processing=...)``,
-        or ``None`` when defaults are fine (``n_train_rows`` >=
-        ``CB_TEXT_PROC_DEFAULT_THRESHOLD_ROWS``, or invalid input).
+        ``text_processing`` dict suitable for ``CatBoost.set_params( text_processing=...)`` / ``CatBoost.__init__(text_processing=...)``, or ``None`` when defaults are
+        fine (``n_train_rows`` >= ``CB_TEXT_PROC_DEFAULT_THRESHOLD_ROWS``, or invalid input).
     """
     if not isinstance(n_train_rows, int) or n_train_rows <= 0:
         return None
@@ -211,9 +190,8 @@ def compute_cb_text_processing(n_train_rows: int) -> Optional[dict]:
 
 # -----------------------------------------------------------------------------------------------------------------------------------------------------
 # get_trainset_features_stats / _polars + the
-# precompute bundle (TrainMlframeSuitePrecomputed, precompute_*) moved
-# to sibling file _precompute.py to drop helpers.py below the 1k-line
-# monolith threshold. Re-exported below so existing callers keep working.
+# precompute bundle (TrainMlframeSuitePrecomputed, precompute_*) moved to sibling file _precompute.py to drop helpers.py below the 1k-line monolith threshold.
+# Re-exported below so existing callers keep working.
 
 from ._precompute import (  # noqa: F401
     get_trainset_features_stats,

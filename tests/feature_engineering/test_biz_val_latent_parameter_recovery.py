@@ -1,12 +1,10 @@
 """biz_value test for ``feature_engineering.latent_parameter_recovery.latent_parameter_recovery_features``.
 
 Source: 5th_home-credit-default-risk.md -- recovering an interest rate from ``Annuity, Amount, CNT_PAYMENT``
-via the compound-interest formula: enumerate candidate rates, keep those consistent with the observed
-annuity/amount/duration, summarize the surviving candidates, then train a supervised model against a
-partially-labeled subset. Because the compound-interest relation is highly nonlinear in the rate, a plain
-linear model on the RAW observed columns struggles to recover the rate directly; the candidate-summary
-features (already close to the true rate by construction) should let a simple linear model recover it far
-more accurately.
+via the compound-interest formula: enumerate candidate rates, keep those consistent with the observed annuity/amount/duration, summarize the surviving
+candidates, then train a supervised model against a partially-labeled subset. Because the compound-interest relation is highly nonlinear in the rate, a plain
+linear model on the RAW observed columns struggles to recover the rate directly; the candidate-summary features (already close to the true rate by construction)
+should let a simple linear model recover it far more accurately.
 """
 
 from __future__ import annotations
@@ -97,11 +95,9 @@ def test_latent_parameter_recovery_features_weight_fn_omitted_is_bit_identical()
 
 
 def test_biz_val_recovery_features_weight_fn_beats_uniform_under_nonuniform_prior():
-    # The true rate is drawn from a strongly non-uniform prior (concentrated near 0.008), but the observed
-    # annuity/amount/duration relation alone leaves several grid candidates consistent per row within
-    # `tolerance`. A caller who KNOWS the prior (e.g. from a portfolio-level rate distribution) should recover
-    # a summary statistic closer to the true rate by down-weighting implausible candidates, versus treating
-    # every constraint-satisfying candidate as equally likely.
+    # The true rate is drawn from a strongly non-uniform prior (concentrated near 0.008), but the observed annuity/amount/duration relation alone leaves several grid
+    # candidates consistent per row within `tolerance`. A caller who KNOWS the prior (e.g. from a portfolio-level rate distribution) should recover a summary
+    # statistic closer to the true rate by down-weighting implausible candidates, versus treating every constraint-satisfying candidate as equally likely.
     """Biz val recovery features weight fn beats uniform under nonuniform prior."""
     rng = np.random.default_rng(7)
     n = 600

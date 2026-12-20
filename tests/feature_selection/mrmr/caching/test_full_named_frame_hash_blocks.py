@@ -32,3 +32,44 @@ def test_digest_changes_with_a_value():
     a = fp._full_named_frame_hash(one, None, fresh=True)
     one.iloc[123, 5] = one.iloc[123, 5] + 1.0
     assert fp._full_named_frame_hash(one, None, fresh=True) != a
+
+
+def _reference_digest(views: list) -> str:
+    """The column-by-column digest the chunked hash must reproduce: each column's contiguous bytes, then its name, dtype and shape (and categories)."""
+    h = fp.new_content_hasher()
+    for name, vals, categories in views:
+        vals = np.ascontiguousarray(vals)
+        h.update(vals.data)
+        h.update(f"|{name}|{vals.dtype}|{vals.shape}".encode())
+        if categories is not None:
+            h.update(repr(categories).encode("utf-8"))
+    return h.hexdigest()
+
+
+def test_the_pipelined_chunks_give_the_column_by_column_digest(monkeypatch):
+    """Several strided chunks (a ragged last one, a contiguous column and a float64 run between them) go through the two-buffer pipeline: the transposes run on its worker thread and
+    the digest is the column-by-column one."""
+    import threading
+
+    from mlframe.feature_selection.filters import _fast_host_ops
+
+    rng = np.random.default_rng(1)
+    a = rng.standard_normal((3000, 230)).astype(np.float32)
+    b = rng.standard_normal((3000, 40))
+    views = [(f"a{j}", a[:, j], None) for j in range(150)]
+    views.append(("solo", np.ascontiguousarray(a[:, 0]), ["x", "y"]))
+    views += [(f"b{j}", b[:, j], None) for j in range(40)]
+    views += [(f"a{j}", a[:, j], None) for j in range(150, 230)]
+    seen = []
+    orig = _fast_host_ops.rows_of_columns
+
+    def _spy(columns, out=None):
+        """Record the thread and the buffer reuse of each transpose."""
+        seen.append((threading.current_thread() is threading.main_thread(), out is not None))
+        return orig(columns, out=out)
+
+    monkeypatch.setattr(_fast_host_ops, "rows_of_columns", _spy)
+    h = fp.new_content_hasher()
+    fp._hash_column_views(h, views)
+    assert h.hexdigest() == _reference_digest(views)
+    assert len(seen) == 3 and all(not main and reused for main, reused in seen), seen  # chunks 0, 1 and 3 are strided runs; 2 is mixed, 4 is short

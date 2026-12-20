@@ -39,11 +39,9 @@ def _disk_files(cache_dir):
 def test_evict_lru_removes_sidecars_under_max_entries(tmp_path):
     """After max-entries eviction, evicted .pkl files MUST also drop their .pkl.sha256 sidecars from disk.
 
-    Pre-fix bug: `_evict_lru_locked` removed the .pkl successfully but silently swallowed any OSError on
-    `os.remove(path + ".sha256")`, leaving sidecar orphans on disk. `_total_bytes_locked` only counted
-    .pkl files, so `total_bytes()` returned under cap while the directory still held N stale sidecars
-    (~64 bytes each) that nothing would ever clean up. Sensor proves: after writing N+2 entries to an
-    N-entry cap, NO orphan .pkl.sha256 files remain whose .pkl peer is gone.
+    Pre-fix bug: `_evict_lru_locked` removed the .pkl successfully but silently swallowed any OSError on `os.remove(path + ".sha256")`, leaving sidecar orphans on
+    disk. `_total_bytes_locked` only counted .pkl files, so `total_bytes()` returned under cap while the directory still held N stale sidecars (~64 bytes each) that
+    nothing would ever clean up. Sensor proves: after writing N+2 entries to an N-entry cap, NO orphan .pkl.sha256 files remain whose .pkl peer is gone.
     """
     cache_dir = tmp_path / "ap1_evict"
     cache = SuiteArtefactCache(cache_dir=str(cache_dir), bytes_limit=10_000_000, max_entries=3)
@@ -78,9 +76,8 @@ def test_evict_lru_removes_sidecars_under_bytes_budget(tmp_path):
 def test_total_bytes_accounts_for_sidecars(tmp_path):
     """`total_bytes()` must reflect the FULL on-disk footprint -- pkl + pkl.sha256.
 
-    Pre-fix `_total_bytes_locked` summed only .pkl, so the operator's budget check was always
-    optimistic by ~64 bytes per cached entry. With N=1000 entries that's 64KB unaccounted
-    (small in absolute terms but enough to make a sub-1MB budget completely misleading).
+    Pre-fix `_total_bytes_locked` summed only .pkl, so the operator's budget check was always optimistic by ~64 bytes per cached entry. With N=1000 entries that's
+    64KB unaccounted (small in absolute terms but enough to make a sub-1MB budget completely misleading).
     """
     cache_dir = tmp_path / "ap1_total"
     cache = SuiteArtefactCache(cache_dir=str(cache_dir), bytes_limit=10_000_000)
@@ -134,9 +131,7 @@ def test_pre_pipeline_cache_key_distinguishes_x_content_with_shared_sample_cells
 
 
 def test_discovery_cache_bytes_total_helper_walks_pkl_files(tmp_path):
-    """`_discovery_cache_bytes_total` should report the on-disk pkl+sidecar footprint so callers
-    can compare against `max_size_mb` without inlining a directory walk.
-    """
+    """`_discovery_cache_bytes_total` should report the on-disk pkl+sidecar footprint so callers can compare against `max_size_mb` without inlining a directory walk."""
     from mlframe.training.composite.cache import (
         DiscoveryCache,
         _discovery_cache_bytes_total,

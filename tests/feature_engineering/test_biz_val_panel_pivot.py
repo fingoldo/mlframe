@@ -1,11 +1,10 @@
 """biz_value test for ``feature_engineering.panel_pivot.pivot_time_indexed_panel``.
 
 Source: 5th_amex-default-prediction.md -- "Pivot: Combine all features horizontally" (reshape statement-level
-panel rows into one wide row per customer). Plain pandas ``.pivot()`` left-aligns by absolute time_step value,
-so entities with different history lengths get their MOST RECENT value in different columns -- a GBDT split
-on a fixed column position then sees an inconsistent signal across entities. Right-alignment (this module) puts
-the most recent value in the same column (``lag_0``) for every entity regardless of history length, which
-should make a "depends only on the most recent value" target far easier to learn.
+panel rows into one wide row per customer). Plain pandas ``.pivot()`` left-aligns by absolute time_step value, so entities with different history lengths get
+their MOST RECENT value in different columns -- a GBDT split on a fixed column position then sees an inconsistent signal across entities. Right-alignment (this
+module) puts the most recent value in the same column (``lag_0``) for every entity regardless of history length, which should make a "depends only on the most
+recent value" target far easier to learn.
 """
 
 from __future__ import annotations

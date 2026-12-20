@@ -1,13 +1,10 @@
 """Aggregate-CV early stopping: pick ONE global best round from the mean per-round metric across folds.
 
-Standard early stopping picks each fold's OWN best round, then the final refit uses the average (or median)
-of those per-fold best rounds. That average-of-argmaxes is noisier than it looks: each fold's individual
-best-round choice is itself a noisy estimate (picked by argmax-ing a validation curve that jitters up/down
-round-to-round), so per-fold best rounds can vary widely even when the TRUE optimal round is the same
-across folds. Ubiquant's 2nd place team instead trained every fold to a large fixed round count, averaged
-the validation metric ACROSS folds at each round, and picked the round that maximizes that AGGREGATE curve
-— averaging the CURVES (which cancels per-fold noise) before taking the argmax, rather than averaging
-already-noisy per-fold argmaxes.
+Standard early stopping picks each fold's OWN best round, then the final refit uses the average (or median) of those per-fold best rounds. That
+average-of-argmaxes is noisier than it looks: each fold's individual best-round choice is itself a noisy estimate (picked by argmax-ing a validation curve that
+jitters up/down round-to-round), so per-fold best rounds can vary widely even when the TRUE optimal round is the same across folds. Ubiquant's 2nd place team
+instead trained every fold to a large fixed round count, averaged the validation metric ACROSS folds at each round, and picked the round that maximizes that
+AGGREGATE curve — averaging the CURVES (which cancels per-fold noise) before taking the argmax, rather than averaging already-noisy per-fold argmaxes.
 """
 from __future__ import annotations
 
@@ -29,27 +26,22 @@ def select_best_iteration_by_aggregate_cv(
         ``(n_folds, n_rounds)`` array — the validation metric at every round, for every fold, all folds
         trained to the SAME round count (no per-fold early stopping applied beforehand).
     maximize
-        ``True`` for a metric where higher is better (AUC, correlation, accuracy); ``False`` for a loss
-        (log-loss, RMSE) where lower is better.
+        ``True`` for a metric where higher is better (AUC, correlation, accuracy); ``False`` for a loss (log-loss, RMSE) where lower is better.
     aggregation
-        How to collapse the per-fold curves into one aggregate curve at each round. ``"mean"`` (default,
-        matches the original plain-average behavior bit-for-bit) is a single anomalous fold away from
-        pulling the whole curve (and therefore the selected round) off the true optimum — e.g. one fold
-        hitting a data glitch or a rare unstable split. ``"trimmed_mean"`` drops the ``trim_proportion``
-        most extreme fold values at EACH round (symmetric trim, both tails) before averaging; ``"median"``
-        is the trim_proportion=0.5 limit. Both cost is negligible relative to the O(n_folds * n_rounds)
-        curve size and give the same interface/return shape as ``"mean"``.
+        How to collapse the per-fold curves into one aggregate curve at each round. ``"mean"`` (default, matches the original plain-average behavior bit-for-bit) is a
+        single anomalous fold away from pulling the whole curve (and therefore the selected round) off the true optimum — e.g. one fold hitting a data glitch or a rare
+        unstable split. ``"trimmed_mean"`` drops the ``trim_proportion`` most extreme fold values at EACH round (symmetric trim, both tails) before averaging;
+        ``"median"`` is the trim_proportion=0.5 limit. Both cost is negligible relative to the O(n_folds * n_rounds) curve size and give the same interface/return shape
+        as ``"mean"``.
     trim_proportion
-        Fraction of folds trimmed from EACH tail when ``aggregation="trimmed_mean"`` (0 <= p < 0.5).
-        Ignored for ``"mean"``/``"median"``.
+        Fraction of folds trimmed from EACH tail when ``aggregation="trimmed_mean"`` (0 <= p < 0.5). Ignored for ``"mean"``/``"median"``.
 
     Returns
     -------
     dict
-        ``{"best_round", "aggregate_curve", "best_aggregate_metric", "per_fold_best_rounds"}``.
-        ``best_round`` is the 0-indexed round maximizing (or minimizing) the fold-aggregated curve —
-        this is the single round to use for the FINAL refit. ``per_fold_best_rounds`` is included for
-        comparison/diagnostics (each fold's own naive argmax), NOT the recommended selection.
+        ``{"best_round", "aggregate_curve", "best_aggregate_metric", "per_fold_best_rounds"}``. ``best_round`` is the 0-indexed round maximizing (or minimizing) the
+        fold-aggregated curve — this is the single round to use for the FINAL refit. ``per_fold_best_rounds`` is included for comparison/diagnostics (each fold's own
+        naive argmax), NOT the recommended selection.
     """
     curves = np.asarray(per_fold_metric_curves, dtype=np.float64)
     if curves.ndim != 2:

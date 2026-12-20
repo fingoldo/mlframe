@@ -127,12 +127,9 @@ class TemporalAuditResult:
         *,
         segment: str = "most_recent_stable",
     ) -> np.ndarray:
-        """Return a boolean mask selecting rows whose timestamp falls
-        inside the chosen audit segment.
+        """Return a boolean mask selecting rows whose timestamp falls inside the chosen audit segment.
 
-        Used as the actionable bridge between "audit detected drift
-        across N segments" and "let me actually train on the right
-        subset". Common pattern:
+        Used as the actionable bridge between "audit detected drift across N segments" and "let me actually train on the right subset". Common pattern:
 
             >>> import numpy as np, pandas as pd
             >>> from mlframe.training.targets.target_temporal_audit import audit_target_over_time
@@ -151,24 +148,18 @@ class TemporalAuditResult:
         Parameters
         ----------
         timestamps : array-like (numpy / pandas / polars)
-            The timestamp values for which to compute the mask. Length
-            of returned array equals length of this input.
+            The timestamp values for which to compute the mask. Length of returned array equals length of this input.
         segment : str, default "most_recent_stable"
             Selection rule:
-            * ``"most_recent_stable"`` — last segment with n_bins ≥ 3
-              (the operator-friendly default — most-recent regime,
-              skipping single-bin spikes).
+            * ``"most_recent_stable"`` — last segment with n_bins ≥ 3 (the operator-friendly default — most-recent regime, skipping single-bin spikes).
             * ``"largest"`` — segment with the most observations.
-            * ``"all_stable"`` — all segments with n_bins ≥ 3 (omits
-              short transient regimes).
+            * ``"all_stable"`` — all segments with n_bins ≥ 3 (omits short transient regimes).
             * ``"first"`` / ``"last"`` — first / last segment by index.
 
         Returns
         -------
         ndarray of bool
-            Same length as ``timestamps``. True for rows whose
-            timestamp lies in [segment.start_bin, segment.end_bin)
-            (the bin's exclusive end is the next bin's start, so
+            Same length as ``timestamps``. True for rows whose timestamp lies in [segment.start_bin, segment.end_bin) (the bin's exclusive end is the next bin's start, so
             inclusion is half-open as Pelt segments are).
         """
         if not self.segments or not self.bins:
@@ -182,25 +173,15 @@ class TemporalAuditResult:
 
         chosen_segs = self._select_segments(segment)
 
-        # Compute (start_ts, end_ts) for each chosen segment. The
-        # segment's start_idx is into the kept-bin list; the bin's
-        # ``bin_start`` is the inclusive left edge. The end is the
-        # NEXT bin's left edge OR (if we're at the tail) the last
-        # kept bin's bin_start + the granularity span.
+        # Compute (start_ts, end_ts) for each chosen segment. The segment's start_idx is into the kept-bin list; the bin's ``bin_start`` is the inclusive left edge. The
+        # end is the NEXT bin's left edge OR (if we're at the tail) the last kept bin's bin_start + the granularity span.
         gran_seconds = _GRANULARITY_SECONDS.get(self.granularity, 30.44 * 86_400.0)
         gran_delta = pd.Timedelta(seconds=gran_seconds)
 
-        # pre-fix the ``ts`` Series and the
-        # ``start_ts/end_ts`` Timestamps could have mismatched tz state.
-        # If ``bin_start`` was built from a tz-aware polars Datetime
-        # (``Datetime(time_zone="UTC")``), the kept[..].bin_start values
-        # are tz-aware while ``coerce_timestamps_for_audit`` returns
-        # tz-naive datetime64[ns]. Direct ``ts >= start_ts`` then raises
-        # ``TypeError: Cannot compare tz-naive and tz-aware``.
-        # Coerce ``ts`` to a pandas Series and normalise BOTH sides to
-        # tz-naive (the documented audit invariant): the
-        # ``coerce_timestamps_for_audit`` helper above already enforces
-        # this for the LHS; the RHS needs symmetric handling.
+        # pre-fix the ``ts`` Series and the ``start_ts/end_ts`` Timestamps could have mismatched tz state. If ``bin_start`` was built from a tz-aware polars Datetime
+        # (``Datetime(time_zone="UTC")``), the kept[..].bin_start values are tz-aware while ``coerce_timestamps_for_audit`` returns tz-naive datetime64[ns]. Direct ``ts
+        # >= start_ts`` then raises ``TypeError: Cannot compare tz-naive and tz-aware``. Coerce ``ts`` to a pandas Series and normalise BOTH sides to
+        # tz-naive (the documented audit invariant): the ``coerce_timestamps_for_audit`` helper above already enforces this for the LHS; the RHS needs symmetric handling.
         ts = pd.Series(coerce_timestamps_for_audit(timestamps))
 
         mask = np.zeros(len(ts), dtype=bool)
@@ -213,8 +194,7 @@ class TemporalAuditResult:
             if end_idx < len(kept):
                 end_ts = bin_ts_to_naive_utc(kept[end_idx].bin_start)
             else:
-                # Tail segment — use last bin's left edge + granularity
-                # span as the (open) right edge.
+                # Tail segment — use last bin's left edge + granularity span as the (open) right edge.
                 end_ts = bin_ts_to_naive_utc(kept[-1].bin_start) + gran_delta
             seg_mask = (ts >= start_ts) & (ts < end_ts)
             mask |= seg_mask.to_numpy() if hasattr(seg_mask, "to_numpy") else np.asarray(seg_mask)

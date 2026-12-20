@@ -37,9 +37,8 @@ def _hybrid_orth_family_variants_group2(
 
             _y_for_diff = _y_np
             _y_for_diff = encode_y_for_classif_mi(_y_for_diff)
-            # Restrict the seed pool to RAW source columns - engineered
-            # columns from prior stages would create recipes whose
-            # src_names reference an engineered column absent at transform.
+            # Restrict the seed pool to RAW source columns - engineered columns from prior stages would create recipes whose src_names reference an engineered column absent
+            # at transform.
             _hybrid_already_appended = set(getattr(self, "hybrid_orth_features_", None) or [])
             if getattr(self, "factors_names_to_use", None):
                 _df_cols = [c for c in self.factors_names_to_use if c in X.columns and c not in _hybrid_already_appended]
@@ -97,57 +96,40 @@ def _hybrid_orth_family_variants_group2(
                 "MRMR.fit hybrid_orth diff-basis FE raised %s: %s; " "continuing without diff-basis columns.",
                 type(_df_exc).__name__,
                 _df_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hybrid_orth_diff_basis", _df_exc)
-    _ret_hybrid_orth_family_variants_group2_part1 = _hybrid_orth_family_variants_group2_part1(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose, phase, skip)
-    if _ret_hybrid_orth_family_variants_group2_part1[0]:
-        return _ret_hybrid_orth_family_variants_group2_part1[1]
+    return _hybrid_orth_family_variants_group2_part1(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose, phase, skip)
 
 
 def _hybrid_orth_family_variants_group2_part1(
     self: Any, _fe_family_on: Any, _y_np: Any, X: Any, _hybrid_orth_pre_recipes: Any, verbose: Any, phase: str = "all", skip: Any = (),
-) -> tuple[Any, ...]:
-    """Extracted block of ``_hybrid_orth_family_variants_group2`` (part 1); returns the names the caller still uses."""
-    # Layer 61 — PER-CLUSTER SHARED-BASIS FE. Independent opt-in
-    # (does NOT require fe_hybrid_orth_enable). When active, an internal
-    # correlation-based cluster detector finds connected components of the
+) -> Any:
+    """Extracted block of ``_hybrid_orth_family_variants_group2`` (part 1); returns the (possibly column-augmented) ``X``."""
+    # Layer 61 — PER-CLUSTER SHARED-BASIS FE. Independent opt-in (does NOT require fe_hybrid_orth_enable). When active, an internal correlation-based cluster detector
+    # finds connected components of the
     # |Pearson corr| >= corr_threshold graph among raw numeric columns, then
-    # for each cluster reduces to one aggregate column via the configured
-    # aggregator (mean_z / median_z / pc1) and evaluates basis_d on the
-    # aggregate. The shared-basis path complements Layer 21 (per-member
-    # basis) and Layer 7 cluster_aggregate (swaps cluster to PC1/mean_z as a
-    # new raw feature WITHOUT a basis expansion). Recipe kind
-    # ``orth_cluster_basis``; replay reads X only, no y.
+    # for each cluster reduces to one aggregate column via the configured aggregator (mean_z / median_z / pc1) and evaluates basis_d on the aggregate. The
+    # shared-basis path complements Layer 21 (per-member basis) and Layer 7 cluster_aggregate (swaps cluster to PC1/mean_z as a new raw feature WITHOUT a basis
+    # expansion). Recipe kind ``orth_cluster_basis``; replay reads X only, no y.
     if phase != "post":
         X = _stage_cluster_basis(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose)
     if phase == "pre":
-        return True, (X)
-    # Layer 62 — BOOTSTRAP-STABLE MI ranking for the hybrid
-    # orth-poly FE (independent opt-in; does NOT require
-    # fe_hybrid_orth_enable). Replaces the Layer 21 point-estimate MI gate
-    # with a lower-confidence-bound (mean - 1.96 * std) across n_boot
-    # bootstrap subsamples drawn jointly at sample_fraction. The
-    # engineered columns are bit-equal to Layer 21 - only the SELECTION
-    # changes - so recipes reuse the ``orth_univariate`` kind and replay
-    # is shared. Restrict to RAW columns to avoid recipes referencing
-    # already-engineered columns absent at transform.
+        return X
+    # Layer 62 — BOOTSTRAP-STABLE MI ranking for the hybrid orth-poly FE (independent opt-in; does NOT require fe_hybrid_orth_enable). Replaces the Layer 21
+    # point-estimate MI gate with a lower-confidence-bound (mean - 1.96 * std) across n_boot bootstrap subsamples drawn jointly at sample_fraction. The engineered
+    # columns are bit-equal to Layer 21 - only the SELECTION changes - so recipes reuse the ``orth_univariate`` kind and replay is shared. Restrict to RAW columns to
+    # avoid recipes referencing already-engineered columns absent at transform.
     if "bootstrap" not in skip:
         X = _stage_bootstrap(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose)
-    # Layer 63 — THREE-GATE + K-fold OOF MI ranking for the
-    # hybrid orth-poly FE (independent opt-in; does NOT require
-    # fe_hybrid_orth_enable). Layer 21 ranks engineered columns with a
-    # plug-in MI estimate biased upward by ``(K-1) / (2n)``; the absolute
-    # floor sometimes admits noise-driven candidates the bias inflated
-    # past it. Layer 63 scores with stratified K-fold OOF MI (train-fitted
-    # bin edges applied to held-out fold) and adds a Gate 3:
+    # Layer 63 — THREE-GATE + K-fold OOF MI ranking for the hybrid orth-poly FE (independent opt-in; does NOT require fe_hybrid_orth_enable). Layer 21 ranks
+    # engineered columns with a plug-in MI estimate biased upward by ``(K-1) / (2n)``; the absolute floor sometimes admits noise-driven candidates the bias inflated
+    # past it. Layer 63 scores with stratified K-fold OOF MI (train-fitted bin edges applied to held-out fold) and adds a Gate 3:
     # ``CMI(candidate; y | current_support) >= cmi_min`` which kills
-    # duplicate-signal candidates (``x__T2`` after ``x__He2`` is already
-    # selected). When ``current_support`` is empty Gate 3 is skipped -
-    # marginal MI from Gate 1 already covers that case. Engineered VALUES
-    # are bit-equal to Layer 21 so recipes reuse the ``orth_univariate``
-    # kind and replay is shared infrastructure.
+    # duplicate-signal candidates (``x__T2`` after ``x__He2`` is already selected). When ``current_support`` is empty Gate 3 is skipped - marginal MI from Gate 1
+    # already covers that case. Engineered VALUES are bit-equal to Layer 21 so recipes reuse the ``orth_univariate`` kind and replay is shared infrastructure.
     if _fe_family_on("fe_hybrid_orth_three_gate_enable", False):
         # Format-agnostic since the matrix-native FE seam (see triplet stage): skip-guard removed, runs on polars/pandas.
         try:
@@ -177,17 +159,12 @@ def _hybrid_orth_family_variants_group2_part1(
                 self, "fe_hybrid_orth_three_gate_cmi_min", 0.001,
             ))
             _tg_seed = int(getattr(self, "random_seed", 0) or 0)
-            # Build current_support from columns already appended by
-            # earlier hybrid stages (cluster-basis / bootstrap /
-            # Layer 21). When the support is empty (the common case
-            # in single-stage runs) Gate 3 is skipped inside the
-            # callee, which preserves Layer 21 behaviour at the
-            # selection level (sans the OOF re-ranking on Gate 1/2).
+            # Build current_support from columns already appended by earlier hybrid stages (cluster-basis / bootstrap / Layer 21). When the support is empty (the common case
+            # in single-stage runs) Gate 3 is skipped inside the callee, which preserves Layer 21 behaviour at the selection level (sans the OOF re-ranking on Gate 1/2).
             _tg_support_cols = [c for c in _hybrid_already_appended if c in X.columns]
             _X_before_tg_cols = list(X.columns)
-            # The current_support sub-frame is READ-only (``.empty`` / ``.shape`` / per-column ``.to_numpy()`` for the
-            # CMI bins). Build it from whatever pandas frame the subsample funnel hands the callee (the subsample block
-            # or, on the small-frame fallback, the full frame) so support rows always align with the decision rows.
+            # The current_support sub-frame is READ-only (``.empty`` / ``.shape`` / per-column ``.to_numpy()`` for the CMI bins). Build it from whatever pandas frame the
+            # subsample funnel hands the callee (the subsample block or, on the small-frame fallback, the full frame) so support rows always align with the decision rows.
             def _tg_run(_Xs, _ys, **_kw):
                 """Adapt the three-gate FE generator to the subsample-funnel callback signature, threading the current_support sub-frame (columns already appended by earlier hybrid stages) through as Gate 3's conditioning set."""
                 _cs = _Xs[_tg_support_cols] if _tg_support_cols else None
@@ -223,30 +200,23 @@ def _hybrid_orth_family_variants_group2_part1(
                 "MRMR.fit hybrid_orth three-gate FE raised %s: %s; " "continuing without three-gate columns.",
                 type(_tg_exc).__name__,
                 _tg_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
             record_family_failure(self, "hybrid_orth_three_gate", _tg_exc)
-    # Layer 65 — KSG / k-NN MI ranking for the hybrid orth-poly
-    # FE (independent opt-in; does NOT require fe_hybrid_orth_enable).
-    # Replaces the Layer 21 plug-in quantile-binned MI estimator with the
-    # Kraskov-Stoegbauer-Grassberger k-NN MI estimator via sklearn's
-    # ``mutual_info_classif`` (Ross 2014 mixed-KSG for discrete y). The
-    # engineered columns are bit-equal to Layer 21 - only the SCORING
-    # (and therefore the selection) changes - so recipes reuse the
-    # ``orth_univariate`` kind and replay is shared infrastructure.
+    # Layer 65 — KSG / k-NN MI ranking for the hybrid orth-poly FE (independent opt-in; does NOT require fe_hybrid_orth_enable). Replaces the Layer 21 plug-in
+    # quantile-binned MI estimator with the Kraskov-Stoegbauer-Grassberger k-NN MI estimator via sklearn's ``mutual_info_classif`` (Ross 2014 mixed-KSG for discrete
+    # y). The engineered columns are bit-equal to Layer 21 - only the SCORING (and therefore the selection) changes - so recipes reuse the ``orth_univariate`` kind
+    # and replay is shared infrastructure.
     if "ksg" not in skip:
         X = _stage_ksg(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose)
-    # Layer 66 — COPULA-MI ranking for the hybrid orth-poly FE
-    # (independent opt-in; does NOT require fe_hybrid_orth_enable). Each
-    # variable is rank-transformed to a uniform on (0, 1) before MI is
-    # estimated, so the score is INVARIANT under any strictly-monotone
-    # transform of either variable. Wins on heavy-tailed / skewed signals
-    # where the plug-in's qcut on raw values piles tail observations into
-    # one bin and hides genuine dependence. Engineered VALUES bit-equal to
-    # Layer 21 -> recipes reuse the ``orth_univariate`` kind.
+    # Layer 66 — COPULA-MI ranking for the hybrid orth-poly FE (independent opt-in; does NOT require fe_hybrid_orth_enable). Each variable is rank-transformed to a
+    # uniform on (0, 1) before MI is estimated, so the score is INVARIANT under any strictly-monotone transform of either variable. Wins on heavy-tailed / skewed
+    # signals where the plug-in's qcut on raw values piles tail observations into one bin and hides genuine dependence. Engineered VALUES bit-equal to Layer 21 ->
+    # recipes reuse the ``orth_univariate`` kind.
 
-    return True, (X)
+    return X
 
 
 def _stage_cluster_basis(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose):
@@ -258,8 +228,7 @@ def _stage_cluster_basis(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes
                 hybrid_orth_mi_cluster_basis_fe_with_recipes,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_fe_rejection as _record_fe_rejection
-            # W6: record abs-MAD floor kills in the cluster-basis stage into
-            # the FE rejection ledger (pure-record; selection unchanged).
+            # W6: record abs-MAD floor kills in the cluster-basis stage into the FE rejection ledger (pure-record; selection unchanged).
             _cb_step = int(getattr(self, "_fe_steps_executed_", -1))
 
             def _cb_reject_sink(**_kw):
@@ -268,9 +237,7 @@ def _stage_cluster_basis(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes
 
             _y_for_cb = _y_np
             _y_for_cb = encode_y_for_classif_mi(_y_for_cb)
-            # Restrict to RAW source columns - engineered columns from
-            # prior stages would create recipes whose src_names reference
-            # an engineered column absent at transform.
+            # Restrict to RAW source columns - engineered columns from prior stages would create recipes whose src_names reference an engineered column absent at transform.
             _hybrid_already_appended = set(getattr(self, "hybrid_orth_features_", None) or [])
             if getattr(self, "factors_names_to_use", None):
                 _cb_cols = [c for c in self.factors_names_to_use if c in X.columns and c not in _hybrid_already_appended]
@@ -298,11 +265,8 @@ def _stage_cluster_basis(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes
                     3,
                 )
             )
-            # Cluster detection reuses the diff-basis corr threshold as a
-            # sensible default (same calibration: 0.7 is the reflection-
-            # cluster floor). We deliberately do NOT share the same
-            # constructor argument so callers can tune diff-basis and
-            # cluster-basis independently.
+            # Cluster detection reuses the diff-basis corr threshold as a sensible default (same calibration: 0.7 is the reflection-cluster floor). We deliberately do NOT
+            # share the same constructor argument so callers can tune diff-basis and cluster-basis independently.
             _cb_corr = float(
                 getattr(
                     self,
@@ -342,6 +306,7 @@ def _stage_cluster_basis(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes
                 "MRMR.fit hybrid_orth cluster-basis FE raised %s: %s; " "continuing without cluster-basis columns.",
                 type(_cb_exc).__name__,
                 _cb_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -414,6 +379,7 @@ def _stage_bootstrap(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, ve
                 "MRMR.fit hybrid_orth bootstrap-stable FE raised %s: %s; " "continuing without bootstrap-stable columns.",
                 type(_boot_exc).__name__,
                 _boot_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 
@@ -491,6 +457,7 @@ def _stage_ksg(self, _fe_family_on, _y_np, X, _hybrid_orth_pre_recipes, verbose)
                 "MRMR.fit hybrid_orth KSG-MI FE raised %s: %s; " "continuing without KSG-MI columns.",
                 type(_ksg_exc).__name__,
                 _ksg_exc,
+                exc_info=True,
             )
             from mlframe.feature_selection.filters._fe_rejection_ledger import record_family_failure
 

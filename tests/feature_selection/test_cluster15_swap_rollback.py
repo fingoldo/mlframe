@@ -16,7 +16,7 @@ def _owner(swap_pass):
 
 
 def _run(owner, selected):
-    """Run the swap stage on a five-feature best subset and return its ``(best_nfeatures, best_score)`` result."""
+    """Run the swap stage on a five-feature best subset and return its result (None: the stage updates the score dicts in place)."""
     return fin._run_sffs_swap_stage(
         owner,
         X=None,
@@ -50,7 +50,7 @@ def test_failed_swap_pass_restores_the_selection_it_started_from(caplog):
     with caplog.at_level(logging.WARNING):
         result = _run(_owner(_corrupting_swap), selected)
 
-    assert result == (5, 1.0)
+    assert result is None
     assert selected[5] == ["k0", "k1", "k2", "k3", "k4"]
     assert any("state rolled back, continuing" in r.getMessage() for r in caplog.records)
 

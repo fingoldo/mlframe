@@ -2,8 +2,7 @@
 
 Covers A-P0-003:
 - `mrmr_identity_cache_include_y` defaults to True so target-y disambiguates the cache key
-- `_mrmr_compute_x_fingerprint` mixes a content-cell sample so same-schema-different-content X
-  frames produce DIFFERENT fingerprints
+- `_mrmr_compute_x_fingerprint` mixes a content-cell sample so same-schema-different-content X frames produce DIFFERENT fingerprints
 """
 
 import inspect

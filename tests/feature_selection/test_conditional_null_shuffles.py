@@ -31,8 +31,10 @@ def test_kernel_rows_equal_the_stable_argsort_shuffle():
 
 
 @pytest.mark.parametrize("nperm", [5, 64, 70])
-def test_cpu_null_equals_the_per_permutation_loop(nperm):
+def test_cpu_null_equals_the_per_permutation_loop(nperm, monkeypatch):
     """The null floor and mean from the block kernel equal those of the loop that draws the keys and shuffles one permutation at a time."""
+    # the host default is the contingency-table null (another random stream of the same distribution); this pins the row-shuffle path it replaces
+    monkeypatch.setenv("MLFRAME_CMI_NULL_SHUFFLE", "1")
     rng = np.random.default_rng(1)
     n = 3000
     cand = rng.integers(0, 6, n).astype(np.int64)

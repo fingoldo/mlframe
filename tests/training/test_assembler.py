@@ -3,16 +3,11 @@ Tests for the phase-E assembler + routing layer.
 
 Coverage (round-3 audits):
   * Routing table (sparse-aware vs dense-only) -- single source of truth.
-  * Auto-SVD trigger fires only on dense-only models above threshold;
-    WARN message format pinned (round-3 user-confirmed).
-  * Multi-handler concat: insertion order, disambiguated names,
-    same-col + same-method -> ValueError (round-3 A8).
-  * Two-track output for sparse-aware models (round-3 CC5: never
-    densify TF-IDF for XGB/CB/LGB/linear).
-  * Single-track dense output for dense-only models with mixed
-    sparse + dense + numeric blocks.
-  * SVD pinned ``n_iter=5`` so cross-version sklearn drift caught
-    (round-3 R3-08).
+  * Auto-SVD trigger fires only on dense-only models above threshold; WARN message format pinned (round-3 user-confirmed).
+  * Multi-handler concat: insertion order, disambiguated names, same-col + same-method -> ValueError (round-3 A8).
+  * Two-track output for sparse-aware models (round-3 CC5: never densify TF-IDF for XGB/CB/LGB/linear).
+  * Single-track dense output for dense-only models with mixed sparse + dense + numeric blocks.
+  * SVD pinned ``n_iter=5`` so cross-version sklearn drift caught (round-3 R3-08).
   * HGB tfidf_max_features cap WARN+cap (round-3 A18).
 """
 
@@ -114,9 +109,8 @@ class TestHgbCap:
         assert not [r for r in caplog.records if "Capping" in r.getMessage()]
 
     def test_hgb_above_cap_warns_and_caps(self, caplog):
-        # Cap derived from the production constant so default-tuning of the cap doesn't break
-        # this test (the contract is "input above cap -> output equals cap, WARN names both
-        # numbers", not "output equals literal 500").
+        # Cap derived from the production constant so default-tuning of the cap doesn't break this test (the contract is "input above cap -> output equals cap, WARN names
+        # both numbers", not "output equals literal 500").
         """Hgb above cap warns and caps."""
         from mlframe.training.feature_handling.routing import HGB_TFIDF_MAX_FEATURES_CAP
 
@@ -206,8 +200,7 @@ class TestSingleHandler:
 class TestMultiHandler:
     """Groups tests covering multi handler."""
     def test_two_handlers_same_col_different_methods(self):
-        """Round-3 A8: same col + different methods -> both blocks
-        with disambiguated names."""
+        """Round-3 A8: same col + different methods -> both blocks with disambiguated names."""
         rng = np.random.RandomState(0)
         sp1 = csr_matrix(rng.rand(5, 3).astype(np.float32))
         sp2 = csr_matrix(rng.rand(5, 4).astype(np.float32))
@@ -244,8 +237,7 @@ class TestMultiHandler:
         assert asm_ba.feature_names[0].startswith("b__")
 
     def test_xgb_mixed_sparse_dense_two_track(self):
-        """Round-3 CC5: XGB gets two-track (sparse_block, dense_block);
-        TF-IDF NOT densified."""
+        """Round-3 CC5: XGB gets two-track (sparse_block, dense_block); TF-IDF NOT densified."""
         sp = csr_matrix(np.eye(5, dtype=np.float32))
         d = np.zeros((5, 4), dtype=np.float32)
         b1 = HandlerOutput(column="txt", method="tfidf", data=sp, n_features=5, output_kind="sparse")
@@ -259,8 +251,7 @@ class TestMultiHandler:
         assert asm.feature_names[5].startswith("txt__frozen_emb__")
 
     def test_hgb_mixed_sparse_dense_concat(self):
-        """Dense-only path: sparse densified (or SVD'd), then
-        all-dense concatenation."""
+        """Dense-only path: sparse densified (or SVD'd), then all-dense concatenation."""
         sp = csr_matrix(np.eye(10, dtype=np.float32))  # 10 cols < threshold -> densify
         d = np.zeros((10, 4), dtype=np.float32)
         b1 = HandlerOutput(column="txt", method="tfidf", data=sp, n_features=10, output_kind="sparse")
@@ -297,9 +288,7 @@ class TestNumericBlock:
 class TestSvdPinnedSolver:
     """Groups tests covering svd pinned solver."""
     def test_svd_n_iter_pinned(self):
-        """Round-3 R3-08: pinned ``n_iter=5`` so cross-version sklearn
-        drift detected. Inspect the assembler's svd call signature
-        via patching."""
+        """Round-3 R3-08: pinned ``n_iter=5`` so cross-version sklearn drift detected. Inspect the assembler's svd call signature via patching."""
         from unittest import mock
 
         rng = np.random.RandomState(0)

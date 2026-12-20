@@ -1,9 +1,8 @@
 """sklearn transform-protocol surface (get_feature_names_out / get_support / usability union) for MRMR.
 
-Pure move from ``_mrmr_class`` into a mixin. ``transform`` itself stays directly on the ``MRMR`` class
-body - see its docstring in ``_mrmr_class.py`` for why (``_SetOutputMixin.__init_subclass__`` wrapping);
-the helpers it and the sklearn protocol call live here and resolve through the MRO on the concrete
-``MRMR`` instance.
+Pure move from ``_mrmr_class`` into a mixin. ``transform`` itself stays directly on the ``MRMR`` class body - see its docstring in ``_mrmr_class.py`` for why
+(``_SetOutputMixin.__init_subclass__`` wrapping); the helpers it and the sklearn protocol call live here and resolve through the MRO on the concrete ``MRMR``
+instance.
 """
 
 from __future__ import annotations
@@ -26,53 +25,37 @@ class _MRMRTransformMixin:
         raise NotImplementedError
 
     def get_feature_names_out(self, input_features=None):
-        """sklearn-1.x transformer protocol. Returns the names of selected features as an ndarray of str,
-        matching transform() output cols. When ``self._engineered_recipes_`` is non-empty, their names are
-        appended AFTER the base-feature names; order matches transform() output column order.
+        """sklearn-1.x transformer protocol. Returns the names of selected features as an ndarray of str, matching transform() output cols. When
+        ``self._engineered_recipes_`` is non-empty, their names are appended AFTER the base-feature names; order matches transform() output column order.
 
         Per the sklearn protocol (BaseEstimator._check_feature_names):
         - When ``input_features`` is None: use ``feature_names_in_``.
-        - When ``input_features`` is provided AND fit-time saw real names
-          (DataFrame input): the two MUST match or a ``ValueError`` is raised.
-          This is the Pipeline column-drift detection contract.
+        - When ``input_features`` is provided AND fit-time saw real names (DataFrame input): the two MUST match or a ``ValueError`` is raised. This is the Pipeline
+          column-drift detection contract.
         - When ``input_features`` is provided AND fit-time was an ndarray:
-          synthesized ``feature_N`` placeholders are opaque; honour the
-          caller's names. This lets Pipelines that name columns downstream
-          (e.g. ColumnTransformer + array math + name re-injection) propagate.
+          synthesized ``feature_N`` placeholders are opaque; honour the caller's names. This lets Pipelines that name columns downstream (e.g. ColumnTransformer + array
+          math + name re-injection) propagate.
 
-        Pre-fix the ``input_features``
-        argument was accepted but silently ignored on every code path, so:
+        Pre-fix the ``input_features`` argument was accepted but silently ignored on every code path, so:
         (a) Pipeline column-drift detection was bypassed - mismatched
         ``input_features`` produced fit-time names with no warning;
         (b) After ndarray fit, user-supplied ``input_features`` were dropped
-        and synthesized ``feature_N`` placeholders propagated to downstream
-        consumers.
+        and synthesized ``feature_N`` placeholders propagated to downstream consumers.
         """
         if not hasattr(self, "support_") or not hasattr(self, "feature_names_in_"):
             from sklearn.exceptions import NotFittedError
 
             raise NotFittedError("This MRMR instance is not fitted yet. Call 'fit' before " "using 'get_feature_names_out'.")
-        # Resolve effective fit-time feature names. If ``input_features`` was
-        # provided, validate against the saved ``feature_names_in_`` (sklearn
-        # column-drift protocol) - but only when fit saw real names. The
-        # ndarray-fit path synthesises ``feature_N`` placeholders which the
-        # caller can override.
+        # Resolve effective fit-time feature names. If ``input_features`` was provided, validate against the saved ``feature_names_in_`` (sklearn column-drift protocol) -
+        # but only when fit saw real names. The ndarray-fit path synthesises ``feature_N`` placeholders which the caller can override.
         if input_features is not None:
             in_names = np.asarray(input_features, dtype=object)
             saved = np.asarray(self.feature_names_in_, dtype=object)
-            # Use the ``_feature_names_in_synthesized_`` sentinel set at fit
-            # time instead of the brittle ``startswith("feature_")``
-            # heuristic. The heuristic misclassified legitimate
-            # DataFrame columns the user happened to name
-            # ``feature_<n>`` (very common pattern after
-            # ``pd.DataFrame(arr)`` + rename) and silently bypassed
-            # the sklearn column-drift contract -
-            # ``get_feature_names_out(['totally_wrong_A','B','C'])``
-            # returned ``['totally_wrong_A']`` instead of raising.
-            # Back-compat fallback for unpickled estimators without the
-            # sentinel: require an EXACT regex match (anchored, ``f\d+$``
-            # or the older ``feature_\d+$`` placeholder convention) AND
-            # count parity, not just ``startswith``.
+            # Use the ``_feature_names_in_synthesized_`` sentinel set at fit time instead of the brittle ``startswith("feature_")`` heuristic. The heuristic misclassified
+            # legitimate DataFrame columns the user happened to name ``feature_<n>`` (very common pattern after ``pd.DataFrame(arr)`` + rename) and silently bypassed the
+            # sklearn column-drift contract - ``get_feature_names_out(['totally_wrong_A','B','C'])`` returned ``['totally_wrong_A']`` instead of raising. Back-compat fallback
+            # for unpickled estimators without the sentinel: require an EXACT regex match (anchored, ``f\d+$`` or the older ``feature_\d+$`` placeholder convention) AND count
+            # parity, not just ``startswith``.
             synthesized = getattr(self, "_feature_names_in_synthesized_", None)
             if synthesized is None:
                 import re as _re
@@ -90,16 +73,12 @@ class _MRMRTransformMixin:
         else:
             fni = np.asarray(self.feature_names_in_, dtype=object)
         support = self.support_
-        # Mirror _append_engineered's legacy-recipe filter (transform drops pre-D3 pickled k-way recipes
-        # lacking the chained-lookup payload). Without the SAME filter here, get_feature_names_out would
-        # advertise MORE columns than transform() emits on a legacy pickle -> a width mismatch that breaks
-        # sklearn Pipeline / ColumnTransformer / set_output. For freshly-fit estimators every recipe has
-        # the payload, so this is a strict no-op (the list comprehension keeps all recipes).
-        # ``_engineered_recipes_`` is set once per fit and never mutated afterwards, so the filtered
-        # recipe list + simplified names are cached keyed by that list's object identity: a refit always
-        # creates a NEW ``_engineered_recipes_`` object, so the cache self-invalidates on refit with no
-        # explicit clear() needed anywhere. Repeated ``get_feature_names_out()`` calls on the same fitted
-        # instance (e.g. from a hot inference-wrapper loop) then skip the recipe-filter comprehension and
+        # Mirror _append_engineered's legacy-recipe filter (transform drops pre-D3 pickled k-way recipes lacking the chained-lookup payload). Without the SAME filter
+        # here, get_feature_names_out would advertise MORE columns than transform() emits on a legacy pickle -> a width mismatch that breaks sklearn Pipeline /
+        # ColumnTransformer / set_output. For freshly-fit estimators every recipe has the payload, so this is a strict no-op (the list comprehension keeps all recipes).
+        # ``_engineered_recipes_`` is set once per fit and never mutated afterwards, so the filtered recipe list + simplified names are cached keyed by that list's object
+        # identity: a refit always creates a NEW ``_engineered_recipes_`` object, so the cache self-invalidates on refit with no explicit clear() needed anywhere.
+        # Repeated ``get_feature_names_out()`` calls on the same fitted instance (e.g. from a hot inference-wrapper loop) then skip the recipe-filter comprehension and
         # the name-simplification pass entirely after the first call.
         _current_recipes = getattr(self, "_engineered_recipes_", [])
         _cache = getattr(self, "_engineered_names_cache_", None)
@@ -119,20 +98,18 @@ class _MRMRTransformMixin:
         else:
             base_names = [fni[i] for i in support]
         names = list(base_names) + engineered_names
-        # USABILITY UNION: when the usability-aware pass ran, transform() ALSO materialises
-        # the linear + universal lists' features (deduped against the pure-MI output), so the advertised
-        # names must include them or the sklearn-Pipeline width check would reject the wider transform.
+        # USABILITY UNION: when the usability-aware pass ran, transform() ALSO materialises the linear + universal lists' features (deduped against the pure-MI output),
+        # so the advertised names must include them or the sklearn-Pipeline width check would reject the wider transform.
         if getattr(self, "usability_aware_lists", False):
             names += [cand.name for cand in self._usability_union_extra(names)]
         return np.asarray(names, dtype=object)
 
     @property
     def discovered_structure_(self):
-        """Read-only EDA view of the discrete STRUCTURAL relationships the four FE detectors found during ``fit`` (modular / lattice /
-        argmax / conditional-gate). Assembled near-free from the frozen ``_engineered_recipes_`` metadata (op / modulus / tau / src_names)
-        the operators already emitted - no re-scan, no y. Returns a :class:`~mlframe.feature_selection.structure_discovery.StructureReport`;
-        MI / lift are ``nan`` here (the fit did not freeze the scan's MI), the kind + columns + parameter are exact. For MI / lift, call the
-        standalone ``discover_structure(X, y)`` instead."""
+        """Read-only EDA view of the discrete STRUCTURAL relationships the four FE detectors found during ``fit`` (modular / lattice / argmax / conditional-gate).
+        Assembled near-free from the frozen ``_engineered_recipes_`` metadata (op / modulus / tau / src_names) the operators already emitted - no re-scan, no y. Returns
+        a :class:`~mlframe.feature_selection.structure_discovery.StructureReport`; MI / lift are ``nan`` here (the fit did not freeze the scan's MI), the kind +
+        columns + parameter are exact. For MI / lift, call the standalone ``discover_structure(X, y)`` instead."""
         from ...structure_discovery import structure_report_from_recipes
 
         recipes = getattr(self, "_engineered_recipes_", []) or []
@@ -142,10 +119,9 @@ class _MRMRTransformMixin:
         return structure_report_from_recipes(recipes, n_columns=n_cols)
 
     def _usability_union_extra(self, base_names):
-        """Ordered ``UsableCandidate`` list from ``support_linear_`` + ``support_universal_`` whose name
-        is NOT already present in ``base_names`` (the pure-MI transform output), deduped across the two
-        usability lists. The SINGLE SOURCE OF TRUTH for the union appended by both ``get_feature_names_out``
-        and ``transform`` so their widths always agree."""
+        """Ordered ``UsableCandidate`` list from ``support_linear_`` + ``support_universal_`` whose name is NOT already present in ``base_names`` (the pure-MI transform
+        output), deduped across the two usability lists. The SINGLE SOURCE OF TRUTH for the union appended by both ``get_feature_names_out`` and ``transform`` so their
+        widths always agree."""
         seen = set(map(str, base_names))
         extra = []
         for attr in ("support_linear_", "support_universal_"):
@@ -155,20 +131,11 @@ class _MRMRTransformMixin:
                     extra.append(cand)
         return extra
 
-    # Explicit ``__sklearn_is_fitted__`` and ``get_support`` so sklearn's
-    # ``check_is_fitted`` / ``SelectorMixin`` consumers behave
-    # correctly.
-    # Pre-fix the class declared only ``BaseEstimator, TransformerMixin``
-    # with no ``__sklearn_is_fitted__``, so ``check_is_fitted`` fell
-    # back to a heuristic scanning for ANY trailing-underscore attr.
-    # ``_mrmr_fit_impl`` sets ``feature_names_in_`` / ``n_features_in_``
-    # ~700 lines BEFORE ``support_`` (line 942), so a fit() that
-    # crashed mid-screen left a half-fit instance that
-    # ``check_is_fitted`` accepted but ``transform`` then refused with
-    # ``NotFittedError`` - confusing for any downstream gate that used
-    # the canonical check.
-    # Also added ``get_support`` to honour the SelectorMixin contract
-    # downstream consumers (sklearn Pipeline, RFECV, monitoring hooks)
+    # Explicit ``__sklearn_is_fitted__`` and ``get_support`` so sklearn's ``check_is_fitted`` / ``SelectorMixin`` consumers behave correctly. Pre-fix the class
+    # declared only ``BaseEstimator, TransformerMixin`` with no ``__sklearn_is_fitted__``, so ``check_is_fitted`` fell back to a heuristic scanning for ANY
+    # trailing-underscore attr. ``_mrmr_fit_impl`` sets ``feature_names_in_`` / ``n_features_in_`` ~700 lines BEFORE ``support_`` (line 942), so a fit() that crashed
+    # mid-screen left a half-fit instance that ``check_is_fitted`` accepted but ``transform`` then refused with ``NotFittedError`` - confusing for any downstream gate
+    # that used the canonical check. Also added ``get_support`` to honour the SelectorMixin contract downstream consumers (sklearn Pipeline, RFECV, monitoring hooks)
     # expect.
     def __sklearn_is_fitted__(self) -> bool:
         return hasattr(self, "support_") and hasattr(self, "feature_names_in_")
@@ -184,20 +151,52 @@ class _MRMRTransformMixin:
         return np.where(mask)[0] if indices else mask
 
     def _get_support_mask(self) -> np.ndarray:
-        """Required by ``sklearn.feature_selection.SelectorMixin`` - delegates to
-        ``get_support()``, the mixin's own boolean-mask logic. MRMR's ``transform``/``get_feature_names_out``
-        still win over ``SelectorMixin``'s versions via MRO (see the class-body comment on ``MRMR``'s bases);
-        this only makes ``isinstance(mrmr, SelectorMixin)`` true and enables SelectorMixin's other
-        mask-derived helpers (e.g. ``inverse_transform``) for callers that want the RAW-mask view."""
+        """Required by ``sklearn.feature_selection.SelectorMixin`` - delegates to ``get_support()``, the mixin's own boolean-mask logic. MRMR's
+        ``transform``/``get_feature_names_out`` still win over ``SelectorMixin``'s versions via MRO (see the class-body comment on ``MRMR``'s bases); this only makes
+        ``isinstance(mrmr, SelectorMixin)`` true and enables SelectorMixin's other mask-derived helpers (e.g. ``inverse_transform``) for callers that want the RAW-mask
+        view."""
         return cast(np.ndarray, self.get_support(indices=False))
+
+    def _get_required_original_feature_names(self) -> list:
+        """Names of the fit-time input columns ``transform`` reads, in ``feature_names_in_`` order: the selected raw columns, every column an engineered recipe
+        is built from (transitively, so a raw operand the ``redundancy_policy='drop'`` removed from the output is still listed), and, with
+        ``usability_aware_lists``, the columns of ``support_linear_`` / ``support_universal_``.
+
+        A DataFrame (pandas or polars) holding only these columns, in any order, transforms to the same output as the full fit-time frame, so a caller can
+        read just them from storage::
+
+            fs.fit(train_df, y)
+            new_df = pl.read_parquet(path, columns=fs._get_required_original_feature_names())
+            X_new = fs.transform(new_df)
+
+        A plain ndarray is read by position and still needs every fit-time column."""
+        from sklearn.exceptions import NotFittedError
+
+        from .._mrmr_validate_transform import recipe_source_names
+
+        if not hasattr(self, "support_") or not hasattr(self, "feature_names_in_") or self.feature_names_in_ is None:
+            raise NotFittedError("This MRMR instance is not fitted yet. Call 'fit' before asking for its required input columns.")
+        names = [str(c) for c in self.feature_names_in_]
+        present = set(names)
+        support = np.asarray(self.support_)
+        idx = np.flatnonzero(support) if support.dtype == bool else support.astype(np.intp).ravel()
+        needed = {names[int(i)] for i in idx}
+        recipes = list(getattr(self, "_engineered_recipes_", None) or [])
+        if getattr(self, "usability_aware_lists", False):
+            for cand in list(getattr(self, "support_linear_", None) or []) + list(getattr(self, "support_universal_", None) or []):
+                if getattr(cand, "recipe", None) is None:
+                    needed.add(str(cand.name))
+                else:
+                    recipes.append(cand.recipe)
+        needed |= recipe_source_names(recipes, present)
+        return [n for n in names if n in needed]
 
     def _append_usability_union(self, base_out, X):
         """Append the usability lists' features (``support_linear_`` + ``support_universal_``, deduped
         against the pure-MI output and each other) to the standard transform output, and record
         ``usability_feature_groups_`` - a ``{'nonlinear'|'linear'|'universal': [names]}`` map so a
-        downstream can subset to a model family's list. The pure-MI columns keep precedence on a name
-        clash; the union is what lets a LINEAR model trained on the suite's shared matrix pick up the
-        engineered interaction (c*d) it needs without any per-model re-transform."""
+        downstream can subset to a model family's list. The pure-MI columns keep precedence on a name clash; the union is what lets a LINEAR model trained on the
+        suite's shared matrix pick up the engineered interaction (c*d) it needs without any per-model re-transform."""
         import pandas as pd
         from .._usability_lists import materialize_usability_features
 
@@ -227,17 +226,13 @@ class _MRMRTransformMixin:
         return joined if _was_frame else joined.to_numpy()
 
     def transform_usability(self, X, which: Literal["linear", "universal", "nonlinear"] = "linear"):
-        """Materialise a USABILITY-AWARE feature space on ``X`` - the linear-downstream selection
-        produced when the estimator was fit with ``usability_aware_lists=True``.
+        """Materialise a USABILITY-AWARE feature space on ``X`` - the linear-downstream selection produced when the estimator was fit with ``usability_aware_lists=True``.
 
-        ``which='linear'`` -> ``support_linear_`` (the ``w->1`` usability list, for linear / additive
-        models); ``which='universal'`` -> ``support_universal_`` (the blended list); ``which=
-        'nonlinear'`` returns the standard pure-MI ``transform`` output (the tree list). Each entry
-        is replayed from its stored ``EngineeredRecipe`` (or passed through as a raw column), so the
-        returned DataFrame is the exact feature space the usability greedy scored at fit time.
+        ``which='linear'`` -> ``support_linear_`` (the ``w->1`` usability list, for linear / additive models); ``which='universal'`` -> ``support_universal_`` (the
+        blended list); ``which= 'nonlinear'`` returns the standard pure-MI ``transform`` output (the tree list). Each entry is replayed from its stored
+        ``EngineeredRecipe`` (or passed through as a raw column), so the returned DataFrame is the exact feature space the usability greedy scored at fit time.
 
-        Raises if the requested list was not computed (estimator fit with the pass OFF, or a
-        non-numeric target / degenerate pool left it ``None``)."""
+        Raises if the requested list was not computed (estimator fit with the pass OFF, or a non-numeric target / degenerate pool left it ``None``)."""
         if which == "nonlinear":
             return self.transform(X)
         attr = {"linear": "support_linear_", "universal": "support_universal_"}.get(which)
@@ -245,9 +240,8 @@ class _MRMRTransformMixin:
             raise ValueError(f"transform_usability: which must be 'linear'|'universal'|'nonlinear', got {which!r}")
         candidates = getattr(self, attr, None)
         if candidates is None:
-            # 09_error_messages_ux.md: a precondition-not-met/feature-not-enabled situation, same class
-            # of error as the `which` validation two lines above - ValueError (not AttributeError) so a
-            # caller catching ValueError for MRMR config problems catches this one too.
+            # 09_error_messages_ux.md: a precondition-not-met/feature-not-enabled situation, same class of error as the `which` validation two lines above - ValueError (not
+            # AttributeError) so a caller catching ValueError for MRMR config problems catches this one too.
             raise ValueError(
                 f"{attr} is not available: fit MRMR with usability_aware_lists=True and a continuous target to populate it (the '{which}' usability list)."
             )

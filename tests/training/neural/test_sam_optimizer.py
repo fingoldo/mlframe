@@ -1,15 +1,11 @@
-"""F-63 (2026-05-31) tests for the SAM (Sharpness-Aware Minimization)
-optimizer wrapper.
+"""F-63 (2026-05-31) tests for the SAM (Sharpness-Aware Minimization) optimizer wrapper.
 
 Three layers:
   1. Unit tests on ``SAM`` class (validation, two-step API mechanics).
-  2. Integration: MLPTorchModel.configure_optimizers wraps when
-     ``use_sam=True``; composition with Lookahead is correct.
-  3. biz_value: enabling SAM doesn't break convergence on a small
-     regression task.
+  2. Integration: MLPTorchModel.configure_optimizers wraps when ``use_sam=True``; composition with Lookahead is correct.
+  3. biz_value: enabling SAM doesn't break convergence on a small regression task.
 
-We do NOT assert a SAM WIN here (the Foret 2020 paper needed many
-seeds + many tasks); just no catastrophic regression.
+We do NOT assert a SAM WIN here (the Foret 2020 paper needed many seeds + many tasks); just no catastrophic regression.
 """
 
 from __future__ import annotations
@@ -40,8 +36,7 @@ def test_sam_rejects_invalid_rho():
 
 def test_sam_first_step_perturbs_params_along_grad_direction():
     """first_step(): theta <- theta + rho * grad / |grad|.
-    Verifies the perturbation magnitude equals rho along the
-    grad-normalised direction."""
+    Verifies the perturbation magnitude equals rho along the grad-normalised direction."""
     torch.manual_seed(0)
     p = torch.nn.Parameter(torch.tensor([1.0, 2.0, 3.0]))
     base = torch.optim.SGD([p], lr=0.1)
@@ -57,9 +52,7 @@ def test_sam_first_step_perturbs_params_along_grad_direction():
 
 def test_sam_second_step_restores_then_steps():
     """second_step(): restores pre-perturbation params, then runs the
-    base optimizer's step using the CURRENT param.grad (which the user
-    must have computed at the perturbed weights between first and
-    second step).
+    base optimizer's step using the CURRENT param.grad (which the user must have computed at the perturbed weights between first and second step).
     """
     torch.manual_seed(0)
     p = torch.nn.Parameter(torch.tensor([0.0, 0.0]))
@@ -72,12 +65,10 @@ def test_sam_second_step_restores_then_steps():
     assert torch.allclose(p.data, torch.tensor([0.1, 0.0]))
     assert id(p) in sam._param_backup
 
-    # Simulate "second forward+backward at perturbed weights" by setting
-    # a new gradient.
+    # Simulate "second forward+backward at perturbed weights" by setting a new gradient.
     p.grad = torch.tensor([0.5, 1.5])
     sam.second_step()
-    # second_step restores p to (0, 0), then SGD steps p -= lr * grad
-    # = (0, 0) - 1.0 * (0.5, 1.5) = (-0.5, -1.5).
+    # second_step restores p to (0, 0), then SGD steps p -= lr * grad = (0, 0) - 1.0 * (0.5, 1.5) = (-0.5, -1.5).
     torch.testing.assert_close(p.data, torch.tensor([-0.5, -1.5]), atol=1e-6, rtol=0.0)
     # Backup cache cleared after second_step.
     assert sam._param_backup == {}
@@ -109,8 +100,7 @@ def test_sam_state_dict_round_trip():
 
 
 def test_sam_step_without_closure_raises():
-    """``step()`` without a closure must raise -- SAM needs to re-run
-    the loss + backward at the perturbed weights."""
+    """``step()`` without a closure must raise -- SAM needs to re-run the loss + backward at the perturbed weights."""
     p = torch.nn.Parameter(torch.zeros(2))
     base = torch.optim.SGD([p], lr=0.1)
     sam = SAM(base, rho=0.05)
@@ -139,16 +129,14 @@ def test_sam_step_with_closure_runs_two_passes():
 
     sam.step(closure)
     assert counter["calls"] == 2, "SAM.step should call closure twice"
-    # After step: original p (0, 0) restored, then SGD step using the
-    # second grad (0.5, 1.5) -> p = -1.0 * (0.5, 1.5) = (-0.5, -1.5).
+    # After step: original p (0, 0) restored, then SGD step using the second grad (0.5, 1.5) -> p = -1.0 * (0.5, 1.5) = (-0.5, -1.5).
     torch.testing.assert_close(p.data, torch.tensor([-0.5, -1.5]), atol=1e-6, rtol=0.0)
 
 
 def test_sam_adaptive_scales_perturbation_by_param_magnitude():
-    """Adaptive SAM (Kwon 2021): perturbation per-param is scaled by
-    |theta|. With theta=(10, 0.1) and grad=(1, 1) and rho=1, the
-    pre-norm perturbation is (10, 0.1); after normalisation the
-    relative magnitudes are preserved.
+    """Adaptive SAM (ASAM, Kwon 2021): the perturbation is
+    rho * T^2 * grad / ||T * grad|| with T = |theta|. With theta=(10, 0.1)
+    and grad=(1, 1) the per-param perturbation ratio is (10^2) / (0.1^2) = 10^4.
     """
     torch.manual_seed(0)
     p = torch.nn.Parameter(torch.tensor([10.0, 0.1]))
@@ -158,11 +146,11 @@ def test_sam_adaptive_scales_perturbation_by_param_magnitude():
     initial = p.data.clone()
     sam.first_step()
     perturbation = p.data - initial
-    # With adaptive=True, e_w = |theta| * grad * (rho / |adaptive_grad|).
+    # With adaptive=True, e_w = theta^2 * grad * (rho / |||theta| * grad||).
     # The relative ratio |perturbation[0]| / |perturbation[1]| should
-    # equal the |theta| ratio 10 / 0.1 = 100.
+    # equal the theta^2 ratio (10 / 0.1)^2 = 10000.
     ratio = abs(perturbation[0].item()) / abs(perturbation[1].item())
-    assert abs(ratio - 100.0) < 1e-3
+    assert abs(ratio - 10000.0) / 10000.0 < 1e-3
 
 
 # --- Integration ---------------------------------------------------------------
@@ -229,8 +217,7 @@ def test_mlptorchmodel_sam_off_does_not_wrap():
 
 
 def test_sam_composes_with_lookahead_on_mlp():
-    """SAM wraps Lookahead -- the outermost optimizer Lightning sees
-    is SAM; Lookahead is its base, and AdamW is Lookahead's base."""
+    """SAM wraps Lookahead -- the outermost optimizer Lightning sees is SAM; Lookahead is its base, and AdamW is Lookahead's base."""
     from mlframe.training.neural._flat_torch_module import MLPTorchModel
     from mlframe.training.neural._lookahead_optimizer import Lookahead
     from mlframe.training.neural.flat import generate_mlp

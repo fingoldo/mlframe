@@ -1,9 +1,8 @@
 """A deferred host-codes buffer is never left unfilled, however many are in flight.
 
-The FE pair scoring bins codes on several threads, each registering an unfilled host buffer for a lazy D2H and then
-waiting on the numba kernel lock. The registry is capped, and once more buffers were in flight than the cap, eviction
-dropped the oldest record; ``ensure_host_codes_filled`` then did nothing and the CPU kernel read an ``np.empty``
-buffer. Its garbage codes indexed out of bounds: an access violation on Windows, or MI computed on garbage.
+The FE pair scoring bins codes on several threads, each registering an unfilled host buffer for a lazy D2H and then waiting on the numba kernel lock. The
+registry is capped, and once more buffers were in flight than the cap, eviction dropped the oldest record; ``ensure_host_codes_filled`` then did nothing and the
+CPU kernel read an ``np.empty`` buffer. Its garbage codes indexed out of bounds: an access violation on Windows, or MI computed on garbage.
 """
 
 from __future__ import annotations

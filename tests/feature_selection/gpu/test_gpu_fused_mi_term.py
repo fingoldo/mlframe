@@ -1,9 +1,8 @@
 """Bit-identity grid for the fused per-cell MI-contribution kernel (GPU-saturation Task #2, 2026-06-23).
 
-``_plugin_mi_classif_batch_cuda_resident`` collapses its ~6-launch per-cell MI nat chain into ONE
-``cp.fuse``'d elementwise kernel (default ON). This pins that the fused result is BIT-IDENTICAL to the
-unfused chain (same f64 ops/order) on a grid of shapes -- so the per-feature MI ranking, and thus the FE
-selection, is unchanged. Auto-skips on CUDA-unavailable hosts.
+``_plugin_mi_classif_batch_cuda_resident`` collapses its ~6-launch per-cell MI nat chain into ONE ``cp.fuse``'d elementwise kernel (default ON). This pins that
+the fused result is BIT-IDENTICAL to the unfused chain (same f64 ops/order) on a grid of shapes -- so the per-feature MI ranking, and thus the FE selection, is
+unchanged. Auto-skips on CUDA-unavailable hosts.
 """
 
 from __future__ import annotations

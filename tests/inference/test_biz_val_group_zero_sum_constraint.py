@@ -1,8 +1,7 @@
 """biz_value test for ``inference.apply_group_zero_sum_constraint``.
 
-The win: when the target has a TRUE known zero-sum (or known-constant-sum) identity within groups but
-independent per-row prediction noise violates it, enforcing the constraint removes the noise's
-constraint-violating component and produces a strictly lower RMSE against the true target than the raw
+The win: when the target has a TRUE known zero-sum (or known-constant-sum) identity within groups but independent per-row prediction noise violates it,
+enforcing the constraint removes the noise's constraint-violating component and produces a strictly lower RMSE against the true target than the raw
 (unconstrained) predictions -- exactly the effect the Optiver writeup exploited.
 """
 
@@ -61,9 +60,8 @@ def test_group_zero_sum_constraint_shape_mismatch_raises():
 def test_biz_val_apply_group_zero_sum_constraint_multi_constraint_projection():
     """A second known linear identity (e.g. a control-subset total) must hold simultaneously with zero-sum.
 
-    Single-constraint correction re-satisfies the zero-sum identity but leaves the control-subset total badly
-    violated (the two constraints overlap on the same rows); ``extra_constraint_coefs``/``extra_constraint_targets``
-    project onto BOTH simultaneously via one constrained weighted-least-squares solve.
+    Single-constraint correction re-satisfies the zero-sum identity but leaves the control-subset total badly violated (the two constraints overlap on the same
+    rows); ``extra_constraint_coefs``/``extra_constraint_targets`` project onto BOTH simultaneously via one constrained weighted-least-squares solve.
     """
     rng = np.random.default_rng(123)
     n_groups = 400
@@ -100,9 +98,8 @@ def test_biz_val_apply_group_zero_sum_constraint_multi_constraint_projection():
 def test_biz_val_apply_group_zero_sum_constraint_preserve_rank_order_reduces_violation():
     """``preserve_rank_order`` cuts total within-group rank-inversion magnitude vs. the plain multi-constraint solve.
 
-    A subset-total constraint necessarily shifts only the subset's rows, which can reorder them relative to
-    non-subset rows -- ``preserve_rank_order=True`` pulls the result back towards ``preds``' rank order via an
-    isotonic re-fit + exact re-projection while still satisfying both constraints exactly.
+    A subset-total constraint necessarily shifts only the subset's rows, which can reorder them relative to non-subset rows -- ``preserve_rank_order=True`` pulls
+    the result back towards ``preds``' rank order via an isotonic re-fit + exact re-projection while still satisfying both constraints exactly.
     """
     rng = np.random.default_rng(123)
     n_groups = 400

@@ -1,15 +1,13 @@
 """FE_TRANSFORMER_A-6 regression test: cross_feature_reconstruction's MAD scale must come from an
 aux nested-OOF residual, not an in-sample residual of the model that reconstructs the query rows.
 
-The bug (fixed): ``_process`` fit the per-feature LightGBM reconstructor and both scored the train-set
-residual (used to compute the MAD scale) AND the query residual with the SAME in-sample-fit model. An
-in-sample residual is biased low (the model saw those exact rows), so the MAD scale was too small,
-inflating every downstream query z-residual and its ``n_extreme`` outlier count.
+The bug (fixed): ``_process`` fit the per-feature LightGBM reconstructor and both scored the train-set residual (used to compute the MAD scale) AND the query
+residual with the SAME in-sample-fit model. An in-sample residual is biased low (the model saw those exact rows), so the MAD scale was too small, inflating
+every downstream query z-residual and its ``n_extreme`` outlier count.
 
 Sensor: on a feature that is easy to reconstruct near-perfectly in-sample (a near-linear combination of
-other features plus noise) but genuinely harder out-of-fold, the in-sample MAD dramatically understates
-the aux model's real reconstruction error -- an in-sample-computed MAD is far smaller than an OOF-computed
-one on the identical data, which is exactly what the fix corrects.
+other features plus noise) but genuinely harder out-of-fold, the in-sample MAD dramatically understates the aux model's real reconstruction error -- an
+in-sample-computed MAD is far smaller than an OOF-computed one on the identical data, which is exactly what the fix corrects.
 """
 
 from __future__ import annotations
@@ -73,9 +71,8 @@ def test_query_z_residual_scale_uses_oof_not_insample_mad():
 
 
 def test_biz_val_query_outlier_row_flagged_without_inflated_false_positives():
-    """A genuine outlier query row (one feature far outside its reconstructible range) gets a materially
-    higher z-residual than in-distribution rows, without every in-distribution row being falsely flagged
-    extreme (the in-sample-MAD bug's failure mode: an artificially small scale inflates z everywhere)."""
+    """A genuine outlier query row (one feature far outside its reconstructible range) gets a materially higher z-residual than in-distribution rows, without every
+    in-distribution row being falsely flagged extreme (the in-sample-MAD bug's failure mode: an artificially small scale inflates z everywhere)."""
     rng = np.random.default_rng(3)
     X_train, y_train = _make_data(rng, n=500)
     X_query, _ = _make_data(rng, n=50)

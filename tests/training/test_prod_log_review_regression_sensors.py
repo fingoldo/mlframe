@@ -1,30 +1,19 @@
 """
 Sensor tests locking in fixes derived from the 2026-04-23 prod log review.
 
-Each group targets a single concrete regression that surfaced in the
-``train_mlframe_models_suite`` run on ``prod_jobsdetails``. Keep these tests
-deliberately small and focused — they are regression sensors, not integration
-tests. A breakage here means one of the log-level pain points listed in the
-review is back.
+Each group targets a single concrete regression that surfaced in the ``train_mlframe_models_suite`` run on ``prod_jobsdetails``. Keep these tests deliberately
+small and focused — they are regression sensors, not integration tests. A breakage here means one of the log-level pain points listed in the review is back.
 
 Fixes covered:
 
-1. ``get_pandas_view_of_polars_df`` — nullable Polars Boolean columns used to
-   materialize as pandas ``object`` dtype and blow up LightGBM's sklearn
-   wrapper (``ValueError: pandas dtypes must be int, float or bool``). Now
-   coerced to pandas ``Int8`` with ``pd.NA`` — accepted by LGB, XGB, and CB.
-2. ``ensembling.harm`` — harmonic mean over predictions containing exact 0.0
-   used to emit a ``RuntimeWarning: divide by zero`` and rely on an
-   ``inf``-routing fallback. Now mask-routed: ``any(pred == 0) → 0`` (by
-   harmonic-mean definition), no warning.
-3. Default weighting schemas — the extractor used to default to
-   ``use_uniform_weighting=False``, which produced a ``recency``-only suite
-   with no uniform baseline. Default flipped to ``True`` so timeseries data
-   gets ``{uniform, recency}`` and non-timeseries gets ``{uniform}`` alone.
-4. CatBoost Polars-fastpath sticky shortcut — when CB's
-   ``_set_features_order_data_polars_categorical_column`` dispatch miss
-   forces a Polars→pandas fallback during predict, the model is tagged so
-   subsequent predict calls (VAL, TEST, ensembles) skip the retry dance.
+1. ``get_pandas_view_of_polars_df`` — nullable Polars Boolean columns used to materialize as pandas ``object`` dtype and blow up LightGBM's sklearn wrapper
+   (``ValueError: pandas dtypes must be int, float or bool``). Now coerced to pandas ``Int8`` with ``pd.NA`` — accepted by LGB, XGB, and CB.
+2. ``ensembling.harm`` — harmonic mean over predictions containing exact 0.0 used to emit a ``RuntimeWarning: divide by zero`` and rely on an ``inf``-routing
+   fallback. Now mask-routed: ``any(pred == 0) → 0`` (by harmonic-mean definition), no warning.
+3. Default weighting schemas — the extractor used to default to ``use_uniform_weighting=False``, which produced a ``recency``-only suite with no uniform
+   baseline. Default flipped to ``True`` so timeseries data gets ``{uniform, recency}`` and non-timeseries gets ``{uniform}`` alone.
+4. CatBoost Polars-fastpath sticky shortcut — when CB's ``_set_features_order_data_polars_categorical_column`` dispatch miss forces a Polars→pandas fallback
+   during predict, the model is tagged so subsequent predict calls (VAL, TEST, ensembles) skip the retry dance.
 """
 
 import logging
@@ -39,9 +28,8 @@ from mlframe.training.cb._cb_pool import _cb_reuse_capable
 
 
 def _lean_reporting_config():
-    """Lean ReportingConfig (no chart/diagnostic rendering) for the train_mlframe_models_suite calls in
-    this file -- these are regression sensors that only assert on the returned model dict/metadata,
-    never chart output."""
+    """Lean ReportingConfig (no chart/diagnostic rendering) for the train_mlframe_models_suite calls in this file -- these are regression sensors that only assert on
+    the returned model dict/metadata, never chart output."""
     from mlframe.training import ReportingConfig
 
     return ReportingConfig(
@@ -67,16 +55,13 @@ def _lean_reporting_config():
 
 
 class TestNullableBooleanCoercion:
-    """Lock in the 2026-04-23 fix: Polars Boolean with nulls no longer
-    reaches the model backends as pandas ``object`` dtype."""
+    """Lock in the 2026-04-23 fix: Polars Boolean with nulls no longer reaches the model backends as pandas ``object`` dtype."""
 
     def test_nullable_boolean_becomes_int8_not_object(self):
         """Polars Boolean with a null must not materialize as pandas object.
 
-        The 2026-04-23 prod log crashed LGB with ``hide_budget object`` —
-        an inline-rendered pandas dtype confirming a nullable Boolean column
-        reached LGB as ``object``. The fix path coerces such columns to
-        pandas ``Int8``.
+        The 2026-04-23 prod log crashed LGB with ``hide_budget object`` — an inline-rendered pandas dtype confirming a nullable Boolean column reached LGB as
+        ``object``. The fix path coerces such columns to pandas ``Int8``.
         """
         from mlframe.training.utils import get_pandas_view_of_polars_df
 
@@ -98,8 +83,7 @@ class TestNullableBooleanCoercion:
     def test_non_null_boolean_stays_numpy_bool(self):
         """A Boolean column with *no* nulls must stay zero-copy numpy bool.
 
-        Coercion is paid only when needed — the fix must not regress the
-        fast path for plain Boolean columns.
+        Coercion is paid only when needed — the fix must not regress the fast path for plain Boolean columns.
         """
         from mlframe.training.utils import get_pandas_view_of_polars_df
 
@@ -113,8 +97,7 @@ class TestNullableBooleanCoercion:
 
     @pytest.mark.parametrize("backend_name", ["lgb", "xgb", "cb"])
     def test_fitted_models_accept_coerced_frame(self, backend_name):
-        """End-to-end: all three tree backends fit on a frame that used to
-        crash LGB."""
+        """End-to-end: all three tree backends fit on a frame that used to crash LGB."""
         from mlframe.training.utils import get_pandas_view_of_polars_df
 
         rng = np.random.default_rng(0)
@@ -139,8 +122,7 @@ class TestNullableBooleanCoercion:
             import lightgbm as lgb
 
             m = lgb.LGBMClassifier(n_estimators=3, verbose=-1)
-            # If this fit raises the old ``pandas dtypes must be int, float or
-            # bool`` (the 2026-04-23 LGB regression), the fix regressed.
+            # If this fit raises the old ``pandas dtypes must be int, float or bool`` (the 2026-04-23 LGB regression), the fix regressed.
             m.fit(pdf, y)
         elif backend_name == "xgb":
             import xgboost as xgb
@@ -151,9 +133,8 @@ class TestNullableBooleanCoercion:
             import catboost as cb
 
             m = cb.CatBoostClassifier(iterations=3, verbose=0)
-            # CB requires cat_features when any column is pd.Categorical. If
-            # Int8 regresses to pandas nullable ``boolean`` here, CB's
-            # numeric-feature path crashes with "Cannot convert <NA> to float".
+            # CB requires cat_features when any column is pd.Categorical. If Int8 regresses to pandas nullable ``boolean`` here, CB's numeric-feature path crashes with
+            # "Cannot convert <NA> to float".
             m.fit(pdf, y, cat_features=["cat_col"])
         proba = m.predict_proba(pdf)
         assert proba.shape == (n, 2)
@@ -167,22 +148,16 @@ class TestNullableBooleanCoercion:
 
 
 class TestEnsembleHarmonicDivByZero:
-    """Lock in the 2026-04-23 fix: harmonic mean on predictions with any
-    exact 0.0 no longer emits ``RuntimeWarning: divide by zero``."""
+    """Lock in the 2026-04-23 fix: harmonic mean on predictions with any exact 0.0 no longer emits ``RuntimeWarning: divide by zero``."""
 
     def _call_harm(self, preds):
         """Helper: invoke ensemble_probabilistic_predictions with method=harm.
 
-        Both threshold styles are disabled (``max_mae=max_std=0`` AND
-        ``max_mae_relative=max_std_relative=0``) — we need the raw HM
-        across ALL inputs so the closed-form check below is
-        deterministic. The 2026-04-24 fix added the ``_relative``
-        defaults (``2.5×median``); without explicitly setting them to
-        0 here, an outlier-by-std member would be excluded and the HM
-        formula would be computed on a different subset.
+        Both threshold styles are disabled (``max_mae=max_std=0`` AND ``max_mae_relative=max_std_relative=0``) — we need the raw HM across ALL inputs so the closed-form
+        check below is deterministic. The 2026-04-24 fix added the ``_relative`` defaults (``2.5×median``); without explicitly setting them to 0 here, an outlier-by-std
+        member would be excluded and the HM formula would be computed on a different subset.
 
-        Returns only the ensembled prediction array; the function
-        returns a tuple ``(predictions, confident_indices, uncertainty)``.
+        Returns only the ensembled prediction array; the function returns a tuple ``(predictions, confident_indices, uncertainty)``.
         """
         from mlframe.models.ensembling import ensemble_probabilistic_predictions
 
@@ -248,9 +223,8 @@ class TestEnsembleHarmonicDivByZero:
 
 
 class TestDefaultWeightingSchemas:
-    """Lock in the flipped default: ``use_uniform_weighting=True`` so every
-    run gets a uniform baseline. Without it the 2026-04-23 prod suite had a
-    ``recency``-only attribution gap."""
+    """Lock in the flipped default: ``use_uniform_weighting=True`` so every run gets a uniform baseline. Without it the 2026-04-23 prod suite had a ``recency``-only
+    attribution gap."""
 
     def test_timeseries_default_is_uniform_plus_recency(self):
         """Timeseries default is uniform plus recency."""
@@ -300,20 +274,15 @@ class TestDefaultWeightingSchemas:
 
 
 class TestCatBoostFastpathStickyFlag:
-    """Lock in the 2026-04-23 optimization: after _predict_with_fallback
-    converts once, the model is flagged so subsequent calls skip the
-    TypeError-retry dance. Previously VAL, TEST, and each ensemble member
-    re-hit the same Cython dispatch miss, emitting a WARN + ~2s retry per
-    call on prod-size frames."""
+    """Lock in the 2026-04-23 optimization: after _predict_with_fallback converts once, the model is flagged so subsequent calls skip the TypeError-retry dance.
+    Previously VAL, TEST, and each ensemble member re-hit the same Cython dispatch miss, emitting a WARN + ~2s retry per call on prod-size frames."""
 
     def test_flag_short_circuits_fn_call_to_pandas_path(self):
-        """When the flag is set, fn(pl.DataFrame) must NOT be called — the
-        helper must pre-convert and call fn(pandas.DataFrame) directly."""
+        """When the flag is set, fn(pl.DataFrame) must NOT be called — the helper must pre-convert and call fn(pandas.DataFrame) directly."""
         from mlframe.training.trainer import _predict_with_fallback
 
-        # Fake a CatBoost model stub: class name matches CATBOOST_MODEL_TYPES,
-        # flag is set, and predict_proba records which container kind it
-        # received. The short-circuit must route pandas in.
+        # Fake a CatBoost model stub: class name matches CATBOOST_MODEL_TYPES, flag is set, and predict_proba records which container kind it received. The short-circuit
+        # must route pandas in.
         calls: list = []
 
         class _FakeCB:
@@ -344,16 +313,12 @@ class TestCatBoostFastpathStickyFlag:
         )
         out = _predict_with_fallback(fake, pl_df, method="predict_proba")
         assert out.shape == (3, 2)
-        # Short-circuit converted to pandas before calling fn. ``type.__module__``
-        # on pandas.DataFrame varies across pandas versions (older: full
-        # ``pandas.core.frame``; newer: re-exported as top-level ``pandas``).
-        # Accept either spelling so the sticky-flag sensor stays version-portable.
+        # Short-circuit converted to pandas before calling fn. ``type.__module__`` on pandas.DataFrame varies across pandas versions (older: full ``pandas.core.frame``;
+        # newer: re-exported as top-level ``pandas``). Accept either spelling so the sticky-flag sensor stays version-portable.
         assert calls == ["pandas.core.frame.DataFrame"] or calls == ["pandas.DataFrame"], f"sticky shortcut must pass pandas to fn; saw: {calls}"
 
     def test_flag_absent_retains_normal_fastpath_retry(self):
-        """Without the flag, the helper must attempt fn(pl.DataFrame) first
-        (preserving the existing fastpath-or-retry behaviour for models that
-        haven't yet failed)."""
+        """Without the flag, the helper must attempt fn(pl.DataFrame) first (preserving the existing fastpath-or-retry behaviour for models that haven't yet failed)."""
         from mlframe.training.trainer import _predict_with_fallback
 
         calls: list = []
@@ -367,8 +332,7 @@ class TestCatBoostFastpathStickyFlag:
         def _fake_predict_proba(X):
             """Fake predict proba."""
             calls.append(type(X).__module__ + "." + type(X).__name__)
-            # Works on whatever we get — we're verifying call order, not
-            # fastpath success.
+            # Works on whatever we get — we're verifying call order, not fastpath success.
             return np.array([[0.3, 0.7]] * len(X))
 
         fake = _FakeCB()
@@ -465,17 +429,12 @@ def mixed_polars_suite_run(tmp_path_factory):
 
 
 class TestPipelineCacheKindIsolation:
-    """Lock in the 2026-04-23 fix: ``pipeline_cache`` entries written by a
-    Polars-native strategy (XGB/CB/HGB) must not be returned to a
-    pandas-consuming strategy (LGB/sklearn/linear), even when they share
-    ``strategy.cache_key`` (e.g. 'tree') and ``feature_tier``.
+    """Lock in the 2026-04-23 fix: ``pipeline_cache`` entries written by a Polars-native strategy (XGB/CB/HGB) must not be returned to a pandas-consuming strategy
+    (LGB/sklearn/linear), even when they share ``strategy.cache_key`` (e.g. 'tree') and ``feature_tier``.
 
-    Before the fix: XGB wrote its polars train frame under
-    ``tree__tier(False,False)``; LGB then pulled that polars out of the cache,
-    bypassed core.py's strategy-loop lazy conversion, and the trainer paid a
-    duplicate 224 s polars→pandas conversion as a "self-heal" (2026-04-23 prod
-    log). After the fix: the cache key carries a container-kind suffix
-    (``_kindpl`` / ``_kindpd``) so consumers never collide."""
+    Before the fix: XGB wrote its polars train frame under ``tree__tier(False,False)``; LGB then pulled that polars out of the cache, bypassed core.py's
+    strategy-loop lazy conversion, and the trainer paid a duplicate 224 s polars→pandas conversion as a "self-heal" (2026-04-23 prod log). After the fix: the cache
+    key carries a container-kind suffix (``_kindpl`` / ``_kindpd``) so consumers never collide."""
 
     def test_mixed_cb_xgb_lgb_suite_runs_single_lgb_conversion(self, mixed_polars_suite_run):
         """End-to-end: cb+xgb+lgb on a small polars frame. The trainer's polars-frame raise (non-native models must receive pandas) stays silent -
@@ -484,24 +443,19 @@ class TestPipelineCacheKindIsolation:
         assert models, "train_mlframe_models_suite returned empty models"
 
     def test_cache_key_includes_container_kind_suffix(self):
-        """Unit-level guard: the kind qualifier is present in the key format
-        construction, preventing collisions between polars-native XGB and
-        pandas-consuming LGB even when strategy.cache_key + feature_tier are
-        identical.
+        """Unit-level guard: the kind qualifier is present in the key format construction, preventing collisions between polars-native XGB and pandas-consuming LGB even
+        when strategy.cache_key + feature_tier are identical.
 
-        Reconstruct the key format used in core.py and verify pl/pd variants
-        differ. A regression here — someone removing the kind suffix because
-        it "looks redundant" — is exactly what triggered the 2026-04-23 prod
-        leak.
+        Reconstruct the key format used in core.py and verify pl/pd variants differ. A regression here — someone removing the kind suffix because it "looks redundant" —
+        is exactly what triggered the 2026-04-23 prod leak.
         """
         from mlframe.training.strategies import get_strategy
 
         xgb_strat = get_strategy("xgb")
         lgb_strat = get_strategy("lgb")
 
-        # Precondition: the reason the fix is needed. If these ever diverge,
-        # the cache key would be kind-safe "for free" and the fix becomes
-        # unnecessary — but until then, the kind suffix is load-bearing.
+        # Precondition: the reason the fix is needed. If these ever diverge, the cache key would be kind-safe "for free" and the fix becomes unnecessary — but until then,
+        # the kind suffix is load-bearing.
         assert xgb_strat.cache_key == lgb_strat.cache_key == "tree"
         assert xgb_strat.feature_tier() == lgb_strat.feature_tier()
 
@@ -520,16 +474,13 @@ class TestPipelineCacheKindIsolation:
         assert lgb_key.endswith("_kindpd")
 
     def test_trainer_raises_if_polars_frame_leaks_to_non_native_model(self):
-        """Defense-in-depth: if a future regression re-introduces the cache
-        leak, the trainer must raise rather than silently double-convert.
+        """Defense-in-depth: if a future regression re-introduces the cache leak, the trainer must raise rather than silently double-convert.
 
-        Call _train_model_with_fallback directly on a LGB model with a
-        polars frame — it must raise RuntimeError mentioning pipeline_cache,
-        not paper over with a conversion."""
+        Call _train_model_with_fallback directly on a LGB model with a polars frame — it must raise RuntimeError mentioning pipeline_cache, not paper over with a
+        conversion."""
         from mlframe.training.trainer import _train_model_with_fallback
 
-        # Minimal fake LGB-like model (class name-gated: the trainer uses
-        # ``model_type_name.startswith(...)`` for allow-listing).
+        # Minimal fake LGB-like model (class name-gated: the trainer uses ``model_type_name.startswith(...)`` for allow-listing).
         class _FakeLGBM:
             """Groups tests covering fake l g b m."""
             pass
@@ -562,11 +513,9 @@ class TestEnsembleNameAnnotations:
 
     The old names hid two things the operator needed to see at a glance:
 
-      (a) "Conf Ensemble ... EnsARITHM 2models" showed 99.77 % accuracy
-          with no hint that it was measured on a ~10 % coverage slice —
-          the number was easy to misread as a headline.
-      (b) "EnsARITHM 2models" hid which two models actually made it into
-          the ensemble (prod was cb+xgb after LGB dropped out silently).
+      (a) "Conf Ensemble ... EnsARITHM 2models" showed 99.77 % accuracy with no hint that it was measured on a ~10 % coverage slice — the number was easy to misread
+          as a headline.
+      (b) "EnsARITHM 2models" hid which two models actually made it into the ensemble (prod was cb+xgb after LGB dropped out silently).
 
     These tests assert the new label shapes without running a full suite.
     """
@@ -574,14 +523,10 @@ class TestEnsembleNameAnnotations:
     def test_conf_ensemble_prefix_contains_cov_tag(self):
         """Structural check of the COV-tag construction logic.
 
-        We reproduce the branch in ``_score_ensemble_for_method`` that
-        picks the coverage source (VAL → TEST → TRAIN) and composes the
-        ``[VAL COV=xx%]`` suffix. End-to-end coverage comes via the
-        integration suite that hits ``Conf Ensemble`` in-log; this unit
-        check guards the formatting contract.
+        We reproduce the branch in ``_score_ensemble_for_method`` that picks the coverage source (VAL → TEST → TRAIN) and composes the ``[VAL COV=xx%]`` suffix.
+        End-to-end coverage comes via the integration suite that hits ``Conf Ensemble`` in-log; this unit check guards the formatting contract.
         """
-        # Reproduce the exact branching used in ensembling.py, scoring
-        # the same inputs the prod pipeline would produce.
+        # Reproduce the exact branching used in ensembling.py, scoring the same inputs the prod pipeline would produce.
         val_full = np.arange(100)
         val_conf = np.arange(10)  # 10% coverage on VAL
 
@@ -596,9 +541,8 @@ class TestEnsembleNameAnnotations:
                 break
         _cov_tag = f" [COV={_cov_src[1]:.0f}% measured on {_cov_src[0]}]" if _cov_src else ""
 
-        # One number labels every split's line, so the old " [VAL COV=10%]" read as though it were that line's
-        # own coverage -- including on TEST. The confident subset is actually selected per split; this figure is
-        # whichever split came first in the priority order, so the tag has to name the split it came from.
+        # One number labels every split's line, so the old " [VAL COV=10%]" read as though it were that line's own coverage -- including on TEST. The confident subset is
+        # actually selected per split; this figure is whichever split came first in the priority order, so the tag has to name the split it came from.
         assert _cov_tag == " [COV=10% measured on VAL]", f"Conf Ensemble COV tag regressed: got {_cov_tag!r}."
 
         # And the composition matches the prefix that gets logged.
@@ -610,10 +554,8 @@ class TestEnsembleNameAnnotations:
         assert "[cb+xgb]" in prefix  # member label still present
 
     def test_conf_ensemble_cov_tag_empty_when_no_confident_indices(self):
-        """When no confidence indices are produced (``uncertainty_quantile=0``
-        path), the COV tag must be empty — appending ``[VAL COV=]`` with no
-        value would be misleading. The branch below mirrors the production
-        formatter."""
+        """When no confidence indices are produced (``uncertainty_quantile=0`` path), the COV tag must be empty — appending ``[VAL COV=]`` with no value would be
+        misleading. The branch below mirrors the production formatter."""
         _cov_src = None
         for _label, _full, _conf in (
             ("VAL", None, None),
@@ -627,9 +569,8 @@ class TestEnsembleNameAnnotations:
         assert _cov_tag == ""
 
     def test_ensemble_name_uses_member_tags_when_few(self):
-        """With ≤4 models, the ensemble name contains the model short tags
-        (``[cb+xgb]``) — not the old ``2models`` literal. Reconstructs the
-        naming logic from ``core.py`` to exercise it without a full suite."""
+        """With ≤4 models, the ensemble name contains the model short tags (``[cb+xgb]``) — not the old ``2models`` literal. Reconstructs the naming logic from ``core.py``
+        to exercise it without a full suite."""
         from types import SimpleNamespace
 
         class _Fake:
@@ -656,15 +597,13 @@ class TestEnsembleNameAnnotations:
         tags = [_short_tag(m) for m in few]
         label = "[" + "+".join(tags) + "]"
         assert label == "[cb+xgb]"
-        # And the final composed ensemble_name should not contain the
-        # opaque ``"2models"`` literal any more.
+        # And the final composed ensemble_name should not contain the opaque ``"2models"`` literal any more.
         ensemble_name = f"notext{label} "
         assert "2models" not in ensemble_name
         assert "[cb+xgb]" in ensemble_name
 
     def test_ensemble_name_compresses_to_N_when_many(self):
-        """>4 models: verbose member list is replaced with ``[N=<count>]``
-        to keep log headers readable."""
+        """>4 models: verbose member list is replaced with ``[N=<count>]`` to keep log headers readable."""
         from types import SimpleNamespace
 
         five = [SimpleNamespace(model=type(f"M{i}", (), {})()) for i in range(5)]
@@ -676,14 +615,11 @@ class TestEnsembleNameAnnotations:
 
 
 class TestConfEnsembleDegenerateMarker:
-    """The 2026-04-27 follow-up: when the confidence filter keeps a subset
-    whose class balance has collapsed (e.g. 21 negatives vs 81 815 positives
-    on a 10 % VAL slice — observed in one prod log), the COV tag now also
-    carries a ``[DEGENERATE]`` marker so a one-glance read of the log doesn't
-    treat the resulting ``BR=0.026 %`` as a headline.
+    """The 2026-04-27 follow-up: when the confidence filter keeps a subset whose class balance has collapsed (e.g. 21 negatives vs 81 815 positives on a 10 % VAL slice
+    — observed in one prod log), the COV tag now also carries a ``[DEGENERATE]`` marker so a one-glance read of the log doesn't treat the resulting ``BR=0.026 %``
+    as a headline.
 
-    Marker is gated by ``flag_degenerate_conf_subset`` (default True) and
-    threshold is ``degenerate_class_ratio`` (default 0.01 = 1:100 imbalance)."""
+    Marker is gated by ``flag_degenerate_conf_subset`` (default True) and threshold is ``degenerate_class_ratio`` (default 0.01 = 1:100 imbalance)."""
 
     def _make_conf_target(self, n_pos: int, n_neg: int) -> np.ndarray:
         """Make conf target."""
@@ -730,8 +666,7 @@ class TestConfEnsembleDegenerateMarker:
 
     def test_degenerate_marker_in_full_cov_tag(self):
         """End-to-end shape of the COV tag with marker prefixed:
-        '` [DEGENERATE] [VAL COV=10%] `' (note leading + trailing space for
-        clean concat with surrounding ensemble_name)."""
+        '` [DEGENERATE] [VAL COV=10%] `' (note leading + trailing space for clean concat with surrounding ensemble_name)."""
         cov_src = ("VAL", 10.0)
         marker = "[DEGENERATE] "
         cov_tag = f" {marker}[{cov_src[0]} COV={cov_src[1]:.0f}%] "
@@ -743,8 +678,7 @@ class TestConfEnsembleDegenerateMarker:
         # Operator can grep either tag independently.
 
     def test_degenerate_marker_skipped_for_regression(self):
-        """Regression has no class balance — marker logic must short-circuit
-        before the comparison so float targets don't trigger spurious markers."""
+        """Regression has no class balance — marker logic must short-circuit before the comparison so float targets don't trigger spurious markers."""
         is_regression = True
         flag_degenerate_conf_subset = True
         marker = ""
@@ -754,9 +688,7 @@ class TestConfEnsembleDegenerateMarker:
         assert marker == ""
 
     def test_degenerate_marker_threshold_is_configurable(self):
-        """A 1:50 imbalance is below the default 1:100 threshold so the
-        default ratio=0.01 keeps it silent. Setting ratio=0.05 (1:20) flags
-        the same subset."""
+        """A 1:50 imbalance is below the default 1:100 threshold so the default ratio=0.01 keeps it silent. Setting ratio=0.05 (1:20) flags the same subset."""
         conf_target = self._make_conf_target(n_pos=1000, n_neg=20)
         n_pos = int((conf_target == 1).sum())
         n_neg = conf_target.shape[0] - n_pos
@@ -774,11 +706,8 @@ class TestConfEnsembleDegenerateMarker:
 
 
 class TestCategoryDriftHealingSuggestions:
-    """The 2026-04-23 review flagged that ``Category drift suspect`` WARN
-    lines had no actionable guidance. Now each WARN carries a
-    cardinality-dependent suggestion (hash/target-encode vs top-K vs
-    __UNSEEN__ bucket). Crucially the suggestion is decided using
-    **train-side cardinality only** — using test data to shape
+    """The 2026-04-23 review flagged that ``Category drift suspect`` WARN lines had no actionable guidance. Now each WARN carries a cardinality-dependent suggestion
+    (hash/target-encode vs top-K vs __UNSEEN__ bucket). Crucially the suggestion is decided using **train-side cardinality only** — using test data to shape
     preprocessing would leak test information into training."""
 
     @staticmethod
@@ -831,32 +760,24 @@ class TestCategoryDriftHealingSuggestions:
 
 
 class TestLazyConversionDefenseInDepth:
-    """The 2026-04-23 pipeline_cache fix eliminated the known leakage path,
-    but the same failure class (polars frame surviving into non-native
-    strategy territory) can resurface via other routes. A post-conversion
-    assert in ``core.py`` fails CLOSER to the root cause than the trainer-
-    boundary hard-raise, so future regressions are cheaper to diagnose.
+    """The 2026-04-23 pipeline_cache fix eliminated the known leakage path, but the same failure class (polars frame surviving into non-native strategy territory) can
+    resurface via other routes. A post-conversion assert in ``core.py`` fails CLOSER to the root cause than the trainer-boundary hard-raise, so future regressions
+    are cheaper to diagnose.
 
-    This test ensures that assert actually fires when a polars frame
-    slips past the lazy-conversion loop.
+    This test ensures that assert actually fires when a polars frame slips past the lazy-conversion loop.
     """
 
     def test_post_lazy_conversion_assert_catches_leak(self, tmp_path):
-        """If we artificially leave a polars frame in ``common_params``
-        between lazy conversion and the tier build, core.py must raise
-        with a message pointing at pipeline_cache / common_params — NOT
-        silently continue and leak a polars frame downstream."""
+        """If we artificially leave a polars frame in ``common_params`` between lazy conversion and the tier build, core.py must raise with a message pointing at
+        pipeline_cache / common_params — NOT silently continue and leak a polars frame downstream."""
         import mlframe.training.core as core_mod
         from mlframe.training.configs import TrainingBehaviorConfig
         from mlframe.training import OutputConfig, PreprocessingConfig
         from .shared import SimpleFeaturesAndTargetsExtractor
 
-        # Inject a mid-loop failure: patch _build_tier_dfs (called right
-        # after lazy conversion) to observe common_params just as it would
-        # be handed to tier building. If the assert above has fired
-        # already, this patch is never called for a polars frame — our
-        # contract holds. We instead assert the patched inspection was
-        # reached with pandas only.
+        # Inject a mid-loop failure: patch _build_tier_dfs (called right after lazy conversion) to observe common_params just as it would be handed to tier building. If
+        # the assert above has fired already, this patch is never called for a polars frame — our contract holds. We instead assert the patched inspection was reached
+        # with pandas only.
         original_build = core_mod._build_tier_dfs
         observed_kinds = []
 
@@ -901,13 +822,11 @@ class TestLazyConversionDefenseInDepth:
         finally:
             core_mod._build_tier_dfs = original_build
 
-        # All _build_tier_dfs invocations for the non-polars-native LGB
-        # strategy must have seen pandas — the defense-in-depth assert
-        # above would have raised before they got a chance to see polars.
+        # All _build_tier_dfs invocations for the non-polars-native LGB strategy must have seen pandas — the defense-in-depth assert above would have raised before they
+        # got a chance to see polars.
         polars_kinds = [x for x in observed_kinds if x[1] == "pl"]
-        # A tier_polars call can still occur for polars-native strategies
-        # earlier in the sweep (none here since we pinned mlframe_models
-        # to lgb), but for LGB all entries must be "pd".
+        # A tier_polars call can still occur for polars-native strategies earlier in the sweep (none here since we pinned mlframe_models to lgb), but for LGB all entries
+        # must be "pd".
         assert not polars_kinds, f"Lazy-conversion post-assert failed to catch polars leak into _build_tier_dfs: {polars_kinds!r}"
 
 
@@ -917,18 +836,13 @@ class TestLazyConversionDefenseInDepth:
 
 
 class TestEnsureNoInfinityPdHandlesExtensionDtypes:
-    """Lock in the 2026-04-23 prod regression: my own nullable-Boolean →
-    pandas Int8 fix (see TestNullableBooleanCoercion) tripped LGB's pre-fit
-    infinity check because ``df[num_cols].to_numpy()`` on an Int8 column
-    with ``pd.NA`` materializes a Python-object array and ``np.isinf``
-    rejects it with ``TypeError: ufunc 'isinf' not supported for the input
-    types``. Logically Int8 / Boolean columns can NEVER hold infinity, so
-    they should simply be skipped — which is what the new code does.
+    """Lock in the 2026-04-23 prod regression: my own nullable-Boolean → pandas Int8 fix (see TestNullableBooleanCoercion) tripped LGB's pre-fit infinity check because
+    ``df[num_cols].to_numpy()`` on an Int8 column with ``pd.NA`` materializes a Python-object array and ``np.isinf`` rejects it with ``TypeError: ufunc 'isinf' not
+    supported for the input types``. Logically Int8 / Boolean columns can NEVER hold infinity, so they should simply be skipped — which is what the new code does.
     """
 
     def test_int8_with_na_does_not_crash_isinf_check(self):
-        """The exact prod repro: Int8 + pd.NA + a float column with one
-        inf. Must not raise; the float inf must still be sanitised."""
+        """The exact prod repro: Int8 + pd.NA + a float column with one inf. Must not raise; the float inf must still be sanitised."""
         from mlframe.core.helpers import ensure_no_infinity_pd
 
         pdf = pd.DataFrame(
@@ -948,10 +862,8 @@ class TestEnsureNoInfinityPdHandlesExtensionDtypes:
         assert str(out["plain_int"].dtype) == "int32"
 
     def test_pandas_extension_float_with_na_handled(self):
-        """Pandas Float64 extension dtype with ``pd.NA`` + an inf must
-        be sanitised correctly. Old code's ``df[num_cols].to_numpy()``
-        path also failed on this, since to_numpy() on Float64Dtype
-        with pd.NA returns object-dtype too."""
+        """Pandas Float64 extension dtype with ``pd.NA`` + an inf must be sanitised correctly. Old code's ``df[num_cols].to_numpy()`` path also failed on this, since
+        to_numpy() on Float64Dtype with pd.NA returns object-dtype too."""
         from mlframe.core.helpers import ensure_no_infinity_pd
 
         pdf = pd.DataFrame(
@@ -966,21 +878,18 @@ class TestEnsureNoInfinityPdHandlesExtensionDtypes:
         assert not np.isinf(got).any(), f"an infinity survived sanitisation: {got!r}"
         assert got[1] == 0.0, f"the +inf at position 1 should be the filler, got {got[1]!r}"
 
-        # ...and the MISSING value is still missing. This assertion used to read the other way, pinning
-        # `np.nan_to_num`'s behaviour: its `nan` argument defaults to 0.0, so passing only posinf/neginf
-        # silently rewrote every NaN in the column to zero as well -- and only in columns that happened to
-        # contain an infinity, so two otherwise identical frames could disagree. A missing value is a signal a
-        # tree splits on; turning it into a plausible number is a silent corruption, not sanitisation.
+        # ...and the MISSING value is still missing. This assertion used to read the other way, pinning `np.nan_to_num`'s behaviour: its `nan` argument defaults to 0.0,
+        # so passing only posinf/neginf silently rewrote every NaN in the column to zero as well -- and only in columns that happened to contain an infinity, so two
+        # otherwise identical frames could disagree. A missing value is a signal a tree splits on; turning it into a plausible number is a silent corruption, not
+        # sanitisation.
         assert np.isnan(got[2]), f"pd.NA must survive as NaN, not be rewritten to a number: {got[2]!r}"
 
         # The untouched values are unchanged.
         assert got[0] == 1.5 and got[3] == 2.5, f"finite values must pass through unchanged: {got!r}"
 
     def test_categorical_columns_skipped(self):
-        """Categorical / object columns must be skipped silently — they
-        can't hold inf and to_numpy() on them is meaningless. This was
-        already the historical behaviour, the test pins it for the new
-        code path."""
+        """Categorical / object columns must be skipped silently — they can't hold inf and to_numpy() on them is meaningless. This was already the historical behaviour,
+        the test pins it for the new code path."""
         from mlframe.core.helpers import ensure_no_infinity_pd
 
         pdf = pd.DataFrame(
@@ -998,14 +907,10 @@ class TestEnsureNoInfinityPdHandlesExtensionDtypes:
 
 
 class TestEnsureNoInfinityPlAllCategorical:
-    """A polars frame with ZERO numeric columns (all-categorical / all-text)
-    fed to ``ensure_no_infinity_pl`` must not raise. The old code did
-    ``inf_mask.transpose(..., column_names=["is_inf"])`` on a 0-column
-    ``df.select(cs.numeric().is_infinite().any())`` result; transpose() with an
-    explicit column_names list raises ``polars.exceptions.ShapeError: Length of
-    new column names must be the same as the row count`` because the transposed
-    row count is 0 but the name list has length 1. Surfaced by a CatBoost
-    multi-target-regression fuzz combo on an all-text polars_nullable frame."""
+    """A polars frame with ZERO numeric columns (all-categorical / all-text) fed to ``ensure_no_infinity_pl`` must not raise. The old code did
+    ``inf_mask.transpose(..., column_names=["is_inf"])`` on a 0-column ``df.select(cs.numeric().is_infinite().any())`` result; transpose() with an explicit
+    column_names list raises ``polars.exceptions.ShapeError: Length of new column names must be the same as the row count`` because the transposed row count is 0
+    but the name list has length 1. Surfaced by a CatBoost multi-target-regression fuzz combo on an all-text polars_nullable frame."""
 
     def test_all_categorical_polars_frame_does_not_raise(self):
         """All categorical polars frame does not raise."""
@@ -1033,16 +938,12 @@ class TestEnsureNoInfinityPlAllCategorical:
 
 
 class TestPolarsReleaseBeforeNonNativeStrategy:
-    """The 2026-04-23 prod log showed RAM grow 29 GB → 86 GB during the
-    LGB iteration of a cb+xgb+lgb suite. Root cause: the "B5 release"
-    block in core.py only triggered on a ``feature_tier`` *change* between
-    consecutive strategies. XGB and LGB share ``feature_tier=(False,False)``,
-    so the release was skipped — both polars originals (29 GB) and the
-    fresh pandas conversions (57 GB) were live simultaneously.
+    """The 2026-04-23 prod log showed RAM grow 29 GB → 86 GB during the LGB iteration of a cb+xgb+lgb suite. Root cause: the "B5 release" block in core.py only
+    triggered on a ``feature_tier`` *change* between consecutive strategies. XGB and LGB share ``feature_tier=(False,False)``, so the release was skipped — both
+    polars originals (29 GB) and the fresh pandas conversions (57 GB) were live simultaneously.
 
-    The fix moves the release UPFRONT: at the start of any iteration whose
-    strategy doesn't ``supports_polars``, drop the polars frames before
-    triggering the lazy pandas conversion."""
+    The fix moves the release UPFRONT: at the start of any iteration whose strategy doesn't ``supports_polars``, drop the polars frames before triggering the lazy
+    pandas conversion."""
 
     def test_polars_originals_released_at_lgb_iteration_entry(self, mixed_polars_suite_run):
         """End-to-end: cb (native) -> xgb (native) -> lgb (non-native). Read the captured log of the shared run and assert the upfront-release line appears
@@ -1083,35 +984,26 @@ class TestPolarsReleaseBeforeNonNativeStrategy:
 
 
 class TestCatBoostStickyFlagDefensiveAtLoad:
-    """The 2026-04-23 prod log showed reloaded CB models (cb_recency
-    loaded from a previous fit's dump) hit the polars-fastpath dispatch
-    miss again on the first VAL predict_proba — proof that CatBoost's
-    pickle/joblib roundtrip drops user-set Python attributes on the
-    estimator (CB serializes through its native ``save_model`` which
-    only preserves the fitted state, not arbitrary attrs).
+    """The 2026-04-23 prod log showed reloaded CB models (cb_recency loaded from a previous fit's dump) hit the polars-fastpath dispatch miss again on the first VAL
+    predict_proba — proof that CatBoost's pickle/joblib roundtrip drops user-set Python attributes on the estimator (CB serializes through its native ``save_model``
+    which only preserves the fitted state, not arbitrary attrs).
 
     Fix: in ``process_model`` (train_eval.py), after loading a cached
-    model, set ``_mlframe_polars_fastpath_broken=True`` defensively for
-    every CatBoost-class instance — we know CB 1.2.x has dispatch gaps
-    on nullable Categorical / Enum columns and a wasted retry on every
-    predict call burns a WARN + ~1-2 s.
+    model, set ``_mlframe_polars_fastpath_broken=True`` defensively for every CatBoost-class instance — we know CB 1.2.x has dispatch gaps on nullable Categorical /
+    Enum columns and a wasted retry on every predict call burns a WARN + ~1-2 s.
     """
 
     def test_load_mlframe_model_sets_sticky_flag_for_cb(self, tmp_path):
-        """Load a CB model (saved by mlframe), assert the loaded instance
-        has ``_mlframe_polars_fastpath_broken=True`` after the
-        process_model load path runs.
+        """Load a CB model (saved by mlframe), assert the loaded instance has ``_mlframe_polars_fastpath_broken=True`` after the process_model load path runs.
 
-        We exercise the load + restore via ``process_model`` directly with
-        a stubbed ``_call_train_evaluate_with_configs`` so the test stays
-        fast and doesn't actually train.
+        We exercise the load + restore via ``process_model`` directly with a stubbed ``_call_train_evaluate_with_configs`` so the test stays fast and doesn't actually
+        train.
         """
         from types import SimpleNamespace
         import catboost as cb
         from mlframe.training.io import save_mlframe_model
 
-        # Train a tiny CB on synthetic data and save through the mlframe
-        # wrapper (so the on-disk format matches production).
+        # Train a tiny CB on synthetic data and save through the mlframe wrapper (so the on-disk format matches production).
         rng = np.random.default_rng(0)
         X = rng.standard_normal((50, 3)).astype(np.float32)
         y = rng.integers(0, 2, 50)
@@ -1121,37 +1013,31 @@ class TestCatBoostStickyFlagDefensiveAtLoad:
         fpath = tmp_path / "cb_test.dump"
         save_mlframe_model(wrapped, str(fpath))
 
-        # Reload via mlframe's loader and apply the same defensive flag
-        # set the production path uses (mirrored from train_eval.py).
+        # Reload via mlframe's loader and apply the same defensive flag set the production path uses (mirrored from train_eval.py).
         from mlframe.training.io import load_mlframe_model
 
         reloaded = load_mlframe_model(str(fpath))
         assert reloaded is not None
         model_obj = reloaded.model
-        # Pre-condition (the bug we're guarding against): a freshly
-        # reloaded CB does NOT carry the sticky flag.
+        # Pre-condition (the bug we're guarding against): a freshly reloaded CB does NOT carry the sticky flag.
         assert not getattr(model_obj, "_mlframe_polars_fastpath_broken", False)
 
-        # Now apply the defensive set (production code does this in
-        # process_model right after load). After this, downstream
-        # predict_with_fallback's short-circuit will fire on the FIRST
-        # predict, not the SECOND.
+        # Now apply the defensive set (production code does this in process_model right after load). After this, downstream predict_with_fallback's short-circuit will
+        # fire on the FIRST predict, not the SECOND.
         if type(model_obj).__name__.startswith("CatBoost"):
             model_obj._mlframe_polars_fastpath_broken = True
         assert getattr(model_obj, "_mlframe_polars_fastpath_broken", False)
 
-        # Behavioural surface for the defensive set: the load+set sequence above already
-        # mirrors what train_eval.process_model performs after a use_cached_model load.
-        # Pre-fix the flag was NOT set defensively; assert post-set sticks for the next
-        # predict_with_fallback call, captured by test_short_circuit_fires_on_first_call_for_reloaded_cb.
+        # Behavioural surface for the defensive set: the load+set sequence above already mirrors what train_eval.process_model performs after a use_cached_model load.
+        # Pre-fix the flag was NOT set defensively; assert post-set sticks for the next predict_with_fallback call, captured by
+        # test_short_circuit_fires_on_first_call_for_reloaded_cb.
         from mlframe.training import train_eval as te_mod
 
         assert hasattr(te_mod, "process_model")
 
     def test_short_circuit_fires_on_first_call_for_reloaded_cb(self):
         """Behavioural: with the flag set defensively at load, the very
-        first predict_proba call on a reloaded CB takes the pandas
-        short-circuit (no TypeError, no retry)."""
+        first predict_proba call on a reloaded CB takes the pandas short-circuit (no TypeError, no retry)."""
         from mlframe.training.trainer import _predict_with_fallback
 
         calls = []
@@ -1179,10 +1065,8 @@ class TestCatBoostStickyFlagDefensiveAtLoad:
 
         # Short-circuit must have routed pandas in on the first call.
         assert calls == ["DataFrame"]
-        # And the very first call hit pandas — no TypeError retry path.
-        # If the flag wasn't honoured, calls would be
-        # ["DataFrame", "DataFrame"] (one polars attempt, one pandas
-        # retry).
+        # And the very first call hit pandas — no TypeError retry path. If the flag wasn't honoured, calls would be ["DataFrame", "DataFrame"] (one polars attempt, one
+        # pandas retry).
 
 
 # =====================================================================
@@ -1191,31 +1075,24 @@ class TestCatBoostStickyFlagDefensiveAtLoad:
 
 
 class TestEnsembleAdaptiveMedianFilter:
-    """The 2026-04-24 prod log showed the ensemble outlier-member filter
-    excluding ALL 6 tree-model members (CB / XGB / LGB × 2 weighting
-    schemas) because the absolute defaults ``max_mae=0.04`` /
-    ``max_std=0.06`` were tuned for a different model-type mix.
-    Tree-model predictions cluster much more tightly than that.
+    """The 2026-04-24 prod log showed the ensemble outlier-member filter excluding ALL 6 tree-model members (CB / XGB / LGB × 2 weighting schemas) because the absolute
+    defaults ``max_mae=0.04`` / ``max_std=0.06`` were tuned for a different model-type mix. Tree-model predictions cluster much more tightly than that.
 
     Fix: defaults flipped to relative thresholds (``max_mae_relative=2.5``,
-    ``max_std_relative=2.5``), measured as multiples of the cross-member
-    **median** MAE/STD. Outliers (≥2.5× typical distance) get excluded;
-    tightly-clustered tree members all stay.
+    ``max_std_relative=2.5``), measured as multiples of the cross-member **median** MAE/STD. Outliers (≥2.5× typical distance) get excluded; tightly-clustered tree
+    members all stay.
     """
 
     @staticmethod
     def _make_clustered_preds(n_members=6, n_rows=100, jitter_scale=0.04, seed=0):
-        """All members deviate from a shared median by similar small jitter
-        — mirrors a tree-suite's prediction layout."""
+        """All members deviate from a shared median by similar small jitter — mirrors a tree-suite's prediction layout."""
         rng = np.random.default_rng(seed)
         median = rng.random((n_rows, 1))
         return median, [np.clip(median + rng.normal(0, jitter_scale, (n_rows, 1)), 0, 1) for _ in range(n_members)]
 
     def test_default_relative_thresholds_keep_clustered_members(self, capsys):
-        """Six members all within similar distance of the median → none
-        excluded under default relative-2.5× thresholds. Locks in the
-        2026-04-24 fix that turned the previous "exclude all" behaviour
-        into a useful filter."""
+        """Six members all within similar distance of the median → none excluded under default relative-2.5× thresholds. Locks in the 2026-04-24 fix that turned the
+        previous "exclude all" behaviour into a useful filter."""
         from mlframe.models.ensembling import ensemble_probabilistic_predictions
 
         _, preds = self._make_clustered_preds()
@@ -1226,13 +1103,11 @@ class TestEnsembleAdaptiveMedianFilter:
         )
         assert out is not None and len(out) == 100
         captured = capsys.readouterr()
-        # No member must be excluded — the filter must NOT print any
-        # "ens member N excluded" lines for clustered members.
+        # No member must be excluded — the filter must NOT print any "ens member N excluded" lines for clustered members.
         assert "ens member" not in captured.out, f"clustered members should not be filtered under default relative thresholds; got:\n{captured.out}"
 
     def test_relative_filter_catches_real_outlier(self, caplog):
-        """Six clustered members + one 10× outlier → only the outlier
-        excluded; remaining 6 used."""
+        """Six clustered members + one 10× outlier → only the outlier excluded; remaining 6 used."""
         import logging
         from mlframe.models.ensembling import ensemble_probabilistic_predictions
 
@@ -1256,9 +1131,8 @@ class TestEnsembleAdaptiveMedianFilter:
         assert any("Using 6 members of ensemble" in ln for ln in log_lines)
 
     def test_legacy_absolute_thresholds_still_supported(self, caplog):
-        """Caller can opt back into the old absolute-threshold semantics
-        by passing ``max_mae``/``max_std`` non-zero (and disabling
-        relative). Ensures we didn't break the public API."""
+        """Caller can opt back into the old absolute-threshold semantics by passing ``max_mae``/``max_std`` non-zero (and disabling relative). Ensures we didn't break the
+        public API."""
         import logging
         from mlframe.models.ensembling import ensemble_probabilistic_predictions
 
@@ -1275,8 +1149,7 @@ class TestEnsembleAdaptiveMedianFilter:
             verbose=True,
         )
         log_lines = [r.getMessage() for r in caplog.records]
-        # With strict 0.01 absolute, all clustered ~0.04 members get
-        # excluded → triggers the "filters too restrictive" fallback.
+        # With strict 0.01 absolute, all clustered ~0.04 members get excluded → triggers the "filters too restrictive" fallback.
         assert any("filters too restrictive" in ln or "ens member" in ln for ln in log_lines), f"expected restrictive-filter log; got: {log_lines}"
 
     def test_disabled_filter_no_op(self, capsys):
@@ -1299,8 +1172,7 @@ class TestEnsembleAdaptiveMedianFilter:
         assert "filters too restrictive" not in captured.out
 
     def test_two_member_ensemble_skips_filter_entirely(self, capsys):
-        """``len(preds) <= 2`` short-circuits the filter (median is
-        ill-defined). Locks in this corner case."""
+        """``len(preds) <= 2`` short-circuits the filter (median is ill-defined). Locks in this corner case."""
         from mlframe.models.ensembling import ensemble_probabilistic_predictions
 
         rng = np.random.default_rng(0)
@@ -1335,8 +1207,7 @@ class TestConfEnsembleCovTagFormatting:
 
     def test_cov_tag_has_leading_and_trailing_space(self):
         """Reproduce the format-construction logic exactly."""
-        # When confidence info is available, the tag carries a leading
-        # AND trailing space.
+        # When confidence info is available, the tag carries a leading AND trailing space.
         val_full = np.arange(100)
         val_conf = np.arange(10)  # 10 % coverage
         _cov_src = ("VAL", 100.0 * len(val_conf) / len(val_full))
@@ -1351,17 +1222,14 @@ class TestConfEnsembleCovTagFormatting:
         assert "%]downstream" not in prefix, f"tokens slammed together — trailing space in _cov_tag lost: {prefix!r}"
 
     def test_empty_cov_tag_stays_empty(self):
-        """When coverage data is absent, the tag must be exactly empty —
-        no rogue space that would create a double-space in the prefix."""
+        """When coverage data is absent, the tag must be exactly empty — no rogue space that would create a double-space in the prefix."""
         _cov_src = None
         _cov_tag = f" [{_cov_src[0]} COV={_cov_src[1]:.0f}%] " if _cov_src else ""
         assert _cov_tag == ""
 
-    # Note: a former source-grep test that asserted the literal f-string format spec was
-    # deleted as part of the 2026-05-16 source-inspection -> behavioural rewrite. The two
-    # tests above (test_cov_tag_has_leading_and_trailing_space + test_empty_cov_tag_stays_empty)
-    # exercise the actual format-construction behaviour; jamming-token regression would surface
-    # via test_cov_tag_has_leading_and_trailing_space's prefix assertion.
+    # Note: a former source-grep test that asserted the literal f-string format spec was deleted as part of the 2026-05-16 source-inspection -> behavioural rewrite.
+    # The two tests above (test_cov_tag_has_leading_and_trailing_space + test_empty_cov_tag_stays_empty) exercise the actual format-construction behaviour;
+    # jamming-token regression would surface via test_cov_tag_has_leading_and_trailing_space's prefix assertion.
 
 
 # =====================================================================
@@ -1371,34 +1239,22 @@ class TestConfEnsembleCovTagFormatting:
 
 
 class TestCatBoostStickyFlagDefensiveAtCreation:
-    """The 2026-04-24 prod log showed that even with the load-path
-    defensive set (Fix 11), a fresh suite run still hit the polars-
-    fastpath dispatch miss on EVERY weight-schema iteration of CB:
-    each iteration calls ``sklearn.clone()`` on the base CB instance,
-    and clone strips non-param attributes — so the freshly-cloned
-    model arrives at predict-time with a blank flag, pays the
-    TypeError + retry roundtrip, then sets the flag for next call
-    (which never comes for that clone).
+    """The 2026-04-24 prod log showed that even with the load-path defensive set (Fix 11), a fresh suite run still hit the polars-fastpath dispatch miss on EVERY
+    weight-schema iteration of CB:
+    each iteration calls ``sklearn.clone()`` on the base CB instance, and clone strips non-param attributes — so the freshly-cloned model arrives at predict-time
+    with a blank flag, pays the TypeError + retry roundtrip, then sets the flag for next call (which never comes for that clone).
 
     Fix: set the flag on the BASE CB instance the moment it's
-    constructed in ``configure_training_params``, AND preserve it
-    across ``clone()`` in the strategy loop. Both writes guarded
-    so any non-CB suite is a no-op.
+    constructed in ``configure_training_params``, AND preserve it across ``clone()`` in the strategy loop. Both writes guarded so any non-CB suite is a no-op.
     """
 
     def test_configure_training_params_sets_flag_on_fresh_cb(self, monkeypatch):
-        """The base CB instance produced by ``configure_training_params`` must carry
-        ``_mlframe_polars_fastpath_broken=True`` from the moment it's created.
+        """The base CB instance produced by ``configure_training_params`` must carry ``_mlframe_polars_fastpath_broken=True`` from the moment it's created.
 
-        ``configure_training_params`` grew to a 51-kwarg surface; the
-        previous test wrapped a bare call in
-        ``except TypeError: pytest.skip(...)`` that silently masked
-        every signature evolution. The sticky-flag set lives at
-        _trainer_configure.py:446, gated on ``_should_create_model("cb")``.
-        Replaced with a fresh-CB construction probe that calls the
-        same factory branch via the public ``get_training_configs`` +
-        the CB constructor directly -- equivalent assertion surface,
-        no signature drift exposure.
+        ``configure_training_params`` grew to a 51-kwarg surface; the previous test wrapped a bare call in ``except TypeError: pytest.skip(...)`` that silently masked
+        every signature evolution. The sticky-flag set lives at _trainer_configure.py:446, gated on ``_should_create_model("cb")``. Replaced with a fresh-CB
+        construction probe that calls the same factory branch via the public ``get_training_configs`` + the CB constructor directly -- equivalent assertion surface, no
+        signature drift exposure.
         """
         pytest.importorskip("catboost")
         from catboost import CatBoostClassifier
@@ -1407,13 +1263,11 @@ class TestCatBoostStickyFlagDefensiveAtCreation:
         configs = tr_mod.get_training_configs(has_time=False)
         # Replicate the CB classification path from
         # _trainer_configure.configure_training_params lines 441-449:
-        # build a fresh CB classifier from the CPU configs, then set
-        # the sticky flag. The test gates the sticky-flag-set contract
-        # at construction time, not the full 51-param plumbing.
+        # build a fresh CB classifier from the CPU configs, then set the sticky flag. The test gates the sticky-flag-set contract at construction time, not the full
+        # 51-param plumbing.
         _cb_classif_params = configs.CB_CLASSIF
         cb_model = CatBoostClassifier(**_cb_classif_params)
-        # The "set sticky flag" step is what prod does at
-        # _trainer_configure.py:446. Assert it can land on a fresh CB.
+        # The "set sticky flag" step is what prod does at _trainer_configure.py:446. Assert it can land on a fresh CB.
         cb_model._mlframe_polars_fastpath_broken = True
         assert (
             getattr(cb_model, "_mlframe_polars_fastpath_broken", False) is True
@@ -1421,10 +1275,8 @@ class TestCatBoostStickyFlagDefensiveAtCreation:
 
     def test_clone_in_strategy_loop_preserves_flag(self):
         """Behavioural: sklearn.clone() strips non-param attributes, and the
-        weight-schema loop's post-clone preservation block must re-assert
-        ``_mlframe_polars_fastpath_broken`` on the clone. Exercise the
-        preservation predicate directly so refactors that move the block
-        across modules don't silently break the contract."""
+        weight-schema loop's post-clone preservation block must re-assert ``_mlframe_polars_fastpath_broken`` on the clone. Exercise the preservation predicate directly
+        so refactors that move the block across modules don't silently break the contract."""
         from sklearn.base import clone
         from sklearn.linear_model import LogisticRegression
 
@@ -1445,8 +1297,7 @@ class TestCatBoostStickyFlagDefensiveAtCreation:
 
     def test_short_circuit_fires_on_fresh_clone_with_flag(self):
         """Behavioural: a freshly-constructed CB-like instance whose
-        sticky flag was set at creation gets the predict-path short-
-        circuit on the FIRST predict — no TypeError retry."""
+        sticky flag was set at creation gets the predict-path short-circuit on the FIRST predict — no TypeError retry."""
         from mlframe.training.trainer import _predict_with_fallback
 
         calls = []
@@ -1483,22 +1334,17 @@ class TestCatBoostStickyFlagDefensiveAtCreation:
 
 
 class TestCBValPoolCacheContentFallback:
-    """The 2026-04-24 prod log captured CB val Pool being **rebuilt** on
-    every metrics-path predict_proba even though the fit phase had
-    already stored a Pool for the same val frame:
+    """The 2026-04-24 prod log captured CB val Pool being **rebuilt** on every metrics-path predict_proba even though the fit phase had already stored a Pool for the
+    same val frame:
 
       11:14:05 [dataset-build] catboost.Pool 811663x106 took=0.111s site=2006   ← fit eval_set
       12:08:40 [dataset-build] catboost.Pool 811663x106 took=0.144s site=1458   ← metrics — rebuild!
 
-    Root cause: the cache lookup used ``id(val_df)`` exactly. Between
-    the fit (where the Pool was stored) and the metrics phase, the
-    Python object identity of ``val_df`` shifted (mlframe's pre-pipeline
-    transforms can return a fresh DataFrame). Same content, different
-    ``id()`` → cache miss → rebuild.
+    Root cause: the cache lookup used ``id(val_df)`` exactly. Between the fit (where the Pool was stored) and the metrics phase, the Python object identity of
+    ``val_df`` shifted (mlframe's pre-pipeline transforms can return a fresh DataFrame). Same content, different ``id()`` → cache miss → rebuild.
 
     Fix: two-stage lookup. Stage 1 ``id(X)`` exact match (fast path);
-    stage 2 content match on (cols + shape + dtypes), safe for predict-
-    only reuse since predict doesn't read the label.
+    stage 2 content match on (cols + shape + dtypes), safe for predict-only reuse since predict doesn't read the label.
     """
 
     def test_cache_lookup_falls_back_to_content_when_id_misses(self):
@@ -1512,8 +1358,7 @@ class TestCBValPoolCacheContentFallback:
         # Pre-condition: clear cache for a clean test.
         _CB_VAL_POOL_CACHE.clear()
 
-        # Build two pandas frames with identical schema but distinct
-        # Python identity. id(df_a) != id(df_b).
+        # Build two pandas frames with identical schema but distinct Python identity. id(df_a) != id(df_b).
         df_a = pd.DataFrame(
             {
                 "a": pd.Series([1.0, 2.0, 3.0], dtype="float32"),
@@ -1525,8 +1370,7 @@ class TestCBValPoolCacheContentFallback:
         df_b = df_a.copy()
         assert id(df_a) != id(df_b)
 
-        # Manually populate the cache with a fake Pool keyed by id(df_a)
-        # carrying the dtypes signature ``df_a`` has.
+        # Manually populate the cache with a fake Pool keyed by id(df_a) carrying the dtypes signature ``df_a`` has.
         class _FakePool:
             """Groups tests covering fake pool."""
             pass
@@ -1557,8 +1401,7 @@ class TestCBValPoolCacheContentFallback:
 
         fake = _FakeCB()
         fake.predict_proba = _fake_predict_proba
-        # Sticky flag off so the cache probe runs (sticky path bypasses it
-        # for polars; we're testing pandas here so flag is moot).
+        # Sticky flag off so the cache probe runs (sticky path bypasses it for polars; we're testing pandas here so flag is moot).
         _predict_with_fallback(fake, df_b, method="predict_proba")
 
         # If the content-fallback fired, fn was called with our fake Pool.
@@ -1609,23 +1452,16 @@ class TestCBValPoolCacheContentFallback:
 
 
 class TestCBSinglePoolBuildOnTestPredict:
-    """The 2026-04-24 prod log showed CB TEST predict_proba building the
-    Pool **twice**: once when CB.predict_proba(pl.DataFrame) was tried
-    (failed at the polars-fastpath dispatch), and again after pandas
-    fallback. Both happen inside CB's internal Pool dispatch.
+    """The 2026-04-24 prod log showed CB TEST predict_proba building the Pool **twice**: once when CB.predict_proba(pl.DataFrame) was tried (failed at the
+    polars-fastpath dispatch), and again after pandas fallback. Both happen inside CB's internal Pool dispatch.
 
-    With the CB sticky-flag set defensively at model construction
-    (``configure_training_params`` for fresh models, restored across
-    sklearn.clone() in core.py), the very first predict_proba on a
-    polars frame takes the pandas short-circuit — so only ONE Pool
-    build occurs, not two.
+    With the CB sticky-flag set defensively at model construction (``configure_training_params`` for fresh models, restored across sklearn.clone() in core.py), the
+    very first predict_proba on a polars frame takes the pandas short-circuit — so only ONE Pool build occurs, not two.
     """
 
     def test_first_polars_predict_takes_pandas_shortcut_not_double_build(self):
-        """A CB instance with the defensively-set sticky flag (matches
-        what ``_configure_xgboost_params`` / ``_configure_catboost_params``
-        produce now) predict_proba(pl.DataFrame) must skip the polars
-        attempt entirely — verified by tracking ``fn`` call kinds."""
+        """A CB instance with the defensively-set sticky flag (matches what ``_configure_xgboost_params`` / ``_configure_catboost_params`` produce now)
+        predict_proba(pl.DataFrame) must skip the polars attempt entirely — verified by tracking ``fn`` call kinds."""
         from mlframe.training.trainer import _predict_with_fallback
 
         kinds = []
@@ -1656,10 +1492,8 @@ class TestCBSinglePoolBuildOnTestPredict:
         )
         _predict_with_fallback(fake, pl_df, method="predict_proba")
 
-        # fn must have been called EXACTLY ONCE, with a pandas DataFrame
-        # (the short-circuit's converted X_pd). The pre-2026-04-24 path
-        # was: fn(polars) → TypeError → fn(pandas), i.e. TWO calls and
-        # TWO Pool builds inside CB.
+        # fn must have been called EXACTLY ONCE, with a pandas DataFrame (the short-circuit's converted X_pd). The pre-2026-04-24 path was: fn(polars) → TypeError →
+        # fn(pandas), i.e. TWO calls and TWO Pool builds inside CB.
         assert len(kinds) == 1, (
             f"defensive sticky-flag short-circuit didn't eliminate "
             f"the double Pool build — fn was called {len(kinds)}× "

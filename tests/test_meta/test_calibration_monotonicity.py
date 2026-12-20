@@ -1,25 +1,18 @@
-"""C4 — meta-test that post-hoc isotonic calibration **never makes the
-Brier score worse** on its own training data, by construction.
+"""C4 — meta-test that post-hoc isotonic calibration **never makes the Brier score worse** on its own training data, by construction.
 
-The Murphy-1973 decomposition guarantees that an isotonic-regression
-calibrator minimises the reliability term on the data it was fitted to,
+The Murphy-1973 decomposition guarantees that an isotonic-regression calibrator minimises the reliability term on the data it was fitted to,
 without changing the resolution or uncertainty terms. Therefore::
 
     Brier(isotonic(p), y) ≤ Brier(p, y)   on the calibration set
 
-This must hold per-label for every miscalibrated input. The only failure
-modes are:
-  * a bug in ``_PerClassIsotonicCalibrator`` (e.g. swapping a sign,
-    fitting on a degenerate single-class fold and silently emitting
-    identity, but with the wrong sign-convention);
-  * a regression in ``fast_brier_score_loss`` (e.g. accidentally
-    computing log-loss instead);
+This must hold per-label for every miscalibrated input. The only failure modes are:
+  * a bug in ``_PerClassIsotonicCalibrator`` (e.g. swapping a sign, fitting on a degenerate single-class fold and silently emitting identity, but with the wrong
+    sign-convention);
+  * a regression in ``fast_brier_score_loss`` (e.g. accidentally computing log-loss instead);
   * an off-by-one in the per-label dispatch.
 
-Hypothesis-driven over the (n, K, miscalibration-magnitude) cube.
-``_PerClassIsotonicCalibrator`` is multilabel/multiclass only, so the
-test exercises the multilabel path — the multiclass case has the same
-math via the per-class binary decomposition.
+Hypothesis-driven over the (n, K, miscalibration-magnitude) cube. ``_PerClassIsotonicCalibrator`` is multilabel/multiclass only, so the test exercises the
+multilabel path — the multiclass case has the same math via the per-class binary decomposition.
 """
 
 from __future__ import annotations
@@ -36,9 +29,8 @@ from hypothesis import HealthCheck, assume, given, settings, strategies as st
     seed=st.integers(min_value=0, max_value=10_000),
 )
 def test_isotonic_calibration_does_not_worsen_per_label_brier(n, k, miscal, seed):
-    """Per-label Brier on the calibrator's training set must not
-    increase after isotonic. Tests the multilabel path (1 calibrator
-    per label, fit + applied on the same data)."""
+    """Per-label Brier on the calibrator's training set must not increase after isotonic. Tests the multilabel path (1 calibrator per label, fit + applied on the same
+    data)."""
     from mlframe.training.configs import TargetTypes
     from mlframe.training.trainer import _PerClassIsotonicCalibrator
     from mlframe.metrics.core import fast_brier_score_loss
@@ -52,11 +44,9 @@ def test_isotonic_calibration_does_not_worsen_per_label_brier(n, k, miscal, seed
 
     p_miscal = np.clip(p_true + miscal, 1e-3, 1 - 1e-3)
 
-    # method="isotonic" is REQUIRED here: the Murphy-1973 "never worsens training Brier" guarantee is
-    # exact only for the free-form monotone isotonic fit. The calibrator now DEFAULTS to method="sigmoid"
-    # (a 2-parameter Platt fit that generalises better on held-out slices but, being parametric, can
-    # raise training Brier slightly on already-calibrated inputs), so this isotonic property test must
-    # request isotonic explicitly rather than rely on the default.
+    # method="isotonic" is REQUIRED here: the Murphy-1973 "never worsens training Brier" guarantee is exact only for the free-form monotone isotonic fit. The
+    # calibrator now DEFAULTS to method="sigmoid" (a 2-parameter Platt fit that generalises better on held-out slices but, being parametric, can raise training Brier
+    # slightly on already-calibrated inputs), so this isotonic property test must request isotonic explicitly rather than rely on the default.
     cal = _PerClassIsotonicCalibrator.fit(
         p_miscal,
         y,
@@ -83,9 +73,8 @@ def test_isotonic_calibration_does_not_worsen_per_label_brier(n, k, miscal, seed
 
 
 def test_isotonic_calibration_constant_label_returns_identity():
-    """When a per-label fold has only one class (constant y), the
-    calibrator should fall back to identity for that column. Catches
-    a future regression that crashes on degenerate folds.
+    """When a per-label fold has only one class (constant y), the calibrator should fall back to identity for that column. Catches a future regression that crashes on
+    degenerate folds.
     """
     from mlframe.training.configs import TargetTypes
     from mlframe.training.trainer import _PerClassIsotonicCalibrator
@@ -107,8 +96,7 @@ def test_isotonic_calibration_constant_label_returns_identity():
 
 
 def test_brier_score_in_unit_interval_for_random_input():
-    """Sanity for ``fast_brier_score_loss`` itself — Brier on
-    [0, 1] inputs must stay in [0, 1]. Backstop for a metric refactor."""
+    """Sanity for ``fast_brier_score_loss`` itself — Brier on [0, 1] inputs must stay in [0, 1]. Backstop for a metric refactor."""
     from mlframe.metrics.core import fast_brier_score_loss
 
     rng = np.random.default_rng(42)

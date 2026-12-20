@@ -103,10 +103,9 @@ def test_biz_val_volatility_normalized_beats_plain_ewma_on_regime_switch() -> No
     tr_mask[:ntr_lo] = True
     tr_mask[n // 2 : ntr_hi] = True
     te_mask = ~tr_mask
-    # Score the way the wrapper serves: fit and forward on the training rows only, then invert each contiguous test
-    # segment as its own batch. A recurrence needs history, so each segment gets the rows just before it as a warm-up
-    # prefix - the context a caller supplies at predict time - and only the segment's own rows are scored. Inverting the
-    # whole train+test series in one call used to hand the recurrence warm-up history the wrapper never has.
+    # Score the way the wrapper serves: fit and forward on the training rows only, then invert each contiguous test segment as its own batch. A recurrence needs
+    # history, so each segment gets the rows just before it as a warm-up prefix - the context a caller supplies at predict time - and only the segment's own rows are
+    # scored. Inverting the whole train+test series in one call used to hand the recurrence warm-up history the wrapper never has.
     warm = 300
     segments = [(ntr_lo, n // 2), (ntr_hi, n)]
 

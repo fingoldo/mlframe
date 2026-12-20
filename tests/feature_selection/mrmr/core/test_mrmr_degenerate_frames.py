@@ -1,10 +1,8 @@
 """Degenerate-frame robustness + diagnostic-surface tests for MRMR.
 
 Covers: each pathological column type is (a) handled without a crash and (b) recorded
-in ``degenerate_columns_`` with the correct reason; y-NaN raises a clean ValueError
-with PARITY to the sibling selectors; and degenerate handling is TRANSPARENT -- the
-genuine features are selected byte-identically whether or not degenerate columns are
-present.
+in ``degenerate_columns_`` with the correct reason; y-NaN raises a clean ValueError with PARITY to the sibling selectors; and degenerate handling is TRANSPARENT
+-- the genuine features are selected byte-identically whether or not degenerate columns are present.
 """
 
 import warnings
@@ -167,12 +165,10 @@ def test_y_nan_parity_with_rfecv():
     ],
 )
 def test_selection_byte_identical_with_signal_free_degenerate(make_col):
-    """Adding a SIGNAL-FREE degenerate column (constant / all-NaN) must NOT change
-    which good features are selected -- the diagnostic scan is fully transparent.
+    """Adding a SIGNAL-FREE degenerate column (constant / all-NaN) must NOT change which good features are selected -- the diagnostic scan is fully transparent.
 
-    (A duplicate / collinear column of a GENUINE feature is NOT signal-free: it is an
-    equal substitute, so MRMR's redundancy gate legitimately picks one representative
-    of the pair -- covered by ``test_duplicate_signal_is_represented`` instead.)"""
+    (A duplicate / collinear column of a GENUINE feature is NOT signal-free: it is an equal substitute, so MRMR's redundancy gate legitimately picks one
+    representative of the pair -- covered by ``test_duplicate_signal_is_represented`` instead.)"""
     a, b, c, y = _mk()
     clean = pd.DataFrame({"a": a, "b": b, "c": c})
     dirty = pd.DataFrame({"a": a, "b": b, "c": c, "z": make_col(a)})
@@ -190,11 +186,9 @@ def test_selection_byte_identical_with_signal_free_degenerate(make_col):
 
 @pytest.mark.parametrize("make_col", [lambda a: a.copy(), lambda a: 2.0 * a + 3.0])
 def test_duplicate_collinear_handled_and_recorded(make_col):
-    """A duplicate / collinear copy of a genuine feature: MRMR does NOT crash, records
-    the column as degenerate, and NEVER selects BOTH the original and its copy (the
-    redundancy gate removes the redundant member). The dominant signal (b) is retained.
-    Whether MRMR keeps the 'a' representative or drops the whole redundant pair is its
-    own redundancy decision -- the diagnostic surface does not alter it."""
+    """A duplicate / collinear copy of a genuine feature: MRMR does NOT crash, records the column as degenerate, and NEVER selects BOTH the original and its copy (the
+    redundancy gate removes the redundant member). The dominant signal (b) is retained. Whether MRMR keeps the 'a' representative or drops the whole redundant pair
+    is its own redundancy decision -- the diagnostic surface does not alter it."""
     a, b, c, y = _mk()
     dirty = pd.DataFrame({"a": a, "b": b, "c": c, "z": make_col(a)})
     m = _fit(dirty, y)
@@ -339,13 +333,11 @@ def _wide_nan_dup_collinear_frame():
 
 
 def test_regression_wide_frame_matches_reference_slow_content_hash():
-    """2026-07-17: ``_content_key`` was switched from ``pandas.util.hash_array(...).tobytes()`` to a
-    copy-free xxh3 hash of the raw buffer (the dominant self-time line of ``audit_degenerate_columns`` on
-    wide frames -- measured ~17ms/column), and the collinearity matrix ``M`` was rebuilt row-major (was a
-    column-into-row-major-array write antipattern, ~13ms/column). Both are perf-only changes; this pins
-    exact output equivalence against the ORIGINAL (slow) implementation on a wide (p=60), NaN-and-duplicate-
-    and-collinear-laden frame -- the shape most likely to expose an off-by-something in the row/column swap
-    or a NaN-bit-pattern mismatch between the two hashing schemes."""
+    """2026-07-17: ``_content_key`` was switched from ``pandas.util.hash_array(...).tobytes()`` to a copy-free xxh3 hash of the raw buffer (the dominant self-time line
+    of ``audit_degenerate_columns`` on wide frames -- measured ~17ms/column), and the collinearity matrix ``M`` was rebuilt row-major (was a
+    column-into-row-major-array write antipattern, ~13ms/column). Both are perf-only changes; this pins exact output equivalence against the ORIGINAL (slow)
+    implementation on a wide (p=60), NaN-and-duplicate-and-collinear-laden frame -- the shape most likely to expose an off-by-something in the row/column swap or a
+    NaN-bit-pattern mismatch between the two hashing schemes."""
     from mlframe.feature_selection.filters import _mrmr_degenerate as m
 
     X = _wide_nan_dup_collinear_frame()

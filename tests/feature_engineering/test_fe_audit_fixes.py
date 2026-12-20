@@ -132,10 +132,9 @@ class TestHurstFixes:
 
 
 class TestRollingMovingAverageKahan:
-    """Audit P1: rolling_moving_average had fastmath=True over a Kahan compensator. LLVM was free to
-    reassociate `(t - sum_window) - y` to zero, silently nullifying the compensation. Fixed by
-    setting fastmath=False; this test verifies the precision is now exact for an arithmetic
-    progression where the simple formula gives a known result.
+    """Audit P1: rolling_moving_average had fastmath=True over a Kahan compensator. LLVM was free to reassociate `(t - sum_window) - y` to zero, silently nullifying
+    the compensation. Fixed by setting fastmath=False; this test verifies the precision is now exact for an arithmetic progression where the simple formula gives a
+    known result.
     """
 
     def test_exact_for_arithmetic_progression(self):
@@ -163,9 +162,8 @@ class TestRollingMovingAverageKahan:
         np.testing.assert_allclose(slow, fast, atol=1e-10)
 
     def test_simple_stats_fast_matches_kahan(self):
-        """Fast path (default) must agree with the Kahan opt-in path to ~1e-12 on well-conditioned
-        float64 N=10k input. Both are produced by ``_make_compute_simple_stats`` with different
-        KAHAN closure constants; divergence signals an accidental DCE failure.
+        """Fast path (default) must agree with the Kahan opt-in path to ~1e-12 on well-conditioned float64 N=10k input. Both are produced by ``_make_compute_simple_stats``
+        with different KAHAN closure constants; divergence signals an accidental DCE failure.
         """
         from mlframe.feature_engineering.numerical import compute_simple_stats_numba
 
@@ -188,16 +186,14 @@ class TestRollingMovingAverageKahan:
         mean = float(arr.mean())
         res_kahan, _ = compute_moments_slope_mi(arr, mean_value=mean, compensated=True)
         res_fast, _ = compute_moments_slope_mi(arr, mean_value=mean, compensated=False)
-        # atol=1e-8 (not 1e-10): under NUMBA_DISABLE_JIT=1 the compiled-vs-interpreted execution
-        # paths accumulate in a slightly different order, producing a ~1e-9 FP reduction-order
-        # divergence -- the same acceptable-noise magnitude documented project-wide (nowhere near
-        # the ~1e-3 selection-altering threshold), just not visible under normal JIT-enabled runs.
+        # atol=1e-8 (not 1e-10): under NUMBA_DISABLE_JIT=1 the compiled-vs-interpreted execution paths accumulate in a slightly different order, producing a ~1e-9 FP
+        # reduction-order divergence -- the same acceptable-noise magnitude documented project-wide (nowhere near the ~1e-3 selection-altering threshold), just not
+        # visible under normal JIT-enabled runs.
         np.testing.assert_allclose(res_kahan, res_fast, atol=1e-8, rtol=1e-8)
 
     def test_factory_pattern_kahan_is_compile_time_constant(self):
-        """The two factory specializations must be distinct compiled kernels (not the same
-        function dispatched at runtime). The private njit kernels (``_compute_simple_stats_*``,
-        ``_compute_moments_slope_mi_*``) are imported directly here to verify identity differs.
+        """The two factory specializations must be distinct compiled kernels (not the same function dispatched at runtime). The private njit kernels
+        (``_compute_simple_stats_*``, ``_compute_moments_slope_mi_*``) are imported directly here to verify identity differs.
         """
         from mlframe.feature_engineering.numerical import (
             _compute_simple_stats_compensated,
@@ -220,10 +216,9 @@ class TestRollingMovingAverageKahan:
         big = (signal + 1e9).astype(np.float64)
         slow = rolling_moving_average(big, n=500, compensated=True)
         fast = rolling_moving_average(big, n=500, compensated=False)
-        # The compensated path stays within 1 ULP of (signal + 1e9)'s true rolling mean.
-        # Fast path will drift; this assertion just documents the qualitative behaviour - we
-        # do NOT require divergence (different hardware/LLVM may auto-vectorise tightly enough
-        # to stay close). Just sanity-check that BOTH outputs are finite and within ~1e-4.
+        # The compensated path stays within 1 ULP of (signal + 1e9)'s true rolling mean. Fast path will drift; this assertion just documents the qualitative behaviour -
+        # we do NOT require divergence (different hardware/LLVM may auto-vectorise tightly enough to stay close). Just sanity-check that BOTH outputs are finite and
+        # within ~1e-4.
         assert np.isfinite(slow).all()
         assert np.isfinite(fast).all()
         assert np.allclose(slow, fast, atol=1e-3)  # close but not necessarily identical
@@ -295,8 +290,7 @@ class TestCountaggsInvariant:
 class TestTimeseriesFixes:
     """Groups tests for: TestTimeseriesFixes."""
     def test_acf_seeds_lag0_at_zero(self):
-        """Audit P0-related: general_acf seeded acfs_index = [1.0] instead of [0.0]; lag-0 index
-        and lag-1 index then collided. Now seeded with [0.0]."""
+        """Audit P0-related: general_acf seeded acfs_index = [1.0] instead of [0.0]; lag-0 index and lag-1 index then collided. Now seeded with [0.0]."""
         from mlframe.feature_engineering.timeseries import general_acf
 
         rng = np.random.default_rng(0)
@@ -339,10 +333,8 @@ class TestTimeseriesFixes:
         assert x is None and y is None
 
     def test_missing_window_var_does_not_abort_remaining(self):
-        """Audit P0-5: line 727 had `break` instead of `continue` when a window_var column was
-        missing. The bug silently dropped every later window_var after the first miss. This test
-        builds a windows dict where the FIRST var is missing and the SECOND exists, and asserts
-        the second still produces a window.
+        """Audit P0-5: line 727 had `break` instead of `continue` when a window_var column was missing. The bug silently dropped every later window_var after the first
+        miss. This test builds a windows dict where the FIRST var is missing and the SECOND exists, and asserts the second still produces a window.
         """
         from mlframe.feature_engineering.timeseries import create_and_process_windows
 
@@ -381,14 +373,11 @@ class TestTimeseriesFixes:
         assert any("existing_var" in name for name in calls), f"calls={calls}"
 
     def test_window_var_windowing_correct_for_nonzero_base_point(self):
-        """Discovered while fixing FE_ROOT_B-5 (2026-08-05 audit): create_and_process_windows's window_var
-        (cumsum-based) branch pre-sliced window_var_values by base_point (df[window_var].values[base_point:]
-        for forward, [:base_point] for backward), but then passed windows_l/windows_r -- ABSOLUTE df row
-        indices, also used directly as df.iloc bounds -- as find_next_cumsum_*_index's left_index/right_index,
-        which index INTO that ALREADY-offset array. For any base_point > 0 this double-offsets the search
-        (effectively starting from row 2*base_point), silently truncating or entirely dropping windows that
-        should have succeeded. Fixed by passing the FULL (unsliced) column array, so absolute indices are
-        consistent throughout. Pins the exact repro: an all-ones column, base_point=10, amount=10 must
+        """Discovered while fixing FE_ROOT_B-5 (2026-08-05 audit): create_and_process_windows's window_var (cumsum-based) branch pre-sliced window_var_values by base_point
+        (df[window_var].values[base_point:] for forward, [:base_point] for backward), but then passed windows_l/windows_r -- ABSOLUTE df row indices, also used directly
+        as df.iloc bounds -- as find_next_cumsum_*_index's left_index/right_index, which index INTO that ALREADY-offset array. For any base_point > 0 this
+        double-offsets the search (effectively starting from row 2*base_point), silently truncating or entirely dropping windows that should have succeeded. Fixed by
+        passing the FULL (unsliced) column array, so absolute indices are consistent throughout. Pins the exact repro: an all-ones column, base_point=10, amount=10 must
         accumulate the full 10 (rows 10..19), not a truncated 7."""
         from mlframe.feature_engineering.timeseries import create_and_process_windows
 
@@ -411,9 +400,8 @@ class TestTimeseriesFixes:
         assert res["w:2"] == [2], f"expected the small window to fully accumulate 2, got {res.get('w:2')}"
         assert res["w:10"] == [10], f"expected the full 10-row window (rows 10..19 all available), got {res.get('w:10')}"
 
-        # At base_point=27 (only 3 rows remain forward), the small window still fully succeeds but the
-        # large one must be cleanly SKIPPED (insufficient data), not silently absent from BOTH (the pre-fix
-        # double-offset made df.iloc[27:2] an empty/inverted slice, dropping w:2 as well).
+        # At base_point=27 (only 3 rows remain forward), the small window still fully succeeds but the large one must be cleanly SKIPPED (insufficient data), not silently
+        # absent from BOTH (the pre-fix double-offset made df.iloc[27:2] an empty/inverted slice, dropping w:2 as well).
         res_tail = create_and_process_windows(
             df=df,
             base_point=27,
@@ -439,13 +427,11 @@ class TestTimeseriesFixes:
         assert res_bwd["w:2"] == [2]
 
     def test_create_windowed_features_skips_row_on_partial_future_window_set(self):
-        """FE_ROOT_B-5 (2026-08-05 audit): with targets_creation_fcn set, the insufficient-future-window
-        skip-guard only checked `len(future_windows_features) == 0` (totally empty), not the exact expected
-        count -- so a PARTIALLY-satisfied future window set (some but not all requested windows produced
-        data) silently proceeded instead of being skipped, unlike the without-targets_creation_fcn path
-        (which already compared against the exact expected count). Builds a df where base_point=10 can
-        satisfy both requested future windows {2, 10} but base_point=27 (near the end) can only satisfy the
-        smaller one -- the row for base_point=27 must be dropped."""
+        """FE_ROOT_B-5 (2026-08-05 audit): with targets_creation_fcn set, the insufficient-future-window skip-guard only checked `len(future_windows_features) == 0`
+        (totally empty), not the exact expected count -- so a PARTIALLY-satisfied future window set (some but not all requested windows produced data) silently
+        proceeded instead of being skipped, unlike the without-targets_creation_fcn path (which already compared against the exact expected count). Builds a df where
+        base_point=10 can satisfy both requested future windows {2, 10} but base_point=27 (near the end) can only satisfy the smaller one -- the row for base_point=27
+        must be dropped."""
         from mlframe.feature_engineering.timeseries import create_windowed_features
 
         df = pd.DataFrame({"w": np.ones(30, dtype=np.float64)})
@@ -481,8 +467,7 @@ class TestTimeseriesFixes:
         assert Y.iloc[0] == 12.0, f"expected the surviving row's target to be the FULL w:2 + w:10 sum (2+10=12), got {Y.iloc[0]}"
 
     def test_dtype_category_routes_to_countaggs(self):
-        """`var.dtype in ('category', 'object')` must route to compute_countaggs
-        when process_categoricals=True; otherwise the var is skipped entirely."""
+        """`var.dtype in ('category', 'object')` must route to compute_countaggs when process_categoricals=True; otherwise the var is skipped entirely."""
         from mlframe.feature_engineering.timeseries import create_aggregated_features
 
         df = pd.DataFrame({"cat": pd.Series(["a", "b", "a", "c"], dtype="category")})
@@ -536,8 +521,7 @@ class TestTimeseriesFixes:
             features_names=names,
             dataset_name="ds",
         )
-        # Numaggs over [86400, 259200, 345600] (1d, 3d, 4d in seconds) must produce a real mean ~230400.
-        # First numagg is `min` and should be > 0 (non-empty diff).
+        # Numaggs over [86400, 259200, 345600] (1d, 3d, 4d in seconds) must produce a real mean ~230400. First numagg is `min` and should be > 0 (non-empty diff).
         assert len(feats) > 0
 
     def test_drawdown_var_adds_extra_numagg(self):
@@ -676,9 +660,8 @@ class TestTimeseriesFixes:
         assert len(a_names) > 0 and len(b_names) > 0
 
     def test_compute_splitting_stats_clamps_negative_index(self):
-        """Audit P0-4: int(numaggs_values[col_idx] * len(window_df)) - 1 could be -1 when the
-        fractional position was 0, then iloc[:-1] silently dropped the last element. Now clamped
-        to [0, len-1].
+        """Audit P0-4: int(numaggs_values[col_idx] * len(window_df)) - 1 could be -1 when the fractional position was 0, then iloc[:-1] silently dropped the last element.
+        Now clamped to [0, len-1].
         """
         from mlframe.feature_engineering.timeseries import compute_splitting_stats
 
@@ -690,8 +673,7 @@ class TestTimeseriesFixes:
         )
         row_features: list = []
         features_names: list = []
-        # numaggs_values=[0.0] paired with name "minr" -> raw_index = int(0*3)-1 = -1; pre-fix iloc
-        # interpreted -1 as "drop last" and silently corrupted the split ratio.
+        # numaggs_values=[0.0] paired with name "minr" -> raw_index = int(0*3)-1 = -1; pre-fix iloc interpreted -1 as "drop last" and silently corrupted the split ratio.
         compute_splitting_stats(
             window_df=df,
             dataset_name="ds",
@@ -762,9 +744,8 @@ class TestNumericalStableFixes:
 def _welford_moments_reference(arr: np.ndarray, order: str = "M4M3M2"):
     """Reference Python implementation of Pebay 2008 Eq. 2.1-2.4 with explicit update ORDER.
 
-    Pure Python (slow) so we can swap the order of M2/M3/M4 lines at runtime and verify the
-    "ORDER CRITICAL" comment in the production kernel is enforced by behaviour, not just by
-    documentation. Returns ``(mean, var, skew, kurt)``.
+    Pure Python (slow) so we can swap the order of M2/M3/M4 lines at runtime and verify the "ORDER CRITICAL" comment in the production kernel is enforced by
+    behaviour, not just by documentation. Returns ``(mean, var, skew, kurt)``.
 
     ``order`` is one of the six permutations of "M2", "M3", "M4". Only "M4M3M2" matches the
     canonical Pebay update where each line reads pre-update values of the lines below it.
@@ -812,9 +793,8 @@ def _welford_moments_reference(arr: np.ndarray, order: str = "M4M3M2"):
 
 
 class TestPebayOrderCritical:
-    """Mutation test: the production kernel claims "ORDER CRITICAL: M4, M3, M2". This test
-    verifies the claim by running the reference implementation with each of 6 update orders
-    and confirming only the canonical one matches scipy.
+    """Mutation test: the production kernel claims "ORDER CRITICAL: M4, M3, M2". This test verifies the claim by running the reference implementation with each of 6
+    update orders and confirming only the canonical one matches scipy.
     """
 
     @pytest.fixture(scope="class")
@@ -845,9 +825,7 @@ class TestPebayOrderCritical:
         ["M4M2M3", "M3M4M2", "M3M2M4", "M2M4M3", "M2M3M4"],
     )
     def test_wrong_order_diverges(self, expected_moments, order):
-        """Any non-canonical permutation must produce skew or kurt that differs from scipy by an
-        amount LARGER than the canonical order's residual error.
-        """
+        """Any non-canonical permutation must produce skew or kurt that differs from scipy by an amount LARGER than the canonical order's residual error."""
         arr, (_exp_mean, _exp_var, exp_skew, exp_kurt) = expected_moments
         _, _, skew, kurt = _welford_moments_reference(arr, order=order)
         # We accept failures in EITHER moment (some permutations only break M4, others only M3).
@@ -874,10 +852,8 @@ class TestPebayOrderCritical:
     def test_welford_moments_ill_conditioned(self):
         """Pebay/Welford should recover skew & kurt where naive two-pass loses precision.
 
-        Inputs near 1e9 with stddev ~1 are the classic catastrophic-cancellation case for naive
-        sum-of-squared-deviations: `sum(x^2)/n - mean^2` loses ~9 digits, leaving 7 digits of
-        float64 precision so variance is correct only to 1e-7. The Welford path keeps full
-        relative precision regardless of the offset.
+        Inputs near 1e9 with stddev ~1 are the classic catastrophic-cancellation case for naive sum-of-squared-deviations: `sum(x^2)/n - mean^2` loses ~9 digits,
+        leaving 7 digits of float64 precision so variance is correct only to 1e-7. The Welford path keeps full relative precision regardless of the offset.
         """
         from scipy import stats as sp_stats
         from mlframe.feature_engineering._numerical_stable import welford_moments_seq
@@ -886,9 +862,8 @@ class TestPebayOrderCritical:
         signal = rng.standard_normal(5000)
         big = signal + 1e9
         mean, var, skew, kurt, _n = welford_moments_seq(big)
-        # mean and var of `big` differ from `signal` only by an exact 1e9 offset and 0 (variance
-        # is shift-invariant). Welford's running mean accumulates O(N * eps) drift, ~1e-6 here;
-        # the naive `sum_x^2/n - mean^2` baseline loses ~9 digits and would diverge by ~0.1.
+        # mean and var of `big` differ from `signal` only by an exact 1e9 offset and 0 (variance is shift-invariant). Welford's running mean accumulates O(N * eps) drift,
+        # ~1e-6 here; the naive `sum_x^2/n - mean^2` baseline loses ~9 digits and would diverge by ~0.1.
         np.testing.assert_allclose(mean - 1e9, float(np.mean(signal)), rtol=1e-4, atol=1e-5)
         np.testing.assert_allclose(var, float(np.var(signal)), rtol=1e-4)
         np.testing.assert_allclose(skew, float(sp_stats.skew(signal, bias=True)), atol=5e-3)
@@ -908,8 +883,7 @@ class TestPropertyInvariants:
         """Trade count symmetric."""
         from mlframe.feature_engineering.mps import _trade_count
 
-        # Swapping prev<->new is equivalent to "playing the trades backwards": opening becomes
-        # closing and vice-versa, so the count is the same.
+        # Swapping prev<->new is equivalent to "playing the trades backwards": opening becomes closing and vice-versa, so the count is the same.
         assert _trade_count(prev, new) == _trade_count(new, prev)
 
     @given(prev=st.sampled_from([-1, 0, 1]), new=st.sampled_from([-1, 0, 1]))
@@ -956,10 +930,9 @@ class TestPropertyInvariants:
 class TestMpsDpUnderTransactionCost:
     """Beyond unit-testing _trade_count, verify the FIX propagates into find_best_mps_sequence.
 
-    Under high transaction costs and a smoothly trending price, the OPTIMAL strategy is to hold
-    one position for the entire trend (1 entry + 1 exit). The pre-fix code, charging a phantom
-    transaction cost per bar of a continuing position, would prefer to exit and re-enter the
-    flat state, producing a noisier position sequence.
+    Under high transaction costs and a smoothly trending price, the OPTIMAL strategy is to hold one position for the entire trend (1 entry + 1 exit). The pre-fix
+    code, charging a phantom transaction cost per bar of a continuing position, would prefer to exit and re-enter the flat state, producing a noisier position
+    sequence.
     """
 
     def test_high_tc_smooth_trend_stays_long(self):
@@ -970,8 +943,7 @@ class TestMpsDpUnderTransactionCost:
         prices = np.linspace(100.0, 110.0, 50)
         r = find_maximum_profit_system(prices, tc=0.001, tc_mode="fraction")
         positions = r["positions"]
-        # Pre-fix code would have ping-ponged due to phantom tc on every bar of holding.
-        # Post-fix expects mostly +1 with optimize_consecutive_regions filling gaps.
+        # Pre-fix code would have ping-ponged due to phantom tc on every bar of holding. Post-fix expects mostly +1 with optimize_consecutive_regions filling gaps.
         long_fraction = float(np.mean(positions == 1))
         assert long_fraction > 0.8, f"Optimal under high tc on a smooth uptrend should be >80% long, got {long_fraction:.2f}"
 
@@ -983,8 +955,7 @@ class TestMpsDpUnderTransactionCost:
         r = find_maximum_profit_system(prices, tc=0.001, tc_mode="fraction")
         positions = r["positions"]
         changes = int(np.sum(np.diff(positions) != 0))
-        # On a single monotone trend, optimal has 0 changes (constant +1). The buggy code
-        # produced one change per bar (>= len(positions)-1).
+        # On a single monotone trend, optimal has 0 changes (constant +1). The buggy code produced one change per bar (>= len(positions)-1).
         assert changes <= 2, f"Expected <=2 position changes on monotone trend, got {changes}"
 
 
@@ -1000,10 +971,9 @@ class TestMpsDpUnderTransactionCost:
 class TestPerformance:
     """Verify the Kahan-precision win did not cost too much speed.
 
-    The audit claimed <5% speedup from fastmath on this loop because the dependency chain is
-    sequential (no FMA, no vectorisation opportunity, no division to convert to reciprocal). We
-    set the bar lower (2x) so the test isn't flaky on noisy CI machines, but a 10x regression
-    would catch a future refactor that accidentally re-enables fastmath in a way that helps.
+    The audit claimed <5% speedup from fastmath on this loop because the dependency chain is sequential (no FMA, no vectorisation opportunity, no division to
+    convert to reciprocal). We set the bar lower (2x) so the test isn't flaky on noisy CI machines, but a 10x regression would catch a future refactor that
+    accidentally re-enables fastmath in a way that helps.
     """
 
     @pytest.mark.parametrize("n,window", [(10_000, 50), (10_000, 200)])
@@ -1031,9 +1001,8 @@ class TestPerformance:
             _ = (cumsum_padded[window:] - cumsum_padded[:-window]) / window
         cumsum_time = (time.perf_counter() - t0) / 20
 
-        # The Kahan path is inherently sequential and slower than vectorised cumsum, but the
-        # ratio should be bounded. Allow up to 10x because cumsum is BLAS-vectorised and Kahan
-        # is a strict scalar loop - this test only catches catastrophic slowdowns.
+        # The Kahan path is inherently sequential and slower than vectorised cumsum, but the ratio should be bounded. Allow up to 10x because cumsum is BLAS-vectorised
+        # and Kahan is a strict scalar loop - this test only catches catastrophic slowdowns.
         ratio = kahan_time / cumsum_time
         assert ratio < 10.0, (
             f"rolling_moving_average is {ratio:.1f}x slower than np.cumsum baseline "
@@ -1043,11 +1012,9 @@ class TestPerformance:
 
     @pytest.mark.parametrize("n,window", [(50_000, 100), (50_000, 500)])
     def test_fastmath_off_is_under_30pct_slowdown(self, n, window):
-        """Absolute quantification: a fastmath=True clone of rolling_moving_average is built
-        inline and benchmarked against the production fastmath=False version. The audit claim
-        was <5% speedup from fastmath; this test gives the bug-introducing-PR 30% headroom
-        before failing (CI noise + machine variance need slack but we still catch a future
-        accidental fastmath=True flip).
+        """Absolute quantification: a fastmath=True clone of rolling_moving_average is built inline and benchmarked against the production fastmath=False version. The
+        audit claim was <5% speedup from fastmath; this test gives the bug-introducing-PR 30% headroom before failing (CI noise + machine variance need slack but we
+        still catch a future accidental fastmath=True flip).
         """
         import numba
         from mlframe.feature_engineering.numerical import rolling_moving_average
@@ -1089,16 +1056,12 @@ class TestPerformance:
 
         slowdown_pct = (slow_time / fast_time - 1.0) * 100.0
         print(f"\n[fastmath bench n={n} window={window}] off={slow_time * 1e6:.1f}us  on={fast_time * 1e6:.1f}us  slowdown={slowdown_pct:+.1f}%")
-        # MEASURED 2026-05-14: ~260% slowdown on Windows / numba 0.59 / LLVM. With fastmath=True
-        # LLVM reassociates the Kahan compensator to zero AND SIMD-vectorises the resulting plain
-        # cumsum (the sequential dependency through `sum_window` is broken once Kahan's `c` is
-        # constant-folded out). This is a genuine cost of preserving precision; quantified here
-        # so a future maintainer doesn't re-flip the flag on the (incorrect) "<5%" intuition.
-        # macOS GitHub-hosted runners (verified 2026-05-26 -- 808% slowdown on macos-latest) hit a
-        # different LLVM/clang vectorisation profile: the fastmath path SIMD-cumsums even harder
-        # (AVX2 + FMA) so the Kahan/fastmath ratio is closer to 10x than 3.5x. Raise the ceiling
-        # on Darwin so the sensor still catches catastrophic regressions (>15x = JIT broken)
-        # without flagging the intentional precision-vs-speed tradeoff.
+        # MEASURED 2026-05-14: ~260% slowdown on Windows / numba 0.59 / LLVM. With fastmath=True LLVM reassociates the Kahan compensator to zero AND SIMD-vectorises the
+        # resulting plain cumsum (the sequential dependency through `sum_window` is broken once Kahan's `c` is constant-folded out). This is a genuine cost of preserving
+        # precision; quantified here so a future maintainer doesn't re-flip the flag on the (incorrect) "<5%" intuition. macOS GitHub-hosted runners (verified 2026-05-26
+        # -- 808% slowdown on macos-latest) hit a different LLVM/clang vectorisation profile: the fastmath path SIMD-cumsums even harder (AVX2 + FMA) so the
+        # Kahan/fastmath ratio is closer to 10x than 3.5x. Raise the ceiling on Darwin so the sensor still catches catastrophic regressions (>15x = JIT broken) without
+        # flagging the intentional precision-vs-speed tradeoff.
         import sys
 
         ceiling = 1500.0 if sys.platform == "darwin" else 500.0
@@ -1170,14 +1133,11 @@ class TestEdgeCases:
 
 
 class TestFinancialUnnestOrdering:
-    """Audit P1: in the pre-fix code, `unnests.append(...)` happened AFTER several
-    `apply_ta_indicator(...)` calls were already constructed. Those earlier expressions never
-    saw the later appends and therefore failed to unnest their struct output. The fix
-    pre-computes the full `unnests` list before any expression is built.
+    """Audit P1: in the pre-fix code, `unnests.append(...)` happened AFTER several `apply_ta_indicator(...)` calls were already constructed. Those earlier expressions
+    never saw the later appends and therefore failed to unnest their struct output. The fix pre-computes the full `unnests` list before any expression is built.
 
-    This test runs add_ohlcv_ta_indicators on a small synthetic OHLCV and asserts that for each
-    struct-returning indicator (mama, bbands, aroon, stoch, ...) the result frame contains the
-    flattened scalar columns rather than a leftover struct.
+    This test runs add_ohlcv_ta_indicators on a small synthetic OHLCV and asserts that for each struct-returning indicator (mama, bbands, aroon, stoch, ...) the
+    result frame contains the flattened scalar columns rather than a leftover struct.
     """
 
     def test_struct_indicators_are_unnested(self):
@@ -1208,8 +1168,7 @@ class TestFinancialUnnestOrdering:
             cast_f64_to_f32=False,
         )
 
-        # If unnesting succeeded, the result must NOT contain any Struct-dtype columns - every
-        # struct-returning indicator should have been flattened into scalar children.
+        # If unnesting succeeded, the result must NOT contain any Struct-dtype columns - every struct-returning indicator should have been flattened into scalar children.
         struct_cols = [name for name, dtype in result.schema.items() if isinstance(dtype, pl.Struct)]
         assert struct_cols == [], f"Found unflattened struct columns - the unnest-ordering fix is incomplete: {struct_cols}"
 
@@ -1221,9 +1180,8 @@ class TestFinancialUnnestOrdering:
 
 
 class TestBruteforceLeakageFreeEncoding:
-    """Audit P1: a `leakage_free=True` opt-in was added that runs CatBoostEncoder in KFold OOF
-    mode. Verifying the helper exists and produces different (less-leaky) encodings than the
-    fit-on-everything baseline."""
+    """Audit P1: a `leakage_free=True` opt-in was added that runs CatBoostEncoder in KFold OOF mode. Verifying the helper exists and produces different (less-leaky)
+    encodings than the fit-on-everything baseline."""
 
     def test_kfold_helper_produces_different_encoding_than_fit_all(self):
         """Kfold helper produces different encoding than fit all."""
@@ -1237,17 +1195,11 @@ class TestBruteforceLeakageFreeEncoding:
         df["cat"] = df["cat"].astype("category")
         target = pd.Series(rng.standard_normal(n))
 
-        # category_encoders >= 2.6 ships ``__sklearn_tags__`` that calls
-        # ``super().__sklearn_tags__()``; on certain category_encoders /
-        # sklearn combos (Python 3.9 ubuntu CI runner: sklearn 1.5.x +
-        # category_encoders 2.6.x) the MRO super() target lacks that
-        # method and CatBoostEncoder.fit raises ``AttributeError: 'super'
-        # object has no attribute '__sklearn_tags__'`` deep inside
-        # ``_check_fit_inputs -> _get_tags -> _to_old_tags(get_tags(self))``.
-        # The instance-method probe doesn't trigger the bug because the
-        # MRO walk goes via sklearn's get_tags() helper, not the regular
-        # method-resolution path. Wrap the actual fit calls so the
-        # detection is the same path that would otherwise fail.
+        # category_encoders >= 2.6 ships ``__sklearn_tags__`` that calls ``super().__sklearn_tags__()``; on certain category_encoders / sklearn combos (Python 3.9 ubuntu
+        # CI runner: sklearn 1.5.x + category_encoders 2.6.x) the MRO super() target lacks that method and CatBoostEncoder.fit raises ``AttributeError: 'super' object has
+        # no attribute '__sklearn_tags__'`` deep inside ``_check_fit_inputs -> _get_tags -> _to_old_tags(get_tags(self))``. The instance-method probe doesn't trigger the
+        # bug because the MRO walk goes via sklearn's get_tags() helper, not the regular method-resolution path. Wrap the actual fit calls so the detection is the same
+        # path that would otherwise fail.
         skip_if_catboost_encoder_tags_broken()
         oof = _kfold_target_encode(df, cols=["cat"], target=target, n_splits=5, random_state=42)
         encoder = CatBoostEncoder(cols=["cat"], return_df=True)

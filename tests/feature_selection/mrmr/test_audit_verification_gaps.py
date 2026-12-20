@@ -1,8 +1,7 @@
 """Regression tests for the gaps an independent verification pass found in the mrmr audit fix wave.
 
-Each of these covers a place where the first round's fix was incomplete: a guard applied at some call sites
-but not all, a cardinality cap placed after the allocation it was meant to bound, a memo key still missing a
-live input, and the CPU/GPU parity twin that kept the bug its sibling had fixed.
+Each of these covers a place where the first round's fix was incomplete: a guard applied at some call sites but not all, a cardinality cap placed after the
+allocation it was meant to bound, a memo key still missing a live input, and the CPU/GPU parity twin that kept the bug its sibling had fixed.
 """
 
 from __future__ import annotations
@@ -119,9 +118,8 @@ def test_pairwise_modular_resident_encodes_y_like_its_cpu_twin(monkeypatch):
 
 
 def test_pair_maxt_index_gen_accepts_a_set_and_matches_combinations_order():
-    """The order-2 maxT pair enumeration must accept the SET the FE step actually passes (np.asarray cannot
-    convert one, which silently threw and disabled the noise floor on every fit) and must emit pairs in the
-    exact order itertools.combinations would, so the per-pair MM bias vector stays index-aligned."""
+    """The order-2 maxT pair enumeration must accept the SET the FE step actually passes (np.asarray cannot convert one, which silently threw and disabled the noise
+    floor on every fit) and must emit pairs in the exact order itertools.combinations would, so the per-pair MM bias vector stays index-aligned."""
     from itertools import combinations
 
     vars_set = {7, 3, 11, 2, 5}
@@ -155,11 +153,10 @@ def test_fe_step_maxt_floor_runs_on_a_real_fit(caplog):
 def test_hybrid_orth_mi_floor_cannot_exceed_the_target_entropy_ceiling():
     """A MAD-derived MI floor above ``H(y)`` is unsatisfiable and must not veto every candidate.
 
-    ``MI(X; y) <= H(y)`` is a hard bound, so a floor at or above it rejects everything rather than rejecting
-    noise. On a small candidate set (cols=["x1"], degrees=(2,3) -> 2 candidates: one signal, one dud) the MAD
-    measures the signal-to-noise SEPARATION instead of a noise band, and x5*1.4826 pushed the floor to ~2.21
-    nats against a ceiling of H(y)~0.62 -- silently disabling the whole family. The all-noise control pins
-    that dropping the degenerate floor did NOT weaken the real noise rejection.
+    ``MI(X; y) <= H(y)`` is a hard bound, so a floor at or above it rejects everything rather than rejecting noise. On a small candidate set (cols=["x1"],
+    degrees=(2,3) -> 2 candidates: one signal, one dud) the MAD measures the signal-to-noise SEPARATION instead of a noise band, and x5*1.4826 pushed the floor to
+    ~2.21 nats against a ceiling of H(y)~0.62 -- silently disabling the whole family. The all-noise control pins that dropping the degenerate floor did NOT weaken
+    the real noise rejection.
     """
     import pandas as pd
 
@@ -189,13 +186,11 @@ def test_hybrid_orth_mi_floor_cannot_exceed_the_target_entropy_ceiling():
 
 
 def test_hybrid_orth_candidates_roster_separates_never_fired_from_lost_the_greedy():
-    """``hybrid_orth_candidates_`` must record every column the hybrid-orth family produced, even when
-    selection later drops it.
+    """``hybrid_orth_candidates_`` must record every column the hybrid-orth family produced, even when selection later drops it.
 
-    ``hybrid_orth_features_`` is intersected with ``support_``, so when a sibling FE family emits an
-    equivalent column and wins the greedy the survivor roster goes empty -- indistinguishable from the stage
-    never having run. On this XOR fixture the numeric-pair family emits a sign-equivalent product and does
-    win, so the candidates roster is the only thing that shows the pair stage found ``He1_He1`` at all.
+    ``hybrid_orth_features_`` is intersected with ``support_``, so when a sibling FE family emits an equivalent column and wins the greedy the survivor roster goes
+    empty -- indistinguishable from the stage never having run. On this XOR fixture the numeric-pair family emits a sign-equivalent product and does win, so the
+    candidates roster is the only thing that shows the pair stage found ``He1_He1`` at all.
     """
     import pandas as pd
 
@@ -221,6 +216,23 @@ def test_hybrid_orth_candidates_roster_separates_never_fired_from_lost_the_greed
     # must say so rather than looking identical to the fired-but-lost case above.
     off = MRMR(fe_max_steps=0, **common).fit(X, y)
     assert not (getattr(off, "hybrid_orth_candidates_", []) or []), "no FE stage may fire at fe_max_steps=0"
+
+
+def test_every_roster_prune_records_the_hybrid_orth_candidates_first():
+    """Each prune of the FE rosters (the shared drop helper, the end-of-fit reconciliation) adds the hybrid-orth roster to ``hybrid_orth_candidates_``
+    before removing anything, so a pair term a dedup drops in favour of a sibling family's equal column is still listed as produced."""
+    from types import SimpleNamespace
+
+    from mlframe.feature_selection.filters._mrmr_fit_impl._fe_roster_attrs import drop_from_fe_rosters, reconcile_fe_rosters
+
+    est = SimpleNamespace(hybrid_orth_features_=["a*b__He1_He1", "a__He2"], hybrid_orth_candidates_=[])
+    drop_from_fe_rosters(est, {"a*b__He1_He1"})
+    assert est.hybrid_orth_features_ == ["a__He2"]
+    assert est.hybrid_orth_candidates_ == ["a*b__He1_He1", "a__He2"]
+    est._engineered_features_ = []
+    reconcile_fe_rosters(est)
+    assert est.hybrid_orth_features_ == []
+    assert est.hybrid_orth_candidates_ == ["a*b__He1_He1", "a__He2"]
 
 
 def test_step_score_safe_code_dtype_reserves_uniform_nan_slot():

@@ -1,9 +1,7 @@
-"""Which binning forms the CELLS for per-cell higher-moment features (scenario 2: aggregate a feature's
-std/skew/kurt over quantile cells of a numeric)? The bin count drives reliability: a k-way cross has
-~n/nbins^k rows per cell, and a higher moment needs more rows per cell to be non-garbage (mean ~5, std
-~10, skew ~30, kurt ~100). So fixed-10 over-bins at small n / high moment order, and plain Freedman-Diaconis
-(tuned for 1-D density, not per-cell sample count) can over-bin too. The moment-aware cap
-``nbins = floor((n / n_min(order))^(1/k))`` ties resolution to the highest requested moment.
+"""Which binning forms the CELLS for per-cell higher-moment features (scenario 2: aggregate a feature's std/skew/kurt over quantile cells of a numeric)? The bin
+count drives reliability: a k-way cross has ~n/nbins^k rows per cell, and a higher moment needs more rows per cell to be non-garbage (mean ~5, std ~10, skew
+~30, kurt ~100). So fixed-10 over-bins at small n / high moment order, and plain Freedman-Diaconis (tuned for 1-D density, not per-cell sample count) can
+over-bin too. The moment-aware cap ``nbins = floor((n / n_min(order))^(1/k))`` ties resolution to the highest requested moment.
 
 Honest train/test: bin on TRAIN edges, replay on held-out TEST, predict a spread-driven target with a GBM
 on the per-cell std feature. Compares fixed-10 / Freedman-Diaconis / moment-aware-cap by OOS R2.

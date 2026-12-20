@@ -1,9 +1,8 @@
 """One splitter factory for every discovery and ensemble CV: groups and time order are honoured the same way everywhere.
 
-The tiny rerank used GroupKFold / TimeSeriesSplit because shuffled folds let per-group memorisation and future-to-past
-leakage look like skill, while the WAIC tie-break, the auto-chain "beats both singles" decision and other CVs scored the same
-specs with shuffled KFold, so they rewarded exactly what the rerank was fixed to stop rewarding. Every CV now asks this
-module for its splitter.
+The tiny rerank used GroupKFold / TimeSeriesSplit because shuffled folds let per-group memorisation and future-to-past leakage look like skill, while the WAIC
+tie-break, the auto-chain "beats both singles" decision and other CVs scored the same specs with shuffled KFold, so they rewarded exactly what the rerank was
+fixed to stop rewarding. Every CV now asks this module for its splitter.
 
 Precedence: groups (when at least ``n_splits`` distinct groups exist) over time order over shuffled KFold, matching the
 rerank. ``contiguous=True`` asks for unshuffled contiguous blocks, for components whose state runs along the rows (a

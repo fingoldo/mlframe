@@ -1,25 +1,20 @@
 """A datetime column in a training frame crashed `data_signature`, and nothing caught it.
 
-Roughly twenty cache-key sites were rewritten from `h.update(a.tobytes())` to
-`h.update(np.ascontiguousarray(a).data)` -- a real optimisation, since these are the KEY
-computations and the copy is paid on every lookup including the hits. The rewrite is also wrong for
-two dtypes: `.data` raises `ValueError: cannot include dtype 'M' in a buffer` on datetime64 and
-timedelta64, which have no buffer-protocol format.
+Roughly twenty cache-key sites were rewritten from `h.update(a.tobytes())` to `h.update(np.ascontiguousarray(a).data)` -- a real optimisation, since these are
+the KEY computations and the copy is paid on every lookup including the hits. The rewrite is also wrong for two dtypes: `.data` raises `ValueError: cannot
+include dtype 'M' in a buffer` on datetime64 and timedelta64, which have no buffer-protocol format.
 
-`data_signature` therefore raised on any pandas frame containing a datetime or timedelta column. The
-dtype guard directly above the call excluded object and string columns -- for a reason that had
-nothing to do with buffers -- and had no cause to think of `M`. A datetime column in a training frame
-is not an edge case, and the failure is a hard crash in the cache key rather than a wrong answer, so
-it would have surfaced as "training is broken" rather than as anything pointing here.
+`data_signature` therefore raised on any pandas frame containing a datetime or timedelta column. The dtype guard directly above the call excluded object and
+string columns -- for a reason that had nothing to do with buffers -- and had no cause to think of `M`. A datetime column in a training frame is not an edge
+case, and the failure is a hard crash in the cache key rather than a wrong answer, so it would have surfaced as "training is broken" rather than as anything
+pointing here.
 
-The fix is one leaf module, `_array_buffer.array_buffer`, rather than a corrected idiom at twenty
-sites -- the same reasoning `_dtype_canon` was extracted under. Two copies of a cache-key rule do not
-fail loudly when one is fixed and the other is not; they start hashing the same frame to two keys and
-the cache quietly stops hitting.
+The fix is one leaf module, `_array_buffer.array_buffer`, rather than a corrected idiom at twenty sites -- the same reasoning `_dtype_canon` was extracted
+under. Two copies of a cache-key rule do not fail loudly when one is fixed and the other is not; they start hashing the same frame to two keys and the cache
+quietly stops hitting.
 
-THE DIGESTS DO NOT MOVE. `array_buffer` is byte-identical to both `.tobytes()` and `.data` for every
-dtype `.data` accepted, which is asserted below rather than argued: the substitution cannot have
-changed a key that any existing cache entry was written under.
+THE DIGESTS DO NOT MOVE. `array_buffer` is byte-identical to both `.tobytes()` and `.data` for every dtype `.data` accepted, which is asserted below rather than
+argued: the substitution cannot have changed a key that any existing cache entry was written under.
 
 Written to py-ci-shared/WRITING_TESTS.md habits 1, 2 and 5.
 """
@@ -67,8 +62,7 @@ class TestTheSubstitutionCannotHaveMovedAnyCacheKey:
 
     @pytest.mark.parametrize("name", sorted(_DTYPE_CASES))
     def test_it_is_byte_identical_to_the_data_form_it_replaced(self, name):
-        """The proof that ~20 rewritten sites kept their keys: wherever `.data` worked, this is
-        the same bytes, so no existing entry became unreachable."""
+        """The proof that ~20 rewritten sites kept their keys: wherever `.data` worked, this is the same bytes, so no existing entry became unreachable."""
         arr = _DTYPE_CASES[name]
 
         assert bytes(array_buffer(arr)) == bytes(np.ascontiguousarray(arr).data)
@@ -88,8 +82,7 @@ class TestTheSubstitutionCannotHaveMovedAnyCacheKey:
         assert bytes(array_buffer(frame[:, ::2])) == np.ascontiguousarray(frame[:, ::2]).tobytes()
 
     def test_it_does_not_copy_a_contiguous_array(self):
-        """The reason the rewrite happened at all: these are cache-KEY computations, so a full
-        copy of the frame is paid on every lookup, including the hits."""
+        """The reason the rewrite happened at all: these are cache-KEY computations, so a full copy of the frame is paid on every lookup, including the hits."""
         arr = np.arange(1000, dtype=np.float64)
 
         assert np.shares_memory(np.frombuffer(array_buffer(arr), dtype=np.uint8), arr)
@@ -149,8 +142,7 @@ class TestASignatureSurvivesADatetimeColumn:
         assert data_signature(frame, "y", ["num", "dur"])
 
     def test_the_datetime_values_reach_the_signature(self):
-        """Not merely "it did not raise": a fix that skipped the column would also not raise, and
-        would silently key two different frames to the same entry."""
+        """Not merely "it did not raise": a fix that skipped the column would also not raise, and would silently key two different frames to the same entry."""
         pd = pytest.importorskip("pandas")
         from mlframe.training.composite.cache import data_signature
 

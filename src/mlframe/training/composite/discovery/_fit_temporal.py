@@ -1,8 +1,7 @@
 """Temporal-aware helpers carved out of ``_fit.fit`` (keeps the discovery fit body under the LOC limit).
 
-Two cohesive blocks: the pre-discovery base-target leakage guard (drops same-time near-identity re-encodings of
-the target that the forbidden-pattern regex misses) and the screening-sample time ordering (sorts the MI-screening
-sample into time order so the downstream tiny-model CV is a genuine forward-walk).
+Two cohesive blocks: the pre-discovery base-target leakage guard (drops same-time near-identity re-encodings of the target that the forbidden-pattern regex
+misses) and the screening-sample time ordering (sorts the MI-screening sample into time order so the downstream tiny-model CV is a genuine forward-walk).
 """
 
 from __future__ import annotations
@@ -27,14 +26,12 @@ def apply_base_leakage_guard(
 ) -> list:
     """Drop base candidates that are a same-time near-identity re-encoding of ``y`` (leakage).
 
-    Only acts when ``time_ordering`` is given so the lag-probe spares a genuine ``lag(y)`` base; a no-op on
-    non-temporal data (autocorrelation must not be mistaken for a leak). Returns the kept base candidates
-    (unchanged when nothing is dropped).
+    Only acts when ``time_ordering`` is given so the lag-probe spares a genuine ``lag(y)`` base; a no-op on non-temporal data (autocorrelation must not be mistaken
+    for a leak). Returns the kept base candidates (unchanged when nothing is dropped).
 
-    Sets ``discovery._leaky_bases_dropped_`` ALWAYS, empty list included, and
-    ``discovery._base_leakage_guard_ran_`` to whether the scan actually happened -- so "ran and found nothing"
-    stays distinguishable from "never ran". An empty attribute that only appears on a drop cannot tell a caller
-    whether the guard was inert for the right reason or silently skipped.
+    Sets ``discovery._leaky_bases_dropped_`` ALWAYS, empty list included, and ``discovery._base_leakage_guard_ran_`` to whether the scan actually happened -- so
+    "ran and found nothing" stays distinguishable from "never ran". An empty attribute that only appears on a drop cannot tell a caller whether the guard was inert
+    for the right reason or silently skipped.
     """
     from ._leakage import detect_base_target_leakage
 
@@ -42,11 +39,9 @@ def apply_base_leakage_guard(
     _to_all = np.asarray(time_ordering)
     _needed = int(np.max(train_idx)) + 1
     if _to_all.shape[0] < _needed:
-        # The caller asked for this guard (config.detect_base_leakage) and it cannot run: a time_ordering
-        # shorter than the training indices it must be indexed by is a caller-side mismatch, typically an
-        # .iloc[] slice whose ordering was not sliced with it. Returning silently left the guard OFF while
-        # the config said it was on, so same-time re-encodings of y entered discovery as bases with nothing
-        # in the log to explain it.
+        # The caller asked for this guard (config.detect_base_leakage) and it cannot run: a time_ordering shorter than the training indices it must be indexed by is a
+        # caller-side mismatch, typically an .iloc[] slice whose ordering was not sliced with it. Returning silently left the guard OFF while the config said it was on,
+        # so same-time re-encodings of y entered discovery as bases with nothing in the log to explain it.
         logger.warning(
             "base-leakage guard SKIPPED: time_ordering has %d rows but the training indices reach %d. "
             "The guard is configured on but cannot run, so same-time re-encodings of y will not be "

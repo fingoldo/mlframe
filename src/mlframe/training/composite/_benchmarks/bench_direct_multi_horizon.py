@@ -36,9 +36,8 @@ def _run(n: int, horizon: int) -> None:
 
 
 def _run_auto_search(n: int, horizon: int) -> None:
-    """Profiles the opt-in ``auto_block_search`` path -- a K-fold CV grid search over candidate contiguous
-    block sizes, run once per candidate before the final fit (strictly additional work vs. ``_run``, which
-    exercises only the caller-specified-partition default path)."""
+    """Profiles the opt-in ``auto_block_search`` path -- a K-fold CV grid search over candidate contiguous block sizes, run once per candidate before the final fit
+    (strictly additional work vs. ``_run``, which exercises only the caller-specified-partition default path)."""
     X0, Y = _make_dataset(n, horizon, seed=0)
     est = DirectMultiHorizonEnsemble(
         estimator_factory=lambda: LinearRegression(),

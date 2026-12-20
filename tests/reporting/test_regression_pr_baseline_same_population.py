@@ -1,8 +1,7 @@
 """Regression: the PR no-skill baseline must use the SAME population as the AP it is compared against.
 
-Pre-fix per-class AP was computed on the stratified subsample but the no-skill prevalence baseline used full-n
-(``bin_full / n_valid``), so AP-vs-baseline compared inconsistent populations. Post-fix prevalence is computed on
-the finite subsample (``bin_yf.sum() / bin_yf.size``), matching the AP's population.
+Pre-fix per-class AP was computed on the stratified subsample but the no-skill prevalence baseline used full-n (``bin_full / n_valid``), so AP-vs-baseline
+compared inconsistent populations. Post-fix prevalence is computed on the finite subsample (``bin_yf.sum() / bin_yf.size``), matching the AP's population.
 """
 
 import numpy as np

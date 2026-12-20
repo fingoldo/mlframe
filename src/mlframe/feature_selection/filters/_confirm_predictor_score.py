@@ -55,17 +55,13 @@ def score_candidates_serial(
 
     run_out_of_time = False
 
-    # Batched-GPU conditional-MI cache pre-fill for the SERIAL path (default ON;
-    # env kill-switch MLFRAME_MRMR_GPU_CMI=0). Same win as the parallel wiring in
+    # Batched-GPU conditional-MI cache pre-fill for the SERIAL path (default ON; env kill-switch MLFRAME_MRMR_GPU_CMI=0). Same win as the parallel wiring in
     # _evaluate_candidates_inner: pre-populate the shared python ``cached_cond_MIs``
     # with batched I(X; Y | Z) so the @njit evaluate_gain loop hits the cache and
-    # skips the serial scalar conditional_mi. Unlike the parallel path (which writes
-    # a per-worker numba dict to avoid a concurrent "dict changed size" race), the
-    # serial loop has NO concurrent iteration, so writing the plain python dict in
-    # place BEFORE the loop is race-free. The helper reuses the exact arr2str key
-    # format and the same size/HW dispatch + SU/JMIM/order-1 gating; bit-parity
-    # kernel => selection unchanged; any failure / non-eligible regime is a silent
-    # no-op (scalar path).
+    # skips the serial scalar conditional_mi. Unlike the parallel path (which writes a per-worker numba dict to avoid a concurrent "dict changed size" race), the
+    # serial loop has NO concurrent iteration, so writing the plain python dict in place BEFORE the loop is race-free. The helper reuses the exact arr2str key format
+    # and the same size/HW dispatch + SU/JMIM/order-1 gating; bit-parity kernel => selection unchanged; any failure / non-eligible regime is a silent no-op (scalar
+    # path).
     _prefill_cond_MIs_gpu(
         workload=feasible_candidates,
         y=y,
@@ -77,6 +73,10 @@ def score_candidates_serial(
         mrmr_relevance_algo=mrmr_relevance_algo,
         max_veteranes_interactions_order=max_veteranes_interactions_order,
     )
+
+    from ._relevance_prefill_gpu import prefill_relevance_mis
+
+    prefill_relevance_mis(feasible_candidates, factors_data, factors_nbins, classes_y, freqs_y, cached_MIs, cached_confident_MIs, use_gpu)
 
     for cand_idx, X, nexisting in feasible_candidates:
 

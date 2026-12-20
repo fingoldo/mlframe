@@ -15,7 +15,8 @@ from .supervised_binning import _mdlp_best_split_inc_njit as _best_split
 @njit(cache=True, nogil=True)
 def _supervised_edges_sorted(xsrt: np.ndarray, cuts: np.ndarray, q_fallback: np.ndarray, q_refine: np.ndarray) -> np.ndarray:
     """:func:`_supervised_edges` for a column given by its SORTED values: the bin sizes of the cuts are differences of insertion positions in ``xsrt`` (a value belongs to bin ``b`` when
-    exactly ``b`` cuts are <= it, so bin ``b`` holds the values from ``cuts[b-1]`` up to, not including, ``cuts[b]``), so no per-row binary search is run. Same edges."""
+    exactly ``b`` cuts are <= it, so bin ``b`` holds the values from ``cuts[b-1]`` up to, not including, ``cuts[b]``), so no per-row binary search is run. Same edges.
+    """
     if cuts.shape[0] == 0:
         return q_fallback
     n = xsrt.shape[0]
@@ -90,7 +91,8 @@ def oos_mdlp_cuts_presorted_njit(
     x: np.ndarray, y: np.ndarray, order_row: np.ndarray, n_classes_total: int, min_split: int, max_depth: int, tol: float, val_min: int, holdout_frac: float
 ) -> np.ndarray:
     """``oos_mdlp_cuts_njit`` on a column whose ascending order ``order_row`` is known: the distinct pairs come out already sorted (:func:`oos_dedupe_presorted_njit`) and the train rows are the
-    sorted rows outside the holdout, so nothing is sorted per split. The split is a uniform random holdout of the sorted pairs drawn with the same generator calls as ``oos_mdlp_cuts_njit``."""
+    sorted rows outside the holdout, so nothing is sorted per split. The split is a uniform random holdout of the sorted pairs drawn with the same generator calls as ``oos_mdlp_cuts_njit``.
+    """
     xd, yd = oos_dedupe_presorted_njit(x, y, order_row)
     n = xd.shape[0]
     if n == 0:

@@ -3,9 +3,8 @@
     CUDA_VISIBLE_DEVICES="" MLFRAME_NO_CUDA_AUTOCONFIG=1 MLFRAME_KEEP_BROKEN_CUPY=1 \
         python -m mlframe.feature_selection._benchmarks.profile_shap_subsetrank_dispatch
 
-The dispatcher's CPU path is ``brute_force_top_n`` plus a constant-time ``_total_subsets`` +
-``_gpu_min_subsets`` route decision (no GPU import on the default path). Confirms "no actionable
-speedup / no regression" for the wrapper.
+The dispatcher's CPU path is ``brute_force_top_n`` plus a constant-time ``_total_subsets`` + ``_gpu_min_subsets`` route decision (no GPU import on the default
+path). Confirms "no actionable speedup / no regression" for the wrapper.
 """
 
 from __future__ import annotations

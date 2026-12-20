@@ -54,13 +54,11 @@ def _stage_candidates(
     # ---- Memmap detection ----
     _run_cat_interactio_memmap_detection(data)
 
-    # ---- include_numeric: quantile-bin eligible numeric columns into a transient working pool ----
-    # Numeric columns are appended (quantile-coded, edges captured) to working copies of data / cols / nbins
-    # and their positions joined to the candidate pool, so the existing pair / k-way machinery treats them
-    # exactly like categoricals. The ORIGINAL data / cols / nbins are restored before the final concat, so the
-    # numeric columns' own (MDLP) codes that flow to downstream screening are UNCHANGED - only the engineered
-    # cross columns are appended. The per-column quantile edges are stamped into each recipe (below) so
-    # ``transform`` reproduces identical bin codes from raw test values (leak-free, no train/serve skew).
+    # ---- include_numeric: quantile-bin eligible numeric columns into a transient working pool ---- Numeric columns are appended (quantile-coded, edges captured) to
+    # working copies of data / cols / nbins and their positions joined to the candidate pool, so the existing pair / k-way machinery treats them exactly like
+    # categoricals. The ORIGINAL data / cols / nbins are restored before the final concat, so the numeric columns' own (MDLP) codes that flow to downstream screening
+    # are UNCHANGED - only the engineered cross columns are appended. The per-column quantile edges are stamped into each recipe (below) so ``transform`` reproduces
+    # identical bin codes from raw test values (leak-free, no train/serve skew).
     st.numeric_candidate_idxs = []
     st.numeric_edges_by_name = {}
     cols, data, nbins = _run_cat_interactio_transform_reproduces_identical_bin(cfg, numeric_raw_values, st.n_samples, cols, st.state, st.numeric_candidate_idxs, data, st.numeric_edges_by_name, nbins, verbose)
@@ -82,8 +80,7 @@ def _stage_candidates(
 
     # Streaming cache check. If enabled AND cache provided, reuse cached marginal MIs for columns whose distribution hasn't drifted (KL < threshold).
     st.cache_active = getattr(cfg, "enable_streaming_cache", False) and streaming_cache is not None and streaming_cache  # non-empty
-    # Content signature of the (discretized) target - gates cache reuse so a changed Y invalidates the
-    # cached MI(X;Y) even when X's distribution is unchanged.
+    # Content signature of the (discretized) target - gates cache reuse so a changed Y invalidates the cached MI(X;Y) even when X's distribution is unchanged.
     from .cat_interactions import _column_content_hash, _target_signature
     st.target_sig = _target_signature(data[:, target_indices])
     st.new_signatures = {}
@@ -122,15 +119,11 @@ def _stage_pair_search(
 
     # ---- Pair enumeration with cardinality budget ----
     max_combined = resolve_max_combined_nbins(cfg, st.n_samples)
-    # VECTORIZED: ``np.triu_indices`` enumerates every unordered (ii, jj) pair in one call
-    # instead of a pure-Python nested loop (~125K iterations at p~500 per the audit) - the cardinality-
-    # budget filter is then a single boolean mask over the whole pair set rather than an if/continue per
-    # iteration. Bit-identical selection: the SAME two conditions (``nb_prod <= max_combined`` and
-    # ``nb_prod < 2**31``) gate the SAME candidate pairs, in the SAME (ii, jj) enumeration order
-    # ``triu_indices`` produces (row-major upper triangle, matching the nested loop's iteration order).
-    # ``nb_prod`` is computed in int64 (not numpy's default-width product) so a wide-cardinality pair
-    # cannot silently wrap before the ``>= 2**31`` overflow check gets to see it - the whole point of
-    # that guard.
+    # VECTORIZED: ``np.triu_indices`` enumerates every unordered (ii, jj) pair in one call instead of a pure-Python nested loop (~125K iterations at p~500 per the
+    # audit) - the cardinality-budget filter is then a single boolean mask over the whole pair set rather than an if/continue per iteration. Bit-identical selection:
+    # the SAME two conditions (``nb_prod <= max_combined`` and ``nb_prod < 2**31``) gate the SAME candidate pairs, in the SAME (ii, jj) enumeration order
+    # ``triu_indices`` produces (row-major upper triangle, matching the nested loop's iteration order). ``nb_prod`` is computed in int64 (not numpy's default-width
+    # product) so a wide-cardinality pair cannot silently wrap before the ``>= 2**31`` overflow check gets to see it - the whole point of that guard.
     pairs_a, pairs_b = enumerate_candidate_pairs(st.candidate_idxs_arr, nbins, max_combined)
     if pairs_a.size == 0:
         return _skipped(st, verbose, "cat-FE skipped: 0 pairs cleared cardinality budget %d", max_combined)
@@ -146,13 +139,10 @@ def _stage_pair_search(
     # - "gpu": always GPU dispatch (raises if CuPy missing)
     # - "auto": GPU only at large-N regime (N>=200 cols AND n>=500k rows)
     st.use_gpu = False
-    # The pair-search GPU gate used to consult only cupy
-    # importability + is_gpu_available()'s own probe, never the project's canonical gpu_globally_disabled()
-    # (MLFRAME_DISABLE_GPU=1 / CUDA_VISIBLE_DEVICES="") - a user forcing CPU-only via that env convention
-    # still got GPU dispatch for backend="auto"/"gpu" cat-FE fits whenever cupy was importable. The global
-    # off-switch now wins even over an explicit backend="gpu" request (raises a clear error instead of
-    # silently using GPU), matching the pattern already used elsewhere in this package (_fe_gpu_strict.py,
-    # _usability_gpu.py, batch_pair_mi_gpu.py/friend_graph_gpu.py).
+    # The pair-search GPU gate used to consult only cupy importability + is_gpu_available()'s own probe, never the project's canonical gpu_globally_disabled()
+    # (MLFRAME_DISABLE_GPU=1 / CUDA_VISIBLE_DEVICES="") - a user forcing CPU-only via that env convention still got GPU dispatch for backend="auto"/"gpu" cat-FE fits
+    # whenever cupy was importable. The global off-switch now wins even over an explicit backend="gpu" request (raises a clear error instead of silently using GPU),
+    # matching the pattern already used elsewhere in this package (_fe_gpu_strict.py, _usability_gpu.py, batch_pair_mi_gpu.py/friend_graph_gpu.py).
     from ._gpu_policy import gpu_globally_disabled
     st._gpu_disabled = gpu_globally_disabled()
     st.use_gpu = _run_cat_interactio_usability_gpu_py_batch(cfg, st._gpu_disabled, st.candidate_idxs_arr, st.n_samples, verbose, st.use_gpu)
@@ -190,10 +180,9 @@ def _stage_select_survivors(
     if verbose:
         logger.info("cat-FE: %d pair(s) selected for materialisation", len(st.selected_idx))
 
-    # ---- Miller-Madow re-rank on top-K survivors ----
-    # Only top-K pay the 5x merge_vars cost; saves N^2-scale compute while catching high-cardinality bias-driven false positives. The re-rank may shuffle the heap;
-    # ``selected_idx`` order matters for downstream ``_materialize_pairs`` because it determines which engineered cols are added first (relevant when ``top_k_pairs``
-    # cap binds).
+    # ---- Miller-Madow re-rank on top-K survivors ---- Only top-K pay the 5x merge_vars cost; saves N^2-scale compute while catching high-cardinality bias-driven
+    # false positives. The re-rank may shuffle the heap; ``selected_idx`` order matters for downstream ``_materialize_pairs`` because it determines which engineered
+    # cols are added first (relevant when ``top_k_pairs`` cap binds).
     st.ii_arr, st.selected_idx = _maybe_rerank_with_mm(
         factors_data=data,
         pairs_a=pairs_a, pairs_b=pairs_b,
@@ -247,6 +236,14 @@ def _stage_select_survivors(
     return None
 
 
+_WY_BUFFER_BUDGET_BYTES = 500 * 1024 * 1024
+
+
+def _wy_buffer_fits(n_pairs: int, n_samples: int, dtype: Any) -> bool:
+    """Whether the Westfall-Young ``(n_pairs, n_samples)`` pre-merged class buffer of the caller's ``dtype`` stays under the memory budget."""
+    return bool(int(n_pairs) * int(n_samples) * np.dtype(dtype).itemsize < _WY_BUFFER_BUDGET_BYTES)
+
+
 def _stage_confirm_pairs(
     st: Any, cfg: Any, use_weights: bool, data: np.ndarray, pairs_a: np.ndarray, pairs_b: np.ndarray, nbins: np.ndarray, classes_y: np.ndarray,
     freqs_y: np.ndarray, dtype: type, verbose: int, weights: np.ndarray | None, marginal_mi_full: np.ndarray,
@@ -254,21 +251,18 @@ def _stage_confirm_pairs(
     """Permutation confirmation with FWER correction, then the bootstrap-CI stability drop."""
     from .cat_interactions import _bootstrap_ii_cis
 
-    # ---- Permutation confirmation + FWER correction ----
-    # Runs only when ``cfg.full_npermutations > 0`` (default 100). Tests joint-independence null; failed pairs are dropped from ``selected_idx``. The resulting
-    # ``confidence_dict`` is surfaced via diagnostics for user inspection. ``n_search_pairs`` is the family size for FWER correction - the count of pairs CONSIDERED
-    # in the search phase, NOT the top-K count.
-    # Full Westfall-Young requires the per-shuffle max-II across ALL search pairs, materially more expensive than per-survivor permutation. To get the full WY
-    # behaviour, we substitute the per-pair p-values from the joint-independence test with the WY-corrected versions BEFORE the orchestrator applies the floor.
-    # Memory budget: full WY pre-merges m * n int32 cells; if that exceeds e.g. 500 MB we fall back to Bonferroni-on-survivors via the _apply_fwer_correction path.
-    st.use_full_wy = cfg.fwer_correction == "westfall_young" and cfg.full_npermutations > 0 and len(pairs_a) * st.n_samples * 4 < 500 * 1024 * 1024
+    # ---- Permutation confirmation + FWER correction ---- Runs only when ``cfg.full_npermutations > 0`` (default 100). Tests joint-independence null; failed pairs
+    # are dropped from ``selected_idx``. The resulting ``confidence_dict`` is surfaced via diagnostics for user inspection. ``n_search_pairs`` is the family size for
+    # FWER correction - the count of pairs CONSIDERED in the search phase, NOT the top-K count. Full Westfall-Young requires the per-shuffle max-II across ALL search
+    # pairs, materially more expensive than per-survivor permutation. To get the full WY behaviour, we substitute the per-pair p-values from the joint-independence
+    # test with the WY-corrected versions BEFORE the orchestrator applies the floor.
+    # Memory budget: full WY pre-merges m * n cells of the caller's dtype; if that exceeds e.g. 500 MB we fall back to Bonferroni-on-survivors via the _apply_fwer_correction path.
+    st.use_full_wy = cfg.fwer_correction == "westfall_young" and cfg.full_npermutations > 0 and _wy_buffer_fits(len(pairs_a), st.n_samples, dtype)
 
-    # perm_budget_strategy defaults to "bandit_ucb1" (not
-    # "fixed"), and the bandit allocator's bulk-shuffle kernels have no weighted variant - so the DEFAULT
-    # confirmation path for any weighted cat-FE fit silently tested a weighted II_obs against an unweighted
-    # permutation null (the one warning that existed was gated behind `verbose`, invisible at the library's
-    # normal verbose=0). Auto-fall-back to the fixed path (which IS correctly weighted) whenever weighting
-    # is active, rather than silently dropping the weighting.
+    # perm_budget_strategy defaults to "bandit_ucb1" (not "fixed"), and the bandit allocator's bulk-shuffle kernels have no weighted variant - so the DEFAULT
+    # confirmation path for any weighted cat-FE fit silently tested a weighted II_obs against an unweighted permutation null (the one warning that existed was gated
+    # behind `verbose`, invisible at the library's normal verbose=0). Auto-fall-back to the fixed path (which IS correctly weighted) whenever weighting is active,
+    # rather than silently dropping the weighting.
     _warn_weighted_bandit_fallback(cfg, use_weights)
     # Bandit UCB1 budget allocation overrides the fixed path when cfg.perm_budget_strategy='bandit_ucb1' (and full_npermutations>0 AND not using full WY which has its own coordination).
     st.confidence_dict, st.selected_idx = _run_cat_interactio_bandit_ucb1_budget_allocation(cfg, st.use_full_wy, use_weights, data, pairs_a, pairs_b, st.selected_idx, getattr(st, "ii_arr_plugin", st.ii_arr), nbins, classes_y, freqs_y, dtype, verbose, weights, marginal_mi_full)
@@ -330,17 +324,15 @@ def _stage_materialise(
     # value (3.7 -> 3) instead of binning it through the fit-time quantile edges -> a silent train/serve skew.
     _run_cat_interactio_value_instead_binning_through(st.numeric_edges_by_name, st.state)
 
-    # ---- Single concat onto data / cols / nbins ----
-    # Restore the ORIGINAL arrays: the engineered cross block is appended to them, NOT to the include_numeric
-    # working pool (whose transient quantile-coded numeric columns must never reach downstream screening).
+    # ---- Single concat onto data / cols / nbins ---- Restore the ORIGINAL arrays: the engineered cross block is appended to them, NOT to the include_numeric working
+    # pool (whose transient quantile-coded numeric columns must never reach downstream screening).
     data, cols, nbins = st.orig_data, st.orig_cols, st.orig_nbins
     st.data_out = np.concatenate([data, st.new_data_block], axis=1)
     st.cols_out = list(cols) + st.new_names
     st.nbins_out = np.concatenate([nbins, np.asarray(st.new_nbins, dtype=nbins.dtype)])
 
-    # ---- Build engineered_lineage map ----
-    # Engineered cols land at indices [n_orig, n_orig + len(new_names)). For each, record the parent indices (in the ORIGINAL data layout) so screen_predictors
-    # can skip ``(orig_parent, engineered_col)`` k-way candidates - they're redundant by construction.
+    # ---- Build engineered_lineage map ---- Engineered cols land at indices [n_orig, n_orig + len(new_names)). For each, record the parent indices (in the ORIGINAL
+    # data layout) so screen_predictors can skip ``(orig_parent, engineered_col)`` k-way candidates - they're redundant by construction.
     st.n_orig = data.shape[1]
     st.name_to_idx = {n: i for i, n in enumerate(cols)}  # original col name -> idx
     st.state.lineage = {}

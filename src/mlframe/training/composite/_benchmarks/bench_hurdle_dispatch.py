@@ -5,10 +5,9 @@ Run: ``python -m mlframe.training.composite._benchmarks.bench_hurdle_dispatch``
 Detection runs on every suite call with a regression target, so its cost is paid even when no hurdle is added.
 
 Verdict (8 regression targets, train rows = 75%): the first version sampled 200k rows and ran ``np.unique`` per target --
-217 ms at 1M rows, of which the no-replacement sample was 69 ms and the sort 85 ms. Because the atom must be the minimum and
-the threshold is at least one half, the test reduces to "does the minimum hold that share": one comparison pass, no sort,
-no sampling. 1.1 / 4.9 / 65 ms at 10k / 100k / 1M rows (3.3x at 1M, 7x at 100k); the remaining cost is the float64 copy
-and ``isfinite`` filter per target.
+217 ms at 1M rows, of which the no-replacement sample was 69 ms and the sort 85 ms. Because the atom must be the minimum and the threshold is at least one half,
+the test reduces to "does the minimum hold that share": one comparison pass, no sort, no sampling. 1.1 / 4.9 / 65 ms at 10k / 100k / 1M rows (3.3x at 1M, 7x at
+100k); the remaining cost is the float64 copy and ``isfinite`` filter per target.
 """
 from __future__ import annotations
 

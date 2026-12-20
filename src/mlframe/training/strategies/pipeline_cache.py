@@ -22,19 +22,12 @@ def _resolve_pipeline_cache_budget(fraction: Optional[float] = None) -> int:
 
     Priority:
       1. ``MLFRAME_PIPELINE_CACHE_BYTES_LIMIT`` env var (absolute override).
-      2. A FRACTION of TOTAL host RAM (``MLFRAME_PIPELINE_CACHE_RAM_FRACTION`` env >
-         ``fraction`` arg > 0.15 default), then
-         clamped to currently-available RAM minus a 16 GB floor so the cache
-         never grabs more than is actually free RIGHT NOW. Default 0.15 (was
-         0.4): on hosts where training itself takes 60-80% of RAM, the prior
-         0.4 fraction (54 GB cap on a 137 GB host) collided with a transient
-         peak during composite-discovery + pipeline-fit and triggered OOM.
-         0.15 keeps the cache useful (~20 GB on a 137 GB host) without
-         starving training; users with cache-bound workloads (re-fit-heavy
-         multi-model suites on small data) can opt up via
+      2. A FRACTION of TOTAL host RAM (``MLFRAME_PIPELINE_CACHE_RAM_FRACTION`` env > ``fraction`` arg > 0.15 default), then clamped to currently-available RAM minus a
+         16 GB floor so the cache never grabs more than is actually free RIGHT NOW. Default 0.15 (was 0.4): on hosts where training itself takes 60-80% of RAM, the prior
+         0.4 fraction (54 GB cap on a 137 GB host) collided with a transient peak during composite-discovery + pipeline-fit and triggered OOM. 0.15 keeps the cache
+         useful (~20 GB on a 137 GB host) without starving training; users with cache-bound workloads (re-fit-heavy multi-model suites on small data) can opt up via
          ``train_mlframe_models_suite(pipeline_cache_ram_budget_fraction=...)``.
-      3. Fallback ``_DEFAULT_PIPELINE_CACHE_BYTES_LIMIT`` if psutil is
-         unavailable or raises.
+      3. Fallback ``_DEFAULT_PIPELINE_CACHE_BYTES_LIMIT`` if psutil is unavailable or raises.
     """
     env_raw = os.environ.get("MLFRAME_PIPELINE_CACHE_BYTES_LIMIT")
     if env_raw:
@@ -42,8 +35,7 @@ def _resolve_pipeline_cache_budget(fraction: Optional[float] = None) -> int:
             return int(env_raw)
         except (TypeError, ValueError):
             pass
-    # The operator's env wins over the caller's fraction: it is the explicit override, and the caller's value is the
-    # suite config's default.
+    # The operator's env wins over the caller's fraction: it is the explicit override, and the caller's value is the suite config's default.
     _frac_env = os.environ.get("MLFRAME_PIPELINE_CACHE_RAM_FRACTION")
     if _frac_env:
         try:
@@ -52,19 +44,16 @@ def _resolve_pipeline_cache_budget(fraction: Optional[float] = None) -> int:
             pass
     if fraction is None:
         fraction = _DEFAULT_PIPELINE_CACHE_RAM_FRACTION
-    # Clamp the fraction to a sane band (0 disables caching effectively; >0.9
-    # would starve training).
+    # Clamp the fraction to a sane band (0 disables caching effectively; >0.9 would starve training).
     fraction = min(0.9, max(0.0, float(fraction)))
     try:
         import psutil as _psutil
         vm = _psutil.virtual_memory()
         total = int(vm.total)
         available = int(vm.available)
-        # 16 GB floor (was 4 GB): on big-frame workloads (4M+ rows x 500+ cols)
-        # the next transient step (polars->pandas materialise, composite-discovery
-        # leak-corr matrix, mini-HPT analyzers) can easily allocate 10-20 GB
-        # transient. A 4 GB floor let the cache budget approach available RAM and
-        # the next transient step OOM'd the process.
+        # 16 GB floor (was 4 GB): on big-frame workloads (4M+ rows x 500+ cols) the next transient step (polars->pandas materialise, composite-discovery leak-corr matrix,
+        # mini-HPT analyzers) can easily allocate 10-20 GB transient. A 4 GB floor let the cache budget approach available RAM and the next transient step OOM'd the
+        # process.
         floor = 16 * 1024 * 1024 * 1024
         budget = int(total * fraction)
         # Never exceed what is free right now (minus the headroom floor):
@@ -133,10 +122,9 @@ class PipelineCache:
 
     ``bytes_limit=None`` (default) reads ``MLFRAME_PIPELINE_CACHE_BYTES_LIMIT`` from env, falling back to 2_000_000_000 (2 GB). Pass an explicit int to override per-instance (useful in tests).
 
-    ``ram_budget_fraction`` is this cache's share of host RAM, carried on the instance rather than published into
-    ``os.environ``: the suite used to export it process-globally and only when unset, so a second suite in the same
-    process silently kept the first one's budget and two concurrent suites raced the same variable. An operator's
-    own ``MLFRAME_PIPELINE_CACHE_RAM_FRACTION`` / ``_BYTES_LIMIT`` still wins over it.
+    ``ram_budget_fraction`` is this cache's share of host RAM, carried on the instance rather than published into ``os.environ``: the suite used to export it
+    process-globally and only when unset, so a second suite in the same process silently kept the first one's budget and two concurrent suites raced the same
+    variable. An operator's own ``MLFRAME_PIPELINE_CACHE_RAM_FRACTION`` / ``_BYTES_LIMIT`` still wins over it.
     """
 
     def __init__(self, verbose: bool = True, bytes_limit: Optional[int] = None, ram_budget_fraction: Optional[float] = None):
@@ -192,11 +180,8 @@ class PipelineCache:
     def _evict_until_under_limit(self, *, active_key: Optional[str]) -> None:
         """LRU-evict entries until total bytes <= limit; never evict ``active_key`` (the just-inserted entry stays pinned even if a single oversized entry exceeds the cap on its own).
 
-        Re-checks current available RAM on every call: if free memory has
-        dropped since init (other processes loaded), the effective limit
-        tightens dynamically so the cache never pushes the system into
-        swap. Operator-set ``MLFRAME_PIPELINE_CACHE_BYTES_LIMIT`` is
-        respected as an upper bound.
+        Re-checks current available RAM on every call: if free memory has dropped since init (other processes loaded), the effective limit tightens dynamically so the
+        cache never pushes the system into swap. Operator-set ``MLFRAME_PIPELINE_CACHE_BYTES_LIMIT`` is respected as an upper bound.
         """
         # The configured limit stays untouched; the per-call effective limit follows current free RAM and recovers after a transient dip (52-F2).
         limit = self._bytes_limit

@@ -1,8 +1,6 @@
 """Carved out of ``mlframe.training.pipeline``.
 
-Re-imported at the parent's module bottom so historical
-``from mlframe.training.pipeline import apply_preprocessing_extensions``
-resolves transparently.
+Re-imported at the parent's module bottom so historical ``from mlframe.training.pipeline import apply_preprocessing_extensions`` resolves transparently.
 """
 from __future__ import annotations
 
@@ -31,20 +29,14 @@ logger = logging.getLogger("mlframe.training.pipeline")
 def sparse_df_from_spmatrix(spmat: Any, columns: Any, index: Any) -> pd.DataFrame:
     """``pd.DataFrame.sparse.from_spmatrix`` with a guaranteed ``0`` fill value.
 
-    pandas 3.0 changed ``DataFrame.sparse.from_spmatrix`` to default the
-    per-column ``SparseDtype`` fill_value to ``nan`` (it was ``0`` through
-    pandas 2.x). The structural-zero entries of a TF-IDF / one-hot CSR then
-    densify to ``NaN`` downstream (``.to_numpy()`` / sklearn's input
-    validation), wiping the signal -- a linear model trained on the result
-    collapses to chance. Reproduced 2026-05-27: the tfidf-lift test scores
-    AUROC 1.0 on pandas 2.3.3 but 0.55 on pandas 3.0.3 with everything else
-    held equal.
+    pandas 3.0 changed ``DataFrame.sparse.from_spmatrix`` to default the per-column ``SparseDtype`` fill_value to ``nan`` (it was ``0`` through pandas 2.x). The
+    structural-zero entries of a TF-IDF / one-hot CSR then densify to ``NaN`` downstream (``.to_numpy()`` / sklearn's input validation), wiping the signal -- a
+    linear model trained on the result collapses to chance. Reproduced 2026-05-27: the tfidf-lift test scores AUROC 1.0 on pandas 2.3.3 but 0.55 on pandas 3.0.3
+    with everything else held equal.
 
-    We relabel each column's fill_value to ``0`` by reusing the existing
-    ``sp_values`` / ``sp_index`` backing arrays -- O(nnz), NO densification,
-    so the large-sparse memory guarantee (the reason the sparse path exists:
-    ~40 GB dense vs hundreds of MB sparse at max_features=5000 on 1M rows) is
-    preserved. On pandas 2.x where the fill is already ``0`` this is a no-op.
+    We relabel each column's fill_value to ``0`` by reusing the existing ``sp_values`` / ``sp_index`` backing arrays -- O(nnz), NO densification, so the
+    large-sparse memory guarantee (the reason the sparse path exists:
+    ~40 GB dense vs hundreds of MB sparse at max_features=5000 on 1M rows) is preserved. On pandas 2.x where the fill is already ``0`` this is a no-op.
     """
     df = pd.DataFrame.sparse.from_spmatrix(spmat, columns=columns, index=index)
     _needs_zero_fill = any(isinstance(_dt, pd.SparseDtype) and bool(pd.isna(_dt.fill_value) or _dt.fill_value != 0) for _dt in df.dtypes)
@@ -103,9 +95,8 @@ def _has_active_extension_stage(config) -> bool:
 def _only_row_wise_summary_requested(config) -> bool:
     """True when the row-wise SUMMARY is the single active extension stage.
 
-    The polars fastpath below can only take over when nothing else in the block needs the pandas bridge --
-    tf-idf, PySR and every sklearn-bridge transform do, and the row-wise EXTREME-columns stage still has no
-    polars implementation.
+    The polars fastpath below can only take over when nothing else in the block needs the pandas bridge -- tf-idf, PySR and every sklearn-bridge transform do, and
+    the row-wise EXTREME-columns stage still has no polars implementation.
     """
     if config is None or not getattr(config, "row_wise_summary_stats_enabled", False):
         return False
@@ -122,9 +113,8 @@ def _only_row_wise_summary_requested(config) -> bool:
 def _row_wise_summary_polars_fastpath(train, val, test, config, verbose: int = 1, out_row_wise_replay: Optional[dict] = None):
     """``(train, val, test, True)`` with the summary columns joined on, or ``(train, val, test, False)``.
 
-    Skips the polars->pandas bridge entirely: measured 5.6x faster than converting and reducing with numpy at
-    400,000 x 85, and 6.0x at 2M, because the streaming engine reduces morsels instead of materialising one
-    float64 matrix of the whole frame. Order statistics are bit-identical to the numpy reference and the
+    Skips the polars->pandas bridge entirely: measured 5.6x faster than converting and reducing with numpy at 400,000 x 85, and 6.0x at 2M, because the streaming
+    engine reduces morsels instead of materialising one float64 matrix of the whole frame. Order statistics are bit-identical to the numpy reference and the
     remaining stats agree to ~1e-16 -- see ``row_wise_summary_polars``'s module docstring for the table.
 
     Declines (returning ``False``) unless every frame is polars and the summary is the only active stage, so a
@@ -142,9 +132,8 @@ def _row_wise_summary_polars_fastpath(train, val, test, config, verbose: int = 1
         return train, val, test, False
 
     stats = getattr(config, "row_wise_summary_stats_list", None)
-    # The column list is pinned from TRAIN, exactly as the pandas path does: a column present only in val/test
-    # would otherwise widen that split's output and schema-drift the fitted pipeline against it.
-    # Same column rule as the pandas path: Boolean is promoted to int8 (numeric), all-null train columns are dropped.
+    # The column list is pinned from TRAIN, exactly as the pandas path does: a column present only in val/test would otherwise widen that split's output and
+    # schema-drift the fitted pipeline against it. Same column rule as the pandas path: Boolean is promoted to int8 (numeric), all-null train columns are dropped.
     cols = [c for c, dtype in zip(train.columns, train.dtypes) if dtype.is_numeric() or dtype == pl.Boolean]
     if cols:
         _null_counts = train.select(cols).null_count().row(0)
@@ -160,8 +149,7 @@ def _row_wise_summary_polars_fastpath(train, val, test, config, verbose: int = 1
         _use = [c for c in cols if c in _df.columns]
         if not _use:
             return _df
-        # Passed positionally rather than through a **kwargs dict: the dict's inferred value type is a
-        # union that mypy cannot match against the distinct parameter types.
+        # Passed positionally rather than through a **kwargs dict: the dict's inferred value type is a union that mypy cannot match against the distinct parameter types.
         _src = _df.with_columns([pl.col(c).cast(pl.Int8) for c in _use if c in _bool_cols])
         if stats:
             return _df.hstack(row_wise_summary_stats_polars(_src, _use, stats))
@@ -187,27 +175,21 @@ def _row_wise_summary_polars_fastpath(train, val, test, config, verbose: int = 1
 def _extension_relevant_polars_cols(df, config) -> Optional[list]:
     """Column subset of a POLARS frame that any extension stage can actually consume, or None if ``df`` isn't polars.
 
-    Every stage downstream of the polars->pandas bridge either needs a numeric column (the sklearn-bridge
-    steps and the row-wise aggregates, which run strictly after ``_filter_to_numeric`` has dropped
-    everything else) or is a declared ``tfidf_columns`` text column (vectorised into numeric features, then
-    dropped). A Categorical / Enum / String column that is neither is converted at full cost and discarded
-    a few steps later without ever being read.
+    Every stage downstream of the polars->pandas bridge either needs a numeric column (the sklearn-bridge steps and the row-wise aggregates, which run strictly
+    after ``_filter_to_numeric`` has dropped everything else) or is a declared ``tfidf_columns`` text column (vectorised into numeric features, then dropped). A
+    Categorical / Enum / String column that is neither is converted at full cost and discarded a few steps later without ever being read.
 
-    That waste is not marginal: ``to_pandas(split_blocks=True)`` materialises pl.Enum / pl.Categorical as
-    pandas ``object``, i.e. one Python ``str`` per cell. Measured on a production 2.7M-row frame, converting
-    23 such columns cost 3.9 minutes -- 80% of the whole pipeline phase -- and every one of those columns
-    was dropped by ``_filter_to_numeric`` immediately afterwards, with the drop's own WARN naming all 23.
-    Selecting the relevant subset in polars first is a cheap schema-level operation and skips the
-    materialisation entirely.
+    That waste is not marginal: ``to_pandas(split_blocks=True)`` materialises pl.Enum / pl.Categorical as pandas ``object``, i.e. one Python ``str`` per cell.
+    Measured on a production 2.7M-row frame, converting 23 such columns cost 3.9 minutes -- 80% of the whole pipeline phase -- and every one of those columns was
+    dropped by ``_filter_to_numeric`` immediately afterwards, with the drop's own WARN naming all 23. Selecting the relevant subset in polars first is a cheap
+    schema-level operation and skips the materialisation entirely.
     """
     if pl is None or not isinstance(df, pl.DataFrame):
         return None
-    # The preselect must not drop anything ``_filter_to_numeric`` keeps, so it mirrors that function's
-    # post-bridge pandas gate rather than a plain "is this numeric in polars" test. Boolean is the one
-    # dtype that disagrees in a way that matters: not ``is_numeric()`` in polars, but ``_filter_to_numeric``
-    # promotes bool -> int8 BEFORE its numeric gate, so bools survive there and must survive here.
-    # (Decimal is the harmless opposite: kept here, dropped by the pandas gate exactly as before. Duration
-    # is excluded on BOTH sides -- see ``_filter_to_numeric``'s timedelta note for why.)
+    # The preselect must not drop anything ``_filter_to_numeric`` keeps, so it mirrors that function's post-bridge pandas gate rather than a plain "is this numeric in
+    # polars" test. Boolean is the one dtype that disagrees in a way that matters: not ``is_numeric()`` in polars, but ``_filter_to_numeric`` promotes bool -> int8
+    # BEFORE its numeric gate, so bools survive there and must survive here. (Decimal is the harmless opposite: kept here, dropped by the pandas gate exactly as
+    # before. Duration is excluded on BOTH sides -- see ``_filter_to_numeric``'s timedelta note for why.)
     keep = [name for name, dtype in df.schema.items() if dtype.is_numeric() or dtype == pl.Boolean]
     _kept = set(keep)
     # TF-IDF consumes its text columns after the bridge, so they must survive the preselect.
@@ -221,11 +203,9 @@ def _extension_relevant_polars_cols(df, config) -> Optional[list]:
 def _boolish_object_columns(_df, columns=None) -> list:
     """Object-dtype columns whose non-null values are all booleans.
 
-    A polars Boolean with ANY null converts to pandas ``object`` -- pandas' own ``bool`` dtype cannot hold NA.
-    So ``select_dtypes(include="bool")`` misses it, the bool-to-int8 promotion below never fires, and the
-    numeric gate then drops it as "non-numeric". A production run lost ``hide_budget`` (476,193 False / 6 True /
-    2,217,431 null) exactly this way, while the log told the operator to encode it upstream -- it was already
-    boolean, just nullable.
+    A polars Boolean with ANY null converts to pandas ``object`` -- pandas' own ``bool`` dtype cannot hold NA. So ``select_dtypes(include="bool")`` misses it, the
+    bool-to-int8 promotion below never fires, and the numeric gate then drops it as "non-numeric". A production run lost ``hide_budget`` (476,193 False / 6 True /
+    2,217,431 null) exactly this way, while the log told the operator to encode it upstream -- it was already boolean, just nullable.
     """
     out = []
     for _c in (_df.columns if columns is None else columns):
@@ -234,8 +214,7 @@ def _boolish_object_columns(_df, columns=None) -> list:
         _vals = _df[_c].dropna()
         if _vals.empty:
             continue
-        # ``map(type)`` over a large column is one pass and only runs for object columns, of which a
-        # post-encoder frame has few.
+        # ``map(type)`` over a large column is one pass and only runs for object columns, of which a post-encoder frame has few.
         if set(_vals.map(type).unique()) <= {bool}:
             out.append(_c)
     return out
@@ -292,12 +271,10 @@ def _filter_to_numeric(_df, keep_cols=None):
     # A NULLABLE boolean arrives as object dtype (pandas bool cannot hold NA), so it is invisible to the
     # select_dtypes above and would be dropped by the numeric gate as if it were free text.
     _promote_boolish(_df, _boolish_object_columns(_df))
-    # ``select_dtypes(include="number")`` SELECTS timedelta64 (verified, pandas 2.3), but every downstream
-    # sklearn step then dies on it: the scaler/imputer stack calls ``np.result_type`` across the frame's
-    # dtypes and timedelta64 has no common dtype with float64, raising a DTypePromotionError from deep
-    # inside ``sklearn.utils.validation`` that names neither the column nor this pipeline. So a timedelta
-    # column never actually worked here -- it only chose between two failure modes. Exclude it explicitly
-    # so it takes the documented non-numeric path instead: dropped, with the WARN that names it.
+    # ``select_dtypes(include="number")`` SELECTS timedelta64 (verified, pandas 2.3), but every downstream sklearn step then dies on it: the scaler/imputer stack
+    # calls ``np.result_type`` across the frame's dtypes and timedelta64 has no common dtype with float64, raising a DTypePromotionError from deep inside
+    # ``sklearn.utils.validation`` that names neither the column nor this pipeline. So a timedelta column never actually worked here -- it only chose between two
+    # failure modes. Exclude it explicitly so it takes the documented non-numeric path instead: dropped, with the WARN that names it.
     _num_cols = [c for c in _df.select_dtypes(include="number").columns if not pd.api.types.is_timedelta64_dtype(_df[c])]
     _dropped = [c for c in _df.columns if c not in set(_num_cols)]
     return _df[_num_cols], _dropped
@@ -329,8 +306,7 @@ def apply_preprocessing_extensions(
 ) -> tuple[Any, Any, Any, Any]:
     """Apply shared sklearn-based extensions to train/val/test after the Polars-ds pipeline.
 
-    Returns (train, val, test, fitted_pipeline_or_None). Fastpath: when ``config``
-    is None OR has zero active stages, returns inputs untouched with None pipeline.
+    Returns (train, val, test, fitted_pipeline_or_None). Fastpath: when ``config`` is None OR has zero active stages, returns inputs untouched with None pipeline.
 
     ``out_row_wise_replay``, when provided, receives the pinned row-wise column list and the fitted extremality
     reference predict needs to reproduce the row-wise columns; see ``apply_row_wise_steps``.
@@ -364,11 +340,10 @@ def apply_preprocessing_extensions(
     _to_pandas = _apply_preprocessing__step1_know_they_slow(_fallback_warned)
 
     st.t0_to_pandas = timer()
-    # Narrow to the columns some stage can actually consume BEFORE paying the bridge (see
-    # ``_extension_relevant_polars_cols``): converting a Categorical/Enum column materialises one Python
-    # str per cell and every such column is dropped by ``_filter_to_numeric`` a few steps later anyway.
-    # Pinned from TRAIN's schema and reused for val/test so all three keep an identical column set --
-    # a per-split recompute could diverge exactly the way ``_filter_to_numeric``'s ``keep_cols`` guards against.
+    # Narrow to the columns some stage can actually consume BEFORE paying the bridge (see ``_extension_relevant_polars_cols``): converting a Categorical/Enum column
+    # materialises one Python str per cell and every such column is dropped by ``_filter_to_numeric`` a few steps later anyway. Pinned from TRAIN's schema and reused
+    # for val/test so all three keep an identical column set -- a per-split recompute could diverge exactly the way ``_filter_to_numeric``'s ``keep_cols`` guards
+    # against.
     st._keep_polars_cols = _extension_relevant_polars_cols(train_df, config)
     test_df, train_df, val_df = _apply_preprocessin_per_split_recompute_could(st._keep_polars_cols, train_df, val_df, test_df, verbose)
     st.train = _to_pandas(train_df)
@@ -379,27 +354,20 @@ def apply_preprocessing_extensions(
     if st.train is None:
         return train_df, val_df, test_df, None
 
-    # PySR symbolic regression (step 0). Runs BEFORE TF-IDF and the sklearn
-    # pipeline so that discovered equation features benefit from downstream
-    # scaling, polynomial expansion, etc.
+    # PySR symbolic regression (step 0). Runs BEFORE TF-IDF and the sklearn pipeline so that discovered equation features benefit from downstream scaling, polynomial
+    # expansion, etc.
     st._pysr_transformer_holder = []
     _apply_preprocessin_scaling_polynomial_expansion_etc(config, st.train, st.val, st.test, y_train, verbose, out_pysr_equations, st._pysr_transformer_holder)
     st._pysr_transformer = st._pysr_transformer_holder[0] if st._pysr_transformer_holder else None
 
-    # TF-IDF preflight: vectorize declared text columns and replace them with
-    # numeric features before downstream sklearn steps (which expect numeric).
+    # TF-IDF preflight: vectorize declared text columns and replace them with numeric features before downstream sklearn steps (which expect numeric).
     #
-    # Column-parity invariant: train, val, and
-    # test MUST emerge from TF-IDF with the same column set. Pre-fix the
-    # code only TF-IDF-expanded train and left val/test untouched when
-    # the text column happened to be missing from val/test (sparse splits,
-    # user typo in ``tfidf_columns`` matching only train's schema). Then
-    # the downstream sklearn Pipeline, fit on train with e.g. 5050
-    # columns, tried ``pipe.transform(val_with_50_cols)`` and raised a
-    # shape-mismatch error that traced back to the scaler -- not TF-IDF.
-    # Now: if a tfidf_column is missing from val/test, we skip it on
-    # train too (WARN with the consequence) so all three splits stay
-    # aligned. If it's a user typo, the typo WARN fires instead.
+    # Column-parity invariant: train, val, and test MUST emerge from TF-IDF with the same column set. Pre-fix the code only TF-IDF-expanded train and left val/test
+    # untouched when the text column happened to be missing from val/test (sparse splits, user typo in ``tfidf_columns`` matching only train's schema). Then the
+    # downstream sklearn Pipeline, fit on train with e.g. 5050 columns, tried ``pipe.transform(val_with_50_cols)`` and raised a shape-mismatch error that traced back
+    # to the scaler -- not TF-IDF.
+    # Now: if a tfidf_column is missing from val/test, we skip it on train too (WARN with the consequence) so all three splits stay aligned. If it's a user typo, the
+    # typo WARN fires instead.
     st.tfidf_pipes = {}
     st.test, st.train, st.val = _apply_preprocessin_aligned_user_typo_typo(config, st.train, st.val, st.test, st.tfidf_pipes, verbose)
 
@@ -413,9 +381,8 @@ def apply_preprocessing_extensions(
     steps = _build_extension_steps(config, n_features=st.n_features, random_state=st._ext_random_state)
     if not steps:
         if st._pysr_transformer is not None or st.tfidf_pipes:
-            # PySR / TF-IDF applied but no sklearn pipeline. Bundle so predict-time
-            # replay sees the PySR transformer; legacy raw-dict shape is used only
-            # when PySR is absent so untouched persisted artefacts keep loading.
+            # PySR / TF-IDF applied but no sklearn pipeline. Bundle so predict-time replay sees the PySR transformer; legacy raw-dict shape is used only when PySR is absent
+            # so untouched persisted artefacts keep loading.
             st.train, st.val, st.test = _with_passthrough((st.train, st.val, st.test), st._pre_filter, st._passthrough)
             if st._pysr_transformer is not None:
                 return st.train, st.val, st.test, PreprocessingExtensionsBundle(
@@ -423,10 +390,9 @@ def apply_preprocessing_extensions(
                 )
             return st.train, st.val, st.test, st.tfidf_pipes
         if st._row_wise_active:
-            # Row-wise summary-stats / extreme-columns steps added columns but no PySR / TF-IDF /
-            # sklearn-bridge stage ran. Return the augmented ``train``/``val``/``test`` (NOT the
-            # original ``train_df``/``val_df``/``test_df``) so the new columns survive -- the prior
-            # early-return here unconditionally discarded them since it only checked for PySR/TF-IDF.
+            # Row-wise summary-stats / extreme-columns steps added columns but no PySR / TF-IDF / sklearn-bridge stage ran. Return the augmented ``train``/``val``/``test``
+            # (NOT the original ``train_df``/``val_df``/``test_df``) so the new columns survive -- the prior early-return here unconditionally discarded them since it only
+            # checked for PySR/TF-IDF.
             st.train, st.val, st.test = _with_passthrough((st.train, st.val, st.test), st._pre_filter, st._passthrough)
             return st.train, st.val, st.test, None
         return train_df, val_df, test_df, None
@@ -467,17 +433,11 @@ def _apply_preprocessing_numeric_filter(st: _SimpleNamespace, verbose: int) -> N
             "unchanged to the model: %s.", len(st._passthrough), st._passthrough[:8],
         )
 
-    # All-null column filter. SimpleImputer(strategy="median") silently
-    # drops columns with no observed values
-    # (UserWarning: ``Skipping features without any observed values: ...``)
-    # which silently shrinks n_features BELOW the dim_reducer's clamped
-    # n_components. Surfaced by 1M-harness seed=99: PCA n_components
-    # clamped from 10 -> 7 based on pre-imputer n_features=8, but
-    # imputer then dropped x4 + x5 (both all-null in the synthetic
-    # frame's missingness pattern), leaving 6 features, and PCA's
-    # internal check raised n_components=7 vs n_features=6. Hoist the
-    # all-null drop into our filter so the dim_n_components clamp can
-    # see the post-imputation count up-front.
+    # All-null column filter. SimpleImputer(strategy="median") silently drops columns with no observed values (UserWarning: ``Skipping features without any observed
+    # values: ...``) which silently shrinks n_features BELOW the dim_reducer's clamped n_components. Surfaced by 1M-harness seed=99: PCA n_components clamped from 10
+    # -> 7 based on pre-imputer n_features=8, but imputer then dropped x4 + x5 (both all-null in the synthetic frame's missingness pattern), leaving 6 features, and
+    # PCA's internal check raised n_components=7 vs n_features=6. Hoist the all-null drop into our filter so the dim_n_components clamp can see the post-imputation
+    # count up-front.
     st.test, st.train, st.val = _apply_preprocessin_see_post_imputation_count(st.train, st.val, st.test)
     if verbose:
         logger.info("    apply_preprocessing_extensions.numeric_filter_and_null_drop done in %s", _elapsed_str(st.t0_numeric_filter))
@@ -486,27 +446,16 @@ def _apply_preprocessing_numeric_filter(st: _SimpleNamespace, verbose: int) -> N
 def _apply_preprocessing_clamp_config_and_seed(st: _SimpleNamespace, config: Any) -> Any:
     """Clamp the dim-reducer / polynomial settings to the post-filter frame and derive ``st._ext_random_state``; returns the adjusted config."""
     st.n_features = st.train.shape[1]
-    # Dim-reducer n_components clamp. PCA / TruncatedSVD / KernelPCA / NMF
-    # / FastICA / LDA etc. raise
-    # ``ValueError: n_components=K must be between 0 and min(n_samples,
-    # n_features)`` when the requested K exceeds the available feature
-    # count. The numeric-only filter above can reduce n_features below
-    # the user's configured dim_n_components (surfaced by 1M-harness
-    # seed=99: PCA n_components=10 on a 9-feature frame after cat_low /
-    # cat_mid were filtered). Clamp to min(n_features, n_samples,
-    # dim_n_components) and emit a WARN; the user explicitly chose
-    # dimensionality reduction, so silently dropping the step would be
-    # worse than running it at a lower K.
+    # Dim-reducer n_components clamp. PCA / TruncatedSVD / KernelPCA / NMF / FastICA / LDA etc. raise ``ValueError: n_components=K must be between 0 and
+    # min(n_samples, n_features)`` when the requested K exceeds the available feature count. The numeric-only filter above can reduce n_features below the user's
+    # configured dim_n_components (surfaced by 1M-harness seed=99: PCA n_components=10 on a 9-feature frame after cat_low / cat_mid were filtered). Clamp to
+    # min(n_features, n_samples, dim_n_components) and emit a WARN; the user explicitly chose dimensionality reduction, so silently dropping the step would be worse
+    # than running it at a lower K.
     config = _apply_preprocessin_worse_than_running_lower(config, st.train, st.n_features)
-    # iter-69 byte-aware polynomial auto-tune. ``memory_safety_max_features``
-    # gates by column count alone; on wide post-onehot frames at degree=2
-    # the column count stays under the cap but the dense
-    # (n_samples, projected) float64 array exceeds available RAM
-    # (iter-69 surfaced n=81000, projected=1711 -> 1.03 GiB allocation
-    # MemoryError). When ``memory_safety_max_bytes`` is set, compute the
-    # exact byte-cost via the same shape formula sklearn would use and
-    # auto-tune the polynomial step downward (flip interaction_only ->
-    # decrement degree -> skip) until the projected array fits.
+    # iter-69 byte-aware polynomial auto-tune. ``memory_safety_max_features`` gates by column count alone; on wide post-onehot frames at degree=2 the column count
+    # stays under the cap but the dense (n_samples, projected) float64 array exceeds available RAM (iter-69 surfaced n=81000, projected=1711 -> 1.03 GiB allocation
+    # MemoryError). When ``memory_safety_max_bytes`` is set, compute the exact byte-cost via the same shape formula sklearn would use and auto-tune the polynomial
+    # step downward (flip interaction_only -> decrement degree -> skip) until the projected array fits.
     st._byte_cap = getattr(config, "memory_safety_max_bytes", None)
     config = _apply_preprocessin_decrement_degree_skip_until(config, st._byte_cap, st.train, st.n_features)
 
@@ -535,12 +484,9 @@ def _apply_preprocessing_fit_sklearn_bridge(st: _SimpleNamespace, steps: list, c
     if verbose:
         logger.info("    apply_preprocessing_extensions.sklearn_bridge_pipeline done in %s", _elapsed_str(st.t0))
 
-    # Preserve named-transformer output column names so downstream
-    # diagnostics and feature-importance reports stay interpretable. Pre-fix
-    # we relabelled every column to ``ext_<i>`` which collapsed all
-    # provenance ("which scaler? which equation? which TF-IDF token?").
-    # sklearn>=1.3 exposes ``get_feature_names_out``; fall back to
-    # ``ext_<step>_<i>`` derived from the last step's name otherwise.
+    # Preserve named-transformer output column names so downstream diagnostics and feature-importance reports stay interpretable. Pre-fix we relabelled every column
+    # to ``ext_<i>`` which collapsed all provenance ("which scaler? which equation? which TF-IDF token?"). sklearn>=1.3 exposes ``get_feature_names_out``; fall back
+    # to ``ext_<step>_<i>`` derived from the last step's name otherwise.
     _build_output_column_names = _apply_preprocessing__step2_ext_step_derived(pipe, steps)
 
     _to_df = _apply_preprocessing__step3_stage_recoverable_ext(_build_output_column_names, pipe, config)
@@ -550,22 +496,17 @@ def _apply_preprocessing_fit_sklearn_bridge(st: _SimpleNamespace, steps: list, c
     st.test_out = _to_df(st.test_arr, st.test)
     pipe._mlframe_passthrough_columns_ = st._passthrough  # predict re-attaches the same columns after the transform
     st.train_out, st.val_out, st.test_out = _with_passthrough((st.train_out, st.val_out, st.test_out), st._pre_filter, st._passthrough)
-    # Two-level verbosity: caller-side ``verbose`` (function-level kill switch)
-    # AND ``config.verbose_logging`` (per-config opt-out for this stage when
-    # batching many folds whose output would drown the log). WARN paths above
-    # (skipped_typo / split_mismatch) are intentionally NOT gated -- those are
-    # configuration errors the user must see.
+    # Two-level verbosity: caller-side ``verbose`` (function-level kill switch) AND ``config.verbose_logging`` (per-config opt-out for this stage when batching many
+    # folds whose output would drown the log). WARN paths above (skipped_typo / split_mismatch) are intentionally NOT gated -- those are configuration errors the user
+    # must see.
     if verbose and config.verbose_logging:
         elapsed = timer() - st.t0
         logger.info(
             "Applied preprocessing extensions (%d stages) -- train %s, %.2fs",
             len(steps), st.train_out.shape, elapsed,
         )
-    # Bundle PySR transformer / TFIDF dict alongside the sklearn pipe so
-    # predict-time replay can re-emit symbolic columns BEFORE the TF-IDF /
-    # sklearn replay. Without the bundle, the persisted artefact dropped the
-    # PySR step and predict frames silently lacked the pysr_* columns the
-    # model was trained on.
+    # Bundle PySR transformer / TFIDF dict alongside the sklearn pipe so predict-time replay can re-emit symbolic columns BEFORE the TF-IDF / sklearn replay. Without
+    # the bundle, the persisted artefact dropped the PySR step and predict frames silently lacked the pysr_* columns the model was trained on.
     if st._pysr_transformer is not None or st.tfidf_pipes:
         return st.train_out, st.val_out, st.test_out, PreprocessingExtensionsBundle(
             pysr=st._pysr_transformer, tfidf=st.tfidf_pipes or None, sklearn_pipe=pipe,
@@ -612,8 +553,7 @@ def _apply_preprocessing__step2_ext_step_derived(pipe, steps):
                 return [str(n) for n in names]
         except (AttributeError, ValueError, NotImplementedError):
             pass
-        # Fallback: tag with the final transformer's step name so at least
-        # the stage is recoverable (e.g. ``ext_dim_reducer_3``).
+        # Fallback: tag with the final transformer's step name so at least the stage is recoverable (e.g. ``ext_dim_reducer_3``).
         last_step_name = steps[-1][0] if steps else "ext"
         return [f"ext_{last_step_name}_{i}" for i in range(n_cols)]
     return _build_output_column_names
@@ -625,9 +565,8 @@ def _apply_preprocessing__step3_stage_recoverable_ext(_build_output_column_names
         """Wrap the pipeline's transformed array back into a DataFrame matching ``template``'s index, using named columns from ``_build_output_column_names`` and preserving sparsity as a Sparse-dtype DataFrame when the array is still scipy-sparse."""
         if arr is None:
             return None
-        # sklearn pipeline output may still be sparse if no dim_reducer was
-        # configured (PCA/TruncatedSVD/etc densify; pass-through stages preserve
-        # sparsity). Wrap into a Sparse-dtype DataFrame when keep-sparse is on.
+        # sklearn pipeline output may still be sparse if no dim_reducer was configured (PCA/TruncatedSVD/etc densify; pass-through stages preserve sparsity). Wrap into a
+        # Sparse-dtype DataFrame when keep-sparse is on.
         try:
             import scipy.sparse as _sp
             _is_sparse = _sp.issparse(arr)
@@ -702,10 +641,8 @@ def _apply_preprocessin_scaling_polynomial_expansion_etc(config, train, val, tes
 
     if getattr(config, "pysr_enabled", False):
         t0_pysr = timer()
-        # _apply_pysr_fe mutates train/val/test in place; its return value
-        # (the new column names) is intentionally discarded here. The fitted
-        # PySRTransformer is captured via the out_transformer holder so the
-        # caller can persist it in extensions_pipeline for predict-time replay.
+        # _apply_pysr_fe mutates train/val/test in place; its return value (the new column names) is intentionally discarded here. The fitted PySRTransformer is captured
+        # via the out_transformer holder so the caller can persist it in extensions_pipeline for predict-time replay.
         _apply_pysr_fe(
             train_df=train, val_df=val, test_df=test,
             y_train=y_train,
@@ -735,9 +672,7 @@ def _apply_preprocessin_aligned_user_typo_typo(config, train, val, test, tfidf_p
             if col not in train_has:
                 skipped_typo.append(col)
                 continue
-            # If val/test exist and one of them lacks the column, we can't
-            # produce aligned TF-IDF features across splits. Skip the col
-            # entirely rather than silently diverge.
+            # If val/test exist and one of them lacks the column, we can't produce aligned TF-IDF features across splits. Skip the col entirely rather than silently diverge.
             if val is not None and val_has is not None and col not in val_has:
                 skipped_split_mismatch.append((col, "val"))
                 continue
@@ -763,18 +698,13 @@ def _apply_preprocessin_aligned_user_typo_typo(config, train, val, test, tfidf_p
                 len(skipped_split_mismatch), skipped_split_mismatch,
             )
 
-        # When ``tfidf_keep_sparse=True`` (default), the per-column TF-IDF
-        # csr_matrix is wrapped as a pandas Sparse DataFrame; downstream
-        # sparse-aware backends extract csr without densifying. At
-        # ``max_features=5000`` on 1M rows this is ~40 GB dense vs ~hundreds
-        # of MB sparse. When False, retain the legacy ``.toarray()`` path.
+        # When ``tfidf_keep_sparse=True`` (default), the per-column TF-IDF csr_matrix is wrapped as a pandas Sparse DataFrame; downstream sparse-aware backends extract
+        # csr without densifying. At ``max_features=5000`` on 1M rows this is ~40 GB dense vs ~hundreds of MB sparse. When False, retain the legacy ``.toarray()`` path.
         _keep_sparse = bool(getattr(config, "tfidf_keep_sparse", True))
 
         def _spmatrix_to_df(spmat, columns, index):
-            """Return a DataFrame whose ``columns`` are sparse-dtype when
-            ``_keep_sparse`` is on, dense otherwise. Sparse-dtype DataFrames
-            keep ``.columns`` and ``.index`` semantics; consumers densify
-            implicitly via ``.to_numpy()``."""
+            """Return a DataFrame whose ``columns`` are sparse-dtype when ``_keep_sparse`` is on, dense otherwise. Sparse-dtype DataFrames keep ``.columns`` and ``.index``
+            semantics; consumers densify implicitly via ``.to_numpy()``."""
             if _keep_sparse:
                 return sparse_df_from_spmatrix(spmat, columns, index)
             return pd.DataFrame(spmat.toarray(), columns=columns, index=index)
@@ -793,8 +723,7 @@ def _apply_preprocessin_aligned_user_typo_typo(config, train, val, test, tfidf_p
             train = train.drop(columns=[col]).join(tfidf_train_df)
             for split_name, split_df in (("val", val), ("test", test)):
                 if split_df is not None:
-                    # Column presence was verified above in `usable_cols`
-                    # filtering; this branch is now guaranteed safe.
+                    # Column presence was verified above in `usable_cols` filtering; this branch is now guaranteed safe.
                     text_arr = split_df[col].fillna("").astype(str).values
                     tfidf_sparse = vec.transform(text_arr)
                     new_split_df = _spmatrix_to_df(tfidf_sparse, columns=new_cols, index=split_df.index)

@@ -1,25 +1,21 @@
 """A4-4 su_seeded_interactions (ShapProxiedFS) -- cheap falsifiable test.
 
 PRODUCTION FACT (read-only from shap_proxied_fs.py:1500 + _shap_proxy_interactions.py):
-  ShapProxiedFS's interaction_aware objective ADDS candidate subsets ranked by the SHAP-interaction
-  coalition value ``base + sum_{i,k in S} Phi_ik`` -- but it is GATED to ``phi.shape[1] <=
-  max_interaction_features`` (default 16) because the interaction tensor Phi is (n, P, P) -- O(P^2)
-  memory + compute. Round-3 verdict: raising the gate engages a prohibitively slow O(P^2) TreeSHAP
-  tensor on wide data, so interaction_aware is a no-op default.
+  ShapProxiedFS's interaction_aware objective ADDS candidate subsets ranked by the SHAP-interaction coalition value ``base + sum_{i,k in S} Phi_ik`` -- but it is
+  GATED to ``phi.shape[1] <= max_interaction_features`` (default 16) because the interaction tensor Phi is (n, P, P) -- O(P^2) memory + compute. Round-3 verdict:
+  raising the gate engages a prohibitively slow O(P^2) TreeSHAP tensor on wide data, so interaction_aware is a no-op default.
 
 A4-4 PROPOSAL: a CHEAP pairwise-SU screen picks the top-K candidate interaction PAIRS first, then run
   the interaction objective on ONLY those K pairs (a sparse tensor over K pairs, not the dense PxP).
   This decouples the interaction recall win from the O(P^2) wall.
 
 THE WHOLE IDEA HINGES ON ONE FALSIFIABLE PREMISE:
-  Does a cheap pairwise-SU(a, b ; y) screen actually RANK the true interaction operand pairs near the
-  top, on data where each operand has ~0 MARGINAL signal? If the screen cannot find {ia, ib} cheaply,
-  there is nothing to seed and the idea is dead -- with NO need to build the sparse-tensor machinery.
+  Does a cheap pairwise-SU(a, b ; y) screen actually RANK the true interaction operand pairs near the top, on data where each operand has ~0 MARGINAL signal? If
+  the screen cannot find {ia, ib} cheaply, there is nothing to seed and the idea is dead -- with NO need to build the sparse-tensor machinery.
 
 So this bench measures the screen's discriminative power directly + the downstream recall lift of
   seeding the product columns the screen proposes. Three beds:
-   (1) designed pure-interaction bed y=sign(a*b): operands have EXACTLY 0 marginal MI -- the hardest
-       case + the exact regime interaction_aware exists for.
+   (1) designed pure-interaction bed y=sign(a*b): operands have EXACTLY 0 marginal MI -- the hardest case + the exact regime interaction_aware exists for.
    (2) hard_synth: ia*ib operands buried in 200 noise + linear/weak signal (the real split-signal bed).
    (3) synth: inf_4*inf_5 operands among redundant clusters + noise.
 
@@ -72,10 +68,9 @@ def _su(a, b):
 def pairwise_su_screen(X, y, top_k=20, nbins=8, max_cols=120):
     """A4-4 SCREEN: rank feature pairs by how much their JOINT bin carries about y BEYOND the marginals.
 
-    For each pair (a,b): synergy_su = SU(joint_bin(a,b); y) - max(SU(a;y), SU(b;y)).
-    A pure interaction (operands ~0 marginal SU, high joint SU) scores high; two strong-marginal but
-    non-interacting cols score ~0 (joint adds nothing past the better marginal). O(P) marginal bins +
-    O(P^2) cheap discrete-SU on bins (no model, no TreeSHAP). Cap cols to keep the pair scan bounded.
+    For each pair (a,b): synergy_su = SU(joint_bin(a,b); y) - max(SU(a;y), SU(b;y)). A pure interaction (operands ~0 marginal SU, high joint SU) scores high; two
+    strong-marginal but non-interacting cols score ~0 (joint adds nothing past the better marginal). O(P) marginal bins + O(P^2) cheap discrete-SU on bins (no
+    model, no TreeSHAP). Cap cols to keep the pair scan bounded.
     """
     cols = list(X.columns)
     yb = _qbin(np.asarray(y), nbins=min(nbins, max(2, len(np.unique(y)))))

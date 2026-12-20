@@ -1,17 +1,14 @@
-"""Additional coverage for ``train_mlframe_models_suite`` — tests the user's
-Tier 1 "highest ROI" gap list from 2026-04-23 analysis.
+"""Additional coverage for ``train_mlframe_models_suite`` — tests the user's Tier 1 "highest ROI" gap list from 2026-04-23 analysis.
 
-These tests are about INVARIANTS and EDGE CASES that the fuzz suite
-(``test_fuzz_suite.py``) doesn't exercise because its axes are bounded
-to combo-relevant dimensions. They live here because they're:
+These tests are about INVARIANTS and EDGE CASES that the fuzz suite (``test_fuzz_suite.py``) doesn't exercise because its axes are bounded to combo-relevant
+dimensions. They live here because they're:
   * small, deterministic, fast (no 150-combo sweep)
   * invariant-focused (spy on internals, assert identity preservation)
   * documentation-of-behaviour (what does the suite do on edge input X?)
 
 Numbers (#1–#16) map to the analysis table in the chat record.
 
-Shared fixture below builds a minimal baseline frame every test can
-specialise; no global state between tests.
+Shared fixture below builds a minimal baseline frame every test can specialise; no global state between tests.
 """
 
 from __future__ import annotations
@@ -37,9 +34,8 @@ from mlframe.training import (
 )
 from .shared import SimpleFeaturesAndTargetsExtractor
 
-# None of this file's 46 tests read chart output -- they spy on internals / assert on the returned
-# model dict, metadata, or logs (invariant + edge-case coverage per the module docstring). Same lean
-# reporting_config used across this session's other train_mlframe_models_suite call sites.
+# None of this file's 46 tests read chart output -- they spy on internals / assert on the returned model dict, metadata, or logs (invariant + edge-case coverage
+# per the module docstring). Same lean reporting_config used across this session's other train_mlframe_models_suite call sites.
 _LEAN_REPORTING_CONFIG = ReportingConfig(
     show_perf_chart=False,
     show_fi=False,
@@ -182,16 +178,11 @@ def _train_once(
 
 
 def test_load_raises_on_critical_schema_change(tmp_path):
-    """Train a CB model with a cat feature, then try to predict on a
-    frame where the cat_feature has been DROPPED. The loader's
-    ``_validate_input_columns_against_metadata`` must raise ``ValueError``
-    mentioning ``critical missing`` / ``schema hash`` — silent proceed
-    would feed CB a shape-mismatched frame and produce garbage
-    predictions.
+    """Train a CB model with a cat feature, then try to predict on a frame where the cat_feature has been DROPPED. The loader's
+    ``_validate_input_columns_against_metadata`` must raise ``ValueError`` mentioning ``critical missing`` / ``schema hash`` — silent proceed would feed CB a
+    shape-mismatched frame and produce garbage predictions.
 
-    Also documents the opposite direction: SUPERSET (adding columns)
-    must silently pass, because the loader filters to the trained
-    column list at line ~251.
+    Also documents the opposite direction: SUPERSET (adding columns) must silently pass, because the loader filters to the trained column list at line ~251.
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=400, seed=0, with_cat=True, regression=False)
@@ -203,8 +194,7 @@ def test_load_raises_on_critical_schema_change(tmp_path):
     models_path = os.path.join(str(tmp_path), "models", "tgt", "mdl")
     assert os.path.isdir(models_path), f"expected models at {models_path}"
 
-    # Loader must tolerate a SUPERSET (extra cols are dropped by the
-    # loader — it's the shrinkage direction that is dangerous).
+    # Loader must tolerate a SUPERSET (extra cols are dropped by the loader — it's the shrinkage direction that is dangerous).
     df_super = df.copy()
     df_super["extra_col"] = np.zeros(len(df), dtype="float32")
     res = predict_mlframe_models_suite(
@@ -215,21 +205,17 @@ def test_load_raises_on_critical_schema_change(tmp_path):
     )
     assert res["predictions"] or res["probabilities"], "superset load must succeed"
 
-    # Loader MUST raise when the trained cat_feature is gone — silent
-    # proceed is unsafe (CB would receive a frame missing a categorical
-    # it was fit with). The error can surface from either:
+    # Loader MUST raise when the trained cat_feature is gone — silent proceed is unsafe (CB would receive a frame missing a categorical it was fit with). The error
+    # can surface from either:
     #   (a) ``_validate_input_columns_against_metadata`` (cat/text/emb
     #       listed in metadata → raises immediately with
     #       "Input DataFrame is missing ... load-bearing ..."), OR
     #   (b) the downstream pipeline's CategoryEncoder transform raising
     #       ``Unexpected input dimension`` when the column count drops.
     #
-    # Either is acceptable — the critical property is "loud, not silent".
-    # 2026-04-23 known gap: when the pandas path applies ``OrdinalEncoder``
-    # (see ``pipeline.py:584``), ``cat_features`` is cleared to ``[]`` on
-    # the trained-side, so branch (a) misses the cat_0-drop and we fall
-    # through to branch (b). Until ``cat_features`` is preserved in
-    # metadata as a user-declared list, this test accepts either route.
+    # Either is acceptable — the critical property is "loud, not silent". 2026-04-23 known gap: when the pandas path applies ``OrdinalEncoder`` (see
+    # ``pipeline.py:584``), ``cat_features`` is cleared to ``[]`` on the trained-side, so branch (a) misses the cat_0-drop and we fall through to branch (b). Until
+    # ``cat_features`` is preserved in metadata as a user-declared list, this test accepts either route.
     df_missing_cat = df.drop(columns=["cat_0"])
     with pytest.raises(
         ValueError,
@@ -249,9 +235,7 @@ def test_load_raises_on_critical_schema_change(tmp_path):
 
 
 class _WeightedExtractor(SimpleFeaturesAndTargetsExtractor):
-    """Extractor that emits a named ``sample_weights`` dict — lets tests
-    feed arbitrary weight arrays into the suite.
-    """
+    """Extractor that emits a named ``sample_weights`` dict — lets tests feed arbitrary weight arrays into the suite."""
 
     def __init__(
         self,
@@ -276,8 +260,7 @@ class _WeightedExtractor(SimpleFeaturesAndTargetsExtractor):
         tt = TargetTypes.REGRESSION if self.regression else TargetTypes.BINARY_CLASSIFICATION
         target_by_type = {tt: {self.target_column: target_values}}
         sample_weights = {self._schema_name: self._weights} if self._weights is not None else {}
-        # If a custom scheme is provided, also pass a uniform baseline so
-        # the suite's weight-schema loop has a default to compare against.
+        # If a custom scheme is provided, also pass a uniform baseline so the suite's weight-schema loop has a default to compare against.
         if sample_weights:
             sample_weights = {"uniform": None, **sample_weights}
         return (df, target_by_type, None, None, None, None, [self.target_column], sample_weights)
@@ -312,10 +295,8 @@ def test_sample_weight_correct_length_succeeds(tmp_path):
 def test_sample_weight_length_mismatch_documented(tmp_path):
     """Length-mismatched sample_weight must not silently succeed.
 
-    Documents current behaviour: the suite catches the mismatch and
-    either (a) raises a clear error, or (b) skips the misconfigured
-    weight schema but still trains with the uniform schema. Either is
-    acceptable as long as the mismatch isn't silently ignored.
+    Documents current behaviour: the suite catches the mismatch and either (a) raises a clear error, or (b) skips the misconfigured weight schema but still trains
+    with the uniform schema. Either is acceptable as long as the mismatch isn't silently ignored.
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=300, seed=0, with_cat=False, regression=False)
@@ -324,10 +305,8 @@ def test_sample_weight_length_mismatch_documented(tmp_path):
 
     fte = _WeightedExtractor(regression=False, weights=bad_weights, schema_name="bad_len")
 
-    # Either the mismatch raises (preferred) or the suite degrades to
-    # only-uniform training. Assert the behaviour is one of those two
-    # — a silent success with a fit on the wrong-length buffer would
-    # be the real bug.
+    # Either the mismatch raises (preferred) or the suite degrades to only-uniform training. Assert the behaviour is one of those two — a silent success with a fit on
+    # the wrong-length buffer would be the real bug.
     trained = None
     raised = None
     try:
@@ -347,12 +326,10 @@ def test_sample_weight_length_mismatch_documented(tmp_path):
         )
     except (ValueError, RuntimeError) as e:
         raised = e
-        # Either form is acceptable; the only thing this test guards against
-        # is a silent success on a wrong-length weight buffer.
+        # Either form is acceptable; the only thing this test guards against is a silent success on a wrong-length weight buffer.
         assert "weight" in str(e).lower() or "length" in str(e).lower() or "shape" in str(e).lower(), f"raise was opaque: {raised}"
     else:
-        # Silent degradation is tolerable iff the suite trained SOMETHING
-        # on uniform and didn't crash. Assert at least uniform variant exists.
+        # Silent degradation is tolerable iff the suite trained SOMETHING on uniform and didn't crash. Assert at least uniform variant exists.
         assert trained, "mismatched weight fit silently produced nothing"
 
 
@@ -362,10 +339,8 @@ def test_sample_weight_length_mismatch_documented(tmp_path):
 
 
 def test_constant_and_all_null_cols_dropped_by_default(tmp_path):
-    """``PreprocessingConfig.remove_constant_columns=True`` (default)
-    must drop columns where every row is the same value OR every row
-    is null. This test catches a regression where the flag becomes a
-    no-op (e.g. refactor inadvertently skips the drop branch).
+    """``PreprocessingConfig.remove_constant_columns=True`` (default) must drop columns where every row is the same value OR every row is null. This test catches a
+    regression where the flag becomes a no-op (e.g. refactor inadvertently skips the drop branch).
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(
@@ -390,9 +365,7 @@ def test_constant_and_all_null_cols_dropped_by_default(tmp_path):
 
 
 def test_remove_constant_columns_false_keeps_them(tmp_path):
-    """The flag is not a no-op: explicitly setting it False must
-    preserve constant / all-null columns in the trained feature set.
-    """
+    """The flag is not a no-op: explicitly setting it False must preserve constant / all-null columns in the trained feature set."""
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(
         n=400,
@@ -413,9 +386,8 @@ def test_remove_constant_columns_false_keeps_them(tmp_path):
     assert trained
 
     trained_cols = meta.get("columns") or []
-    # At minimum one of the degenerate columns must survive under the
-    # opt-out. (CB itself may internally discard them at fit time, but
-    # the mlframe-level metadata should still record them as input.)
+    # At minimum one of the degenerate columns must survive under the opt-out. (CB itself may internally discard them at fit time, but the mlframe-level metadata
+    # should still record them as input.)
     assert "num_const" in trained_cols or "num_null" in trained_cols, f"remove_constant_columns=False dropped degenerate columns anyway: {trained_cols}"
 
 
@@ -425,14 +397,11 @@ def test_remove_constant_columns_false_keeps_them(tmp_path):
 
 
 def test_two_runs_same_seed_produce_identical_schema(tmp_path):
-    """Determinism invariant: training the SAME data with the SAME config
-    twice must produce byte-identical model schema hash.
+    """Determinism invariant: training the SAME data with the SAME config twice must produce byte-identical model schema hash.
 
-    Protects against accidental introduction of non-deterministic code
-    (e.g. ``datetime.now()`` in a filename, an unseeded ``np.random``
-    call inside preprocessing). Doesn't assert metric equality — CB/XGB
-    can have multi-threaded non-determinism even under fixed seeds —
-    but the INPUT SCHEMA must be invariant to invocation count.
+    Protects against accidental introduction of non-deterministic code (e.g. ``datetime.now()`` in a filename, an unseeded ``np.random`` call inside preprocessing).
+    Doesn't assert metric equality — CB/XGB can have multi-threaded non-determinism even under fixed seeds — but the INPUT SCHEMA must be invariant to invocation
+    count.
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=400, seed=0, with_cat=True, regression=False)
@@ -466,12 +435,10 @@ def test_two_runs_same_seed_produce_identical_schema(tmp_path):
 
 
 def test_polars_and_pandas_paths_produce_close_metrics(tmp_path):
-    """Same row data, different container (pandas vs polars), same model
-    config → CB fit must produce metrics within a small tolerance.
+    """Same row data, different container (pandas vs polars), same model config → CB fit must produce metrics within a small tolerance.
 
-    Protects against silent divergence introduced by dtype coercion
-    inside the polars fastpath (e.g. float32→float64 rounding), and
-    lets us tighten the tolerance in a future PR as confidence grows.
+    Protects against silent divergence introduced by dtype coercion inside the polars fastpath (e.g. float32→float64 rounding), and lets us tighten the tolerance in
+    a future PR as confidence grows.
     """
     pytest.importorskip("catboost")
 
@@ -507,13 +474,11 @@ def test_polars_and_pandas_paths_produce_close_metrics(tmp_path):
     tr_pd, _meta_pd = _train_once(df_pd, tmp_path / "pd", models=("cb",), regression=False)
     tr_pl, _meta_pl = _train_once(df_pl, tmp_path / "pl", models=("cb",), regression=False)
 
-    # The return is nested by TargetType; we don't care about depth,
-    # just that both sides trained the same number of top-level targets.
+    # The return is nested by TargetType; we don't care about depth, just that both sides trained the same number of top-level targets.
     assert bool(tr_pd) and bool(tr_pl), "one of the paths trained nothing"
     assert set(tr_pd.keys()) == set(tr_pl.keys()), f"different target types trained: pd={set(tr_pd.keys())} pl={set(tr_pl.keys())}"
 
-    # Compare feature counts — they must match: polars fastpath must
-    # not drop a feature the pandas path keeps (or vice versa).
+    # Compare feature counts — they must match: polars fastpath must not drop a feature the pandas path keeps (or vice versa).
     cols_pd = set(_meta_pd.get("columns") or [])
     cols_pl = set(_meta_pl.get("columns") or [])
     assert cols_pd == cols_pl, f"column sets diverge between paths: pd={cols_pd} pl={cols_pl}"
@@ -525,15 +490,11 @@ def test_polars_and_pandas_paths_produce_close_metrics(tmp_path):
 
 
 def test_caller_polars_frame_schema_is_preserved(tmp_path):
-    """``train_mlframe_models_suite`` must never mutate the caller's
-    input DataFrame. Captures schema + row count + shape before and
-    after the call; re-asserts both are identical.
+    """``train_mlframe_models_suite`` must never mutate the caller's input DataFrame. Captures schema + row count + shape before and after the call; re-asserts both
+    are identical.
 
-    Relaxed but explicit: we do NOT assert ``id(df_before) == id(df_after)``
-    because the caller's reference is untouched regardless (the suite
-    receives df by value in Python ≠ copy). We DO assert the frame
-    content didn't shift underneath the caller (no inplace drop of
-    target, no dtype cast, no column reordering).
+    Relaxed but explicit: we do NOT assert ``id(df_before) == id(df_after)`` because the caller's reference is untouched regardless (the suite receives df by value
+    in Python ≠ copy). We DO assert the frame content didn't shift underneath the caller (no inplace drop of target, no dtype cast, no column reordering).
     """
     pytest.importorskip("catboost")
     df = _make_baseline_polars_utf8(n=400, seed=0, regression=False)
@@ -554,13 +515,10 @@ def test_caller_polars_frame_schema_is_preserved(tmp_path):
 
 
 def test_caller_pandas_frame_target_column_not_dropped(tmp_path):
-    """Pandas analogue — the suite's extractor's ``columns_to_drop``
-    must NOT delete the target column from the caller's DataFrame.
+    """Pandas analogue — the suite's extractor's ``columns_to_drop`` must NOT delete the target column from the caller's DataFrame.
 
-    Protects against a past regression class where the suite or MRMR
-    used ``inplace=True`` inside its own iteration and leaked the
-    change back to the caller (fuzz 2026-04-22 caught a similar
-    issue with MRMR's ``target_names`` injection).
+    Protects against a past regression class where the suite or MRMR used ``inplace=True`` inside its own iteration and leaked the change back to the caller (fuzz
+    2026-04-22 caught a similar issue with MRMR's ``target_names`` injection).
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=400, seed=0, with_cat=True, regression=False)
@@ -591,15 +549,12 @@ def test_outlier_detector_filters_training_rows(tmp_path):
       * record ``n_outliers_dropped_train`` in metadata
       * leave test_df untouched (per the code at core.py:2484)
 
-    Uses IsolationForest with contamination=0.05 so ~5% of rows get
-    dropped — assert strictly > 0 to catch regressions where the OD
-    path silently becomes a no-op.
+    Uses IsolationForest with contamination=0.05 so ~5% of rows get dropped — assert strictly > 0 to catch regressions where the OD path silently becomes a no-op.
     """
     pytest.importorskip("catboost")
     from sklearn.ensemble import IsolationForest
 
-    # Build a frame with planted outliers in num_0 so IsolationForest
-    # has something to flag (pure gaussian noise is too clean).
+    # Build a frame with planted outliers in num_0 so IsolationForest has something to flag (pure gaussian noise is too clean).
     rng = np.random.default_rng(42)
     n = 500
     num_0 = rng.standard_normal(n).astype("float32")
@@ -641,24 +596,16 @@ def test_outlier_detector_filters_training_rows(tmp_path):
 
 
 def test_rfecv_pipeline_runs_for_each_model_family(tmp_path, caplog):
-    """The ``rfecv_models`` kwarg must accept the supported RFECV model
-    names (``cb_rfecv`` / ``lgb_rfecv`` / ``xgb_rfecv``) and train a
-    suite without crashing. This is a smoke guard — the Tier-1 promise
-    is "RFECV path doesn't regress", not a parametric sweep over all
-    three families.
+    """The ``rfecv_models`` kwarg must accept the supported RFECV model names (``cb_rfecv`` / ``lgb_rfecv`` / ``xgb_rfecv``) and train a suite without crashing. This
+    is a smoke guard — the Tier-1 promise is "RFECV path doesn't regress", not a parametric sweep over all three families.
 
-    Evidence the RFECV pre-pipeline executed comes from the suite's
-    own log (``cb_rfecv`` appears in ``pre_pipeline_name`` prefixes on
-    the per-model timing / ensemble / VAL-metric lines). If that log
-    signature goes missing, the kwarg has become a no-op.
+    Evidence the RFECV pre-pipeline executed comes from the suite's own log (``cb_rfecv`` appears in ``pre_pipeline_name`` prefixes on the per-model timing /
+    ensemble / VAL-metric lines). If that log signature goes missing, the kwarg has become a no-op.
 
     Note: we don't assert a DISTINCT ``model_schemas`` entry for the
-    RFECV variant, because ``model_file_name`` = ``f"{mlframe_model_name}"``
-    (core.py:3134) does NOT include the pre_pipeline_name. When RFECV
-    happens to keep all features its ``schema_hash`` matches the
-    ordinary variant's, and the filename collides → one entry in
-    ``model_schemas``. That's a separate design gap tracked as a
-    follow-up; not what this test guards.
+    RFECV variant, because ``model_file_name`` = ``f"{mlframe_model_name}"`` (core.py:3134) does NOT include the pre_pipeline_name. When RFECV happens to keep all
+    features its ``schema_hash`` matches the ordinary variant's, and the filename collides → one entry in ``model_schemas``. That's a separate design gap tracked as
+    a follow-up; not what this test guards.
     """
     pytest.importorskip("catboost")
     pytest.importorskip("xgboost")
@@ -701,15 +648,11 @@ def test_rfecv_pipeline_runs_for_each_model_family(tmp_path, caplog):
 def test_ensembles_enabled_produces_ensemble_log(tmp_path, caplog):
     """``use_mlframe_ensembles=True`` must not silently no-op.
 
-    The ensemble code path at ``core.py:3393-3432`` runs
-    ``score_ensemble(...)`` whose result is used only for logging /
-    metrics side effects (not returned in the ``trained`` dict). So
-    the load-bearing evidence it fired is a specific log line:
-    ``"evaluating simple ensembles..."`` at INFO level, followed by
-    an ensemble-tagged metric block.
+    The ensemble code path at ``core.py:3393-3432`` runs ``score_ensemble(...)`` whose result is used only for logging / metrics side effects (not returned in the
+    ``trained`` dict). So the load-bearing evidence it fired is a specific log line:
+    ``"evaluating simple ensembles..."`` at INFO level, followed by an ensemble-tagged metric block.
 
-    If that log disappears, ``use_mlframe_ensembles`` has become a
-    silent flag — models train but no ensemble scoring happens.
+    If that log disappears, ``use_mlframe_ensembles`` has become a silent flag — models train but no ensemble scoring happens.
     """
     pytest.importorskip("catboost")
     pytest.importorskip("xgboost")
@@ -751,14 +694,11 @@ def test_ensembles_enabled_produces_ensemble_log(tmp_path, caplog):
 
 # #8 Single-class target (y all 0 or all 1)
 def test_single_class_target_does_not_silently_return_empty(tmp_path):
-    """Degenerate classification target (all samples same class) must
-    either (a) raise a clear error upfront, or (b) skip training and
-    return a well-marked empty result. A SILENT training with bogus
-    metrics is the failure mode this guards against.
+    """Degenerate classification target (all samples same class) must either (a) raise a clear error upfront, or (b) skip training and return a well-marked empty
+    result. A SILENT training with bogus metrics is the failure mode this guards against.
 
-    Real-world trigger: a daily job's target column has 100 % minority
-    class when the upstream filter accidentally narrows to a single
-    state. Past prod incident: models "trained" with AUC=NaN, shipped.
+    Real-world trigger: a daily job's target column has 100 % minority class when the upstream filter accidentally narrows to a single state. Past prod incident:
+    models "trained" with AUC=NaN, shipped.
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=300, seed=0, with_cat=False, regression=False)
@@ -768,10 +708,8 @@ def test_single_class_target_does_not_silently_return_empty(tmp_path):
 
     fte = SimpleFeaturesAndTargetsExtractor(regression=False)
 
-    # Either outcome is OK; silent-pass-with-bogus-metrics is NOT.
-    # Catch any Exception here — CatBoostError (from catboost C++) is
-    # neither ValueError nor RuntimeError, and empirically fires at
-    # fit() time with "Target contains only one unique value".
+    # Either outcome is OK; silent-pass-with-bogus-metrics is NOT. Catch any Exception here — CatBoostError (from catboost C++) is neither ValueError nor
+    # RuntimeError, and empirically fires at fit() time with "Target contains only one unique value".
     raised = None
     trained = None
     meta = None
@@ -815,10 +753,8 @@ def test_single_class_target_does_not_silently_return_empty(tmp_path):
 def test_high_cardinality_cat_column_trains_successfully(tmp_path):
     """cat_0 with 1000 unique string values must not crash the suite.
 
-    HGB has ``_MAX_CATEGORICAL_CARDINALITY = 255`` and triggers the
-    ordinal-to-UInt32 fallback for columns above that. XGB handles it
-    via ``enable_categorical``. CB has no cardinality limit. This test
-    verifies the cross-model fallback paths don't regress.
+    HGB has ``_MAX_CATEGORICAL_CARDINALITY = 255`` and triggers the ordinal-to-UInt32 fallback for columns above that. XGB handles it via ``enable_categorical``. CB
+    has no cardinality limit. This test verifies the cross-model fallback paths don't regress.
     """
     pytest.importorskip("catboost")
     pytest.importorskip("xgboost")
@@ -839,8 +775,7 @@ def test_high_cardinality_cat_column_trains_successfully(tmp_path):
     )
     assert df["cat_0"].nunique() == 1000
 
-    # HGB + CB + XGB mixed (LGB skipped: it has its own cat behaviour
-    # not relevant to this test's cardinality-cap guard).
+    # HGB + CB + XGB mixed (LGB skipped: it has its own cat behaviour not relevant to this test's cardinality-cap guard).
     from mlframe.training.core import train_mlframe_models_suite
 
     fte = SimpleFeaturesAndTargetsExtractor(regression=False)
@@ -867,16 +802,13 @@ def test_high_cardinality_cat_column_trains_successfully(tmp_path):
 
 # #10 Inf / NaN in numeric columns — explicit pass through default fix_infinities
 def test_inf_nan_in_numeric_columns_default_handling(tmp_path):
-    """``np.inf`` / ``np.nan`` in numeric columns must be cleaned by the
-    default ``PreprocessingConfig`` (``fix_infinities=True`` and no
-    ``skip_infinity_checks`` flags). This test covers the default
-    config (``fix_infinities=True``) - the framework must either clip
-    or drop the rows, not propagate NaN/Inf into the model fit.
+    """``np.inf`` / ``np.nan`` in numeric columns must be cleaned by the default ``PreprocessingConfig`` (``fix_infinities=True`` and no ``skip_infinity_checks``
+    flags). This test covers the default config (``fix_infinities=True``) - the framework must either clip or drop the rows, not propagate NaN/Inf into the model
+    fit.
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=400, seed=0, with_cat=False, regression=False)
-    # Inject inf/nan into num_0 at 3 rows — enough to trigger handling
-    # but not enough to shift the sample distribution dramatically.
+    # Inject inf/nan into num_0 at 3 rows — enough to trigger handling but not enough to shift the sample distribution dramatically.
     df.loc[0, "num_0"] = np.inf
     df.loc[1, "num_0"] = -np.inf
     df.loc[2, "num_0"] = np.nan
@@ -925,10 +857,8 @@ class _MultiTargetExtractor(SimpleFeaturesAndTargetsExtractor):
 
 
 def test_multi_target_regression_trains_all_targets(tmp_path):
-    """When the extractor emits 2 regression targets the suite must
-    train all of them (not silently skip). Protects against a
-    regression where the target_by_type loop breaks on dict-with-N-keys
-    (used to iterate only the first one).
+    """When the extractor emits 2 regression targets the suite must train all of them (not silently skip). Protects against a regression where the target_by_type loop
+    breaks on dict-with-N-keys (used to iterate only the first one).
     """
     pytest.importorskip("catboost")
     rng = np.random.default_rng(0)
@@ -971,10 +901,8 @@ def test_multi_target_regression_trains_all_targets(tmp_path):
     assert expected.issubset(
         target_names_trained
     ), f"Not all regression targets trained: expected superset of {expected}, got {target_names_trained}. Full trained structure keys: {list(trained)}"
-    # Note: schema_hash can collide across targets when they share the
-    # same feature frame (model_file_name at core.py:3134 doesn't
-    # include target_name). That's why we use the ``trained`` dict
-    # structure rather than ``model_schemas`` count for this assertion.
+    # Note: schema_hash can collide across targets when they share the same feature frame (model_file_name at core.py:3134 doesn't include target_name). That's why we
+    # use the ``trained`` dict structure rather than ``model_schemas`` count for this assertion.
 
 
 # ===========================================================================
@@ -984,21 +912,14 @@ def test_multi_target_regression_trains_all_targets(tmp_path):
 
 # #15 Iteration monotonicity: more iterations → at least not worse on train
 def test_more_iterations_do_not_decrease_train_performance(tmp_path):
-    """With a FIXED eval_metric the suite trained with more iterations
-    should NOT produce a model that scored materially WORSE on the
-    training set than a shorter run. This is a sanity guard, not a
-    strict monotone test (CB has stochastic subsampling; a 2-unit
-    AUC wobble is fine, a regression to random is not).
+    """With a FIXED eval_metric the suite trained with more iterations should NOT produce a model that scored materially WORSE on the training set than a shorter run.
+    This is a sanity guard, not a strict monotone test (CB has stochastic subsampling; a 2-unit AUC wobble is fine, a regression to random is not).
 
-    What we actually check: both runs finish without error. The weak
-    invariant "training with more iterations still produces a working
-    model" is cheap to assert and catches refactors that silently break
-    the hyperparameter loop.
+    What we actually check: both runs finish without error. The weak invariant "training with more iterations still produces a working model" is cheap to assert and
+    catches refactors that silently break the hyperparameter loop.
 
-    Stronger assertion (train_auc_100iter >= train_auc_3iter - tolerance)
-    would need to extract fit-time train metrics, which the suite
-    buries in CB's internal ``evals_result_``. Not worth the coupling
-    today.
+    Stronger assertion (train_auc_100iter >= train_auc_3iter - tolerance) would need to extract fit-time train metrics, which the suite buries in CB's internal
+    ``evals_result_``. Not worth the coupling today.
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=500, seed=0, with_cat=False, regression=False)
@@ -1027,10 +948,8 @@ def test_more_iterations_do_not_decrease_train_performance(tmp_path):
 
 # #13 Predict end-to-end - load models trained by the suite and predict.
 def test_predict_models_suite_loads_and_predicts(tmp_path):
-    """``predict_mlframe_models_suite`` must load saved models and emit
-    predictions of the right shape and type. This is a smoke guard
-    over the save/load/predict chain - breakage here = prod inference
-    path is broken.
+    """``predict_mlframe_models_suite`` must load saved models and emit predictions of the right shape and type. This is a smoke guard over the save/load/predict
+    chain - breakage here = prod inference path is broken.
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=300, seed=0, with_cat=False, regression=False)
@@ -1043,8 +962,7 @@ def test_predict_models_suite_loads_and_predicts(tmp_path):
 
     # Predict on 30 rows (subset of training frame).
     serving_df = df.head(30).drop(columns=["target"])  # no target at serving
-    # The extractor is optional at predict time but helps strip target
-    # rows if present. Here we just feed raw features.
+    # The extractor is optional at predict time but helps strip target rows if present. Here we just feed raw features.
     result = predict_mlframe_models_suite(
         serving_df,
         models_path=models_path,
@@ -1064,20 +982,14 @@ def test_predict_models_suite_loads_and_predicts(tmp_path):
 
 # #18 Tier-DF cache hit (prepare_polars_dataframe called once per unique tier)
 def test_prepare_polars_called_once_per_model_per_pipeline(tmp_path, monkeypatch):
-    """When the suite trains multiple models that share the same
-    feature tier (CB + XGB both ``feature_tier=(True,True)``),
-    ``strategy.prepare_polars_dataframe`` must only be invoked ONCE
-    per tier (cache hit on the second model).
+    """When the suite trains multiple models that share the same feature tier (CB + XGB both ``feature_tier=(True,True)``), ``strategy.prepare_polars_dataframe`` must
+    only be invoked ONCE per tier (cache hit on the second model).
 
-    If this fires more often, the ``tier_dfs_cache`` at
-    ``core.py:2817-2823`` is broken — historically this is where the
-    prod-scale 180 s prepare per model came from before the cache
-    landed (2026-04-19).
+    If this fires more often, the ``tier_dfs_cache`` at ``core.py:2817-2823`` is broken — historically this is where the prod-scale 180 s prepare per model came
+    from before the cache landed (2026-04-19).
 
-    Test strategy: wrap ``CatBoostStrategy.prepare_polars_dataframe``
-    with a counter; run CB+XGB (same tier) and assert counts ≤ 3
-    (train + val + test splits of the same DF). Without the cache
-    we'd see ≥ 6 calls (3 splits × 2 models).
+    Test strategy: wrap ``CatBoostStrategy.prepare_polars_dataframe`` with a counter; run CB+XGB (same tier) and assert counts ≤ 3 (train + val + test splits of the
+    same DF). Without the cache we'd see ≥ 6 calls (3 splits × 2 models).
     """
     pytest.importorskip("catboost")
     pytest.importorskip("xgboost")
@@ -1133,8 +1045,7 @@ def test_prepare_polars_called_once_per_model_per_pipeline(tmp_path, monkeypatch
     #     The second model (xgb) hits a fresh strategy class and may
     #     still call prepare_polars_dataframe once to apply its own
     #     casts (e.g. Utf8 to Categorical). That's 3 more calls.
-    # Total acceptable ceiling: 6 (3 splits × 2 strategies).
-    # Without the cache we'd see ≥ 12 (3 splits × 2 weight schemes × 2 models).
+    # Total acceptable ceiling: 6 (3 splits × 2 strategies). Without the cache we'd see ≥ 12 (3 splits × 2 weight schemes × 2 models).
     total = call_counter["cb"] + call_counter["xgb"]
     assert total <= 6, (
         f"prepare_polars_dataframe fired too many times: "
@@ -1151,10 +1062,8 @@ def test_prepare_polars_called_once_per_model_per_pipeline(tmp_path, monkeypatch
 
 # #19 Config validation — Pydantic extra=forbid (strict configs only)
 def test_strict_configs_reject_unknown_fields():
-    """Configs declared with ``extra='forbid'`` must raise a clean
-    ``ValidationError`` on typo'd field names — this prevents the
-    silent-absorption bug where ``iterations=100`` (typo) slipped
-    through as an unused extra.
+    """Configs declared with ``extra='forbid'`` must raise a clean ``ValidationError`` on typo'd field names — this prevents the silent-absorption bug where
+    ``iterations=100`` (typo) slipped through as an unused extra.
 
     Every training config is strict: ``BaseConfig`` is ``extra='forbid'``.
     """
@@ -1179,19 +1088,14 @@ def test_backend_config_rejects_unknown_fields():
 
 # #20 Metadata schema contents — load-bearing fields must be populated
 def test_metadata_carries_load_bearing_fields(tmp_path):
-    """After training, the returned metadata dict must contain the
-    keys that ``load_mlframe_suite`` / ``_validate_input_columns_against_metadata``
-    depend on:
+    """After training, the returned metadata dict must contain the keys that ``load_mlframe_suite`` / ``_validate_input_columns_against_metadata`` depend on:
       * ``columns`` (the trained feature list)
-      * ``cat_features`` (may be empty post-encoding — still the key
-        must be present)
+      * ``cat_features`` (may be empty post-encoding — still the key must be present)
       * ``pipeline``, ``extensions_pipeline`` (for transform at load)
       * ``outlier_detection`` (dict with ``applied`` flag)
       * ``model_schemas`` (per-model schema hashes — Fix 8)
 
-    Each missing key below would manifest as a distinct load-time
-    failure. This test is a single-point tripwire catching silent
-    metadata shape drift.
+    Each missing key below would manifest as a distinct load-time failure. This test is a single-point tripwire catching silent metadata shape drift.
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=300, seed=0, with_cat=True, regression=False)
@@ -1209,8 +1113,7 @@ def test_metadata_carries_load_bearing_fields(tmp_path):
     for k in ("schema_hash", "input_schema", "mlframe_model", "weight_name"):
         assert k in entry, f"model_schemas entry missing {k!r}; entry keys={list(entry)}"
 
-    # outlier_detection must have the applied flag (False here since
-    # no detector was passed).
+    # outlier_detection must have the applied flag (False here since no detector was passed).
     od = meta["outlier_detection"]
     assert isinstance(od, dict)
     assert "applied" in od
@@ -1219,14 +1122,11 @@ def test_metadata_carries_load_bearing_fields(tmp_path):
 
 # #21 continue_on_model_failure — one model crashes, others proceed
 def test_continue_on_model_failure_skips_crashed_model(tmp_path, monkeypatch):
-    """When ``continue_on_model_failure=True``, a deliberate crash
-    during CB.fit must not abort the whole suite — XGB in the same
-    ``mlframe_models`` list must still train. Metadata's
-    ``failed_models`` list must record the crashed model.
+    """When ``continue_on_model_failure=True``, a deliberate crash during CB.fit must not abort the whole suite — XGB in the same ``mlframe_models`` list must still
+    train. Metadata's ``failed_models`` list must record the crashed model.
 
-    Monkey-patches ``CatBoostClassifier.fit`` to raise a tagged
-    RuntimeError; the suite's ``continue_on_model_failure`` branch
-    at ``core.py:3232-3238`` is the load-bearing code.
+    Monkey-patches ``CatBoostClassifier.fit`` to raise a tagged RuntimeError; the suite's ``continue_on_model_failure`` branch at ``core.py:3232-3238`` is the
+    load-bearing code.
     """
     pytest.importorskip("catboost")
     pytest.importorskip("xgboost")
@@ -1271,17 +1171,14 @@ def test_continue_on_model_failure_skips_crashed_model(tmp_path, monkeypatch):
     cb_failures = [f for f in failed if f.get("model") == "cb"]
     assert cb_failures, f"CB crash not recorded in failed_models: {failed}"
 
-    # Restore fit so subsequent tests in same session aren't affected
-    # (monkeypatch does this automatically, but explicit is safer).
+    # Restore fit so subsequent tests in same session aren't affected (monkeypatch does this automatically, but explicit is safer).
     cb.CatBoostClassifier.fit = _orig_fit
 
 
 # #22 verbose=0 — stdout must be effectively silent (modulo warnings)
 def test_verbose_zero_suppresses_suite_info_logs(tmp_path, capsys, caplog):
-    """``verbose=0`` must suppress the suite's own INFO-level stdout
-    narration. Third-party libs (CatBoost's native output, matplotlib
-    warnings) may still emit; we can't stop those. But the suite's
-    own ``logger.info(...)`` calls must be silenced.
+    """``verbose=0`` must suppress the suite's own INFO-level stdout narration. Third-party libs (CatBoost's native output, matplotlib warnings) may still emit; we
+    can't stop those. But the suite's own ``logger.info(...)`` calls must be silenced.
     """
     pytest.importorskip("catboost")
     import logging
@@ -1374,10 +1271,7 @@ def test_unknown_mlframe_model_name_raises_or_warns(tmp_path, caplog):
 
 # #25 Predict output range invariant
 def test_predictions_in_valid_range_for_classification(tmp_path):
-    """Classification predict_proba outputs must be probabilities in
-    [0, 1]. Catches a broken model wrapper that returned raw logits
-    instead of probabilities.
-    """
+    """Classification predict_proba outputs must be probabilities in [0, 1]. Catches a broken model wrapper that returned raw logits instead of probabilities."""
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=300, seed=0, with_cat=False, regression=False)
     trained, _ = _train_once(df, tmp_path, models=("cb",), regression=False)
@@ -1399,16 +1293,13 @@ def test_predictions_in_valid_range_for_classification(tmp_path):
         if arr is None:
             continue
         arr_np = np.asarray(arr)
-        # Either single-column (positive-class prob) or two-column.
-        # Both must be in [0, 1].
+        # Either single-column (positive-class prob) or two-column. Both must be in [0, 1].
         assert np.isfinite(arr_np).all(), f"non-finite probs from {name}: any NaN/Inf"
         assert (arr_np >= 0.0).all() and (arr_np <= 1.0001).all(), f"out-of-range probs from {name}: min={arr_np.min()}, max={arr_np.max()}"
 
 
 def test_predictions_finite_for_regression(tmp_path):
-    """Regression predict outputs must be finite floats. Catches a
-    model that returned NaN/Inf from a numerically unstable fit.
-    """
+    """Regression predict outputs must be finite floats. Catches a model that returned NaN/Inf from a numerically unstable fit."""
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=300, seed=0, with_cat=False, regression=True)
     trained, _ = _train_once(df, tmp_path, models=("cb",), regression=True)
@@ -1436,14 +1327,10 @@ def test_predictions_finite_for_regression(tmp_path):
 # #26 Column-order invariance: schema_hash should not depend on
 # input column order (compute_model_input_fingerprint sorts cols).
 def test_schema_hash_is_column_order_invariant(tmp_path):
-    """Train two suites on the SAME data but with columns in different
-    orders. ``schema_hash`` for the trained model must be identical.
+    """Train two suites on the SAME data but with columns in different orders. ``schema_hash`` for the trained model must be identical.
 
-    This invariant relies on ``compute_model_input_fingerprint`` calling
-    ``sorted(df_at_fit.columns)`` at utils.py:374. If a refactor drops
-    the sort, two semantically-identical frames would produce DIFFERENT
-    cache filenames — duplicate trained models on disk and silent
-    cache misses at load time.
+    This invariant relies on ``compute_model_input_fingerprint`` calling ``sorted(df_at_fit.columns)`` at utils.py:374. If a refactor drops the sort, two
+    semantically-identical frames would produce DIFFERENT cache filenames — duplicate trained models on disk and silent cache misses at load time.
     """
     pytest.importorskip("catboost")
     df_a = _make_baseline_pandas(n=300, seed=0, with_cat=True, regression=False)
@@ -1471,14 +1358,10 @@ def test_schema_hash_is_column_order_invariant(tmp_path):
 def test_save_load_predict_in_subprocess(tmp_path):
     """Train in pytest process; load + predict in a FRESH subprocess.
 
-    This catches serialization issues that an in-process load would
-    miss — e.g., a custom class pickled with a module path that's
-    only importable in the test's working directory, or a CB binary
-    blob that triggers GPU-context init when loaded fresh.
+    This catches serialization issues that an in-process load would miss — e.g., a custom class pickled with a module path that's only importable in the test's
+    working directory, or a CB binary blob that triggers GPU-context init when loaded fresh.
 
-    Subprocess uses ``subprocess.run`` with the same Python interpreter,
-    captures stdout, asserts the printed prediction count matches the
-    expected serving rows.
+    Subprocess uses ``subprocess.run`` with the same Python interpreter, captures stdout, asserts the printed prediction count matches the expected serving rows.
     """
     pytest.importorskip("catboost")
     import subprocess  # nosec B404 -- test-only local trusted subprocess invocation (fixed argv, no shell, no untrusted input)
@@ -1509,17 +1392,12 @@ def test_save_load_predict_in_subprocess(tmp_path):
         "print('PREDS_LEN=' + str(len(any_arr)))\n"
     )
 
-    # Python interpreter cold-start + mlframe's heavy import graph
-    # (sklearn, catboost, polars, category_encoders, etc.) can take
-    # 60-90s on a noisy CI host. In the full-file run the RSS pressure
-    # from 45 prior tests pushes this past 180s and the subprocess
-    # times out. 420s headroom was empirically sufficient across both
+    # Python interpreter cold-start + mlframe's heavy import graph (sklearn, catboost, polars, category_encoders, etc.) can take 60-90s on a noisy CI host. In the
+    # full-file run the RSS pressure from 45 prior tests pushes this past 180s and the subprocess times out. 420s headroom was empirically sufficient across both
     # isolated and full-file runs 2026-04-24.
     #
-    # mlframe isn't pip-installed; pytest's ``pythonpath = ["src"]``
-    # (pyproject.toml) only adds src/ to THIS process's sys.path. The
-    # subprocess inherits ``os.environ`` but not sys.path, so prepend
-    # the absolute src/ path to PYTHONPATH so ``import mlframe`` resolves.
+    # mlframe isn't pip-installed; pytest's ``pythonpath = ["src"]`` (pyproject.toml) only adds src/ to THIS process's sys.path. The subprocess inherits
+    # ``os.environ`` but not sys.path, so prepend the absolute src/ path to PYTHONPATH so ``import mlframe`` resolves.
     _src_abs = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "src"))
     _env = {**os.environ, "PYTHONPATH": _src_abs + os.pathsep + os.environ.get("PYTHONPATH", "")}
     result = subprocess.run(  # nosec B603 -- fixed local argv (sys.executable/git + literal args), no shell, no untrusted input
@@ -1558,13 +1436,10 @@ def test_duplicate_mlframe_models_handled(tmp_path):
 
 # #29 Custom pre_pipelines (PCA/IncrementalPCA inserted into the suite)
 def test_custom_pre_pipelines_runs_without_crash(tmp_path, caplog):
-    """``custom_pre_pipelines={"pca50": IncrementalPCA(n_components=2)}``
-    must be accepted by the suite. The custom transformer fits inside
-    the per-model pre_pipeline loop. Asserts (a) no crash, (b) the
-    custom name appears in suite logs.
+    """``custom_pre_pipelines={"pca50": IncrementalPCA(n_components=2)}`` must be accepted by the suite. The custom transformer fits inside the per-model pre_pipeline
+    loop. Asserts (a) no crash, (b) the custom name appears in suite logs.
 
-    n_components=2 is small enough that the synthetic 3-numeric frame
-    can fit it without rank issues.
+    n_components=2 is small enough that the synthetic 3-numeric frame can fit it without rank issues.
     """
     pytest.importorskip("catboost")
     from sklearn.decomposition import IncrementalPCA
@@ -1605,10 +1480,8 @@ def test_custom_pre_pipelines_runs_without_crash(tmp_path, caplog):
 
 # #30 preprocessing_extensions: poly_features + scaler
 def test_preprocessing_extensions_polynomial_features_run(tmp_path):
-    """``PreprocessingExtensionsConfig(polynomial_degree=2, ...)`` must
-    expand the feature space (poly features add interaction columns)
-    and feed it into model fit. Cross-checks the extensions sklearn
-    bridge inside ``apply_preprocessing_extensions`` (core.py:2019).
+    """``PreprocessingExtensionsConfig(polynomial_degree=2, ...)`` must expand the feature space (poly features add interaction columns) and feed it into model fit.
+    Cross-checks the extensions sklearn bridge inside ``apply_preprocessing_extensions`` (core.py:2019).
 
     Asserts: training completes; column count after extensions > 3.
     """
@@ -1643,18 +1516,15 @@ def test_preprocessing_extensions_polynomial_features_run(tmp_path):
     )
     assert trained, "preprocessing_extensions=poly run produced empty dict"
     cols = meta.get("columns") or []
-    # Original frame has 3 numeric features. Interaction-only poly_2
-    # adds C(3,2)=3 interactions → at least 4 features post-extension.
-    # Permissive lower bound (>3) survives small sklearn-version drift.
+    # Original frame has 3 numeric features. Interaction-only poly_2 adds C(3,2)=3 interactions → at least 4 features post-extension. Permissive lower bound (>3)
+    # survives small sklearn-version drift.
     assert len(cols) > 3, f"polynomial_degree=2 did not expand feature count: cols={cols}"
 
 
 # #31 Fairness end-to-end
 def test_fairness_features_recorded_in_metadata(tmp_path):
-    """Setting ``behavior_config.fairness_features=["cat_0"]`` must
-    populate fairness subgroups and reflect them in metadata. Without
-    this guard, a refactor that disables the fairness path silently
-    skips the per-subgroup metric calc.
+    """Setting ``behavior_config.fairness_features=["cat_0"]`` must populate fairness subgroups and reflect them in metadata. Without this guard, a refactor that
+    disables the fairness path silently skips the per-subgroup metric calc.
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=400, seed=0, with_cat=True, regression=False)
@@ -1688,11 +1558,8 @@ def test_fairness_features_recorded_in_metadata(tmp_path):
 
 # #32 prefer_calibrated_classifiers (calibration code path)
 def test_prefer_calibrated_classifiers_runs(tmp_path):
-    """``behavior_config.prefer_calibrated_classifiers=True`` selects
-    the CALIB_CLASSIF hyperparameter set inside ``configure_training_params``
-    (trainer.py:3680). Asserts a CB run with this flag set completes
-    without crashing — the calibration code path is not crashed by a
-    refactor.
+    """``behavior_config.prefer_calibrated_classifiers=True`` selects the CALIB_CLASSIF hyperparameter set inside ``configure_training_params`` (trainer.py:3680).
+    Asserts a CB run with this flag set completes without crashing — the calibration code path is not crashed by a refactor.
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=300, seed=0, with_cat=False, regression=False)
@@ -1722,10 +1589,8 @@ def test_prefer_calibrated_classifiers_runs(tmp_path):
 
 # #33 Streaming parquet path: df=str(path)
 def test_df_as_parquet_path_string_loads_inside_suite(tmp_path):
-    """``train_mlframe_models_suite(df=<path-string>)`` must load the
-    parquet from disk via ``load_and_prepare_dataframe``. This is the
-    prod-streaming use case where the df is too large to materialize
-    in the caller and the suite reads it itself.
+    """``train_mlframe_models_suite(df=<path-string>)`` must load the parquet from disk via ``load_and_prepare_dataframe``. This is the prod-streaming use case where
+    the df is too large to materialize in the caller and the suite reads it itself.
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=300, seed=0, with_cat=True, regression=False)
@@ -1756,11 +1621,8 @@ def test_df_as_parquet_path_string_loads_inside_suite(tmp_path):
 
 # #34 trusted_root security check on load
 def test_load_outside_trusted_root_blocked(tmp_path):
-    """``predict_mlframe_models_suite`` defaults ``trusted_root`` to
-    ``os.path.abspath(models_path)``. Passing an EXPLICIT
-    ``trusted_root`` that does NOT contain the metadata file must
-    raise ``ValueError`` mentioning "trusted_root" — security guard
-    against arbitrary path escape during pickle load.
+    """``predict_mlframe_models_suite`` defaults ``trusted_root`` to ``os.path.abspath(models_path)``. Passing an EXPLICIT ``trusted_root`` that does NOT contain the
+    metadata file must raise ``ValueError`` mentioning "trusted_root" — security guard against arbitrary path escape during pickle load.
     """
     pytest.importorskip("catboost")
     df = _make_baseline_pandas(n=200, seed=0, with_cat=False, regression=False)
@@ -1790,17 +1652,12 @@ def test_load_outside_trusted_root_blocked(tmp_path):
 
 # #35 Recurrent models smoke (LSTM)
 def test_recurrent_lstm_smoke(tmp_path):
-    """Minimal smoke for the recurrent training path. Builds 80
-    fixed-length numpy sequences (length=8, n_features=3), passes
-    them via ``sequences=`` to the suite, and asserts the recurrent
-    branch fired without crashing.
+    """Minimal smoke for the recurrent training path. Builds 80 fixed-length numpy sequences (length=8, n_features=3), passes them via ``sequences=`` to the suite, and
+    asserts the recurrent branch fired without crashing.
 
-    Surfaced 4 framework bugs at first run (2026-04-24): trainer.py:3305
-    constructed RecurrentConfig with non-existent kwargs (``seq_input_dim``,
-    ``features_dim``) and two typos (``num_heads`` → ``n_heads``,
-    ``mlp_hidden_dims`` → ``mlp_hidden_sizes``). All four fixed in the
-    same changeset that adds this test — without it every LSTM/GRU/
-    RNN/Transformer fit was DOA.
+    Surfaced 4 framework bugs at first run (2026-04-24): trainer.py:3305 constructed RecurrentConfig with non-existent kwargs (``seq_input_dim``, ``features_dim``)
+    and two typos (``num_heads`` → ``n_heads``, ``mlp_hidden_dims`` → ``mlp_hidden_sizes``). All four fixed in the same changeset that adds this test — without it
+    every LSTM/GRU/ RNN/Transformer fit was DOA.
     """
     pytest.importorskip("torch")
     pytest.importorskip("catboost")
@@ -1810,9 +1667,8 @@ def test_recurrent_lstm_smoke(tmp_path):
     seq_len = 8
     n_features = 3
     sequences = [rng.standard_normal((seq_len, n_features)).astype("float32") for _ in range(n_seqs)]
-    # Build a flat tabular companion frame (same row count as sequences)
-    # — the suite still wants a df + target. Tabular features can be
-    # the per-sequence mean as a degenerate feature.
+    # Build a flat tabular companion frame (same row count as sequences) — the suite still wants a df + target. Tabular features can be the per-sequence mean as a
+    # degenerate feature.
     flat_features = np.array([s.mean(axis=0) for s in sequences], dtype="float32")
     target = (flat_features[:, 0] > 0).astype("int32")
     df = pd.DataFrame(
@@ -1844,8 +1700,7 @@ def test_recurrent_lstm_smoke(tmp_path):
         output_config=OutputConfig(data_dir=str(tmp_path), models_dir="models", save_charts=False, run_diagnostics=["cv_informativeness", "compare_cv_schemes", "group_leakage", "constant_group_leak", "subpopulation_drift"]),
         reporting_config=_LEAN_REPORTING_CONFIG,
     )
-    # Smoke: trained dict may be empty (LSTM may have its own
-    # bookkeeping outside ``trained``), but the call must complete.
+    # Smoke: trained dict may be empty (LSTM may have its own bookkeeping outside ``trained``), but the call must complete.
     assert isinstance(trained, dict)
 
 
@@ -1899,16 +1754,12 @@ def test_cb_gpu_and_cpu_predictions_match_within_tolerance(tmp_path):
 @pytest.mark.timeout(900)  # fits two real CatBoost fits sequentially (~264s standalone, warm); under
 # CI xdist shard contention the default global timeout leaves too thin a margin for a moderate slowdown.
 def test_polars_to_pandas_does_not_double_peak_memory(tmp_path):
-    """``get_pandas_view_of_polars_df`` is documented as zero-copy
-    (Arrow-backed). On a moderate frame the peak RSS during a
-    full suite run must NOT exceed ~3× the input frame's
-    estimated_size. If it does, the bridge has regressed back to
-    pyarrow's default ``to_pandas()`` (which copies & consolidates
-    blocks, ~35 min on 9M-row prod).
+    """``get_pandas_view_of_polars_df`` is documented as zero-copy (Arrow-backed). On a moderate frame the peak RSS during a full suite run must NOT exceed ~3× the
+    input frame's estimated_size. If it does, the bridge has regressed back to pyarrow's default ``to_pandas()`` (which copies & consolidates blocks, ~35 min on
+    9M-row prod).
 
-    Tolerance is generous (3×) to accommodate CB's own memory + matplotlib
-    figure cache + other unrelated allocations. The narrow check is
-    "we didn't go to 10× input RAM", which is the real failure shape.
+    Tolerance is generous (3×) to accommodate CB's own memory + matplotlib figure cache + other unrelated allocations. The narrow check is "we didn't go to 10×
+    input RAM", which is the real failure shape.
     """
     pytest.importorskip("catboost")
     pytest.importorskip("lightgbm")
@@ -1918,11 +1769,10 @@ def test_polars_to_pandas_does_not_double_peak_memory(tmp_path):
     df = _make_baseline_polars_utf8(n=5000, seed=0, regression=False)
     estimated_bytes = df.estimated_size()
 
-    # This is the only test in the file combining ("cb", "lgb") -- LightGBM's shared library + its own
-    # dependency chain (numpy internal buffers, joblib worker pools) gets paged in for the FIRST time inside
-    # whatever measurement window runs first, and that one-time load cost (measured ~300MB+) swamps the tiny
-    # 5000-row frame's actual bridge cost this test exists to check. Pay that cost here, before rss_before, so
-    # the measured delta reflects steady-state per-call memory, not cold-start import overhead.
+    # This is the only test in the file combining ("cb", "lgb") -- LightGBM's shared library + its own dependency chain (numpy internal buffers, joblib worker pools)
+    # gets paged in for the FIRST time inside whatever measurement window runs first, and that one-time load cost (measured ~300MB+) swamps the tiny 5000-row frame's
+    # actual bridge cost this test exists to check. Pay that cost here, before rss_before, so the measured delta reflects steady-state per-call memory, not cold-start
+    # import overhead.
     _warmup_trained, _ = _train_once(_make_baseline_polars_utf8(n=200, seed=1, regression=False), tmp_path / "_warmup", models=("cb", "lgb"), regression=False)
     assert _warmup_trained
 
@@ -1933,23 +1783,16 @@ def test_polars_to_pandas_does_not_double_peak_memory(tmp_path):
     assert trained
 
     rss_after = proc.memory_info().rss
-    # Process likely has 1-2 GB of baseline (Python + libs); we measure
-    # the DELTA only.
+    # Process likely has 1-2 GB of baseline (Python + libs); we measure the DELTA only.
     delta = max(0, rss_after - rss_before)
-    # Allow up to 650 MB OR 3x input frame, whichever is larger (small frames are dominated by CB's
-    # per-tree allocations, not the bridge cost). psutil's process-wide RSS delta is NOT scoped to
-    # this test alone under pytest-xdist: the worker process reuses the same interpreter across
-    # thousands of prior tests in the shard, so `rss_before` already carries whatever allocator
-    # fragmentation / thread-pool buffers / lazy-loaded-library growth those prior tests left behind,
-    # and this test's own delta absorbs some of THEIR cost too if it happens to be the one that first
-    # touches a given code path in that worker. 100 MB was tight enough to trip under normal CI
-    # variance alone (observed on real CI runs, same code, no bridge regression: 152.9 / 344.7 / 417.5
-    # MB deltas on the identical 5000-row fixture, verified locally to reproduce well under 100 MB with
-    # zero code change -- git log on get_pandas_view_of_polars_df shows no recent touch either). 650 MB
-    # keeps real margin above the worst observed noise while still catching the actual failure shape
-    # this test targets -- the docstring's own "we didn't go to 10x input RAM" framing, i.e. a genuine
-    # copying-to_pandas() regression, which would add hundreds of MB to MB-scale, not the low hundreds
-    # this noise floor already produces.
+    # Allow up to 650 MB OR 3x input frame, whichever is larger (small frames are dominated by CB's per-tree allocations, not the bridge cost). psutil's process-wide
+    # RSS delta is NOT scoped to this test alone under pytest-xdist: the worker process reuses the same interpreter across thousands of prior tests in the shard, so
+    # `rss_before` already carries whatever allocator fragmentation / thread-pool buffers / lazy-loaded-library growth those prior tests left behind, and this test's
+    # own delta absorbs some of THEIR cost too if it happens to be the one that first touches a given code path in that worker. 100 MB was tight enough to trip under
+    # normal CI variance alone (observed on real CI runs, same code, no bridge regression: 152.9 / 344.7 / 417.5 MB deltas on the identical 5000-row fixture, verified
+    # locally to reproduce well under 100 MB with zero code change -- git log on get_pandas_view_of_polars_df shows no recent touch either). 650 MB keeps real margin
+    # above the worst observed noise while still catching the actual failure shape this test targets -- the docstring's own "we didn't go to 10x input RAM" framing,
+    # i.e. a genuine copying-to_pandas() regression, which would add hundreds of MB to MB-scale, not the low hundreds this noise floor already produces.
     ceiling = max(650 * 1024 * 1024, int(estimated_bytes * 3))
     assert delta <= ceiling, (
         f"RSS grew by {delta / 1e6:.1f} MB on a {estimated_bytes / 1e6:.1f} MB frame — "
@@ -1960,14 +1803,11 @@ def test_polars_to_pandas_does_not_double_peak_memory(tmp_path):
 
 # #38 MRMR + RFECV combo (stack two feature selectors)
 def test_mrmr_and_rfecv_stack_runs(tmp_path):
-    """Both ``use_mrmr_fs=True`` AND ``rfecv_models=["cb_rfecv"]``
-    can be set simultaneously — the suite trains TWO pre_pipeline
-    iterations on top of the ordinary one. Asserts no crash and the
-    metadata captures something for both selectors.
+    """Both ``use_mrmr_fs=True`` AND ``rfecv_models=["cb_rfecv"]`` can be set simultaneously — the suite trains TWO pre_pipeline iterations on top of the ordinary one.
+    Asserts no crash and the metadata captures something for both selectors.
 
-    Past prod issue: the pre_pipeline list construction at
-    ``_build_pre_pipelines`` (core.py:1134-1186) does not check for
-    cross-selector incompatibility — easy to break with a refactor.
+    Past prod issue: the pre_pipeline list construction at ``_build_pre_pipelines`` (core.py:1134-1186) does not check for cross-selector incompatibility — easy to
+    break with a refactor.
     """
     pytest.importorskip("catboost")
 
@@ -1996,10 +1836,8 @@ def test_mrmr_and_rfecv_stack_runs(tmp_path):
 
 # #39 continue_on_model_failure + ensembles
 def test_continue_on_failure_with_ensembles(tmp_path, monkeypatch, caplog):
-    """When ``continue_on_model_failure=True`` AND
-    ``use_mlframe_ensembles=True``, a CB crash mid-run must not
-    abort the suite, and the ensemble code must skip the failed
-    base learner (no ``score_ensemble`` of partial inputs).
+    """When ``continue_on_model_failure=True`` AND ``use_mlframe_ensembles=True``, a CB crash mid-run must not abort the suite, and the ensemble code must skip the
+    failed base learner (no ``score_ensemble`` of partial inputs).
 
     Asserts: XGB still trains; ``failed_models`` has CB; ensemble
     log either skips or uses only XGB.
@@ -2046,23 +1884,18 @@ def test_continue_on_failure_with_ensembles(tmp_path, monkeypatch, caplog):
     failed = meta.get("failed_models") or []
     assert any(f.get("model") == "cb" for f in failed), f"CB crash not recorded in failed_models: {failed}"
 
-    # Ensemble code path either ran on XGB-only or skipped (1 model
-    # is below ensemble threshold of 2). Either is acceptable; what's
-    # NOT acceptable is the entire suite aborting on the CB crash.
+    # Ensemble code path either ran on XGB-only or skipped (1 model is below ensemble threshold of 2). Either is acceptable; what's NOT acceptable is the entire suite
+    # aborting on the CB crash.
     assert trained or "xgb" in str(meta).lower(), "continue_on_failure+ensembles aborted entire suite when CB crashed"
 
 
 # #40 Uninformative-feature invariance (weak)
 def test_uninformative_zero_column_does_not_break_training(tmp_path):
-    """Adding an all-zero column to the feature matrix must not crash
-    training. CB / XGB / LGB / HGB all advertise tolerance for
-    constant features; this is a sanity guard.
+    """Adding an all-zero column to the feature matrix must not crash training. CB / XGB / LGB / HGB all advertise tolerance for constant features; this is a sanity
+    guard.
 
-    The STRONG invariant (predictions ± epsilon stable when an
-    uninformative column is added) is intentionally skipped — CB's
-    internal seed-based subsampling makes byte-identical comparison
-    fragile, and a stable-predictions test would need careful
-    seed pinning across both runs.
+    The STRONG invariant (predictions ± epsilon stable when an uninformative column is added) is intentionally skipped — CB's internal seed-based subsampling makes
+    byte-identical comparison fragile, and a stable-predictions test would need careful seed pinning across both runs.
     """
     pytest.importorskip("catboost")
     pytest.importorskip("xgboost")
@@ -2094,6 +1927,5 @@ def test_uninformative_zero_column_does_not_break_training(tmp_path):
         reporting_config=_LEAN_REPORTING_CONFIG,
     )
     assert trained, "all-zero feature broke the training suite"
-    # If remove_constant_columns is True (default), num_zero may be
-    # dropped from metadata['columns']. If False, it'd be kept. Both
-    # are acceptable — assertion: training completed across all 3 models.
+    # If remove_constant_columns is True (default), num_zero may be dropped from metadata['columns']. If False, it'd be kept. Both are acceptable — assertion:
+    # training completed across all 3 models.

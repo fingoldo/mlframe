@@ -49,7 +49,8 @@ def test_failed_shap_pair_choice_is_logged_as_a_warning(monkeypatch, caplog):
         """Fail like a broken SHAP install."""
         raise RuntimeError("shap unavailable")
 
-    monkeypatch.setattr(si, "shap_interaction_summary", boom)
+    # The pair choice reads the compute-only ``interaction_matrix`` (no figures rendered), not ``shap_interaction_summary``.
+    monkeypatch.setattr(si, "interaction_matrix", boom)
     X = np.zeros((10, 3))
     with caplog.at_level(logging.WARNING, logger="mlframe.reporting.charts.pdp_2d"):
         pair = _default_pair(_ImportanceModel(), X, ["a", "b", "c"], 3)

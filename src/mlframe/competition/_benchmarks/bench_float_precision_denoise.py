@@ -1,7 +1,6 @@
 """cProfile benchmark for the COMPETITION-ONLY FloatPrecisionDenoiser.fit/transform.
 
-Not for production use — profiles a Kaggle-only denoising utility (mlframe.competition).
-Run directly: `python bench_float_precision_denoise.py`.
+Not for production use — profiles a Kaggle-only denoising utility (mlframe.competition). Run directly: `python bench_float_precision_denoise.py`.
 """
 
 from __future__ import annotations

@@ -83,9 +83,8 @@ def imported_modules() -> set[str]:
 def module_file(name: str) -> Path | None:
     """Source file of a filters-level module or package ``__init__``.
 
-    Checks directly under ``filters/`` first, then falls back to a one-level-deeper search (``filters/*/name.py``)
-    for a module living inside a subpackage (e.g. ``_feature_engineering_pairs/_pairs_analytic_gpu.py``,
-    ``_orthogonal_univariate_fe/_orth_extra_basis_fe.py``) - these are real, imported modules that previously
+    Checks directly under ``filters/`` first, then falls back to a one-level-deeper search (``filters/*/name.py``) for a module living inside a subpackage (e.g.
+    ``_feature_engineering_pairs/_pairs_analytic_gpu.py``, ``_orthogonal_univariate_fe/_orth_extra_basis_fe.py``) - these are real, imported modules that previously
     read as "module not found" and were silently excluded from every contract check."""
     for cand in (FILTERS / f"{name}.py", FILTERS / name / "__init__.py"):
         if cand.is_file():
@@ -634,8 +633,8 @@ CARVED_FAMILIES: dict[str, tuple[str, ...]] = {
     "_fe_auto_escalation": ("_fe_auto_escalation_proposers",),
     "_ratio_delta_fe": ("_ratio_delta_screen",),
     "_orth_extra_basis_fe": ("_orth_extra_basis_fe_helpers",),
-    "_orth_extra_basis_fe_generate": ("_orth_extra_basis_fe_generate_doc",),
-    "_fe_pure_form_retention": ("_fe_pure_form_sides",),
+    "_orth_extra_basis_fe_generate": ("_orth_extra_basis_fe_generate_doc", "_orth_extra_basis_relevance"),
+    "_fe_pure_form_retention": ("_fe_pure_form_sides", "_fe_pure_form_stds"),
     "_fe_raw_redundancy_drop": ("_fe_raw_redundancy_anchors", "_fe_raw_redundancy_helpers"),
     "_fe_cmi_redundancy_gate": ("_fe_cmi_redundancy_null",),
     "_fe_batched_mi_cmi": ("_fe_cmi_fused_backend",),
@@ -649,7 +648,7 @@ CARVED_FAMILIES: dict[str, tuple[str, ...]] = {
     "hermite_fe": ("_hermite_basis_eval", "_hermite_oracle", "_hermite_prewarp", "_hermite_prewarp_gpu_resident", "_hermite_robust"),
     "_extra_basis_resident": ("_orth_extra_basis_fe_generate",),
     "_gpu_resident_fe": ("_gpu_resident_basis",),
-    "_gpu_resident_basis": ("_gpu_resident_basis_factories",),
+    "_gpu_resident_basis": ("_gpu_resident_basis_factories", "_gpu_resident_basis_clenshaw"),
     "_wavelet_basis_fe": ("_wavelet_basis_fe_batched",),
     "_fe_pure_form_retention_gpu_resident": ("_pure_form_gate_njit",),
     "_cupy_polynom_optimizer": ("_polynom_search_backend",),
@@ -665,7 +664,7 @@ CARVED_FAMILIES: dict[str, tuple[str, ...]] = {
     "_pair_residual_screen": ("_pair_residual_gpu",),
     "_fe_synergy_screen": ("_synergy_combo_gpu",),
     "_cat_target_encoding_and_weighted": ("_cat_weighted_pair_gpu",),
-    "_fourier_batch_gpu": ("_fourier_detect_batch", "_fourier_detect_gpu_resident", "_fourier_fused_gpu"),
+    "_fourier_batch_gpu": ("_fourier_detect_batch", "_fourier_detect_gpu_resident", "_fourier_fused_gpu", "_fourier_prepare_device"),
     "_extra_basis_fourier_cuda": ("_fourier_block_host",),
     "_dcd_pair_su_batch": ("_dcd_pair_su_gpu",),
     "_added_information_gate": ("_added_information_gpu",),
@@ -676,14 +675,14 @@ CARVED_FAMILIES: dict[str, tuple[str, ...]] = {
     "_residual_rescue_fe": ("_residual_rescue_gpu", "_residual_rescue_ktc"),
     "batch_pair_mi_gpu": ("_batch_pair_mi_cuda_kernels",),
     "_orthogonal_xi_fe": ("_orthogonal_xi_gpu",),
-    "_orthogonal_adaptive_degree_fe": ("_orthogonal_adaptive_degree_device",),
+    "_orthogonal_adaptive_degree_fe": ("_orthogonal_adaptive_degree_device", "_basis_fit_device"),
     "_orthogonal_cmim_fe": ("_cmim_min_gpu",),
     "_orthogonal_meta_scorer_fe": ("_meta_fingerprint_gpu",),
     "_orthogonal_ksg_mi_fe": ("_ksg_cd_fast", "_ksg_cd_gpu"),
     "_grouped_quantile_fe": ("_grouped_quantile_ranks", "_grouped_quantile_gpu"),
     "_orthogonal_bootstrap_mi_fe": ("_bootstrap_rank_mi_njit", "_bootstrap_rank_mi_gpu", "_bootstrap_rank_mi_tied_gpu"),
     "_hinge_basis_fe": ("_hinge_precheck_gpu", "_hinge_detect_gpu_resident", "_hinge_detect_gpu_resident_batch"),
-    "_fe_sufficient_summary": ("_fe_sufficient_summary_pairs",),
+    "_fe_sufficient_summary": ("_fe_sufficient_summary_pairs", "_fe_sufficient_summary_design"),
     "_group_distance_fe": ("_group_distance_gpu",),
     "_orthogonal_copula_mi_fe": ("_orthogonal_copula_gpu",),
     "_orthogonal_tail_dependence_fe": ("_tail_dependence_gpu",),
@@ -732,11 +731,16 @@ CARVED_FAMILIES: dict[str, tuple[str, ...]] = {
         "_binned_numeric_agg_cands",
         "_binned_numeric_agg_redundancy",
         "_binned_numeric_agg_resident",
+        "_binned_numeric_agg_moments",
+        "_binned_agg_linear_usability_batch_gpu",
+        "_binned_agg_linear_usability_pair_gpu",
     ),
     "_fe_accuracy_gate_batched": (
         "_fe_accuracy_gate_kernel",
         "_fe_accuracy_gate_newton",
+        "_fe_accuracy_gate_batched_designs",
     ),
+    "_orth_dedup": ("_orth_dedup_device",),
     "_mi_greedy_cmi_fe": (
         "_mi_greedy_cmi_fe_binning",
         "_mi_greedy_cmi_fe_gpu",
@@ -774,8 +778,8 @@ _register_twin_families()
 
 
 def carved_family_problems(name: str) -> list[str]:
-    """Why ``name``'s ``CARVED_FAMILIES`` membership does not hold (empty when it holds or there is none): a child must exist and be imported by its parent module, or, for a parent that
-    is a package, live inside the package directory."""
+    """Why ``name``'s ``CARVED_FAMILIES`` membership does not hold (empty when it holds or there is none): a child must exist and be imported by its parent module or by another module
+    carved from the same parent, or, for a parent that is a package, live inside the package directory."""
     parent = _CARVED_PARENT.get(name)
     if parent is None:
         return []
@@ -787,8 +791,12 @@ def carved_family_problems(name: str) -> list[str]:
         return [f"carved module {name} not found"]
     if f.name == "__init__.py":
         return [] if f.parent in child_file.parents else [f"{name} is not inside the package {parent}"]
-    parent_text = f.read_text(encoding="utf-8", errors="ignore")
-    return [] if re.search(rf"\b{re.escape(name)}\b", parent_text) else [f"parent {parent} does not import {name}"]
+    # the parent, or a sibling carved from the same parent (the device form of a carved stage), imports the child: the family stays one connected import graph
+    importers = [f] + [module_file(sib) for sib in CARVED_FAMILIES.get(parent, ()) if sib != name]
+    pattern = re.compile(rf"\b{re.escape(name)}\b")
+    if any(p is not None and pattern.search(p.read_text(encoding="utf-8", errors="ignore")) for p in importers):
+        return []
+    return [f"neither the parent {parent} nor a module carved from it imports {name}"]
 
 
 def _own_text(name: str) -> str | None:

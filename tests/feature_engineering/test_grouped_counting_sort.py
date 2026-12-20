@@ -1,8 +1,7 @@
 """Regression tests for the O(n) integer counting-sort fast path in iter_group_segments.
 
-The fast path is bit-identical to ``np.argsort(kind="stable")`` segmentation but skips the
-O(n log n) sort for bounded-span integer group ids. These tests pin (a) that the fast path is
-actually taken for integer keys (FAILS on pre-fix code which always called np.argsort) and
+The fast path is bit-identical to ``np.argsort(kind="stable")`` segmentation but skips the O(n log n) sort for bounded-span integer group ids. These tests
+pin (a) that the fast path is actually taken for integer keys (FAILS on pre-fix code which always called np.argsort) and
 (b) that it produces output identical to the argsort path on ties / negatives / single group.
 """
 

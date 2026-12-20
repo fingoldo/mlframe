@@ -11,10 +11,9 @@ from mlframe.metrics._core_auc_brier import brier_and_precision_score
 
 def test_multiclass_input_raises_not_silent_zero():
     # Multiclass y_true fed to a binary precision_score is a real contract violation.
-    # Pre-fix: a bare ``except Exception: return 0.0`` swallowed it -> the scorer reported
-    # the worst value, silently changing which model wins. Post-fix it propagates.
-    # One multiclass label among 0/1 with matching proba keeps brier <= 0.25 so the brier gate
-    # passes and execution reaches precision_score, which raises on the multiclass y_true.
+    # Pre-fix: a bare ``except Exception: return 0.0`` swallowed it -> the scorer reported the worst value, silently changing which model wins. Post-fix it
+    # propagates. One multiclass label among 0/1 with matching proba keeps brier <= 0.25 so the brier gate passes and execution reaches precision_score, which raises
+    # on the multiclass y_true.
     """Multiclass input raises not silent zero."""
     y_true = np.array([0, 1, 1, 1, 2])
     y_proba = np.array([0.0, 1.0, 1.0, 1.0, 1.0])

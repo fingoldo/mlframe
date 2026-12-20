@@ -1,14 +1,10 @@
 """Unit + biz_value tests for the ``theilsen_residual`` composite transform.
 
-``theilsen_residual`` is a high-breakdown robust variant of
-``linear_residual``: the slope is the median of pairwise slopes (Theil-Sen),
-the intercept the median of ``y - alpha*base``. On a target with gross
-outliers in EITHER y or base it should recover the true slope far better than
-OLS (``linear_residual``) and, by extension, drive a lower downstream RMSE on
-clean test rows.
+``theilsen_residual`` is a high-breakdown robust variant of ``linear_residual``: the slope is the median of pairwise slopes (Theil-Sen), the intercept the
+median of ``y - alpha*base``. On a target with gross outliers in EITHER y or base it should recover the true slope far better than OLS (``linear_residual``)
+and, by extension, drive a lower downstream RMSE on clean test rows.
 
-Per CLAUDE.md each new transform ships unit + a quantitative biz_value test;
-the biz_value assertions pin a measured win with margin.
+Per CLAUDE.md each new transform ships unit + a quantitative biz_value test; the biz_value assertions pin a measured win with margin.
 """
 
 from __future__ import annotations
@@ -120,8 +116,7 @@ def test_theilsen_fit_subsamples_for_large_n_and_is_deterministic():
 
 
 # ---------------------------------------------------------------------------
-# biz_value: 10% gross outliers in (y, base) -> Theil-Sen recovers the true
-# slope >=3x better than OLS, and downstream RMSE on clean test rows improves.
+# biz_value: 10% gross outliers in (y, base) -> Theil-Sen recovers the true slope >=3x better than OLS, and downstream RMSE on clean test rows improves.
 # ---------------------------------------------------------------------------
 
 
@@ -138,9 +133,8 @@ def _make_contaminated(rng, n=600, true_alpha=2.0, true_beta=5.0, frac=0.10):
 
 
 def test_biz_val_theilsen_recovers_slope_3x_better_than_ols():
-    """With 10% gross outliers in (y, base), Theil-Sen slope error must be at
-    least 3x lower than OLS slope error. Measured ratio is far above 3x; the
-    floor absorbs seed variation."""
+    """With 10% gross outliers in (y, base), Theil-Sen slope error must be at least 3x lower than OLS slope error. Measured ratio is far above 3x; the floor absorbs
+    seed variation."""
     rng = np.random.default_rng(2024)
     true_alpha = 2.0
     ts_errs, ols_errs = [], []
@@ -159,9 +153,8 @@ def test_biz_val_theilsen_recovers_slope_3x_better_than_ols():
 
 
 def test_biz_val_theilsen_lowers_clean_test_rmse_vs_ols():
-    """Train both fits on contaminated rows, then evaluate the linear model
-    alpha*base+beta on CLEAN held-out rows. Theil-Sen's RMSE on the clean
-    test set must beat OLS by a clear margin."""
+    """Train both fits on contaminated rows, then evaluate the linear model alpha*base+beta on CLEAN held-out rows. Theil-Sen's RMSE on the clean test set must beat
+    OLS by a clear margin."""
     rng = np.random.default_rng(99)
     true_alpha, true_beta = 2.0, 5.0
     # Contaminated train.

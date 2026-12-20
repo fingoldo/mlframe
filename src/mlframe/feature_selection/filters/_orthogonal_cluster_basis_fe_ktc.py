@@ -1,5 +1,6 @@
 """Kernel-tuning entry of the linear replay of ``_orthogonal_cluster_basis_fe.compute_cluster_aggregate`` (stored mean / std / sign standardisation of the member block dotted with
-the stored combiner weights): njit host against the device twin, swept in every placement. Both sides return the ``(n,)`` aggregate; the key is the row count."""
+the stored combiner weights): njit host against the device twin, swept in every placement. Both sides return the ``(n,)`` aggregate; the key is the row count.
+"""
 
 from __future__ import annotations
 

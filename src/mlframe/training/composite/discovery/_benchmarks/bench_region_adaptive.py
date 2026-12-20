@@ -5,14 +5,11 @@ Synthetic with a region-DEPENDENT y-base relation:
     y = 2.0*base               + noise      where base < 0   (LINEAR regime)
     y = 1.5*base + 0.9*base^2  + noise      where base >= 0  (QUADRATIC regime)
 
-A single global transform must compromise across the two regimes. A
-region-adaptive spec can pick ``linear_residual`` in the negative region and a
-curved transform (``monotonic_residual`` / ``polynomial_residual_deg2``) in the
-positive region, so the residual ``T`` it hands the downstream learner carries
-less base structure.
+A single global transform must compromise across the two regimes. A region-adaptive spec can pick ``linear_residual`` in the negative region and a curved
+transform (``monotonic_residual`` / ``polynomial_residual_deg2``) in the positive region, so the residual ``T`` it hands the downstream learner carries less
+base structure.
 
-Honest scoring: fit each scheme TRAIN-ONLY, forward to ``T``, train a GBM to
-predict ``T`` from a small feature matrix correlated with the noise, inverse-map
+Honest scoring: fit each scheme TRAIN-ONLY, forward to ``T``, train a GBM to predict ``T`` from a small feature matrix correlated with the noise, inverse-map
 predictions back to ``y``, and report OOS RMSE on a held-out test split. Lower
 RMSE wins. Run:
 
@@ -25,6 +22,7 @@ from typing import Any, cast
 import time
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe._bench_rmse_shared import rmse_asarray
 from mlframe.training.composite.discovery._region_adaptive import (
@@ -37,10 +35,8 @@ from mlframe.training.composite.transforms.registry import _TRANSFORMS_REGISTRY
 def make_data(n: int, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return (y, base, X) with a region-dependent y-base relation.
 
-    ``X`` carries a feature linearly related to the noise term so a downstream
-    learner has real (but imperfect) signal to recover ``T`` -- otherwise both
-    schemes would tie at the irreducible-noise floor and the experiment would be
-    uninformative.
+    ``X`` carries a feature linearly related to the noise term so a downstream learner has real (but imperfect) signal to recover ``T`` -- otherwise both schemes
+    would tie at the irreducible-noise floor and the experiment would be uninformative.
     """
     rng = np.random.default_rng(seed)
     base = rng.normal(0.0, 1.5, n)
@@ -73,7 +69,7 @@ def eval_global(y_tr, b_tr, X_tr, y_te, b_te, X_te) -> tuple[Any, float]:
         tr = _TRANSFORMS_REGISTRY[name]
         params = tr.fit(y_tr, b_tr)
         t_tr = tr.forward(y_tr, b_tr, params)
-        if not np.all(np.isfinite(t_tr)):
+        if not all_finite(t_tr):
             continue
         m = _gbm().fit(X_tr, t_tr)
         t_hat = m.predict(X_te)

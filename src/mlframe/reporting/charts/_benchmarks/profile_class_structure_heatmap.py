@@ -9,9 +9,8 @@ n in {100k, 1M}, confirms bit-identity, then cProfiles the panel builder at 1M.
 Verdict (best-of-3 walltime, this box):
   n=  100000  njit=   0.29 ms  numpy=   0.53 ms  speedup=1.85x  identical=True
   n= 1000000  njit=   2.64 ms  numpy=  11.63 ms  speedup=4.41x  identical=True
-The njit single-pass accumulate is memory-bound and 1.85-4.4x the two-bincount numpy path (which walks the flattened
-cell index twice and materialises a length-n int64 array); it is bit-identical to that reference. No further actionable
-speedup -- one pass over n is the floor for a per-cell reduction.
+The njit single-pass accumulate is memory-bound and 1.85-4.4x the two-bincount numpy path (which walks the flattened cell index twice and materialises a
+length-n int64 array); it is bit-identical to that reference. No further actionable speedup -- one pass over n is the floor for a per-cell reduction.
 """
 
 from __future__ import annotations

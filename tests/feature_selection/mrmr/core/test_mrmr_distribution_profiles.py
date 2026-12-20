@@ -1,33 +1,23 @@
 """Create / keep / drop verification of MRMR under REALISTIC distribution profiles.
 
-The sibling ``test_mrmr_create_keep_drop.py`` suite drew every operand from a clean
-uniform marginal. Real features are skewed / heavy-tailed / outlier-ridden. MI is
-monotone-invariant, so the GENUINE signal each formula encodes is the SAME under
-any marginal shape -- which makes varied marginals a robustness probe: if the
-selector recovers ``a**2/b`` (or ``log(c)*sin(d)``) under ``uniform`` but LOSES it
-under ``heavy_tailed`` / ``with_outliers``, that is a robustness regression to flag.
+The sibling ``test_mrmr_create_keep_drop.py`` suite drew every operand from a clean uniform marginal. Real features are skewed / heavy-tailed / outlier-ridden.
+MI is monotone-invariant, so the GENUINE signal each formula encodes is the SAME under any marginal shape -- which makes varied marginals a robustness probe: if
+the selector recovers ``a**2/b`` (or ``log(c)*sin(d)``) under ``uniform`` but LOSES it under ``heavy_tailed`` / ``with_outliers``, that is a robustness
+regression to flag.
 
-This module reuses the existing suite's TOLERANT operand-token matcher (a kept
-signal is satisfied by ANY selected column whose operand-token set covers the
-required raw operands -- including warped-basis surrogates like ``a__He2`` and
-engineered recipes like ``div(sqr(a),neg(b))``) and drives a REPRESENTATIVE set of
-formulas through the five distribution PROFILES at n<=30000.
+This module reuses the existing suite's TOLERANT operand-token matcher (a kept signal is satisfied by ANY selected column whose operand-token set covers the
+required raw operands -- including warped-basis surrogates like ``a__He2`` and engineered recipes like ``div(sqr(a),neg(b))``) and drives a REPRESENTATIVE set
+of formulas through the five distribution PROFILES at n<=30000.
 
-Operand domains are DECLARATIVE: each formula tags its operands ``any`` /
-``positive`` (a log/sqrt argument) / ``divisor`` (a denominator). The distribution
-sampler honours those tags under every profile (see ``_synthetic_distributions``),
-so every formula stays well defined (no log-of-negative, no div-by-~0) regardless
-of marginal shape -- the data infra guarantees it, not per-formula hacks.
+Operand domains are DECLARATIVE: each formula tags its operands ``any`` / ``positive`` (a log/sqrt argument) / ``divisor`` (a denominator). The distribution
+sampler honours those tags under every profile (see ``_synthetic_distributions``), so every formula stays well defined (no log-of-negative, no div-by-~0)
+regardless of marginal shape -- the data infra guarantees it, not per-formula hacks.
 
-VERDICT REGISTRY (``ROBUSTNESS``): each (formula, profile, n) cell whose genuine
-signal is NOT recovered carries a verified disposition:
-  * ``shared_uniform`` -- the SAME non-pass already documented for the uniform
-    baseline in the sibling suite (e.g. the class-3 divisor residual / raw-operand
+VERDICT REGISTRY (``ROBUSTNESS``): each (formula, profile, n) cell whose genuine signal is NOT recovered carries a verified disposition:
+  * ``shared_uniform`` -- the SAME non-pass already documented for the uniform baseline in the sibling suite (e.g. the class-3 divisor residual / raw-operand
     retention); NOT introduced by the distribution, so not a robustness bug.
-  * ``robustness`` -- recovered under uniform but LOST under this profile: a
-    genuine distribution-robustness gap, documented with the observed selection.
-Every cell is recorded in a JSON ledger for the report. Seeded + deterministic;
-no n>30000 (RAM-contended box).
+  * ``robustness`` -- recovered under uniform but LOST under this profile: a genuine distribution-robustness gap, documented with the observed selection.
+Every cell is recorded in a JSON ledger for the report. Seeded + deterministic; no n>30000 (RAM-contended box).
 
 Run with MLFRAME_DISABLE_HNSW=1 (harness-set); each fit is seeded.
 """
@@ -51,11 +41,9 @@ from tests.feature_selection import _synthetic_distributions as sd
 from tests.feature_selection.mrmr.core.test_mrmr_create_keep_drop import _artifact_path, _covers, _operand_tokens
 
 SEED = 42
-# perf_time_budget (2026-08-18): a raw 360s cap isn't enough once the shared 2-vCPU CI runners are
-# themselves contended (observed: a Timeout(>360.0s) failure on a run where the whole ~57-job matrix
-# ran several times its normal wall-clock). Widen under detected xdist/host contention via the same
-# mechanism already used for other wall-clock-sensitive assertions in this suite. Evaluated once at
-# collection time (module import), which is when @pytest.mark.timeout consumes it.
+# perf_time_budget (2026-08-18): a raw 360s cap isn't enough once the shared 2-vCPU CI runners are themselves contended (observed: a Timeout(>360.0s) failure on a
+# run where the whole ~57-job matrix ran several times its normal wall-clock). Widen under detected xdist/host contention via the same mechanism already used for
+# other wall-clock-sensitive assertions in this suite. Evaluated once at collection time (module import), which is when @pytest.mark.timeout consumes it.
 FIT_TIMEOUT = int(perf_time_budget(360))
 _PROGRESS = _artifact_path("distros_progress.txt")
 _LEDGER = []
@@ -79,8 +67,7 @@ def _checkpoint(msg: str) -> None:
 #   keep    : list of signals; each signal is a list of operand-sets, satisfied if
 #             ANY set is covered by some selected column (tolerant any-of).
 #   drop    : set of pure-noise operands that must be absent.
-# Formulas span the difficulty axes the uniform suite probes, but are sampled under
-# every profile here.
+# Formulas span the difficulty axes the uniform suite probes, but are sampled under every profile here.
 
 FORMULAS = {}
 
@@ -95,10 +82,8 @@ _reg(
     "ratio_sqr",
     {"a": sd.DOMAIN_ANY, "b": sd.DOMAIN_DIVISOR, "e": sd.DOMAIN_ANY, "zn": sd.DOMAIN_ANY},
     lambda d: 0.30 * d["a"] ** 2 / d["b"] + 0.01 * d["e"],
-    # The (a,b) ratio. We require BOTH operands (no lone-a fallback): on this single
-    # weak-ratio formula a lone ``a`` next to a noise feature is NOT recovery of the
-    # a**2/b interaction -- demanding {a,b} lets the mixed-marginal collapse (where
-    # only a noise feature survives) surface as the genuine signal-loss it is.
+    # The (a,b) ratio. We require BOTH operands (no lone-a fallback): on this single weak-ratio formula a lone ``a`` next to a noise feature is NOT recovery of the
+    # a**2/b interaction -- demanding {a,b} lets the mixed-marginal collapse (where only a noise feature survives) surface as the genuine signal-loss it is.
     keep=[[{"a", "b"}]],
     drop={"zn"},
     family="weak-scaled",
@@ -119,8 +104,7 @@ _reg(
     "two_pairs_strong",
     {"a": sd.DOMAIN_ANY, "b": sd.DOMAIN_DIVISOR, "c": sd.DOMAIN_POSITIVE, "d": sd.DOMAIN_ANY, "e": sd.DOMAIN_ANY},
     lambda d: d["a"] ** 2 / d["b"] + 3.0 * np.log(d["c"]) * np.sin(d["d"]) + 0.3 * d["e"],
-    # both terms must be recovered; the (a,b) term may surface as the divisor
-    # residual (a-image) or the joint ratio -- tolerant any-of.
+    # both terms must be recovered; the (a,b) term may surface as the divisor residual (a-image) or the joint ratio -- tolerant any-of.
     keep=[[{"a", "b"}, {"a"}], [{"c", "d"}]],
     drop=set(),  # e carries 0.3 weight; not a pure-zero noise here -> not asserted-drop
     family="two-pairs",
@@ -180,13 +164,10 @@ def _noise_admission_reason(formula, profile, n):
 def _union_tokens(selected, df_cols):
     """Union of raw-operand tokens across ALL selected columns.
 
-    A genuine multi-operand signal ``{c, d}`` is RECOVERED whenever both operands
-    are present in the selection -- whether as one joint engineered column
-    ``mul(log(c),sin(d))`` (operand-set {c,d}) OR as two separate columns (raw
-    ``c`` and raw ``d``, each contributing its own token). Both give the downstream
-    model access to the full interaction support, so crediting the union is the
-    honest, distribution-invariant recovery contract (the same one the sibling
-    suite uses for the ``MS_sin_phase_weak`` two-single-operand case)."""
+    A genuine multi-operand signal ``{c, d}`` is RECOVERED whenever both operands are present in the selection -- whether as one joint engineered column
+    ``mul(log(c),sin(d))`` (operand-set {c,d}) OR as two separate columns (raw ``c`` and raw ``d``, each contributing its own token). Both give the downstream model
+    access to the full interaction support, so crediting the union is the honest, distribution-invariant recovery contract (the same one the sibling suite uses for
+    the ``MS_sin_phase_weak`` two-single-operand case)."""
     toks = set()
     for nm in selected:
         toks |= _operand_tokens(nm, df_cols)
@@ -196,11 +177,9 @@ def _union_tokens(selected, df_cols):
 def _eval_keep(selected, df_cols, keep):
     """Return list of (label, covered) and the missing-signal failures.
 
-    A signal (list of operand-sets, any-of) is covered iff EITHER some single
-    selected column's operand tokens already cover one of the sets (a joint
-    feature) OR the union of all selected columns' tokens covers it (both operands
-    present individually). The union path credits genuinely-recovered signals that
-    the library chose to represent as separate raw/engineered columns."""
+    A signal (list of operand-sets, any-of) is covered iff EITHER some single selected column's operand tokens already cover one of the sets (a joint feature) OR
+    the union of all selected columns' tokens covers it (both operands present individually). The union path credits genuinely-recovered signals that the library
+    chose to represent as separate raw/engineered columns."""
     union = _union_tokens(selected, df_cols)
     results, failures = [], []
     for sig in keep:
@@ -261,14 +240,11 @@ _BROAD_N = 20000
 def _assert_gate(formula, profile, n, selected, keep_fail, drop_fail):
     """The shared verdict gate.
 
-    HARD gate (the robustness question): a missing keep == a GENUINE signal lost.
-    It must either be a documented SIGNAL_LOSS cell (xfail with the verified
+    HARD gate (the robustness question): a missing keep == a GENUINE signal lost. It must either be a documented SIGNAL_LOSS cell (xfail with the verified
     distribution-robustness reason) or fail loudly as a regression.
 
-    SOFT residual: a noise admission on a tiny-weight operand is the documented
-    default-preset marginal-uplift residual (also fires under the uniform baseline);
-    it is recorded but, when documented in NOISE_ADMISSION, does NOT fail the gate.
-    An UNDOCUMENTED noise admission still fails -- so a NEW noise leak is caught.
+    SOFT residual: a noise admission on a tiny-weight operand is the documented default-preset marginal-uplift residual (also fires under the uniform baseline); it
+    is recorded but, when documented in NOISE_ADMISSION, does NOT fail the gate. An UNDOCUMENTED noise admission still fails -- so a NEW noise leak is caught.
     """
     if keep_fail:
         reason = _signal_loss_reason(formula, profile, n)
@@ -299,8 +275,7 @@ def test_create_keep_drop_under_profile(profile, formula):
     _assert_gate(formula, profile, _BROAD_N, selected, keep_fail, drop_fail)
 
 
-# A small n-sweep for the divisor-ratio formula -- the one whose recoverability the
-# probe showed to be profile-fragile -- to confirm the fragility is not just a
+# A small n-sweep for the divisor-ratio formula -- the one whose recoverability the probe showed to be profile-fragile -- to confirm the fragility is not just a
 # single-n artifact. n in {10000, 30000}, both <= 30000.
 _NSWEEP_NS = [10000, 30000]
 
@@ -319,28 +294,19 @@ def test_ratio_sqr_nsweep_under_profile(profile, n):
 # ---------------------------------------------------------------------------
 # Fresh-process RECOVERY sensor for the documented xfail registries.
 # ---------------------------------------------------------------------------
-# The in-suite gate uses IMPERATIVE ``pytest.xfail`` (not strict-xfail) on the
-# SIGNAL_LOSS / NOISE_ADMISSION cells of BOTH this file and the sibling
-# ``test_mrmr_create_keep_drop.py``: those cells are PROCESS-STATE-DEPENDENT --
-# they recover the genuine signal in a fresh process but lose it after the
-# accumulated in-suite global-RNG / dispatcher / JIT state shifts a weak
-# divisor ratio just under the screen floor (see the registry reasons, e.g. the
-# ``ratio_sqr / with_outliers / 30000`` "IN-SUITE BOUNDARY flip" note). Strict
-# xfail would therefore FLAKE on XPASS whenever a cell happens to recover.
+# The in-suite gate uses IMPERATIVE ``pytest.xfail`` (not strict-xfail) on the SIGNAL_LOSS / NOISE_ADMISSION cells of BOTH this file and the sibling
+# ``test_mrmr_create_keep_drop.py``: those cells are PROCESS-STATE-DEPENDENT -- they recover the genuine signal in a fresh process but lose it after the
+# accumulated in-suite global-RNG / dispatcher / JIT state shifts a weak divisor ratio just under the screen floor (see the registry reasons, e.g. the ``ratio_sqr
+# / with_outliers / 30000`` "IN-SUITE BOUNDARY flip" note). Strict xfail would therefore FLAKE on XPASS whenever a cell happens to recover.
 #
-# But a runtime xfail can never XPASS, so a documented gap that gets genuinely
-# FIXED would silently rot (the cell would recover yet the xfail keeps passing).
-# This sensor closes that hole WITHOUT making the registries strict: it re-runs a
-# few representative documented cells -- one per SUBPROCESS so each starts from
-# clean process state -- and asserts the genuine keep-signal RECOVERS in
-# isolation. A real regression (a cell that fails to recover EVEN when fresh) is
-# a true signal loss and trips this loudly; an in-suite-only loss stays a
-# tolerated, documented process-state artifact. Kept to 4 small cells (2 from
-# each suite's registry families) so it stays fast.
+# But a runtime xfail can never XPASS, so a documented gap that gets genuinely FIXED would silently rot (the cell would recover yet the xfail keeps passing). This
+# sensor closes that hole WITHOUT making the registries strict: it re-runs a few representative documented cells -- one per SUBPROCESS so each starts from clean
+# process state -- and asserts the genuine keep-signal RECOVERS in isolation. A real regression (a cell that fails to recover EVEN when fresh) is a true signal
+# loss and trips this loudly; an in-suite-only loss stays a tolerated, documented process-state artifact. Kept to 4 small cells (2 from each suite's registry
+# families) so it stays fast.
 
-# (kind, formula, profile_or_None, n, label). ``profile=None`` => sibling
-# create_keep_drop cell. Each is a documented in-suite SIGNAL_LOSS / noise /
-# protect cell that is KNOWN to recover the genuine keep-signal in isolation.
+# (kind, formula, profile_or_None, n, label). ``profile=None`` => sibling create_keep_drop cell. Each is a documented in-suite SIGNAL_LOSS / noise / protect cell
+# that is KNOWN to recover the genuine keep-signal in isolation.
 _RECOVERY_SENSOR_CELLS = [
     ("distro", "ratio_sqr", "uniform", 10000, "noise-admission residual; (a,b) recovers fresh"),
     ("distro", "ratio_sqr", "with_outliers", 30000, "SIGNAL_LOSS in-suite; (a,b) recovers fresh (the documented boundary-flip cell)"),
@@ -350,8 +316,7 @@ _RECOVERY_SENSOR_CELLS = [
 
 
 def _recovery_subprocess_src(kind: str, formula: str, profile, n: int) -> str:
-    """Source for a one-cell fit run in a CLEAN child process. Exits 0 when the
-    genuine keep-signal is recovered, 3 when it is lost (a real regression)."""
+    """Source for a one-cell fit run in a CLEAN child process. Exits 0 when the genuine keep-signal is recovered, 3 when it is lost (a real regression)."""
     if kind == "distro":
         body = (
             "from tests.feature_selection.mrmr.core import test_mrmr_distribution_profiles as M\n"
@@ -381,11 +346,9 @@ def _recovery_subprocess_src(kind: str, formula: str, profile, n: int) -> str:
     ids=[f"{c[0]}:{c[1]}:{c[2]}:{c[3]}" for c in _RECOVERY_SENSOR_CELLS],
 )
 def test_documented_xfail_cell_recovers_in_fresh_process(kind, formula, profile, n, label):
-    """A documented in-suite xfail cell MUST recover its genuine keep-signal
-    when re-run in a clean child process. This is what makes the imperative
-    (non-strict) xfail registries non-rotting: an in-suite-only loss is a
-    tolerated process-state artifact, but a loss that persists even fresh is a
-    real regression and fails here. See ``label`` for the per-cell datum."""
+    """A documented in-suite xfail cell MUST recover its genuine keep-signal when re-run in a clean child process. This is what makes the imperative (non-strict) xfail
+    registries non-rotting: an in-suite-only loss is a tolerated process-state artifact, but a loss that persists even fresh is a real regression and fails here.
+    See ``label`` for the per-cell datum."""
     import subprocess  # nosec B404 -- test-only local trusted subprocess invocation (fixed argv, no shell, no untrusted input)
 
     src = _recovery_subprocess_src(kind, formula, profile, n)

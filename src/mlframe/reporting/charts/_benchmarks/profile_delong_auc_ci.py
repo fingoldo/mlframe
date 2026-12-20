@@ -2,17 +2,12 @@
 
 Run: ``python -m mlframe.reporting.charts._benchmarks.profile_delong_auc_ci``
 
-DeLong's AUC variance is closed-form O(n log n): the whole cost is three
-``np.argsort`` midrank passes (pooled, positives, negatives) plus O(n) vector
-arithmetic for the structural components V10 / V01. No bootstrap, no resampling.
-Optimization trail (n=1e6): 1769 ms -> 415 ms (-77%, 4.3x). The original midrank
-used a python tie-block while-loop over the n sorted values, which was ~93% of
-wall at n=1e6 (7.0s of 7.5s in cProfile) -- a per-element python loop, the exact
-anti-pattern the efficiency mandate forbids. Replaced by a vectorised two-pass
-searchsorted (left/right tie bounds) so the midrank is pure C O(n log n). AUC
-stays bit-identical to sklearn roc_auc_score (incl. ties). The residual wall is
-the searchsorted + argsort passes (the O(n log n) DeLong floor) -- a bootstrap CI
-would multiply this by B (~1000x), which is why DeLong is the right tool for AUC.
+DeLong's AUC variance is closed-form O(n log n): the whole cost is three ``np.argsort`` midrank passes (pooled, positives, negatives) plus O(n) vector
+arithmetic for the structural components V10 / V01. No bootstrap, no resampling. Optimization trail (n=1e6): 1769 ms -> 415 ms (-77%, 4.3x). The original
+midrank used a python tie-block while-loop over the n sorted values, which was ~93% of wall at n=1e6 (7.0s of 7.5s in cProfile) -- a per-element python loop,
+the exact anti-pattern the efficiency mandate forbids. Replaced by a vectorised two-pass searchsorted (left/right tie bounds) so the midrank is pure C O(n log
+n). AUC stays bit-identical to sklearn roc_auc_score (incl. ties). The residual wall is the searchsorted + argsort passes (the O(n log n) DeLong floor) -- a
+bootstrap CI would multiply this by B (~1000x), which is why DeLong is the right tool for AUC.
 """
 
 from __future__ import annotations

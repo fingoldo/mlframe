@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     )
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 from pydantic import BaseModel
 
@@ -32,13 +33,10 @@ from mlframe.core import ensure_category_encoders_sklearn_tags_shim
 
 ensure_category_encoders_sklearn_tags_shim()
 
-# Mirrors the BorutaShap pattern below -- MRMR transitively pulls in
-# the entire mlframe.feature_selection package (numba kernels + filter wrappers
+# Mirrors the BorutaShap pattern below -- MRMR transitively pulls in the entire mlframe.feature_selection package (numba kernels + filter wrappers
 # + sklearn estimators), which adds ~10-25s to first-call import time even when
-# the suite doesn't opt into MRMR. Module-level import is deferred to the single
-# call site (``_build_pre_pipelines`` in ``_setup_helpers_pre_pipelines``);
-# other helpers in this module that only need the class for typing use
-# TYPE_CHECKING-guarded references.
+# the suite doesn't opt into MRMR. Module-level import is deferred to the single call site (``_build_pre_pipelines`` in ``_setup_helpers_pre_pipelines``); other
+# helpers in this module that only need the class for typing use TYPE_CHECKING-guarded references.
 if TYPE_CHECKING:
     from mlframe.feature_selection.filters import MRMR  # noqa: F401
 
@@ -50,10 +48,8 @@ from pyutilz.system import ensure_dir_exists
 logger = logging.getLogger(__name__)
 
 
-# Polars-ds Pipeline JSON-roundtrip cache (in-memory + cross-process file cache).
-# Re-exported from the sibling so historical
-# ``from mlframe.training.core._setup_helpers import _pipeline_disk_cache_path``
-# imports keep resolving.
+# Polars-ds Pipeline JSON-roundtrip cache (in-memory + cross-process file cache). Re-exported from the sibling so historical ``from
+# mlframe.training.core._setup_helpers import _pipeline_disk_cache_path`` imports keep resolving.
 from ._setup_helpers_pipeline_cache import (  # noqa: F401
     _PIPELINE_JSON_ROUNDTRIP_CACHE,
     _PIPELINE_JSON_DISK_CACHE_PATH,
@@ -119,14 +115,12 @@ def tune_decision_threshold(
 ) -> float:
     """Tune a binary decision threshold on a NON-TEST split (val or OOF) by maximising a label metric.
 
-    LEAKAGE-CRITICAL: callers MUST pass val/OOF labels + probabilities only -- never the honest
-    test holdout. This function has no knowledge of which split it received; the leak-safety
-    contract lives at the call site (the suite stamps the result into metadata from val/OOF).
+    LEAKAGE-CRITICAL: callers MUST pass val/OOF labels + probabilities only -- never the honest test holdout. This function has no knowledge of which split it
+    received; the leak-safety contract lives at the call site (the suite stamps the result into metadata from val/OOF).
 
-    For imbalanced / cost-asymmetric targets a fixed 0.5 produces poor hard labels even when the
-    probabilities are well-calibrated; sweeping the threshold on val/OOF recovers F1 / balanced
-    accuracy. Returns ``default`` (0.5) when the input is degenerate (single class present, empty,
-    or non-finite probabilities) so the leak-safe fallback always holds.
+    For imbalanced / cost-asymmetric targets a fixed 0.5 produces poor hard labels even when the probabilities are well-calibrated; sweeping the threshold on
+    val/OOF recovers F1 / balanced accuracy. Returns ``default`` (0.5) when the input is degenerate (single class present, empty, or non-finite probabilities) so
+    the leak-safe fallback always holds.
 
     Parameters
     ----------
@@ -143,7 +137,7 @@ def tune_decision_threshold(
     """
     y = np.asarray(y_true).ravel()
     p = np.asarray(pos_proba, dtype=np.float64).ravel()
-    if y.shape[0] == 0 or y.shape[0] != p.shape[0] or not np.all(np.isfinite(p)):
+    if y.shape[0] == 0 or y.shape[0] != p.shape[0] or not all_finite(p):
         return float(default)
     classes = np.unique(y)
     if classes.shape[0] < 2:
@@ -152,14 +146,11 @@ def tune_decision_threshold(
     if metric not in ("f1", "balanced_accuracy"):
         raise ValueError(f"tune_decision_threshold: unsupported metric {metric!r}; use 'f1' or 'balanced_accuracy'.")
 
-    # Vectorized confusion-count sweep: sort once (O(n log n)), then EVERY candidate threshold's TP/FP/FN/TN
-    # comes from one O(log n) searchsorted + O(1) lookups into a precomputed suffix-sum, instead of recomputing
-    # a fresh O(n) scorer pass per candidate (O(n_candidates * n) total). Measured (bench_tune_decision_
-    # threshold.py): n=1e6/f1 28.9s -> well under 1s; n=5e6/f1 141.7s -> well under 1s. `searchsorted(...,
-    # side="left")` on ascending-sorted `p` gives the EXACT count of `p >= thr` regardless of ties (bit-identical
-    # to the original `(p >= thr).astype(np.int8)` mask sum), so this is not an approximation -- verified
-    # bit-identical to the original per-candidate scorer loop across random AND heavily-tied/discrete `p`
-    # inputs (see the regression test).
+    # Vectorized confusion-count sweep: sort once (O(n log n)), then EVERY candidate threshold's TP/FP/FN/TN comes from one O(log n) searchsorted + O(1) lookups into
+    # a precomputed suffix-sum, instead of recomputing a fresh O(n) scorer pass per candidate (O(n_candidates * n) total). Measured (bench_tune_decision_
+    # threshold.py): n=1e6/f1 28.9s -> well under 1s; n=5e6/f1 141.7s -> well under 1s. `searchsorted(..., side="left")` on ascending-sorted `p` gives the EXACT count
+    # of `p >= thr` regardless of ties (bit-identical to the original `(p >= thr).astype(np.int8)` mask sum), so this is not an approximation -- verified
+    # bit-identical to the original per-candidate scorer loop across random AND heavily-tied/discrete `p` inputs (see the regression test).
     n = y.shape[0]
     order = np.argsort(p, kind="stable")
     p_sorted = p[order]
@@ -182,9 +173,8 @@ def tune_decision_threshold(
     tns = n_total - fps
 
     if metric == "balanced_accuracy":
-        # Mirrors mlframe.metrics.core.balanced_accuracy_binary exactly: TPR/TNR each default to 0.0 on a
-        # zero denominator (unreachable here since `classes.shape[0] >= 2` already guarantees p_total>0
-        # and n_total>0 for binary {0,1} labels, kept for exact formula parity).
+        # Mirrors mlframe.metrics.core.balanced_accuracy_binary exactly: TPR/TNR each default to 0.0 on a zero denominator (unreachable here since `classes.shape[0] >= 2`
+        # already guarantees p_total>0 and n_total>0 for binary {0,1} labels, kept for exact formula parity).
         tprs = np.where(tps + fns > 0, tps / np.where(tps + fns > 0, tps + fns, 1.0), 0.0)
         tnrs = np.where(tns + fps > 0, tns / np.where(tns + fps > 0, tns + fps, 1.0), 0.0)
         scores = 0.5 * (tprs + tnrs)
@@ -213,9 +203,8 @@ def member_decision_threshold(metadata: dict | None, target_type: Any, target_na
 def get_decision_threshold(metadata: dict | None, target_key: str | None = None, default: float = DEFAULT_PROBABILITY_THRESHOLD) -> float:
     """Read a per-target tuned decision threshold stamped into metadata, falling back to 0.5.
 
-    The suite stamps thresholds under ``metadata["decision_thresholds"][target_key]`` (tuned on
-    val/OOF by :func:`tune_decision_threshold`). Predict paths call this so they reuse the tuned
-    threshold instead of the hardcoded 0.5; an absent / malformed entry yields the leak-safe default.
+    The suite stamps thresholds under ``metadata["decision_thresholds"][target_key]`` (tuned on val/OOF by :func:`tune_decision_threshold`). Predict paths call this
+    so they reuse the tuned threshold instead of the hardcoded 0.5; an absent / malformed entry yields the leak-safe default.
     """
     if not isinstance(metadata, dict):
         return float(default)
@@ -255,8 +244,7 @@ def _ensure_config(
     return config
 
 
-# Global outlier-detection helper carved to ``_setup_helpers_outliers``;
-# re-exported here so ``from mlframe.training.core._setup_helpers import
+# Global outlier-detection helper carved to ``_setup_helpers_outliers``; re-exported here so ``from mlframe.training.core._setup_helpers import
 # _apply_outlier_detection_global`` keeps working.
 from ._setup_helpers_outliers import _apply_outlier_detection_global  # noqa: F401
 
@@ -408,9 +396,8 @@ def _convert_dfs_to_pandas(
 ) -> tuple[pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None]:
     """Convert DataFrames to pandas format (nominally zero-copy for Polars).
 
-    Per-split timers exist because Polars pl.Categorical columns force a pyarrow round-trip that
-    rebuilds each dict with int32 indices (uint32 isn't supported by to_pandas); on
-    high-cardinality categoricals this step can take 5+ minutes per split.
+    Per-split timers exist because Polars pl.Categorical columns force a pyarrow round-trip that rebuilds each dict with int32 indices (uint32 isn't supported by
+    to_pandas); on high-cardinality categoricals this step can take 5+ minutes per split.
     """
     for name, df in [("train_df", train_df), ("val_df", val_df), ("test_df", test_df)]:
         if df is not None and not isinstance(df, (pd.DataFrame, pl.DataFrame)):
@@ -446,11 +433,8 @@ def _get_pipeline_components(
 ) -> tuple[Any | None, SimpleImputer, StandardScaler]:
     """Get pipeline components (category_encoder, imputer, scaler) from typed config or defaults.
 
-    ``random_seed`` is used to seed the default ``CatBoostEncoder`` so two calls
-    with the same seed produce deterministic encodings. CatBoostEncoder draws
-    permutations internally; without an explicit ``random_state`` the encoder
-    re-shuffles on every fit, breaking determinism across reruns (fix audit
-    row FE-P2-5).
+    ``random_seed`` is used to seed the default ``CatBoostEncoder`` so two calls with the same seed produce deterministic encodings. CatBoostEncoder draws
+    permutations internally; without an explicit ``random_state`` the encoder re-shuffles on every fit, breaking determinism across reruns (fix audit row FE-P2-5).
     """
     category_encoder = preprocessing_config.category_encoder
     imputer = preprocessing_config.imputer
@@ -485,12 +469,9 @@ def _compute_fairness_subgroups(
 
     if cols_to_select:
         if isinstance(df, pl.DataFrame):
-            # Arrow-backed split-blocks bridge: ~32x faster than .to_pandas() default on
-            # 9M-row frames -- consolidation copy eliminated for numeric / bool columns.
-            # The polars->pandas conversion is NEEDED here because
-            # ``create_fairness_subgroups`` from ``mlframe.metrics.core`` consumes a pandas
-            # frame (pandas groupby / nunique). The conversion cannot be pushed further. Keep
-            # the split-blocks bridge so the hop stays at zero-copy on numeric columns.
+            # Arrow-backed split-blocks bridge: ~32x faster than .to_pandas() default on 9M-row frames -- consolidation copy eliminated for numeric / bool columns. The
+            # polars->pandas conversion is NEEDED here because ``create_fairness_subgroups`` from ``mlframe.metrics.core`` consumes a pandas frame (pandas groupby / nunique).
+            # The conversion cannot be pushed further. Keep the split-blocks bridge so the hop stays at zero-copy on numeric columns.
             df_subset = get_pandas_view_of_polars_df(df.select(cols_to_select))
         else:
             df_subset = df[cols_to_select]
@@ -510,10 +491,9 @@ def _compute_fairness_subgroups(
 def _entry_not_for_target(model_entry: Any, target_name: Any) -> bool:
     """True when an injected model entry declares the targets it was chosen for and ``target_name`` is not one of them.
 
-    The per-target loop trains every ``mlframe_models`` entry on every target. A model the suite adds for a target shape
-    (a hurdle for a zero-inflated amount, a tail estimator for a heavy-tailed regression target) carries
-    ``_mlframe_only_targets`` so it is not also fit on the classification targets or the ordinary regression targets of
-    the same run. Entries without the attribute -- every user-requested model -- train everywhere as before.
+    The per-target loop trains every ``mlframe_models`` entry on every target. A model the suite adds for a target shape (a hurdle for a zero-inflated amount, a
+    tail estimator for a heavy-tailed regression target) carries ``_mlframe_only_targets`` so it is not also fit on the classification targets or the ordinary
+    regression targets of the same run. Entries without the attribute -- every user-requested model -- train everywhere as before.
     """
     est = model_entry[1] if isinstance(model_entry, tuple) and len(model_entry) == 2 else model_entry
     only = getattr(est, "_mlframe_only_targets", None)
@@ -556,11 +536,10 @@ def _should_skip_catboost_metamodel(
 def log_chart_summary(metadata: dict | None, *, save_charts: bool, data_dir: str | None) -> str:
     """Emit a one-line INFO at suite end with the chart count + destination, independent of verbose.
 
-    A default ``train_mlframe_models_suite(...)`` saves nothing (``data_dir=""``) and renders nothing
-    on a non-interactive run, with no trace -- so an operator cannot tell whether charts were skipped by
-    design or lost to a bug. This reads the ``metadata["charts"]`` accounting (the saved/failed lists
-    INV-48 stamps) and logs either the count + destination, the "0 charts saved; set
-    output_config.data_dir" hint, or the failure count. Returns the message so callers can assert on it.
+    A default ``train_mlframe_models_suite(...)`` saves nothing (``data_dir=""``) and renders nothing on a non-interactive run, with no trace -- so an operator
+    cannot tell whether charts were skipped by design or lost to a bug. This reads the ``metadata["charts"]`` accounting (the saved/failed lists INV-48 stamps) and
+    logs either the count + destination, the "0 charts saved; set output_config.data_dir" hint, or the failure count. Returns the message so callers can assert on
+    it.
 
     Call site is the suite-finalize path (``_phase_finalize`` / orchestrator), owned by the integrator.
     """
@@ -579,10 +558,8 @@ def log_chart_summary(metadata: dict | None, *, save_charts: bool, data_dir: str
     return msg
 
 
-# Metadata builders / finalizers live in ``_setup_helpers_metadata``;
-# re-exported here so historical
-# ``from mlframe.training.core._setup_helpers import _finalize_and_save_metadata``
-# imports keep resolving.
+# Metadata builders / finalizers live in ``_setup_helpers_metadata``; re-exported here so historical ``from mlframe.training.core._setup_helpers import
+# _finalize_and_save_metadata`` imports keep resolving.
 from ._setup_helpers_metadata import (  # noqa: F401
     _create_initial_metadata,
     _initialize_training_defaults,

@@ -1,9 +1,8 @@
 """The wrap-pass watchdogs must share one inner predict per (entry, split), not run two identical ones.
 
-With the y-scale metric block on (``skip_wrap_pass_predict=False``), the universal watchdog and the additive watchdog
-each called ``estimator_.predict`` on the same split frame and got the same array. The second now comes from the phase's
-prediction memo; the wrapper's own predict and pre-clip predict are untouched, since their runtime statistics feed the
-report and the model card.
+With the y-scale metric block on (``skip_wrap_pass_predict=False``), the universal watchdog and the additive watchdog each called ``estimator_.predict`` on the
+same split frame and got the same array. The second now comes from the phase's prediction memo; the wrapper's own predict and pre-clip predict are untouched,
+since their runtime statistics feed the report and the model card.
 """
 
 from __future__ import annotations

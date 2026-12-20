@@ -1,10 +1,8 @@
 """Regression sensor for the precomputed-y marginal-MI fast path.
 
-``marginal_mi_binned_fixed_y`` (with terms from ``precompute_marginal_y_terms``) hoists the
-fixed-``y`` ``H(Y)``/``k_y`` out of the per-candidate marginal-MI loop in the usability
-candidate pool. It MUST stay bit-identical to the general ``_cmi_from_binned(x, y, None)``
-path it replaces -- including on tied / discrete / constant columns where the MM bias and
-plug-in entropies are most likely to drift if either path changes.
+``marginal_mi_binned_fixed_y`` (with terms from ``precompute_marginal_y_terms``) hoists the fixed-``y`` ``H(Y)``/``k_y`` out of the per-candidate marginal-MI
+loop in the usability candidate pool. It MUST stay bit-identical to the general ``_cmi_from_binned(x, y, None)`` path it replaces -- including on tied /
+discrete / constant columns where the MM bias and plug-in entropies are most likely to drift if either path changes.
 """
 
 from __future__ import annotations

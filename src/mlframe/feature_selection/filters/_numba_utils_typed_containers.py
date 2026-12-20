@@ -127,6 +127,18 @@ def typed_set(cache: Any, key: str, value: float) -> None:
         cache[key] = value
 
 
+def typed_set_many(cache: Any, keys: "list[str]", values: Any) -> None:
+    """``cache[keys[i]] = float(values[i])`` for every key, in one call on a typed dict (one crossing into the cached kernel instead of one per key: the conditional-MI prefill wrote
+    10000 keys a selected variable). The keys must not contain ``_KEY_SEP``."""
+    vals = np.asarray(values, dtype=np.float64)  # Intentional float64: the values of a float64 dict, widened as ``float()`` widens each
+    if not is_unicode_f64_dict(cache):
+        for k, v in zip(keys, vals.tolist()):
+            cache[k] = v
+        return
+    if keys:
+        _fill_unicode_f64(cache, _KEY_SEP.join(keys), _KEY_SEP, np.ascontiguousarray(vals[: len(keys)]))
+
+
 def typed_contains(cache: Any, key: str) -> bool:
     """``key in cache`` of a plain mapping or a typed dict."""
     return bool(unicode_f64_contains(cache, key)) if is_unicode_f64_dict(cache) else key in cache

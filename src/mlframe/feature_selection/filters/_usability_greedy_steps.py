@@ -15,24 +15,38 @@ import numba
 import numpy as np
 from mlframe.utils.log_throttle import log_throttle
 from ._fe_usability_signal import _crit_np_dtype
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger("mlframe.feature_selection.filters._usability_aware_selection")
 
 # Intentional float64: default dtype argument kept f64 (callers pass explicit dtype)
 def _scrub(v: np.ndarray, dtype: Any = np.float64) -> np.ndarray:
     """Cast ``v`` to ``dtype`` and replace every non-finite entry (NaN/+inf/-inf) with 0.0, returning a new array."""
-    # ``np.where(isfinite, a, 0)`` is bit-identical to ``nan_to_num(nan=0, posinf=0, neginf=0)`` (isfinite
-    # is False for exactly nan/+inf/-inf) but ~2.8x faster (no per-call isposinf/isneginf/_getmaxmin
-    # machinery): 764us -> 269us on a 100k float32 column. _scrub is called ~17k+/retention fit on full-n
-    # columns, so this is a direct cut to the pool-build cost. Verified bit-identical over float32/double precision +
-    # nan/inf fuzz.
-    # A cast to a narrower dtype (e.g. double precision -> float32) can overflow to +-inf on an extreme
-    # input value -- numpy warns "overflow encountered in cast" even though that's exactly the
-    # non-finite case this function's whole job is to zero out right below. Harmless, suppressed
-    # locally rather than at every caller.
+    # ``np.where(isfinite, a, 0)`` is bit-identical to ``nan_to_num(nan=0, posinf=0, neginf=0)`` (isfinite is False for exactly nan/+inf/-inf) but ~2.8x faster (no
+    # per-call isposinf/isneginf/_getmaxmin machinery): 764us -> 269us on a 100k float32 column. _scrub is called ~17k+/retention fit on full-n columns, so this is a
+    # direct cut to the pool-build cost. Verified bit-identical over float32/double precision + nan/inf fuzz. A cast to a narrower dtype (e.g. double precision ->
+    # float32) can overflow to +-inf on an extreme input value -- numpy warns "overflow encountered in cast" even though that's exactly the non-finite case this
+    # function's whole job is to zero out right below. Harmless, suppressed locally rather than at every caller.
+    a = np.asarray(v)
+    out_dtype = np.dtype(dtype)
+    if a.dtype.kind in "fiu" and out_dtype.kind == "f" and a.ndim >= 1 and a.size:
+        # one pass: cast, test, write (the numpy form reads the column three times and makes two temporaries: 129 -> 42 us at 100000 rows); the same bits, overflow
+        # of a narrowing cast included (it gives an infinity, which is zeroed)
+        out = np.empty(a.shape, dtype=out_dtype)
+        _scrub_njit(np.ascontiguousarray(a).reshape(-1), out.reshape(-1))
+        return out
     with np.errstate(over="ignore"):
         a = np.asarray(v, dtype=dtype)
     return np.where(np.isfinite(a), a, 0)
+
+
+@numba.njit(cache=True, nogil=True)
+def _scrub_njit(a, out):
+    """``out[i] = a[i]`` cast to ``out``'s dtype, or 0.0 where the cast value is not finite."""
+    for i in range(a.shape[0]):
+        out[i] = a[i]
+        if not np.isfinite(out[i]):
+            out[i] = 0.0
 
 
 def _f64(v: np.ndarray) -> np.ndarray:
@@ -46,9 +60,8 @@ def _abscorr(u: np.ndarray, v: np.ndarray) -> float:
     0.0 if either input is empty or near-constant (std < 1e-12), or if the raw correlation is non-finite."""
     # GATED GPU PATH (MLFRAME_FE_GPU_USABILITY, default OFF). The cupy twin is double precision + the SAME
     # std<1e-12 guard, but a cupy reduction can reassociate the last bits vs numpy -> a |corr| drift
-    # that, on the ULP-sensitive clean-form demotion, could flip a pin. So it is ENABLED only on a host
-    # where the gate-on pytest verified the SAME selection; on ANY cupy/device error we fall through to
-    # the exact numpy path (the fit is never broken by a GPU problem).
+    # that, on the ULP-sensitive clean-form demotion, could flip a pin. So it is ENABLED only on a host where the gate-on pytest verified the SAME selection; on ANY
+    # cupy/device error we fall through to the exact numpy path (the fit is never broken by a GPU problem).
     if _GPU_USABILITY():
         try:
             from ._usability_gpu import gpu_abscorr
@@ -94,15 +107,16 @@ def _abscorr_njit(u, v):
     return abs(r) if math.isfinite(r) else 0.0
 
 
+@oom_resilient
 def _GPU_USABILITY() -> bool:
-    """Whether the gated cupy usability-scoring path is active (``MLFRAME_FE_GPU_USABILITY`` + live
-    cupy + global GPU not disabled). Default OFF; the CPU path is the proven, selection-exact default.
-    Imported lazily so a no-cupy host never touches the GPU module."""
+    """Whether the gated cupy usability-scoring path is active (``MLFRAME_FE_GPU_USABILITY`` + live cupy + global GPU not disabled). Default OFF; the CPU path is the
+    proven, selection-exact default. Imported lazily so a no-cupy host never touches the GPU module."""
     try:
         from ._usability_gpu import fe_gpu_usability_enabled
         return fe_gpu_usability_enabled()
     except Exception as e:
         # fallback: the usability GPU gate is an optional probe; any failure keeps the CPU path.
+        reraise_oom(e)
         logger.debug("_GPU_USABILITY: fe_gpu_usability_enabled() check failed, staying on the CPU path: %s", e)
         return False
 
@@ -140,15 +154,12 @@ def _full_class_proba(model: Any, proba: np.ndarray, n_classes: int) -> np.ndarr
 def _usability_greedy_step2_def_cv_fold(classification, n_folds, folds, y_enc, n_classes, _logloss, _pv, _mk, y_cont):
     """Step 2 of usability_greedy: lines starting at ``def _cv_per_fold(sel_idx) -> np.ndarray:``."""
     def _cv_per_fold(sel_idx) -> np.ndarray:
-        """Exact (full-refit) K-fold CV score of the candidate set ``sel_idx``: per fold, fit ``_mk()`` on the
-        train rows and score the held-out rows, returning one error value per fold (CV log loss when
-        ``classification``, else CV mean-absolute-error). With an empty ``sel_idx`` scores the no-selection
-        baseline (train-fold class-prior probabilities for classification, train-fold mean for regression). This
-        is the exact fallback for any fold where the incremental bordered-Gram solve in
-        ``_cv_candidates_incremental`` is singular."""
+        """Exact (full-refit) K-fold CV score of the candidate set ``sel_idx``: per fold, fit ``_mk()`` on the train rows and score the held-out rows, returning one error
+        value per fold (CV log loss when ``classification``, else CV mean-absolute-error). With an empty ``sel_idx`` scores the no-selection baseline (train-fold
+        class-prior probabilities for classification, train-fold mean for regression). This is the exact fallback for any fold where the incremental bordered-Gram solve
+        in ``_cv_candidates_incremental`` is singular."""
         if classification:
-            # CV LOGLOSS of a logistic model (lower-is-better, same gate semantics as MAE). The
-            # no-selection baseline is the constant train-fold class-PRIOR probability.
+            # CV LOGLOSS of a logistic model (lower-is-better, same gate semantics as MAE). The no-selection baseline is the constant train-fold class-PRIOR probability.
             if not sel_idx:
                 errs = []
                 for fo in range(n_folds):
@@ -191,22 +202,17 @@ def _usability_greedy_step3_cheap_residual_aware(classification, n_classes, y_en
     def _shortlist(sel_idx) -> list[int]:
         """Rank every not-yet-selected pool candidate by a cheap pre-rank score - ``(1-w) * (mi / mi_max) + w *
         |corr(candidate, held-out residual)|`` - and return the indices of the top ``shortlist`` (default 40)
-        candidates. The residual is computed on the fold-0 held-out rows only (fit on the other folds, to avoid
-        leakage): for regression it is ``y - model.predict(X)``, for classification the positive/majority-class
-        indicator minus its predicted probability; with no prior selection it falls back to the (train-fold) mean/
-        prior-centered residual over all rows. This pre-rank only bounds the candidate pool the greedy's expensive
-        per-step CV evaluates - the actual commit decision is always the CV-MAE/logloss improvement."""
-        # HELD-OUT residual (audit fix): fit on the fold-0-out train rows but score the
-        # candidate correlation on the HELD-OUT fold-0 residual only - the prior code predicted over
-        # ALL rows (in-sample for the ~(k-1)/k training rows), which is the leakage the module's
-        # "held-out residual" design explicitly avoids. The no-selection case uses the mean residual
-        # over all rows (no model fit -> no leakage).
+        candidates. The residual is computed on the fold-0 held-out rows only (fit on the other folds, to avoid leakage): for regression it is ``y - model.predict(X)``,
+        for classification the positive/majority-class indicator minus its predicted probability; with no prior selection it falls back to the (train-fold) mean/
+        prior-centered residual over all rows. This pre-rank only bounds the candidate pool the greedy's expensive per-step CV evaluates - the actual commit decision is
+        always the CV-MAE/logloss improvement."""
+        # HELD-OUT residual (audit fix): fit on the fold-0-out train rows but score the candidate correlation on the HELD-OUT fold-0 residual only - the prior code
+        # predicted over ALL rows (in-sample for the ~(k-1)/k training rows), which is the leakage the module's "held-out residual" design explicitly avoids. The
+        # no-selection case uses the mean residual over all rows (no model fit -> no leakage).
         if classification:
-            # CLASSIFICATION residual: correlate each candidate with the POSITIVE-class indicator
-            # residual (point-biserial-style). For binary y the indicator is 1{y==last class}; once a
-            # logistic model is selected, the residual is indicator - P(positive). For multiclass we
-            # fall back to the one-vs-rest indicator of the majority class (a cheap pre-rank only - the
-            # COMMIT decision is always the CV-logloss improvement).
+            # CLASSIFICATION residual: correlate each candidate with the POSITIVE-class indicator residual (point-biserial-style). For binary y the indicator is 1{y==last
+            # class}; once a logistic model is selected, the residual is indicator - P(positive). For multiclass we fall back to the one-vs-rest indicator of the majority
+            # class (a cheap pre-rank only - the COMMIT decision is always the CV-logloss improvement).
             if n_classes == 2:
                 pos = (y_enc == 1).astype(_crit_np_dtype())
             else:
@@ -243,9 +249,8 @@ def _usability_greedy_step3_cheap_residual_aware(classification, n_classes, y_en
         cand_ids = [i for i in range(len(pool)) if i not in sel_idx]
         # GATED GPU BATCH (MLFRAME_FE_GPU_USABILITY, default OFF): the per-candidate |corr(values,
         # resid)| is the n-scaling inner loop of the shortlist - batch all candidates' columns vs the
-        # one resid in ONE cupy GEMV (centered dot / sqrt(ss)) instead of a Python loop of np.corrcoef.
-        # BIT-FAITHFUL to the per-candidate ``_abscorr`` (same double precision estimator + std<1e-12 guard), so
-        # the shortlist ORDER is unchanged. Any cupy/device error -> the exact per-candidate CPU loop.
+        # one resid in ONE cupy GEMV (centered dot / sqrt(ss)) instead of a Python loop of np.corrcoef. BIT-FAITHFUL to the per-candidate ``_abscorr`` (same double
+        # precision estimator + std<1e-12 guard), so the shortlist ORDER is unchanged. Any cupy/device error -> the exact per-candidate CPU loop.
         uses = None
         if _GPU_USABILITY() and cand_ids:
             try:
@@ -263,11 +268,9 @@ def _usability_greedy_step3_cheap_residual_aware(classification, n_classes, y_en
         if logger.isEnabledFor(logging.DEBUG):
             top = ", ".join(f"{pool[i].name}(score={s:.4f},mi={m:.4f},use={u:.4f})" for i, s, m, u in scored[:10])
             logger.debug("usability_greedy._shortlist(sel=%r): top10=[%s]", [pool[j].name for j in sel_idx], top)
-        # Greedy diversity filter (mirrors build_usability_candidate_pool's per-pair dedup): several
-        # top-scored candidates can be near-duplicate views of the SAME underlying signal (e.g. one
-        # coarse rint(d)-driven relationship expressed via 3+ algebraically-different c-side wraps),
-        # which would otherwise occupy multiple `shortlist` slots and starve room for a genuinely
-        # different-signal candidate the CV-MAE commit stage never gets a chance to evaluate. Walk the
+        # Greedy diversity filter (mirrors build_usability_candidate_pool's per-pair dedup): several top-scored candidates can be near-duplicate views of the SAME
+        # underlying signal (e.g. one coarse rint(d)-driven relationship expressed via 3+ algebraically-different c-side wraps), which would otherwise occupy multiple
+        # `shortlist` slots and starve room for a genuinely different-signal candidate the CV-MAE commit stage never gets a chance to evaluate. Walk the
         # score-sorted list, keep a candidate only if it is NOT a near-duplicate (|corr| >
         # shortlist_diversity_corr) of an already-kept one.
         out: list[int] = []

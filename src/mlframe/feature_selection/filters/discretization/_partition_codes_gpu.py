@@ -18,6 +18,8 @@ from .._device_budget import fit_items
 from .._device_sort_safe import releases_cached_blocks
 
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
+from .._oom_retry import oom_resilient, reraise_oom
+from .._fast_host_ops import take_columns
 
 logger = logging.getLogger(__name__)
 
@@ -76,9 +78,11 @@ def edge_codes_block_device(cp: Any, xd: Any, edges_padded: np.ndarray, dt: Any)
 
 
 @releases_cached_blocks
+@oom_resilient
 def partition_codes_device(arr: np.ndarray, edges_per_col: list, code_dtype: Any) -> "Optional[np.ndarray]":
     """The ``(n, k)`` codes of the finite float32 matrix ``arr`` against the inner edges of each column (``searchsorted(edges, x, side="right")``: the number of edges not above the value), as the host
-    kernel ``_searchsorted_2d_right_njit_parallel`` gives them, computed per column block on the device; ``None`` when the device cannot take it (not float32, no device, no room)."""
+    kernel ``_searchsorted_2d_right_njit_parallel`` gives them, computed per column block on the device; ``None`` when the device cannot take it (not float32, no device, no room).
+    """
     try:
         import cupy as cp
 
@@ -101,13 +105,14 @@ def partition_codes_device(arr: np.ndarray, edges_per_col: list, code_dtype: Any
         rows_in = arr.T if (arr.flags.f_contiguous and not arr.flags.c_contiguous) else None
         for j0 in range(0, k, col_block):
             j1 = min(k, j0 + col_block)
-            xd = cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(np.ascontiguousarray(arr[:, j0:j1])).T)
+            xd = cp.asarray(rows_in[j0:j1]) if rows_in is not None else cp.ascontiguousarray(cp.asarray(take_columns(arr, slice(j0, j1))).T)
             if not bool(cp.isfinite(xd).all()):
                 return None  # the host kernel walks a NaN past every edge; this one has no such contract
             codes = edge_codes_block_device(cp, xd, np.ascontiguousarray(padded[j0:j1]), dt)
             out[:, j0:j1] = cp.ascontiguousarray(codes.T).get()
         return out
     except Exception as exc:  # no device / out of memory: the host kernel answers
+        reraise_oom(exc)
         from mlframe.utils.log_throttle import log_throttle
 
         log_throttle(logger, "partition_codes_gpu_unavailable", logging.WARNING, "device edge codes unavailable (%s: %s); the host kernel runs", type(exc).__name__, exc)

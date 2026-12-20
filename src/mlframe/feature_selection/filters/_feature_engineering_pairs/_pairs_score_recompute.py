@@ -5,6 +5,7 @@ the pair scorer calls. The functions are moved verbatim; the head module re-expo
 """
 
 from __future__ import annotations
+from .._gpu_resident_operand_build import operand_column
 
 from typing import Any
 import logging
@@ -108,9 +109,8 @@ def _replay_pending_scores(st, pending, scores, fe_print_best_mis_only, verbose,
         if fe_mi > st.best_mi:
             st.best_mi = fe_mi
             st.best_config = config
-        # Track best-with-prewarp vs best-without so the alternative
-        # uplift gate below can decide whether the prewarp earned its
-        # place (``_uses_pw`` hoisted above the bin_func loop).
+        # Track best-with-prewarp vs best-without so the alternative uplift gate below can decide whether the prewarp earned its place (``_uses_pw`` hoisted above the
+        # bin_func loop).
         if _uses_pw:
             if fe_mi > st.best_prewarp_mi:
                 st.best_prewarp_mi = fe_mi
@@ -170,7 +170,7 @@ def _contiguous_column(cache: dict, matrix: np.ndarray, j: int) -> np.ndarray:
     """Column ``j`` of the row-major ``matrix`` as a contiguous vector (the same values), copied once per call."""
     col = cache.get(j)
     if col is None:
-        col = np.ascontiguousarray(matrix[:, j])
+        col = np.ascontiguousarray(operand_column(matrix, j))
         cache[j] = col
     return col
 
@@ -232,7 +232,7 @@ def _fill_block_on_host(blk, meta, specs, transformed_vars, binary_transformatio
     codes_of_op = {name: j for j, name in enumerate(binary_transformations)}
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         for row, ((_tp, name, _uw, _idx), (a_col, b_col, _op)) in enumerate(zip(meta, specs)):
-            blk[row] = funcs[codes_of_op[name]](np.ascontiguousarray(transformed_vars[:, a_col]), np.ascontiguousarray(transformed_vars[:, b_col]))
+            blk[row] = funcs[codes_of_op[name]](np.ascontiguousarray(operand_column(transformed_vars, a_col)), np.ascontiguousarray(operand_column(transformed_vars, b_col)))
 
 
 def _score_recompute_blocked(
@@ -253,9 +253,17 @@ def _score_recompute_blocked(
     # in ONE ``discretize_2d_quantile_batch`` call (bit-identical to the per-column binning) and its MI is scored by the batched noise gate.
     _blk_dtype = st._col_buf_1d.dtype
     _blk_cols = max(1, min(4096, (64 << 20) // max(1, _n_rows * np.dtype(_blk_dtype).itemsize)))
-    _blk = np.empty((_blk_cols, _n_rows), dtype=_blk_dtype)  # one candidate per contiguous row; transposed once per block
-    _meta: list = []  # (transformations_pair, bin_func_name, uses_pw, config index) of the columns held in _blk
-    _specs: list = []  # (a column, b column, op code) of the columns held in _blk, for the device block
+    _blk_box: list = []  # the host block (one candidate per contiguous row; transposed once per block), allocated on first use: the device blocks never touch it
+
+    def _host_blk() -> np.ndarray:
+        """The host block, allocated once."""
+        if not _blk_box:
+            _blk_box.append(np.empty((_blk_cols, _n_rows), dtype=_blk_dtype))
+        block: np.ndarray = _blk_box[0]
+        return block
+
+    _meta: list = []  # (transformations_pair, bin_func_name, uses_pw, config index) of the columns held in the block
+    _specs: list = []  # (a column, b column, op code) of the columns held in the block, for the device block
     _on_device = _device_block_enabled(_op_code_arr, _n_rows, transformed_vars, binary_transformations)
     _contiguous_cols: dict = {}  # column index -> contiguous copy of that column of ``transformed_vars``: every op below reads it, a strided view made each ufunc 2.6x slower
 
@@ -265,8 +273,8 @@ def _score_recompute_blocked(
             return
         if not (_on_device and _bin_block_on_device(_specs, _meta, _pending, st, _need_recompute_map, _config_by_i, transformed_vars, quantization_nbins, quantization_dtype)):
             if _on_device:  # the device block failed: the host fills the block with the same operators, in the same order
-                _fill_block_on_host(_blk, _meta, _specs, transformed_vars, binary_transformations)
-            _bin_held_block(_blk, _meta, _pending, st, _need_recompute_map, _config_by_i, quantization_nbins, quantization_dtype, quantization_method, discretize_array)
+                _fill_block_on_host(_host_blk(), _meta, _specs, transformed_vars, binary_transformations)
+            _bin_held_block(_host_blk(), _meta, _pending, st, _need_recompute_map, _config_by_i, quantization_nbins, quantization_dtype, quantization_method, discretize_array)
         _meta.clear()
         _specs.clear()
         if _pending:
@@ -285,8 +293,9 @@ def _score_recompute_blocked(
     for transformations_pair in st.combs:
         if (transformations_pair[0] not in vars_transformations) or (transformations_pair[1] not in vars_transformations):
             continue
-        param_a = _contiguous_column(_contiguous_cols, transformed_vars, vars_transformations[transformations_pair[0]])
-        param_b = _contiguous_column(_contiguous_cols, transformed_vars, vars_transformations[transformations_pair[1]])
+        # the device block reads its operands from the resident table, so the host copies of the two columns are made only for the host operators
+        param_a = None if _on_device else _contiguous_column(_contiguous_cols, transformed_vars, vars_transformations[transformations_pair[0]])
+        param_b = None if _on_device else _contiguous_column(_contiguous_cols, transformed_vars, vars_transformations[transformations_pair[1]])
         _uses_pw = transformations_pair[0][1] == _PREWARP_UNARY or transformations_pair[1][1] == _PREWARP_UNARY
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
             for _opn, (bin_func_name, bin_func) in enumerate(binary_transformations.items()):
@@ -299,7 +308,7 @@ def _score_recompute_blocked(
                         _close_block()
                     continue
                 try:
-                    _blk[len(_meta)] = bin_func(param_a, param_b)
+                    _host_blk()[len(_meta)] = bin_func(param_a, param_b)
                 except Exception:
                     # Failed transform: no candidate is recorded for this bin_func (its block column is overwritten by the next candidate).
                     log_throttle(logger, "pairs_score_transform_recompute_failed", logging.ERROR, "Error when performing %s", bin_func, exc_info=True)
@@ -345,17 +354,15 @@ def _record_pair_candidate(
     # needs every configuration of the pair to test the winner against the maximum over all of them.
     st.__dict__.setdefault("var_pairs_codes", {})[config] = np.asarray(discretized_transformed_values).reshape(-1, 1)
     if need_recompute_map:
-        # Map i -> (a_key, b_key, bin_func_name) for downstream
-        # rebuild; bin_func is looked up via the original dict.
+        # Map i -> (a_key, b_key, bin_func_name) for downstream rebuild; bin_func is looked up via the original dict.
         assert config_by_i is not None
         config_by_i[st.i] = (transformations_pair[0], transformations_pair[1], bin_func_name)
 
     if fe_mi > st.best_mi:
         st.best_mi = fe_mi
         st.best_config = config
-    # Track best-with-prewarp vs best-without so the alternative
-    # uplift gate below can decide whether the prewarp earned its
-    # place (``uses_pw`` hoisted above the bin_func loop).
+    # Track best-with-prewarp vs best-without so the alternative uplift gate below can decide whether the prewarp earned its place (``uses_pw`` hoisted above the
+    # bin_func loop).
     if uses_pw:
         if fe_mi > st.best_prewarp_mi:
             st.best_prewarp_mi = fe_mi
@@ -400,10 +407,9 @@ def _score_one_pair_step3_step2_transformations_pair_st(
     """Step 2 of _score_one_pair_step3_resolve_col_treat: lines starting at ``for transformations_pair in st.combs:``.
 
     The candidates' MI is scored in blocks through the batched noise gate (one call per block, bit-identical to one ``mi_direct`` call per candidate: see
-    ``test_pair_candidates_batched_mi_equals_per_candidate``) and the per-candidate tracking is replayed in the original order. This path runs when the
-    shared candidate buffer does not fit the free-RAM budget; without the batching it made one ``mi_direct`` call per candidate (about 1200 per pair),
-    which is 50 to 100 times slower than the buffered path for a saving of a few hundred MB. Without ``batch_mi_with_noise_gate`` the scoring falls back to
-    the per-candidate calls.
+    ``test_pair_candidates_batched_mi_equals_per_candidate``) and the per-candidate tracking is replayed in the original order. This path runs when the shared
+    candidate buffer does not fit the free-RAM budget; without the batching it made one ``mi_direct`` call per candidate (about 1200 per pair), which is 50 to 100
+    times slower than the buffered path for a saving of a few hundred MB. Without ``batch_mi_with_noise_gate`` the scoring falls back to the per-candidate calls.
     """
     if _takes_blocked_recompute(st, final_transformed_vals, quantization_method, batch_mi_with_noise_gate):
         _score_recompute_blocked(
@@ -417,22 +423,16 @@ def _score_one_pair_step3_step2_transformations_pair_st(
     for transformations_pair in st.combs:
         if (transformations_pair[0] not in vars_transformations) or (transformations_pair[1] not in vars_transformations):
             continue
-        param_a = transformed_vars[:, vars_transformations[transformations_pair[0]]]
-        param_b = transformed_vars[:, vars_transformations[transformations_pair[1]]]
+        param_a = operand_column(transformed_vars, vars_transformations[transformations_pair[0]])
+        param_b = operand_column(transformed_vars, vars_transformations[transformations_pair[1]])
 
-        # A config "uses prewarp" iff either operand's unary name is the
-        # pseudo-unary. Invariant across the bin_func loop -> compute once.
+        # A config "uses prewarp" iff either operand's unary name is the pseudo-unary. Invariant across the bin_func loop -> compute once.
         _uses_pw = transformations_pair[0][1] == _PREWARP_UNARY or transformations_pair[1][1] == _PREWARP_UNARY
 
-        # ``bin_func`` produces NaN/+-inf on extreme Optuna-picked params
-        # (overflow in mul/exp, divide-by-zero in log); the downstream
-        # nan_to_num + MI gate already sanitise, so the bare numpy
-        # RuntimeWarnings carry zero diagnostic value. Suppress them for the
-        # whole binary-transform sweep: entering np.errstate per inner
-        # iteration cost ~6.8us/iter (measured ~490ms over 72k iters),
-        # dwarfing the bin_func work itself; one context per pair-comb
-        # removes that. numba kernels (discretize/mi_direct) ignore errstate
-        # and nan_to_num emits nothing, so the wider scope is value-identical.
+        # ``bin_func`` produces NaN/+-inf on extreme Optuna-picked params (overflow in mul/exp, divide-by-zero in log); the downstream nan_to_num + MI gate already
+        # sanitise, so the bare numpy RuntimeWarnings carry zero diagnostic value. Suppress them for the whole binary-transform sweep: entering np.errstate per inner
+        # iteration cost ~6.8us/iter (measured ~490ms over 72k iters), dwarfing the bin_func work itself; one context per pair-comb removes that. numba kernels
+        # (discretize/mi_direct) ignore errstate and nan_to_num emits nothing, so the wider scope is value-identical.
         # RECOMPUTE PATH (L-24): the per-column quantile binning of this pair's candidates runs as ONE batch over the pair's
         # columns (bit-identical to the per-column discretize_array, parallel over columns), instead of one np.quantile per candidate.
         _pair_codes = _maybe_pair_batch_codes(_need_recompute_map, binary_transformations, param_a, param_b, quantization_nbins, quantization_dtype, st)
@@ -445,10 +445,8 @@ def _score_one_pair_step3_step2_transformations_pair_st(
                         final_transformed_vals[:, st.i] = bin_func(param_a, param_b)
                         _col_view = final_transformed_vals[:, st.i]
                     else:
-                        # Recompute fallback: write into the shared 1D scratch.
-                        # bin_func returns a fresh ndarray; copy into the scratch
-                        # so downstream nan_to_num + discretize see contiguous
-                        # data. Avoids accumulating one alloc per inner iter.
+                        # Recompute fallback: write into the shared 1D scratch. bin_func returns a fresh ndarray; copy into the scratch so downstream nan_to_num + discretize see
+                        # contiguous data. Avoids accumulating one alloc per inner iter.
                         assert st._col_buf_1d is not None  # recompute fallback only reached when _need_recompute_map allocated it
                         st._col_buf_1d[:] = bin_func(param_a, param_b)
                         _col_view = st._col_buf_1d
@@ -461,12 +459,8 @@ def _score_one_pair_step3_step2_transformations_pair_st(
                 else:
                     scrub_nonfinite(_col_view)
 
-                    # ``times_spent`` is shared across mrmr.py's
-                    # parallel threading dispatch. Accumulate this pair's
-                    # per-bin_func timings in a thread-LOCAL dict and merge them
-                    # under ``_TIMES_SPENT_LOCK`` once per pair (below); the old
-                    # per-inner-iteration lock was a serialization point on the
-                    # hot path. Totals are identical.
+                    # ``times_spent`` is shared across mrmr.py's parallel threading dispatch. Accumulate this pair's per-bin_func timings in a thread-LOCAL dict and merge them under
+                    # ``_TIMES_SPENT_LOCK`` once per pair (below); the old per-inner-iteration lock was a serialization point on the hot path. Totals are identical.
                     st._local_times[bin_func_name] = st._local_times.get(bin_func_name, 0.0) + (timer() - start)
 
                     if _pair_codes is not None and bin_func_name in _pair_codes:

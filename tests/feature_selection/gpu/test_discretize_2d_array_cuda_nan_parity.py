@@ -1,14 +1,11 @@
-"""Regression test for mrmr_audit_2026-07-20 B-12: ``discretize_2d_array_cuda`` did not filter NaN before
-computing per-column min/max (``uniform``) or percentiles (``quantile``), unlike the CPU
-``discretize_2d_array`` path. A single NaN anywhere in a column poisoned that column's derived bin
-edges to NaN, and ``searchsorted``/the affine map against NaN edges silently collapsed the WHOLE column's
-REAL values (not just the NaN rows) into a degenerate bucket -- a genuine algorithmic divergence from the
-CPU path, not float-reduction-order noise.
+"""Regression test for mrmr_audit_2026-07-20 B-12: ``discretize_2d_array_cuda`` did not filter NaN before computing per-column min/max (``uniform``) or percentiles
+(``quantile``), unlike the CPU ``discretize_2d_array`` path. A single NaN anywhere in a column poisoned that column's derived bin edges to NaN, and
+``searchsorted``/the affine map against NaN edges silently collapsed the WHOLE column's REAL values (not just the NaN rows) into a degenerate bucket -- a
+genuine algorithmic divergence from the CPU path, not float-reduction-order noise.
 
-Fixed via ``np.nanpercentile`` (host-side, no cupy nanpercentile exists) for the quantile branch and
-``cp.nanmin``/``cp.nanmax`` for the uniform branch, plus routing individual NaN VALUES to the same
-dedicated NaN bin code (``n_bins``) the CPU ``discretize_uniform`` kernel uses, instead of casting NaN to
-an undefined garbage int code.
+Fixed via ``np.nanpercentile`` (host-side, no cupy nanpercentile exists) for the quantile branch and ``cp.nanmin``/``cp.nanmax`` for the uniform branch, plus
+routing individual NaN VALUES to the same dedicated NaN bin code (``n_bins``) the CPU ``discretize_uniform`` kernel uses, instead of casting NaN to an undefined
+garbage int code.
 
 GPU-only; auto-skips when cupy/CUDA is unavailable.
 """
@@ -54,9 +51,8 @@ def test_gpu_matches_cpu_on_nan_bearing_column(method):
 
 @pytest.mark.gpu
 def test_gpu_uniform_nan_rows_get_dedicated_code_not_garbage():
-    """The 'uniform' GPU branch must route individual NaN VALUES to the dedicated NaN bin code
-    (n_bins, one past the real range) matching the CPU discretize_uniform kernel's convention --
-    pre-fix, an individual NaN value cast to an undefined garbage int8 code."""
+    """The 'uniform' GPU branch must route individual NaN VALUES to the dedicated NaN bin code (n_bins, one past the real range) matching the CPU discretize_uniform
+    kernel's convention -- pre-fix, an individual NaN value cast to an undefined garbage int8 code."""
     from mlframe.feature_selection.filters.discretization import discretize_2d_array_cuda
 
     arr = _nan_scattered_fixture()

@@ -61,7 +61,11 @@ def log_selection(
 
 @contextmanager
 def quiet_nested() -> Iterator[None]:
-    """Silence :func:`logs_selection`-decorated functions called inside this scope, so a wrapper (adapter / cascade) emits ONE summary instead of one per layer."""
+    """Silence :func:`logs_selection`-decorated functions called inside this scope, so a wrapper (adapter / cascade) emits ONE summary instead of one per layer.
+
+    The scope is PER THREAD (``threading.local``): inner fits that a wrapper runs in worker threads (a thread pool, joblib's threading backend) start at depth 0
+    and still log their own line. A wrapper that fans out to threads must enter ``quiet_nested()`` inside each worker body to keep them quiet.
+    """
     _nested.depth = getattr(_nested, "depth", 0) + 1
     try:
         yield

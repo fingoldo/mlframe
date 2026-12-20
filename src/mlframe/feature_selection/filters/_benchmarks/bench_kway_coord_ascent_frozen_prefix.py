@@ -1,34 +1,22 @@
 """Bench: precompute the k-1 FROZEN members once per (position, pass) in
-``_refine_kway_coordinate_ascent``'s coordinate-ascent sweep, instead of
-re-scanning the FULL k-member tuple from raw columns for every candidate.
+``_refine_kway_coordinate_ascent``'s coordinate-ascent sweep, instead of re-scanning the FULL k-member tuple from raw columns for every candidate.
 
 WHY
 ---
-For a fixed swap position ``pos``, only 1 of the k tuple members (the
-candidate) changes across the whole ``for cand in candidate_pool`` sweep --
-the other k-1 ("frozen") members are identical for every candidate. The OLD
-code still called ``merge_vars`` on the FULL re-sorted k-tuple (frozen + cand)
-for every candidate, re-deriving the frozen members' contribution from raw
-columns every time.
+For a fixed swap position ``pos``, only 1 of the k tuple members (the candidate) changes across the whole ``for cand in candidate_pool`` sweep -- the other k-1
+("frozen") members are identical for every candidate. The OLD code still called ``merge_vars`` on the FULL re-sorted k-tuple (frozen + cand) for every
+candidate, re-deriving the frozen members' contribution from raw columns every time.
 
-``merge_vars``'s dense renumbering is ORDER-SENSITIVE (merging the same
-variable set in a different order gives a bijective but numerically DIFFERENT
-label array -- verified separately), so simply appending the candidate LAST
-to a once-merged "frozen" state is only correct when the candidate happens to
-sort after every frozen member. The general fix precomputes INCREMENTAL
-prefix states of the frozen members (ascending order) once per position, then
-splices each candidate into its correct SORTED insertion point via a tiny
-"cand" merge + "suffix" merge -- reproducing the exact same merge order (and
-therefore the exact same dense codes) as a fresh full-tuple merge, without
-re-scanning the frozen members before the insertion point.
+``merge_vars``'s dense renumbering is ORDER-SENSITIVE (merging the same variable set in a different order gives a bijective but numerically DIFFERENT label
+array -- verified separately), so simply appending the candidate LAST to a once-merged "frozen" state is only correct when the candidate happens to sort after
+every frozen member. The general fix precomputes INCREMENTAL prefix states of the frozen members (ascending order) once per position, then splices each
+candidate into its correct SORTED insertion point via a tiny "cand" merge + "suffix" merge -- reproducing the exact same merge order (and therefore the exact
+same dense codes) as a fresh full-tuple merge, without re-scanning the frozen members before the insertion point.
 
-Bit-identical (verified): 150 randomized end-to-end trials comparing the
-patched ``_refine_kway_coordinate_ascent`` against a reference re-implementation
-of the pre-fix algorithm (varying n, cardinality, k, candidate-pool size,
-max_combined_nbins, n_passes) produced zero classes/MI/tuple mismatches,
-including the "accept mid-sweep invalidates the frozen state for this same
-position" case (fixed by rebuilding the prefix states immediately after any
-accepted swap, not just once per position).
+Bit-identical (verified): 150 randomized end-to-end trials comparing the patched ``_refine_kway_coordinate_ascent`` against a reference re-implementation of the
+pre-fix algorithm (varying n, cardinality, k, candidate-pool size, max_combined_nbins, n_passes) produced zero classes/MI/tuple mismatches, including the
+"accept mid-sweep invalidates the frozen state for this same position" case (fixed by rebuilding the prefix states immediately after any accepted swap, not just
+once per position).
 
 Run:
   CUDA_VISIBLE_DEVICES="" python -m mlframe.feature_selection.filters._benchmarks.bench_kway_coord_ascent_frozen_prefix

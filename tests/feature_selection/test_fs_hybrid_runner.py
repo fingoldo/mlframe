@@ -1,8 +1,7 @@
 """Tiers, dry-run pricing, and a worker pool whose timeout actually stops a cell.
 
-The two failure modes these guard against are both quiet. A tier that silently ran a different grid from
-the one it names would publish the wrong experiment under the right label; a timeout that does not fire
-would let one hung cell hold a machine for a day while the run looked healthy.
+The two failure modes these guard against are both quiet. A tier that silently ran a different grid from the one it names would publish the wrong experiment
+under the right label; a timeout that does not fire would let one hung cell hold a machine for a day while the run looked healthy.
 """
 
 from __future__ import annotations
@@ -132,10 +131,9 @@ def test_estimate_divides_by_the_worker_count() -> None:
 def test_worker_initializer_pins_threads_before_numpy_would_read_them() -> None:
     """Every BLAS reads these once at import, so setting them afterwards is silently ineffective.
 
-    Run in a fresh interpreter, which is where a worker initializer runs anyway. Calling it inside the pytest worker
-    left ``NUMBA_NUM_THREADS=3`` in that process long enough for numba to launch its pool at three threads; the env
-    var was restored afterwards, numba re-read its config at the next compile, and refused to resize a launched pool.
-    Every later numba test on that xdist worker then failed with the same RuntimeError - 36 of them in one run.
+    Run in a fresh interpreter, which is where a worker initializer runs anyway. Calling it inside the pytest worker left ``NUMBA_NUM_THREADS=3`` in that process
+    long enough for numba to launch its pool at three threads; the env var was restored afterwards, numba re-read its config at the next compile, and refused to
+    resize a launched pool. Every later numba test on that xdist worker then failed with the same RuntimeError - 36 of them in one run.
     """
     import os
     import subprocess

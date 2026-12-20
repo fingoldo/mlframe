@@ -1,10 +1,8 @@
 """Regression tests for the order-2 maxT pair-MI floor optimizations (2026-07-05):
 
-1. Row-subsample cap (``MLFRAME_FE_PAIR_MAXT_MAX_ROWS``) on
-   ``pooled_pair_permutation_null_joint_mi_floor`` -- speeds the floor compute
-   while keeping SELECTION unchanged (survivors of ``pair_mi >= floor`` identical).
-2. Resident-GPU pair-maxT circuit breaker -- once tripped, the GPU path is
-   skipped for the rest of the process (mirrors the CMI breaker).
+1. Row-subsample cap (``MLFRAME_FE_PAIR_MAXT_MAX_ROWS``) on ``pooled_pair_permutation_null_joint_mi_floor`` -- speeds the floor compute while keeping SELECTION
+   unchanged (survivors of ``pair_mi >= floor`` identical).
+2. Resident-GPU pair-maxT circuit breaker -- once tripped, the GPU path is skipped for the rest of the process (mirrors the CMI breaker).
 """
 
 import numpy as np
@@ -81,8 +79,7 @@ def test_cap_is_conservative_and_selection_equivalent(monkeypatch):
 
 
 def test_cap_actually_shrinks_n_via_higher_floor(monkeypatch):
-    # Pin that the cap DOES engage (floor strictly higher than full-n) at an aggressive cap,
-    # so a future "no-op cap" regression is caught.
+    # Pin that the cap DOES engage (floor strictly higher than full-n) at an aggressive cap, so a future "no-op cap" regression is caught.
     """Cap actually shrinks n via higher floor."""
     data, nb, y, fy, pa, pb = _screen_data()
     kw = dict(factors_data=data, nbins=nb, pair_a=pa, pair_b=pb, classes_y=y, freqs_y=fy, n_permutations=15, quantile=0.95, random_seed=123)

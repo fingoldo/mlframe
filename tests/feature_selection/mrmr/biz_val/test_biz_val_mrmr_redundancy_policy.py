@@ -1,9 +1,8 @@
 """biz_value: the ``redundancy_policy`` knob governs whether subsumed raw operands survive.
 
-On ``y = a**2 / b`` MRMR engineers a ratio that info-subsumes raw ``a`` and ``b``. A feature
-selector must not destroy linearly-usable raw signal, so the default ``emit_both`` keeps the raws
-ALONGSIDE the engineered ratio; the opt-in ``drop`` prunes them (the minimal-set / tree-oriented
-behaviour). This pins both verdicts on the same fixture so a regression in either flips the win.
+On ``y = a**2 / b`` MRMR engineers a ratio that info-subsumes raw ``a`` and ``b``. A feature selector must not destroy linearly-usable raw signal, so the
+default ``emit_both`` keeps the raws ALONGSIDE the engineered ratio; the opt-in ``drop`` prunes them (the minimal-set / tree-oriented behaviour). This pins both
+verdicts on the same fixture so a regression in either flips the win.
 """
 
 from __future__ import annotations

@@ -1,43 +1,29 @@
 """Shared sklearn-API contract battery for the stability-family selectors.
 
-Covers the API contracts that the per-selector test files DO NOT already pin
-(see the per-file notes below); duplicated contracts are intentionally omitted.
+Covers the API contracts that the per-selector test files DO NOT already pin (see the per-file notes below); duplicated contracts are intentionally omitted.
 
 Selectors under test
 --------------------
-``StabilityMRMR`` (filters/stability.py) and ``MRMRTreeRescued``
-(filters/_mrmr_tree_rescue.py) are sklearn transformers (BaseEstimator +
-TransformerMixin); ``StabilityFESelector`` (filters/_stability_fe.py) is the
-same but its fit refits MRMR ``n_bootstraps`` times + one full fit, so its
-battery is marked ``@slow``. ``heterogeneous_relevance_vote``
-(hetero_vote.py) is a plain function, so only the two function-level concepts
-(same-seed determinism + NaN-in-X policy) apply to it.
+``StabilityMRMR`` (filters/stability.py) and ``MRMRTreeRescued`` (filters/_mrmr_tree_rescue.py) are sklearn transformers (BaseEstimator + TransformerMixin);
+``StabilityFESelector`` (filters/_stability_fe.py) is the same but its fit refits MRMR ``n_bootstraps`` times + one full fit, so its battery is marked
+``@slow``. ``heterogeneous_relevance_vote`` (hetero_vote.py) is a plain function, so only the two function-level concepts (same-seed determinism + NaN-in-X
+policy) apply to it.
 
 Gap scope (already covered elsewhere -> NOT repeated here)
 ---------------------------------------------------------
-* StabilityMRMR: transform-time name/width validation
-  (test_stability_transform_validation.py), fitted-attribute population +
-  n_jobs parity (test_stability_coverage.py), ctor param validation
-  (test_stability_input_validation.py).
-* MRMRTreeRescued: pickle round-trip + get_support/support_ extension +
-  transform-column consistency (test_mrmr_tree_rescue.py:52-60).
-* hetero_vote: keeps-signal/drops-noise + skill-weighting equivalence
-  (test_hetero_vote.py).
+* StabilityMRMR: transform-time name/width validation (test_stability_transform_validation.py), fitted-attribute population + n_jobs parity
+  (test_stability_coverage.py), ctor param validation (test_stability_input_validation.py).
+* MRMRTreeRescued: pickle round-trip + get_support/support_ extension + transform-column consistency (test_mrmr_tree_rescue.py:52-60).
+* hetero_vote: keeps-signal/drops-noise + skill-weighting equivalence (test_hetero_vote.py).
 
-This file adds ONLY the missing battery members: NotFitted-before-transform,
-fit-returns-self, n_features_in_, transform-shape-vs-support, clone +
-get_params/set_params round-trip, sklearn Pipeline integration, and pickle
-round-trip with transform-equality (pickle for StabilityMRMR /
-StabilityFESelector; MRMRTreeRescued already has pickle, so its row is omitted
-here).
+This file adds ONLY the missing battery members: NotFitted-before-transform, fit-returns-self, n_features_in_, transform-shape-vs-support, clone +
+get_params/set_params round-trip, sklearn Pipeline integration, and pickle round-trip with transform-equality (pickle for StabilityMRMR / StabilityFESelector;
+MRMRTreeRescued already has pickle, so its row is omitted here).
 
-PROD BUG surfaced: ``MRMRTreeRescued.__init__(self, *args, ..., **kwargs)``
-uses varargs, which makes sklearn ``clone`` / ``get_params`` / ``set_params``
-raise ``RuntimeError`` ("estimators should always specify their parameters in
-the signature of their __init__"). Base ``MRMR`` clones fine (explicit
-signature). The clone/get_params/set_params test for MRMRTreeRescued is
-written to the CORRECT behaviour and xfailed (strict=False) so it flips green
-the moment the ctor is given an explicit signature.
+PROD BUG surfaced: ``MRMRTreeRescued.__init__(self, *args, ..., **kwargs)`` uses varargs, which makes sklearn ``clone`` / ``get_params`` / ``set_params`` raise
+``RuntimeError`` ("estimators should always specify their parameters in the signature of their __init__"). Base ``MRMR`` clones fine (explicit signature). The
+clone/get_params/set_params test for MRMRTreeRescued is written to the CORRECT behaviour and xfailed (strict=False) so it flips green the moment the ctor is
+given an explicit signature.
 """
 
 from __future__ import annotations
@@ -57,9 +43,8 @@ from sklearn.pipeline import Pipeline
 from tests.feature_selection.conftest import fast_subset, is_fast_mode  # noqa: F401
 
 # --------------------------------------------------------------------------
-# Shared small synthetic data (n <= 400, fixed seed). Two informative
-# columns drive a linear binary target so each selector recovers a non-empty
-# support without a heavy fit.
+# Shared small synthetic data (n <= 400, fixed seed). Two informative columns drive a linear binary target so each selector recovers a non-empty support without a
+# heavy fit.
 # --------------------------------------------------------------------------
 
 
@@ -72,8 +57,7 @@ def _binary_frame(n: int = 300, seed: int = 0) -> tuple[pd.DataFrame, pd.Series]
 
 
 def _make_stability_mrmr():
-    """Cheap StabilityMRMR: 3 bootstraps, 70% subsample, threshold 0 so the
-    support is non-empty (every touched feature kept) -> transform width > 0."""
+    """Cheap StabilityMRMR: 3 bootstraps, 70% subsample, threshold 0 so the support is non-empty (every touched feature kept) -> transform width > 0."""
     from mlframe.feature_selection.filters.stability import StabilityMRMR
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -120,9 +104,8 @@ class TestStabilityMRMRContract:
         assert isinstance(sel, TransformerMixin)
 
     def test_transform_before_fit_raises(self):
-        """NotFitted contract: transform before fit must raise (no silent
-        pass-through). StabilityMRMR has no fitted ``support_`` yet, so the
-        positional slice raises an AttributeError (an error, not a no-op)."""
+        """NotFitted contract: transform before fit must raise (no silent pass-through). StabilityMRMR has no fitted ``support_`` yet, so the positional slice raises an
+        AttributeError (an error, not a no-op)."""
         sel = _make_stability_mrmr()
         X, _ = _binary_frame()
         with pytest.raises((NotFittedError, AttributeError)):
@@ -167,8 +150,7 @@ class TestStabilityMRMRContract:
 
     @pytest.mark.slow
     def test_sklearn_pipeline_integration(self):
-        """[selector, LogisticRegression] Pipeline fits + predicts -- the
-        production wiring path through sklearn."""
+        """[selector, LogisticRegression] Pipeline fits + predicts -- the production wiring path through sklearn."""
         X, y = _binary_frame()
         pipe = Pipeline(
             [
@@ -212,8 +194,7 @@ class TestMRMRTreeRescuedContract:
         assert isinstance(sel, TransformerMixin)
 
     def test_transform_before_fit_raises(self):
-        """MRMRTreeRescued inherits MRMR.transform which raises NotFittedError
-        when ``support_`` / ``feature_names_in_`` are absent."""
+        """MRMRTreeRescued inherits MRMR.transform which raises NotFittedError when ``support_`` / ``feature_names_in_`` are absent."""
         sel = _make_mrmr_tree_rescued()
         X, _ = _binary_frame()
         with pytest.raises(NotFittedError):
@@ -230,9 +211,7 @@ class TestMRMRTreeRescuedContract:
         assert sel.n_features_in_ == X.shape[1]
 
     def test_transform_shape_matches_support(self):
-        """The rescue extends ``support_`` only, so transform width equals the
-        (extended) support size when no engineered recipes are produced
-        (fe_max_steps=0)."""
+        """The rescue extends ``support_`` only, so transform width equals the (extended) support size when no engineered recipes are produced (fe_max_steps=0)."""
         sel = _make_mrmr_tree_rescued()
         X, y = _binary_frame()
         with warnings.catch_warnings():
@@ -255,8 +234,7 @@ class TestMRMRTreeRescuedContract:
 
     @pytest.mark.slow
     def test_sklearn_pipeline_integration(self):
-        """Pipeline fit does NOT clone its steps, so the varargs ctor bug does
-        not block this path -- [selector, LogisticRegression] fits + predicts."""
+        """Pipeline fit does NOT clone its steps, so the varargs ctor bug does not block this path -- [selector, LogisticRegression] fits + predicts."""
         X, y = _binary_frame()
         pipe = Pipeline(
             [
@@ -287,8 +265,7 @@ class TestStabilityFESelectorContract:
         assert isinstance(sel, TransformerMixin)
 
     def test_transform_before_fit_raises(self):
-        """StabilityFESelector.transform guards on ``full_mrmr_`` and raises a
-        RuntimeError when called before fit."""
+        """StabilityFESelector.transform guards on ``full_mrmr_`` and raises a RuntimeError when called before fit."""
         sel = _make_stability_fe()
         X, _ = _binary_frame()
         with pytest.raises((RuntimeError, NotFittedError, AttributeError)):
@@ -374,9 +351,8 @@ def _hetero_frame(n: int = 250, seed: int = 0):
 
 
 def test_hetero_vote_same_seed_identical_votes():
-    """Same ``random_state`` -> byte-identical accepted set + vote_fraction.
-    Pins the determinism contract (shadow permutations + importances are
-    seeded off ``random_state + trial``)."""
+    """Same ``random_state`` -> byte-identical accepted set + vote_fraction. Pins the determinism contract (shadow permutations + importances are seeded off
+    ``random_state + trial``)."""
     pytest.importorskip("sklearn")
     from mlframe.feature_selection.hetero_vote import heterogeneous_relevance_vote
 
@@ -389,9 +365,8 @@ def test_hetero_vote_same_seed_identical_votes():
 
 
 def test_hetero_vote_nan_in_x_raises():
-    """NaN-in-X policy pinned: the default sklearn panel members reject NaN, so
-    the vote propagates a ValueError rather than silently dropping rows /
-    imputing. This documents the contract (callers must clean NaN upstream)."""
+    """NaN-in-X policy pinned: the default sklearn panel members reject NaN, so the vote propagates a ValueError rather than silently dropping rows / imputing. This
+    documents the contract (callers must clean NaN upstream)."""
     pytest.importorskip("sklearn")
     from mlframe.feature_selection.hetero_vote import heterogeneous_relevance_vote
 

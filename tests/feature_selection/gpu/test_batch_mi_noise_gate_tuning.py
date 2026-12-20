@@ -1,10 +1,8 @@
 """Unit coverage for ``_batch_mi_noise_gate_tuning.py``'s backend-choice / dispatch glue.
 
-X_TEST_COVERAGE_QUALITY-6 fix (mrmr_audit_2026-07-22): this module had zero test references anywhere in
-the suite. Pins the pure fallback-heuristic logic, the synthetic-input generator's shape contract, and
-the ``get_or_tune``-orchestrated backend choice (mocked cache, no real GPU sweep needed) -- the heavy
-sweep/tuning path itself (``_run_batch_mi_noise_gate_sweep``) needs a real GPU host and stays out of
-scope for closing this coverage gap.
+X_TEST_COVERAGE_QUALITY-6 fix (mrmr_audit_2026-07-22): this module had zero test references anywhere in the suite. Pins the pure fallback-heuristic logic, the
+synthetic-input generator's shape contract, and the ``get_or_tune``-orchestrated backend choice (mocked cache, no real GPU sweep needed) -- the heavy
+sweep/tuning path itself (``_run_batch_mi_noise_gate_sweep``) needs a real GPU host and stays out of scope for closing this coverage gap.
 """
 
 from __future__ import annotations
@@ -49,8 +47,7 @@ def test_fallback_choice_cpu_below_both_thresholds():
 
 
 def test_fallback_choice_cpu_when_rows_large_but_cols_small():
-    """Large n_rows alone (K below GPU_MIN_COLS) must still route to CPU -- both thresholds gate together,
-    not either one alone."""
+    """Large n_rows alone (K below GPU_MIN_COLS) must still route to CPU -- both thresholds gate together, not either one alone."""
     assert tuning._batch_mi_noise_gate_fallback_choice(n_rows=1_000_000, n_cols=10) == "cpu"
 
 
@@ -70,8 +67,7 @@ def test_fallback_choice_falls_back_to_cuda_without_cupy(monkeypatch):
 
 
 def test_fallback_choice_cpu_when_no_gpu_backend_available(monkeypatch):
-    """Even when the size thresholds are met, with neither cupy nor cuda available the fallback must be
-    CPU (no GPU backend to route to)."""
+    """Even when the size thresholds are met, with neither cupy nor cuda available the fallback must be CPU (no GPU backend to route to)."""
     monkeypatch.setattr(tuning, "cupy_available", lambda: False)
     monkeypatch.setattr(tuning, "cuda_available", lambda: False)
     assert tuning._batch_mi_noise_gate_fallback_choice(n_rows=tuning.GPU_MIN_ROWS, n_cols=tuning.GPU_MIN_COLS) == "cpu"
@@ -96,8 +92,7 @@ class _FakeCache:
 
 
 def test_backend_choice_uses_get_or_tune_result(monkeypatch):
-    """When the tuning cache's ``get_or_tune`` returns a concrete backend region, that value is used
-    verbatim rather than falling back to the heuristic."""
+    """When the tuning cache's ``get_or_tune`` returns a concrete backend region, that value is used verbatim rather than falling back to the heuristic."""
     monkeypatch.setattr(
         "pyutilz.performance.kernel_tuning.cache.KernelTuningCache.load_or_create",
         classmethod(lambda cls: _FakeCache({"backend_choice": "cuda"})),
@@ -106,9 +101,8 @@ def test_backend_choice_uses_get_or_tune_result(monkeypatch):
 
 
 def test_backend_choice_resolves_legacy_gpu_region(monkeypatch):
-    """A stale pre-cupy/cuda-split 'gpu' region must resolve to whichever concrete GPU backend is
-    actually available on this host, not be returned verbatim (it isn't one of the 3 valid dispatch
-    values)."""
+    """A stale pre-cupy/cuda-split 'gpu' region must resolve to whichever concrete GPU backend is actually available on this host, not be returned verbatim (it isn't
+    one of the 3 valid dispatch values)."""
     monkeypatch.setattr(tuning, "cupy_available", lambda: True)
     monkeypatch.setattr(tuning, "cuda_available", lambda: False)
     monkeypatch.setattr(
@@ -155,8 +149,7 @@ def test_ensure_tuning_returns_cached_regions_without_force(monkeypatch):
 
 
 def test_ensure_tuning_returns_none_when_sweep_fails(monkeypatch):
-    """A sweep failure (e.g. no GPU on this host) must degrade to ``None``, not raise -- the CLI entry
-    point reports a skip rather than crashing."""
+    """A sweep failure (e.g. no GPU on this host) must degrade to ``None``, not raise -- the CLI entry point reports a skip rather than crashing."""
     monkeypatch.setattr(
         "pyutilz.performance.kernel_tuning.cache.KernelTuningCache.load_or_create",
         classmethod(lambda cls: _FakeCache(None)),

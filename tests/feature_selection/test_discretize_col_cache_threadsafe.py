@@ -1,7 +1,6 @@
-"""Regression test for audit2 M1: the process-wide per-column discretization code cache is mutated under
-joblib backend="threading" with no lock -> concurrent OrderedDict mutation could raise RuntimeError and the
-module-global byte counter could drift. A threading.Lock now guards every mutation; assert that hammering the
-cached wrapper from many threads (a) never raises, (b) stays bit-identical to the uncached kernel, and
+"""Regression test for audit2 M1: the process-wide per-column discretization code cache is mutated under joblib backend="threading" with no lock -> concurrent
+OrderedDict mutation could raise RuntimeError and the module-global byte counter could drift. A threading.Lock now guards every mutation; assert that hammering
+the cached wrapper from many threads (a) never raises, (b) stays bit-identical to the uncached kernel, and
 (c) leaves the byte counter EXACTLY equal to the sum of the retained entries' bytes (no drift).
 """
 

@@ -1,17 +1,14 @@
 """biz_value test for ``training.composite.MultiStageMetaFeatureStacker``.
 
-The win: when a primary target depends linearly on a hidden factor ``z`` that is only recoverable
-NONLINEARLY from the raw features, a linear stage-2 model trained directly on the raw features can't decode
-``z``. An auxiliary target that also depends on ``z`` (with less noise) lets a nonlinear stage-1 model
-recover ``z`` well; feeding its OOF prediction in as a meta-feature lets the linear stage-2 model pick it up
-trivially, beating the same linear model trained on raw features alone by a wide margin. This mirrors the
-MoA competition's non-scored-target-as-meta-feature technique.
+The win: when a primary target depends linearly on a hidden factor ``z`` that is only recoverable NONLINEARLY from the raw features, a linear stage-2 model
+trained directly on the raw features can't decode ``z``. An auxiliary target that also depends on ``z`` (with less noise) lets a nonlinear stage-1 model recover
+``z`` well; feeding its OOF prediction in as a meta-feature lets the linear stage-2 model pick it up trivially, beating the same linear model trained on raw
+features alone by a wide margin. This mirrors the MoA competition's non-scored-target-as-meta-feature technique.
 
-A second win (``use_predict_proba``): when the auxiliary target is itself a binary classification label
-whose UNDERLYING probability (not just its thresholded sign) carries the signal the primary target needs,
-feeding stage 1's hard ``predict()`` label in as a meta-feature collapses that probability to two levels --
-throwing away exactly the magnitude information the primary target depends on. Feeding the continuous
-``predict_proba`` positive-class probability in instead preserves it.
+A second win (``use_predict_proba``): when the auxiliary target is itself a binary classification label whose UNDERLYING probability (not just its thresholded
+sign) carries the signal the primary target needs, feeding stage 1's hard ``predict()`` label in as a meta-feature collapses that probability to two levels --
+throwing away exactly the magnitude information the primary target depends on. Feeding the continuous ``predict_proba`` positive-class probability in instead
+preserves it.
 """
 
 from __future__ import annotations

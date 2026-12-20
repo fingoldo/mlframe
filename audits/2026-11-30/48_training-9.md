@@ -50,3 +50,11 @@ Scope: the 43 files listed in manifests/48_training-9.txt (src/mlframe/training/
 - 48-F7: FIXED. _predict_main_suite.py per-model loop now catches Exception (KeyboardInterrupt still re-raised above), matching predict_from_models. A failing model goes into _predict_errors. Tests: test_48_f7
 
 - 48-F8: FIXED. _phase_train_one_target_model_setup.py: new _fhc_train_sample_weight resolves the first non-uniform schema's weights and slices them to filtered_train_idx (or train_idx). It returns None if absent or misaligned and is passed to _maybe_run_feature_handling_apply instead of the dict. Tests: test_48_f8
+
+- 48-F9: FIXED. _phase_polars_fixes.py now exports the runtime-built Enum domains and no longer overrides them with the raw precomputed list. tests/training/test_fe_preod_enum_domain.py was part of the run that never finished, so whether it still passes is unconfirmed. Tests: existing tests/training/test_fe_preod_enum_domain.py
+
+- 48-F10: FIXED. Deleted the three duplicate NamedTuple classes and the unused NamedTuple import from _phase_helpers.py. The real definitions live in _phase_fit_result.py, _phase_helpers_fit_split.py and _phase_polars_fixes.py. A grep found no importer of the copies in _phase_helpers. Tests: none needed
+
+- 48-F11: FIXED. _log_string_column_unions now logs at WARNING through log_throttle with the column name, instead of a DEBUG message and pass. Tests: none new
+
+- 48-F12: FIXED. The temporal-audit key in _phase_temporal_audit.py gets a __N suffix when the slug is already taken, so targets that slugify equal no longer overwrite each other. Tests: none new; the audit function is too heavy to unit-test cheaply

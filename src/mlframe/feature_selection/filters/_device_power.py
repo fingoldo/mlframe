@@ -10,7 +10,9 @@ from __future__ import annotations
 
 from typing import Any
 
-__all__ = ["small_power"]
+__all__ = ["nan_sign", "small_power", "zero_ceiling_power", "ZERO_CEILING"]
+
+ZERO_CEILING = 1e9  # the value the negative-power unaries give at an exact zero (``feature_engineering._safe_pow``)
 
 
 def small_power(xp: Any, x: Any, p: float) -> Any:
@@ -33,3 +35,18 @@ def small_power(xp: Any, x: Any, p: float) -> Any:
     if p == -3:
         return 1.0 / (x * x * x)
     return xp.power(x, p)
+
+
+def nan_sign(xp: Any, x: Any) -> Any:
+    """``sign(x)`` with NaN kept NaN, as ``numpy.sign`` gives (``cupy.sign`` returns 0 for NaN, so a NaN operand became a finite 0 in a device unary or ``signed`` binary)."""
+    return xp.where(xp.isnan(x), x, xp.sign(x))
+
+
+def zero_ceiling_power(xp: Any, x: Any, p: float) -> Any:
+    """``x ** p`` for the negative-power unaries (``reciproc``, ``invsquared``, ``invqubed``, ``invcbrt``, ``invsqrt``) with ``ZERO_CEILING`` at an exact zero, as the host
+    registry's ``_safe_pow`` gives (an infinity there turns into NaN once a binary op multiplies it by another zero); every nonzero element is ``small_power`` of it.
+    """
+    zero = x == 0
+    one = xp.asarray(1, dtype=x.dtype)
+    r = small_power(xp, xp.where(zero, one, x), p)
+    return xp.where(zero, xp.asarray(ZERO_CEILING, dtype=r.dtype), r)

@@ -34,9 +34,9 @@ def _binary_njit(a, b, code, out):
             sg = 1.0 if w == 0.0 else (1.0 if w > 0.0 else -1.0)
             r = u / (w + 1e-12 * sg)
         elif code == 4:
-            r = u if u > w else w
+            r = u if (u > w or u != u) else w  # a NaN on either side propagates, as np.maximum (the reference form) and the device twin do
         elif code == 5:
-            r = u if u < w else w
+            r = u if (u < w or u != u) else w
         elif code == 6:
             r = abs(u - w)
         else:

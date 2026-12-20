@@ -2,15 +2,12 @@
 
 Catches the most common silent failure mode of forward-mode (temporal)
 splits: the marginal P(y) shifts between splits and the model trains in
-one regime, gets evaluated in another, and posts a confusing AUC drop
-that is read as "the model overfits" when in fact the calibration is
-broken because the prior moved.
+one regime, gets evaluated in another, and posts a confusing AUC drop that is read as "the model overfits" when in fact the calibration is broken because the
+prior moved.
 
-The classic example: positive class is rare in train (e.g. 30%),
-selection bias inflates val and test (e.g. 80% positive). Naive
-classifier learns "P(y=1)≈0.30" prior, gets blown out on val/test.
-Computing this drift takes <1ms and tells you up front, BEFORE you
-invest 5 hours of training, that you have a label-shift problem.
+The classic example: positive class is rare in train (e.g. 30%), selection bias inflates val and test (e.g. 80% positive). Naive classifier learns "P(y=1)≈0.30"
+prior, gets blown out on val/test. Computing this drift takes <1ms and tells you up front, BEFORE you invest 5 hours of training, that you have a label-shift
+problem.
 
 Public surface:
 - compute_label_distribution_drift(...)
@@ -19,10 +16,8 @@ Public surface:
 - DEFAULT_REGRESSION_MEAN_Z_WARN_THRESHOLD — 0.5 sigma
 - DEFAULT_REGRESSION_REL_SHIFT_WARN_THRESHOLD — 20% relative move in level / dispersion / upper tail
 
-Auto-emitted via train_mlframe_models_suite right after the
-train/val/test split materialises, with the report tucked into
-``metadata["label_distribution_drift"][target_type][cur_target_name]``
-for retrospective inspection (and so test code can assert it fired).
+Auto-emitted via train_mlframe_models_suite right after the train/val/test split materialises, with the report tucked into
+``metadata["label_distribution_drift"][target_type][cur_target_name]`` for retrospective inspection (and so test code can assert it fired).
 """
 from __future__ import annotations
 
@@ -63,8 +58,7 @@ from mlframe.utils.log_throttle import log_throttle
 def _to_numpy_or_none(arr: Any) -> np.ndarray | None:
     """Coerce target to a numpy array; return ``None`` for ``None`` inputs.
 
-    Shape is preserved (no reshape). Use ``coerce_to_1d_numpy`` from
-    ``training.utils`` directly if a 1-D contract is required.
+    Shape is preserved (no reshape). Use ``coerce_to_1d_numpy`` from ``training.utils`` directly if a 1-D contract is required.
     """
     _result = _coerce_to_numpy(arr, allow_none=True)
     return np.asarray(_result) if _result is not None else None
@@ -73,10 +67,9 @@ def _to_numpy_or_none(arr: Any) -> np.ndarray | None:
 def _binary_split_summary(arr: np.ndarray) -> dict[str, float]:
     """Summarize one split of a binary target: sample count, positive count, and positive rate.
 
-    NaN-robust like the regression/multiclass/multilabel summarizers in this module: rows with a
-    missing label are excluded from ``n`` (and therefore from ``p_positive``'s denominator) rather than
-    silently counted as negative -- ``arr == 1`` is False for NaN, so an un-filtered denominator would
-    quietly deflate ``p_positive`` with no signal that labels were missing. ``n_missing`` surfaces the count.
+    NaN-robust like the regression/multiclass/multilabel summarizers in this module: rows with a missing label are excluded from ``n`` (and therefore from
+    ``p_positive``'s denominator) rather than silently counted as negative -- ``arr == 1`` is False for NaN, so an un-filtered denominator would quietly deflate
+    ``p_positive`` with no signal that labels were missing. ``n_missing`` surfaces the count.
     """
     arr = np.asarray(arr)
     try:
@@ -110,9 +103,8 @@ def _multiclass_split_summary(arr: np.ndarray, classes: Sequence) -> dict[str, A
     n_missing = int(arr.shape[0] - finite_mask.sum())
     arr = arr[finite_mask]
     n = int(arr.shape[0])
-    # Single sort-based pass via np.unique(return_counts) instead of one ``(arr == c).sum()`` full scan per class.
-    # Bit-identical (exact integer counts); the per-class dict is rebuilt in the caller's ``classes`` order/dtype.
-    # Bench n=10M: 1.18x @K=5, 4.92x @K=20, 10.6x @K=100.
+    # Single sort-based pass via np.unique(return_counts) instead of one ``(arr == c).sum()`` full scan per class. Bit-identical (exact integer counts); the per-class
+    # dict is rebuilt in the caller's ``classes`` order/dtype. Bench n=10M: 1.18x @K=5, 4.92x @K=20, 10.6x @K=100.
     if n:
         uvals, ucounts = np.unique(arr, return_counts=True)
         count_lookup = dict(zip(uvals.tolist(), ucounts.tolist()))
@@ -129,17 +121,14 @@ def _multilabel_split_summary(arr: np.ndarray) -> dict[str, Any]:
     Handles three input shapes:
       - 2-D ndarray (N, K) - canonical
       - 1-D ndarray (N,) - single-label, reshaped to (N, 1)
-      - 1-D object ndarray of per-row arrays - stacked to (N, K).
-        The polars ``pl.List(pl.Int8)`` roundtrip lands here when a
-        multilabel target column survives the polars->pandas conversion
-        as object dtype with nested ``np.ndarray`` cells.
+      - 1-D object ndarray of per-row arrays - stacked to (N, K). The polars ``pl.List(pl.Int8)`` roundtrip lands here when a multilabel target column survives the
+        polars->pandas conversion as object dtype with nested ``np.ndarray`` cells.
     """
     if hasattr(arr, "dtype") and arr.dtype == object and arr.ndim == 1 and arr.shape[0] > 0:
         try:
             arr = np.stack([np.asarray(c) for c in arr], axis=0)
         except (ValueError, TypeError):
-            # Jagged / mixed-shape object array; leave as-is and let the
-            # subsequent ndim check route via the 1-D fallback.
+            # Jagged / mixed-shape object array; leave as-is and let the subsequent ndim check route via the 1-D fallback.
             pass
     n, k = (int(arr.shape[0]), int(arr.shape[1])) if arr.ndim == 2 else (int(arr.shape[0]), 1)
     if arr.ndim == 1:
@@ -199,10 +188,9 @@ def _regression_shape_warnings(split_name: str, splits: dict[str, Any], drifts: 
         ("std", "dispersion", "std"),
         ("p99", "upper tail", "p99"),
     )
-    # A ratio is only meaningful when its denominator is resolvable above sampling noise. A target centred on ~0 has
-    # a train mean of a few standard errors, so ANY split produces a large ratio out of pure noise -- which would
-    # replace one useless verdict with another. The standard error of the train mean is the resolution limit for
-    # every statistic here, so one rule covers all three.
+    # A ratio is only meaningful when its denominator is resolvable above sampling noise. A target centred on ~0 has a train mean of a few standard errors, so ANY
+    # split produces a large ratio out of pure noise -- which would replace one useless verdict with another. The standard error of the train mean is the resolution
+    # limit for every statistic here, so one rule covers all three.
     train_std = float(train_summary.get("std") or 0.0)
     n_train = int(train_summary.get("n") or 0)
     resolvable = _MIN_RESOLVABLE_SE_MULTIPLE * train_std / np.sqrt(n_train) if train_std > 0 and n_train > 1 else 0.0
@@ -282,8 +270,7 @@ def _binary_prior_drift(splits: dict[str, Any], drifts: dict[str, Any], warnings
                 f"prior-shift suspected - model will be miscalibrated on {split_name}. The remedy is a held-out calibration split "
                 f"(TrainingSplitConfig.calib_size); without one the suite can measure the miscalibration but cannot correct it."
             )
-    # Track val-vs-test as a separate diagnostic (val-test mismatch
-    # is common with shuffled val + temporal test).
+    # Track val-vs-test as a separate diagnostic (val-test mismatch is common with shuffled val + temporal test).
     if splits.get("val") is not None and splits.get("test") is not None:
         v = splits["val"]["p_positive"]
         t = splits["test"]["p_positive"]
@@ -312,16 +299,13 @@ def compute_label_distribution_drift(
     * binary — reports n / n_positive / p_positive per split, cross-split
       Δ in percentage points, and warns when |max Δpp| exceeds the
       threshold (default 5pp).
-    * multiclass — same per-class. Warns when ANY class's rate drifts
-      beyond the threshold in any split.
+    * multiclass — same per-class. Warns when ANY class's rate drifts beyond the threshold in any split.
     * multilabel — per-label P(y_k=1). Warns when ANY label drifts.
-    * regression — mean / std / median / p01 / p99. Warns when val or
-      test mean is more than ``regression_mean_z_threshold`` sigma away
-      from train mean (sigma estimated from train).
+    * regression — mean / std / median / p01 / p99. Warns when val or test mean is more than ``regression_mean_z_threshold`` sigma away from train mean (sigma
+      estimated from train).
 
-    The warn threshold is intentionally aggressive (5pp / 0.5σ) because
-    the cost of a false positive is one log line, while the cost of
-    missing a real shift is hours of compute on a miscalibrated model.
+    The warn threshold is intentionally aggressive (5pp / 0.5σ) because the cost of a false positive is one log line, while the cost of missing a real shift is
+    hours of compute on a miscalibrated model.
 
     Parameters
     ----------
@@ -330,9 +314,7 @@ def compute_label_distribution_drift(
         ``.values`` if available. ``val_target`` or ``test_target`` may
         be ``None`` (returns the corresponding entries as ``None``).
     target_type
-        TargetTypes string value: "binary_classification",
-        "multiclass_classification", "multilabel_classification", or
-        "regression". Other strings → behaves as binary.
+        TargetTypes string value: "binary_classification", "multiclass_classification", "multilabel_classification", or "regression". Other strings → behaves as binary.
     warn_threshold_pp
         Threshold in percentage points for binary drift warnings.
     regression_mean_z_threshold
@@ -343,21 +325,17 @@ def compute_label_distribution_drift(
     Returns
     -------
     dict
-        Structured report with keys ``target_type``, ``splits`` (per-split
-        summary), ``drifts`` (cross-split deltas), ``warnings`` (list of
-        human-readable strings; empty when everything is within
-        threshold), ``warn_threshold_pp`` (the threshold used).
+        Structured report with keys ``target_type``, ``splits`` (per-split summary), ``drifts`` (cross-split deltas), ``warnings`` (list of human-readable strings;
+        empty when everything is within threshold), ``warn_threshold_pp`` (the threshold used).
     """
     train = _to_numpy_or_none(train_target)
     val = _to_numpy_or_none(val_target)
     test = _to_numpy_or_none(test_target)
 
     if train is None or train.size == 0:
-        # A legitimate-but-empty train split (0-row split, non-None) hit the multiclass branch's
-        # ``np.concatenate([a for a in (train, val, test) if a is not None and a.size > 0])`` with an
-        # empty list whenever val/test were also None -- raised a bare, context-free
-        # "need at least one array to concatenate" instead of this same graceful no-op the `train is
-        # None` case already gets. An empty train split carries no more baseline signal than a None one.
+        # A legitimate-but-empty train split (0-row split, non-None) hit the multiclass branch's ``np.concatenate([a for a in (train, val, test) if a is not None and
+        # a.size > 0])`` with an empty list whenever val/test were also None -- raised a bare, context-free "need at least one array to concatenate" instead of this same
+        # graceful no-op the `train is None` case already gets. An empty train split carries no more baseline signal than a None one.
         return {
             "target_type": target_type,
             "splits": {},
@@ -366,14 +344,10 @@ def compute_label_distribution_drift(
             "warn_threshold_pp": warn_threshold_pp,
         }
 
-    # Detect multilabel: explicit target_type label, or 2-D ndarray, or
-    # 1-D object dtype where each cell is itself an array (the polars
-    # ``pl.List(pl.Int8)`` -> object-cell roundtrip surfacing in 3-way
-    # fuzz: target_type sometimes arrives as ``"binary_classification"``
-    # but the actual values came through as a 1-D object array of
-    # per-row label vectors). Without the third clause, the routing
-    # fell into ``_binary_split_summary``'s ``arr == 1`` and raised
-    # ``truth value of an array ambiguous``.
+    # Detect multilabel: explicit target_type label, or 2-D ndarray, or 1-D object dtype where each cell is itself an array (the polars ``pl.List(pl.Int8)`` ->
+    # object-cell roundtrip surfacing in 3-way fuzz: target_type sometimes arrives as ``"binary_classification"`` but the actual values came through as a 1-D object
+    # array of per-row label vectors). Without the third clause, the routing fell into ``_binary_split_summary``'s ``arr == 1`` and raised ``truth value of an array
+    # ambiguous``.
     is_multilabel = target_type == "multilabel_classification" or (hasattr(train, "ndim") and train.ndim == 2) or _is_object_of_arrays(train)
     is_regression = target_type == "regression"
     is_multiclass = target_type == "multiclass_classification"
@@ -410,11 +384,9 @@ def compute_label_distribution_drift(
             splits[name] = _binary_split_summary(arr) if arr is not None else None
         _binary_prior_drift(splits, drifts, warnings, warn_threshold_pp)
 
-    # Report target_type that matches the splits format the formatter
-    # expects: when shape detection routed to the multilabel branch but
-    # the caller-supplied ``target_type`` was something else (binary /
-    # unlabelled / mismatched), reflect the actual format used so
-    # ``format_label_distribution_drift_report`` reads the right keys.
+    # Report target_type that matches the splits format the formatter expects: when shape detection routed to the multilabel branch but the caller-supplied
+    # ``target_type`` was something else (binary / unlabelled / mismatched), reflect the actual format used so ``format_label_distribution_drift_report`` reads the
+    # right keys.
     effective_target_type = "multilabel_classification" if is_multilabel else target_type
     return {
         "target_type": effective_target_type,
@@ -462,8 +434,7 @@ def _multiclass_prior_drift(splits, classes, train_rates, drifts, multi_warn_thr
 def format_drift_report(report: dict[str, Any], target_name: str = "") -> str:
     """One-line-per-split human-readable rendering for log output.
 
-    Compact enough to stamp into the log right before training; verbose
-    enough to spot the problem at a glance without re-loading metadata.
+    Compact enough to stamp into the log right before training; verbose enough to spot the problem at a glance without re-loading metadata.
     """
     target_type = report["target_type"]
     splits = report["splits"]

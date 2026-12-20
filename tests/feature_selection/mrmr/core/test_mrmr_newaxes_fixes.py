@@ -1,6 +1,5 @@
-"""Regression tests for freshly-landed fixes in
-``mlframe.feature_selection.filters._mrmr_fit_impl`` (+ the paired
-``_mrmr_validate_transform`` / ``mrmr`` constructor changes).
+"""Regression tests for freshly-landed fixes in ``mlframe.feature_selection.filters._mrmr_fit_impl`` (+ the paired ``_mrmr_validate_transform`` / ``mrmr``
+constructor changes).
 
 Covers the findings whose file is exactly
 ``src/mlframe/feature_selection/filters/_mrmr_fit_impl.py``:
@@ -19,12 +18,10 @@ Covers the findings whose file is exactly
          ``fe_hybrid_orth_enable=False``.
 
   - [15] ``additional_rfecv_selection_rule`` is now validated at fit() start
-         against the same accepted set RFECV uses, so a typo fails early with
-         an actionable message instead of deep inside the RFECV fit.
+         against the same accepted set RFECV uses, so a typo fails early with an actionable message instead of deep inside the RFECV fit.
 
   - [16] The non-pandas (polars) FE-skip warning no longer falsely claims
-         ``fe_hybrid_orth_enable=True`` (which the user never set on the
-         default-on univariate path); it names the actual triggering flag(s).
+         ``fe_hybrid_orth_enable=True`` (which the user never set on the default-on univariate path); it names the actual triggering flag(s).
 """
 
 from __future__ import annotations
@@ -61,8 +58,7 @@ def _make_cheap_mrmr(**overrides):
 class TestAdditionalRfecvSelectionRuleValidated:
     """Groups tests covering TestAdditionalRfecvSelectionRuleValidated."""
     def test_bad_rule_raises_at_fit_start(self):
-        """A typo'd additional_rfecv_selection_rule must fail in
-        _validate_string_params (fit() start), not deep inside RFECV."""
+        """A typo'd additional_rfecv_selection_rule must fail in _validate_string_params (fit() start), not deep inside RFECV."""
         m = _make_cheap_mrmr(additional_rfecv_selection_rule="one_se_minn")
         with pytest.raises(ValueError) as excinfo:
             m._validate_string_params()
@@ -78,16 +74,14 @@ class TestAdditionalRfecvSelectionRuleValidated:
         assert m.additional_rfecv_selection_rule == rule
 
     def test_default_rule_is_valid(self):
-        """The constructor default ('one_se_min') is in the accepted set, so
-        validation runs (the param is stored on self) and passes."""
+        """The constructor default ('one_se_min') is in the accepted set, so validation runs (the param is stored on self) and passes."""
         m = _make_cheap_mrmr()
         assert m.additional_rfecv_selection_rule == "one_se_min"
         m._validate_string_params()  # must not raise
 
     def test_valid_set_matches_rfecv(self):
-        """The MRMR allow-list mirrors RFECV's own constructor guard so the two
-        never drift (a value MRMR accepts but RFECV rejects would defeat the
-        early-validation intent)."""
+        """The MRMR allow-list mirrors RFECV's own constructor guard so the two never drift (a value MRMR accepts but RFECV rejects would defeat the early-validation
+        intent)."""
         assert MRMR._VALID_RFECV_SELECTION_RULES == (
             "auto",
             "argmax",
@@ -102,13 +96,9 @@ class TestAdditionalRfecvSelectionRuleValidated:
 class TestRescuePoolExcludesEngineeredColumns:
     """Groups tests covering TestRescuePoolExcludesEngineeredColumns."""
     def test_engineered_columns_excluded_from_rescue_pool(self):
-        """The rescue pool (``temp_columns``) must exclude engineered FE columns
-        so RFECV can never select one (then crash at
-        ``feature_names_in_.index(feature)``). We reproduce the exact pool-
-        construction the fixed _fit_impl rescue block performs from the
-        documented engineered-name attributes."""
-        # X carries raw columns + surviving engineered columns (as the FE stages
-        # leave them on the working frame before the rescue runs).
+        """The rescue pool (``temp_columns``) must exclude engineered FE columns so RFECV can never select one (then crash at ``feature_names_in_.index(feature)``). We
+        reproduce the exact pool-construction the fixed _fit_impl rescue block performs from the documented engineered-name attributes."""
+        # X carries raw columns + surviving engineered columns (as the FE stages leave them on the working frame before the rescue runs).
         x_cols = ["a", "b", "c", "a__T2", "hybrid_x", "mi_greedy_z"]
         # feature_names_in_ holds RAW columns ONLY (mirrors _fit_impl line ~4618).
         feature_names_in_ = ["a", "b", "c"]
@@ -142,16 +132,13 @@ class TestRescuePoolExcludesEngineeredColumns:
         # Genuinely-discarded RAW columns are still reconsidered.
         assert set(temp_columns) == {"b", "c"}
 
-        # Contract the fix relies on: every rescue candidate IS indexable into
-        # feature_names_in_ (the pre-fix crash site).
+        # Contract the fix relies on: every rescue candidate IS indexable into feature_names_in_ (the pre-fix crash site).
         for feature in temp_columns:
             assert feature in m.feature_names_in_
             m.feature_names_in_.index(feature)  # must not raise
 
     def test_engineered_column_would_crash_index_if_not_excluded(self):
-        """Document the pre-fix failure mode: indexing an engineered name into
-        feature_names_in_ raises ValueError. This is exactly what the exclusion
-        prevents."""
+        """Document the pre-fix failure mode: indexing an engineered name into feature_names_in_ raises ValueError. This is exactly what the exclusion prevents."""
         m = _make_cheap_mrmr()
         m.feature_names_in_ = ["a", "b", "c"]
         with pytest.raises(ValueError):
@@ -173,11 +160,9 @@ class TestExtraBasisGatedOnHybridEnable:
         return X, y
 
     def test_extra_basis_skipped_when_hybrid_disabled(self, monkeypatch):
-        """With fe_hybrid_orth_enable=False (default) but fe_hybrid_orth_extra_bases set, the
-        CONFIG extra-basis (bspline) must NOT reach the extra-basis FE function -- it stays gated
-        on the master hybrid switch. The default-on adaptive-Fourier univariate path
-        (fe_univariate_fourier_enable=True) legitimately calls the same function independently of
-        the master switch, so it is turned off here to isolate the master-switch gate under test."""
+        """With fe_hybrid_orth_enable=False (default) but fe_hybrid_orth_extra_bases set, the CONFIG extra-basis (bspline) must NOT reach the extra-basis FE function -- it
+        stays gated on the master hybrid switch. The default-on adaptive-Fourier univariate path (fe_univariate_fourier_enable=True) legitimately calls the same
+        function independently of the master switch, so it is turned off here to isolate the master-switch gate under test."""
         import mlframe.feature_selection.filters._orthogonal_univariate_fe as ofe
 
         calls = {"n": 0}
@@ -203,8 +188,7 @@ class TestExtraBasisGatedOnHybridEnable:
         ), "config extra-basis FE ran with fe_hybrid_orth_enable=False; the bspline extra-basis must stay gated on the master hybrid switch"
 
     def test_extra_basis_runs_when_hybrid_enabled(self, monkeypatch):
-        """With fe_hybrid_orth_enable=True and a non-empty extra_bases tuple the
-        extra-basis FE function IS invoked (gate opens as intended)."""
+        """With fe_hybrid_orth_enable=True and a non-empty extra_bases tuple the extra-basis FE function IS invoked (gate opens as intended)."""
         import mlframe.feature_selection.filters._orthogonal_univariate_fe as ofe
 
         calls = {"n": 0}

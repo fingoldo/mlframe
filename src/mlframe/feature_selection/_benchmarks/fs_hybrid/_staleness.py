@@ -1,15 +1,13 @@
 """How far behind the code a published benchmark result has fallen, and when that stops being acceptable.
 
-A benchmark result is a claim about code at one commit. The code moves; the result does not. After enough
-commits to the selectors it measures, the atlas is describing something that no longer exists, and nothing
-about the document says so -- it reads exactly as it did on the day it was true.
+A benchmark result is a claim about code at one commit. The code moves; the result does not. After enough commits to the selectors it measures, the atlas is
+describing something that no longer exists, and nothing about the document says so -- it reads exactly as it did on the day it was true.
 
 This is the failure that killed the two hundred `bench_*` scripts already in this repository. They were
 not wrong; they went stale, silently, and then nobody could tell which of them still meant anything.
 
-The measurement is deliberately narrow. What matters is not how old a result is in days, nor how many
-commits the repository has taken, but how many commits landed on the PATHS the result is about. A month of
-work on the reporting layer changes nothing about which features a selector picks; ten commits to
+The measurement is deliberately narrow. What matters is not how old a result is in days, nor how many commits the repository has taken, but how many commits
+landed on the PATHS the result is about. A month of work on the reporting layer changes nothing about which features a selector picks; ten commits to
 `feature_selection/` might change all of it.
 
 Two thresholds, because there are two different statements to make:
@@ -84,10 +82,9 @@ def _repo_root() -> str:
 def _git(args: Sequence[str], repo: str) -> Optional[str]:
     """Run one read-only git command, returning its output or ``None`` when git cannot answer.
 
-    Read-only by construction: every caller below passes a fixed argument list of query subcommands. A
-    missing git, a missing repository or an unknown revision all return ``None`` rather than raising,
-    because "cannot tell how stale this is" is a legitimate state -- a source tarball has no history --
-    and it is reported as such instead of failing a build that has nothing wrong with it.
+    Read-only by construction: every caller below passes a fixed argument list of query subcommands. A missing git, a missing repository or an unknown revision all
+    return ``None`` rather than raising, because "cannot tell how stale this is" is a legitimate state -- a source tarball has no history -- and it is reported as
+    such instead of failing a build that has nothing wrong with it.
     """
     try:
         out = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=30, check=False)  # nosec B603 B607 - fixed read-only git query, no shell
@@ -128,9 +125,8 @@ def assess(manifest_path: str, repo: Optional[str] = None, warn_at: int = WARN_C
         stale_at: Commits after which the result no longer describes the code.
 
     Returns:
-        A :class:`Staleness` whose ``verdict`` is one of ``current``, ``drifting``, ``stale`` or
-        ``unknown``. ``unknown`` is a real answer: a manifest with no commit recorded, or a checkout with
-        no history, cannot be aged, and guessing would be worse than saying so.
+        A :class:`Staleness` whose ``verdict`` is one of ``current``, ``drifting``, ``stale`` or ``unknown``. ``unknown`` is a real answer: a manifest with no commit
+        recorded, or a checkout with no history, cannot be aged, and guessing would be worse than saying so.
     """
     root = repo if repo else _repo_root()
     try:

@@ -1,25 +1,18 @@
 """Calibration-aware (overfit-resistant) spec scoring for composite discovery.
 
-A candidate spec can show a high in-sample MI-gain / low screen RMSE yet be a
-poorly-CALIBRATED overfit: its held-out (OOF) residuals are systematically
-biased (mean != 0) or mis-scaled (their spread differs from the in-fold spread).
-A lucky-but-miscalibrated spec generalises worse than a slightly-weaker spec
-whose OOF residuals are unbiased and correctly scaled.
+A candidate spec can show a high in-sample MI-gain / low screen RMSE yet be a poorly-CALIBRATED overfit: its held-out (OOF) residuals are systematically biased
+(mean != 0) or mis-scaled (their spread differs from the in-fold spread). A lucky-but-miscalibrated spec generalises worse than a slightly-weaker spec whose OOF
+residuals are unbiased and correctly scaled.
 
-This module is a PURE, OPTIONAL ranking signal the rerank caller MAY consult --
-it does NOT rewire the discovery loop. Given a spec's OOF (held-out) residuals
-plus its in-fold (training) residual spread, it returns a
-``CalibrationScore(gain, calibration_penalty, adjusted_score)`` so discovery can
-prefer specs that GENERALISE + stay calibrated over lucky-but-miscalibrated ones.
+This module is a PURE, OPTIONAL ranking signal the rerank caller MAY consult -- it does NOT rewire the discovery loop. Given a spec's OOF (held-out) residuals
+plus its in-fold (training) residual spread, it returns a ``CalibrationScore(gain, calibration_penalty, adjusted_score)`` so discovery can prefer specs that
+GENERALISE + stay calibrated over lucky-but-miscalibrated ones.
 
-Train-only / held-out OOF: the caller feeds residuals computed on held-out CV
-folds (the OOF/test analogue), never on rows the fold's model trained on. The
-in-fold spread is the train-side IQR. No leakage, no frame copy -- the function
-takes small 1-D residual arrays only.
+Train-only / held-out OOF: the caller feeds residuals computed on held-out CV folds (the OOF/test analogue), never on rows the fold's model trained on. The
+in-fold spread is the train-side IQR. No leakage, no frame copy -- the function takes small 1-D residual arrays only.
 
-Default is no-harm: the gate is OFF by default
-(``CALIBRATION_GATE_DEFAULT_ENABLED = False``); callers opt in. When disabled the
-caller simply does not consult this module and ranking is byte-for-byte unchanged.
+Default is no-harm: the gate is OFF by default (``CALIBRATION_GATE_DEFAULT_ENABLED = False``); callers opt in. When disabled the caller simply does not consult
+this module and ranking is byte-for-byte unchanged.
 
 Definitions (all on the OOF residuals ``r = y_true - y_pred`` on held-out rows):
   - bias        = |mean(r)| / scale  -- systematic offset, scale-normalised.
@@ -33,24 +26,18 @@ Definitions (all on the OOF residuals ``r = y_true - y_pred`` on held-out rows):
                   well-calibrated spec keeps ~all its gain; a miscalibrated one
                   is docked in proportion to how badly it mis-bias / mis-scales.
 
-cProfile note: every op here is a handful of numpy reductions on small (n_oof)
-residual arrays -- microseconds at screening scale (n_oof <= tiny_model_sample_n).
-The dominant discovery cost is the K-fold tiny-model fits that PRODUCE the
-residuals, not this scoring; no actionable speedup (profiled trivial).
+cProfile note: every op here is a handful of numpy reductions on small (n_oof) residual arrays -- microseconds at screening scale (n_oof <=
+tiny_model_sample_n). The dominant discovery cost is the K-fold tiny-model fits that PRODUCE the residuals, not this scoring; no actionable speedup (profiled
+trivial).
 
-INTEGRATION STATUS (TRAINING_COMPOSITE_DISCOVERY-1): not yet wired into any discovery gate. The natural
-call site is ``_tiny_rerank.py``'s ``_rerank_one_spec`` closure, which drives the tiny-CV fold loop via
-``_tiny_cv_rmse_y_scale_multiseed`` -- but that helper only returns AGGREGATED per-fold RMSE (``fam_rmses``
-/ ``per_seed_by_family``), not the raw per-row OOF residual arrays this module needs. Wiring this in
-correctly requires ``_tiny_cv_rmse_y_scale_multiseed`` (and its per-family/per-seed callers) to grow a
-``return_residuals`` option threading the fold-level ``y_true - y_pred`` arrays back out, without
-disturbing the existing multiseed / per-bin / Wilcoxon / early-stop paths in that ~1k-line hot loop.
-That is a real architectural change to a heavily-optimized, heavily-tested engine, not something to
-shoehorn in as a side effect of fixing this module's own dead-code status -- fabricating a shallow or
-incorrect residual feed would silently corrupt spec rankings, worse than leaving the gate unwired.
-Tracked as a follow-up integration task; this module's own contract (pure function, no-harm default via
-``CALIBRATION_GATE_DEFAULT_ENABLED = False``, opt-in only) is unchanged and ready to consume real OOF
-residuals whenever that plumbing lands.
+INTEGRATION STATUS (TRAINING_COMPOSITE_DISCOVERY-1): not yet wired into any discovery gate. The natural call site is ``_tiny_rerank.py``'s ``_rerank_one_spec``
+closure, which drives the tiny-CV fold loop via ``_tiny_cv_rmse_y_scale_multiseed`` -- but that helper only returns AGGREGATED per-fold RMSE (``fam_rmses`` /
+``per_seed_by_family``), not the raw per-row OOF residual arrays this module needs. Wiring this in correctly requires ``_tiny_cv_rmse_y_scale_multiseed`` (and
+its per-family/per-seed callers) to grow a ``return_residuals`` option threading the fold-level ``y_true - y_pred`` arrays back out, without disturbing the
+existing multiseed / per-bin / Wilcoxon / early-stop paths in that ~1k-line hot loop. That is a real architectural change to a heavily-optimized, heavily-tested
+engine, not something to shoehorn in as a side effect of fixing this module's own dead-code status -- fabricating a shallow or incorrect residual feed would
+silently corrupt spec rankings, worse than leaving the gate unwired. Tracked as a follow-up integration task; this module's own contract (pure function, no-harm
+default via ``CALIBRATION_GATE_DEFAULT_ENABLED = False``, opt-in only) is unchanged and ready to consume real OOF residuals whenever that plumbing lands.
 """
 from __future__ import annotations
 
@@ -59,14 +46,11 @@ from typing import Optional
 
 import numpy as np
 
-# No-harm default: the gate is an opt-in ranking signal. With this False the
-# caller does not consult the module and ranking is unchanged (see module docs).
+# No-harm default: the gate is an opt-in ranking signal. With this False the caller does not consult the module and ranking is unchanged (see module docs).
 CALIBRATION_GATE_DEFAULT_ENABLED: bool = False
 
-# Default mixing weights. ``penalty_weight`` scales the whole penalty against the
-# gain units; ``bias_weight`` / ``var_weight`` split the penalty between the two
-# miscalibration modes. Conservative defaults so a mild miscalibration never
-# overturns a large genuine gain, but a gross one (overfit) does.
+# Default mixing weights. ``penalty_weight`` scales the whole penalty against the gain units; ``bias_weight`` / ``var_weight`` split the penalty between the two
+# miscalibration modes. Conservative defaults so a mild miscalibration never overturns a large genuine gain, but a gross one (overfit) does.
 _DEFAULT_PENALTY_WEIGHT: float = 1.0
 _DEFAULT_BIAS_WEIGHT: float = 1.0
 _DEFAULT_VAR_WEIGHT: float = 1.0
@@ -119,25 +103,22 @@ def calibration_penalty(
         oof_residuals: ``y_true - y_pred`` on HELD-OUT (OOF) rows only -- the
             rows the fold's model never trained on. No leakage by construction.
         infold_residuals: training-fold residuals (the in-fold spread reference).
-            When None / degenerate, the variance-miscalibration term is skipped
-            (penalty uses bias only); the spread of ``oof_residuals`` itself is
-            used as the bias normaliser fallback.
+            When None / degenerate, the variance-miscalibration term is skipped (penalty uses bias only); the spread of ``oof_residuals`` itself is used as the bias
+            normaliser fallback.
         scale: optional explicit normaliser for the bias term (e.g. ``std(y)``);
             defaults to the OOF residual IQR (robust) then std, then 1.0.
         bias_weight: mixing weight for the bias component.
         var_weight: mixing weight for the variance-miscalibration component.
 
     Returns:
-        ``(penalty, bias, var_miscal)`` -- penalty >= 0; ``var_miscal`` is NaN
-        when no usable in-fold spread was available (then it does not contribute).
+        ``(penalty, bias, var_miscal)`` -- penalty >= 0; ``var_miscal`` is NaN when no usable in-fold spread was available (then it does not contribute).
     """
     r = np.asarray(oof_residuals, dtype=np.float64).reshape(-1)
     r = r[np.isfinite(r)]
     if r.size == 0:
         return float("nan"), float("nan"), float("nan")
 
-    # Robust scale for bias normalisation: prefer caller scale, else OOF IQR,
-    # else OOF std, else 1.0. IQR is outlier-robust on heavy-tail residuals.
+    # Robust scale for bias normalisation: prefer caller scale, else OOF IQR, else OOF std, else 1.0. IQR is outlier-robust on heavy-tail residuals.
     if scale is not None and np.isfinite(scale) and scale > _EPS:
         norm = float(scale)
     else:
@@ -176,34 +157,27 @@ def calibration_adjusted_score(
 ) -> CalibrationScore:
     """Calibration-adjusted ranking score for a candidate spec.
 
-    ``adjusted = gain - penalty_weight * penalty``, where ``penalty`` rewards
-    unbiased + correctly-scaled OOF residuals. Higher ``adjusted_score`` wins.
+    ``adjusted = gain - penalty_weight * penalty``, where ``penalty`` rewards unbiased + correctly-scaled OOF residuals. Higher ``adjusted_score`` wins.
 
-    A well-calibrated spec (mean OOF residual ~0, OOF spread ~ in-fold spread)
-    gets penalty ~0 and keeps its gain. A lucky-but-miscalibrated overfit (low
-    in-sample RMSE but biased / inflated OOF residuals) is docked, so a slightly
-    weaker but honestly-calibrated spec can outrank it.
+    A well-calibrated spec (mean OOF residual ~0, OOF spread ~ in-fold spread) gets penalty ~0 and keeps its gain. A lucky-but-miscalibrated overfit (low in-sample
+    RMSE but biased / inflated OOF residuals) is docked, so a slightly weaker but honestly-calibrated spec can outrank it.
 
-    See module docstring for the no-leakage contract: ``oof_residuals`` are
-    held-out only. This is a PURE function -- safe to call (or not) per spec; it
-    mutates nothing and copies no frame.
+    See module docstring for the no-leakage contract: ``oof_residuals`` are held-out only. This is a PURE function -- safe to call (or not) per spec; it mutates
+    nothing and copies no frame.
 
     UNIT CAVEAT: ``gain`` is an MI-gain (nats) while ``penalty`` is DIMENSIONLESS -- a sum of a
     scale-normalised bias (``|mean residual| / robust_scale``) and a unit-free spread ratio
     (``|oof_iqr / infold_iqr - 1|``). The subtraction ``gain - penalty_weight * penalty`` is therefore
-    only meaningful because ``penalty_weight`` carries the implicit nats-per-penalty-unit conversion: it
-    is a TUNED trade-off knob, not a physically commensurate subtraction. The default ``penalty_weight``
-    was calibrated so a fully-miscalibrated spec is docked on the order of a typical gain; if you change
-    the gain UNIT (e.g. switch the MI estimator's base or normalise gain) you MUST re-tune
-    ``penalty_weight`` -- the two terms are not on the same scale by construction.
+    only meaningful because ``penalty_weight`` carries the implicit nats-per-penalty-unit conversion: it is a TUNED trade-off knob, not a physically commensurate
+    subtraction. The default ``penalty_weight`` was calibrated so a fully-miscalibrated spec is docked on the order of a typical gain; if you change the gain UNIT
+    (e.g. switch the MI estimator's base or normalise gain) you MUST re-tune ``penalty_weight`` -- the two terms are not on the same scale by construction.
     """
     penalty, bias, var_miscal = calibration_penalty(
         oof_residuals, infold_residuals,
         scale=scale, bias_weight=bias_weight, var_weight=var_weight,
     )
     if not np.isfinite(penalty):
-        # No usable residuals -> no calibration signal; pass gain through
-        # unchanged (no-harm) and flag the penalty as NaN for the caller.
+        # No usable residuals -> no calibration signal; pass gain through unchanged (no-harm) and flag the penalty as NaN for the caller.
         return CalibrationScore(
             gain=float(gain), calibration_penalty=float("nan"),
             adjusted_score=float(gain), bias=float("nan"),

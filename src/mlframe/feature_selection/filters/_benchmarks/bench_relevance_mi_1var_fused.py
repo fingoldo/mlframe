@@ -1,17 +1,14 @@
 """A/B bench + bit-identity check for the fused single-var relevance-MI fast path in mi_direct.
 
-The analytic-null branch of ``permutation.py:mi_direct`` (engaged by default at n >= 25k, raw MI)
-computed the relevance I(X_j; Y) via ``merge_vars(x)`` (an O(n) accumulate pass that builds the
-length-n ``classes_x`` relabel array + a possible O(n) lookup-remap pass) followed by
-``compute_mi_from_classes`` (another O(n) joint-histogram pass) -- and then DISCARDED ``classes_x``,
-using only the MI scalar + occupied-x-bin count. ``_relevance_mi_1var_fused`` fuses those into ONE
-O(n) pass for the single-variable relevance x (every MRMR/FE caller passes x=(var,) / x=[0]).
+The analytic-null branch of ``permutation.py:mi_direct`` (engaged by default at n >= 25k, raw MI) computed the relevance I(X_j; Y) via ``merge_vars(x)`` (an
+O(n) accumulate pass that builds the length-n ``classes_x`` relabel array + a possible O(n) lookup-remap pass) followed by ``compute_mi_from_classes`` (another
+O(n) joint-histogram pass) -- and then DISCARDED ``classes_x``, using only the MI scalar + occupied-x-bin count. ``_relevance_mi_1var_fused`` fuses those into
+ONE O(n) pass for the single-variable relevance x (every MRMR/FE caller passes x=(var,) / x=[0]).
 
 Run:
     python -m mlframe.feature_selection.filters._benchmarks.bench_relevance_mi_1var_fused
 
-Reports paired process_time A/B (OLD merge_vars+compute vs NEW fused) at wellbore-like shapes and
-asserts bit-identical MI + occupied-bin count.
+Reports paired process_time A/B (OLD merge_vars+compute vs NEW fused) at wellbore-like shapes and asserts bit-identical MI + occupied-bin count.
 """
 from __future__ import annotations
 

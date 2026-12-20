@@ -1,9 +1,7 @@
 """Wave 40 (2026-05-20): silent integer overflow / dtype downcast wraparound.
 
-Distinct from wave 17 (CLEAN, dtype coercion at I/O boundaries): this wave
-audits computation-time casts where values exceeding the dtype's range wrap
-around silently, producing the WRONG category, WRONG class, or WRONG joint-
-histogram cell -- without any error.
+Distinct from wave 17 (CLEAN, dtype coercion at I/O boundaries): this wave audits computation-time casts where values exceeding the dtype's range wrap around
+silently, producing the WRONG category, WRONG class, or WRONG joint-histogram cell -- without any error.
 
 5 findings, all fixed:
 
@@ -109,8 +107,7 @@ def test_create_robustness_standard_bins_widens_dtype_when_needed() -> None:
     """Create robustness standard bins widens dtype when needed."""
     from mlframe.metrics.core import create_robustness_standard_bins
 
-    # cont_nbins exceeding int8 range (>127) must use int16; the int8 max bins
-    # are also exercised at the low end.
+    # cont_nbins exceeding int8 range (>127) must use int16; the int8 max bins are also exercised at the low end.
     result_int8 = create_robustness_standard_bins("group", npoints=200, cont_nbins=10)
     bins = result_int8[0]
     assert bins.dtype == np.int8

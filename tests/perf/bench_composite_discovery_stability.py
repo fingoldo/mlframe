@@ -1,10 +1,7 @@
 """iter66 profiling harness: CompositeTargetDiscovery.fit_with_stability_check.
 
-Drives a modest-n multi-feature discovery (screening + scoring + base
-selection + stability bootstrap) so the plain-Python discovery frames
-dominate. Heavy full-train profilers time out ~580s; this stays under a
-minute by using n=3000, several real-signal features, and a handful of
-bootstrap runs.
+Drives a modest-n multi-feature discovery (screening + scoring + base selection + stability bootstrap) so the plain-Python discovery frames dominate. Heavy
+full-train profilers time out ~580s; this stays under a minute by using n=3000, several real-signal features, and a handful of bootstrap runs.
 """
 
 from __future__ import annotations

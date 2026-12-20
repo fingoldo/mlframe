@@ -1,9 +1,8 @@
 """P-10 bench: measure the fused FE MI kernel's single-vs-split-N crossover, motivating the KTC lookup.
 
-The prior code hardcoded ``K < 48 and n >= 262144`` (a 6-SM GTX 1050 Ti point) to choose the split-N launch.
-This sweeps single vs split (forced via ``MLFRAME_FE_MI_SPLIT``) across a (n, k) grid and prints which leg
-wins per cell -- showing the hardcoded predicate leaves wins on the table on other hardware, which is exactly
-why ``lookup_fe_mi_split_backend`` now consults the per-host ``kernel_tuning_cache`` (constants = fallback).
+The prior code hardcoded ``K < 48 and n >= 262144`` (a 6-SM GTX 1050 Ti point) to choose the split-N launch. This sweeps single vs split (forced via
+``MLFRAME_FE_MI_SPLIT``) across a (n, k) grid and prints which leg wins per cell -- showing the hardcoded predicate leaves wins on the table on other hardware,
+which is exactly why ``lookup_fe_mi_split_backend`` now consults the per-host ``kernel_tuning_cache`` (constants = fallback).
 
 Measured (RTX 500 Ada, cupy 14.1, warm median of >=3, n_iters=1):
   n=50k   k=8   -> split  1.36 vs single 1.99 ms   (fallback WRONGLY picks single: n<262144)

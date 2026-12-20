@@ -1,7 +1,6 @@
-"""Shared downstream-AUC evaluators for the fs_hybrid bench family (round2_*/round3_* scripts): small
-utilities independently duplicated across those scripts, consolidated here so a fix can't silently
-drift out of sync across copies. Each benchmark script stays independently runnable from this same
-``fs_hybrid/`` directory -- only the literal duplicated bodies move here.
+"""Shared downstream-AUC evaluators for the fs_hybrid bench family (round2_*/round3_* scripts): small utilities independently duplicated across those scripts,
+consolidated here so a fix can't silently drift out of sync across copies. Each benchmark script stays independently runnable from this same ``fs_hybrid/``
+directory -- only the literal duplicated bodies move here.
 """
 from __future__ import annotations
 from mlframe.feature_selection._benchmarks.fs_hybrid._bench_out import bench_out
@@ -62,8 +61,7 @@ def boruta_single(X, y):
 
 
 def entropy(labels) -> float:
-    """Discrete Shannon entropy (nats) of an integer-coded label array -- shared by the round4
-    tentative_to_cmi / su_seeded_interactions bench pair."""
+    """Discrete Shannon entropy (nats) of an integer-coded label array -- shared by the round4 tentative_to_cmi / su_seeded_interactions bench pair."""
     _, cnt = np.unique(labels, return_counts=True)
     p = cnt / cnt.sum()
     return float(-(p * np.log(p)).sum())
@@ -88,8 +86,7 @@ def load_scene(n_rows):
 
 
 def build_products(X, pairs) -> dict:
-    """Return ``{name: product array}`` for the given ``(a, b)`` pairs present in ``X`` -- shared by
-    the round4 fe_accept/fe_accept_frugal bench pair."""
+    """Return ``{name: product array}`` for the given ``(a, b)`` pairs present in ``X`` -- shared by the round4 fe_accept/fe_accept_frugal bench pair."""
     prods = {}
     for i, (a, b) in enumerate(pairs):
         if a in X.columns and b in X.columns:
@@ -106,8 +103,7 @@ def checkpoint_at(progress_path: str, msg: str) -> None:
 
 
 def checkpoint(msg: str) -> None:
-    """Append ``msg`` to the shared fe_richops progress log and echo it to stdout -- the checkpoint
-    helper duplicated across the fe_richops control/main bench pair."""
+    """Append ``msg`` to the shared fe_richops progress log and echo it to stdout -- the checkpoint helper duplicated across the fe_richops control/main bench pair."""
     with open(bench_out("fe_ops_progress.txt"), "a", encoding="utf-8") as f:
         f.write(msg + "\n")
     print(msg, flush=True)
@@ -154,11 +150,9 @@ def no_sweep_get_or_tune(self, kernel_name, *, dims, tuner, axes, fallback, **kw
 
 
 def mrmr_sel_transform(self, X):
-    """Shared ``_Sel.transform`` body for the fs_hybrid MRMR-wrapper adapters: rename the fitted MRMR's
-    output columns to the ``fit``-time-computed ``self.ren_`` mapping (raw cols kept, engineered cols
-    made LightGBM-safe). Bound as a class attribute (``transform = mrmr_sel_transform``) on each local
-    ``_Sel`` class, which relies on ``self.m_`` (the fitted MRMR instance) and ``self.ren_`` (the rename
-    map) always being set in ``fit`` under those exact attribute names.
+    """Shared ``_Sel.transform`` body for the fs_hybrid MRMR-wrapper adapters: rename the fitted MRMR's output columns to the ``fit``-time-computed ``self.ren_``
+    mapping (raw cols kept, engineered cols made LightGBM-safe). Bound as a class attribute (``transform = mrmr_sel_transform``) on each local ``_Sel`` class, which
+    relies on ``self.m_`` (the fitted MRMR instance) and ``self.ren_`` (the rename map) always being set in ``fit`` under those exact attribute names.
     """
     df = self.m_.transform(X).copy()
     df.columns = [self.ren_[c] for c in df.columns]
@@ -178,8 +172,7 @@ def run_counts_by_key(rows, key="config"):
 def products_added(x_in, x_out) -> int:
     """Number of columns ``engineer_products`` appended; 0 means it returned the input unchanged (12-F67).
 
-    A "+cooccur_fe" row whose count is 0 is the same column set as its base row, so a bench must skip or flag it
-    rather than report it as a distinct variant.
+    A "+cooccur_fe" row whose count is 0 is the same column set as its base row, so a bench must skip or flag it rather than report it as a distinct variant.
     """
     return int(x_out.shape[1] - x_in.shape[1])
 

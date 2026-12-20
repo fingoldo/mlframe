@@ -1,8 +1,7 @@
 """CPX3 identity regression: apply_target_encoding vectorized map == per-row dict.get.
 
-Pins that the vectorized ``pd.Series.map(lookup).fillna(global_mean)`` path
-produces bit-identical output to the reference per-row ``dict.get`` loop,
-including the unseen-category global-mean fallback.
+Pins that the vectorized ``pd.Series.map(lookup).fillna(global_mean)`` path produces bit-identical output to the reference per-row ``dict.get`` loop, including
+the unseen-category global-mean fallback.
 """
 
 import numpy as np

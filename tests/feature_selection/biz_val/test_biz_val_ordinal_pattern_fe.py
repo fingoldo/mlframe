@@ -1,20 +1,17 @@
 """biz_value + unit tests for row-wise ordinal-pattern (Bandt-Pompe) encoding (mrmr_audit_2026-07-20
 fe_expansion.md "Row-wise ordinal-pattern (Bandt-Pompe permutation) encoding").
 
-Validates ``ordinal_pattern_ids`` / ``ordinal_pattern_lexicographic_rank``
-(``_ordinal_pattern_fe``) -- operator #3 in the argmax/conditional-gate family, generalizing
-row-argmax (#1) to the FULL ranking.
+Validates ``ordinal_pattern_ids`` / ``ordinal_pattern_lexicographic_rank`` (``_ordinal_pattern_fe``) -- operator #3 in the argmax/conditional-gate family,
+generalizing row-argmax (#1) to the FULL ranking.
 
 Contracts pinned
 -----------------
 * ``TestLexicographicRank``: the rank function assigns exactly the K! distinct ids 0..K!-1 with no
   collisions, identity permutation -> rank 0, reverse permutation -> rank K!-1.
-* ``TestOrdinalPatternIds``: for K=3, exactly 6 distinct pattern ids are realized on generic data;
-  a specific hand-checked row maps to its expected id.
-* ``TestBizValueArgmaxCannotDistinguish`` (biz_value): on y = 1{x1 > x2 > x3}, the full ordinal
-  pattern perfectly separates the target (one pattern id is 100% positive, the other 5 are 100%
-  negative) while row-argmax(x1,x2,x3) CANNOT (both target classes have the SAME argmax value,
-  since x1 is the row-max in 2 of the 6 orderings and only one of those is target-positive).
+* ``TestOrdinalPatternIds``: for K=3, exactly 6 distinct pattern ids are realized on generic data; a specific hand-checked row maps to its expected id.
+* ``TestBizValueArgmaxCannotDistinguish`` (biz_value): on y = 1{x1 > x2 > x3}, the full ordinal pattern perfectly separates the target (one pattern id is 100%
+  positive, the other 5 are 100% negative) while row-argmax(x1,x2,x3) CANNOT (both target classes have the SAME argmax value, since x1 is the row-max in 2 of the
+  6 orderings and only one of those is target-positive).
 * Ties (tie_policy="nan") and NaN input propagate to NaN, never silently pick an arbitrary order.
 """
 

@@ -1,12 +1,10 @@
 """Selection-identity regression sensors for the MRMR FE / validation-path perf levers (E1, E2, E6, E7, E8).
 
-These pin the bit-identical SELECTION (``support_`` + ``get_feature_names_out()``) that the perf changes
-must preserve, plus fast unit-level bit-identity checks for the two pure-numpy kernels (E7 pair build,
-E8 numeric coercion) so a future "just rewrite it" cannot silently change the result.
+These pin the bit-identical SELECTION (``support_`` + ``get_feature_names_out()``) that the perf changes must preserve, plus fast unit-level bit-identity checks
+for the two pure-numpy kernels (E7 pair build, E8 numeric coercion) so a future "just rewrite it" cannot silently change the result.
 
-The reference ``support_`` / names were captured on the code as of the perf levers landing; any drift
-in E1/E2/E6/E7/E8 themselves fails these tests. Unrelated genuine selection changes (a different bug fix
-landing) are re-captured here rather than reverted -- see the inline note above ``_REF_FE``/``_REF_NOFE``.
+The reference ``support_`` / names were captured on the code as of the perf levers landing; any drift in E1/E2/E6/E7/E8 themselves fails these tests. Unrelated
+genuine selection changes (a different bug fix landing) are re-captured here rather than reverted -- see the inline note above ``_REF_FE``/``_REF_NOFE``.
 """
 
 from __future__ import annotations
@@ -59,25 +57,23 @@ def _fit(n, p, inf, seed, fe_steps):
     return support, names
 
 
-# --- captured reference selections -------------------------------------------------------------------
-# Re-captured (not the perf-lever's original PRE-change values -- see the class docstring for the perf
-# levers themselves): the group_aware_mi fix wave landed two genuine selection changes since these were
-# first pinned, both intentional and unrelated to E1/E2/E6/E7/E8 (re-framed per the "a validated
-# improvement that breaks a test -> re-frame the stale test" convention, not reverted):
+# --- captured reference selections ------------------------------------------------------------------- Re-captured (not the perf-lever's original PRE-change
+# values -- see the class docstring for the perf levers themselves): the group_aware_mi fix wave landed two genuine selection changes since these were first
+# pinned, both intentional and unrelated to E1/E2/E6/E7/E8 (re-framed per the "a validated improvement that breaks a test -> re-frame the stale test" convention,
+# not reverted):
 #   * fe_hybrid_orth_enable / fe_univariate_basis_enable now correctly gate on fe_max_steps>0 (previously
 #     they fired even at fe_steps=0, contrary to the documented "fe_max_steps=0 = no FE" contract) -- the
 #     NOFE reference's Hermite-basis names (f_13__qsin4.3 etc.) are gone; the discrete-structural gate_mask
 #     operators (which DO have their own explicit fe_steps=0 carve-out) still fire as before.
 #   * an unrelated concurrent-session change (confirmed pre-existing to this fix wave via revert-and-compare)
 #     shifted the FE reference's exact greedy order/composite selection.
-# Re-captured 2026-10-22 (current HEAD). Out-of-sample 5-fold accuracy of the selection: 0.9365 (18 columns), 0.9385 with raw f_15 added back, 0.9368
-# for the eight raw columns alone. f_15 is only a gate-composite operand now and adds 0.002, inside the fold-to-fold spread on 4000 rows, so the
-# pinned support is the current selection, not a regression.
-# Re-captured 2026-10-31 on master: the 2026-10-22 pin no longer reproduces (f_13 sits on the selection boundary and drops out), and reverting
-# either of the two FE commits that landed since did not bring it back.
-# Re-captured 2026-11-04 under the pytest environment (the test fails the same way at the parent commit, so the drift came from earlier selection
-# changes, not from the perf levers this test guards): raw f_13 joins the support; f_13 was already an operand of several kept engineered columns
-# (gate_mask__f_13__f_26, sub(log(f_13),log(f_15))). Plain python (no conftest settings) still gives the old support.
+# Re-captured 2026-10-22 (current HEAD). Out-of-sample 5-fold accuracy of the selection: 0.9365 (18 columns), 0.9385 with raw f_15 added back, 0.9368 for the
+# eight raw columns alone. f_15 is only a gate-composite operand now and adds 0.002, inside the fold-to-fold spread on 4000 rows, so the pinned support is the
+# current selection, not a regression. Re-captured 2026-10-31 on master: the 2026-10-22 pin no longer reproduces (f_13 sits on the selection boundary and drops
+# out), and reverting either of the two FE commits that landed since did not bring it back. Re-captured 2026-11-04 under the pytest environment (the test fails
+# the same way at the parent commit, so the drift came from earlier selection changes, not from the perf levers this test guards): raw f_13 joins the support;
+# f_13 was already an operand of several kept engineered columns (gate_mask__f_13__f_26, sub(log(f_13),log(f_15))). Plain python (no conftest settings) still
+# gives the old support.
 _REF_FE = {
     "params": dict(n=4000, p=30, inf=8, seed=0, fe_steps=1),
     "support": [7, 13, 14, 15, 23, 26, 29],
@@ -189,9 +185,8 @@ def test_e8_asarray_numeric_matches_tonumeric_on_numeric_frame(with_inf):
     lenient ``apply(to_numeric).fillna(0.0).to_numpy`` path on an all-numeric frame (incl. NaN and +/-inf).
 
     ``copy=True`` (not plain ``np.asarray``, which only copies when a dtype conversion forces one) is required:
-    under pandas>=3's Copy-on-Write, ``np.asarray(df, dtype=float)`` on an already-float64 frame returns a
-    READ-ONLY, non-owning view (no conversion needed, so no copy happens) -- the in-place ``new[np.isnan(new)]
-    = 0.0`` then raises ``ValueError: assignment destination is read-only`` (reproduced live on pandas==3.0.5).
+    under pandas>=3's Copy-on-Write, ``np.asarray(df, dtype=float)`` on an already-float64 frame returns a READ-ONLY, non-owning view (no conversion needed, so no
+    copy happens) -- the in-place ``new[np.isnan(new)] = 0.0`` then raises ``ValueError: assignment destination is read-only`` (reproduced live on pandas==3.0.5).
     Mirrors the production fast path in ``_mrmr_tree_rescue._apply_tree_rescue``.
     """
     rng = np.random.default_rng(0)

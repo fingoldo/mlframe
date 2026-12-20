@@ -1,13 +1,11 @@
 """GPU-resident FE: fused per-column binning + resident discretize codes (carve sibling of _gpu_resident_select).
 
-Carved VERBATIM out of ``_gpu_resident_select.py`` (sibling re-export pattern) to bring the parent under the
-1k-LOC ceiling. Holds the fused ``bin_codes`` RawKernel + its lazy getter, ``_searchsorted_codes``, and the
-resident ``_gpu_resident_discretize_codes`` path. The parent re-exports every name moved here so all existing
-``from ._gpu_resident_select import X`` / ``from .._gpu_resident_fe import X`` paths still resolve byte-for-byte.
+Carved VERBATIM out of ``_gpu_resident_select.py`` (sibling re-export pattern) to bring the parent under the 1k-LOC ceiling. Holds the fused ``bin_codes``
+RawKernel + its lazy getter, ``_searchsorted_codes``, and the resident ``_gpu_resident_discretize_codes`` path. The parent re-exports every name moved here so
+all existing ``from ._gpu_resident_select import X`` / ``from .._gpu_resident_fe import X`` paths still resolve byte-for-byte.
 
-The radix-select edge primitives (``_radix_select_interior_edges`` / ``fe_gpu_radix_edges_enabled``) stay in
-the PARENT and are LAZY-imported inside the function bodies to avoid an import cycle. No kernel-source,
-dispatch-threshold, or selection behavior changed.
+The radix-select edge primitives (``_radix_select_interior_edges`` / ``fe_gpu_radix_edges_enabled``) stay in the PARENT and are LAZY-imported inside the
+function bodies to avoid an import cycle. No kernel-source, dispatch-threshold, or selection behavior changed.
 """
 
 from __future__ import annotations
@@ -27,37 +25,28 @@ from ._gpu_resident_shared import _quantile_levels_dev
 from mlframe.feature_selection.filters._device_sort_safe import device_percentile  # thrust aborts the process on a short pool
 from ._kernel_types import render
 
-# FUSED PER-COLUMN BINNING (nvprof-driven). The per-column ``for j in range(K): out[:,j] =
-# cp.searchsorted(edges[:,j], col, 'right')`` loop fired K separate searchsorted launches PLUS K int64->
-# int32 cast-copies (searchsorted returns int64, ``out`` is int32). nvprof on the n=100k/300k binning path:
+# FUSED PER-COLUMN BINNING (nvprof-driven). The per-column ``for j in range(K): out[:,j] = cp.searchsorted(edges[:,j], col, 'right')`` loop fired K separate
+# searchsorted launches PLUS K int64-> int32 cast-copies (searchsorted returns int64, ``out`` is int32). nvprof on the n=100k/300k binning path:
 # cupy_copy__int64_int32 = 19.2% of GPU time (2304 calls) + cupy_searchsorted_kernel = 11.7% (2304 calls)
 # - ~31% of GPU time in launch overhead + a needless dtype cast. This ONE kernel bins the whole (n,K)
-# matrix: each thread takes one element, binary-searches its column's nbins-1 interior edges (upper_bound
-# = count of edges <= value = EXACTLY cp.searchsorted(.., side='right')), and writes the int32 code
-# directly - coalesced cand/out (row-major) + coalesced strided edge reads (consecutive threads = adjacent
-# columns). BIT-IDENTICAL to the per-column searchsorted; one launch, no int64 intermediate.
+# matrix: each thread takes one element, binary-searches its column's nbins-1 interior edges (upper_bound = count of edges <= value = EXACTLY cp.searchsorted(..,
+# side='right')), and writes the int32 code directly - coalesced cand/out (row-major) + coalesced strided edge reads (consecutive threads = adjacent columns).
+# BIT-IDENTICAL to the per-column searchsorted; one launch, no int64 intermediate.
 #
-# coalescing-audit: ALREADY COALESCED - at floor. CUDA-event A/B at the production shape
-# (n=100k, K=583, nbins=10, GTX 1050 Ti): 11.96ms (thread ``idx`` reads cand[idx] coalesced, col=idx%K, and
-# writes out[idx] coalesced). A (K,n) column-major-input variant was tried (to mirror the materialise/radix
-# wins): 70.3ms = 5.9x SLOWER - the (n,K) row-major OUTPUT write out[row*K+col] becomes stride-K
-# uncoalesced when threads are laid out column-major. The row-major layout is the coalesced one for BOTH the
-# value read and the code write here; do not re-audit.
-# Edges are ALWAYS float64 (cp.percentile and the radix-select both produce f64 edges). The value is
-# promoted to double for the compare - EXACTLY what cp.searchsorted(f64_edges, f32_value) does (it
-# upcasts the value to the edges' dtype). Comparing in the value's f32 instead would 1-off at boundaries
-# (a downcast of the f64 edge loses precision) - the bug that broke bit-identity on the first cut.
+# coalescing-audit: ALREADY COALESCED - at floor. CUDA-event A/B at the production shape (n=100k, K=583, nbins=10, GTX 1050 Ti): 11.96ms (thread ``idx`` reads
+# cand[idx] coalesced, col=idx%K, and writes out[idx] coalesced). A (K,n) column-major-input variant was tried (to mirror the materialise/radix wins): 70.3ms =
+# 5.9x SLOWER - the (n,K) row-major OUTPUT write out[row*K+col] becomes stride-K uncoalesced when threads are laid out column-major. The row-major layout is the
+# coalesced one for BOTH the value read and the code write here; do not re-audit. Edges are ALWAYS float64 (cp.percentile and the radix-select both produce f64
+# edges). The value is promoted to double for the compare - EXACTLY what cp.searchsorted(f64_edges, f32_value) does (it upcasts the value to the edges' dtype).
+# Comparing in the value's f32 instead would 1-off at boundaries (a downcast of the f64 edge loses precision) - the bug that broke bit-identity on the first cut.
 #
-# bench-attempt-rejected: nsys re-profile (iter 2) made bin_codes_f32 the #3 GPU kernel (171ms/
-# 12 inst); nvprof showed gld_efficiency=51.7% (the divergent f64 edge reads drag the f32 cand read down)
-# while gst=100%, achieved_occupancy=0.92, DRAM ~38GB/s (40% of the card's ~96GB/s). Two BIT-IDENTICAL
-# (maxdiff 0) alternatives to lift gld, both SLOWER at the production shape (n=100k, K=583, nbins=10, GTX
-# 1050 Ti, interleaved-min >=20 reps): (a) unrolled LINEAR scan of all ne edges (uniform coalesced row order,
-# no branch divergence) 11.6->16.1ms = SLOWER (ne=9 extra edge reads outweigh the divergence saving); (b)
-# stage the whole (ne,K) edge table (~40KB) into SHARED so divergent edge reads hit shared not global
-# 11.6->82.7ms = 7x SLOWER (40KB shared caps the block to 1/SM, occupancy collapses). The gld inefficiency is
-# the intrinsic f64-vs-f32 mixed-width access of per-element binning; lifting it costs more than it saves on
-# Pascal. VERDICT: at its practical floor for this card.
+# bench-attempt-rejected: nsys re-profile (iter 2) made bin_codes_f32 the #3 GPU kernel (171ms/ 12 inst); nvprof showed gld_efficiency=51.7% (the divergent f64
+# edge reads drag the f32 cand read down) while gst=100%, achieved_occupancy=0.92, DRAM ~38GB/s (40% of the card's ~96GB/s). Two BIT-IDENTICAL (maxdiff 0)
+# alternatives to lift gld, both SLOWER at the production shape (n=100k, K=583, nbins=10, GTX 1050 Ti, interleaved-min >=20 reps): (a) unrolled LINEAR scan of all
+# ne edges (uniform coalesced row order, no branch divergence) 11.6->16.1ms = SLOWER (ne=9 extra edge reads outweigh the divergence saving); (b) stage the whole
+# (ne,K) edge table (~40KB) into SHARED so divergent edge reads hit shared not global 11.6->82.7ms = 7x SLOWER (40KB shared caps the block to 1/SM, occupancy
+# collapses). The gld inefficiency is the intrinsic f64-vs-f32 mixed-width access of per-element binning; lifting it costs more than it saves on Pascal. VERDICT:
+# at its practical floor for this card.
 _BIN_CODES_SRC = r"""
 extern "C" __global__
 void bin_codes_TYPENAME(const TYPE* __restrict__ cand, const {EDGE}* __restrict__ edges,
@@ -77,14 +66,11 @@ void bin_codes_TYPENAME(const TYPE* __restrict__ cand, const {EDGE}* __restrict_
 }
 """
 
-# LAUNCH-FUSION (bit-identical): emit the NARROW code dtype (int8/int16) straight from the
-# binning kernel instead of int32-then-astype. The resident chunk path discretized to int32 (this kernel)
-# then immediately cast int32->int8 per VRAM chunk (a separate launch + a full (n,K) int32 intermediate,
-# ~12-24x/fit). Instantiating the kernel's OUTPUT type directly (OUTTYPE) drops that cast launch + the int32
-# buffer. nbins<=128 -> int8 cannot overflow (codes are in
-# [0, nbins-1] and _BIN_CODES_OUTTYPE's "int8" is C signed char, range -128..127, not 0..255); the on-device
-# write is the same upper_bound value, only narrower - BIT-IDENTICAL to int32-then-astype. The default out_dtype stays int32
-# so every other caller (basis/hermite) is byte-for-byte unchanged.
+# LAUNCH-FUSION (bit-identical): emit the NARROW code dtype (int8/int16) straight from the binning kernel instead of int32-then-astype. The resident chunk path
+# discretized to int32 (this kernel) then immediately cast int32->int8 per VRAM chunk (a separate launch + a full (n,K) int32 intermediate, ~12-24x/fit).
+# Instantiating the kernel's OUTPUT type directly (OUTTYPE) drops that cast launch + the int32 buffer. nbins<=128 -> int8 cannot overflow (codes are in [0,
+# nbins-1] and _BIN_CODES_OUTTYPE's "int8" is C signed char, range -128..127, not 0..255); the on-device write is the same upper_bound value, only narrower -
+# BIT-IDENTICAL to int32-then-astype. The default out_dtype stays int32 so every other caller (basis/hermite) is byte-for-byte unchanged.
 _BIN_CODES_OUTTYPE = {"int8": "signed char", "int16": "short", "int32": "int", "int64": "long long"}
 
 _BIN_CODES_KERNELS: dict = {}
@@ -278,10 +264,9 @@ def _bin_codes_f32e(cp, cand_c, edges_f64, out):
 
 
 def _searchsorted_codes(cand_gpu, interior_edges, out_dtype=None, out=None):
-    """Bin (n,K) ``cand_gpu`` against per-column ascending ``interior_edges`` (ne,K) -> int32 (n,K) codes,
-    code = #(interior edges <= value) (== per-column cp.searchsorted side='right'). One fused kernel
-    launch (no K searchsorted launches, no int64->int32 cast). Falls back to the per-column loop on any
-    kernel failure - bit-identical either way.
+    """Bin (n,K) ``cand_gpu`` against per-column ascending ``interior_edges`` (ne,K) -> int32 (n,K) codes, code = #(interior edges <= value) (== per-column
+    cp.searchsorted side='right'). One fused kernel launch (no K searchsorted launches, no int64->int32 cast). Falls back to the per-column loop on any kernel
+    failure - bit-identical either way.
 
     ``out``: an optional (n, K) destination of the codes (a column slice of a wider buffer is fine); it is filled in place and returned."""
     import cupy as cp
@@ -290,10 +275,9 @@ def _searchsorted_codes(cand_gpu, interior_edges, out_dtype=None, out=None):
     if interior_edges.ndim != 2 or int(interior_edges.shape[1]) != K:
         raise ValueError(f"_searchsorted_codes: interior_edges must be (n_edges, {K}), got {tuple(interior_edges.shape)}")
     try:
-        # cand_gpu is already C-contiguous f32 on the production path (RawKernel cp.empty output / cp.asarray
-        # of a C-contiguous host slice); cp.ascontiguousarray would still alloc+copy the whole (n,K) matrix
-        # (the nvprof cupy_copy__float32_float32 hotspot, 19.7%). The kernel only needs C-order memory -> reuse
-        # the buffer when already contiguous (bit-identical bytes); a strided view still gets the safety copy.
+        # cand_gpu is already C-contiguous f32 on the production path (RawKernel cp.empty output / cp.asarray of a C-contiguous host slice); cp.ascontiguousarray would
+        # still alloc+copy the whole (n,K) matrix (the nvprof cupy_copy__float32_float32 hotspot, 19.7%). The kernel only needs C-order memory -> reuse the buffer when
+        # already contiguous (bit-identical bytes); a strided view still gets the safety copy.
         cand_c = cand_gpu if cand_gpu.flags.c_contiguous else cp.ascontiguousarray(cand_gpu)
         # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
         edges_c = cp.ascontiguousarray(interior_edges, dtype=cp.float64)  # edges f64 (match cp.searchsorted promotion)
@@ -338,24 +322,21 @@ def _searchsorted_codes(cand_gpu, interior_edges, out_dtype=None, out=None):
 
 
 def _gpu_resident_discretize_codes(cand_gpu, nbins: int, out_dtype=None, cm_hint=None, out=None):
-    """Quantile-bin a RESIDENT (n, K) cupy candidate matrix to ordinal codes ON the GPU. Mirrors
-    ``discretize_2d_array_cuda`` - ``cp.percentile(.., linspace(0,100,nbins+1), axis=0)`` for per-column
-    edges + per-column ``cp.searchsorted(edges[1:-1], col, side='right')`` - but keeps the input + output
-    on-device (no H2D of the big candidate matrix, no D2H of codes here), so it chains gen -> discretize ->
-    noise-gate without round-trips. Returns a cupy int32 (n, K) codes array (resident).
+    """Quantile-bin a RESIDENT (n, K) cupy candidate matrix to ordinal codes ON the GPU. Mirrors ``discretize_2d_array_cuda`` - ``cp.percentile(..,
+    linspace(0,100,nbins+1), axis=0)`` for per-column edges + per-column ``cp.searchsorted(edges[1:-1], col, side='right')`` - but keeps the input + output
+    on-device (no H2D of the big candidate matrix, no D2H of codes here), so it chains gen -> discretize -> noise-gate without round-trips. Returns a cupy int32 (n,
+    K) codes array (resident).
 
     DTYPE: the percentile + searchsorted run in the INPUT's native dtype by default - so the float32 FE
-    candidate buffer stays float32 (no up-cast; float32 halves the bandwidth of the dominant full sort
-    cp.percentile does and preserves the FE selection, the acceptance bar) while the double precision grand-fused
-    MI path stays double precision (bit-identical). ``MLFRAME_FE_GPU_BINNING_DTYPE=double precision`` forces the exact f64
-    path host-wide (bit-identical to the CPU ``discretize_2d_quantile_batch``, whose ``np.percentile``
-    upcasts float32 to double precision); ``=float32`` forces f32."""
+    candidate buffer stays float32 (no up-cast; float32 halves the bandwidth of the dominant full sort cp.percentile does and preserves the FE selection, the
+    acceptance bar) while the double precision grand-fused MI path stays double precision (bit-identical). ``MLFRAME_FE_GPU_BINNING_DTYPE=double precision`` forces
+    the exact f64 path host-wide (bit-identical to the CPU ``discretize_2d_quantile_batch``, whose ``np.percentile`` upcasts float32 to double precision);
+    ``=float32`` forces f32."""
     import cupy as cp
 
-    # Bin in the input's NATIVE dtype by default (the float32 FE candidate buffer stays float32 - no
-    # up-cast, half the sort bandwidth; the float64 grand-fused MI path stays float64 - bit-identical).
-    # MLFRAME_FE_GPU_BINNING_DTYPE forces a specific working dtype (float64 = the exact CPU-parity fallback).
-    # cross-sibling (parent) radix-select edge primitives: lazy-imported to avoid an import cycle.
+    # Bin in the input's NATIVE dtype by default (the float32 FE candidate buffer stays float32 - no up-cast, half the sort bandwidth; the float64 grand-fused MI path
+    # stays float64 - bit-identical). MLFRAME_FE_GPU_BINNING_DTYPE forces a specific working dtype (float64 = the exact CPU-parity fallback). cross-sibling (parent)
+    # radix-select edge primitives: lazy-imported to avoid an import cycle.
     from ._gpu_resident_select import _radix_select_interior_edges, fe_gpu_radix_edges_enabled
 
     forced = os.environ.get("MLFRAME_FE_GPU_BINNING_DTYPE", "").strip().lower()
@@ -371,15 +352,13 @@ def _gpu_resident_discretize_codes(cand_gpu, nbins: int, out_dtype=None, cm_hint
         cand_gpu = cand_gpu.astype(work, copy=False)
     n, K = cand_gpu.shape
 
-    # RANK-EXACT SORT-FREE EDGES (roadmap #2): extract just the nbins-1 interior quantile edges via the
-    # radix-select kernel instead of cp.percentile's full sort. Bit-identical codes (verified maxdiff 0),
-    # faster (win grows with n). Returns None -> cp.percentile fallback (R over cap / shared-mem over the
-    # device limit); any kernel exception also falls back. cp.percentile's interior edges are bin_edges[1:-1].
+    # RANK-EXACT SORT-FREE EDGES (roadmap #2): extract just the nbins-1 interior quantile edges via the radix-select kernel instead of cp.percentile's full sort.
+    # Bit-identical codes (verified maxdiff 0), faster (win grows with n). Returns None -> cp.percentile fallback (R over cap / shared-mem over the device limit); any
+    # kernel exception also falls back. cp.percentile's interior edges are bin_edges[1:-1].
     if fe_gpu_radix_edges_enabled() and n > 0:
         try:
-            # Already C-contiguous here (see _searchsorted_codes note); _radix_select_interior_edges does its
-            # OWN coalescing transpose internally and only needs C-order input, so skip the redundant full
-            # (n,K) f32 copy when contiguous (bit-identical edges -> codes). The KEEP transpose stays inside it.
+            # Already C-contiguous here (see _searchsorted_codes note); _radix_select_interior_edges does its OWN coalescing transpose internally and only needs C-order
+            # input, so skip the redundant full (n,K) f32 copy when contiguous (bit-identical edges -> codes). The KEEP transpose stays inside it.
             _cand_c = cand_gpu if cand_gpu.flags.c_contiguous else cp.ascontiguousarray(cand_gpu)
             # cm_hint only valid when cand wasn't re-copied (else its shape/values may not match _cand_c bytes).
             _hint = cm_hint if _cand_c is cand_gpu else None
@@ -392,22 +371,19 @@ def _gpu_resident_discretize_codes(cand_gpu, nbins: int, out_dtype=None, cm_hint
         if interior is not None:
             return _searchsorted_codes(cand_gpu, interior, out_dtype=out_dtype, out=out)
 
-    # Compute the quantile EDGES in float64 regardless of the binning working dtype. The radix-select edge path
-    # (the default) interpolates its order statistics in float64 and so matches the CPU reference exactly
-    # (np.percentile upcasts float32->float64); a native-float32 cp.percentile here interpolates in float32 and
-    # diverges by ~1e-6, which flips a code by 1 at a bin boundary (breaking the radix<->percentile bit-identity
-    # lock AND CPU parity). Interpolating the edges in float64 costs a transient f64 view only on this rare
-    # fallback (radix is the sort-free default); the float32 candidate VALUES are still binned natively via
+    # Compute the quantile EDGES in float64 regardless of the binning working dtype. The radix-select edge path (the default) interpolates its order statistics in
+    # float64 and so matches the CPU reference exactly (np.percentile upcasts float32->float64); a native-float32 cp.percentile here interpolates in float32 and
+    # diverges by ~1e-6, which flips a code by 1 at a bin boundary (breaking the radix<->percentile bit-identity lock AND CPU parity). Interpolating the edges in
+    # float64 costs a transient f64 view only on this rare fallback (radix is the sort-free default); the float32 candidate VALUES are still binned natively via
     # searchsorted (edges are widened to f64 there anyway).
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
     edge_src = cand_gpu if cand_gpu.dtype == cp.float64 else cand_gpu.astype(cp.float64)
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
     qs = _quantile_levels_dev(cp, nbins, cp.float64)
     if K == 1:
-        # CUPY BUG GUARD: cp.percentile(X, axis=0) returns WRONG edges for a single-column (n, 1) array
-        # (verified maxdiff ~23 vs numpy; multi-column is exact). A K==1 chunk occurs whenever the last
-        # candidate block holds one column, which would silently corrupt that column's codes (breaking the
-        # discretize bit-identity). Ravel to 1D where cp.percentile is correct, then restore the shape.
+        # CUPY BUG GUARD: cp.percentile(X, axis=0) returns WRONG edges for a single-column (n, 1) array (verified maxdiff ~23 vs numpy; multi-column is exact). A K==1
+        # chunk occurs whenever the last candidate block holds one column, which would silently corrupt that column's codes (breaking the discretize bit-identity). Ravel
+        # to 1D where cp.percentile is correct, then restore the shape.
         bin_edges = device_percentile(edge_src.ravel(), qs).reshape(-1, 1)  # (nbins+1, 1)
     else:
         bin_edges = device_percentile(edge_src, qs, axis=0)  # (nbins+1, K)

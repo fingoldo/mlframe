@@ -18,6 +18,7 @@ from mlframe._numba_parallel_guard import parallel_kernel_entry
 
 from ._numba_utils import LARGE_CONST, _fleuret_shuffle_col_lcg, evaluate_gain
 from typing import Any
+from mlframe._numba_lcg import umuladd
 
 
 @njit(cache=True, parallel=True, nogil=True)
@@ -30,7 +31,7 @@ def _block_flags(data, factors_nbins, x, y, selected_vars_arr, b0, b1, bootstrap
         own = data.copy()  # loop-invariant-ok: each permutation shuffles its own private copy of the columns
         ent = numba.typed.Dict.empty(key_type=types.unicode_type, value_type=types.float64)  # Intentional float64: numba typed dict of entropy values, float64 like the serial kernel
         cond = numba.typed.Dict.empty(key_type=types.unicode_type, value_type=types.float64)
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(perm_offset + i + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(perm_offset + i + 1))
         for idx in y:
             state = np.uint64(_fleuret_shuffle_col_lcg(own[:, idx], state))
         if extra_x_shuffling:

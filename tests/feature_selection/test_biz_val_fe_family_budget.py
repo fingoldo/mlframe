@@ -22,12 +22,10 @@ from mlframe.feature_selection.filters._fe_family_budget import (
 
 
 def _make_triplet_useful_bed(n=2000, seed=0, flip=False):
-    """y depends on sign(x1*x2*x3) (a genuine 3-way interaction -- the triplet family's specialty);
-    6 noise columns give the quadruplet family (seeded with an inflated seed_k/top_count quota, so
-    it's "expensive useless") plenty of candidates to search fruitlessly. ``flip=True`` switches the
-    signal to a genuine 4-way product of DIFFERENT columns (quadruplet's specialty, not triplet's) --
-    the floor/recovery test needs the PREVIOUSLY-useless family to become the new signal carrier,
-    not just a differently-shaped instance of the already-useful one."""
+    """y depends on sign(x1*x2*x3) (a genuine 3-way interaction -- the triplet family's specialty); 6 noise columns give the quadruplet family (seeded with an inflated
+    seed_k/top_count quota, so it's "expensive useless") plenty of candidates to search fruitlessly. ``flip=True`` switches the signal to a genuine 4-way product of
+    DIFFERENT columns (quadruplet's specialty, not triplet's) -- the floor/recovery test needs the PREVIOUSLY-useless family to become the new signal carrier, not
+    just a differently-shaped instance of the already-useful one."""
     rng = np.random.default_rng(seed)
     cols = {f"x{i}": rng.standard_normal(n) for i in range(1, 4)}
     noise = {f"z{i}": rng.standard_normal(n) for i in range(6)}
@@ -169,9 +167,8 @@ def test_load_budgets_corrupt_file_returns_none_not_raises(tmp_path, monkeypatch
 @pytest.mark.slow
 @pytest.mark.timeout(1800)
 def test_biz_val_fe_budget_shifts_toward_useful_family(tmp_path, monkeypatch):
-    """After one fit with fe_budget_learning=True on the triplet-useful bed, quadruplet's (the
-    "expensive useless" family here, seeded with an inflated quota) budget fraction drops by >= 40%
-    from equal-split (0.333), and triplet's (useful) share rises.
+    """After one fit with fe_budget_learning=True on the triplet-useful bed, quadruplet's (the "expensive useless" family here, seeded with an inflated quota) budget
+    fraction drops by >= 40% from equal-split (0.333), and triplet's (useful) share rises.
 
     Measured on this exact bed/config: quadruplet 0.333 -> 0.183 (45% drop), triplet 0.333 -> 0.600.
     Floor set to 40% (5-15% below measurement) per the repo's biz_val threshold convention.
@@ -204,19 +201,14 @@ def test_biz_val_fe_budget_shifts_toward_useful_family(tmp_path, monkeypatch):
 @pytest.mark.slow
 @pytest.mark.timeout(1800)
 def test_biz_val_fe_budget_recall_preserved_and_wall_drops(tmp_path):
-    """fit 2 (learned budgets from fit 1) vs fit 1 (equal-split): the triplet-composed engineered
-    feature is still selected (the useful family was never the one cut) and fit 2's recorded
-    quadruplet-family FE wall (the ``report["wall"]`` ledger -- an exact per-family perf_counter
-    accumulation, see ``_fe_family_timing.py``) drops meaningfully vs fit 1's, since quadruplet's
-    quota was shrunk by the learned budget.
+    """fit 2 (learned budgets from fit 1) vs fit 1 (equal-split): the triplet-composed engineered feature is still selected (the useful family was never the one cut)
+    and fit 2's recorded quadruplet-family FE wall (the ``report["wall"]`` ledger -- an exact per-family perf_counter accumulation, see ``_fe_family_timing.py``)
+    drops meaningfully vs fit 1's, since quadruplet's quota was shrunk by the learned budget.
 
-    Asserts the internal per-family wall ledger, NOT raw end-to-end fit wall-clock: a whole-fit
-    wall-clock comparison was measured to be flaky when this test runs alongside the rest of this
-    file's MRMR fits in the same process (genuine OS-scheduling/CPU-contention noise across many
-    back-to-back fits, not a correctness issue -- isolated single-test runs showed a clean ~0.2x
-    drop, but the ratio was unstable, 0.6-1.05x, once several other unrelated fits shared the CPU).
-    The per-family ledger is exact and unaffected by that noise -- it is precisely the quantity the
-    budget mechanism controls."""
+    Asserts the internal per-family wall ledger, NOT raw end-to-end fit wall-clock: a whole-fit wall-clock comparison was measured to be flaky when this test runs
+    alongside the rest of this file's MRMR fits in the same process (genuine OS-scheduling/CPU-contention noise across many back-to-back fits, not a correctness
+    issue -- isolated single-test runs showed a clean ~0.2x drop, but the ratio was unstable, 0.6-1.05x, once several other unrelated fits shared the CPU). The
+    per-family ledger is exact and unaffected by that noise -- it is precisely the quantity the budget mechanism controls."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     def _fit_once(cache_dir, seed, budget_learning):
@@ -254,11 +246,9 @@ def test_biz_val_fe_budget_recall_preserved_and_wall_drops(tmp_path):
 @pytest.mark.slow
 @pytest.mark.timeout(1800)
 def test_biz_val_fe_budget_floor_prevents_starvation(tmp_path, monkeypatch):
-    """3 sequential fits: quadruplet's (useless here -- the signal is a 3-way triplet product) budget
-    never falls below floor * base_budget; then flip the bed to a genuine 4-way product (quadruplet
-    becomes the useful family) and verify its budget recovers upward within 2 more fits -- the
-    explore/exploit guarantee (a floored family is never permanently starved, so it can seize the
-    opportunity the moment its own signal appears)."""
+    """3 sequential fits: quadruplet's (useless here -- the signal is a 3-way triplet product) budget never falls below floor * base_budget; then flip the bed to a
+    genuine 4-way product (quadruplet becomes the useful family) and verify its budget recovers upward within 2 more fits -- the explore/exploit guarantee (a
+    floored family is never permanently starved, so it can seize the opportunity the moment its own signal appears)."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     monkeypatch.setattr("mlframe.feature_selection.filters._fe_family_budget._BUDGET_CACHE_DIR", tmp_path)
@@ -292,10 +282,9 @@ def test_biz_val_fe_budget_floor_prevents_starvation(tmp_path, monkeypatch):
     X_flip, y_flip = _make_triplet_useful_bed(flip=True)
     budgets_after_flip = [_fit_once(X_flip, y_flip) for _ in range(2)]
 
-    # The flip switches the signal to a genuine 4-way product (quadruplet's specialty) -- the
-    # explore/exploit guarantee under test is that the FLOOR kept quadruplet alive (never zeroed)
-    # throughout the pre-flip fits, so it was ABLE to compete once its own signal appeared. Assert
-    # quadruplet's budget recovered ABOVE its pre-flip floor-pinned value within the 2 post-flip fits.
+    # The flip switches the signal to a genuine 4-way product (quadruplet's specialty) -- the explore/exploit guarantee under test is that the FLOOR kept quadruplet
+    # alive (never zeroed) throughout the pre-flip fits, so it was ABLE to compete once its own signal appeared. Assert quadruplet's budget recovered ABOVE its
+    # pre-flip floor-pinned value within the 2 post-flip fits.
     quadruplet_after_flip = budgets_after_flip[-1]["quadruplet"]
     quadruplet_before_flip = budgets_history[-1]["quadruplet"]
     assert (
@@ -304,10 +293,9 @@ def test_biz_val_fe_budget_floor_prevents_starvation(tmp_path, monkeypatch):
 
 
 def test_fe_budget_learning_auto_is_noop_with_no_persisted_cache(tmp_path, monkeypatch):
-    """``fe_budget_learning="auto"`` (the default) on a dataset fingerprint with NOTHING cached yet
-    behaves as a strict no-op -- selection is bit-identical to an explicit ``fe_budget_learning=False``
-    fit, and no ``fe_family_budget_`` report is populated (proof "auto" never silently starts learning
-    on its own; only an explicit ``True`` fit can create the first cache entry)."""
+    """``fe_budget_learning="auto"`` (the default) on a dataset fingerprint with NOTHING cached yet behaves as a strict no-op -- selection is bit-identical to an
+    explicit ``fe_budget_learning=False`` fit, and no ``fe_family_budget_`` report is populated (proof "auto" never silently starts learning on its own; only an
+    explicit ``True`` fit can create the first cache entry)."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     monkeypatch.setattr("mlframe.feature_selection.filters._fe_family_budget._BUDGET_CACHE_DIR", tmp_path)
@@ -333,10 +321,9 @@ def test_fe_budget_learning_auto_is_noop_with_no_persisted_cache(tmp_path, monke
 
 
 def test_fe_budget_learning_auto_resumes_after_one_explicit_opt_in(tmp_path):
-    """Once a caller explicitly opts in with ``fe_budget_learning=True`` for a dataset fingerprint (fit
-    1, persisting a budget), a LATER fit on the SAME data using the default ``"auto"`` picks up and
-    continues learning from that persisted budget without the caller passing ``True`` again -- proof
-    the "opt-in-once-then-remembered" contract actually works end-to-end, not just at the cache layer."""
+    """Once a caller explicitly opts in with ``fe_budget_learning=True`` for a dataset fingerprint (fit 1, persisting a budget), a LATER fit on the SAME data using the
+    default ``"auto"`` picks up and continues learning from that persisted budget without the caller passing ``True`` again -- proof the
+    "opt-in-once-then-remembered" contract actually works end-to-end, not just at the cache layer."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     def _fit(cache_dir, budget_learning):

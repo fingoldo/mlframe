@@ -1,6 +1,4 @@
-"""Behavioural regression tests for the §2 Feature engineering audit fixes
-(2026-05-16). Each test fails on pre-fix code and passes on post-fix.
-"""
+"""Behavioural regression tests for the §2 Feature engineering audit fixes (2026-05-16). Each test fails on pre-fix code and passes on post-fix."""
 
 from __future__ import annotations
 
@@ -29,8 +27,7 @@ def test_bruteforce_leakage_free_default_is_true():
 
 
 def test_leakage_safe_encoder_time_aware_no_shuffle():
-    """``LeakageSafeEncoder`` with ``time_aware=True`` must use shuffle=False KFold so temporal
-    ordering is preserved across folds."""
+    """``LeakageSafeEncoder`` with ``time_aware=True`` must use shuffle=False KFold so temporal ordering is preserved across folds."""
     from mlframe.training.feature_handling.target_encoders import LeakageSafeEncoder
 
     n = 100
@@ -131,10 +128,9 @@ def test_woe_unseen_is_neutral_zero():
 
 
 def test_pipeline_projected_diagnostic_includes_exact_formula():
-    """When the ``n**degree`` upper bound trips the guard, the diagnostic ValueError must include the
-    exact combinatorial count too, so the user can see how loose the upper bound was. The legacy
-    formula stays as the trip wire (regression sentry against existing callers' guard pins) but the
-    error message now exposes the actual count to aid in tuning ``memory_safety_max_features``."""
+    """When the ``n**degree`` upper bound trips the guard, the diagnostic ValueError must include the exact combinatorial count too, so the user can see how loose the
+    upper bound was. The legacy formula stays as the trip wire (regression sentry against existing callers' guard pins) but the error message now exposes the actual
+    count to aid in tuning ``memory_safety_max_features``."""
     import pytest
     from mlframe.training.configs import PreprocessingExtensionsConfig
     from mlframe.training.feature_handling.polynomial import _projected_output_cols

@@ -1,14 +1,10 @@
 """Dummy baseline computation functions extracted from ``dummy_baselines.py``.
 
-Per-group prediction, safe metric wrappers, regression/classification/
-quantile/multilabel baseline computation.
+Per-group prediction, safe metric wrappers, regression/classification/ quantile/multilabel baseline computation.
 
-The three large per-target dispatchers
-(_compute_regression_baselines, _compute_classification_baselines,
-_compute_quantile_baselines) live in sibling files
-_dummy_baseline_regression.py / _classification.py / _quantile.py.
-They are re-exported below so existing
-``from ._dummy_baseline_compute import X`` imports continue to work.
+The three large per-target dispatchers (_compute_regression_baselines, _compute_classification_baselines, _compute_quantile_baselines) live in sibling files
+_dummy_baseline_regression.py / _classification.py / _quantile.py. They are re-exported below so existing ``from ._dummy_baseline_compute import X`` imports
+continue to work.
 """
 
 from __future__ import annotations
@@ -20,10 +16,8 @@ from typing import Any, Callable, OrderedDict, Sequence
 import numpy as np
 import pandas as pd
 
-# Sibling-file re-exports. Imports are at top-level so the symbols resolve at
-# module load; each sub-file lazy-imports back from this module inside its
-# function body, which is safe because that load happens at call time (post
-# module-load). Callers (dummy.py, tests/training/baselines/test_dummy_baseline_compute_split.py)
+# Sibling-file re-exports. Imports are at top-level so the symbols resolve at module load; each sub-file lazy-imports back from this module inside its function
+# body, which is safe because that load happens at call time (post module-load). Callers (dummy.py, tests/training/baselines/test_dummy_baseline_compute_split.py)
 # still do `from ._dummy_baseline_compute import _compute_regression_baselines` etc.
 from ._dummy_baseline_regression import _compute_regression_baselines  # noqa: F401 -- re-exported, see above
 from ._dummy_baseline_classification import _compute_classification_baselines  # noqa: F401 -- re-exported, see above
@@ -35,67 +29,46 @@ logger = logging.getLogger(__name__)
 def _per_target_seed(base_seed: int, target_name: str) -> int:
     """Deterministic per-target seed for stochastic baselines (D13).
 
-    Uses ``hashlib.blake2b`` (NOT Python's builtin ``hash``) so the seed
-    is bit-stable across processes / runs / PYTHONHASHSEED values. The
-    pre-2026-05-20 form used ``hash(target_name)``, but Python salts the
-    builtin string hash per process when PYTHONHASHSEED is unset (the
-    default), so the docstring's "same target -> same seed" guarantee
-    silently broke across runs: stochastic baselines
-    (``random_quantile``, ``_pick_per_group_categorical``, etc. in
-    dummy_baselines.py) produced different predictions and metric
-    values run-to-run, then those values were persisted into
-    ``BaselineReport``s consumed by the eval-report pipeline.
+    Uses ``hashlib.blake2b`` (NOT Python's builtin ``hash``) so the seed is bit-stable across processes / runs / PYTHONHASHSEED values. The pre-2026-05-20 form used
+    ``hash(target_name)``, but Python salts the builtin string hash per process when PYTHONHASHSEED is unset (the default), so the docstring's "same target -> same
+    seed" guarantee silently broke across runs: stochastic baselines (``random_quantile``, ``_pick_per_group_categorical``, etc. in dummy_baselines.py) produced
+    different predictions and metric values run-to-run, then those values were persisted into ``BaselineReport``s consumed by the eval-report pipeline.
 
-    16 bits of offset are kept (0xFFFF mask) for backward compatibility
-    with the prior offset range; the result is folded into a non-
-    negative int32 so it round-trips through numpy RNGs that reject
-    negative seeds.
+    16 bits of offset are kept (0xFFFF mask) for backward compatibility with the prior offset range; the result is folded into a non-negative int32 so it
+    round-trips through numpy RNGs that reject negative seeds.
 
-    Deliberately NOT the shared ``mlframe.core.helpers.derive_seed`` (unlike
-    ``training.honest_diagnostics._derive_seed`` / ``training.composite.ensemble.derive_seeds``, which
-    both delegate to it): switching hash construction here would silently change every already-persisted
-    ``BaselineReport``'s stochastic-baseline predictions for the SAME target/seed pair, breaking the
-    exact backward-compat contract this function's own docstring documents above. If that reproducibility
-    boundary is ever intentionally reset, migrate to the shared helper then.
+    Deliberately NOT the shared ``mlframe.core.helpers.derive_seed`` (unlike ``training.honest_diagnostics._derive_seed`` /
+    ``training.composite.ensemble.derive_seeds``, which both delegate to it): switching hash construction here would silently change every already-persisted
+    ``BaselineReport``'s stochastic-baseline predictions for the SAME target/seed pair, breaking the exact backward-compat contract this function's own docstring
+    documents above. If that reproducibility boundary is ever intentionally reset, migrate to the shared helper then.
     """
     import hashlib as _hashlib
     _digest = _hashlib.blake2b(target_name.encode("utf-8"), digest_size=4).digest()
     _stable_int = int.from_bytes(_digest, "big")
     return (base_seed + (_stable_int & 0xFFFF)) & 0x7FFFFFFF
 
-# Audit D P2-8: ``_pick_per_group_categorical`` + ``_per_group_predict`` both call
-# ``_to_pandas_for_baseline`` on the same train_X. The bridge is zero-copy on Arrow buffers so
-# the second call is cheap, but the log line + the get_pandas_view_of_polars_df overhead repeat.
-# A weak-id memo keyed by ``id(X)`` (the caller holds a strong ref across the per-target loop)
-# threads the view through without changing the function signature. Bounded to 4 entries because
-# at most train/val/test/df are live in one per-target iteration; each entry also stores a weakref
-# to X (a pinning closure if X is not weak-referenceable) and a hit requires ``ref() is X``, so a recycled id()
-# can never serve another frame's view.
-# Maps id(X) -> (cols, shape, pandas_view). The id() can recycle onto a different polars frame after GC, so
-# the hit is CO-VALIDATED against the live X's columns + shape before reuse (a recycled id with a different
-# frame fails the check and falls through to a fresh bridge call rather than returning a stale wrong view).
+# Audit D P2-8: ``_pick_per_group_categorical`` + ``_per_group_predict`` both call ``_to_pandas_for_baseline`` on the same train_X. The bridge is zero-copy on
+# Arrow buffers so the second call is cheap, but the log line + the get_pandas_view_of_polars_df overhead repeat. A weak-id memo keyed by ``id(X)`` (the caller
+# holds a strong ref across the per-target loop) threads the view through without changing the function signature. Bounded to 4 entries because at most
+# train/val/test/df are live in one per-target iteration; each entry also stores a weakref to X (a pinning closure if X is not weak-referenceable) and a hit
+# requires ``ref() is X``, so a recycled id() can never serve another frame's view. Maps id(X) -> (cols, shape, pandas_view). The id() can recycle onto a
+# different polars frame after GC, so the hit is CO-VALIDATED against the live X's columns + shape before reuse (a recycled id with a different frame fails the
+# check and falls through to a fresh bridge call rather than returning a stale wrong view).
 _TO_PANDAS_BASELINE_CACHE: "OrderedDict[int, tuple]" = None  # type: ignore[assignment]
 
 
 def _to_pandas_for_baseline(X: Any) -> pd.DataFrame | None:
-    """Bridge a polars / pandas / unknown ``X`` to a pandas frame view for
-    per-group baseline computation.
+    """Bridge a polars / pandas / unknown ``X`` to a pandas frame view for per-group baseline computation.
 
-    Routes polars input through ``get_pandas_view_of_polars_df`` -- the
-    Arrow-backed split-blocks bridge -- so numeric columns stay as zero-copy
-    views instead of being consolidated (~32x faster than the default
-    ``.to_pandas()`` on multi-million-row frames). Returns ``None`` for
-    types we cannot coerce so callers can short-circuit.
+    Routes polars input through ``get_pandas_view_of_polars_df`` -- the Arrow-backed split-blocks bridge -- so numeric columns stay as zero-copy views instead of
+    being consolidated (~32x faster than the default ``.to_pandas()`` on multi-million-row frames). Returns ``None`` for types we cannot coerce so callers can
+    short-circuit.
 
-    Centralising the coercion lets ``_per_group_predict`` convert the three
-    train/val/test frames exactly once at its entry, instead of paying the
-    bridge cost per column inside the inner ``_col_to_groupkey`` loop.
+    Centralising the coercion lets ``_per_group_predict`` convert the three train/val/test frames exactly once at its entry, instead of paying the bridge cost per
+    column inside the inner ``_col_to_groupkey`` loop.
 
-    Audit D P2-8: id-keyed memoization avoids a second log line + bridge call
-    when ``_pick_per_group_categorical`` runs back-to-back with
-    ``_per_group_predict`` on the same train_X. The cache is bounded to 4
-    entries (train/val/test/scratch) and cleared on every fresh call from a
-    different frame.
+    Audit D P2-8: id-keyed memoization avoids a second log line + bridge call when ``_pick_per_group_categorical`` runs back-to-back with ``_per_group_predict`` on
+    the same train_X. The cache is bounded to 4 entries (train/val/test/scratch) and cleared on every fresh call from a different frame.
     """
     if isinstance(X, pd.DataFrame):
         return X
@@ -122,9 +95,7 @@ def _to_pandas_for_baseline(X: Any) -> pd.DataFrame | None:
                 return _c_view
             # id() recycled onto a different frame -> stale entry, drop and rebuild.
             _TO_PANDAS_BASELINE_CACHE.pop(key, None)
-        # Lazy import: utils.py pulls in _nan_processing which has its own
-        # transitive cycle with this module's callers; importing at module
-        # scope risks circular-load.
+        # Lazy import: utils.py pulls in _nan_processing which has its own transitive cycle with this module's callers; importing at module scope risks circular-load.
         from ..utils import get_pandas_view_of_polars_df
         view = get_pandas_view_of_polars_df(X)
         try:
@@ -151,9 +122,8 @@ def _pick_per_group_categorical(
     """
     if not cat_features:
         return None
-    # Coerce to pandas-like view for column access. Use the shared bridge so
-    # the polars->pandas materialisation goes through the Arrow split-blocks
-    # fast path (~32x faster than default .to_pandas()).
+    # Coerce to pandas-like view for column access. Use the shared bridge so the polars->pandas materialisation goes through the Arrow split-blocks fast path (~32x
+    # faster than default .to_pandas()).
     df = _to_pandas_for_baseline(train_X)
     if df is None:
         return None
@@ -171,11 +141,8 @@ def _pick_per_group_categorical(
             candidates.append((n_unique, col))
     if not candidates:
         return None
-    # Highest-cardinality among passing candidates. Tiebreaker: column name
-    # (alphabetical) so the strongest-pick is deterministic across runs when
-    # two cat features share the same cardinality. Without the tiebreaker, the
-    # ordering depended on dict-insertion order of cat_features, which a caller
-    # could pass in any order.
+    # Highest-cardinality among passing candidates. Tiebreaker: column name (alphabetical) so the strongest-pick is deterministic across runs when two cat features
+    # share the same cardinality. Without the tiebreaker, the ordering depended on dict-insertion order of cat_features, which a caller could pass in any order.
     candidates.sort(key=lambda nc: (-nc[0], nc[1]))
     return candidates[0][1]
 
@@ -203,20 +170,17 @@ this the baseline is the global mean for every realistic group size anyway."""
 def _empirical_bayes_pseudocounts(y: np.ndarray, group_sizes: np.ndarray, group_means: np.ndarray, global_mean: float) -> float:
     """Shrinkage strength ``m`` for ``(n*mean + m*global) / (n + m)``, estimated from the data.
 
-    ``m = sigma_within^2 / sigma_between^2`` is the hierarchical-model (James-Stein) weight: it is how many
-    observations a group needs before its own mean beats the global one in expected squared error. Estimating it
-    beats any fixed constant in both directions -- a constant large enough to tame singleton groups on a
-    weak-signal target (the production ``per_group_prior``, ``lift_vs_prior=+2.2%``) destroys a strong-signal one,
-    and a constant small enough for the strong case leaves the singleton endpoints in place.
+    ``m = sigma_within^2 / sigma_between^2`` is the hierarchical-model (James-Stein) weight: it is how many observations a group needs before its own mean beats the
+    global one in expected squared error. Estimating it beats any fixed constant in both directions -- a constant large enough to tame singleton groups on a
+    weak-signal target (the production ``per_group_prior``, ``lift_vs_prior=+2.2%``) destroys a strong-signal one, and a constant small enough for the strong case
+    leaves the singleton endpoints in place.
 
-    The variance components come from the standard unbalanced one-way ANOVA decomposition, with the effective group
-    size ``n_bar = (N - sum(n_g^2)/N) / (G - 1)``.
+    The variance components come from the standard unbalanced one-way ANOVA decomposition, with the effective group size ``n_bar = (N - sum(n_g^2)/N) / (G - 1)``.
     """
     n_total = int(y.size)
     n_groups = int(group_sizes.size)
     if n_groups < 2 or n_total <= n_groups:
-        # No within-group replication (every group a singleton): nothing supports trusting a group over the global
-        # mean, so shrink as hard as the ceiling allows.
+        # No within-group replication (every group a singleton): nothing supports trusting a group over the global mean, so shrink as hard as the ceiling allows.
         return PER_GROUP_SMOOTHING_MAX_PSEUDOCOUNTS
     if not np.isfinite(global_mean):
         return PER_GROUP_SMOOTHING_MIN_PSEUDOCOUNTS  # a NaN target poisoned every group; no estimate is possible (audit 32-F4)
@@ -237,8 +201,7 @@ def _empirical_bayes_pseudocounts(y: np.ndarray, group_sizes: np.ndarray, group_
 def _shrink_group_means(means: Any, sizes: Any, global_mean: float, m: float) -> Any:
     """Shrink per-group means toward ``global_mean`` by group size: ``(n*mean + m*global) / (n + m)``.
 
-    Works on any array-like supporting elementwise arithmetic, and is the identity as ``n`` grows, so a
-    well-populated group keeps its own estimate.
+    Works on any array-like supporting elementwise arithmetic, and is the identity as ``n`` grows, so a well-populated group keeps its own estimate.
     """
     return (means * sizes + global_mean * m) / (sizes + m)
 
@@ -265,9 +228,8 @@ def _per_group_predict_polars(
     train_pair = pl.DataFrame({cat_col: train_X.get_column(cat_col), "__y__": pl.Series("__y__", y_arr)})
     # Single group_by pass yields both per-group mean AND per-group size; coverage / entity-overlap diagnostics reuse the size column without a second sweep.
     stats_df = train_pair.group_by(cat_col).agg(pl.col("__y__").mean().alias("__raw_mean__"), pl.len().alias("__size__"))
-    # Size-weighted shrinkage toward the global mean, so a one-row group cannot emit an extreme (0/1 for binary)
-    # prediction that any unbounded proper scoring rule then blows up on. Strength is estimated from the data --
-    # see _empirical_bayes_pseudocounts.
+    # Size-weighted shrinkage toward the global mean, so a one-row group cannot emit an extreme (0/1 for binary) prediction that any unbounded proper scoring rule
+    # then blows up on. Strength is estimated from the data -- see _empirical_bayes_pseudocounts.
     _m = _empirical_bayes_pseudocounts(
         y_arr,
         stats_df.get_column("__size__").to_numpy().astype(np.float64),
@@ -279,13 +241,9 @@ def _per_group_predict_polars(
     )
     n_groups = stats_df.height
 
-    # iter386: do ONE left-join per side and reuse its (mean, size, seen)
-    # columns for prediction + coverage + high-overlap. The legacy form
-    # ran 4 joins (train_pred, val_pred, test_pred, val_sizes_joined) plus
-    # 2 separate is_in scans on val_key / test_key; the (__mean__ is null)
-    # check on the join result is equivalent to is_in(train_groups) since
-    # the left-join NULLs exactly the rows whose group missed stats_df.
-    # On c0141 1M-row regression baseline-diagnostics the legacy chain ran
+    # iter386: do ONE left-join per side and reuse its (mean, size, seen) columns for prediction + coverage + high-overlap. The legacy form ran 4 joins (train_pred,
+    # val_pred, test_pred, val_sizes_joined) plus 2 separate is_in scans on val_key / test_key; the (__mean__ is null) check on the join result is equivalent to
+    # is_in(train_groups) since the left-join NULLs exactly the rows whose group missed stats_df. On c0141 1M-row regression baseline-diagnostics the legacy chain ran
     # 20.96s; reusing the joined frame drops 1 redundant val_X join (~1s)
     # + 2 is_in scans (~0.5s each).
     def _predict_with_join(side_X: Any):
@@ -301,15 +259,13 @@ def _per_group_predict_polars(
     val_pred = val_joined.get_column("__mean__").fill_null(global_mean).to_numpy()
     test_pred = test_joined.get_column("__mean__").fill_null(global_mean).to_numpy()
 
-    # Coverage = fraction of val/test rows whose key appears in train_groups,
-    # equivalent to non-null __mean__ on the left-join result.
+    # Coverage = fraction of val/test rows whose key appears in train_groups, equivalent to non-null __mean__ on the left-join result.
     val_mean_col = val_joined.get_column("__mean__")
     test_mean_col = test_joined.get_column("__mean__")
     val_coverage = float(val_mean_col.is_not_null().mean() or 0.0) * 100.0
     test_coverage = float(test_mean_col.is_not_null().mean() or 0.0) * 100.0
 
-    # Entity-overlap rate: fraction of val rows whose train-group size >= 5.
-    # Reuse val_joined's __size__ column (already left-joined above).
+    # Entity-overlap rate: fraction of val rows whose train-group size >= 5. Reuse val_joined's __size__ column (already left-joined above).
     val_high_overlap = float(val_joined.get_column("__size__").fill_null(0).ge(5).mean() or 0.0)
 
     return train_pred, val_pred, test_pred, {
@@ -364,11 +320,9 @@ def _per_group_predict(
     train_X_pd = _to_pandas_for_baseline(train_X)
     val_X_pd = _to_pandas_for_baseline(val_X)
     test_X_pd = _to_pandas_for_baseline(test_X)
-    # Audit D P1-1: the previous ``pd.DataFrame(train_X)`` fallback was a TRAP.
-    # ``_to_pandas_for_baseline`` only returns ``None`` for objects without ``.to_pandas`` --
-    # i.e. NOT pandas, NOT polars. ``pd.DataFrame(<polars_df>)`` does NOT auto-detect polars
-    # and instead wraps the polars frame in a single object-dtype column, silently breaking
-    # downstream ``_col_to_groupkey``. Raise loudly instead of producing a dead frame.
+    # Audit D P1-1: the previous ``pd.DataFrame(train_X)`` fallback was a TRAP. ``_to_pandas_for_baseline`` only returns ``None`` for objects without ``.to_pandas``
+    # -- i.e. NOT pandas, NOT polars. ``pd.DataFrame(<polars_df>)`` does NOT auto-detect polars and instead wraps the polars frame in a single object-dtype column,
+    # silently breaking downstream ``_col_to_groupkey``. Raise loudly instead of producing a dead frame.
     if train_X_pd is None or val_X_pd is None or test_X_pd is None:
         missing = []
         if train_X_pd is None:
@@ -426,14 +380,12 @@ def _per_group_predict(
 def _safe_metric(metric_fn: Callable, y_true: np.ndarray, y_pred: np.ndarray, **kwargs: Any) -> float:
     """Compute metric in isolated try/except -> NaN on failure (D1).
 
-    Failure logged ONCE per (metric_fn.__name__, error type) -- not
-    silently swallowed.
+    Failure logged ONCE per (metric_fn.__name__, error type) -- not silently swallowed.
     """
     try:
         return float(metric_fn(y_true, y_pred, **kwargs))
     except (ValueError, ZeroDivisionError, FloatingPointError, TypeError) as e:
-        # Demote to debug to avoid log noise per cell; the WARN happens
-        # at strongest-pick / partial-failure level.
+        # Demote to debug to avoid log noise per cell; the WARN happens at strongest-pick / partial-failure level.
         logger.debug(
             "[dummy-baselines] %s failed (%s: %s) -- recording NaN",
             getattr(metric_fn, "__name__", "metric"), type(e).__name__, e,
@@ -444,8 +396,7 @@ def _safe_metric(metric_fn: Callable, y_true: np.ndarray, y_pred: np.ndarray, **
 # ---------------------------------------------------------------------
 # Per-target dispatchers
 # ---------------------------------------------------------------------
-# _compute_regression_baselines and
-# _compute_classification_baselines moved to sibling files
+# _compute_regression_baselines and _compute_classification_baselines moved to sibling files
 # (_dummy_baseline_regression.py, _dummy_baseline_classification.py)
 # and re-exported from the module-top imports above.
 
@@ -458,11 +409,10 @@ def _safe_metric(metric_fn: Callable, y_true: np.ndarray, y_pred: np.ndarray, **
 def compute_dummy_baselines(*args: Any, **kwargs: Any) -> Any:
     """Delegates to the canonical implementation in ``dummy.py``.
 
-    This facade is split out from the monolith; this module's own docstring claimed the
-    split moved the function OUT of here (leaving only a re-export), but a complete second copy of the
-    function body remained -- already drifted from the canonical ``dummy.py`` version (missing the
-    ``config.overlay_plot`` feature entirely) and importable/callable with zero production call sites.
-    Lazy import avoids a circular load: ``dummy.py`` imports FROM this module at its own top level.
+    This facade is split out from the monolith; this module's own docstring claimed the split moved the function OUT of here (leaving only a re-export), but a
+    complete second copy of the function body remained -- already drifted from the canonical ``dummy.py`` version (missing the ``config.overlay_plot`` feature
+    entirely) and importable/callable with zero production call sites. Lazy import avoids a circular load: ``dummy.py`` imports FROM this module at its own top
+    level.
     """
     from .dummy import compute_dummy_baselines as _canonical_compute_dummy_baselines
 
@@ -472,5 +422,4 @@ def compute_dummy_baselines(*args: Any, **kwargs: Any) -> Any:
 # ---------------------------------------------------------------------
 # Multilabel + LTR dispatchers + metrics + plot + helpers
 # ---------------------------------------------------------------------
-# _compute_quantile_baselines moved to sibling file
-# _dummy_baseline_quantile.py and re-exported from the module-top imports.
+# _compute_quantile_baselines moved to sibling file _dummy_baseline_quantile.py and re-exported from the module-top imports.

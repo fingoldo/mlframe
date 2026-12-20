@@ -1,11 +1,10 @@
 """Per-spec rejection ledger for composite-target discovery.
 
-Every discovery gate drops specs, but until now the DOWNSTREAM gates (alpha-drift, linres-collapse, tiny-rerank
-threshold/Wilcoxon/per-bin, raw-dominance skip, structural-fragility, y-scale holdout, auto-base null/near-copy/dedup)
-recorded their per-spec verdicts only in LOCAL lists that were logged and discarded -- so ``report_`` carried a single
-generic "dropped by a downstream filter" string and "why was MY spec rejected by the y-scale gate?" was answerable only
-by grepping logs. This module is a single structured ledger on the discovery instance that every gate appends to,
-surfaced via the ``rejection_ledger`` property. Additive: the gates keep their local lists for the summary logs.
+Every discovery gate drops specs, but until now the DOWNSTREAM gates (alpha-drift, linres-collapse, tiny-rerank threshold/Wilcoxon/per-bin, raw-dominance skip,
+structural-fragility, y-scale holdout, auto-base null/near-copy/dedup) recorded their per-spec verdicts only in LOCAL lists that were logged and discarded -- so
+``report_`` carried a single generic "dropped by a downstream filter" string and "why was MY spec rejected by the y-scale gate?" was answerable only by grepping
+logs. This module is a single structured ledger on the discovery instance that every gate appends to, surfaced via the ``rejection_ledger`` property. Additive:
+the gates keep their local lists for the summary logs.
 """
 from __future__ import annotations
 

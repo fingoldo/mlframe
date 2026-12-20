@@ -1,5 +1,4 @@
-"""Regression benchmark: `preprocessing_extensions=None` must remain a
-byte-identical no-op that returns before any extension work is reached.
+"""Regression benchmark: `preprocessing_extensions=None` must remain a byte-identical no-op that returns before any extension work is reached.
 
 Rationale (from Audit #02 plan, Phase 3.7): every sklearn-based extension
 is opt-in; when the user omits `preprocessing_extensions`, the Polars-native
@@ -48,10 +47,9 @@ def test_fastpath_polars_inputs_unchanged():
 def test_a_none_config_returns_before_the_short_circuit(monkeypatch):
     """A ``config=None`` call must return before any of the work behind the short-circuit runs.
 
-    Asked of the first function past that ``return`` rather than of the clock. 50ms for 1000 calls is 50us
-    each, which the nightly coverage job (tracing every line) or a contended worker multiplies severalfold
-    on entirely healthy code -- and an aggregate loop of trivial work is unlikely to catch anything short
-    of an order-of-magnitude regression anyway. A call count catches the first added statement.
+    Asked of the first function past that ``return`` rather than of the clock. 50ms for 1000 calls is 50us each, which the nightly coverage job (tracing every line)
+    or a contended worker multiplies severalfold on entirely healthy code -- and an aggregate loop of trivial work is unlikely to catch anything short of an
+    order-of-magnitude regression anyway. A call count catches the first added statement.
     """
     from mlframe.training.pipeline import _pipeline_extensions as pe
 

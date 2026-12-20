@@ -1,8 +1,7 @@
 """``MatplotlibRenderer._scatter``, carved out to keep ``matplotlib.py`` under the 1000-LOC house limit.
 
-Same pattern as the plotly backend's ``_plotly_scatter``: the method is defined here as a plain function and
-bound onto the class at the bottom of ``matplotlib.py``, so ``MatplotlibRenderer._scatter`` and the
-``_render_panel`` dispatch keep resolving unchanged.
+Same pattern as the plotly backend's ``_plotly_scatter``: the method is defined here as a plain function and bound onto the class at the bottom of
+``matplotlib.py``, so ``MatplotlibRenderer._scatter`` and the ``_render_panel`` dispatch keep resolving unchanged.
 """
 
 from __future__ import annotations
@@ -23,14 +22,12 @@ logger = logging.getLogger(__name__)
 def _resolve_discrete_cmap(name: str):
     """Resolve a colormap name for ``ax.scatter``, special-casing ``"tab10:<N>"``.
 
-    A caller with fewer than 10 discrete categories (e.g. a 2-class scatter) pins ``color_vmin``/``color_vmax``
-    to ``[-0.5, N-0.5]`` so category ``k`` lands in the middle of band ``k`` -- but plain ``"tab10"`` is always a
-    fixed 10-color palette, so squeezing only N categories into that vmin/vmax span samples just N of its 10
-    entries at whatever positions the norm happens to hit, not the first N in order. On a 2-class panel this
-    picked tab10's green and gray instead of its blue and orange, and the gray read as invisible against the
-    panel background. ``"tab10:2"`` (etc.) instead builds a ``ListedColormap`` from exactly the first N colors
-    of mlframe's own committed tab10 sequence (``LINE_PALETTE``, shared with the plotly twin's discrete-band
-    colorscale), so N categories always get N maximally-distinct, backend-consistent colors.
+    A caller with fewer than 10 discrete categories (e.g. a 2-class scatter) pins ``color_vmin``/``color_vmax`` to ``[-0.5, N-0.5]`` so category ``k`` lands in the
+    middle of band ``k`` -- but plain ``"tab10"`` is always a fixed 10-color palette, so squeezing only N categories into that vmin/vmax span samples just N of its
+    10 entries at whatever positions the norm happens to hit, not the first N in order. On a 2-class panel this picked tab10's green and gray instead of its blue
+    and orange, and the gray read as invisible against the panel background. ``"tab10:2"`` (etc.) instead builds a ``ListedColormap`` from exactly the first N
+    colors of mlframe's own committed tab10 sequence (``LINE_PALETTE``, shared with the plotly twin's discrete-band colorscale), so N categories always get N
+    maximally-distinct, backend-consistent colors.
     """
     if name.startswith("tab10:"):
         import matplotlib
@@ -81,9 +78,8 @@ def _draw_scatter_error_bars(ax, p, x, y, weak):
             arr = np.asarray(err)
             return arr[:, mask] if arr.ndim == 2 else arr[mask]
 
-        # Same reasoning as the marker branch below: requiring a STRONG point too meant an all-low-evidence
-        # panel drew ordinary solid error bars, so the muted dotted treatment vanished alongside the hollow
-        # markers. The inner ``strong.any()`` already handles the empty subset.
+        # Same reasoning as the marker branch below: requiring a STRONG point too meant an all-low-evidence panel drew ordinary solid error bars, so the muted dotted
+        # treatment vanished alongside the hollow markers. The inner ``strong.any()`` already handles the empty subset.
         if weak.any():
             strong = ~weak
             if strong.any():
@@ -156,28 +152,23 @@ def _scatter(self, ax, p: ScatterPanelSpec, fig, cbar_axes=None) -> None:
 
     x, y, size_arr, color_arr, p, rasterized = _subsample_scatter(x, y, p, size_arr, color_arr, n)
 
-    # Per-point error bars (e.g. Wilson CIs on reliability bins). Drawn before the scatter so the markers
-    # sit on top. Subsample never reorders for these CI panels (n is bin-count, well under the cap), so the
-    # error arrays align with x/y as-passed.
-    # Points whose value rests on too little data to be an observation. Their interval is drawn muted and
-    # their marker hollow, so the pair keeps its honest width without carrying an observation's weight.
+    # Per-point error bars (e.g. Wilson CIs on reliability bins). Drawn before the scatter so the markers sit on top. Subsample never reorders for these CI panels (n
+    # is bin-count, well under the cap), so the error arrays align with x/y as-passed. Points whose value rests on too little data to be an observation. Their
+    # interval is drawn muted and their marker hollow, so the pair keeps its honest width without carrying an observation's weight.
     weak = low_evidence_mask(p.low_evidence_indices, len(x))
 
     _draw_scatter_error_bars(ax, p, x, y, weak)
 
-    # plotly names the scatter trace from `legend_label`; matplotlib never passed it to `ax.scatter`, so
-    # the label was dropped AND the legend call below drew an empty box (matplotlib warns about it) on
-    # every scatter that set one. Passing it makes the two backends agree and gives the legend content.
+    # plotly names the scatter trace from `legend_label`; matplotlib never passed it to `ax.scatter`, so the label was dropped AND the legend call below drew an empty
+    # box (matplotlib warns about it) on every scatter that set one. Passing it makes the two backends agree and gives the legend content.
     kw: dict[str, Any] = {"alpha": p.point_alpha, "rasterized": rasterized}
     if p.legend_label:
         kw["label"] = p.legend_label
     kw["s"] = size_arr if size_arr is not None else float(p.point_size)
     _scatter_color_arr_none(color_arr, kw, p)
-    # ``weak.any()`` alone, deliberately: the old guard also required at least one STRONG point, so a panel
-    # where EVERY bin rests on too little data fell through to the confident branch and rendered
-    # pixel-identical to one built on 300k-row bins -- the confidence signal vanished at the exact moment it
-    # mattered most, taking the "too few rows to read" legend entry with it. With the strong subset empty the
-    # trace below is simply empty, which both backends skip cleanly.
+    # ``weak.any()`` alone, deliberately: the old guard also required at least one STRONG point, so a panel where EVERY bin rests on too little data fell through to
+    # the confident branch and rendered pixel-identical to one built on 300k-row bins -- the confidence signal vanished at the exact moment it mattered most, taking
+    # the "too few rows to read" legend entry with it. With the strong subset empty the trace below is simply empty, which both backends skip cleanly.
     sc = _scatter_trace_below_simply_empty(weak, kw, x, ax, y, p)
 
     # Emphasised subset (worst-K errors): drawn on top, larger + colored. Indices are positions into the
@@ -231,8 +222,7 @@ def _scatter_trace_below_simply_empty(weak, kw, x, ax, y, p):
         sc = ax.scatter(x[strong], y[strong], **_sub)
         _weak_kw = {k: select_per_point(v, weak, len(x)) for k, v in kw.items()}
         _weak_kw.pop("label", None)
-        # The colour-mapping keys go with the fill: a hollow marker has nothing to map, and leaving them
-        # set makes matplotlib warn that it is ignoring them.
+        # The colour-mapping keys go with the fill: a hollow marker has nothing to map, and leaving them set makes matplotlib warn that it is ignoring them.
         for _cmap_key in ("c", "cmap", "vmin", "vmax"):
             _weak_kw.pop(_cmap_key, None)
         _weak_kw["facecolors"] = "none"
@@ -264,9 +254,8 @@ def _draw_perfect_fit_line(p, n, x, y, ax):
         # y constant) and square the panel so y=x is a true 45-degree line.
         lo = float(min(np.min(x), np.min(y)))
         hi = float(max(np.max(x), np.max(y)))
-        # From `colors`, not a hardcoded green shorthand. This is the one overlay colour that escaped the centralisation
-        # `colors.py` documents as being done to stop exactly this drift: repainting PERFECT_FIT_LINE would have
-        # moved the plotly y=x line and left this one green, from the same spec, with nothing flagging it.
+        # From `colors`, not a hardcoded green shorthand. This is the one overlay colour that escaped the centralisation `colors.py` documents as being done to stop
+        # exactly this drift: repainting PERFECT_FIT_LINE would have moved the plotly y=x line and left this one green, from the same spec, with nothing flagging it.
         ax.plot([lo, hi], [lo, hi], color=PERFECT_FIT_LINE, linestyle="--", label="Perfect fit")
         # Without equal_aspect (probability-vs-probability calibration) the diagonal spans corner-to-corner at any aspect, so the
         # panel fills its cell width and aligns with the histogram below; xlim/ylim are applied just after (21-F23).
@@ -275,15 +264,13 @@ def _draw_perfect_fit_line(p, n, x, y, ax):
             # markers then drive x far past the data); "box" keeps the fixed limits and squares via the box.
             ax.set_aspect("equal", "box")
         elif p.equal_aspect:
-            # Equal lo..hi limits on both axes already make the diagonal a true 45-degree line; square via the box
-            # ("box" respects the fixed limits). "datalim" would instead adjust the limits to satisfy the aspect and
-            # log "Ignoring fixed x limits to fulfill fixed data aspect" on every scatter panel.
+            # Equal lo..hi limits on both axes already make the diagonal a true 45-degree line; square via the box ("box" respects the fixed limits). "datalim" would instead
+            # adjust the limits to satisfy the aspect and log "Ignoring fixed x limits to fulfill fixed data aspect" on every scatter panel.
             ax.set_xlim(lo, hi)
             ax.set_ylim(lo, hi)
             ax.set_aspect("equal", "box")
     elif p.equal_aspect:
-        # The flag used to be read only inside the perfect-fit branch, so asking for a square panel
-        # without that diagonal silently did nothing.
+        # The flag used to be read only inside the perfect-fit branch, so asking for a square panel without that diagonal silently did nothing.
         ax.set_aspect("equal", "box")
 
 
@@ -293,9 +280,8 @@ def _draw_inline_labels(p, ax):
 
     if p.inline_labels:
         _lab_colors = p.inline_label_colors if p.inline_label_colors is not None else ()
-        # Alignment flips near an edge. A fixed ``ha="right"`` puts the text to the LEFT of its point, so a
-        # point in the left margin -- the busiest corner of a reliability diagram -- had its label run off
-        # the axis and get clipped mid-word; the same happens vertically for a point at the top.
+        # Alignment flips near an edge. A fixed ``ha="right"`` puts the text to the LEFT of its point, so a point in the left margin -- the busiest corner of a
+        # reliability diagram -- had its label run off the axis and get clipped mid-word; the same happens vertically for a point at the top.
         _xlo, _xhi = ax.get_xlim()
         _ylo, _yhi = ax.get_ylim()
         # A zero span means a collapsed axis, not a missing measurement; 1.0 just keeps the ratio below
@@ -306,10 +292,9 @@ def _draw_inline_labels(p, ax):
         _yspan = _raw_yspan if _raw_yspan != 0 else 1.0
         from matplotlib import patheffects as _pe
 
-        # Nothing compared two labels to each other, so on a 20-bin reliability diagram the low-probability
-        # bins crowd into one corner and their numbers overprint. The halo makes that read as a smudge
-        # rather than a clip, which is why it looked minor and was in fact unreadable. Keep the labels whose
-        # boxes clear each other; a point that loses its label keeps its marker.
+        # Nothing compared two labels to each other, so on a 20-bin reliability diagram the low-probability bins crowd into one corner and their numbers overprint. The
+        # halo makes that read as a smudge rather than a clip, which is why it looked minor and was in fact unreadable. Keep the labels whose boxes clear each other; a
+        # point that loses its label keeps its marker.
         _ax_w_in, _ax_h_in = _axes_size_in(ax)
         _keep_inline = set(non_colliding_label_indices(
             [lx for lx, _, _ in p.inline_labels], [ly for _, ly, _ in p.inline_labels], [t for _, _, t in p.inline_labels],
@@ -321,9 +306,8 @@ def _draw_inline_labels(p, ax):
             _ha = "left" if (lx - _xlo) / _xspan < _EDGE_LABEL_FLIP_FRACTION else "right"
             _va = "top" if (_yhi - ly) / _yspan < _EDGE_LABEL_FLIP_FRACTION else "bottom"
             _colour = _lab_colors[_i] if _i < len(_lab_colors) else "black"
-            # A halo in the opposite tone, because one colour cannot serve a label that STRADDLES its
-            # marker: white text chosen for a dark bubble turns invisible the moment it runs off the fill
-            # onto the panel, and black text chosen for a pale one disappears the other way.
+            # A halo in the opposite tone, because one colour cannot serve a label that STRADDLES its marker: white text chosen for a dark bubble turns invisible the moment
+            # it runs off the fill onto the panel, and black text chosen for a pale one disappears the other way.
             ax.text(
                 lx, ly, txt, fontsize=8, ha=_ha, va=_va, color=_colour, zorder=6,
                 path_effects=[_pe.withStroke(linewidth=1.6, foreground=("black" if _colour == "white" else "white"))],

@@ -1,7 +1,6 @@
 """Audit 2026-11-20 finding 34-F12: the warm-start rescore builds the frame's column set once per spec, not once per candidate column.
 
-The check uses a counting spy on ``_frame_columns`` and a real polars frame; the call count must not grow with the number of
-feature columns.
+The check uses a counting spy on ``_frame_columns`` and a real polars frame; the call count must not grow with the number of feature columns.
 """
 
 import numpy as np

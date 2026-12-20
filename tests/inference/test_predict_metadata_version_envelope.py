@@ -1,20 +1,13 @@
-"""Wave-19 P0 #2 sensor: metadata schema_version + composite_target_env_signature
-must be validated at predict-load.
+"""Wave-19 P0 #2 sensor: metadata schema_version + composite_target_env_signature must be validated at predict-load.
 
-Pre-fix (before 2026-05-20) the write side at
-``_phase_config_setup.py:312`` populated ``metadata["schema_version"] = 2``
-and ``_phase_helpers.py:253`` populated
-``metadata["composite_target_env_signature"]`` -- but the READ side at
-``predict.py:649-659`` and ``predict.py:2047-2058`` (two predict entry
-points) NEVER validated either field. The version stamp was dead-code
-file-size cost with zero protection.
+Pre-fix (before 2026-05-20) the write side at ``_phase_config_setup.py:312`` populated ``metadata["schema_version"] = 2`` and ``_phase_helpers.py:253``
+populated ``metadata["composite_target_env_signature"]`` -- but the READ side at ``predict.py:649-659`` and ``predict.py:2047-2058`` (two predict entry points)
+NEVER validated either field. The version stamp was dead-code file-size cost with zero protection.
 
-This sensor pins the post-fix contract: ``_validate_metadata_version_envelope``
-runs at every metadata load and enforces:
+This sensor pins the post-fix contract: ``_validate_metadata_version_envelope`` runs at every metadata load and enforces:
 
 - Missing schema_version + no composite specs -> v1 legacy, INFO accept.
-- Missing schema_version + composite specs PRESENT -> raise (composite
-  contract changed at v2; loading would silently apply wrong semantics).
+- Missing schema_version + composite specs PRESENT -> raise (composite contract changed at v2; loading would silently apply wrong semantics).
 - schema_version not in {1, 2} -> raise (unsupported).
 - schema_version < current -> WARN, continue.
 - composite_target_env_signature drift vs live env_signature() -> WARN.
@@ -29,8 +22,7 @@ import pytest
 
 
 def test_legacy_v1_bundle_no_composite_accepted():
-    """Bundles written before schema_version=2 existed must still load
-    (back-compat). INFO-level message, no warning, no raise."""
+    """Bundles written before schema_version=2 existed must still load (back-compat). INFO-level message, no warning, no raise."""
     from mlframe.training.core.predict import _validate_metadata_version_envelope
 
     legacy: dict = {}
@@ -41,9 +33,8 @@ def test_legacy_v1_bundle_no_composite_accepted():
 
 
 def test_legacy_bundle_with_composite_specs_raises():
-    """If composite_target_specs are present without schema_version, the
-    v1 vs v2 semantic difference is unknowable -- refuse to load rather
-    than silently applying potentially-wrong spec interpretation."""
+    """If composite_target_specs are present without schema_version, the v1 vs v2 semantic difference is unknowable -- refuse to load rather than silently applying
+    potentially-wrong spec interpretation."""
     from mlframe.training.core.predict import _validate_metadata_version_envelope
 
     with pytest.raises(ValueError, match="composite-spec contract requires schema_version >= 2"):
@@ -54,9 +45,7 @@ def test_legacy_bundle_with_composite_specs_raises():
 
 
 def test_unsupported_future_schema_version_raises():
-    """A bundle written by a future mlframe (schema_version=99) must
-    refuse to load on this build rather than silently running wrong-
-    semantics code."""
+    """A bundle written by a future mlframe (schema_version=99) must refuse to load on this build rather than silently running wrong-semantics code."""
     from mlframe.training.core.predict import _validate_metadata_version_envelope
 
     with pytest.raises(ValueError, match="unsupported schema_version=99"):
@@ -84,8 +73,7 @@ def test_current_schema_version_accepted_silently(caplog):
 
 
 def test_old_schema_version_warns_but_proceeds(caplog):
-    """schema_version below current must WARN (so the operator sees the
-    skew) but NOT raise -- back-compat is the contract."""
+    """schema_version below current must WARN (so the operator sees the skew) but NOT raise -- back-compat is the contract."""
     from mlframe.training.core.predict import _validate_metadata_version_envelope
 
     with caplog.at_level(logging.WARNING, logger="mlframe.training.core.predict"):
@@ -95,8 +83,7 @@ def test_old_schema_version_warns_but_proceeds(caplog):
 
 
 def test_composite_env_signature_drift_warns_when_supplied(caplog, monkeypatch):
-    """If the bundle recorded a composite_target_env_signature and the live
-    env signature differs, WARN both signatures. Pre-fix: silent."""
+    """If the bundle recorded a composite_target_env_signature and the live env signature differs, WARN both signatures. Pre-fix: silent."""
     from mlframe.training.core.predict import _validate_metadata_version_envelope
 
     # Monkey-patch the live env_signature to a known-different value.
@@ -122,9 +109,8 @@ def test_composite_env_signature_drift_warns_when_supplied(caplog, monkeypatch):
 
 @pytest.mark.parametrize("loader", ["load_mlframe_suite", "_load_suite_metadata"])
 def test_validator_wired_at_both_predict_entry_points(tmp_path, loader):
-    """Both metadata-load sites (``load_mlframe_suite`` and the suite-predict loader) must run the
-    version-envelope validator: a bundle stamped with a future schema_version is refused by each.
-    Pre-fix only the suite-predict path validated; the other loaded metadata with no checks."""
+    """Both metadata-load sites (``load_mlframe_suite`` and the suite-predict loader) must run the version-envelope validator: a bundle stamped with a future
+    schema_version is refused by each. Pre-fix only the suite-predict path validated; the other loaded metadata with no checks."""
     import joblib
 
     from mlframe.training.core import _predict_main_suite, predict
@@ -144,8 +130,7 @@ def test_validator_wired_at_both_predict_entry_points(tmp_path, loader):
 
 
 def test_non_dict_metadata_does_not_crash():
-    """Some legacy bundles used SimpleNamespace. Validator must NOT
-    crash on those -- nothing to validate, just return."""
+    """Some legacy bundles used SimpleNamespace. Validator must NOT crash on those -- nothing to validate, just return."""
     from types import SimpleNamespace
     from mlframe.training.core.predict import _validate_metadata_version_envelope
 

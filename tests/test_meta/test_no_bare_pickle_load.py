@@ -1,11 +1,8 @@
 """Meta-linter: no bare ``pickle.load(...)`` outside of ``mlframe.utils.safe_pickle``.
 
-The W7 architectural change centralised sha256-sidecar verification into
-``mlframe.utils.safe_pickle``. Any production ``pickle.load`` call that bypasses
-the helper re-opens the RCE surface the unification was meant to close. This
-AST-scan keeps the surface from drifting back: a new ``pickle.load`` site in
-``src/mlframe/`` fails CI until it routes through ``safe_pickle.safe_load`` or
-gets explicitly whitelisted.
+The W7 architectural change centralised sha256-sidecar verification into ``mlframe.utils.safe_pickle``. Any production ``pickle.load`` call that bypasses the
+helper re-opens the RCE surface the unification was meant to close. This AST-scan keeps the surface from drifting back: a new ``pickle.load`` site in
+``src/mlframe/`` fails CI until it routes through ``safe_pickle.safe_load`` or gets explicitly whitelisted.
 """
 
 from __future__ import annotations
@@ -18,18 +15,18 @@ from tests.test_meta._shared_ast_cache import parsed_ast, walk_cached
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent  # mlframe/
 _SRC_ROOT = _REPO_ROOT / "src" / "mlframe"
 
-# Files that legitimately invoke ``pickle.load`` -- the safe_pickle helper itself
-# (it implements the gated load) and a handful of well-audited entry points that
-# already have their own verification gates / non-attacker-controlled file paths.
-# Express the whitelist as POSIX-rel paths so the test runs identically on Windows.
+# Files that legitimately invoke ``pickle.load`` -- the safe_pickle helper itself (it implements the gated load) and a handful of well-audited entry points that
+# already have their own verification gates / non-attacker-controlled file paths. Express the whitelist as POSIX-rel paths so the test runs identically on
+# Windows.
 WHITELIST: set[str] = {
     "src/mlframe/utils/safe_pickle.py",  # the helper that implements safe_load
     # reporting benches: load the spec file they pickled themselves a few lines earlier in the same run (a temp file this process wrote).
     "src/mlframe/reporting/_benchmarks/bench_async_render_overlap.py",
     "src/mlframe/reporting/_benchmarks/bench_gil_contention.py",
-    # round4 fs_hybrid benchmark scripts: standalone dev benches (never imported by prod) that load
-    # ONLY their own self-produced local checkpoint caches under a fixed bench dir -- the file path is
-    # author-controlled, never attacker-controlled, so the safe_pickle sidecar gate adds no security value here.
+    # metadata-save bench: unpickles the in-memory blob it pickled itself a few lines earlier in the same run (timing the reader), no file or foreign bytes involved.
+    "src/mlframe/_benchmarks/profiling/bench_metadata_save.py",
+    # round4 fs_hybrid benchmark scripts: standalone dev benches (never imported by prod) that load ONLY their own self-produced local checkpoint caches under a fixed
+    # bench dir -- the file path is author-controlled, never attacker-controlled, so the safe_pickle sidecar gate adds no security value here.
     "src/mlframe/feature_selection/_benchmarks/fs_hybrid/round4_fe_median_gated_recipe_proof.py",
     "src/mlframe/feature_selection/_benchmarks/fs_hybrid/round4_gated_recall_bench.py",
     "src/mlframe/feature_selection/_benchmarks/fs_hybrid/round4_knockoff_fdr_bench.py",
@@ -48,11 +45,13 @@ WHITELIST_FUNCTIONS: set[tuple[str, str]] = {
     # The metadata loader was carved out of ``predict_mlframe_models_suite`` into ``_load_suite_metadata``; the
     # verify_sidecar call moved with it and still sits immediately above the loads().
     ("src/mlframe/training/core/_predict_main_suite.py", "_load_suite_metadata"),
+    # MRMR pickle compaction: a diagnostic attribute is stored as a compressed nested pickle inside the estimator's own pickle stream, so its loads() runs
+    # only as part of the outer (caller-verified) load and adds no new attacker-reachable input.
+    ("src/mlframe/feature_selection/filters/_mrmr_pickle_compact.py", "unpack"),
 }
 
-# TODO(next-PR): migrate to safe_pickle.safe_load + write_sidecar on writers; tracked by W7 scope-out.
-# These are user-owned cache/checkpoint dirs (RFECV checkpoint, FE key-bank cache) -- low blast
-# radius compared to the metadata bundle paths, but still belong on the centralised path.
+# TODO(next-PR): migrate to safe_pickle.safe_load + write_sidecar on writers; tracked by W7 scope-out. These are user-owned cache/checkpoint dirs (RFECV
+# checkpoint, FE key-bank cache) -- low blast radius compared to the metadata bundle paths, but still belong on the centralised path.
 TODO_DEFERRED: set[str] = {
     "src/mlframe/feature_selection/wrappers/rfecv/__init__.py",
     "src/mlframe/feature_engineering/transformer/_key_bank.py",
@@ -62,10 +61,8 @@ TODO_DEFERRED: set[str] = {
 def _find_pickle_load_calls(path: Path) -> list[tuple[int, str, str]]:
     """Return list of (line_no, kind, enclosing function) for each ``pickle.load(...)`` / ``pickle.loads(...)`` call.
 
-    Detects both attribute-form ``pickle.load(f)`` and ``from pickle import load`` ->
-    bare ``load(f)``. We err on the side of false positives for the attribute form
-    (any ``<obj>.load`` from a module aliased ``pickle`` / ``_pickle`` / ``pkl`` is
-    flagged) -- the whitelist absorbs the legit cases.
+    Detects both attribute-form ``pickle.load(f)`` and ``from pickle import load`` -> bare ``load(f)``. We err on the side of false positives for the attribute form
+    (any ``<obj>.load`` from a module aliased ``pickle`` / ``_pickle`` / ``pkl`` is flagged) -- the whitelist absorbs the legit cases.
     """
     tree = parsed_ast(path)
     if tree is None:
@@ -121,10 +118,8 @@ def _iter_src_files() -> list[Path]:
 def test_no_bare_pickle_load_outside_safe_pickle() -> None:
     """No production module may call ``pickle.load`` / ``pickle.loads`` directly.
 
-    Route loads through :func:`mlframe.utils.safe_pickle.safe_load` so the
-    sha256-sidecar verification layer cannot be skipped. New entry points that
-    cannot use the helper (e.g. third-party-mandated load semantics) must be
-    added to the WHITELIST with a justifying comment.
+    Route loads through :func:`mlframe.utils.safe_pickle.safe_load` so the sha256-sidecar verification layer cannot be skipped. New entry points that cannot use the
+    helper (e.g. third-party-mandated load semantics) must be added to the WHITELIST with a justifying comment.
     """
     offenders: list[str] = []
     for path in _iter_src_files():

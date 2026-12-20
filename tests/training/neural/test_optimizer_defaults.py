@@ -1,12 +1,9 @@
-"""F-26 regression: MLPTorchModel.configure_optimizers injects modern
-tabular-MLP-tuned defaults for AdamW.
+"""F-26 regression: MLPTorchModel.configure_optimizers injects modern tabular-MLP-tuned defaults for AdamW.
 
-  * betas=(0.9, 0.95) instead of PyTorch's beta_2=0.999 (RealMLP-TD
-    NeurIPS 2024: +2pp cls / +22pp reg on the ablation)
+  * betas=(0.9, 0.95) instead of PyTorch's beta_2=0.999 (RealMLP-TD NeurIPS 2024: +2pp cls / +22pp reg on the ablation)
   * fused=True on CUDA only (1.3-2x optimizer step)
 
-Both are SETDEFAULT — caller-supplied values win. Non-AdamW/Adam
-optimizers are untouched (no Lookahead / Lion / etc. assumption).
+Both are SETDEFAULT — caller-supplied values win. Non-AdamW/Adam optimizers are untouched (no Lookahead / Lion / etc. assumption).
 """
 
 from __future__ import annotations
@@ -48,8 +45,7 @@ def _make_module(optimizer=None, optimizer_kwargs=None):
 
 
 def test_adamw_default_betas_are_0_9_0_95():
-    """Default-built MLPTorchModel uses AdamW with beta_2=0.95
-    (NOT PyTorch's 0.999 default). Caller-supplied betas win."""
+    """Default-built MLPTorchModel uses AdamW with beta_2=0.95 (NOT PyTorch's 0.999 default). Caller-supplied betas win."""
     module = _make_module()
     out = module.configure_optimizers()
     opt = out if not isinstance(out, dict) else out["optimizer"]
@@ -59,8 +55,7 @@ def test_adamw_default_betas_are_0_9_0_95():
 
 
 def test_caller_supplied_betas_win_over_default():
-    """Explicit optimizer_kwargs['betas'] must NOT be overridden by the
-    F-26 default — sklearn convention is that explicit > default."""
+    """Explicit optimizer_kwargs['betas'] must NOT be overridden by the F-26 default — sklearn convention is that explicit > default."""
     module = _make_module(optimizer_kwargs={"betas": (0.95, 0.99)})
     out = module.configure_optimizers()
     opt = out if not isinstance(out, dict) else out["optimizer"]
@@ -68,8 +63,7 @@ def test_caller_supplied_betas_win_over_default():
 
 
 def test_non_adamw_optimizer_is_untouched():
-    """SGD / RMSprop / etc. don't get the AdamW betas default
-    (they don't even have betas as a parameter)."""
+    """SGD / RMSprop / etc. don't get the AdamW betas default (they don't even have betas as a parameter)."""
     module = _make_module(optimizer=torch.optim.SGD, optimizer_kwargs={"momentum": 0.9})
     out = module.configure_optimizers()
     opt = out if not isinstance(out, dict) else out["optimizer"]
@@ -89,17 +83,13 @@ def test_fused_not_enabled_on_cpu():
 
 
 def test_caller_supplied_fused_false_overrides_default(monkeypatch):
-    """If caller explicitly sets fused=False (e.g. to work around a
-    PyTorch bug), the default must NOT promote it back to True even on
-    CUDA."""
-    # Force the CUDA-available probe to return True so the default-injection
-    # branch is exercised even when the test box has no GPU.
+    """If caller explicitly sets fused=False (e.g. to work around a PyTorch bug), the default must NOT promote it back to True even on CUDA."""
+    # Force the CUDA-available probe to return True so the default-injection branch is exercised even when the test box has no GPU.
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     # Spoof at least one param as cuda by monkeypatching .is_cuda on the first param.
     module = _make_module(optimizer_kwargs={"fused": False})
-    # Force the .is_cuda probe path to True by overriding the parameter list
-    # via a class-level monkey-patch is heavy; simpler: just verify the
-    # setdefault semantic on the kwargs dict by direct call.
+    # Force the .is_cuda probe path to True by overriding the parameter list via a class-level monkey-patch is heavy; simpler: just verify the setdefault semantic on
+    # the kwargs dict by direct call.
     out = module.configure_optimizers()
     opt = out if not isinstance(out, dict) else out["optimizer"]
     fused = opt.param_groups[0].get("fused")

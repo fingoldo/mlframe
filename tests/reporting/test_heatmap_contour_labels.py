@@ -1,9 +1,8 @@
 """An inline contour label was written straight across the cell values it crossed.
 
-The 0.10 / 0.25 triage contours are labelled inline, and an inline label follows its contour -- so on a grid
-whose drift ramps left to right the label runs diagonally through several cells and lands on their numbers.
-Seen in a 25x10 render: "significant 0.25" over two cells of the late-drift block. The cell values are the
-more precise reading, so where both would compete the wording moves to the legend, in BOTH backends.
+The 0.10 / 0.25 triage contours are labelled inline, and an inline label follows its contour -- so on a grid whose drift ramps left to right the label runs
+diagonally through several cells and lands on their numbers. Seen in a 25x10 render: "significant 0.25" over two cells of the late-drift block. The cell values
+are the more precise reading, so where both would compete the wording moves to the legend, in BOTH backends.
 """
 
 from __future__ import annotations
@@ -79,9 +78,8 @@ def test_plotly_suppresses_its_inline_label_on_the_same_grids(rows, cols, inline
 def test_the_contour_legend_avoids_the_cells_a_reader_came_for():
     """Moving the label into a legend only helps if the legend is not itself over the interesting cells.
 
-    A drift heatmap sorts rows by peak PSI and columns by time, so a fixed "lower right" legend lands on the
-    worst feature's latest, largest numbers. Seen directly: it covered the two biggest cells of the two
-    worst rows. The legend now goes to the quadrant with the least extreme values.
+    A drift heatmap sorts rows by peak PSI and columns by time, so a fixed "lower right" legend lands on the worst feature's latest, largest numbers. Seen directly:
+    it covered the two biggest cells of the two worst rows. The legend now goes to the quadrant with the least extreme values.
     """
     from mlframe.reporting.renderers._matplotlib_heatmap import _calmest_corner
 

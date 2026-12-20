@@ -1,28 +1,22 @@
 """Isolated bench: ensemble-flavour selection metric (ICE-first vs AUC-first).
 
 Production default lives in ``training/core/_ensemble_chooser.py``:
-``_CLASSIFICATION_METRICS`` probes ``("ice","lower")`` FIRST, so on a
-classification run ``_choose_ensemble_flavour`` picks the flavour that
-minimises integral calibration error on OOF, ignoring discrimination.
-The chosen flavour is persisted to metadata and REPLAYED verbatim at
-predict-time -- so this metric order is the production ensemble-combination
-default.
+``_CLASSIFICATION_METRICS`` probes ``("roc_auc","higher")`` FIRST, so on a classification run ``_choose_ensemble_flavour`` picks the flavour with the best OOF
+discrimination; ICE-first is the legacy challenger measured here. The chosen flavour is persisted to metadata and REPLAYED verbatim at predict-time -- so this
+metric order is the production ensemble-combination default.
 
 Lever: does ranking flavours by OOF ICE-first beat ranking by OOF ROC-AUC-first
 on the HONEST (held-out test) ROC-AUC of the chosen flavour?
 
 Method (fully isolated, no suite):
   - 5 synthetic binary scenarios x 3 seeds = 15 cells.
-  - In each cell build K diverse member-probability vectors (varied skill +
-    miscalibration), split into OOF (selection surface) and TEST (honest).
+  - In each cell build K diverse member-probability vectors (varied skill + miscalibration), split into OOF (selection surface) and TEST (honest).
   - Build all 6 SIMPLE_ENSEMBLING_METHODS flavours via the REAL ``combine_probs``.
-  - Score each flavour's OOF ICE (real ``compute_probabilistic_multiclass_error``)
-    and OOF/TEST ROC-AUC.
-  - Run the REAL chooser logic (mirrored, configurable metric order) under
-    policy A = ICE-first (production) vs policy B = ROC-AUC-first.
+  - Score each flavour's OOF ICE (real ``compute_probabilistic_multiclass_error``) and OOF/TEST ROC-AUC.
+  - Run the REAL chooser logic (mirrored, configurable metric order) under policy A = ICE-first (legacy) vs policy B = ROC-AUC-first (production).
   - Compare HONEST test ROC-AUC of each policy's chosen flavour.
 
-Honest metric: held-out test ROC-AUC of the production-chosen flavour.
+Honest metric: held-out test ROC-AUC of each policy's chosen flavour.
 Run: python -m mlframe.models.ensembling._benchmarks.bench_ensemble_chooser_rank_metric
 """
 from __future__ import annotations
@@ -33,6 +27,7 @@ from sklearn.metrics import roc_auc_score
 
 from mlframe.models.ensembling.base import SIMPLE_ENSEMBLING_METHODS, combine_probs
 from mlframe.metrics._ice_metric import compute_probabilistic_multiclass_error
+from mlframe.training.core._ensemble_chooser import _CLASSIFICATION_METRICS
 
 
 def _two_col(p1: np.ndarray) -> np.ndarray:
@@ -62,10 +57,10 @@ def _scenarios():
     ]
 
 
-# Two candidate metric probe orders. Policy A is the PRODUCTION default
-# (ice first). Policy B ranks discrimination (roc_auc) first.
-_ICE_FIRST = (("ice", "lower"), ("roc_auc", "higher"))
-_AUC_FIRST = (("roc_auc", "higher"), ("ice", "lower"))
+# Two candidate metric probe orders. Policy B (AUC-first) is the PRODUCTION default, taken from the real
+# ``_CLASSIFICATION_METRICS``; policy A (ice first) is the legacy challenger, its mirror image.
+_AUC_FIRST = tuple(m for m in _CLASSIFICATION_METRICS if m[0] in ("roc_auc", "ice"))
+_ICE_FIRST = tuple(reversed(_AUC_FIRST))
 
 
 def _choose(flavour_metrics: dict, order, split="oof") -> Any:
@@ -141,7 +136,7 @@ def run():
     print(f"ties (|delta|<1e-4)   : {ties}")
     print(f"mean test-AUC delta   : {arr.mean():+.6f}  (positive favours AUC-first)")
     print(f"median test-AUC delta : {np.median(arr):+.6f}")
-    maj = "AUC-first" if wins_auc_first > wins_ice_first else ("ICE-first (production)" if wins_ice_first > wins_auc_first else "TIE")
+    maj = "AUC-first" if wins_auc_first > wins_ice_first else ("ICE-first (legacy)" if wins_ice_first > wins_auc_first else "TIE")
     print(f"MAJORITY              : {maj}")
 
 

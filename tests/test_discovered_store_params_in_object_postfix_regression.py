@@ -1,15 +1,10 @@
-"""Regression test for a bug DISCOVERED while running the training_pipeline.md / core_infra_b.md
-home-suite verification (not itself part of either audit report): pyutilz's
-``store_params_in_object`` changed its default ``postfix`` from ``""`` to ``"_param_"`` (pyutilz
-commit 8128f16, part of pyutilz's own audit fix-wave). Every mlframe class that calls
-``store_params_in_object(obj=self, params=...)`` WITHOUT pinning ``postfix=""`` explicitly, then
-reads its constructor params back by their BARE name (the established mlframe convention -- see
-each class's own class-level type annotations), silently lost every such attribute: the params were
-still stored, just under ``<name>_param_`` instead of ``<name>``, so ``self.<name>`` raised
-``AttributeError`` the first time any method actually read it (often not at construction time, but
-on first ``.fit()``/``.predict()`` call -- e.g. ``PytorchLightningRegressor.model_class`` was only
-read inside ``predict()``, so this silently broke MLP predict calls without ever raising at
-``__init__`` time).
+"""Regression test for a bug DISCOVERED while running the training_pipeline.md / core_infra_b.md home-suite verification (not itself part of either audit report):
+pyutilz's ``store_params_in_object`` changed its default ``postfix`` from ``""`` to ``"_param_"`` (pyutilz commit 8128f16, part of pyutilz's own audit
+fix-wave). Every mlframe class that calls ``store_params_in_object(obj=self, params=...)`` WITHOUT pinning ``postfix=""`` explicitly, then reads its constructor
+params back by their BARE name (the established mlframe convention -- see each class's own class-level type annotations), silently lost every such attribute:
+the params were still stored, just under ``<name>_param_`` instead of ``<name>``, so ``self.<name>`` raised ``AttributeError`` the first time any method
+actually read it (often not at construction time, but on first ``.fit()``/``.predict()`` call -- e.g. ``PytorchLightningRegressor.model_class`` was only read
+inside ``predict()``, so this silently broke MLP predict calls without ever raising at ``__init__`` time).
 
 Grepped every ``store_params_in_object(`` call site under ``src/mlframe/`` (excluding the
 MRMR/shap_proxied_fs zone, which is out of scope for this fix-wave) and fixed all 8: calibration/post.py
@@ -30,13 +25,10 @@ import pytest
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own
-    handler/level setup -- see the identical fix + incident writeup in
-    test_x_ml_correctness_meta_fixes.py.
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own handler/level setup -- see
+    the identical fix + incident writeup in test_x_ml_correctness_meta_fixes.py.
     """
     logging.disable(logging.CRITICAL)
     yield
@@ -111,8 +103,7 @@ def test_universal_callback_bare_attrs_set():
 
 
 def test_features_and_targets_extractor_bare_attrs_set():
-    """The exact bug this discovery started from: SimpleFeaturesAndTargetsExtractor's __init__
-    reads self.columns_to_drop immediately after construction."""
+    """The exact bug this discovery started from: SimpleFeaturesAndTargetsExtractor's __init__ reads self.columns_to_drop immediately after construction."""
     from mlframe.training.extractors._extractors_simple import SimpleFeaturesAndTargetsExtractor
 
     obj = SimpleFeaturesAndTargetsExtractor(columns_to_drop={"a", "b"})
@@ -121,8 +112,7 @@ def test_features_and_targets_extractor_bare_attrs_set():
 
 
 def test_pytorch_lightning_estimator_bare_attrs_set():
-    """The other exact bug this discovery started from: PytorchLightningRegressor.predict() reads
-    self.model_class."""
+    """The other exact bug this discovery started from: PytorchLightningRegressor.predict() reads self.model_class."""
     import torch
 
     from mlframe.training.neural import MLPTorchModel, PytorchLightningRegressor, TorchDataModule

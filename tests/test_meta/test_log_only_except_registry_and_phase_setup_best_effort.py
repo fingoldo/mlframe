@@ -1,10 +1,8 @@
-"""log_only_except wave 3: closes 12 findings across training/feature_handling/registry.py (4,
-best-effort provider-release cleanup on eviction/shutdown), training/core/
-_phase_train_one_target_model_setup.py (4, best-effort diagnostic/auto-tune enhancement
-failures), and training/core/_phase_composite_post_xt_ensemble/__init__.py (4, best-effort
-ensemble-build/calibration/charting failures) -- all genuinely non-fatal graceful-degradation
-sites where the failure is intentionally never escalated to a caller-visible collection, marked
-with the scanner's recognized "best-effort" rationale comment.
+"""log_only_except wave 3: closes 12 findings across training/feature_handling/registry.py (4, best-effort provider-release cleanup on eviction/shutdown),
+training/core/ _phase_train_one_target_model_setup.py (4, best-effort diagnostic/auto-tune enhancement failures), and
+training/core/_phase_composite_post_xt_ensemble/__init__.py (4, best-effort ensemble-build/calibration/charting failures) -- all genuinely non-fatal
+graceful-degradation sites where the failure is intentionally never escalated to a caller-visible collection, marked with the scanner's recognized "best-effort"
+rationale comment.
 """
 
 from __future__ import annotations
@@ -13,8 +11,7 @@ from tests.test_meta._comment_markers import comment_text
 
 
 def test_registry_release_sites_all_marked_best_effort():
-    """Every provider-release except handler in feature_handling/registry.py carries a
-    `best-effort` marker."""
+    """Every provider-release except handler in feature_handling/registry.py carries a `best-effort` marker."""
     import mlframe.training.feature_handling.registry as registry
 
     src = comment_text(registry)

@@ -1,8 +1,7 @@
 """The GPU binning leg drops its resident (n, K) codes buffer when it does not fit free VRAM, and the codes stay bit-identical.
 
-Before the fix the full resident buffer was allocated unconditionally. On a 4 GB card it oversubscribed VRAM and the blockwise
-uploads that followed stalled. The resident copy is an optimisation, so the leg now keeps the codes on the host when the
-cushion check fails.
+Before the fix the full resident buffer was allocated unconditionally. On a 4 GB card it oversubscribed VRAM and the blockwise uploads that followed stalled.
+The resident copy is an optimisation, so the leg now keeps the codes on the host when the cushion check fails.
 """
 
 import logging

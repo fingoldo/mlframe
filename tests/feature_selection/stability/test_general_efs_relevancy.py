@@ -3,9 +3,8 @@
 Public surface: ``estimate_features_relevancy``, ``run_efs``, ``benchmark_mi_algos``.
 
 biz_value: on synthetic data with 2 known-informative features mixed with 5 noise
-columns, ``estimate_features_relevancy`` must drop all 5 noise columns and keep both
-informative ones. This locks in the actual relevancy contract (permutation +
-baseline-MI passing).
+columns, ``estimate_features_relevancy`` must drop all 5 noise columns and keep both informative ones. This locks in the actual relevancy contract
+(permutation + baseline-MI passing).
 """
 
 from __future__ import annotations
@@ -25,16 +24,14 @@ from mlframe.feature_selection.mi import (
 
 
 def _build_bins_with_known_signal(n: int = 500, n_informative: int = 2, n_noise: int = 5, seed: int = 0) -> pl.DataFrame:
-    """Build a polars frame of int8 binned columns where the first column is the
-    target, then ``n_informative`` features that share entropy with target, then
+    """Build a polars frame of int8 binned columns where the first column is the target, then ``n_informative`` features that share entropy with target, then
     ``n_noise`` independent features. All values in [0, 15)."""
     rng = np.random.default_rng(seed)
     target = rng.integers(0, 15, size=n, dtype=np.int8)
     cols = [target]
     names = ["target"]
     for i in range(n_informative):
-        # Informative: noisy linear combo of target — shares enough entropy that
-        # MI is comfortably above the permuted baseline.
+        # Informative: noisy linear combo of target — shares enough entropy that MI is comfortably above the permuted baseline.
         signal = (target + rng.integers(0, 3, size=n, dtype=np.int8)) % 15
         cols.append(signal.astype(np.int8))
         names.append(f"inf_{i}")
@@ -214,9 +211,8 @@ def test_relevancy_with_explicit_mi_ranking_skips_benchmark():
 def _build_pure_null_bins(n: int = 2000, n_features: int = 60, seed: int = 0) -> pl.DataFrame:
     """Target and every feature drawn INDEPENDENTLY -> no feature is genuinely relevant.
 
-    The raw plug-in MI is positively biased even here, so the pre-fix ``>=`` exceedance over the RAW
-    MI over-selects a chunk of these pure-noise features. The bias-corrected + BH-controlled test must
-    keep the false-positive count small.
+    The raw plug-in MI is positively biased even here, so the pre-fix ``>=`` exceedance over the RAW MI over-selects a chunk of these pure-noise features. The
+    bias-corrected + BH-controlled test must keep the false-positive count small.
     """
     rng = np.random.default_rng(seed)
     cols = [rng.integers(0, 15, size=n, dtype=np.int8)]
@@ -229,9 +225,8 @@ def _build_pure_null_bins(n: int = 2000, n_features: int = 60, seed: int = 0) ->
 
 
 def test_relevancy_fdr_controls_false_positives_on_pure_null():
-    """On a pure-null dataset (many independent features), the calibrated test must NOT retain more than
-    a tiny handful of features. FDR control at alpha=0.05 bounds expected false discoveries; we allow a
-    small slack for the discrete asymptotics."""
+    """On a pure-null dataset (many independent features), the calibrated test must NOT retain more than a tiny handful of features. FDR control at alpha=0.05 bounds
+    expected false discoveries; we allow a small slack for the discrete asymptotics."""
     bins = _build_pure_null_bins(n=2000, n_features=60, seed=0)
     cols_to_drop, _, _, _ = estimate_features_relevancy(
         bins=bins,
@@ -276,8 +271,7 @@ def test_relevancy_keeps_genuine_signal_under_fdr():
 
 @pytest.mark.slow
 def test_benchmark_mi_algos_returns_sorted_list():
-    """Smoke test: ``benchmark_mi_algos`` ranks the input estimators by runtime and
-    returns them in order. n=1e6 is hardcoded inside the function so this is slow."""
+    """Smoke test: ``benchmark_mi_algos`` ranks the input estimators by runtime and returns them in order. n=1e6 is hardcoded inside the function so this is slow."""
     algos = [grok_compute_mutual_information, chatgpt_compute_mutual_information]
     out = benchmark_mi_algos(algos, verbose=0)
     assert isinstance(out, list)

@@ -1,5 +1,4 @@
-"""Tests for ``mlframe.feature_engineering.wavelet_dwt`` -- numba DWT
-correctness vs pywt, batched-vs-single agreement, denoise contract."""
+"""Tests for ``mlframe.feature_engineering.wavelet_dwt`` -- numba DWT correctness vs pywt, batched-vs-single agreement, denoise contract."""
 
 from __future__ import annotations
 
@@ -64,9 +63,8 @@ class TestWavedecBatched:
         # Check shapes
         assert approx.shape == (64, lengths[-1])
         assert details_flat.shape == (64, int(lengths[1:].sum()))
-        # Verify each signal: batched approx must match loop's [0] coeff;
-        # batched details (level-1 first in flat layout) must match
-        # loop coeffs reversed (loop is [approx, det_N, ..., det_1]).
+        # Verify each signal: batched approx must match loop's [0] coeff; batched details (level-1 first in flat layout) must match loop coeffs reversed (loop is [approx,
+        # det_N, ..., det_1]).
         for i in range(64):
             # Loop format: [approx, det_max, ..., det_1] (pywt order).
             # Batched: approx + concatenated details level-1-first.
@@ -101,8 +99,7 @@ class TestWaverecRoundTrip:
         sig = rng.normal(0, 1, 128)
         coeffs = wavedec(sig, wavelet, 3)
         rec = waverec(coeffs, wavelet)
-        # Reconstruction may be 1 sample longer/shorter than original
-        # (pywt convention with odd boundary cases); compare overlap.
+        # Reconstruction may be 1 sample longer/shorter than original (pywt convention with odd boundary cases); compare overlap.
         n = min(len(sig), len(rec))
         np.testing.assert_allclose(rec[:n], sig[:n], atol=1e-9)
 
@@ -133,16 +130,14 @@ class TestWaveletDenoise:
         noise = 0.5 * rng.normal(0, 1, n)
         noisy = clean + noise
         denoised = wavelet_denoise(noisy, wavelet="db4", level=3)
-        # Denoised signal must be MEASURABLY closer to clean than the
-        # noisy input.
+        # Denoised signal must be MEASURABLY closer to clean than the noisy input.
         mse_noisy = float(np.mean((noisy - clean) ** 2))
         mse_denoised = float(np.mean((denoised[:n] - clean) ** 2))
         assert mse_denoised < mse_noisy * 0.6, f"denoise did not reduce noise enough: noisy MSE={mse_noisy:.4f}, denoised MSE={mse_denoised:.4f}"
 
     def test_denoise_hard_vs_soft(self):
-        """Hard threshold preserves above-threshold coefficients verbatim;
-        soft shrinks them by the threshold. On a noisy signal both
-        should reduce variance, but they produce different outputs."""
+        """Hard threshold preserves above-threshold coefficients verbatim; soft shrinks them by the threshold. On a noisy signal both should reduce variance, but they
+        produce different outputs."""
         from mlframe.feature_engineering.wavelet_dwt import wavelet_denoise
 
         rng = np.random.default_rng(19)
@@ -157,9 +152,8 @@ class TestFilterCache:
     def test_filters_cached_on_repeat_call(self, monkeypatch):
         """Filters cached on repeat call.
 
-        Works on a private cache dict: this test plants a zero-length sentinel under "db4", and doing that in the
-        module's real cache poisoned every db4 test that ran after it - "coefficient shape mismatch", all-zero
-        reconstructions - so the suite passed or failed depending on test order.
+        Works on a private cache dict: this test plants a zero-length sentinel under "db4", and doing that in the module's real cache poisoned every db4 test that ran
+        after it - "coefficient shape mismatch", all-zero reconstructions - so the suite passed or failed depending on test order.
         """
         from mlframe.feature_engineering import wavelet_dwt
         from mlframe.feature_engineering.wavelet_dwt import get_wavelet_filters
@@ -168,8 +162,7 @@ class TestFilterCache:
         _FILTER_CACHE = wavelet_dwt._FILTER_CACHE
         _ = get_wavelet_filters("db4")
         assert "db4" in _FILTER_CACHE
-        # Mutate cache entry; second call must return the mutated value
-        # (proves caching, not re-fetch).
+        # Mutate cache entry; second call must return the mutated value (proves caching, not re-fetch).
         sentinel = (np.zeros(1), np.zeros(1), np.zeros(1), np.zeros(1))
         _FILTER_CACHE["db4"] = sentinel
         got = get_wavelet_filters("db4")

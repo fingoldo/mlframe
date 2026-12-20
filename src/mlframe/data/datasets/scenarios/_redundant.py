@@ -4,18 +4,15 @@ Correlated columns come in two kinds and they call for opposite behaviour:
 
 * **Exact redundancy.** Several columns span one direction. One representative suffices, the rest are
   waste, and a method that keeps all of them is paying for nothing. Collapsing the cluster is CORRECT here.
-* **Private-delta redundancy.** The columns share a latent factor but each also carries its own component,
-  and the target is driven by an unequally weighted combination of those private components. The cluster
-  mean no longer contains what drives the target, so collapsing the cluster DESTROYS signal that cannot be
+* **Private-delta redundancy.** The columns share a latent factor but each also carries its own component, and the target is driven by an unequally weighted
+  combination of those private components. The cluster mean no longer contains what drives the target, so collapsing the cluster DESTROYS signal that cannot be
   recovered afterwards.
 
-Both are cluster-shaped and a correlation matrix cannot tell them apart, which is why a selector that
-collapses clusters by correlation alone is right on the first and wrong on the second. Scoring the first by
-"did it take one representative" and the second by "did it keep the members" is the whole point.
+Both are cluster-shaped and a correlation matrix cannot tell them apart, which is why a selector that collapses clusters by correlation alone is right on the
+first and wrong on the second. Scoring the first by "did it take one representative" and the second by "did it keep the members" is the whole point.
 
-The unequal weighting is what makes the second bed real. Equal weights leave the cluster mean a sufficient
-statistic for the driving combination, so aggregation costs nothing measurable while the docstring claims it
-is destructive -- which is precisely the state an earlier version of this scenario shipped in.
+The unequal weighting is what makes the second bed real. Equal weights leave the cluster mean a sufficient statistic for the driving combination, so aggregation
+costs nothing measurable while the docstring claims it is destructive -- which is precisely the state an earlier version of this scenario shipped in.
 """
 
 from __future__ import annotations
@@ -28,9 +25,8 @@ __all__ = ["exact_redundancy_spec", "private_delta_spec"]
 def exact_redundancy_spec(n_copies: int = 5, n_noise: int = 30, n_samples: int = 5000, correlation: float = 0.98, seed: int = 0) -> DatasetSpec:
     """Return a bed where one direction is observed through several near-identical columns.
 
-    Collapsing this cluster is correct, so an arm is scored by whether it took ONE representative rather
-    than by matching a member set: the members are interchangeable and requiring a particular one would fail
-    a correct arm for an arbitrary preference.
+    Collapsing this cluster is correct, so an arm is scored by whether it took ONE representative rather than by matching a member set: the members are
+    interchangeable and requiring a particular one would fail a correct arm for an arbitrary preference.
 
     Args:
         n_copies: Columns spanning the shared direction.
@@ -69,9 +65,8 @@ def exact_redundancy_spec(n_copies: int = 5, n_noise: int = 30, n_samples: int =
 def private_delta_spec(n_members: int = 3, n_noise: int = 30, n_samples: int = 5000, distinct_sd: float = 0.8, seed: int = 0) -> DatasetSpec:
     """Return a bed where the cluster members are jointly necessary and averaging them destroys the signal.
 
-    The target is driven by the members' PRIVATE components with alternating, geometrically decaying
-    weights. Any permutation-invariant weighting would make the cluster mean a sufficient statistic for the
-    driving combination and quietly turn this bed into the exact-redundancy one.
+    The target is driven by the members' PRIVATE components with alternating, geometrically decaying weights. Any permutation-invariant weighting would make the
+    cluster mean a sufficient statistic for the driving combination and quietly turn this bed into the exact-redundancy one.
 
     Args:
         n_members: Reflections of the shared latent.

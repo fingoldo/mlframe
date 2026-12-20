@@ -3,9 +3,8 @@
 The class advertises the sklearn `RFECV` surface, and `ranking_ == 1` is how a caller asks which features
 survived. It used to be assigned straight from `_rank_features_by_importance`, which returns an ordered list
 of feature NAMES -- so `np.asarray(sel.ranking_, dtype=float)` raised `could not convert string to float:
-'f453'`, and any caller following the documented idiom got nonsense instead of an error. The name order is
-still load-bearing internally (`support_` is derived from it by membership), so it stays available under
-`consensus_ranking_`.
+'f453'`, and any caller following the documented idiom got nonsense instead of an error. The name order is still load-bearing internally (`support_` is derived
+from it by membership), so it stays available under `consensus_ranking_`.
 
 Found by the Phase 0 benchmark harness: 8 of 20 seeds on the `arcene` bed died on exactly that cast.
 """

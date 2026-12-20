@@ -830,8 +830,7 @@ class TestNetworkResetAndClone:
     def test_fit_resets_network_on_different_feature_count(self, estimator_params_classifier):
         """Test that fit() resets network when feature count changes.
 
-        This is critical for pipelines with different feature selectors (e.g., RFECV vs MRMR)
-        that produce different feature counts.
+        This is critical for pipelines with different feature selectors (e.g., RFECV vs MRMR) that produce different feature counts.
         """
         clf = PytorchLightningClassifier(**estimator_params_classifier)
 
@@ -962,11 +961,10 @@ class TestNetworkResetAndClone:
     def test_get_params_includes_all_init_params(self, estimator_params_classifier):
         """Test that get_params() includes all __init__ parameters required for clone().
 
-        Introspects the real __init__ signature instead of a hand-maintained list -- a hardcoded list
-        drifted 10 params stale (missed use_ema/ema_params/label_smoothing/focal_loss_gamma/
-        focal_loss_alpha/capture_iteration_metrics/random_state/class_weight/
-        use_learnable_cat_embeddings/categorical_embed_dim), silently passing despite get_params()
-        actually dropping every one of them -- see F16 in audits/full_audit_2026-07-21/training_neural.md.
+        Introspects the real __init__ signature instead of a hand-maintained list -- a hardcoded list drifted 10 params stale (missed
+        use_ema/ema_params/label_smoothing/focal_loss_gamma/ focal_loss_alpha/capture_iteration_metrics/random_state/class_weight/
+        use_learnable_cat_embeddings/categorical_embed_dim), silently passing despite get_params() actually dropping every one of them -- see F16 in
+        audits/full_audit_2026-07-21/training_neural.md.
         """
         import inspect
 

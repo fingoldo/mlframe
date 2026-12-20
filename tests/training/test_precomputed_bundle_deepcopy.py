@@ -1,10 +1,8 @@
 """Sensor: precomputed bundle slots assigned into metadata via deepcopy, not alias.
 
-Pre-fix shape (wave 11 #3): main.py did
-``metadata["composite_target_specs"] = precomputed.composite_target_specs`` as a
-shared reference. If a downstream phase ever did ``setdefault`` /
-``[key] =`` on metadata's slot, the caller's precomputed bundle was mutated in
-place and the change resurfaced in the next suite call reusing the same bundle.
+Pre-fix shape (wave 11 #3): main.py did ``metadata["composite_target_specs"] = precomputed.composite_target_specs`` as a shared reference. If a downstream phase
+ever did ``setdefault`` / ``[key] =`` on metadata's slot, the caller's precomputed bundle was mutated in place and the change resurfaced in the next suite call
+reusing the same bundle.
 
 Same for ``precomputed.dummy_baselines``.
 
@@ -15,9 +13,8 @@ from __future__ import annotations
 
 
 def test_precomputed_composite_specs_decoupled_from_metadata_slot():
-    """Mutating ``metadata['composite_target_specs']`` after the precomputed
-    branch fires must NOT mutate the caller's precomputed bundle -- the deepcopy
-    decouples them (wave 11 #3 regression: shared alias leaked across suite calls)."""
+    """Mutating ``metadata['composite_target_specs']`` after the precomputed branch fires must NOT mutate the caller's precomputed bundle -- the deepcopy decouples
+    them (wave 11 #3 regression: shared alias leaked across suite calls)."""
     from types import SimpleNamespace
     from mlframe.training.core._main_train_suite_phases import (
         maybe_apply_composite_target_specs_precomputed,
@@ -82,10 +79,8 @@ def test_precomputed_dummy_baselines_decoupled_from_metadata_slot():
 
 
 def test_setup_helpers_slug_maps_dict_copy():
-    """Slug maps stored on metadata are copies, not ctx aliases.
-    Long-running serving process: each predict's slug-fallback setdefault would
-    otherwise mutate the loaded metadata in place -> phantom slugs accumulate
-    across the session.
+    """Slug maps stored on metadata are copies, not ctx aliases. Long-running serving process: each predict's slug-fallback setdefault would otherwise mutate the
+    loaded metadata in place -> phantom slugs accumulate across the session.
     """
     from types import SimpleNamespace
 
@@ -116,8 +111,7 @@ def test_setup_helpers_slug_maps_dict_copy():
 
 
 def test_discovery_cache_payload_consumed_via_defensive_copy():
-    """Cached payload list/dict consumed through fresh containers at the load boundary.
-    Prevents future LRU-sidecar regression (wave 11 #5)."""
+    """Cached payload list/dict consumed through fresh containers at the load boundary. Prevents future LRU-sidecar regression (wave 11 #5)."""
     from mlframe.training.core._phase_composite_discovery import _replay_cached_payload_into_metadata
 
     payload = {"specs_export": [{"name": "s1"}], "failures": [{"name": "f1"}], "filter_drops": {"a": 1}}

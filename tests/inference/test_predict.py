@@ -30,11 +30,8 @@ def test_sha256_of_file_matches_hashlib(tmp_path):
 def test_verify_sidecar_absent_default_strict_returns_false(tmp_path, monkeypatch):
     """Default-strict mode: missing sidecar -> False (RCE-bypass guard).
 
-    Prior contract was fail-OPEN (return True with WARN); flipped to
-    fail-CLOSED in S72 fix so an attacker who plants a pickle without a
-    matching sidecar cannot bypass content verification. Legacy un-sidecar'd
-    bundles can still be loaded via the MLFRAME_ALLOW_UNVERIFIED_PICKLE=1
-    escape hatch -- covered by the next test.
+    Prior contract was fail-OPEN (return True with WARN); flipped to fail-CLOSED in S72 fix so an attacker who plants a pickle without a matching sidecar cannot
+    bypass content verification. Legacy un-sidecar'd bundles can still be loaded via the MLFRAME_ALLOW_UNVERIFIED_PICKLE=1 escape hatch -- covered by the next test.
     """
     monkeypatch.delenv("MLFRAME_ALLOW_UNVERIFIED_PICKLE", raising=False)
     p = tmp_path / "model.pkl"

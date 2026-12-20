@@ -28,6 +28,7 @@ import time
 import warnings
 
 import numpy as np
+from mlframe._finite import all_finite
 from scipy import stats
 
 warnings.simplefilter("ignore", category=FutureWarning); warnings.simplefilter("ignore", category=DeprecationWarning)
@@ -140,7 +141,7 @@ def cands(x, raw_sq=False):
     out = {}
     for k, v in c.items():
         v = np.asarray(v, float)
-        if np.all(np.isfinite(v)) and v.std() > 0:
+        if all_finite(v) and v.std() > 0:
             out[k] = v
     return out
 

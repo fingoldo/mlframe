@@ -38,21 +38,18 @@ _MAX_CORR_ROWS = 100000  # default; MLFRAME_FE_DEDUP_MAX_CORR_ROWS is read on ev
 
 
 def _dedup_sample_idx(n_rows: int) -> Optional[np.ndarray]:
-    """Deterministic row-sample index for the correlation pass (see ``_MAX_CORR_ROWS``), factored out so the
-    fit-scoped memo's cache-key hash (:func:`_dedup_cache_key`) samples the EXACT same rows the correlation
-    pass itself would - same seed, same ``n_rows`` -> same draw both times."""
+    """Deterministic row-sample index for the correlation pass (see ``_MAX_CORR_ROWS``), factored out so the fit-scoped memo's cache-key hash
+    (:func:`_dedup_cache_key`) samples the EXACT same rows the correlation pass itself would - same seed, same ``n_rows`` -> same draw both times."""
     cap = env_int("MLFRAME_FE_DEDUP_MAX_CORR_ROWS", _MAX_CORR_ROWS, minimum=2)
     if n_rows > cap:
         return np.sort(np.random.default_rng(0).choice(n_rows, size=cap, replace=False))
     return None
 
 
-# Fit-scoped memo for _dedup_collinear_source_cols: mirrors heavy_tail_memo_scope() in
-# hermite_fe._hermite_robust. Five independent opt-in FE-family builders (orth / extra-basis / gpu-resident /
-# wavelet / hinge) each call this dedup on their own candidate columns; a "kitchen sink" config with several
-# families on would otherwise repeat the identical O(P^2) corrcoef pass 2-5x within ONE MRMR.fit() call. The
-# memo is OFF by default (cache is None) so every call outside an explicit dedup_collinear_memo_scope() is
-# byte-for-byte unchanged. threading.local -> no cross-worker contamination.
+# Fit-scoped memo for _dedup_collinear_source_cols: mirrors heavy_tail_memo_scope() in hermite_fe._hermite_robust. Five independent opt-in FE-family builders
+# (orth / extra-basis / gpu-resident / wavelet / hinge) each call this dedup on their own candidate columns; a "kitchen sink" config with several families on
+# would otherwise repeat the identical O(P^2) corrcoef pass 2-5x within ONE MRMR.fit() call. The memo is OFF by default (cache is None) so every call outside an
+# explicit dedup_collinear_memo_scope() is byte-for-byte unchanged. threading.local -> no cross-worker contamination.
 _DEDUP_MEMO_LOCK = threading.Lock()
 _DEDUP_MEMO: dict = {"cache": None, "depth": 0}
 
@@ -78,17 +75,25 @@ def dedup_collinear_memo_scope() -> Iterator[None]:
 
 
 def _dedup_cache_key(X: pd.DataFrame, cols: Sequence[str], corr_threshold: float) -> tuple:
-    """Content-hash key for the fit-scoped dedup memo: per-column ``(name, shape, content hash)`` over the
-    SAME row-capped sample the correlation pass itself uses (:func:`_dedup_sample_idx`), so two calls that
-    would run the identical corrcoef pass collapse to one cache entry regardless of which DataFrame OBJECT
-    each FE-family caller built its view from. Non-numeric / missing columns always pass through
-    unconditionally (Pass 1 below never reads their values), so only their identity needs to be in the key."""
+    """Content-hash key for the fit-scoped dedup memo: per-column ``(name, shape, content hash)`` over the SAME row-capped sample the correlation pass itself uses
+    (:func:`_dedup_sample_idx`), so two calls that would run the identical corrcoef pass collapse to one cache entry regardless of which DataFrame OBJECT each
+    FE-family caller built its view from. Non-numeric / missing columns always pass through unconditionally (Pass 1 below never reads their values), so only their
+    identity needs to be in the key."""
     from .._fe_resident_operands import _content_hash
 
     n_rows = len(X)
     sample_idx = _dedup_sample_idx(n_rows)
+    from .._column_content_hash import frame_column_hashes
+
+    floats = [c for c in cols if c in X.columns and fe_column_is_numeric(X, c) and X[c].dtype.kind == "f"] if X.columns.is_unique else []
+    hashes = frame_column_hashes(X, floats, sample_idx) if floats else None  # on the device when the frame store holds the columns
+    by_name = {} if hashes is None else {c: (int(h1), int(h2)) for c, (h1, h2) in zip(floats, hashes.tolist())}
+    n_sample = n_rows if sample_idx is None else len(sample_idx)
     parts: list[tuple] = []
     for c in cols:
+        if c in by_name:
+            parts.append((c, (n_sample,), by_name[c]))
+            continue
         if not fe_column_is_numeric(X, c):
             parts.append((c, "non_numeric"))
             continue
@@ -127,9 +132,8 @@ def _pc_corr_numpy(Q: np.ndarray, R: np.ndarray) -> np.ndarray:
 
 @njit(parallel=True, cache=True, nogil=True)  # NO fastmath: the kernel relies on isfinite() for the NaN mask; nnan/ninf would elide it.
 def _pc_corr_njit(Q: np.ndarray, R: np.ndarray) -> np.ndarray:
-    """njit(parallel) backend: one fused pass per pair, no temporaries. MEASURED SLOWER than numpy (0.23-0.80x) - a
-    naive triple-loop cannot beat BLAS - so it is never auto-selected; kept as a force-selectable option per
-    REJECTED != DELETED. See ``_benchmarks/bench_pairwise_complete_corr.py``."""
+    """njit(parallel) backend: one fused pass per pair, no temporaries. MEASURED SLOWER than numpy (0.23-0.80x) - a naive triple-loop cannot beat BLAS - so it is never
+    auto-selected; kept as a force-selectable option per REJECTED != DELETED. See ``_benchmarks/bench_pairwise_complete_corr.py``."""
     q = Q.shape[0]
     r = R.shape[0]
     n = Q.shape[1]
@@ -170,16 +174,13 @@ def _pc_corr_cupy(Q: np.ndarray, R: np.ndarray) -> np.ndarray:
     worker GPU contention, so it is not the auto-default. OOM / no-cupy -> the dispatcher falls back to numpy."""
     import cupy as cp
 
-    # Q/R (the partial-NaN candidate block and its dense/partial comparison block) can recur with IDENTICAL
-    # content across the <=6 _dedup_collinear_source_cols calls/fit (independent FE families - orth/
-    # extra-basis/gpu-resident/wavelet/hinge - each deduping their own candidate columns against the SAME
-    # underlying source frame): resident-cache the upload so a repeat-content call hits instead of re-
-    # uploading. When Q/R genuinely differ per call (the common case, since each family's candidate set
-    # differs), this is a plain cache miss -> a fresh upload, identical cost to the old raw cp.asarray - so
-    # the fix is correctness-neutral either way, only a possible win when content does recur. No ``dtype=``
-    # override: Q/R keep their CALLER dtype (f32 under MLFRAME_CRIT_DTYPE_RELAXED), matching the original
-    # ``cp.asarray(Q)``'s native-dtype passthrough exactly (unlike the njit backend, which explicitly
-    # upcasts to f64) - forcing double precision here would change the matmul precision, not just cache it.
+    # Q/R (the partial-NaN candidate block and its dense/partial comparison block) can recur with IDENTICAL content across the <=6 _dedup_collinear_source_cols
+    # calls/fit (independent FE families - orth/ extra-basis/gpu-resident/wavelet/hinge - each deduping their own candidate columns against the SAME underlying source
+    # frame): resident-cache the upload so a repeat-content call hits instead of re-uploading. When Q/R genuinely differ per call (the common case, since each
+    # family's candidate set differs), this is a plain cache miss -> a fresh upload, identical cost to the old raw cp.asarray - so the fix is correctness-neutral
+    # either way, only a possible win when content does recur. No ``dtype=`` override: Q/R keep their CALLER dtype (f32 under MLFRAME_CRIT_DTYPE_RELAXED), matching
+    # the original ``cp.asarray(Q)``'s native-dtype passthrough exactly (unlike the njit backend, which explicitly upcasts to f64) - forcing double precision here
+    # would change the matmul precision, not just cache it.
     from .._fe_resident_operands import resident_operand
     from .._device_sort_safe import device_room
 
@@ -192,11 +193,10 @@ def _pc_corr_cupy(Q: np.ndarray, R: np.ndarray) -> np.ndarray:
     if need <= room // 4:
         return _pc_corr_cupy_arrays(cp, resident_operand(Q, "orth_dedup_Q"), resident_operand(R, "orth_dedup_R"))
     tile = int(max(1, min(max(q, r), (room // 4 - 9 * 1024 * 1024 * item) // max(1, 10 * n_obs * item))))
-    # a tight pool (little free VRAM, or several FE families contending for the same card at a large column
-    # count) can shrink the tile below a floor where the loop below would launch thousands of tiny cupy calls instead
-    # of a handful - each paying its own host<->device transfer and sync, far slower than one numpy(BLAS) call on the
-    # same data. Bail to the dispatcher's existing cupy-failure fallback (numpy) rather than thrash through that many
-    # tiles; _MIN_TILE is the tile width below which the per-tile overhead dominates the actual matmul work.
+    # a tight pool (little free VRAM, or several FE families contending for the same card at a large column count) can shrink the tile below a floor where the loop
+    # below would launch thousands of tiny cupy calls instead of a handful - each paying its own host<->device transfer and sync, far slower than one numpy(BLAS) call
+    # on the same data. Bail to the dispatcher's existing cupy-failure fallback (numpy) rather than thrash through that many tiles; _MIN_TILE is the tile width below
+    # which the per-tile overhead dominates the actual matmul work.
     if tile < _MIN_CUPY_DEDUP_TILE:
         raise RuntimeError(f"pairwise-corr tile shrank to {tile} (room-bound); too fragmented to pay off on the device")
     out = np.empty((q, r), dtype=np.float64)  # Intentional float64: the result contract of the numpy backend
@@ -261,16 +261,13 @@ def _pc_corr_cupy_arrays(cp: Any, Qd: Any, Rd: Any) -> np.ndarray:
 def _row_center_finite(A: np.ndarray) -> np.ndarray:
     """Subtract each row's own finite mean, so the three backends' ``Sxx - Sx*Sx/n`` variance stays conditioned.
 
-    Pearson r is translation-invariant, so shifting a row by ANY constant leaves the true correlation exactly
-    unchanged -- but the raw-power-sum form all three backends use (``var = E[x**2] - E[x]**2`` at k=2) loses
-    catastrophic precision when a column's offset dwarfs its spread. A price-like column centred at 8.5e3 with
-    spread 0.05 drives ``varx`` to numerical garbage, it trips this file's own ``var <= 1e-24`` guard, the entry
-    becomes ``nan``, and ``nan`` means "not a duplicate" here -- so genuinely collinear engineered columns
-    survive dedup. Centring first is the cheap exact fix (one O(q*n) pass against six matmuls).
+    Pearson r is translation-invariant, so shifting a row by ANY constant leaves the true correlation exactly unchanged -- but the raw-power-sum form all three
+    backends use (``var = E[x**2] - E[x]**2`` at k=2) loses catastrophic precision when a column's offset dwarfs its spread. A price-like column centred at 8.5e3
+    with spread 0.05 drives ``varx`` to numerical garbage, it trips this file's own ``var <= 1e-24`` guard, the entry becomes ``nan``, and ``nan`` means "not a
+    duplicate" here -- so genuinely collinear engineered columns survive dedup. Centring first is the cheap exact fix (one O(q*n) pass against six matmuls).
 
-    The mean is taken in double precision for accuracy, then cast back so the cupy backend's documented caller-dtype
-    passthrough is unaffected. All-NaN rows yield a NaN mean and stay all-NaN; they are excluded downstream by
-    the ``n < 8`` common-row guard either way.
+    The mean is taken in double precision for accuracy, then cast back so the cupy backend's documented caller-dtype passthrough is unaffected. All-NaN rows yield a
+    NaN mean and stay all-NaN; they are excluded downstream by the ``n < 8`` common-row guard either way.
     """
     A = np.ascontiguousarray(A)
     # Intentional float64: dtype identity check on the input, not a compute dtype
@@ -421,12 +418,10 @@ def _resolve_pc_backend(q: int, r: int, n: int) -> str:
         return forced
     if forced in ("cupy", "cuda"):
         return "cupy"
-    # STRICT GPU mode: prefer the cupy backend (solo-benched 2.0-2.7x over numpy in the moderate band;
-    # 12 numpy calls cost 335s on the wellbore-100k GPU-strict cProfile). The numpy default exists because
-    # cupy's solo win erodes under joblib-worker GPU contention - but STRICT mode's explicit contract is
-    # "carry the FE compute on the device", and the per-call work floor inside fe_gpu_strict_enabled already
-    # keeps trivially small dedups (p < 64 or n*p < 1M) on the CPU. Non-strict hosts keep the measured
-    # default via the KTC lookup below, unchanged.
+    # STRICT GPU mode: prefer the cupy backend (solo-benched 2.0-2.7x over numpy in the moderate band; 12 numpy calls cost 335s on the wellbore-100k GPU-strict
+    # cProfile). The numpy default exists because cupy's solo win erodes under joblib-worker GPU contention - but STRICT mode's explicit contract is "carry the FE
+    # compute on the device", and the per-call work floor inside fe_gpu_strict_enabled already keeps trivially small dedups (p < 64 or n*p < 1M) on the CPU.
+    # Non-strict hosts keep the measured default via the KTC lookup below, unchanged.
     try:
         from .._fe_gpu_strict import fe_gpu_strict_enabled
 
@@ -494,23 +489,23 @@ def _dedup_walk(
 
 def _dense_abs_corr(dense_rows: list) -> tuple[Optional[np.ndarray], Optional[np.ndarray]]:
     """Pass 2: ``(dense_matrix, |corr| matrix)`` of the fully-finite columns (both None when there are none)."""
-    # ---- Pass 2: bulk corrcoef on the dense block ---------------------------
-    # One C call replaces p_dense * (p_dense - 1) / 2 per-pair Python+numpy
-    # roundtrips. Numerically equivalent to per-pair np.corrcoef because
-    # numpy.corrcoef(M)[i, j] uses the same _cov / _std reduction order as
-    # numpy.corrcoef(M[i], M[j])[0, 1] (verified bit-identical at p=200).
+    # ---- Pass 2: bulk corrcoef on the dense block --------------------------- One C call replaces p_dense * (p_dense - 1) / 2 per-pair Python+numpy roundtrips.
+    # Numerically equivalent to per-pair np.corrcoef because numpy.corrcoef(M)[i, j] uses the same _cov / _std reduction order as numpy.corrcoef(M[i], M[j])[0, 1]
+    # (verified bit-identical at p=200).
     if dense_rows:
         dense_matrix = np.vstack(dense_rows)
-        # This block used to hardcode np.corrcoef regardless of backend, unlike the partial-NaN block below
-        # which already dispatches through _resolve_pc_backend/_pairwise_complete_abs_corr (GPU-strict aware).
-        # On the wellbore-100k GPU-strict cProfile this hardcoded CPU call cost 116.9s cumtime over just 9
-        # calls (p_dense in the thousands after FE families stack their candidate columns) while the STRICT
-        # contract is "carry FE compute on the device". A fully-finite matrix is the degenerate case of
-        # pairwise-complete-obs correlation (every row kept), so routing it through the same bit-verified
-        # backend as the partial-NaN path is correctness-neutral and picks up the cupy/njit dispatch for free.
+        # This block used to hardcode np.corrcoef regardless of backend, unlike the partial-NaN block below which already dispatches through
+        # _resolve_pc_backend/_pairwise_complete_abs_corr (GPU-strict aware). On the wellbore-100k GPU-strict cProfile this hardcoded CPU call cost 116.9s cumtime over
+        # just 9 calls (p_dense in the thousands after FE families stack their candidate columns) while the STRICT contract is "carry FE compute on the device". A
+        # fully-finite matrix is the degenerate case of pairwise-complete-obs correlation (every row kept), so routing it through the same bit-verified backend as the
+        # partial-NaN path is correctness-neutral and picks up the cupy/njit dispatch for free.
         _backend = _resolve_pc_backend(len(dense_rows), len(dense_rows), dense_matrix.shape[1])
+        from ._orth_scoring_memo import _blocked_abs_corrcoef, _corr_needs_blocks
+
         if _backend in ("cupy", "njit"):
             abs_corr = _pairwise_complete_abs_corr(dense_matrix, dense_matrix)
+        elif _corr_needs_blocks(len(dense_rows), int(dense_matrix.shape[1])):
+            abs_corr = _blocked_abs_corrcoef(dense_rows)  # np.corrcoef's double copy of thousands of sampled columns does not fit: the same |corr| built block by block
         else:
             # Empty (0, n) matrix corrcoef raises; only call when we have rows.
             corr_matrix = np.corrcoef(dense_matrix)
@@ -518,8 +513,7 @@ def _dense_abs_corr(dense_rows: list) -> tuple[Optional[np.ndarray], Optional[np
             if corr_matrix.ndim == 0:
                 # Intentional float64: accumulator kept f64 (statistic / count sums need full precision)
                 corr_matrix = np.array([[1.0]], dtype=np.float64)
-            # Absolute corrs only; NaN -> not duplicate (matches legacy's
-            # `if not np.isfinite(corr): continue` skip).
+            # Absolute corrs only; NaN -> not duplicate (matches legacy's `if not np.isfinite(corr): continue` skip).
             abs_corr = np.abs(corr_matrix)
     else:
         abs_corr = None
@@ -546,14 +540,11 @@ def _classify_dedup_columns(X: pd.DataFrame, cols: Sequence[str], _sample_idx: O
         all_finite = bool(finite.all())
         if not all_finite and not finite.any():
             # All-NaN: pass-through, no kept_array stored. (Matches legacy:
-            # legacy stored kept_arrays[c] = arr but immediately continued
-            # on the next iteration's `mask.sum() < 8` check; the only
-            # observable effect is that downstream partial-NaN candidates
-            # don't compute corr against an all-NaN kept column anyway.)
+            # legacy stored kept_arrays[c] = arr but immediately continued on the next iteration's `mask.sum() < 8` check; the only observable effect is that downstream
+            # partial-NaN candidates don't compute corr against an all-NaN kept column anyway.)
             classes.append("pass_through")
             continue
-        # std on the finite subset, matching legacy's constant-detection.
-        # (an all-finite column is its own finite subset: no boolean-index copy of the whole column)
+        # std on the finite subset, matching legacy's constant-detection. (an all-finite column is its own finite subset: no boolean-index copy of the whole column)
         if (arr.std() if all_finite else arr[finite].std()) <= 1e-12:
             classes.append("pass_through")
             continue
@@ -572,51 +563,33 @@ def _dedup_collinear_source_cols(
 ) -> list[str]:
     """Drop near-duplicate source columns BEFORE basis enumeration.
 
-    Layer 27 incident: on 10 collinear sources (x2..x10 = x1 +
-    1% jitter), the constructor emitted 10 He_2 columns and every one
-    survived MRMR's redundancy gate because their CMI-residuals under
-    quantile binning differed by tiny amounts above the relevance floor.
-    Hybrid stage exploded the candidate set 10x and MRMR couldn't
-    distinguish the duplicates.
+    Layer 27 incident: on 10 collinear sources (x2..x10 = x1 + 1% jitter), the constructor emitted 10 He_2 columns and every one survived MRMR's redundancy gate
+    because their CMI-residuals under quantile binning differed by tiny amounts above the relevance floor. Hybrid stage exploded the candidate set 10x and MRMR
+    couldn't distinguish the duplicates.
 
     Fix: a cheap source-side dedup pass. Walks cols in order, computes the
-    abs Pearson correlation against every column already kept; drops the
-    candidate if it correlates above ``corr_threshold`` with anything in
-    the kept set. ``0.999`` matches the 1% jitter test fixture while
-    leaving real-world near-duplicates (corr in [0.95, 0.99]) untouched.
+    abs Pearson correlation against every column already kept; drops the candidate if it correlates above ``corr_threshold`` with anything in the kept set.
+    ``0.999`` matches the 1% jitter test fixture while leaving real-world near-duplicates (corr in [0.95, 0.99]) untouched.
 
-    Non-numeric / constant / all-NaN columns are passed through (not
-    deduped, not dropped) so downstream basis evaluation handles them as
-    before.
+    Non-numeric / constant / all-NaN columns are passed through (not deduped, not dropped) so downstream basis evaluation handles them as before.
 
-    Layer 30 perf: the original implementation called
-    ``np.corrcoef`` per (candidate, kept) pair which is O(p^2) numpy calls
-    plus Python overhead. At p=200 cProfile attributed 5.0s out of 4.8s
-    wall (cumulative) to this dedup pass — the dominant hotspot. The new
-    implementation:
+    Layer 30 perf: the original implementation called ``np.corrcoef`` per (candidate, kept) pair which is O(p^2) numpy calls plus Python overhead. At p=200 cProfile
+    attributed 5.0s out of 4.8s wall (cumulative) to this dedup pass — the dominant hotspot. The new implementation:
 
-    1. Pre-classifies columns into pass-through (non-numeric / all-NaN /
-       constant), partial-NaN (rare path), and fully-finite-and-varying.
-    2. Stacks all fully-finite columns into one (p_dense, n) matrix and
-       calls ``np.corrcoef`` once on the bulk matrix — one C call instead
-       of O(p^2). Numerically bit-identical to the per-pair recipe (same
-       reduction order in numpy's cov / std).
-    3. For each candidate, looks up its row of the precomputed matrix
-       against indices of kept dense columns: O(K) per candidate, O(p*K)
-       total, no Python-side reductions.
-    4. Partial-NaN columns fall back to the original masked-corr path
-       (still per-pair, but the count of these is typically 0 — production
-       hybrid path uses np.nanmean fill before reaching this dedup).
+    1. Pre-classifies columns into pass-through (non-numeric / all-NaN / constant), partial-NaN (rare path), and fully-finite-and-varying.
+    2. Stacks all fully-finite columns into one (p_dense, n) matrix and calls ``np.corrcoef`` once on the bulk matrix — one C call instead of O(p^2). Numerically
+       bit-identical to the per-pair recipe (same reduction order in numpy's cov / std).
+    3. For each candidate, looks up its row of the precomputed matrix against indices of kept dense columns: O(K) per candidate, O(p*K) total, no Python-side
+       reductions.
+    4. Partial-NaN columns fall back to the original masked-corr path (still per-pair, but the count of these is typically 0 — production hybrid path uses
+       np.nanmean fill before reaching this dedup).
 
-    Bench at p=200 n=2000 all-finite synthetic frame: 5.0s -> ~0.05s
-    (100x).
+    Bench at p=200 n=2000 all-finite synthetic frame: 5.0s -> ~0.05s (100x).
 
-    2026-07-12 FIT-SCOPED MEMO: wrap the call site in ``dedup_collinear_memo_scope()`` to memoize repeated
-    calls with the SAME (cols content, corr_threshold) within one MRMR.fit() call - five independent opt-in
-    FE-family builders (orth / extra-basis / gpu-resident / wavelet / hinge) each call this dedup on their own
-    candidate columns, and a "kitchen sink" config with several families on would otherwise repeat the
-    identical O(P^2) corrcoef pass 2-5x. The memo is OFF by default (cache is None) so every call outside an
-    explicit scope is byte-for-byte unchanged.
+    2026-07-12 FIT-SCOPED MEMO: wrap the call site in ``dedup_collinear_memo_scope()`` to memoize repeated calls with the SAME (cols content, corr_threshold) within
+    one MRMR.fit() call - five independent opt-in FE-family builders (orth / extra-basis / gpu-resident / wavelet / hinge) each call this dedup on their own
+    candidate columns, and a "kitchen sink" config with several families on would otherwise repeat the identical O(P^2) corrcoef pass 2-5x. The memo is OFF by
+    default (cache is None) so every call outside an explicit scope is byte-for-byte unchanged.
     """
     if not cols:
         return list(cols)
@@ -627,15 +600,21 @@ def _dedup_collinear_source_cols(
         _hit = _memo.get(_memo_key)
         if _hit is not None:
             return list(_hit)
-    # ---- Pass 1: classify columns -------------------------------------------
-    # Pre-classify each column so the bulk corrcoef in pass 2 only sees fully-
-    # finite varying columns. Order-preservation matters because the kept
-    # list mirrors the input order; we record per-col disposition first then
-    # walk in order again in pass 3.
+    # ---- Pass 1: classify columns ------------------------------------------- Pre-classify each column so the bulk corrcoef in pass 2 only sees fully-finite varying
+    # columns. Order-preservation matters because the kept list mirrors the input order; we record per-col disposition first then walk in order again in pass 3.
     n_rows = len(X)
     # Row-cap the correlation estimate (see _MAX_CORR_ROWS note). Deterministic seed so a fit is reproducible; sorted so
     # the sampled rows keep their original order (irrelevant to Pearson, but avoids surprising downstream if reused).
     _sample_idx = _dedup_sample_idx(n_rows)
+    from ._orth_dedup_device import dedup_classes_on_device
+
+    on_device = dedup_classes_on_device(X, cols, _sample_idx)  # a block without NaN whose backend is cupy: both passes on the card
+    if on_device is not None:
+        dev_classes, dev_dense_idx, dev_corr = on_device
+        kept = _dedup_walk(cols, dev_classes, dev_dense_idx, dev_corr if dev_dense_idx else None, None, None, {}, corr_threshold)
+        if _memo is not None:
+            _memo[_memo_key] = kept
+        return kept
     classes, dense_idx, dense_rows, partial_arrays = _classify_dedup_columns(X, cols, _sample_idx)
 
     dense_matrix, abs_corr = _dense_abs_corr(dense_rows)

@@ -1,14 +1,10 @@
-"""Wave-7: ``polars_pipeline_applied`` must be wired from ``_phase_fit_pipeline``'s
-return tuple through main.py to ``_phase_pandas_conversion_and_cat_prep``.
+"""Wave-7: ``polars_pipeline_applied`` must be wired from ``_phase_fit_pipeline``'s return tuple through main.py to ``_phase_pandas_conversion_and_cat_prep``.
 
-Pre-fix: main.py never passed ``polars_pipeline_applied=`` to
-``_phase_pandas_conversion_and_cat_prep`` so the kwarg silently relied on its
-``default=True`` and the Wave-7 gating logic always saw True. The polars-pipeline-skipped
-path was unreachable from production callers.
+Pre-fix: main.py never passed ``polars_pipeline_applied=`` to ``_phase_pandas_conversion_and_cat_prep`` so the kwarg silently relied on its ``default=True`` and
+the Wave-7 gating logic always saw True. The polars-pipeline-skipped path was unreachable from production callers.
 
-Post-fix: the kwarg is forwarded with the truthful value returned by ``_phase_fit_pipeline``.
-The assertion below proves the recipient saw ``False`` (the value injected by the patched
-``_phase_fit_pipeline``), not ``True`` (the default).
+Post-fix: the kwarg is forwarded with the truthful value returned by ``_phase_fit_pipeline``. The assertion below proves the recipient saw ``False`` (the value
+injected by the patched ``_phase_fit_pipeline``), not ``True`` (the default).
 """
 
 from __future__ import annotations
@@ -17,19 +13,16 @@ import pytest
 
 
 class _Sentinel(Exception):
-    """Raised by the monkeypatched _phase_pandas_conversion_and_cat_prep to stop the suite
-    immediately once the kwarg has been captured. Avoids paying for the downstream phases
-    (outlier detection, per-target loop, finalize) which are not relevant to this wiring test."""
+    """Raised by the monkeypatched _phase_pandas_conversion_and_cat_prep to stop the suite immediately once the kwarg has been captured. Avoids paying for the
+    downstream phases (outlier detection, per-target loop, finalize) which are not relevant to this wiring test."""
 
 
 def test_polars_pipeline_applied_received_value_from_phase_fit_pipeline(monkeypatch):
     """Polars pipeline applied received value from phase fit pipeline."""
     from mlframe.training.core import main as main_mod
 
-    # 2026-05-22 split: ``train_mlframe_models_suite`` body lives in
-    # ``_main_train_suite.py``; the live call to ``_phase_fit_pipeline`` /
-    # ``_phase_pandas_conversion_and_cat_prep`` resolves from THAT
-    # module's globals. Patch both namespaces.
+    # 2026-05-22 split: ``train_mlframe_models_suite`` body lives in ``_main_train_suite.py``; the live call to ``_phase_fit_pipeline`` /
+    # ``_phase_pandas_conversion_and_cat_prep`` resolves from THAT module's globals. Patch both namespaces.
     from mlframe.training.core import _main_train_suite as _suite_mod
 
     captured: dict = {}

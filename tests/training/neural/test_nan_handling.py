@@ -1,18 +1,13 @@
 """Iter-4: NaN / missing-value handling in features and targets.
 
-PyTorch's default loss functions propagate NaN through gradients,
-producing NaN-valued weights after a single backward pass. Our MLP
-estimators need to either:
+PyTorch's default loss functions propagate NaN through gradients, producing NaN-valued weights after a single backward pass. Our MLP estimators need to either:
   * EXPLICITLY refuse NaN-containing inputs with a clear error, OR
   * sanitize them upstream (drop rows / mean-impute / etc.).
 
-This test PROBES the current behaviour so we can document it and
-decide what to do.
+This test PROBES the current behaviour so we can document it and decide what to do.
 
 Three cases per task:
-  A) X has NaN, y clean -> what happens?
-  B) X clean, y has NaN -> what happens?
-  C) X + y both clean -> baseline (must work)
+  A) X has NaN, y clean -> what happens? B) X clean, y has NaN -> what happens? C) X + y both clean -> baseline (must work)
 """
 
 from __future__ import annotations
@@ -106,9 +101,7 @@ def test_regressor_baseline_clean_inputs_train_to_completion(clean_regression_sp
 
 
 def test_regressor_rejects_nan_in_features(clean_regression_split):
-    """F-23: fit() must reject NaN in X with a clear ValueError pointing
-    to sklearn imputation helpers. Pre-fix NaN propagated silently to
-    all-NaN predictions."""
+    """F-23: fit() must reject NaN in X with a clear ValueError pointing to sklearn imputation helpers. Pre-fix NaN propagated silently to all-NaN predictions."""
     rng = np.random.default_rng(0)
     X_nan = _inject_nan_into_features(clean_regression_split["X_train"], rng)
 
@@ -128,8 +121,7 @@ def test_regressor_rejects_nan_in_targets(clean_regression_split):
 
 
 def test_regressor_rejects_inf_in_features(clean_regression_split):
-    """F-23: inf values are equally bad for training (+inf * 0 = NaN in
-    matmul); must also be rejected."""
+    """F-23: inf values are equally bad for training (+inf * 0 = NaN in matmul); must also be rejected."""
     X_inf = clean_regression_split["X_train"].copy()
     X_inf[0, 0] = np.inf
     X_inf[1, 1] = -np.inf
@@ -139,8 +131,7 @@ def test_regressor_rejects_inf_in_features(clean_regression_split):
 
 
 def test_regressor_rejects_nan_in_eval_set(clean_regression_split):
-    """F-23: eval_set must also be validated -- pre-fix the val
-    DataLoader silently propagated NaN."""
+    """F-23: eval_set must also be validated -- pre-fix the val DataLoader silently propagated NaN."""
     from sklearn.model_selection import train_test_split
 
     X_tr, X_val, y_tr, y_val = train_test_split(
@@ -158,8 +149,7 @@ def test_regressor_rejects_nan_in_eval_set(clean_regression_split):
 
 
 def test_regressor_accepts_clean_int_features(clean_regression_split):
-    """F-23 sanity: int-dtype features are valid (int arrays can't carry
-    NaN); the validator must NOT raise on them."""
+    """F-23 sanity: int-dtype features are valid (int arrays can't carry NaN); the validator must NOT raise on them."""
     X_int = clean_regression_split["X_train"].astype(np.int64)
     reg = PytorchLightningRegressor(**_regressor_params())
     # Must not raise; produces some prediction.

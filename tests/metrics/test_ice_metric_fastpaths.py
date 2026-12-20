@@ -37,8 +37,7 @@ def test_binary_1d_probs_equivalent_to_full_2col():
 def test_label_remap_still_fires_on_shifted_labels():
     """Shifted integer labels (10,20,30) must still trigger the remap -> identical ICE to the 0..K-1 version.
 
-    The min/max pre-gate must NOT skip the unique scan here (min=10 != 0), or the metric would mis-route and
-    collapse to a no-skill value.
+    The min/max pre-gate must NOT skip the unique scan here (min=10 != 0), or the metric would mis-route and collapse to a no-skill value.
     """
     yt, sc = _mk_multiclass(4000, 3, seed=2)
     labelvals = np.array([10, 20, 30])

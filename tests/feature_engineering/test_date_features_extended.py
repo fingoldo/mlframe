@@ -1,8 +1,7 @@
 """Regression sensors for W16A (S33): extended Kaggle-style defaults + sin/cos cyclical features + multi-tz WARN.
 
-Covers ``create_date_features`` extended defaults and the new ``add_cyclical_date_features``
-helper. See ``docs/date_features_kaggle_research.md`` for the rationale behind the chosen
-default set and the sin/cos pair contract.
+Covers ``create_date_features`` extended defaults and the new ``add_cyclical_date_features`` helper. See ``docs/date_features_kaggle_research.md`` for the
+rationale behind the chosen default set and the sin/cos pair contract.
 """
 
 from __future__ import annotations

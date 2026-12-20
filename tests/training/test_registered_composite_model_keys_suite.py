@@ -1,12 +1,10 @@
 """String-key dispatch of registered composite estimators through ``mlframe_models=[...]``.
 
-``_trainer_configure.configure_training_params`` maps a handful of built-in string tags
-("cb"/"lgb"/"xgb"/"hgb"/"mlp"/"ngb"/linear tags) to constructed model instances in ``models_params``.
-``"gated_outlier"`` is additionally registered there (wrapping the suite's default LGBM regressor inside
-``GatedOutlierEstimator``), regression-only, gated on lightgbm being importable. This test proves that
-registration actually dispatches end-to-end through ``train_mlframe_models_suite`` (not just that the
-underlying class works when constructed directly -- see ``tests/training/composite/test_biz_val_gated_outlier.py``
-for that), and that adding it did not disturb dispatch of a pre-existing key ("lgb").
+``_trainer_configure.configure_training_params`` maps a handful of built-in string tags ("cb"/"lgb"/"xgb"/"hgb"/"mlp"/"ngb"/linear tags) to constructed model
+instances in ``models_params``. ``"gated_outlier"`` is additionally registered there (wrapping the suite's default LGBM regressor inside
+``GatedOutlierEstimator``), regression-only, gated on lightgbm being importable. This test proves that registration actually dispatches end-to-end through
+``train_mlframe_models_suite`` (not just that the underlying class works when constructed directly -- see
+``tests/training/composite/test_biz_val_gated_outlier.py`` for that), and that adding it did not disturb dispatch of a pre-existing key ("lgb").
 """
 
 from __future__ import annotations
@@ -87,11 +85,9 @@ def test_gated_outlier_string_key_dispatches_and_fits(tmp_path):
 
     import pandas as pd
 
-    # GatedOutlierEstimator itself never sets feature_names_in_ (its custom fit() skips BaseEstimator's
-    # _validate_data), so getattr(fitted, ...) always misses -- read it off the inner classifier_ it actually
-    # fit instead (same pattern as the sibling registry test, per the 2026-07-13 fix for this exact bug class:
-    # a bare feature-count fallback silently drifts once the suite's preprocessing pipeline transforms/expands
-    # the raw f0/f1/f2 columns before fit).
+    # GatedOutlierEstimator itself never sets feature_names_in_ (its custom fit() skips BaseEstimator's _validate_data), so getattr(fitted, ...) always misses -- read
+    # it off the inner classifier_ it actually fit instead (same pattern as the sibling registry test, per the 2026-07-13 fix for this exact bug class:
+    # a bare feature-count fallback silently drifts once the suite's preprocessing pipeline transforms/expands the raw f0/f1/f2 columns before fit).
     _names = getattr(fitted.classifier_, "feature_names_in_", None)
     cols = list(_names) if _names is not None else ["f0", "f1", "f2"]
     preds = np.asarray(fitted.predict(pd.DataFrame(np.zeros((5, len(cols)), dtype=np.float64), columns=cols)))
@@ -113,11 +109,9 @@ def test_lgb_string_key_dispatch_unaffected_by_gated_outlier_registration(tmp_pa
     import pandas as pd
 
     # Same bug class as ``test_gated_outlier_string_key_dispatches_and_fits`` above (see its comment):
-    # a bare feature-count fallback silently drifts once the suite's preprocessing pipeline expands
-    # the raw f0/f1/f2 columns before fit. ``feature_names_in_`` is only set by sklearn's own
-    # ``_validate_data`` when ``fit()`` receives a DataFrame with column names -- the pipeline here
-    # passes a bare ndarray, so it stays unset while the booster was genuinely trained on more
-    # columns. LightGBM's own ``feature_name_`` reflects the real post-fit feature count either way.
+    # a bare feature-count fallback silently drifts once the suite's preprocessing pipeline expands the raw f0/f1/f2 columns before fit. ``feature_names_in_`` is only
+    # set by sklearn's own ``_validate_data`` when ``fit()`` receives a DataFrame with column names -- the pipeline here passes a bare ndarray, so it stays unset
+    # while the booster was genuinely trained on more columns. LightGBM's own ``feature_name_`` reflects the real post-fit feature count either way.
     _names = getattr(fitted, "feature_names_in_", None)
     if _names is None:
         _names = getattr(fitted, "feature_name_", None)

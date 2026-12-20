@@ -1,17 +1,13 @@
 """Bench: bootstrap-CI n_resamples default for the strongest-baseline CI.
 
 Lever: ``DummyBaselinesConfig.bootstrap_ci_n_resamples`` (default 1000),
-used by ``_compute_bootstrap_ci`` to report a percentile 95% CI (2.5/97.5)
-on the strongest baseline's primary metric, fired only at small n
-(min(n_val, n_test) < bootstrap_ci_threshold=2000).
+used by ``_compute_bootstrap_ci`` to report a percentile 95% CI (2.5/97.5) on the strongest baseline's primary metric, fired only at small n (min(n_val, n_test)
+< bootstrap_ci_threshold=2000).
 
 Question: is 1000 over- or under-kill? A percentile-bootstrap CI bound is
-itself a Monte-Carlo estimate; its only n_resamples-dependent error is the
-MC jitter of the 2.5/97.5 percentile of the resample distribution (the
-DATA-sampling error is fixed by n, independent of n_resamples). So the
-honest metric is: how much does the REPORTED (lo, hi) move when only the
-bootstrap seed changes, at each n_resamples? Plus bias vs a 50k-resample
-reference (the n_resamples->inf bound).
+itself a Monte-Carlo estimate; its only n_resamples-dependent error is the MC jitter of the 2.5/97.5 percentile of the resample distribution (the DATA-sampling
+error is fixed by n, independent of n_resamples). So the honest metric is: how much does the REPORTED (lo, hi) move when only the bootstrap seed changes, at
+each n_resamples? Plus bias vs a 50k-resample reference (the n_resamples->inf bound).
 
 HONEST metric per (scenario, data-seed):
   * reference (lo*, hi*) = percentile bound at B=50000 resamples.
@@ -19,9 +15,8 @@ HONEST metric per (scenario, data-seed):
     measure MC std of lo and hi (jitter) and |mean(lo)-lo*| bias, expressed
     as a FRACTION of the CI half-width (hi*-lo*)/2 -- a scale-free error.
 
-Decision rule: a challenger B flips the default only if it wins the MAJORITY
-of (scenario x data-seed) cells on the honest metric AND the win is
-material (lower B is preferred at a tie since it is cheaper).
+Decision rule: a challenger B flips the default only if it wins the MAJORITY of (scenario x data-seed) cells on the honest metric AND the win is material (lower
+B is preferred at a tie since it is cheaper).
 
 Run:
   python src/mlframe/training/baselines/_benchmarks/bench_bootstrap_ci_n_resamples.py
@@ -134,8 +129,7 @@ def main():
                 cand_err[B] = err
                 rows.append((sc_name, dseed, B, round(err, 5), round(jitter / half, 5), round(bias / half, 5)))
 
-            # the default 1000 is the incumbent; a challenger "wins" the cell
-            # only if its error is materially (>=10% relative) lower than 1000.
+            # the default 1000 is the incumbent; a challenger "wins" the cell only if its error is materially (>=10% relative) lower than 1000.
             best_B = min(cand_err, key=lambda _k: cand_err[_k])
             cell_winner_counts[best_B] += 1
             total_cells += 1

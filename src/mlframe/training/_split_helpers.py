@@ -1,7 +1,6 @@
 """Index-level split helpers for make_train_test_split.
 
-Shape-aware stratified splitting and leakage-free calibration carving, lifted
-from splitting.py so the public splitter stays under the LOC ceiling.
+Shape-aware stratified splitting and leakage-free calibration carving, lifted from splitting.py so the public splitter stays under the LOC ceiling.
 """
 from __future__ import annotations
 
@@ -22,20 +21,17 @@ def _stratified_split(
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Shape-aware stratified split for the no-timestamps row-based path.
 
-    1-D ``stratify_y``: sklearn ``StratifiedShuffleSplit``.
-    2-D ``stratify_y`` (multilabel): ``iterstrat.MultilabelStratifiedShuffleSplit``
-    (lazy-imported, raises with helpful message on missing optional dep).
+    1-D ``stratify_y``: sklearn ``StratifiedShuffleSplit``. 2-D ``stratify_y`` (multilabel): ``iterstrat.MultilabelStratifiedShuffleSplit`` (lazy-imported, raises
+    with helpful message on missing optional dep).
 
     Parameters
     ----------
     indices : np.ndarray (M,)
-        The row indices to split (e.g. arange(N) for the first call,
-        train_idx slice for the second).
+        The row indices to split (e.g. arange(N) for the first call, train_idx slice for the second).
     test_size : float
         Fraction of ``indices`` for the right-hand split (val or test).
     stratify_y : np.ndarray (M,) or (M, K)
-        Labels for stratification, ALIGNED to ``indices`` (caller must
-        slice if indices is not the full range).
+        Labels for stratification, ALIGNED to ``indices`` (caller must slice if indices is not the full range).
     random_state : int | None
 
     Returns
@@ -45,9 +41,8 @@ def _stratified_split(
     if stratify_y.ndim == 1:
         from sklearn.model_selection import StratifiedShuffleSplit
 
-        # Singleton classes (e.g. rare_1pct on a small frame) make sklearn raise the opaque "least populated class has only 1
-        # member" deep inside the splitter. Pre-check and fall back to a non-stratified shuffle split with a clear warning,
-        # matching the graceful degradation of the group / 3-way paths.
+        # Singleton classes (e.g. rare_1pct on a small frame) make sklearn raise the opaque "least populated class has only 1 member" deep inside the splitter. Pre-check
+        # and fall back to a non-stratified shuffle split with a clear warning, matching the graceful degradation of the group / 3-way paths.
         _classes, _counts = np.unique(stratify_y, return_counts=True)
         # sklearn needs at least one row per class on each side of the cut, so more classes than rows on either side is as
         # fatal as a singleton class (a 36-class target carved into a 24-row test side).
@@ -110,18 +105,14 @@ def _stratified_split_3way(
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Single-pass 3-way stratified partition (train / val / test).
 
-    Replaces the two-call ``MultilabelStratifiedShuffleSplit`` pattern (test carve
-    over all N, then val carve over the remainder) -- each of which re-ran the full
-    O(n*K*iters) greedy from scratch -- with ONE greedy pass over all N into three
-    folds. Uses ``iterstrat.IterativeStratification`` directly (the same kernel the
-    shuffle-splitter wraps), so the split stays a valid, leakage-free, label-balanced
-    multilabel split and is deterministic for a fixed seed.
+    Replaces the two-call ``MultilabelStratifiedShuffleSplit`` pattern (test carve over all N, then val carve over the remainder) -- each of which re-ran the full
+    O(n*K*iters) greedy from scratch -- with ONE greedy pass over all N into three folds. Uses ``iterstrat.IterativeStratification`` directly (the same kernel the
+    shuffle-splitter wraps), so the split stays a valid, leakage-free, label-balanced multilabel split and is deterministic for a fixed seed.
 
     Fractions follow the public ``make_train_test_split`` convention: ``test_size`` is a fraction of the whole ``indices`` and ``val_size`` a fraction of
     what remains after the test carve, so val gets ``(1 - test_size) * val_size`` rows and train ``(1 - test_size) * (1 - val_size)``.
 
-    1-D ``stratify_y`` falls back to the exact two-call ``_stratified_split`` path
-    (single-label sklearn carve is already cheap; no greedy re-run to fold).
+    1-D ``stratify_y`` falls back to the exact two-call ``_stratified_split`` path (single-label sklearn carve is already cheap; no greedy re-run to fold).
 
     Returns ``(train_idx, val_idx, test_idx)`` -- all slices of ``indices``.
     """
@@ -154,26 +145,22 @@ def _stratified_split_3way(
     rng.shuffle(perm)
     seed_int = int(rng.randint(0, 2**31 - 1))
     try:
-        # njit port of iterstrat's IterativeStratification (Sechidis 2011): 50.8x measured at 2M rows
-        # (37.6s -> 0.74s), selection-equivalent per-fold/per-label stratification quality (not
-        # bit-identical tie-breaking -- see _iterative_stratification_njit.py's module docstring).
-        # cProfile found the pure-Python reference costing 35% of a 2M-row multilabel fit's wall time.
+        # njit port of iterstrat's IterativeStratification (Sechidis 2011): 50.8x measured at 2M rows (37.6s -> 0.74s), selection-equivalent per-fold/per-label
+        # stratification quality (not bit-identical tie-breaking -- see _iterative_stratification_njit.py's module docstring). cProfile found the pure-Python reference
+        # costing 35% of a 2M-row multilabel fit's wall time.
         from mlframe.utils.rng_scope import numba_rng_scope
 
         from ._iterative_stratification_njit import _iterative_stratification_njit
 
         y_i8 = np.ascontiguousarray(y[perm], dtype=np.int8)
-        # The kernel calls ``np.random.seed`` in njit scope, which sets NUMBA's per-thread global stream
-        # (not numpy's) with no way to snapshot it. Without this scope every later njit kernel on this
-        # thread inherits wherever the splitter's draws left it -- the hazard screen.py already documents.
+        # The kernel calls ``np.random.seed`` in njit scope, which sets NUMBA's per-thread global stream (not numpy's) with no way to snapshot it. Without this scope
+        # every later njit kernel on this thread inherits wherever the splitter's draws left it -- the hazard screen.py already documents.
         with numba_rng_scope(seed_int):
             folds = _iterative_stratification_njit(y_i8, r, seed_int)
     except Exception as _njit_exc:
-        # Zero logging here previously meant a GENUINE njit-kernel bug (not just "numba/the
-        # optional module absent") silently fell back to the ~50x slower pure-Python iterstrat
-        # path with no trail -- indistinguishable from the expected/benign case. Log at WARNING
-        # (not DEBUG) so a real regression in the njit kernel is visible instead of only showing
-        # up as an unexplained slowdown.
+        # Zero logging here previously meant a GENUINE njit-kernel bug (not just "numba/the optional module absent") silently fell back to the ~50x slower pure-Python
+        # iterstrat path with no trail -- indistinguishable from the expected/benign case. Log at WARNING (not DEBUG) so a real regression in the njit kernel is visible
+        # instead of only showing up as an unexplained slowdown.
         logger.warning(
             "_stratified_split_3way: njit _iterative_stratification_njit failed (%s: %s); "
             "falling back to the pure-Python iterstrat path (~50x slower at scale).",
@@ -214,14 +201,11 @@ def _deleak_tied_boundaries(
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Enforce strict timestamp precedence across the time-ordered sequential split.
 
-    Positional slicing can cut through a block of rows that share one timestamp
-    (multi-entity panels: many entities per timestamp), leaving the same value in
-    train AND val (or val AND test) -- a time leak. Move every boundary-tied row
-    to the LATER split so ``max(train_ts) < min(val_ts) <= min(test_ts)`` strictly.
+    Positional slicing can cut through a block of rows that share one timestamp (multi-entity panels: many entities per timestamp), leaving the same value in train
+    AND val (or val AND test) -- a time leak. Move every boundary-tied row to the LATER split so ``max(train_ts) < min(val_ts) <= min(test_ts)`` strictly.
 
-    Forward layout only (train oldest). If the split is not strictly time-ordered
-    (backward val placement -> val oldest), the function is a no-op for the pair
-    whose order is inverted; callers gate on the sequential forward path.
+    Forward layout only (train oldest). If the split is not strictly time-ordered (backward val placement -> val oldest), the function is a no-op for the pair whose
+    order is inverted; callers gate on the sequential forward path.
     """
     train_idx = np.asarray(train_idx)
     val_idx = np.asarray(val_idx)
@@ -232,15 +216,13 @@ def _deleak_tied_boundaries(
         if len(earlier) == 0 or len(later) == 0:
             return earlier, later
         boundary = ts_vals[earlier].max()
-        # Only de-leak when the later split actually starts AT the boundary value
-        # (strict-precedence violation). If later already starts after, nothing to do.
+        # Only de-leak when the later split actually starts AT the boundary value (strict-precedence violation). If later already starts after, nothing to do.
         if ts_vals[later].min() != boundary:
             return earlier, later
         tied = ts_vals[earlier] == boundary
         if tied.all():
-            # The whole earlier split is one timestamp; moving it would empty it.
-            # Leave as-is (degenerate config: single-timestamp train) -- the
-            # empty-split guard / caller handles this.
+            # The whole earlier split is one timestamp; moving it would empty it. Leave as-is (degenerate config: single-timestamp train) -- the empty-split guard / caller
+            # handles this.
             return earlier, later
         moved = earlier[tied]
         kept = earlier[~tied]
@@ -264,14 +246,11 @@ def _carve_calib_from_train(
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Carve a disjoint calibration slice from ``train_idx`` ONLY (never val/test).
 
-    ``calib_size`` is a fraction of the WHOLE dataset (same convention as
-    ``test_size`` / ``val_size``); the slice is taken from the train portion so
-    the base model -- fit on the returned ``train_idx`` -- never sees calib rows.
+    ``calib_size`` is a fraction of the WHOLE dataset (same convention as ``test_size`` / ``val_size``); the slice is taken from the train portion so the base model
+    -- fit on the returned ``train_idx`` -- never sees calib rows.
 
-    Group-aware: when ``groups`` is supplied, whole groups move to calib (no
-    group spans the calib/train boundary). Time-ordered: with ``timestamps`` the
-    calib slice is the OLDEST train rows so the remaining (newer) train rows stay
-    adjacent to val/test on the timeline.
+    Group-aware: when ``groups`` is supplied, whole groups move to calib (no group spans the calib/train boundary). Time-ordered: with ``timestamps`` the calib
+    slice is the OLDEST train rows so the remaining (newer) train rows stay adjacent to val/test on the timeline.
 
     Returns ``(new_train_idx, calib_idx)`` (both unsorted; caller sorts).
     """
@@ -281,8 +260,7 @@ def _carve_calib_from_train(
     n_calib_target = min(n_calib_target, len(train_idx))
 
     if groups is not None:
-        # Move whole groups (oldest-first under timestamps, else random) until the
-        # row budget is met. A group never straddles the calib/train boundary.
+        # Move whole groups (oldest-first under timestamps, else random) until the row budget is met. A group never straddles the calib/train boundary.
         _groups_arr = np.asarray(groups)
         train_groups = _groups_arr[train_idx]
         if timestamps is not None:
@@ -305,8 +283,7 @@ def _carve_calib_from_train(
         return train_idx[_mask], calib_idx
 
     if timestamps is not None:
-        # Oldest train rows form the calib slice; newer train rows stay adjacent
-        # to val/test (temporal honesty preserved).
+        # Oldest train rows form the calib slice; newer train rows stay adjacent to val/test (temporal honesty preserved).
         _ts_vals = pd.Series(timestamps).values
         _order = np.argsort(_ts_vals[train_idx], kind="stable")
         calib_local = _order[:n_calib_target]

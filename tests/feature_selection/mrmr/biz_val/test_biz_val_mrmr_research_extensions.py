@@ -396,14 +396,12 @@ class TestMRMRWiredKnobs:
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X, y = self._toy()
-        # The uaed elbow only needs a >=3-round greedy gains_ trace and a populated support_ (see
-        # ``_fit_impl_core.py``'s uaed_auto_size block) -- neither depends on FE/CV depth, so the same
-        # default-config wall time (dominated by FE search + CV folds, not this tiny n=200/p=5 frame) is
-        # cut with the standard speed knobs without touching the code path under test.
+        # The uaed elbow only needs a >=3-round greedy gains_ trace and a populated support_ (see ``_fit_impl_core.py``'s uaed_auto_size block) -- neither depends on
+        # FE/CV depth, so the same default-config wall time (dominated by FE search + CV folds, not this tiny n=200/p=5 frame) is cut with the standard speed knobs
+        # without touching the code path under test.
         sel = MRMR(uaed_auto_size=True, fe_max_steps=0, cv=2, verbose=0)
         sel.fit(X, y)
-        # The post-fit step is best-effort; passes as long as it does not
-        # raise and the standard fit attributes are populated.
+        # The post-fit step is best-effort; passes as long as it does not raise and the standard fit attributes are populated.
         assert hasattr(sel, "n_features_")
 
     def test_cluster_stability_selection_returns_subset(self):
@@ -449,9 +447,7 @@ class TestMRMRWiredKnobs:
 
 
 class TestJMIMBURInnerLoop:
-    """2026-05-30 Wave 8 inner-loop wire-ins -- JMIM aggregator and BUR
-    bonus are config-disable-able (defaults preserve legacy Fleuret bit-stable).
-    """
+    """2026-05-30 Wave 8 inner-loop wire-ins -- JMIM aggregator and BUR bonus are config-disable-able (defaults preserve legacy Fleuret bit-stable)."""
 
     def _toy(self, n=300, seed=0):
         """Helper that toy."""

@@ -1,15 +1,12 @@
 """Bench v2: aggressive overfit constructions + non-conservative aggregator combos.
 
-Wave-1 bench had slice-stable consistently LOSING (gap -0.05% to -0.45%, p>0.5 always). The
-likely causes are:
+Wave-1 bench had slice-stable consistently LOSING (gap -0.05% to -0.45%, p>0.5 always). The likely causes are:
 
-  - The t-LCB penalty at K=5 + correlation_inflation=1.5 stops too EARLY relative to single-val,
-    cutting off useful late-iter signal.
+  - The t-LCB penalty at K=5 + correlation_inflation=1.5 stops too EARLY relative to single-val, cutting off useful late-iter signal.
   - The patience auto-bump (x1.5 at K=5) tries to compensate but doesn't recover the loss.
   - LGB at moderate scale is already well-regularized -- ES isn't the bottleneck.
 
-This wave tests the OPPOSITE end: hard-to-overfit constructions where ES decisions matter most,
-and aggregator settings that are minimally conservative.
+This wave tests the OPPOSITE end: hard-to-overfit constructions where ES decisions matter most, and aggregator settings that are minimally conservative.
 """
 from __future__ import annotations
 
@@ -202,8 +199,8 @@ def main():
         print(f"  {r['name']:30s} gap={r['gap_pct']:+6.2f}%  p={r['p_value']:.4f}  wins={r['wins']}/{n_seeds}  {sig}")
 
     Path("benchmarks").mkdir(exist_ok=True)
-    Path("benchmarks/slice_es_wave2_bench.json").write_text(json.dumps(results, indent=2))
-    print("\nWritten: benchmarks/slice_es_wave2_bench.json")
+    Path("src/mlframe/_benchmarks/slice_es_wave2_bench.json").write_text(json.dumps(results, indent=2))
+    print("\nWritten: src/mlframe/_benchmarks/slice_es_wave2_bench.json")
 
 
 if __name__ == "__main__":

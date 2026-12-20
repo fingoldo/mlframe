@@ -75,10 +75,9 @@ def test_panel_subsamples_and_labels():
 
 
 def test_panel_crops_heavy_tailed_axis_but_keeps_well_behaved_ones_uncropped():
-    """Production chart: hourly_budget_range (99% of mass under 30, a handful of rows in the hundreds)
-    rendered with a linear y-axis stretched to ~900 -- squashing the whole bulk into a sliver near 0.
-    The panel must crop such an axis to a robust window; a well-behaved feature (has_clear_timeline, a
-    plain 0/1 indicator) must stay uncropped."""
+    """Production chart: hourly_budget_range (99% of mass under 30, a handful of rows in the hundreds) rendered with a linear y-axis stretched to ~900 -- squashing the
+    whole bulk into a sliver near 0. The panel must crop such an axis to a robust window; a well-behaved feature (has_clear_timeline, a plain 0/1 indicator) must
+    stay uncropped."""
     rng = np.random.default_rng(3)
     n = 5000
     has_clear_timeline = rng.integers(0, 2, size=n).astype(float)
@@ -97,10 +96,9 @@ def test_panel_crops_heavy_tailed_axis_but_keeps_well_behaved_ones_uncropped():
 
 
 def test_panel_raises_clean_error_on_x_y_length_mismatch():
-    """A ``y`` shorter than ``X`` (e.g. an ensembling COARSE-gate rescoring call that passes the full-frame X
-    alongside a subset y) used to hit ``rng.choice(n, ...)`` sampling indices up to ``len(X)-1`` then index ``yv``
-    (length ``len(y)``) with them, raising a bare ``IndexError`` deep inside numpy fancy indexing. It now raises a
-    clear ``ValueError`` at the function boundary instead.
+    """A ``y`` shorter than ``X`` (e.g. an ensembling COARSE-gate rescoring call that passes the full-frame X alongside a subset y) used to hit ``rng.choice(n, ...)``
+    sampling indices up to ``len(X)-1`` then index ``yv`` (length ``len(y)``) with them, raising a bare ``IndexError`` deep inside numpy fancy indexing. It now
+    raises a clear ``ValueError`` at the function boundary instead.
     """
     rng = np.random.default_rng(0)
     X = pd.DataFrame({"a": rng.random(2000), "b": rng.random(2000)})
@@ -110,10 +108,9 @@ def test_panel_raises_clean_error_on_x_y_length_mismatch():
 
 
 def test_panel_survives_text_feature_column():
-    """A free-text feature column (e.g. a fuzz-injected 'text_0' skills-keyword column) can't be cast to float64
-    -- CatBoost's own text-feature detection rejects the symmetric cast too, raising "could not convert string
-    to float" (caught live via a fuzz combo with a text feature column reaching this scatter). Must label-encode
-    it via np.unique codes instead of crashing, mirroring error_analysis.py's non-numeric column handling."""
+    """A free-text feature column (e.g. a fuzz-injected 'text_0' skills-keyword column) can't be cast to float64 -- CatBoost's own text-feature detection rejects the
+    symmetric cast too, raising "could not convert string to float" (caught live via a fuzz combo with a text feature column reaching this scatter). Must
+    label-encode it via np.unique codes instead of crashing, mirroring error_analysis.py's non-numeric column handling."""
     rng = np.random.default_rng(0)
     n = 500
     texts = rng.choice(["python cloud swift", "quantum nlp robotics", "rust wasm edge"], size=n)
@@ -142,9 +139,8 @@ def test_compose_picks_top2_by_importance():
 
 
 def test_biz_val_separable_blobs_beat_overlap_control():
-    """A cleanly linearly-separable 2-blob synthetic must score >= 20.0 (measured Fisher J ~32) AND at least 3x the
-    fully-overlapping same-mean control. A regression that mis-computes the pooled within-class scatter or the class
-    means collapses J toward the overlapping baseline.
+    """A cleanly linearly-separable 2-blob synthetic must score >= 20.0 (measured Fisher J ~32) AND at least 3x the fully-overlapping same-mean control. A regression
+    that mis-computes the pooled within-class scatter or the class means collapses J toward the overlapping baseline.
     """
     rng = np.random.default_rng(42)
     n = 2000

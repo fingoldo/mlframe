@@ -1,11 +1,8 @@
 """CPX26: row-chunked paired-bootstrap CI must be bit-identical to the OLD
-monolithic (n_boot, n) draw, and must cap peak temp memory by the block, not
-n_boot*n.
+monolithic (n_boot, n) draw, and must cap peak temp memory by the block, not n_boot*n.
 
-The fix row-chunks the bootstrap to avoid materialising two n_boot*n
-temporaries (~16 GB at n_boot=1000, n=1e6). numpy fills rng.integers
-row-major, so drawing the resamples in contiguous blocks consumes the RNG
-stream in the exact same order -> identical resamples -> identical CI.
+The fix row-chunks the bootstrap to avoid materialising two n_boot*n temporaries (~16 GB at n_boot=1000, n=1e6). numpy fills rng.integers row-major, so drawing
+the resamples in contiguous blocks consumes the RNG stream in the exact same order -> identical resamples -> identical CI.
 """
 
 from __future__ import annotations
@@ -21,12 +18,10 @@ from mlframe.training.composite.compare import _paired_bootstrap_ci, compare_mod
 def _old_monolithic(diff, n_boot, alpha, rng):
     """Pre-CPX26 reference: single (n_boot, n) draw + gather.
 
-    The p-value uses the same ``(count + 1) / (n_boot + 1)`` form as production. This reference exists to pin
-    that ROW-CHUNKING the draw changes nothing -- that is the memory fix it guards -- so it has to differ from
-    production in exactly one respect: how the resamples are materialised. It previously kept the older
-    ``count / n_boot`` form, so when production adopted the +1 correction (which stops a saturated p-value
-    reading as exactly 0.0) this test failed on a statistic it was never guarding, and reported it as the
-    chunked draw not being bit-identical.
+    The p-value uses the same ``(count + 1) / (n_boot + 1)`` form as production. This reference exists to pin that ROW-CHUNKING the draw changes nothing -- that is
+    the memory fix it guards -- so it has to differ from production in exactly one respect: how the resamples are materialised. It previously kept the older ``count
+    / n_boot`` form, so when production adopted the +1 correction (which stops a saturated p-value reading as exactly 0.0) this test failed on a statistic it was
+    never guarding, and reported it as the chunked draw not being bit-identical.
     """
     n = diff.shape[0]
     idx = rng.integers(0, n, size=(n_boot, n))

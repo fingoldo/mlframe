@@ -1,9 +1,8 @@
 """``RFECV.set_params`` and a grouped config object agree, so ``clone`` works and a passed config takes effect.
 
-A config object (``SearchConfig``) holds the same settings as the flat constructor arguments. Changing a flat argument with ``set_params``
-left the config's old value in place, and ``clone`` then re-applied it over the new value and failed sklearn's parameter check, which breaks
-any ``GridSearchCV`` over such a parameter. Passing a config object to ``set_params`` also did nothing, because the flat attributes were
-read only at construction.
+A config object (``SearchConfig``) holds the same settings as the flat constructor arguments. Changing a flat argument with ``set_params`` left the config's old
+value in place, and ``clone`` then re-applied it over the new value and failed sklearn's parameter check, which breaks any ``GridSearchCV`` over such a
+parameter. Passing a config object to ``set_params`` also did nothing, because the flat attributes were read only at construction.
 """
 
 from __future__ import annotations

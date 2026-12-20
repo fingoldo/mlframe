@@ -1,13 +1,11 @@
 """Partial ground truth on real data, by injecting probes drawn to look exactly like the real columns.
 
-Real data has no answer key. That is the whole difficulty with the real leg of this benchmark: it can say
-whether selection pays, and it cannot say what a method recovered, because nobody knows what the right
-answer is. Synthetic beds have an answer key and nobody believes they resemble the problems people have.
+Real data has no answer key. That is the whole difficulty with the real leg of this benchmark: it can say whether selection pays, and it cannot say what a
+method recovered, because nobody knows what the right answer is. Synthetic beds have an answer key and nobody believes they resemble the problems people have.
 
-There is one construction that gets part of both, and it is the design behind the NIPS 2003 feature
-selection challenge: take a real dataset and ADD columns that are known to be irrelevant. Nothing is known
-about the real columns -- some are informative, some are not, and that stays unknown -- but the injected
-ones are irrelevant by construction, because they were drawn without ever looking at the target.
+There is one construction that gets part of both, and it is the design behind the NIPS 2003 feature selection challenge: take a real dataset and ADD columns
+that are known to be irrelevant. Nothing is known about the real columns -- some are informative, some are not, and that stays unknown -- but the injected ones
+are irrelevant by construction, because they were drawn without ever looking at the target.
 
 That gives a one-sided answer key, and one side is enough for the question that matters most:
 
@@ -16,12 +14,10 @@ That gives a one-sided answer key, and one side is enough for the question that 
 * **recall is not measurable and is not reported.** How much of the real signal a method found remains
   unknown; claiming otherwise from this construction would be the error it exists to avoid.
 
-The probes have to be indistinguishable from the real columns on everything except their relationship to
-the target. A probe drawn from a standard normal beside real columns with heavy tails and point masses is
-findable by its marginal alone -- the selector never needs to look at the target, the false-positive rate
-comes out flattering, and the bed has measured nothing. So each probe is drawn by RESAMPLING a real
-column's own values, which reproduces its marginal exactly (every point mass, every tail, every repeated
-value) and destroys its dependence with the target and with the other columns.
+The probes have to be indistinguishable from the real columns on everything except their relationship to the target. A probe drawn from a standard normal beside
+real columns with heavy tails and point masses is findable by its marginal alone -- the selector never needs to look at the target, the false-positive rate
+comes out flattering, and the bed has measured nothing. So each probe is drawn by RESAMPLING a real column's own values, which reproduces its marginal exactly
+(every point mass, every tail, every repeated value) and destroys its dependence with the target and with the other columns.
 """
 
 from __future__ import annotations
@@ -58,10 +54,9 @@ class RealBedWithProbes:
     def truth(self) -> Dict[str, Any]:
         """Return the truth dictionary the harness reads, stating plainly what is and is not known.
 
-        There is no ``base`` key and that is deliberate. The harness treats ``base`` as the answer key and
-        computes recall against it; a key listing the real columns would claim they are all relevant, and
-        a key listing none would claim none are. Neither is known. What IS known travels under its own
-        names, and every consumer has to ask for it explicitly.
+        There is no ``base`` key and that is deliberate. The harness treats ``base`` as the answer key and computes recall against it; a key listing the real columns
+        would claim they are all relevant, and a key listing none would claim none are. Neither is known. What IS known travels under its own names, and every consumer
+        has to ask for it explicitly.
         """
         return {
             "known_irrelevant": list(self.probe_columns),
@@ -78,8 +73,7 @@ def _resample_column(values: np.ndarray, rng: np.random.Generator) -> np.ndarray
 
     Sampling WITH replacement from the column's own values, which reproduces its empirical distribution
     exactly: every point mass, every tail, every repeated value, and the same dtype range. A parametric
-    fit would smooth all of that away and leave a probe a marginal test could separate from the real
-    columns without ever consulting the target.
+    fit would smooth all of that away and leave a probe a marginal test could separate from the real columns without ever consulting the target.
     """
     # The donor pool keeps its missing values: dropping them left probes with no NaN whatever the donor's missingness, so a probe
     # could not match the real column's marginal (audit 04-F21).
@@ -148,9 +142,8 @@ def inject_matched_probes(
 def probe_false_discovery_rate(selected: List[str], probe_columns: Tuple[str, ...]) -> Optional[float]:
     """Return the share of a selection that is known to be wrong, or ``None`` when nothing was selected.
 
-    This is a LOWER bound on the false discovery rate, not an estimate of it: some of the real columns a
-    method selected are probably wrong too, and nothing here can say which. Reported as a bound and named
-    as one, because a bound that gets quoted as an estimate is worse than no number.
+    This is a LOWER bound on the false discovery rate, not an estimate of it: some of the real columns a method selected are probably wrong too, and nothing here
+    can say which. Reported as a bound and named as one, because a bound that gets quoted as an estimate is worse than no number.
     """
     if not selected:
         return None

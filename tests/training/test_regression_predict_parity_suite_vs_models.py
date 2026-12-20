@@ -2,11 +2,9 @@
 ensembles identically.
 
 Two pre-fix divergences:
-  (a) the suite path called ``_resolve_quantile_alphas`` WITHOUT the model-object arg, so disk-loaded
-      quantile bundles could not recover alphas via model introspection -> fix_quantile_crossing was
-      skipped -> crossed quantiles leaked through.
-  (b) the from-models prob-combine omitted ``rrf_k``, replaying RRF with a hardcoded k=60 even when the
-      train side stamped a different k.
+  (a) the suite path called ``_resolve_quantile_alphas`` WITHOUT the model-object arg, so disk-loaded quantile bundles could not recover alphas via model
+      introspection -> fix_quantile_crossing was skipped -> crossed quantiles leaked through.
+  (b) the from-models prob-combine omitted ``rrf_k``, replaying RRF with a hardcoded k=60 even when the train side stamped a different k.
 """
 
 from __future__ import annotations

@@ -1,9 +1,8 @@
 """Multi-scenario bench for the early-stopping eval-set carve fraction (``TrainingSplitConfig.val_size``).
 
-The val set is what early stopping uses to pick the best iteration. Too small => noisy stopping signal (overfit / underfit the iteration count);
-too large => fewer training rows. Current default is 0.1. This bench compares 0.1 vs 0.15 vs 0.2 on an HONEST independent holdout
-(never seen by training nor by the early-stopping val carve) across 5 synthetic scenarios x 3 seeds, with early stopping ON so the val
-carve actually drives iteration selection.
+The val set is what early stopping uses to pick the best iteration. Too small => noisy stopping signal (overfit / underfit the iteration count); too large =>
+fewer training rows. Current default is 0.1. This bench compares 0.1 vs 0.15 vs 0.2 on an HONEST independent holdout (never seen by training nor by the
+early-stopping val carve) across 5 synthetic scenarios x 3 seeds, with early stopping ON so the val carve actually drives iteration selection.
 
 Decision rule (CLAUDE.md "Variant defaults: most ACCURATE first"): flip the default only if an alternative wins on the MAJORITY of
 scenario+seed cells on the honest metric. Else keep 0.1 and record the numbers here (REJECTED != DELETED).
@@ -25,8 +24,7 @@ from mlframe.training.configs import TrainingSplitConfig
 from ._earlystop_bench_shared import make_fte as _make_fte, split as _split
 
 # ----------------------------------------------------------------------------------------
-# Synthetic scenarios. Each returns (train_df, holdout_df, regression).
-# The holdout is an independent split the suite never sees (honest metric).
+# Synthetic scenarios. Each returns (train_df, holdout_df, regression). The holdout is an independent split the suite never sees (honest metric).
 # ----------------------------------------------------------------------------------------
 
 def _scenario_linear_noisy(seed, regression):

@@ -1,11 +1,8 @@
 """Batch MI(X_j; y) backends for the orthogonal-basis FE selectors.
 
-Two interchangeable implementations - the sklearn ``mutual_info_score``
-reference loop and the numba/cupy batch dispatcher routed through
-``hermite_fe.plugin_mi_classif_batch_dispatch`` - plus the import-time
-backend chooser (`_select_mi_backend` / `_MI_BACKEND`) and the public
-``_mi_classif_batch`` entry point the orth-FE family and many sibling
-modules import.
+Two interchangeable implementations - the sklearn ``mutual_info_score`` reference loop and the numba/cupy batch dispatcher routed through
+``hermite_fe.plugin_mi_classif_batch_dispatch`` - plus the import-time backend chooser (`_select_mi_backend` / `_MI_BACKEND`) and the public
+``_mi_classif_batch`` entry point the orth-FE family and many sibling modules import.
 """
 from __future__ import annotations
 
@@ -16,9 +13,11 @@ import functools
 import logging
 
 import numpy as np
+from mlframe.feature_selection.filters._fast_host_ops import finite_columns as _finite_columns  # column finiteness without an X-sized boolean temporary
 
 from mlframe.utils.log_throttle import log_throttle
 from mlframe._numba_parallel_guard import parallel_kernel_entry
+from .._oom_retry import oom_resilient, reraise_oom
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -47,8 +46,7 @@ def contingency_mi_nats(a: np.ndarray, b: np.ndarray) -> float:
 def _mi_classif_batch_sklearn(X: np.ndarray, y: np.ndarray, *, nbins: int = 10) -> np.ndarray:
     """Per-column quantile-bin + plug-in mutual information reference path (the name is historical: it called ``sklearn.metrics.mutual_info_score`` once; ``contingency_mi_nats`` is the same number).
 
-    Kept as the fallback when numba is unavailable AND when the caller
-    explicitly opts out via ``MLFRAME_NUMBA_MI=0``. Returns MI in nats.
+    Kept as the fallback when numba is unavailable AND when the caller explicitly opts out via ``MLFRAME_NUMBA_MI=0``. Returns MI in nats.
     """
     _n, p = X.shape
     # Intentional float64: MI output vector accumulated per column and returned f64 (output contract for the ranking).
@@ -78,11 +76,9 @@ def _mi_classif_batch_sklearn(X: np.ndarray, y: np.ndarray, *, nbins: int = 10) 
 
 
 def _orth_mi_gpu_enabled(*, n: int | None = None, p: int | None = None) -> bool:
-    """STRICT-GPU full-coverage mode: route the orth-FE batch MI through the resident-GPU plugin-MI so the
-    whole FE path runs on the device (MLFRAME_FE_GPU_STRICT / MLFRAME_CMI_GPU). Default OFF -> njit
-    dispatcher. STRICT is a diagnostic FULL-GPU mode (every gateable kernel on the device for nsys GPU-load
-    profiling), not a wall-optimised default - the per-call H2D of host-built candidates is paid here; the
-    wall win needs born-on-device candidates.
+    """STRICT-GPU full-coverage mode: route the orth-FE batch MI through the resident-GPU plugin-MI so the whole FE path runs on the device (MLFRAME_FE_GPU_STRICT /
+    MLFRAME_CMI_GPU). Default OFF -> njit dispatcher. STRICT is a diagnostic FULL-GPU mode (every gateable kernel on the device for nsys GPU-load profiling), not a
+    wall-optimised default - the per-call H2D of host-built candidates is paid here; the wall win needs born-on-device candidates.
 
     ``n``/``p`` (optional): the calling batch's own (rows, cols) shape, forwarded to ``fe_gpu_strict_enabled``
     so the STRICT/AUTO decision is size-aware for THIS call. Omit to preserve the shape-blind default."""
@@ -98,9 +94,8 @@ def _orth_mi_gpu_enabled(*, n: int | None = None, p: int | None = None) -> bool:
 
 
 def _fe_edge_binning_enabled() -> bool:
-    """Whether the CPU orth-MI uses PERCENTILE-EDGE binning (``MLFRAME_FE_EDGE_BINNING``, default OFF -> the
-    legacy RANK binning). Edge matches the GPU twin on tied columns too (full CPU==GPU), but on tie-bearing
-    fixtures it perturbs a razor-edge redundancy decision (the over-drop pin), so it is gated until the
+    """Whether the CPU orth-MI uses PERCENTILE-EDGE binning (``MLFRAME_FE_EDGE_BINNING``, default OFF -> the legacy RANK binning). Edge matches the GPU twin on tied
+    columns too (full CPU==GPU), but on tie-bearing fixtures it perturbs a razor-edge redundancy decision (the over-drop pin), so it is gated until the
     redundancy/admission gate is hardened to absorb a sub-noise MI perturbation. See gate-hardening."""
     import os as _os
     return _os.environ.get("MLFRAME_FE_EDGE_BINNING", "").strip().lower() in ("1", "true", "on", "yes")
@@ -139,43 +134,32 @@ def _retry_mi_column_blocks(X_dense, y_i64, nbins, dense_cols, mis, _n, _dt, e) 
 def _mi_classif_batch_numba(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, rank_binning: bool = False) -> np.ndarray:
     """Numba prange batch MI(X_j; y) for classification.
 
-    Defers to ``plugin_mi_classif_batch_dispatch`` from ``hermite_fe``, which routes (n, k) to the njit
-    prange kernel (CPU, argsort equi-frequency RANK binning) or cupy batch kernel (GPU) via the kernel
-    tuning cache. Bench at p=200 n=2000: ~6ms vs ~317ms for the per-column sklearn loop (~53x speedup).
+    Defers to ``plugin_mi_classif_batch_dispatch`` from ``hermite_fe``, which routes (n, k) to the njit prange kernel (CPU, argsort equi-frequency RANK binning) or
+    cupy batch kernel (GPU) via the kernel tuning cache. Bench at p=200 n=2000: ~6ms vs ~317ms for the per-column sklearn loop (~53x speedup).
 
-    BINNING CHOICE: the CPU default stays RANK binning. The GPU STRICT-residency twin
-    ``_plugin_mi_classif_batch_cuda_resident`` uses PERCENTILE-EDGE binning, and its bit-faithful CPU twin
-    ``_fe_edge_mi.plugin_mi_classif_batch_edge_njit`` is proven equal to it to ~1e-9 on continuous AND tied
-    columns (``test_fe_edge_mi_parity``). Edge and rank agree bit-for-bit ONLY on tie-free data; on tied
-    columns they diverge (rank splits equal values across a bin boundary, edge keeps them together). It is
-    TEMPTING to switch this default to edge so the CPU and GPU FE paths bin identically - but doing so
-    regresses the canonical OVER-DROP pin (``test_private_raw_a_kept_alongside_engineered_multi_seed``,
-    seeds 1-4): on that fixture the ~1e-12 rank-vs-edge MI perturbation, even on continuous data, is enough
-    to push a SPURIOUS cross-signal form ``mul(qubed(a),cbrt(c))`` over the redundancy admission gate, which
-    then drops the genuine private-signal raw ``a`` (verified by causality A/B). The GPU-edge path has the
-    same latent fragility. True CPU==GPU identity therefore needs the redundancy/admission gate HARDENED
-    with a tolerance band (so a sub-noise MI perturbation cannot flip the decision), tracked separately;
-    until then the CPU default keeps rank to avoid the quality regression, and the edge twin is reserved for
-    the FE batcher path where both backends bin edge-identically. See ``_fe_mi_contract``.
+    BINNING CHOICE: the CPU default stays RANK binning. The GPU STRICT-residency twin ``_plugin_mi_classif_batch_cuda_resident`` uses PERCENTILE-EDGE binning, and
+    its bit-faithful CPU twin ``_fe_edge_mi.plugin_mi_classif_batch_edge_njit`` is proven equal to it to ~1e-9 on continuous AND tied columns
+    (``test_fe_edge_mi_parity``). Edge and rank agree bit-for-bit on tie-free data; they diverge where a run of equal values crosses a bin boundary (rank puts
+    it in the bin where it starts, edge in the bin above the edge it equals). It is TEMPTING to switch this default to edge so the CPU and GPU FE paths bin identically - but doing so regresses the
+    canonical OVER-DROP pin (``test_private_raw_a_kept_alongside_engineered_multi_seed``, seeds 1-4): on that fixture the ~1e-12 rank-vs-edge MI perturbation, even
+    on continuous data, is enough to push a SPURIOUS cross-signal form ``mul(qubed(a),cbrt(c))`` over the redundancy admission gate, which then drops the genuine
+    private-signal raw ``a`` (verified by causality A/B). The GPU-edge path has the same latent fragility. True CPU==GPU identity therefore needs the
+    redundancy/admission gate HARDENED with a tolerance band (so a sub-noise MI perturbation cannot flip the decision), tracked separately; until then the CPU
+    default keeps rank to avoid the quality regression, and the edge twin is reserved for the FE batcher path where both backends bin edge-identically. See
+    ``_fe_mi_contract``.
 
-    Handles partial-NaN columns by masking to the finite subset per column,
-    matching ``_mi_classif_batch_sklearn`` semantics. An all-NaN column or a
-    column where every value collapses to a single bin returns 0.0.
+    Handles partial-NaN columns by masking to the finite subset per column, matching ``_mi_classif_batch_sklearn`` semantics. An all-NaN column or a column where
+    every value collapses to a single bin returns 0.0.
 
-    ``rank_binning``: when the caller explicitly requested RANK binning (the
-    STRICT/rank-resident GPU path in ``_mi_classif_batch`` was requested but not taken - e.g. its own
-    ``fe_gpu_strict_enabled(n, p)`` shape floor blocked it), this function must NOT silently substitute the
-    ``_orth_mi_gpu_enabled`` EDGE-binned GPU path below: that gate returns True unconditionally whenever
-    ``MLFRAME_CMI_GPU=1`` (a diagnostic full-GPU-coverage env flag, NOT shape-gated), so a caller requesting
-    rank binning at a shape below the STRICT floor (e.g. n=50000, p=1 - common for the pairwise-modular
-    combiner's per-column MI) silently got edge-binned MI instead, diverging from the CPU/GPU rank-resident
-    paths by as much as ~6%% on tie-heavy integer columns (found via
-    test_sf2_combiner_baseline_and_residue_mi_byte_identical). When ``rank_binning=True`` this skips the
-    edge-binned GPU branch and routes straight to the RANK-binned CPU dispatcher
-    (``plugin_mi_classif_batch_dispatch`` -> ``_quantile_bin_njit``, itself fixed the same day to use a
-    stable sort so its tie order matches ``cp.argsort``'s - see that function's docstring), so
-    ``rank_binning=True`` is now an HONORED contract end-to-end instead of being silently dropped once past
-    the outer STRICT gate.
+    ``rank_binning``: when the caller explicitly requested RANK binning (the STRICT/rank-resident GPU path in ``_mi_classif_batch`` was requested but not taken -
+    e.g. its own ``fe_gpu_strict_enabled(n, p)`` shape floor blocked it), this function must NOT silently substitute the ``_orth_mi_gpu_enabled`` EDGE-binned GPU
+    path below: that gate returns True unconditionally whenever ``MLFRAME_CMI_GPU=1`` (a diagnostic full-GPU-coverage env flag, NOT shape-gated), so a caller
+    requesting rank binning at a shape below the STRICT floor (e.g. n=50000, p=1 - common for the pairwise-modular combiner's per-column MI) silently got
+    edge-binned MI instead, diverging from the CPU/GPU rank-resident paths by as much as ~6%% on tie-heavy integer columns (found via
+    test_sf2_combiner_baseline_and_residue_mi_byte_identical). When ``rank_binning=True`` this skips the edge-binned GPU branch and routes straight to the
+    RANK-binned CPU dispatcher (``plugin_mi_classif_batch_dispatch`` -> ``_quantile_bin_njit``, itself fixed the same day to use a stable sort so its tie order
+    matches ``cp.argsort``'s - see that function's docstring), so ``rank_binning=True`` is now an HONORED contract end-to-end instead of being silently dropped once
+    past the outer STRICT gate.
     """
     with parallel_kernel_entry():
         from .._fe_usability_signal import _crit_np_dtype
@@ -186,27 +170,23 @@ def _mi_classif_batch_numba(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, ra
         y_i64 = np.ascontiguousarray(y, dtype=np.int64)
         # Intentional float64: MI output vector accumulated per column and returned f64 (output contract for the ranking).
         mis = np.zeros(p, dtype=np.float64)
-        # Partition columns into "all-finite" (bulk path) and "partial-NaN"
-        # (per-column fallback). In the hybrid_orth_mi_fe production path the
-        # source frames are nan-filled upstream so partial_idx is empty and
-        # everything goes through the single batch dispatch call.
-        finite_per_col = np.isfinite(X).all(axis=0)
+        # Partition columns into "all-finite" (bulk path) and "partial-NaN" (per-column fallback). In the hybrid_orth_mi_fe production path the source frames are
+        # nan-filled upstream so partial_idx is empty and everything goes through the single batch dispatch call.
+        finite_per_col = _finite_columns(X)
         dense_cols = np.where(finite_per_col)[0]
         partial_cols = np.where(~finite_per_col)[0]
 
         if dense_cols.size:
-            # When EVERY column is finite (the production nan-filled path), the
-            # ``X[:, dense_cols]`` fancy-index is a full (n, p) gather COPY that
-            # reproduces X verbatim - skip it and hand the (already-contiguous)
-            # frame straight to the batch kernel. On a 40k x 200 all-finite frame
-            # this setup dropped 3109ms -> 212ms (~14.6x) across 23 calls; the
-            # gather copy was the entire self-time. Partial-NaN columns still take
-            # the real gather below.
+            # When EVERY column is finite (the production nan-filled path), the ``X[:, dense_cols]`` fancy-index is a full (n, p) gather COPY that reproduces X verbatim -
+            # skip it and hand the (already-contiguous) frame straight to the batch kernel. On a 40k x 200 all-finite frame this setup dropped 3109ms -> 212ms (~14.6x) across
+            # 23 calls; the gather copy was the entire self-time. Partial-NaN columns still take the real gather below.
+            _path = _mi_path_for(_n, int(dense_cols.size), _dt, rank_binning)
+            # the streamed and column-block paths take the matrix one column block at a time, in any layout: a column-major matrix is not first copied whole into
+            # row-major order (1.2 GB at 100000 rows x 3000 columns of float32); the batch paths below still get a row-major copy
             if dense_cols.size == p:
-                X_dense = np.ascontiguousarray(X)
+                X_dense = X if _path in ("streamed", "cpu_blocks") else np.ascontiguousarray(X)
             else:
                 X_dense = np.ascontiguousarray(X[:, dense_cols])
-            _path = _mi_path_for(_n, int(dense_cols.size), _dt, rank_binning)
             _routed = False
             if _path == "streamed":
                 _streamed = _streamed_block_mi(X_dense, y_i64, nbins, _dt)
@@ -216,18 +196,17 @@ def _mi_classif_batch_numba(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, ra
             elif _path == "cpu_blocks":
                 _routed = _cpu_column_blocks_mi(X_dense, y_i64, nbins, mis, dense_cols)
             if not _routed:
+                X_dense = np.ascontiguousarray(X_dense)
                 try:
                     if (not rank_binning) and _orth_mi_gpu_enabled(n=int(_n), p=int(dense_cols.size)):
-                        # Full-residency GPU path -> the FE batcher: VRAM-budget column-chunked, CP-SAT-packed across
-                        # heterogeneous GPUs (multi_gpu_fe_batch_mi collapses to one device on a 1-GPU host). Same
-                        # resident edge-binned plug-in MI as the prior direct _plugin_mi_classif_batch_cuda_resident
-                        # call, so selection is unchanged vs the pre-batcher STRICT path; it only adds VRAM-chunking
+                        # Full-residency GPU path -> the FE batcher: VRAM-budget column-chunked, CP-SAT-packed across heterogeneous GPUs (multi_gpu_fe_batch_mi collapses to one device on
+                        # a 1-GPU host). Same resident edge-binned plug-in MI as the prior direct _plugin_mi_classif_batch_cuda_resident call, so selection is unchanged vs the
+                        # pre-batcher STRICT path; it only adds VRAM-chunking
                         # + multi-GPU. The CPU default branch below stays RANK binning (see the docstring).
                         from .._fe_gpu_batch import multi_gpu_fe_batch_mi
                         from .._fe_gpu_batch._devices import fe_gpu_f32_enabled
-                        # X_dense is the FINITE-filtered dense subset (finite_per_col) -> scrub=False skips cupy's
-                        # full-array nan scan (~12% of the GPU MI wall) that would otherwise be a pure no-op cost here.
-                        # f32 opt-in (MLFRAME_FE_VRAM_F32): ~2.2x faster, selection-equivalent (Spearman rank 1.0).
+                        # X_dense is the FINITE-filtered dense subset (finite_per_col) -> scrub=False skips cupy's full-array nan scan (~12% of the GPU MI wall) that would otherwise be a
+                        # pure no-op cost here. f32 opt-in (MLFRAME_FE_VRAM_F32): ~2.2x faster, selection-equivalent (Spearman rank 1.0).
                         # Intentional float64: GPU f64 MI path: cupy/numpy buffers feeding the f64 MI kernels, dtype contract kept (kernel refactor deferred).
                         _gpu_dt = np.float32 if (fe_gpu_f32_enabled() or X_dense.dtype == np.float32) else np.float64  # a float32 matrix is scored as such: no host up-cast to double and half the upload
                         mis[dense_cols] = multi_gpu_fe_batch_mi(X_dense, y_i64, nbins, scrub=False, dtype=_gpu_dt)
@@ -238,22 +217,17 @@ def _mi_classif_batch_numba(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, ra
                         mis_dense = plugin_mi_classif_batch_dispatch(X_dense, y_i64, nbins)
                         mis[dense_cols] = mis_dense
                 except Exception as e:
-                    logger.debug("_orth_mi_backends.py: suppressed %r", e)
-                    # If the batch path fails for any reason (cupy import error,
-                    # kernel tuning miss, etc.), fall back to sklearn for the
-                    # affected slice rather than poisoning the whole call.
+                    logger.warning("batched MI path failed (%s: %s); retrying in column blocks", type(e).__name__, e)
+                    # If the batch path fails for any reason (cupy import error, kernel tuning miss, etc.), fall back to sklearn for the affected slice rather than poisoning the
+                    # whole call.
                     #
-                    # BUG FOUND AND FIXED (incidental to a profiling cycle): this except was previously
-                    # silent -- no logging at all -- so when the numba/GPU dispatch call fails, the ~53x-slower
-                    # sklearn loop kicks in for that slice with zero diagnostic trail. Confirmed live via a 2M-row
-                    # cProfile (combo `c0056_f76bf491`) that caught `_mi_classif_batch_sklearn` costing 149.3s
-                    # cumtime across 23 calls (~12% of a 1271s run) with no indication of WHY the fast path was
-                    # skipped that often. WARN (visible, not silent) with the exception type/message so a future
-                    # profiling cycle can tell "GPU contention/OOM" from "a genuine kernel-dispatch regression"
-                    # instead of re-discovering this fallback blind every time.
-                    # OOM on the full slice (the (n, cols) float64 batch and its intermediates exceed the memory limit) is not a
-                    # kernel fault: the MI of each column is independent, so the same numba dispatch runs on column blocks sized to
-                    # the RAM budget, with identical values. Only a single column that still fails goes to the sklearn reference.
+                    # BUG FOUND AND FIXED (incidental to a profiling cycle): this except was previously silent -- no logging at all (the WARN now comes from _retry_mi_column_blocks
+                    # below) -- so when the numba/GPU dispatch call fails, the ~53x-slower sklearn loop kicks in for that slice with zero diagnostic trail. Confirmed live via a
+                    # 2M-row cProfile (combo `c0056_f76bf491`) that caught `_mi_classif_batch_sklearn` costing 149.3s cumtime across 23 calls (~12% of a 1271s run) with no indication
+                    # of WHY the fast path was skipped that often. WARN (visible, not silent) with the exception type/message so a future profiling cycle can tell "GPU
+                    # contention/OOM" from "a genuine kernel-dispatch regression" instead of re-discovering this fallback blind every time. OOM on the full slice (the (n, cols)
+                    # float64 batch and its intermediates exceed the memory limit) is not a kernel fault: the MI of each column is independent, so the same numba dispatch runs on
+                    # column blocks sized to the RAM budget, with identical values. Only a single column that still fails goes to the sklearn reference.
                     _retry_mi_column_blocks(X_dense, y_i64, nbins, dense_cols, mis, _n, _dt, e)
 
         if partial_cols.size:
@@ -265,9 +239,8 @@ def _mi_partial_nan_columns(X: np.ndarray, y_i64: np.ndarray, nbins: int, partia
     """Score the partial-NaN columns one at a time (mask to the finite rows, then the batch dispatch); writes into ``mis``."""
     from ..hermite_fe import plugin_mi_classif_batch_dispatch
 
-    # Partial-NaN columns get the per-column path (mask + sklearn). The
-    # production hybrid path nan-fills before calling MI so this branch
-    # is essentially dead code in practice; keep it for API parity.
+    # Partial-NaN columns get the per-column path (mask + sklearn). The production hybrid path nan-fills before calling MI so this branch is essentially dead code in
+    # practice; keep it for API parity.
     for j in partial_cols:
         col = X[:, j]
         finite = np.isfinite(col)
@@ -294,8 +267,7 @@ def _mi_partial_nan_columns(X: np.ndarray, y_i64: np.ndarray, nbins: int, partia
 # - ``MLFRAME_NUMBA_MI=1``  -> force numba batch (raises at first call if numba missing)
 # - unset / any other value -> auto: numba batch when ``hermite_fe.plugin_mi_classif_batch_dispatch``
 #   imports cleanly (the standard case in this repo), sklearn otherwise.
-# Cached because hybrid_orth_mi_fe calls _mi_classif_batch twice per fit and
-# the dispatcher decision is constant per process.
+# Cached because hybrid_orth_mi_fe calls _mi_classif_batch twice per fit and the dispatcher decision is constant per process.
 def _select_mi_backend() -> str:
     """Resolve the ``_mi_classif_batch`` backend: ``MLFRAME_NUMBA_MI`` env override, else auto-detect via a trial import of the numba dispatcher, falling back to sklearn."""
     import os as _os
@@ -304,31 +276,23 @@ def _select_mi_backend() -> str:
         return "sklearn"
     if flag in ("1", "true", "on", "yes"):
         return "numba"
-    # auto: try-import the numba dispatcher; on failure (e.g. numba absent
-    # in a stripped-down install) fall back to sklearn rather than crashing
-    # at first call.
+    # auto: try-import the numba dispatcher; on failure (e.g. numba absent in a stripped-down install) fall back to sklearn rather than crashing at first call.
     try:
         from ..hermite_fe import plugin_mi_classif_batch_dispatch  # noqa: F401
         return "numba"
     except ImportError as e:
-        # Genuinely no numba dispatcher available (e.g. a stripped-down install without numba) -- the
-        # sklearn reference loop is the correct, only-viable fallback here.
+        # Genuinely no numba dispatcher available (e.g. a stripped-down install without numba) -- the sklearn reference loop is the correct, only-viable fallback here.
         logger.debug("_select_mi_backend: numba dispatcher import failed, falling back to the sklearn backend: %s", e)
         return "sklearn"
     except Exception as e:
-        # BUG FOUND AND FIXED (incidental to a profiling cycle): the prior bare ``except
-        # Exception`` here caught EVERY exception the trial import could raise, including a transient
-        # device/driver fault surfaced while importing ``hermite_fe`` (which probes CUDA availability at
-        # import time) -- unrelated to whether the CPU njit dispatcher itself works. Because this
-        # function's result is cached ONCE per process into the module-level ``_MI_BACKEND`` (see the
-        # comment above this function), a single transient hiccup silently downgraded the ENTIRE process
-        # to the sklearn reference loop for its whole lifetime -- confirmed live via a 2M-row cProfile
-        # (combo `c0094_5637be0a`) that caught `_mi_classif_batch_sklearn` costing 161.8s cumtime / 19
-        # calls (~8.5s/call) on a heavily GPU-contended run, while a clean process import resolves
-        # `_MI_BACKEND` to `"numba"` correctly. A non-ImportError failure here says nothing about the CPU
-        # njit path; WARN (visible, not debug-buried) and default to `"numba"` rather than permanently
-        # paying a ~100x-slower fallback for an unrelated, transient fault. Set MLFRAME_NUMBA_MI=0 to
-        # force sklearn explicitly if that is genuinely desired.
+        # BUG FOUND AND FIXED (incidental to a profiling cycle): the prior bare ``except Exception`` here caught EVERY exception the trial import could raise, including a
+        # transient device/driver fault surfaced while importing ``hermite_fe`` (which probes CUDA availability at import time) -- unrelated to whether the CPU njit
+        # dispatcher itself works. Because this function's result is cached ONCE per process into the module-level ``_MI_BACKEND`` (see the comment above this function),
+        # a single transient hiccup silently downgraded the ENTIRE process to the sklearn reference loop for its whole lifetime -- confirmed live via a 2M-row cProfile
+        # (combo `c0094_5637be0a`) that caught `_mi_classif_batch_sklearn` costing 161.8s cumtime / 19 calls (~8.5s/call) on a heavily GPU-contended run, while a clean
+        # process import resolves `_MI_BACKEND` to `"numba"` correctly. A non-ImportError failure here says nothing about the CPU njit path; WARN (visible, not
+        # debug-buried) and default to `"numba"` rather than permanently paying a ~100x-slower fallback for an unrelated, transient fault. Set MLFRAME_NUMBA_MI=0 to force
+        # sklearn explicitly if that is genuinely desired.
         logger.warning(
             "_select_mi_backend: numba dispatcher trial import raised a non-ImportError (%s: %s) -- likely "
             "a transient device/driver fault unrelated to the CPU njit dispatcher; defaulting to 'numba' "
@@ -366,10 +330,9 @@ def _device_error_classes() -> tuple:
 def _resident_labels(y: Any, cp: Any) -> tuple:
     """Device label vector plus ``(y_min, n_classes)`` for the resident plug-in MI: a device ``y`` is used in place (min/max read in ONE bounded D2H); a host fit-constant ``y`` rides the content-keyed resident cache and its min/max come from the host."""
     if isinstance(y, cp.ndarray):
-        # DEVICE-BORN y (Phase-1 residency): a resident caller (the conditional gate's rank-prune,
-        # threading a DEVICE-sliced label vector) hands an already-resident cupy y -> use it in place, so
-        # the per-split y subset never crosses H2D at the y_mi_classif site (the 14+10 distinct hi/lo
-        # subsamples the gate loop uploaded). y_min / n_classes read on-device (bounded scalar D2H).
+        # DEVICE-BORN y (Phase-1 residency): a resident caller (the conditional gate's rank-prune, threading a DEVICE-sliced label vector) hands an already-resident cupy
+        # y -> use it in place, so the per-split y subset never crosses H2D at the y_mi_classif site (the 14+10 distinct hi/lo subsamples the gate loop uploaded). y_min /
+        # n_classes read on-device (bounded scalar D2H).
         yd = y.astype(cp.int64, copy=False).ravel()
         if yd.size:
             _ymin, _ymax = (int(_v) for _v in cp.asnumpy(cp.stack([yd.min(), yd.max()])))  # one D2H
@@ -381,36 +344,28 @@ def _resident_labels(y: Any, cp: Any) -> tuple:
         _yi = np.ascontiguousarray(np.asarray(y)).astype(np.int64).ravel()
         from .._fe_resident_operands import resident_operand
         yd = resident_operand(_yi, "y_mi_classif", dtype=np.int64)
-        # y is a fit-constant: derive y_min / n_classes on the HOST (cheap O(n) pass) and pass them down so
-        # the resident plug-in skips the per-call GPU cp.min + cp.max + stack reduction (nsys's #1
-        # cuLaunchKernel source on this STRICT MI path, hit by every gate-grid / pairwise / perm-null /
-        # chunked caller). Same data -> identical min/max -> bit-identical bincount layout and MI.
+        # y is a fit-constant: derive y_min / n_classes on the HOST (cheap O(n) pass) and pass them down so the resident plug-in skips the per-call GPU cp.min + cp.max +
+        # stack reduction (nsys's #1 cuLaunchKernel source on this STRICT MI path, hit by every gate-grid / pairwise / perm-null / chunked caller). Same data -> identical
+        # min/max -> bit-identical bincount layout and MI.
         _ymin = int(_yi.min()) if _yi.size else 0
         _ncls = (int(_yi.max()) - _ymin + 1) if _yi.size else 1
     return yd, _ymin, _ncls
 
 def _strict_resident_mi(X: Any, y: Any, nbins: int, rank_binning: bool, return_device: bool = False) -> Any:
     """GPU-STRICT resident plug-in MI of a candidate batch; None when STRICT is off, cupy / the strict module is absent, or a genuine device fault occurred (caller runs the CPU path). ``return_device``:
-    the ``(K,)`` MI vector stays on the device (double precision) for a caller that scores several blocks and reads them together."""
+    the ``(K,)`` MI vector stays on the device (double) for a caller that scores several blocks and reads them together."""
     # bench-attempt-rejected (2026-06-23, GTX 1050 Ti, F2 100k MRMR wall /loop "drive CPU share -> 0"):
-    # tried routing this CPU njit batch-MI (the #1 mlframe CPU-compute kernel: cProfile tottime 3.05s of a
-    # 34.8s warm F2 100k fit, 157 calls via plugin_mi_classif_batch_dispatch, callers = _conditional_gate_fe
-    # best_existing_op_mi / _gate_grid_mi ~2.1s + _pairwise_modular_fe._mi 0.35s + _unified_fe_gate, each
-    # building a FRESH host candidate matrix one-shot) to its GPU twin _plugin_mi_classif_batch_cuda.
-    # ISOLATED A/B (fresh-host-array, WITH H2D) at n=100k showed GPU ~2-3x FASTER (k=14 45.8->20.1ms,
-    # k=5 28.5->8.1ms, k=30 106->39ms) - but END-TO-END is a LOSS: MLFRAME_MI_BACKEND=cuda (forces every
-    # batch dispatch to GPU) measured 34.8s -> 36.0s wall. The per-call H2D of each freshly-built host
-    # matrix + GPU contention with the already-resident pair kernels eats the isolated speedup (the classic
-    # "isolated-kernel microbench lies" trap; see plugin_mi_classif_batch_dispatch ground-truth note).
-    # Selection WAS byte-identical under the force (F2 100k recipe hash 962a4c7b / produced e92339f7 both
-    # match njit - the percentile-edge GPU binning is selection-equivalent here despite ~1e-4 ULP MI drift),
-    # so the ONLY blocker is the wall regression. A real win needs the candidate matrices GPU-RESIDENT
-    # (eliminating the per-call H2D the microbench omits) - the matrix-native FE replatform, tracked
-    # separately; a dispatch flag alone cannot win.
-    # residency-blocker quantified (MRMR FE wall /loop iter14 - "complete end-to-end GPU
-    # residency for the dominant CPU MI"): the FE-PAIR path is ALREADY fully resident (verified: 47/47
-    # _dispatch_batch_mi_with_noise_gate calls hit take_resident_codes -> batch_mi_with_noise_gate_cuda_-
-    # resident with device codes in place, 0 H2D), so the pair-MI is NOT the remaining CPU cost. The #1 CPU
+    # tried routing this CPU njit batch-MI (the #1 mlframe CPU-compute kernel: cProfile tottime 3.05s of a 34.8s warm F2 100k fit, 157 calls via
+    # plugin_mi_classif_batch_dispatch, callers = _conditional_gate_fe best_existing_op_mi / _gate_grid_mi ~2.1s + _pairwise_modular_fe._mi 0.35s + _unified_fe_gate,
+    # each building a FRESH host candidate matrix one-shot) to its GPU twin _plugin_mi_classif_batch_cuda. ISOLATED A/B (fresh-host-array, WITH H2D) at n=100k showed
+    # GPU ~2-3x FASTER (k=14 45.8->20.1ms, k=5 28.5->8.1ms, k=30 106->39ms) - but END-TO-END is a LOSS: MLFRAME_MI_BACKEND=cuda (forces every batch dispatch to GPU)
+    # measured 34.8s -> 36.0s wall. The per-call H2D of each freshly-built host matrix + GPU contention with the already-resident pair kernels eats the isolated
+    # speedup (the classic "isolated-kernel microbench lies" trap; see plugin_mi_classif_batch_dispatch ground-truth note). Selection WAS byte-identical under the
+    # force (F2 100k recipe hash 962a4c7b / produced e92339f7 both match njit - the percentile-edge GPU binning is selection-equivalent here despite ~1e-4 ULP MI
+    # drift), so the ONLY blocker is the wall regression. A real win needs the candidate matrices GPU-RESIDENT (eliminating the per-call H2D the microbench omits) -
+    # the matrix-native FE replatform, tracked separately; a dispatch flag alone cannot win. residency-blocker quantified (MRMR FE wall /loop iter14 - "complete
+    # end-to-end GPU residency for the dominant CPU MI"): the FE-PAIR path is ALREADY fully resident (verified: 47/47 _dispatch_batch_mi_with_noise_gate calls hit
+    # take_resident_codes -> batch_mi_with_noise_gate_cuda_- resident with device codes in place, 0 H2D), so the pair-MI is NOT the remaining CPU cost. The #1 CPU
     # kernel _plugin_mi_classif_batch_njit (2.94s tottime / 34.7s wall, 157 calls) is UNROUTABLE to a resident
     # GPU MI for TWO independent structural reasons, measured this iter:
     #   (1) NO DEVICE CODES TO HAND OFF. Every one of the 157 candidate matrices is built on the HOST with
@@ -433,18 +388,14 @@ def _strict_resident_mi(X: Any, y: Any, nbins: int, rank_binning: bool, return_d
     #       CPU on this path absent that replatform. cProfile remainder (34.7s wall): _plugin_mi 2.94s,
     #       gpu_materialise_discretize_codes_host 1.12s (GPU launch/sync, already resident), _pair_combo_mi
     #       1.03s, permutation-null/CMI njit ~1.9s (orchestration), the rest one-time JIT + cuda driver.
-    # FULL GPU-RESIDENCY (STRICT). Priority #1 is that the FE path runs entirely on the GPU with
-    # no CPU MI compute. Under MLFRAME_FE_GPU_STRICT the batch MI routes to the resident GPU plug-in kernel
-    # (host candidate matrix -> device once -> resident percentile-edge binning + plug-in MI), so EVERY
-    # _mi_classif_batch caller (gate-grid, pairwise-modular, perm-null, unified-gate, chunked) becomes GPU.
-    # Selection-equivalent to the CPU njit (percentile-edge vs rank binning; recipe-hash byte-identical in the
-    # bench-note force-test). Falls back to the CPU njit on any GPU failure / when STRICT is off (the default
-    # path stays byte-for-byte the numba batch). Launches rise (priority #2) but residency is the goal.
-    # Narrow device-fault set (FIX1): the prior broad ``except Exception: pass`` here
-    # SWALLOWED the ValueError that ``_assert_codes_in_range`` raises on a -1 / out-of-range code,
-    # silently degrading a genuine OOB (illegal-address) bug to the CPU njit and DEFEATING the guard
-    # added in 6c127567. Catch only genuine cupy/device faults below so a true device error still
-    # falls back to CPU, while a ValueError/IndexError (real OOB / logic bug) propagates to surface.
+    # FULL GPU-RESIDENCY (STRICT). Priority #1 is that the FE path runs entirely on the GPU with no CPU MI compute. Under MLFRAME_FE_GPU_STRICT the batch MI routes to
+    # the resident GPU plug-in kernel (host candidate matrix -> device once -> resident percentile-edge binning + plug-in MI), so EVERY _mi_classif_batch caller
+    # (gate-grid, pairwise-modular, perm-null, unified-gate, chunked) becomes GPU. Selection-equivalent to the CPU njit (percentile-edge vs rank binning; recipe-hash
+    # byte-identical in the bench-note force-test). Falls back to the CPU njit on any GPU failure / when STRICT is off (the default path stays byte-for-byte the numba
+    # batch). Launches rise (priority #2) but residency is the goal.
+    # Narrow device-fault set (FIX1): the prior broad ``except Exception: pass`` here SWALLOWED the ValueError that ``_assert_codes_in_range`` raises on a -1 /
+    # out-of-range code, silently degrading a genuine OOB (illegal-address) bug to the CPU njit and DEFEATING the guard added in 6c127567. Catch only genuine
+    # cupy/device faults below so a true device error still falls back to CPU, while a ValueError/IndexError (real OOB / logic bug) propagates to surface.
     _DEV_ERRS = _device_error_classes()
     _strict_on = False
     try:
@@ -458,10 +409,9 @@ def _strict_resident_mi(X: Any, y: Any, nbins: int, rank_binning: bool, return_d
             _strict_on = True
             from mlframe.feature_selection.filters.hermite_fe.shared import plugin_mi_classif_batch_cuda_resident as _plugin_mi_classif_batch_cuda_resident
 
-            # RESIDENT-INPUT fast path: a device-born caller may hand an ALREADY-RESIDENT cupy candidate matrix
-            # (built on device from the resident raw operands) - use it as-is so it never re-crosses H2D at this
-            # :311 site. (It also fixes a latent crash: np.asarray on a cupy array raises, so the host path below
-            # must NOT run for a device input.) Host ndarray inputs take the exact prior upload path.
+            # RESIDENT-INPUT fast path: a device-born caller may hand an ALREADY-RESIDENT cupy candidate matrix (built on device from the resident raw operands) - use it
+            # as-is so it never re-crosses H2D at this :311 site. (It also fixes a latent crash: np.asarray on a cupy array raises, so the host path below must NOT run for a
+            # device input.) Host ndarray inputs take the exact prior upload path.
             _keep_f32 = _strict_mi_keeps_float32(X)
             if _keep_f32:
                 # A float32 candidate matrix stays float32 on the device: the radix select, the transpose and the copy no longer widen it to double (about half of a 500-candidate gate pass).
@@ -479,20 +429,16 @@ def _strict_resident_mi(X: Any, y: Any, nbins: int, rank_binning: bool, return_d
                 Xd = upload_as_float64(cp, X)  # Intentional float64: the strict-resident MI kernels take float64 operands
             if Xd.ndim == 1:
                 Xd = Xd[:, None]
-            # X is the per-candidate batch (transient, device-bound only for this call) -> NOT cached. y is a
-            # FIT-CONSTANT re-uploaded on every gate-grid / pairwise / perm-null / chunked call (H2D
-            # instrumentation: 54x / 86 MB on a 250k F2 strict fit). Read it from the resident operand cache
-            # keyed on the y array identity + content fingerprint so it is uploaded ONCE per fit
-            # (selection-equivalent: same int64 labels, just not re-uploaded).
+            # X is the per-candidate batch (transient, device-bound only for this call) -> NOT cached. y is a FIT-CONSTANT re-uploaded on every gate-grid / pairwise /
+            # perm-null / chunked call (H2D instrumentation: 54x / 86 MB on a 250k F2 strict fit). Read it from the resident operand cache keyed on the y array identity +
+            # content fingerprint so it is uploaded ONCE per fit (selection-equivalent: same int64 labels, just not re-uploaded).
             yd, _ymin, _ncls = _resident_labels(y, cp)
             if rank_binning and _keep_f32:
                 Xd = Xd.astype(cp.float64)  # Intentional float64: the rank-binned gate MI route reads double
                 _keep_f32 = False
-            # GATE MI rank route: when the caller is the conditional gate (rank_binning=True) AND the resident
-            # opt-in is on, bin by argsort equi-frequency RANK so the STRICT gate MI byte-matches the CPU njit
-            # rank MI on the gate's heavily-tied columns (edge would lump tied zeros into one bin -> lower MI).
-            # Returns None on any GPU failure -> the exact CPU njit rank path below. The FE-candidate path
-            # leaves rank_binning=False so the radix-edge resident MI is untouched.
+            # GATE MI rank route: when the caller is the conditional gate (rank_binning=True) AND the resident opt-in is on, bin by argsort equi-frequency RANK so the STRICT
+            # gate MI byte-matches the CPU njit rank MI on the gate's heavily-tied columns (edge would lump tied zeros into one bin -> lower MI). Returns None on any GPU
+            # failure -> the exact CPU njit rank path below. The FE-candidate path leaves rank_binning=False so the radix-edge resident MI is untouched.
             if rank_binning:
                 try:
                     from .._gpu_strict_fe import fe_gpu_strict_resident_enabled
@@ -550,7 +496,8 @@ def _strict_resident_vector(X: Any, y: Any, nbins: int, rank_binning: bool) -> O
 
 def _strict_mi_in_room_blocks(X: Any, y: Any, nbins: int, rank_binning: bool) -> Optional[np.ndarray]:
     """The resident MI of ``X``, scored in column blocks sized from the room of the pool the thread allocates from when the whole matrix would not fit it (inside a stage slot the room is a few hundred MB): each column's
-    MI depends on that column and the labels only, so the blocks give the values of one call. A matrix that fits is scored in one call, as before; ``None`` (the caller's CPU path) when a block fails."""
+    MI depends on that column and the labels only, so the blocks give the values of one call. A matrix that fits is scored in one call, as before; ``None`` (the caller's CPU path) when a block fails.
+    """
     if X.ndim < 2 or int(X.shape[1]) < 2:
         return _strict_resident_vector(X, y, nbins, rank_binning)
     try:
@@ -593,13 +540,38 @@ def _column_memo_keys(X: Any, y: Any, nbins: int, rank_binning: bool) -> "Option
 
     y_flat = np.ascontiguousarray(y).ravel()
     y_sig = operand_signature(y_flat.astype(np.int64, copy=False) if y_flat.dtype.kind in "iub" else y_flat)  # integer labels of any width are one key
-    return [("raw_col_mi", operand_signature(np.ascontiguousarray(X[:, j])), y_sig, int(nbins), bool(rank_binning)) for j in range(X.shape[1])]
+    return [("raw_col_mi", sig, y_sig, int(nbins), bool(rank_binning)) for sig in _column_signatures(X)]
+
+
+_SIGNATURE_BLOCK_COLUMNS = 256  # columns per transposed block hashed at once (30 MB at 30000 rows, float32)
+
+
+def _column_signatures(X: np.ndarray) -> list:
+    """``operand_signature(np.ascontiguousarray(X[:, j]))`` of every column: a row-major matrix is transposed a block of columns at a time by the tiled transpose (a strided copy per column was 0.65 s of
+    hashing at 30000 x 2000, the transposed block 0.21 s); the rows of the block are those contiguous columns, byte for byte."""
+    from .._fe_resident_operands import operand_signature
+
+    if X.dtype in (np.float32, np.float64):  # Intentional float64: dtype dispatch, not a cast
+        # float32 / double: the 128-bit column hash read from the matrix in place (the tiled transposed blocks cost 0.9 s of a 100000 x 1000 fit over 33 calls); integers keep the exact byte hash
+        from .._column_content_hash import column_hashes_host
+
+        return [(X.dtype.str, (int(X.shape[0]),), h1, h2) for h1, h2 in column_hashes_host(X).tolist()]
+    if X.flags.f_contiguous or X.shape[1] < 2:
+        return [operand_signature(np.ascontiguousarray(X[:, j])) for j in range(X.shape[1])]
+    from .._fast_host_ops import rows_of_columns
+
+    out: list = []
+    for c0 in range(0, X.shape[1], _SIGNATURE_BLOCK_COLUMNS):
+        block = rows_of_columns([X[:, j] for j in range(c0, min(X.shape[1], c0 + _SIGNATURE_BLOCK_COLUMNS))])
+        out.extend(operand_signature(block[r]) for r in range(block.shape[0]))
+    return out
 
 
 def _mi_classif_batch(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, rank_binning: bool = False) -> np.ndarray:
     """Batch MI(X_j; y) for classification target (:func:`_mi_classif_batch_uncached`), the columns an earlier call of this fit already scored taken from the per-column memo.
 
-    A matrix whose columns are all known never reaches the device; when some are known, the rest are scored as one block. The memo lives with the resident-operand caches and is dropped with them."""
+    A matrix whose columns are all known never reaches the device; when some are known, the rest are scored as one block. The memo lives with the resident-operand caches and is dropped with them.
+    """
     keys = _column_memo_keys(X, y, nbins, rank_binning)
     if keys is None:
         return _mi_classif_batch_uncached(X, y, nbins=nbins, rank_binning=rank_binning)
@@ -622,41 +594,29 @@ def _mi_classif_batch(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, rank_bin
 def _mi_classif_batch_uncached(X: np.ndarray, y: np.ndarray, *, nbins: int = 10, rank_binning: bool = False) -> np.ndarray:
     """Batch MI(X_j; y) for classification target.
 
-    ``rank_binning`` (GATE MI ONLY, default False): the STRICT-residency MI core bins by percentile EDGES,
-    which does NOT byte-match the CPU njit RANK binning the conditional-gate scoring uses on heavily-tied
-    columns (the gate_mask output ``1[c>0]*a`` is ~50% exact zeros). When ``rank_binning=True`` AND the
-    resident opt-in ``MLFRAME_FE_GPU_STRICT_RESIDENT`` is on, the resident MI is computed over RANK codes
-    (argsort equi-frequency, ``_gpu_resident_rank_bin``) so the gate STRICT MI matches the CPU rank MI. The
-    FE-candidate path leaves this False -> the edge path is untouched. Falls back to the CPU njit rank path on
-    any GPU failure; default flag-off is byte-for-byte unchanged regardless of this flag.
+    ``rank_binning`` (GATE MI ONLY, default False): the STRICT-residency MI core bins by percentile EDGES, which does NOT byte-match the CPU njit RANK binning the
+    conditional-gate scoring uses on heavily-tied columns (the gate_mask output ``1[c>0]*a`` is ~50% exact zeros). When ``rank_binning=True`` AND the resident
+    opt-in ``MLFRAME_FE_GPU_STRICT_RESIDENT`` is on, the resident MI is computed over RANK codes (argsort equi-frequency, ``_gpu_resident_rank_bin``) so the gate
+    STRICT MI matches the CPU rank MI. The FE-candidate path leaves this False -> the edge path is untouched. Falls back to the CPU njit rank path on any GPU
+    failure; default flag-off is byte-for-byte unchanged regardless of this flag.
 
-    Layer 31: routes to the numba prange batch dispatcher
-    (``_mi_classif_batch_numba``) when available — ~53x speedup at
-    p=200 n=2000 over the per-column sklearn loop, bit-equivalent to within
-    machine epsilon (< 2e-15 across 40 seeds). Set ``MLFRAME_NUMBA_MI=0``
-    to force the sklearn reference if a downstream regression demands it.
+    Layer 31: routes to the numba prange batch dispatcher (``_mi_classif_batch_numba``) when available — ~53x speedup at p=200 n=2000 over the per-column sklearn
+    loop, bit-equivalent to within machine epsilon (< 2e-15 across 40 seeds). Set ``MLFRAME_NUMBA_MI=0`` to force the sklearn reference if a downstream regression
+    demands it.
 
-    Idea #18 (2026-06-10) - bench-rejected, default OFF: an inverse-prior
-    class-balanced MI was added to test whether plain plug-in MI under-RANKS
-    rare-class-discriminative features under imbalance. It does NOT: balancing is
-    a near-uniform multiplicative rescale (Kendall tau 0.989 vs plain), so it
-    almost never changes the rank-based selection, and where it does (13/120
-    imbalanced frames) the downstream rare-class AP is a net-negative coin-flip
-    (mean dAP -0.0037). Kept opt-in via ``MLFRAME_FE_IMBALANCE_MI=on`` (default
-    ``off`` => this branch is skipped and the path is byte-for-byte the plain MI
-    below). Full numbers in ``_imbalance_mi`` module docstring + the regression
-    test ``tests/feature_selection/test_imbalance_mi.py``.
+    Idea #18 (2026-06-10) - bench-rejected, default OFF: an inverse-prior class-balanced MI was added to test whether plain plug-in MI under-RANKS
+    rare-class-discriminative features under imbalance. It does NOT: balancing is a near-uniform multiplicative rescale (Kendall tau 0.989 vs plain), so it almost
+    never changes the rank-based selection, and where it does (13/120 imbalanced frames) the downstream rare-class AP is a net-negative coin-flip (mean dAP
+    -0.0037). Kept opt-in via ``MLFRAME_FE_IMBALANCE_MI=on`` (default ``off`` => this branch is skipped and the path is byte-for-byte the plain MI below). Full
+    numbers in ``_imbalance_mi`` module docstring + the regression test ``tests/feature_selection/test_imbalance_mi.py``.
     """
-    # A resident caller (row-argmax / conditional-gate scorer) may hand a genuinely 1-D candidate column (numpy
-    # or cupy) on the assumption this function reshapes it to a single-column batch - true INSIDE the
-    # GPU-STRICT branch below (``if Xd.ndim == 1: Xd = Xd[:, None]``), but GPU-STRICT is off by default, in
-    # which case the array fell through unreshaped to ``_mi_classif_batch_numba``'s ``_n, p = X.shape``, which
-    # assumes 2-D and raised "not enough values to unpack (expected 2, got 1)" on a 1-D shape. Normalise once,
-    # unconditionally, at the single choke point instead of relying on the STRICT-only reshape.
+    # A resident caller (row-argmax / conditional-gate scorer) may hand a genuinely 1-D candidate column (numpy or cupy) on the assumption this function reshapes it
+    # to a single-column batch - true INSIDE the GPU-STRICT branch below (``if Xd.ndim == 1: Xd = Xd[:, None]``), but GPU-STRICT is off by default, in which case the
+    # array fell through unreshaped to ``_mi_classif_batch_numba``'s ``_n, p = X.shape``, which assumes 2-D and raised "not enough values to unpack (expected 2, got
+    # 1)" on a 1-D shape. Normalise once, unconditionally, at the single choke point instead of relying on the STRICT-only reshape.
     if X.ndim == 1:
         X = X[:, None]
-    # Fast OFF short-circuit (the default): a single env read, no import / no
-    # bincount, so the common path is byte-for-byte and ~free vs plain numba.
+    # Fast OFF short-circuit (the default): a single env read, no import / no bincount, so the common path is byte-for-byte and ~free vs plain numba.
     import os as _os
     if _os.environ.get("MLFRAME_FE_IMBALANCE_MI", "").strip().lower() in ("on", "1", "true", "yes", "auto"):
         class_w = _maybe_class_weights(y)  # opt-in only
@@ -667,9 +627,8 @@ def _mi_classif_batch_uncached(X: np.ndarray, y: np.ndarray, *, nbins: int = 10,
     strict_mi = _strict_mi_in_room_blocks(X, y, nbins, rank_binning)
     if strict_mi is not None:
         return strict_mi
-    # A RESIDENT-INPUT caller (device-born matrix or the gate / row-argmax scorer that threads a resident cupy
-    # candidate) may reach this CPU fallback on a genuine device fault -> bring the operands back to host so the
-    # njit / sklearn path actually runs instead of crashing on ``np.asarray(cupy)``. Host inputs pass through.
+    # A RESIDENT-INPUT caller (device-born matrix or the gate / row-argmax scorer that threads a resident cupy candidate) may reach this CPU fallback on a genuine
+    # device fault -> bring the operands back to host so the njit / sklearn path actually runs instead of crashing on ``np.asarray(cupy)``. Host inputs pass through.
     try:
         import cupy as _cp_fb
         if isinstance(X, _cp_fb.ndarray):
@@ -728,6 +687,7 @@ def _streamed_block_mi(X_dense, y_i64, nbins, dtype):
         return None
 
 
+@oom_resilient
 def _block_mi_gpu_fn():
     """The cupy batch MI for column blocks on the OOM fallback, or None when CUDA is unavailable or globally disabled.
 
@@ -741,15 +701,15 @@ def _block_mi_gpu_fn():
         from .._hermite_fe_mi import _plugin_mi_classif_batch_cuda
         return _plugin_mi_classif_batch_cuda
     except Exception as _exc:  # fallback: CUDA MI is optional; column blocks run on CPU when it is unavailable
+        reraise_oom(_exc)
         logger.debug("GPU MI block unavailable, falling back: %s", _exc)
         return None
 
 
 def _mi_chunk_cols_for(n_rows: int) -> int:
-    """RAM-aware column-block width: bound the per-block double precision materialization (n_rows * cols * 8 B, plus a
-    ~3x factor for V, V^2 and the binning transient) to ~10% of free RAM, capped at 1024 cols, floored at 1.
-    A fixed COLUMN count alone is unsafe at large n (1024 cols x n=1M double precision = 8 GiB still OOMs); bounding the
-    block BYTES makes the chunked scorer safe in n as well as p. Conservative 2 GiB fallback if psutil missing."""
+    """RAM-aware column-block width: bound the per-block double precision materialization (n_rows * cols * 8 B, plus a ~3x factor for V, V^2 and the binning transient)
+    to ~10% of free RAM, capped at 1024 cols, floored at 1. A fixed COLUMN count alone is unsafe at large n (1024 cols x n=1M double precision = 8 GiB still OOMs);
+    bounding the block BYTES makes the chunked scorer safe in n as well as p. Conservative 2 GiB fallback if psutil missing."""
     try:
         free = host_memory()[0]
     except Exception as e:
@@ -763,18 +723,15 @@ def _mi_chunk_cols_for(n_rows: int) -> int:
 def mi_classif_batch_chunked(X: pd.DataFrame | np.ndarray, y: np.ndarray, *, nbins: int = 10, chunk_cols: int | None = None) -> np.ndarray:
     """Column-CHUNKED ``_mi_classif_batch`` for WIDE engineered matrices.
 
-    The FE MI-uplift scorers (univariate / pair-cross / triplet / quadruplet / adaptive-arity / mi-greedy)
-    each materialised the FULL engineered matrix as one double precision array to batch-score MI - O(n * n_engineered)
-    peak RAM that OOMs at scale (measured (16000, 20000) double precision = 2.38 GiB), worst for the combinatorial
-    triplet/quadruplet cross-basis families. MI is PER-COLUMN, so scoring in column blocks is BIT-IDENTICAL to
-    the all-at-once call at the same working dtype (``_crit_np_dtype()``), for any chunk size, while bounding peak extra RAM. ``chunk_cols`` defaults to a RAM-aware
-    width (see ``_mi_chunk_cols_for`` - bounds the BLOCK BYTES, so it is safe at large n too, not just wide p);
-    pass an explicit value to override. Accepts a pandas DataFrame (sliced via ``iloc``, so only the block is
-    materialised) or a 2-D ndarray. Returns the (p,) per-column MI array."""
-    # The block loop below stays SEQUENTIAL by design: ``_mi_classif_batch`` already parallelises across the
-    # block's columns via the numba prange batch kernel, so each per-block call saturates all cores. Threading
-    # the block loop on top would OVERSUBSCRIBE the prange pool (no speedup, likely slower) - bench-rejected
-    # ; the chunking is a MEMORY bound, not a missing parallelism lever.
+    The FE MI-uplift scorers (univariate / pair-cross / triplet / quadruplet / adaptive-arity / mi-greedy) each materialised the FULL engineered matrix as one
+    double precision array to batch-score MI - O(n * n_engineered) peak RAM that OOMs at scale (measured (16000, 20000) double precision = 2.38 GiB), worst for the
+    combinatorial triplet/quadruplet cross-basis families. MI is PER-COLUMN, so scoring in column blocks is BIT-IDENTICAL to the all-at-once call at the same
+    working dtype (``_crit_np_dtype()``), for any chunk size, while bounding peak extra RAM. ``chunk_cols`` defaults to a RAM-aware width (see
+    ``_mi_chunk_cols_for`` - bounds the BLOCK BYTES, so it is safe at large n too, not just wide p); pass an explicit value to override. Accepts a pandas DataFrame
+    (sliced via ``iloc``, so only the block is materialised) or a 2-D ndarray. Returns the (p,) per-column MI array."""
+    # The block loop below stays SEQUENTIAL by design: ``_mi_classif_batch`` already parallelises across the block's columns via the numba prange batch kernel, so
+    # each per-block call saturates all cores. Threading the block loop on top would OVERSUBSCRIBE the prange pool (no speedup, likely slower) - bench-rejected ; the
+    # chunking is a MEMORY bound, not a missing parallelism lever.
     is_df = hasattr(X, "iloc")
     n = int(X.shape[0])
     p = int(X.shape[1])
@@ -807,8 +764,7 @@ def _mi_classif_batch_chunked_body(X: Any, y: np.ndarray, nbins: int, chunk_cols
 def _maybe_class_weights(y: np.ndarray):
     """Auto-detect imbalance and return inverse-prior class weights, or ``None``.
 
-    ``None`` => the caller falls through to the plain-MI path unchanged
-    (balanced data, below the n_rare gate, non-discrete y, or override ``off``).
+    ``None`` => the caller falls through to the plain-MI path unchanged (balanced data, below the n_rare gate, non-discrete y, or override ``off``).
     Cheap: a single ``bincount`` + two comparisons; adds ~0 to the balanced path.
     """
     try:
@@ -822,8 +778,7 @@ def _maybe_class_weights(y: np.ndarray):
 def _mi_classif_batch_balanced(X: np.ndarray, y: np.ndarray, class_w, *, nbins: int = 10):
     """Class-balanced batch MI; mirrors ``_mi_classif_batch_numba``'s NaN handling.
 
-    Returns ``None`` on any failure so the caller falls back to plain MI rather
-    than poisoning the whole call.
+    Returns ``None`` on any failure so the caller falls back to plain MI rather than poisoning the whole call.
     """
     with parallel_kernel_entry():
         try:
@@ -838,7 +793,7 @@ def _mi_classif_batch_balanced(X: np.ndarray, y: np.ndarray, class_w, *, nbins: 
         class_w = np.ascontiguousarray(class_w, dtype=np.float64)
         # Intentional float64: MI output vector accumulated per column and returned f64 (output contract for the ranking).
         mis = np.zeros(p, dtype=np.float64)
-        finite_per_col = np.isfinite(X).all(axis=0)
+        finite_per_col = _finite_columns(X)
         dense_cols = np.where(finite_per_col)[0]
         partial_cols = np.where(~finite_per_col)[0]
         try:

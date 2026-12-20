@@ -1,8 +1,7 @@
 """biz_value test for ``forward_select``'s ``initial_selected`` parameter.
 
-The win (3rd_home-credit-default-risk.md): building a 2nd-level stacker -- start with only base-model OOF
-predictions, then greedily forward-select raw features one at a time by CV-delta, on top of that fixed core
-(never removing the base predictions). This is distinct from plain forward selection over the raw features
+The win (3rd_home-credit-default-risk.md): building a 2nd-level stacker -- start with only base-model OOF predictions, then greedily forward-select raw features
+one at a time by CV-delta, on top of that fixed core (never removing the base predictions). This is distinct from plain forward selection over the raw features
 alone: the meta-model needs the base predictions ALWAYS present (they carry most of the signal), with raw
 features added only where they genuinely improve on top of what the base predictions already capture.
 """
@@ -23,8 +22,7 @@ def _make_stacking_dataset(n: int, seed: int):
     true_signal = rng.normal(size=n)
     # base-model OOF predictions: a good but imperfect estimate of the true signal.
     base_pred = true_signal + rng.normal(scale=0.5, size=n)
-    # a handful of raw features: one genuinely captures the RESIDUAL the base model misses, the rest are
-    # pure noise.
+    # a handful of raw features: one genuinely captures the RESIDUAL the base model misses, the rest are pure noise.
     residual_capturing_feature = (true_signal - base_pred) + rng.normal(scale=0.05, size=n)
     noise_features = {f"noise{i}": rng.normal(size=n) for i in range(5)}
 

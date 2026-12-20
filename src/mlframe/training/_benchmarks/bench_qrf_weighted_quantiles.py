@@ -1,10 +1,9 @@
 """Bench: QRF ``predict_quantile`` weighted-ECDF inversion -- Python per-row loop vs njit-prange batch kernel.
 
-The ``_LeafResidualForest.predict_quantile`` inner loop inverts the conditional weighted ECDF one query row at a time
-(mask-nonzero -> ``np.argsort`` -> ``np.cumsum`` -> ``np.interp`` per row). ``_batch_weighted_quantiles_kernel`` does the
-whole dense ``(batch, n_train)`` membership matrix in a single njit(parallel) pass: per-row compact gather of nonzero
-``(value, weight)`` pairs, stable insertion-sort by value, centered cumulative-weight plotting positions, binary-search
-interp of the requested levels.
+The ``_LeafResidualForest.predict_quantile`` inner loop inverts the conditional weighted ECDF one query row at a time (mask-nonzero -> ``np.argsort`` ->
+``np.cumsum`` -> ``np.interp`` per row). ``_batch_weighted_quantiles_kernel`` does the whole dense ``(batch, n_train)`` membership matrix in a single
+njit(parallel) pass: per-row compact gather of nonzero ``(value, weight)`` pairs, stable insertion-sort by value, centered cumulative-weight plotting positions,
+binary-search interp of the requested levels.
 
 Run: ``python -c "import sys;sys.modules['cupy']=None;import scipy.stats,numba" && python bench_qrf_weighted_quantiles.py``
 

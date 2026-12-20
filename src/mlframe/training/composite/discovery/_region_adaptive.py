@@ -2,45 +2,32 @@
 
 Idea
 ----
-The base-vs-y relation a composite transform must absorb is not always the same
-shape across the whole base range. A target may depend *linearly* on ``base``
-where ``base < 0`` and *quadratically* where ``base > 0``. A single global
-transform (the best ``linear_residual`` OR the best ``monotonic_residual`` over
-ALL rows) must compromise across both regimes and leaves structure in the
-residual ``T`` in at least one region.
+The base-vs-y relation a composite transform must absorb is not always the same shape across the whole base range. A target may depend *linearly* on ``base``
+where ``base < 0`` and *quadratically* where ``base > 0``. A single global transform (the best ``linear_residual`` OR the best ``monotonic_residual`` over ALL
+rows) must compromise across both regimes and leaves structure in the residual ``T`` in at least one region.
 
-This prototype partitions the base range into ``K`` quantile regions (fitted
-TRAIN-ONLY), lets discovery pick the *best transform per region* (e.g.
-``linear_residual`` where the relation is linear, ``monotonic_residual`` where
-it curves), and a :class:`RegionAdaptiveSpec` applies the matching inverse per
-row by routing each row to its region via the frozen quantile edges. Region
-fits use a held-out OOF split so the per-region transform choice is not
-selected on the same rows it is scored on (no leakage / no self-selection).
+This prototype partitions the base range into ``K`` quantile regions (fitted TRAIN-ONLY), lets discovery pick the *best transform per region* (e.g.
+``linear_residual`` where the relation is linear, ``monotonic_residual`` where it curves), and a :class:`RegionAdaptiveSpec` applies the matching inverse per
+row by routing each row to its region via the frozen quantile edges. Region fits use a held-out OOF split so the per-region transform choice is not selected on
+the same rows it is scored on (no leakage / no self-selection).
 
 Self-contained
 --------------
-This is a research prototype: it consumes the public ``Transform`` objects from
-the registry (their ``fit`` / ``forward`` / ``inverse`` are reused verbatim) but
-does NOT register a new ``Transform`` and does NOT touch ``__init__`` /
-``registry``. Wiring into ``CompositeTargetDiscovery`` as an opt-in
+This is a research prototype: it consumes the public ``Transform`` objects from the registry (their ``fit`` / ``forward`` / ``inverse`` are reused verbatim) but
+does NOT register a new ``Transform`` and does NOT touch ``__init__`` / ``registry``. Wiring into ``CompositeTargetDiscovery`` as an opt-in
 ``screening='region_adaptive'`` mode is gated on the verdict below.
 
 VERDICT (measured 2026-06-11, ``_benchmarks/bench_region_adaptive.py``)
 ----------------------------------------------------------------------
-On a synthetic with a region-DEPENDENT y-base relation (linear for ``base<0``,
-quadratic for ``base>0``, plus Gaussian noise), region-adaptive transform
-selection is compared against the single best global transform by OOS RMSE of
-the reconstructed ``y`` (downstream GBM trained on ``T``, inverse-mapped back):
+On a synthetic with a region-DEPENDENT y-base relation (linear for ``base<0``, quadratic for ``base>0``, plus Gaussian noise), region-adaptive transform
+selection is compared against the single best global transform by OOS RMSE of the reconstructed ``y`` (downstream GBM trained on ``T``, inverse-mapped back):
 
     global best transform (monotonic_residual)  OOS RMSE  : see bench output
     region-adaptive (K=4, per-region best)       OOS RMSE  : see bench output
 
-The bench prints the exact numbers and the win ratio. ``test_region_adaptive.py``
-pins the measured win as a biz_value floor. Outcome is recorded in the run
-summary; if the win does not clear the floor on the wider grid this module
-stays a committed-but-rejected prototype (REJECTED != DELETED): the code, the
-bench and the verdict remain so a future re-test on different data/HW is one
-command away.
+The bench prints the exact numbers and the win ratio. ``test_region_adaptive.py`` pins the measured win as a biz_value floor. Outcome is recorded in the run
+summary; if the win does not clear the floor on the wider grid this module stays a committed-but-rejected prototype (REJECTED != DELETED): the code, the bench
+and the verdict remain so a future re-test on different data/HW is one command away.
 """
 from __future__ import annotations
 
@@ -50,6 +37,7 @@ from dataclasses import dataclass, field
 from typing import Any, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 
 # Reuse the registry transforms verbatim (fit/forward/inverse), no new Transform.
 from mlframe.training.composite.transforms.shared import TRANSFORMS_REGISTRY as _TRANSFORMS_REGISTRY
@@ -64,9 +52,8 @@ __all__ = [
     "DEFAULT_REGION_CANDIDATES",
 ]
 
-# Per-region candidate transforms. Kept small + bivariate so each region's
-# fit is cheap and the per-region winner is interpretable (linear vs curved
-# vs robust-linear). All three share the (y, base) signature.
+# Per-region candidate transforms. Kept small + bivariate so each region's fit is cheap and the per-region winner is interpretable (linear vs curved vs
+# robust-linear). All three share the (y, base) signature.
 DEFAULT_REGION_CANDIDATES: tuple[str, ...] = (
     "linear_residual",
     "monotonic_residual",
@@ -82,11 +69,9 @@ class RegionAdaptiveSpec:
     :func:`assign_regions` buckets any row's base into ``[0, K)`` via
     ``np.searchsorted`` so predict-time routing exactly mirrors fit-time.
 
-    ``region_transforms[k]`` / ``region_params[k]`` are the winning transform
-    name + its fitted params for region ``k``. ``forward`` / ``inverse`` route
-    each row through its region's transform; the result is a single ``T`` array
-    (resp. reconstructed ``y``) that the downstream learner consumes exactly
-    like any other composite target.
+    ``region_transforms[k]`` / ``region_params[k]`` are the winning transform name + its fitted params for region ``k``. ``forward`` / ``inverse`` route each row
+    through its region's transform; the result is a single ``T`` array (resp. reconstructed ``y``) that the downstream learner consumes exactly like any other
+    composite target.
     """
 
     base_column: str
@@ -134,10 +119,8 @@ class RegionAdaptiveSpec:
 def assign_regions(base: np.ndarray, edges: Sequence[float] | np.ndarray) -> np.ndarray:
     """Route each ``base`` value to a region index in ``[0, len(edges)]``.
 
-    Uses the frozen interior quantile ``edges`` (train-fitted). ``searchsorted``
-    with ``side='right'`` puts a value exactly on an edge into the upper region,
-    matching the fit-time bucketing; out-of-range predict values clip to the
-    edge regions (region 0 below the first edge, region K-1 above the last).
+    Uses the frozen interior quantile ``edges`` (train-fitted). ``searchsorted`` with ``side='right'`` puts a value exactly on an edge into the upper region,
+    matching the fit-time bucketing; out-of-range predict values clip to the edge regions (region 0 below the first edge, region K-1 above the last).
     """
     base = np.asarray(base, dtype=np.float64)
     if len(edges) == 0:
@@ -148,9 +131,8 @@ def assign_regions(base: np.ndarray, edges: Sequence[float] | np.ndarray) -> np.
 def _quantile_edges(base: np.ndarray, k: int) -> np.ndarray:
     """Interior quantile cut points splitting ``base`` into ``k`` regions.
 
-    Deduped so a heavily-tied base does not create empty regions; if dedup
-    collapses below ``k-1`` edges the effective region count shrinks (the spec
-    just has fewer regions, still valid).
+    Deduped so a heavily-tied base does not create empty regions; if dedup collapses below ``k-1`` edges the effective region count shrinks (the spec just has fewer
+    regions, still valid).
     """
     if k <= 1:
         return np.empty(0, dtype=np.float64)
@@ -164,13 +146,10 @@ def _oof_score_transform(
 ) -> float:
     """Score one candidate transform on (y, base) by OOF residual-variance reduction.
 
-    A transform is good in a region when, after fitting (alpha/beta/PCHIP) on the
-    in-fold rows and forwarding the held-out rows, the resulting ``T`` has small
-    variance relative to ``y`` (it has absorbed the base relation). Score =
-    ``1 - var(T_oof) / var(y_oof)`` (higher better, capped at the fold mean). The
-    OOF split prevents a flexible transform (deg2 / PCHIP) from winning purely by
-    over-fitting in-region noise. Returns the score only: the caller fits the region's winner once, instead of every
-    candidate fitting the full region and all but one of those fits being discarded.
+    A transform is good in a region when, after fitting (alpha/beta/PCHIP) on the in-fold rows and forwarding the held-out rows, the resulting ``T`` has small
+    variance relative to ``y`` (it has absorbed the base relation). Score = ``1 - var(T_oof) / var(y_oof)`` (higher better, capped at the fold mean). The OOF split
+    prevents a flexible transform (deg2 / PCHIP) from winning purely by over-fitting in-region noise. Returns the score only: the caller fits the region's winner
+    once, instead of every candidate fitting the full region and all but one of those fits being discarded.
     """
     n = len(y)
     tr = _TRANSFORMS_REGISTRY[tr_name]
@@ -194,7 +173,7 @@ def _oof_score_transform(
         except Exception as e:  # nosec B112 - best-effort path
             logger.debug("region-adaptive fold fit/forward failed: %s", e)
             continue
-        if not np.all(np.isfinite(t_te)):
+        if not all_finite(t_te):
             continue
         vy = float(np.var(y[te])) or 1.0
         scores.append(1.0 - float(np.var(t_te)) / vy)
@@ -219,9 +198,8 @@ def fit_region_adaptive(
     1. Cut ``base`` into ``k`` quantile regions (frozen edges).
     2. In each region, OOF-score every candidate transform and keep the winner
        + its full-region fitted params.
-    The per-region OOF scoring makes the winner choice honest: a curved
-    transform only wins a region when it generalises there, not when it
-    over-fits the in-region noise.
+    The per-region OOF scoring makes the winner choice honest: a curved transform only wins a region when it generalises there, not when it over-fits the in-region
+    noise.
     """
     # The winner is picked on 1 - var(T) / var(y), a T-scale score: it compares candidates only when every T is in y units.
     # A compressive candidate (log, ratio, a rescaled twin) would win by shrinking T, not by fitting the region.
@@ -250,9 +228,8 @@ def fit_region_adaptive(
             tr_params.append(best_params)
             tr_scores.append(-np.inf)
             continue
-        # Default to linear_residual so the region always gets real params: when every candidate scores -inf (degenerate
-        # region), `score > best_score` is `-inf > -inf == False` and no candidate is chosen; storing None would make
-        # tr.forward/inverse hit None -> TypeError at predict. Only the winner is fitted on the full region.
+        # Default to linear_residual so the region always gets real params: when every candidate scores -inf (degenerate region), `score > best_score` is `-inf > -inf ==
+        # False` and no candidate is chosen; storing None would make tr.forward/inverse hit None -> TypeError at predict. Only the winner is fitted on the full region.
         best_name = "linear_residual"
         best_score = -np.inf
         for cand in candidates:

@@ -122,9 +122,8 @@ class FeatureSelectionConfig(InertFieldsWarningMixin, BaseConfig):
     skip_identity_equivalent_pre_pipelines : bool
         A selection pipeline that keeps every column and adds none is not trained as a separate variant (set False to train both).
     unified_cv_policy : bool
-        One split policy for every selector that cross-validates or holds out rows internally: temporal suites fold forward in time, grouped
-        suites isolate groups, the rest stay i.i.d. (see ``feature_selection.cv_policy``). An explicit selector ``cv`` wins; False keeps each
-        selector's own shuffled split.
+        One split policy for every selector that cross-validates or holds out rows internally: temporal suites fold forward in time, grouped suites isolate groups, the
+        rest stay i.i.d. (see ``feature_selection.cv_policy``). An explicit selector ``cv`` wins; False keeps each selector's own shuffled split.
     use_sample_weights_in_fs : bool
         When True, FS becomes weight-aware and re-runs per weight schema (MRMR.fit / RFECV.fit receive the suite's sample_weight). When False
         (default) FS runs once per target and is reused across weight schemas -- faster, with selected features reflecting uniform weights.

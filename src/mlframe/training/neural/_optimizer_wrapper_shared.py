@@ -1,10 +1,7 @@
-"""Shared base-optimizer-delegation members for the ``training/neural`` optimizer wrappers
-(``SAM``, ``Lookahead``): both wrap a ``self.base_optimizer`` and were independently
-duplicating identical ``param_groups`` / ``state`` / ``zero_grad`` delegation, consolidated
-here so a fix can't silently drift out of sync across copies. Bind in a class body as
-``param_groups = wrapper_param_groups`` etc. -- these are plain descriptors/functions, not
-bound methods, so a class-body assignment (not a post-class-definition attribute set) is
-required for ``self``/``property`` semantics to resolve correctly.
+"""Shared base-optimizer-delegation members for the ``training/neural`` optimizer wrappers (``SAM``, ``Lookahead``): both wrap a ``self.base_optimizer`` and were
+independently duplicating identical ``param_groups`` / ``state`` / ``zero_grad`` delegation, consolidated here so a fix can't silently drift out of sync across
+copies. Bind in a class body as ``param_groups = wrapper_param_groups`` etc. -- these are plain descriptors/functions, not bound methods, so a class-body
+assignment (not a post-class-definition attribute set) is required for ``self``/``property`` semantics to resolve correctly.
 """
 from __future__ import annotations
 
@@ -14,10 +11,8 @@ from typing import Any, List, cast
 def _get_param_groups(self: Any) -> List[dict]:
     """Delegate to the wrapped base optimizer's ``param_groups`` so schedulers/logging that read it see the real groups.
 
-    Returns the base optimizer's actual list object (not a copy): torch's own
-    ``Optimizer.add_param_group`` does ``self.param_groups.append(...)``, which must land on
-    ``base_optimizer.param_groups`` itself -- a fresh ``list(...)`` copy here would silently
-    discard any group appended that way.
+    Returns the base optimizer's actual list object (not a copy): torch's own ``Optimizer.add_param_group`` does ``self.param_groups.append(...)``, which must land
+    on ``base_optimizer.param_groups`` itself -- a fresh ``list(...)`` copy here would silently discard any group appended that way.
     """
     return cast(List[dict], self.base_optimizer.param_groups)
 
@@ -34,8 +29,7 @@ def _get_state(self: Any) -> dict:
     """Delegate to the wrapped base optimizer's ``state`` (per-param optimizer state such as momentum buffers).
 
     Returns the base optimizer's actual dict object, matching ``_get_param_groups`` above:
-    in-place writes like ``self.state[p][...] = ...`` must land on ``base_optimizer.state``
-    itself, which a fresh ``dict(...)`` copy here would silently discard.
+    in-place writes like ``self.state[p][...] = ...`` must land on ``base_optimizer.state`` itself, which a fresh ``dict(...)`` copy here would silently discard.
     """
     return cast(dict, self.base_optimizer.state)
 

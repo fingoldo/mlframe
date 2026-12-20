@@ -1,6 +1,7 @@
 """Kernel-tuning entry of the lasso / elastic-net pre-selection fit (``_orthogonal_lasso_fe`` and ``_orthogonal_elasticnet_fe``): scrub, z-score and fit the stacked design against one or more targets and return
 ``|coef|`` as a ``(p, k)`` matrix. The host side is the numpy scrub + standardisation and the njit coordinate descent (``_elastic_net_cd``); the device side runs the O(n p) part on the card
-(``_orthogonal_elastic_net_gram_twin_gpu``) and the same Gram coordinate descent on the host. The key is the row count; the host answer stands when the device declines."""
+(``_orthogonal_elastic_net_gram_twin_gpu``) and the same Gram coordinate descent on the host. The key is the row count; the host answer stands when the device declines.
+"""
 
 from __future__ import annotations
 

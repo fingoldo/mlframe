@@ -1,18 +1,13 @@
 """Bench: hoist the invariant correlation denominator out of the permutation
 null loop in ``raw_retains_linear_signal_given_children``.
 
-The permutation-null leg shuffles the raw residual ``rx`` ``nperm`` times and
-scores ``abs(corr(perm, ry))`` against the FIXED residualized target ``ry``.
-The legacy inner call ``np.corrcoef(perm, ry)`` rebuilds the full 2x2 matrix
-every iteration, recomputing ``mean(ry)``, ``std(ry)``, ``std(perm)`` and
-``mean(perm)`` -- all loop-invariant: ``perm`` is a reordering of ``rx`` so its
-mean/std never change, and ``ry`` is fixed. The only varying quantity is the
+The permutation-null leg shuffles the raw residual ``rx`` ``nperm`` times and scores ``abs(corr(perm, ry))`` against the FIXED residualized target ``ry``. The
+legacy inner call ``np.corrcoef(perm, ry)`` rebuilds the full 2x2 matrix every iteration, recomputing ``mean(ry)``, ``std(ry)``, ``std(perm)`` and
+``mean(perm)`` -- all loop-invariant: ``perm`` is a reordering of ``rx`` so its mean/std never change, and ``ry`` is fixed. The only varying quantity is the
 cross term ``perm @ (ry - mean(ry))``.
 
-Hoisting the centred target ``ryc = ry - mean(ry)`` and the constant denominator
-``n * std(rx) * std(ry)`` out of the loop reduces the inner work to a single
-dot product. Bit-identical to ``np.corrcoef`` up to FP reduction order
-(max abs diff ~1e-17, single-ULP, selection-safe).
+Hoisting the centred target ``ryc = ry - mean(ry)`` and the constant denominator ``n * std(rx) * std(ry)`` out of the loop reduces the inner work to a single
+dot product. Bit-identical to ``np.corrcoef`` up to FP reduction order (max abs diff ~1e-17, single-ULP, selection-safe).
 
 Run:
     CUDA_VISIBLE_DEVICES="" python -m mlframe.feature_selection.filters._benchmarks.bench_raw_redundancy_perm_null_corrcoef_hoist

@@ -2,16 +2,13 @@
 
 The implementation now lives verbatim in
 :mod:`tests.feature_selection._synth.distributions`; this module exists only so that the
-5 existing importers under ``tests/`` keep working without an edit. Three of them do
-``from tests.feature_selection import _synthetic_distributions as sd`` and then reach for
-arbitrary attributes (``sd.DISTRIBUTIONS``, ``sd._POSITIVE_FAMILIES``, ...), so the whole
-module-level surface -- private names included -- is re-exported here, not just the
-publicly imported subset.
+5 existing importers under ``tests/`` keep working without an edit. Three of them do ``from tests.feature_selection import _synthetic_distributions as sd`` and
+then reach for arbitrary attributes (``sd.DISTRIBUTIONS``, ``sd._POSITIVE_FAMILIES``, ...), so the whole module-level surface -- private names included -- is
+re-exported here, not just the publicly imported subset.
 
-New tests should not import from this shim. ``DISTRIBUTIONS`` / ``with_outliers`` /
-``_enforce_domain`` are slated to move into production (``mlframe.data.datasets``); once
-they land there, import them from production. Until then, import from
-``tests.feature_selection._synth.distributions`` directly.
+New tests should not import from this shim. ``DISTRIBUTIONS`` / ``with_outliers`` / ``_enforce_domain`` are slated to move into production
+(``mlframe.data.datasets``); once they land there, import them from production. Until then, import from ``tests.feature_selection._synth.distributions``
+directly.
 """
 
 from tests.feature_selection._synth.distributions import DOMAIN_ANY
@@ -40,11 +37,9 @@ from tests.feature_selection._synth.distributions import _POSITIVE_FAMILIES as _
 from tests.feature_selection._synth.distributions import _enforce_domain as _enforce_domain
 from tests.feature_selection._synth.distributions import _str_to_int as _str_to_int
 
-# Literal list of string constants on purpose: vulture only honours ``__all__`` when it
-# parses as an ``ast.Assign`` to a list/tuple of string constants, and its ``_ignore_import``
-# exemption applies only to files literally named ``__init__.py``. Without this, every
-# re-export above would fire as an unused import at confidence 90 in the blocking
-# ``tests-lint-blocking`` vulture job.
+# Literal list of string constants on purpose: vulture only honours ``__all__`` when it parses as an ``ast.Assign`` to a list/tuple of string constants, and its
+# ``_ignore_import`` exemption applies only to files literally named ``__init__.py``. Without this, every re-export above would fire as an unused import at
+# confidence 90 in the blocking ``tests-lint-blocking`` vulture job.
 __all__ = [
     "DOMAIN_ANY",
     "DOMAIN_POSITIVE",

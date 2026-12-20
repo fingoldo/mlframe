@@ -1,9 +1,8 @@
 """Behavioural tests for the paired-design power analysis.
 
-The point of these is that the two directions agree: a design sized by ``required_replicates`` for an effect
-must actually reach the target power against that effect, and ``detectable_effect`` must be the inverse of
-``required_replicates`` up to the integer rounding of the seed count. A power calculation that is merely
-self-consistent in one direction is the usual way these end up off by the ``t``-versus-normal correction.
+The point of these is that the two directions agree: a design sized by ``required_replicates`` for an effect must actually reach the target power against that
+effect, and ``detectable_effect`` must be the inverse of ``required_replicates`` up to the integer rounding of the seed count. A power calculation that is
+merely self-consistent in one direction is the usual way these end up off by the ``t``-versus-normal correction.
 """
 
 from __future__ import annotations

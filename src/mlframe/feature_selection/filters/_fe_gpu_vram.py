@@ -1,28 +1,23 @@
 """Centralized ABSOLUTE VRAM-cushion guard + memory-pool cap for the MRMR / FE GPU (cupy) paths.
 
 Motivation (confirmed on a live 1M wellbore run, 2026-07-05): the 4 GB GTX 1050 Ti sat at ~322 MiB
-free / 4094 during a fit. MRMR's cupy pool had NO ``set_limit`` cap so it grew unbounded and ate the
-card, and every existing VRAM guard only computed a RELATIVE ``min(1536MB, free_b * 0.5)`` cushion
-AFTER the pool had already consumed the device. On a near-full / SHARED card (concurrent pytest,
-autocad-mcp also on the GPU) the next kernel launch then faulted (``cudaErrorLaunchFailure``), which
-the GPU-FE try/excepts silently fell back to CPU - the root cause of CMI / pair-MI running on CPU.
+free / 4094 during a fit. MRMR's cupy pool had NO ``set_limit`` cap so it grew unbounded and ate the card, and every existing VRAM guard only computed a
+RELATIVE ``min(1536MB, free_b * 0.5)`` cushion AFTER the pool had already consumed the device. On a near-full / SHARED card (concurrent pytest, autocad-mcp also
+on the GPU) the next kernel launch then faulted (``cudaErrorLaunchFailure``), which the GPU-FE try/excepts silently fell back to CPU - the root cause of CMI /
+pair-MI running on CPU.
 
 Two mechanisms, both a pure ADD (they only TIGHTEN when the GPU may be used, never loosen):
 
-* ``fe_gpu_has_vram_cushion(bytes_needed)`` - cheap absolute-cushion gate to call per-dispatch. Returns
-  ``False`` (route CPU) whenever ``free - bytes_needed`` would drop below an ABSOLUTE cushion, so no
-  kernel is launched on a near-full card. Permissive (``True``) when cupy is not importable, so non-GPU
-  hosts are entirely unaffected; fails closed (``False``) when ``memGetInfo`` itself raises.
-* ``ensure_fe_gpu_pool_limit()`` - ONCE per process, cap MRMR's OWN default memory pool to a fraction
-  of total VRAM (default 0.6) so it cannot consume the whole device and starve concurrent processes /
-  the next launch. On exhaustion cupy raises ``OutOfMemoryError`` which the existing GPU-FE try/excepts
-  already catch -> graceful CPU fallback.
+* ``fe_gpu_has_vram_cushion(bytes_needed)`` - cheap absolute-cushion gate to call per-dispatch. Returns ``False`` (route CPU) whenever ``free - bytes_needed``
+  would drop below an ABSOLUTE cushion, so no kernel is launched on a near-full card. Permissive (``True``) when cupy is not importable, so non-GPU hosts are
+  entirely unaffected; fails closed (``False``) when ``memGetInfo`` itself raises.
+* ``ensure_fe_gpu_pool_limit()`` - ONCE per process, cap MRMR's OWN default memory pool to a fraction of total VRAM (default 0.6) so it cannot consume the whole
+  device and starve concurrent processes / the next launch. On exhaustion cupy raises ``OutOfMemoryError`` which the existing GPU-FE try/excepts already catch ->
+  graceful CPU fallback.
 
-STRICT-vs-cushion decision (documented, deliberate): ``MLFRAME_FE_GPU_STRICT`` may force PAST the
-conservative SIZE / crossover gates (a size threshold being conservative does not imply OOM), but it
-does NOT bypass this cushion. A cushion violation means REAL out-of-memory risk on a contended card;
-forcing a launch there would fault, not "diagnose". So the cushion is checked UNCONDITIONALLY, before
-and independent of any STRICT override.
+STRICT-vs-cushion decision (documented, deliberate): ``MLFRAME_FE_GPU_STRICT`` may force PAST the conservative SIZE / crossover gates (a size threshold being
+conservative does not imply OOM), but it does NOT bypass this cushion. A cushion violation means REAL out-of-memory risk on a contended card; forcing a launch
+there would fault, not "diagnose". So the cushion is checked UNCONDITIONALLY, before and independent of any STRICT override.
 """
 from __future__ import annotations
 
@@ -50,28 +45,51 @@ _DEFAULT_POOL_FRACTION = 0.6
 _POOL_LIMIT_DONE = False
 _POOL_LIMIT_LOCK = threading.Lock()
 
-# GPU11-13's shared "device pool is tight" circuit breaker. A resident-GPU call can hit the SAME
-# out-of-memory wall dozens of times in a row with byte-identical numbers (measured: a single failed
-# cupy allocation attempt costs 18.7-35.0 ms - the pool's own free-block search/defragmentation runs
-# before raising, so even a REFUSED attempt is not free). Any caller that just saw a device OOM (or a
-# cushion refusal) calls ``note_gpu_oom()``; for a short cooldown afterward, ``fe_gpu_has_vram_cushion``
-# short-circuits to ``False`` WITHOUT even probing ``memGetInfo`` - the pool cannot usefully free up
-# faster than that window, so skipping straight to the host fallback for every candidate in the cooldown
-# is strictly cheaper than re-probing (and re-attempting) each one. Monotonic, not wall-clock, so a clock
-# step cannot extend or shorten the window. A miss (no active cooldown) costs one lock-free float read.
+# GPU11-13's shared "device pool is tight" circuit breaker. A resident-GPU call can hit the SAME out-of-memory wall dozens of times in a row with byte-identical
+# numbers (measured: a single failed cupy allocation attempt costs 18.7-35.0 ms - the pool's own free-block search/defragmentation runs before raising, so even a
+# REFUSED attempt is not free). Any caller that just saw a device OOM (or a cushion refusal) calls ``note_gpu_oom()``; for a short cooldown afterward,
+# ``fe_gpu_has_vram_cushion`` short-circuits to ``False`` WITHOUT even probing ``memGetInfo`` - the pool cannot usefully free up faster than that window, so
+# skipping straight to the host fallback for every candidate in the cooldown is strictly cheaper than re-probing (and re-attempting) each one. Monotonic, not
+# wall-clock, so a clock step cannot extend or shorten the window. A miss (no active cooldown) costs one lock-free float read.
+#
+# An ``OutOfMemoryError`` that hits the limit of a stage slot's private pool says that slot is full, not the device: it arms a cooldown for the threads that allocate
+# from that pool only. A cooldown for every thread there sent the other stages' device work to the host for 2 s at a time while the card had room (the slow mode of
+# the 100000x1000 fit: rank binning in one slot ran out of its share six times and the cushion checks of the other stages declined for the whole stage).
 _OOM_COOLDOWN_S = 2.0
-_last_oom_at: float = float("-inf")
+_DEVICE_SCOPE = "device"
+# id-key-ok: the pool keys are slot pools kept in _fe_device_scheduler._SLOT_POOLS for the life of the process, so an id is never reused by another pool
+_last_oom_at: "dict[Any, float]" = {}
 _oom_lock = threading.Lock()
 
 
+def _oom_scope(exc: "BaseException | None") -> Any:
+    """``id`` of the stage slot pool whose own limit ``exc`` hit, ``_DEVICE_SCOPE`` for any other failure (a device-wide out-of-memory, a refusal, no exception)."""
+    if exc is None or "limit set to" not in str(exc):
+        return _DEVICE_SCOPE
+    try:
+        import cupy as cp
+
+        if not isinstance(exc, cp.cuda.memory.OutOfMemoryError):
+            return _DEVICE_SCOPE
+        pool = current_memory_pool(cp)
+        from ._fe_device_scheduler import _SLOT_POOLS, _SLOT_POOLS_LOCK
+
+        with _SLOT_POOLS_LOCK:
+            in_slot = any(p is pool for p in _SLOT_POOLS.values())
+        return id(pool) if in_slot else _DEVICE_SCOPE
+    except Exception as scope_exc:  # an unreadable pool keeps the device-wide cooldown, the stricter answer
+        logger.debug("note_gpu_oom: pool of the failure unreadable (%s); device-wide cooldown", scope_exc)
+        return _DEVICE_SCOPE
+
+
 def note_gpu_oom() -> None:
-    """Record that a GPU allocation just failed (an ``OutOfMemoryError`` or a cushion refusal): for the
-    next ``MLFRAME_FE_GPU_OOM_COOLDOWN_S`` seconds (default 2.0), ``fe_gpu_has_vram_cushion`` declines
-    immediately without probing the device, so other call sites stop paying for a doomed allocation
-    attempt the moment any ONE of them has already discovered the pool is tight."""
-    global _last_oom_at
+    """Record that a GPU allocation just failed (an ``OutOfMemoryError`` or a cushion refusal): for the next ``MLFRAME_FE_GPU_OOM_COOLDOWN_S`` seconds (default 2.0),
+    ``fe_gpu_has_vram_cushion`` declines immediately without probing the device, so other call sites stop paying for a doomed allocation attempt the moment any ONE
+    of them has already discovered the pool is tight. Called from an ``except`` block, the exception being handled sets the scope: one that hit a stage slot pool's
+    own limit arms the cooldown of that pool's threads only."""
+    key = _oom_scope(sys.exc_info()[1])
     with _oom_lock:
-        _last_oom_at = time.monotonic()
+        _last_oom_at[key] = time.monotonic()
 
 
 def _in_oom_cooldown() -> bool:
@@ -84,12 +102,22 @@ def _in_oom_cooldown() -> bool:
     if cooldown <= 0.0:
         return False
     with _oom_lock:
-        last = _last_oom_at
+        last = _last_oom_at.get(_DEVICE_SCOPE, float("-inf"))  # id-key-ok: the pool keys are slot pools kept for the life of the process (_SLOT_POOLS)
+        slot_noted = len(_last_oom_at) > (1 if _DEVICE_SCOPE in _last_oom_at else 0)
+    if slot_noted:
+        try:
+            import cupy as cp
+
+            pool_key = id(current_memory_pool(cp))
+            with _oom_lock:
+                last = max(last, _last_oom_at.get(pool_key, float("-inf")))  # id-key-ok: a slot pool lives for the process, so its id is never reused
+        except Exception as exc:  # no readable pool: only the device-wide cooldown applies
+            logger.debug("_in_oom_cooldown: calling thread's pool unreadable (%s)", exc)
     return (time.monotonic() - last) < cooldown
 
 
 def _min_free_mb() -> int:
-    """Absolute free-VRAM floor in MB from ``MLFRAME_FE_GPU_MIN_FREE_MB`` (default 1024)."""
+    """Absolute free-VRAM floor in MB from ``MLFRAME_FE_GPU_MIN_FREE_MB`` (default ``_DEFAULT_MIN_FREE_MB``, 0: the floor is a measured decline, never a share of the card)."""
     try:
         return int(os.environ.get("MLFRAME_FE_GPU_MIN_FREE_MB", _DEFAULT_MIN_FREE_MB))
     except (ValueError, TypeError) as _exc:
@@ -147,11 +175,9 @@ def _asking_site() -> str:
 
 
 def _cushion_bytes(total_b: int) -> int:
-    """The absolute cushion floor in bytes for a device with ``total_b`` total VRAM - shared by
-    ``fe_gpu_has_vram_cushion`` and ``ensure_fe_gpu_pool_limit`` so both mechanisms agree
-    on ONE definition of "the reserved headroom" instead of each independently choosing a fraction that
-    could, in combination, exceed total device memory on a small card (see ``ensure_fe_gpu_pool_limit``'s
-    docstring for why the two must be computed jointly)."""
+    """The absolute cushion floor in bytes for a device with ``total_b`` total VRAM - shared by ``fe_gpu_has_vram_cushion`` and ``ensure_fe_gpu_pool_limit`` so both
+    mechanisms agree on ONE definition of "the reserved headroom" instead of each independently choosing a fraction that could, in combination, exceed total device
+    memory on a small card (see ``ensure_fe_gpu_pool_limit``'s docstring for why the two must be computed jointly)."""
     return _min_free_mb() * 1024 * 1024
 
 
@@ -191,26 +217,56 @@ def _own_pool_free_bytes() -> int:
 # Device caches that can give their bytes back on demand (the resident operands, the frame store): ``name -> fn(bytes_wanted) -> bytes_freed``, tried in registration order. A cache entry is a bet that a later reader
 # will find the array; when a later dispatch cannot get its cushion, the entries go before the dispatch is declined, so what a cache holds never costs a route (a refusal at the pair stage moved 3 GB through the host).
 _PRESSURE_RELEASERS: "dict[str, Callable[[int], int]]" = {}
+_PRESSURE_HELD: "dict[str, Callable[[], int]]" = {}
 _PRESSURE_LOCK = threading.Lock()
 
 
-def register_pressure_release(name: str, release: "Callable[[int], int]") -> None:
-    """Register (or replace) the cache ``name``: ``release(bytes_wanted)`` evicts its coldest entries until about that many bytes are freed and returns the bytes it freed."""
+def register_pressure_release(name: str, release: "Callable[[int], int]", held: "Callable[[], int] | None" = None) -> None:
+    """Register (or replace) the cache ``name``: ``release(bytes_wanted)`` evicts its coldest entries until about that many bytes are freed and returns the bytes it freed; ``held()`` gives the
+    device bytes the cache holds and could give back (its entries and its private pool's idle blocks)."""
     with _PRESSURE_LOCK:
         _PRESSURE_RELEASERS[name] = release
+        if held is not None:
+            _PRESSURE_HELD[name] = held
 
 
-_PEAK_REQUEST = [0]  # the largest ``bytes_needed`` a dispatch (not a sizing probe) has asked this process to keep above the cushion
+def cache_held_bytes(lock: Any, counter: "list[int]", pool_holder: dict) -> int:
+    """The ``held()`` of a device cache: the bytes of its entries (``counter[0]``) and the idle blocks of its private pool (``pool_holder["pool"]``), read under its ``lock``."""
+    with lock:
+        pool = pool_holder.get("pool")
+        return int(counter[0]) + (int(pool.free_bytes()) if pool is not None else 0)
+
+
+def device_reclaimable_bytes() -> int:
+    """Device bytes the fit holds but would give a dispatch that needs them: the idle blocks of our pools and what the device caches hold (they evict under pressure, see ``_relieve_pressure``). 0 without cupy.
+
+    ``memGetInfo`` counts all of it as used. The stage planner logs it beside its room; it does not plan with it (``_fe_plan._machines.VRAM_CUSHION_BYTES`` says why)."""
+    with _PRESSURE_LOCK:
+        helds = list(_PRESSURE_HELD.items())
+    return int(_own_pool_free_bytes() + sum(_held_of(name, held) for name, held in helds))
+
+
+def _held_of(name: str, held: "Callable[[], int]") -> int:
+    """``held()`` of the cache ``name``, 0 when it cannot say (a cache that cannot report counts as holding nothing)."""
+    try:
+        return max(0, int(held()))
+    except Exception as exc:  # best-effort: the figure is a diagnostic
+        log_throttle(logger, f"pressure_held.{name}", logging.INFO, "device cache %s could not report its bytes (%s: %s)", name, type(exc).__name__, exc)
+        return 0
+
+
+_PEAK_REQUEST = [0]  # the largest ``bytes_needed`` a dispatch (not a sizing probe) was granted above the cushion in this process
 
 
 def peak_request_bytes() -> int:
-    """The largest amount a dispatch has asked for above the cushion so far: the headroom a cache should leave for the next one."""
+    """The largest amount a dispatch was granted above the cushion so far: the headroom a cache should leave for the next one."""
     return _PEAK_REQUEST[0]
 
 
 def _relieve_pressure(bytes_needed: int, free_b: int, total_b: int) -> int:
     """Evict cache entries for a dispatch that needs ``bytes_needed`` above the cushion and has ``free_b`` free. A cache says how many bytes it dropped, but a dropped array that something still reads frees
-    nothing, so after each cache the pools' idle blocks go back to the device and the free memory is read again; the caches are asked in turn until it reaches the target. Returns the bytes the device gained."""
+    nothing, so after each cache the pools' idle blocks go back to the device and the free memory is read again; the caches are asked in turn until it reaches the target. Returns the bytes the device gained.
+    """
     try:
         import cupy as cp
     except ImportError:  # no cupy: no cache of ours holds device memory
@@ -256,51 +312,55 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
     The question is the absolute free memory against what the dispatch needs, never a share of the card; unlike the
     existing relative ``free_b * 0.5`` caps which are computed only AFTER the pool already ate the card.
 
-    Cheap (one ``memGetInfo``); safe to call per-dispatch. PERMISSIVE (returns ``True``) whenever cupy
-    is not importable, so non-GPU hosts are unaffected. A ``memGetInfo`` that raises fails CLOSED (returns
-    ``False``, with a throttled warning): free memory cannot be read, so uploading would be blind.
+    Cheap (one ``memGetInfo``); safe to call per-dispatch. PERMISSIVE (returns ``True``) whenever cupy is not importable, so non-GPU hosts are unaffected. A
+    ``memGetInfo`` that raises fails CLOSED (returns ``False``, with a throttled warning): free memory cannot be read, so uploading would be blind.
 
-    ``free_b``/``total_b``: pass the caller's OWN already-probed ``memGetInfo()`` result to skip this
-    function's internal probe entirely (e.g. ``_cmi_cuda._should_use_cuda`` already queries ``memGetInfo``
-    for its relative cap just above this call - probing twice per dispatch is redundant). Either both or
-    neither must be given; a partial pair falls back to probing (never silently mixes a stale value).
+    ``free_b``/``total_b``: pass the caller's OWN already-probed ``memGetInfo()`` result to skip this function's internal probe entirely (e.g.
+    ``_cmi_cuda._should_use_cuda`` already queries ``memGetInfo`` for its relative cap just above this call - probing twice per dispatch is redundant). Either both
+    or neither must be given; a partial pair falls back to probing (never silently mixes a stale value).
 
     ``sizing=True``: the caller is only searching for the largest batch that fits (it asks again with a smaller one on ``False``). A refusal then is an answer, not a failure: no warning, no shared
     OOM cooldown (which would send the other stages' real dispatches to the CPU), and another site's cooldown does not make the answer ``False``.
 
-    Also lazily installs the own-pool cap on first call (see ``ensure_fe_gpu_pool_limit``)."""
-    caller_supplied_probe = free_b is not None and total_b is not None
-    if not sizing and bytes_needed > _PEAK_REQUEST[0]:
+    Also lazily installs the own-pool cap on first call (see ``ensure_fe_gpu_pool_limit``).
+
+    A dispatch that is granted (not a sizing probe) raises ``peak_request_bytes`` to its size: the headroom the resident caches leave. A refused one runs on the host and
+    keeps no room on the card (every refused 1.2 GB admission of the 100000 x 10000 fit used to stay the caches' reserve for the rest of the process, and they placed
+    nothing); a permissive answer without cupy measured nothing."""
+    ok, measured = _cushion_decision(int(bytes_needed), free_b, total_b, sizing)
+    if ok and measured and not sizing and bytes_needed > _PEAK_REQUEST[0]:
         _PEAK_REQUEST[0] = int(bytes_needed)
+    return ok
+
+
+def _cushion_decision(bytes_needed: int, free_b: "int | None", total_b: "int | None", sizing: bool) -> "tuple[bool, bool]":
+    """``(answer, measured)`` of :func:`fe_gpu_has_vram_cushion`: ``measured`` is False when no free memory figure decided it (no cupy, a cooldown, a failed probe)."""
+    caller_supplied_probe = free_b is not None and total_b is not None
     if not caller_supplied_probe:
-        # GPU11-13 circuit breaker: skip the probe ENTIRELY while another call site's recent OOM/refusal
-        # is still within its cooldown - the pool cannot usefully recover faster than that window, so a
-        # fresh memGetInfo here would almost certainly repeat the same decline at the same (non-trivial)
-        # per-attempt cost. Caller-supplied-probe calls are deliberately NOT short-circuited here: that
-        # path's return value must stay a pure function of its own free_b/total_b arguments (see the
-        # docstring's no-reprobe contract, and the fix this depends on).
+        # GPU11-13 circuit breaker: skip the probe ENTIRELY while another call site's recent OOM/refusal is still within its cooldown - the pool cannot usefully recover
+        # faster than that window, so a fresh memGetInfo here would almost certainly repeat the same decline at the same (non-trivial) per-attempt cost.
+        # Caller-supplied-probe calls are deliberately NOT short-circuited here: that path's return value must stay a pure function of its own free_b/total_b arguments
+        # (see the docstring's no-reprobe contract, and the fix this depends on).
         if not sizing and _in_oom_cooldown():
             log_throttle(
                 logger, "fe_gpu_vram_cooldown_decline", logging.DEBUG,
                 "fe_gpu_has_vram_cushion: declining without probing - another call site noted a GPU "
                 "OOM/refusal within the last %.1fs cooldown.", _OOM_COOLDOWN_S,
             )
-            return False
+            return False, False
         try:
             import cupy as cp
         except ImportError as _exc:  # - no cupy: non-GPU host, stay permissive (caller's other gates decide)
             logger.debug("fe_gpu_has_vram_cushion fell back to its default after %s", type(_exc).__name__)
-            return True
+            return True, False
         # Lazily cap our own pool so even the first cushion probe benefits from headroom.
         ensure_fe_gpu_pool_limit()
         try:
             free_b, total_b = cp.cuda.runtime.memGetInfo()
         except Exception as exc:
-            # Fail CLOSED. This guard exists to stop an OOM on a small card under contention -- a recurring
-            # condition in this project -- and returning True is the value that ALLOWS the upload, so failing
-            # open removed the protection at precisely the moment the device is unhealthy enough that
-            # `memGetInfo` itself cannot answer. Refusing the GPU path costs a slower host computation; allowing
-            # it costs the process. `ImportError` above still returns True, correctly: no cupy means no GPU
+            # Fail CLOSED. This guard exists to stop an OOM on a small card under contention -- a recurring condition in this project -- and returning True is the value that
+            # ALLOWS the upload, so failing open removed the protection at precisely the moment the device is unhealthy enough that `memGetInfo` itself cannot answer.
+            # Refusing the GPU path costs a slower host computation; allowing it costs the process. `ImportError` above still returns True, correctly: no cupy means no GPU
             # upload to guard.
             log_throttle(
                 logger,
@@ -312,42 +372,38 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
                 exc,
             )
             note_gpu_oom()
-            return False
+            return False, False
     else:
         # Caller already probed; still ensure the pool cap is installed (idempotent, no extra memGetInfo).
         ensure_fe_gpu_pool_limit()
     assert free_b is not None and total_b is not None  # guaranteed by the two branches above
     cushion_b = _cushion_bytes(total_b)
     if int(free_b) >= with_margin(bytes_needed) + cushion_b:
-        return True
+        return True, True
     # The caller supplied its OWN probe (already did its own memGetInfo, possibly for a different
     # purpose -- see the docstring's redundant-probe-avoidance rationale). Honor that value exactly:
-    # the caller owns the decision to probe or not, and this function must be a pure function of the
-    # inputs it was given, not silently do a competing live re-probe behind the caller's back
-    # (test_fe_gpu_vram_cushion_no_reprobe.py's whole point: "independent of any internal memGetInfo
-    # probe" once free_b/total_b are supplied).
+    # the caller owns the decision to probe or not, and this function must be a pure function of the inputs it was given, not silently do a competing live re-probe
+    # behind the caller's back (test_fe_gpu_vram_cushion_no_reprobe.py's whole point: "independent of any internal memGetInfo probe" once free_b/total_b are
+    # supplied).
     if caller_supplied_probe:
         # The caller's free figure counts the blocks our own pool keeps cached as used. When those cached-free blocks would bring the device to the cushion, release them (they are ours and
         # idle) and allow the dispatch: observed with 2.4 GB of pool total, 0.4 GB in use and 885 MiB free, every dispatch of the caller was declined to the CPU for the rest of the fit.
         pool_free = _own_pool_free_bytes()
         if pool_free > 0 and (int(free_b) + pool_free) >= with_margin(bytes_needed) + cushion_b:
             _release_own_pool()
-            return True
+            return True, True
         if not sizing:
             gained = _relieve_pressure(bytes_needed, int(free_b) + pool_free, int(total_b))
             if gained > 0 and (int(free_b) + pool_free + gained) >= with_margin(bytes_needed) + cushion_b:
-                return True
+                return True, True
             _warn_cushion_refused(free_b, bytes_needed, total_b)
-        return False
-    # ``memGetInfo``'s free counts blocks RETAINED by our own cupy pool as used - after a few FE stages the
-    # pool can hold most of the card in internally-FREE blocks (instantly reusable by the next cupy alloc,
-    # invisible to memGetInfo). Observed live (wellbore 100k): free=0.52GB of 4GB with the pool
-    # holding the rest, causing a 0.16GB batch_pair_mi upload to be REJECTED and the whole batched pair-MI
-    # to fall off the full-resident path. Before declining, release the pool's free blocks back to the
-    # device (a no-op for blocks actually in use) and re-probe - the check is then exact, with no
-    # fragmentation assumptions. The re-cudaMalloc cost this trades away only occurs where the alternative
-    # was rejecting the GPU path outright. Only reachable when THIS function did its own internal probe
-    # (free_b/total_b were not supplied), since a caller-supplied probe returns immediately above.
+        return False, True
+    # ``memGetInfo``'s free counts blocks RETAINED by our own cupy pool as used - after a few FE stages the pool can hold most of the card in internally-FREE blocks
+    # (instantly reusable by the next cupy alloc, invisible to memGetInfo). Observed live (wellbore 100k): free=0.52GB of 4GB with the pool holding the rest, causing
+    # a 0.16GB batch_pair_mi upload to be REJECTED and the whole batched pair-MI to fall off the full-resident path. Before declining, release the pool's free blocks
+    # back to the device (a no-op for blocks actually in use) and re-probe - the check is then exact, with no fragmentation assumptions. The re-cudaMalloc cost this
+    # trades away only occurs where the alternative was rejecting the GPU path outright. Only reachable when THIS function did its own internal probe (free_b/total_b
+    # were not supplied), since a caller-supplied probe returns immediately above.
     try:
         import cupy as cp
         if _own_pool_free_bytes() > 0:
@@ -362,28 +418,24 @@ def fe_gpu_has_vram_cushion(bytes_needed: int = 0, *, free_b: "int | None" = Non
     except Exception as exc:
         logger.warning("fe_gpu_has_vram_cushion: pool free_all_blocks/re-probe failed (%s); declining", exc)
         note_gpu_oom()
-        return False
+        return False, False
     if not ok and not sizing:
         _warn_cushion_refused(free_b2, bytes_needed, total_b2)
-    return ok
+    return ok, True
 
 
 def ensure_fe_gpu_pool_limit() -> bool:
     """ONCE per process, cap the cupy default memory pool to a fraction of total VRAM.
 
-    So MRMR's OWN pool cannot exceed the device and always leaves headroom for concurrent processes /
-    the model / the next launch. The requested ``MLFRAME_FE_GPU_POOL_FRACTION`` (default 0.6) is JOINTLY
-    Bounded against the absolute cushion floor: the effective cap is
-    ``min(pool_fraction, (total - cushion) / total)`` - computed from the SAME ``_cushion_bytes`` the
-    per-dispatch cushion check uses - so ``pool_cap_bytes + cushion_bytes`` never exceeds total device
-    memory BY CONSTRUCTION. Before this fix the two fractions were chosen independently (0.6 pool +
-    up-to-0.5-of-total cushion): on any card at/below ~2x the absolute cushion floor (~2 GB at the 1 GB
-    default) their SUM exceeded 100% of total VRAM, i.e. the policy's own arithmetic guaranteed self-
-    conflict regardless of the actual workload - not just empirically fine on the 4 GB reference card.
+    So MRMR's OWN pool cannot exceed the device and always leaves headroom for concurrent processes / the model / the next launch. The requested
+    ``MLFRAME_FE_GPU_POOL_FRACTION`` (default 0.6) is JOINTLY Bounded against the absolute cushion floor: the effective cap is ``min(pool_fraction, (total -
+    cushion) / total)`` - computed from the SAME ``_cushion_bytes`` the per-dispatch cushion check uses - so ``pool_cap_bytes + cushion_bytes`` never exceeds total
+    device memory BY CONSTRUCTION. Before this fix the two fractions were chosen independently (0.6 pool + up-to-0.5-of-total cushion): on any card at/below ~2x the
+    absolute cushion floor (~2 GB at the 1 GB default) their SUM exceeded 100% of total VRAM, i.e. the policy's own arithmetic guaranteed self-conflict regardless
+    of the actual workload - not just empirically fine on the 4 GB reference card.
 
-    Idempotent (module-level ``_POOL_LIMIT_DONE`` flag); logs once at INFO. On exhaustion cupy raises
-    ``OutOfMemoryError`` which the existing GPU-FE try/excepts catch -> graceful CPU. No-op (returns
-    ``False``) when cupy is unavailable or any step raises."""
+    Idempotent (module-level ``_POOL_LIMIT_DONE`` flag); logs once at INFO. On exhaustion cupy raises ``OutOfMemoryError`` which the existing GPU-FE try/excepts
+    catch -> graceful CPU. No-op (returns ``False``) when cupy is unavailable or any step raises."""
     global _POOL_LIMIT_DONE
     if _POOL_LIMIT_DONE:  # fast path, no lock
         return False
@@ -440,9 +492,8 @@ def _reset_fe_gpu_pool_limit_flag() -> None:
 
 def _reset_gpu_oom_cooldown() -> None:
     """Test hook: clear the GPU11-13 OOM cooldown so one test's decline cannot bleed into another's."""
-    global _last_oom_at
     with _oom_lock:
-        _last_oom_at = float("-inf")
+        _last_oom_at.clear()
 
 
 def fe_gpu_bytes_above_cushion() -> "int | None":

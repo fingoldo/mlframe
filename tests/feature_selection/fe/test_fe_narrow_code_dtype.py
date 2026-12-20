@@ -1,16 +1,12 @@
 """OPT-B (2026-06-07): narrowing the FE discretiser's ordinal-code matrix from the int32
 ``quantization_dtype`` default to int8 (n_bins<=127) / int16 is VALUE-IDENTICAL.
 
-The codes are non-negative ordinals in ``[0, n_bins)``, so a narrower storage width changes
-only the bytes-per-element of ``disc_2d`` (the bandwidth-bound gather array in searchsorted +
-batch_mi), never the values. These tests assert:
+The codes are non-negative ordinals in ``[0, n_bins)``, so a narrower storage width changes only the bytes-per-element of ``disc_2d`` (the bandwidth-bound
+gather array in searchsorted + batch_mi), never the values. These tests assert:
 
-  1. ``discretize_2d_quantile_batch(dtype=int8)`` produces the SAME ordinal codes (value-equal)
-     as ``dtype=int32`` / ``dtype=int16``.
-  2. ``batch_mi_with_noise_gate`` returns BYTE-IDENTICAL fe_mi for an int8 vs int32 ``disc_2d``
-     (the kernel's own histogram/joint-count accumulators are typed independently of the code
-     matrix's dtype, so the MI must not move) -- this is the gate-critical invariant, since the
-     noise-gate is a float ``>=`` comparison.
+  1. ``discretize_2d_quantile_batch(dtype=int8)`` produces the SAME ordinal codes (value-equal) as ``dtype=int32`` / ``dtype=int16``.
+  2. ``batch_mi_with_noise_gate`` returns BYTE-IDENTICAL fe_mi for an int8 vs int32 ``disc_2d`` (the kernel's own histogram/joint-count accumulators are typed
+     independently of the code matrix's dtype, so the MI must not move) -- this is the gate-critical invariant, since the noise-gate is a float ``>=`` comparison.
   3. ``_narrow_code_dtype`` picks int8 / int16 / fallback at the right n_bins boundaries.
 """
 

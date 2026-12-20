@@ -1,13 +1,11 @@
 """Bench: top_k_accuracy hit-counting loop -- pure-Python double loop vs numba kernel.
 
-The OLD ``top_k_accuracy`` did ``np.argpartition(-p, k-1, axis=1)[:, :k]`` and
-then counted hits with a pure-Python ``for i in range(n)`` outer loop + inner
-``for j in range(k)`` membership scan. The argpartition is C; the hit-count loop
-is interpreted Python and grows linearly with n -- the hot path at report scale.
+The OLD ``top_k_accuracy`` did ``np.argpartition(-p, k-1, axis=1)[:, :k]`` and then counted hits with a pure-Python ``for i in range(n)`` outer loop + inner
+``for j in range(k)`` membership scan. The argpartition is C; the hit-count loop is interpreted Python and grows linearly with n -- the hot path at report
+scale.
 
 NEW: hoist the hit-count into a numba njit kernel scanning the same ``topk_idx``
-(N, k) int array against ``y_true``. Bit-identical by construction (identical
-membership test, identical 0<=ti<K guard, identical break-on-first-hit).
+(N, k) int array against ``y_true``. Bit-identical by construction (identical membership test, identical 0<=ti<K guard, identical break-on-first-hit).
 
 Run:
     CUDA_VISIBLE_DEVICES="" python -m mlframe.metrics._benchmarks.bench_top_k_accuracy_kernel

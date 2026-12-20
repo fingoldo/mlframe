@@ -6,8 +6,7 @@ Covers (no GPU required -- runs on every host):
   * dispatcher DEFAULTS to CPU and matches the incremental ``brute_force_top_n`` exactly.
   * dispatcher auto-falls back to CPU when the GPU backend raises (simulated cupy failure), never
     propagating the error -- the contract that keeps a flaky GPU host from failing a fit.
-  * ``force_backend='cpu_ref'`` routes the naive scan; biz_value asserts the dispatcher recovers the
-    KNOWN-best subset on a planted-signal synthetic.
+  * ``force_backend='cpu_ref'`` routes the naive scan; biz_value asserts the dispatcher recovers the KNOWN-best subset on a planted-signal synthetic.
 A separate GPU-gated test asserts GPU == CPU bit-identity when a device is present.
 """
 
@@ -24,9 +23,8 @@ from mlframe.feature_selection.shap_proxied_fs import _shap_proxy_subsetrank as 
 
 
 def _numpy_brute_oracle(phi, base, y, *, classification, metric, max_card, top_n):
-    """Pure-numpy reference: every subset's loss via ``proxy_loss``, then the SAME ``_merge_topn``
-    post-processing the kernels use (global top-N + best-per-cardinality) so the comparison is
-    apples-to-apples, not a tail-ordering artifact of the merge step."""
+    """Pure-numpy reference: every subset's loss via ``proxy_loss``, then the SAME ``_merge_topn`` post-processing the kernels use (global top-N +
+    best-per-cardinality) so the comparison is apples-to-apples, not a tail-ordering artifact of the merge step."""
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_search import _merge_topn
 
     f = phi.shape[1]
@@ -83,14 +81,11 @@ def test_dispatch_defaults_to_cpu_and_matches_incremental():
 
 
 def test_dispatch_falls_back_to_cpu_on_gpu_failure(monkeypatch):
-    """When the GPU backend raises (cupy missing / OOM), the dispatcher must return the CPU result,
-    never propagate -- the no-crash contract for the contended host.
+    """When the GPU backend raises (cupy missing / OOM), the dispatcher must return the CPU result, never propagate -- the no-crash contract for the contended host.
 
-    This used to reset a `_fallback_logged` latch first, to "exercise the warning path". That latch was
-    deliberately replaced by a time-based rate limit (see `_shap_proxy_subsetrank`'s own comment on why
-    latching once per process was wrong), so the reset only created a stray module attribute and the
-    claim about the warning path had stopped being true. What this test pins is the fallback RESULT,
-    which is the contract that matters here.
+    This used to reset a `_fallback_logged` latch first, to "exercise the warning path". That latch was deliberately replaced by a time-based rate limit (see
+    `_shap_proxy_subsetrank`'s own comment on why latching once per process was wrong), so the reset only created a stray module attribute and the claim about the
+    warning path had stopped being true. What this test pins is the fallback RESULT, which is the contract that matters here.
     """
     import mlframe.feature_selection.shap_proxied_fs._shap_proxy_gpu as G
 

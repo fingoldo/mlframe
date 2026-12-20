@@ -1,8 +1,7 @@
 """One quality frame per run, and a fair verdict when two runs are compared.
 
-Comparing runs that differ only in features or hyperparameters is not obvious when the suite trains
-heterogeneous targets: NDCG@10 = 0.81 against RMSE = 3.2 has no common scale, and averaging them is not a
-comparison. The properties tested here are the ones that make the aggregate defensible rather than merely
+Comparing runs that differ only in features or hyperparameters is not obvious when the suite trains heterogeneous targets: NDCG@10 = 0.81 against RMSE = 3.2 has
+no common scale, and averaging them is not a comparison. The properties tested here are the ones that make the aggregate defensible rather than merely
 computable -- each is a way the naive version would quietly lie.
 """
 
@@ -241,9 +240,8 @@ def test_the_suite_phase_never_raises_on_a_malformed_run():
 def test_a_run_with_nothing_to_report_leaves_the_metadata_untouched():
     """A diagnostic phase must not mutate the caller's metadata when it has nothing to say.
 
-    ``run_composite_post_processing`` promises to return its inputs unchanged when no targets were trained,
-    and a contract test asserts that outright. Writing an empty frame under ``targets_performance`` broke
-    that promise on every Python version at once -- the key is only worth adding when there is a row in it.
+    ``run_composite_post_processing`` promises to return its inputs unchanged when no targets were trained, and a contract test asserts that outright. Writing an
+    empty frame under ``targets_performance`` broke that promise on every Python version at once -- the key is only worth adding when there is a row in it.
     """
     from mlframe.training.core._phase_targets_performance import render_targets_performance
 

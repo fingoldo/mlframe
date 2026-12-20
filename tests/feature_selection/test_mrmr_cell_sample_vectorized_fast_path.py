@@ -1,7 +1,6 @@
-"""``_column_cell_sample``'s numeric fast path (one gather + one ``tobytes()`` call) must still
-detect any content difference a frame's fingerprint needs to catch, exactly like the old
-per-position ``np.asarray(scalar).tobytes()`` loop did -- only the implementation changed, not the
-set of distinguishable contents (see the perf-win docstring on ``_column_cell_sample``).
+"""``_column_cell_sample``'s numeric fast path (one gather + one ``tobytes()`` call) must still detect any content difference a frame's fingerprint needs to catch,
+exactly like the old per-position ``np.asarray(scalar).tobytes()`` loop did -- only the implementation changed, not the set of distinguishable contents (see the
+perf-win docstring on ``_column_cell_sample``).
 """
 
 from __future__ import annotations

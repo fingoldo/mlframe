@@ -62,3 +62,30 @@ def test_generate_recipes_equal_between_paths(monkeypatch):
         assert len(r0["sorted_bins"]) == len(r1["sorted_bins"])
         for a, b in zip(r0["sorted_bins"], r1["sorted_bins"]):
             np.testing.assert_array_equal(a, b)
+
+
+def test_the_cache_verdict_decides_the_route_and_the_row_bound_is_the_fallback(monkeypatch):
+    """``use_device_cqr`` follows the swept ``cqr_backend`` verdict; without an entry the fixed row bound answers; the environment forces a side."""
+    from mlframe.feature_selection.filters import _conditional_quantile_rank_gpu as gpu
+
+    monkeypatch.delenv("MLFRAME_CQR_DEVICE", raising=False)
+
+    class _Spec:
+        """A cache entry that answers a fixed side."""
+
+        def __init__(self, side):
+            """Remember the side."""
+            self.side = side
+
+        def choose(self, **_dims):
+            """The fixed side."""
+            return self.side
+
+    monkeypatch.setattr(gpu, "_SPEC", _Spec("device"))
+    assert gpu.use_device_cqr(1000) is True
+    monkeypatch.setattr(gpu, "_SPEC", _Spec("host"))
+    assert gpu.use_device_cqr(10**7) is False
+    monkeypatch.setattr(gpu, "_SPEC", None)
+    assert gpu.use_device_cqr(gpu.DEVICE_MIN_ROWS) is True and gpu.use_device_cqr(gpu.DEVICE_MIN_ROWS - 1) is False
+    monkeypatch.setenv("MLFRAME_CQR_DEVICE", "1")
+    assert gpu.use_device_cqr(10) is True

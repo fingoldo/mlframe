@@ -1,7 +1,6 @@
-"""``_joblib_safe.fit_constant_memmap``: dump a fit-constant array to a read-only memmap ONCE per
-process per content, so joblib ships it to loky workers by filename instead of re-dumping the whole
-buffer on every ``Parallel(...)`` invocation (wellbore-100k profile: 45 dumps / ~315s of
-_pickle.dumps for the same ~hundreds-of-MB ``data`` matrix)."""
+"""``_joblib_safe.fit_constant_memmap``: dump a fit-constant array to a read-only memmap ONCE per process per content, so joblib ships it to loky workers by
+filename instead of re-dumping the whole buffer on every ``Parallel(...)`` invocation (wellbore-100k profile: 45 dumps / ~315s of _pickle.dumps for the same
+~hundreds-of-MB ``data`` matrix)."""
 
 from __future__ import annotations
 
@@ -61,11 +60,10 @@ def _pre_fix_sampled_key(arr):
 
 
 def test_key_differs_when_only_untested_middle_byte_differs():
-    """mrmr_audit_2026-07-20 B-21: two same-shape/dtype arrays that agree at the FIRST 64KB, the LAST
-    64KB, and every coarse-stride sample point the pre-fix key inspected, but differ at ONE byte
-    squarely in the untested middle, must get DIFFERENT cache keys under the fixed (full-buffer) key.
-    Constructed to PROVE the pre-fix sampled key genuinely collides on this exact byte layout (not a
-    hypothetical) -- ``fit_constant_memmap`` would have silently returned the WRONG cached array."""
+    """mrmr_audit_2026-07-20 B-21: two same-shape/dtype arrays that agree at the FIRST 64KB, the LAST 64KB, and every coarse-stride sample point the pre-fix key
+    inspected, but differ at ONE byte squarely in the untested middle, must get DIFFERENT cache keys under the fixed (full-buffer) key. Constructed to PROVE the
+    pre-fix sampled key genuinely collides on this exact byte layout (not a hypothetical) -- ``fit_constant_memmap`` would have silently returned the WRONG cached
+    array."""
     n_rows = 20_000
     n_cols = 20
     rng = np.random.default_rng(3)
@@ -75,8 +73,7 @@ def test_key_differs_when_only_untested_middle_byte_differs():
     a_c = np.ascontiguousarray(a)
     raw_size = a_c.nbytes
     stride = max(1, raw_size // 65536)
-    # A byte offset outside the first/last 64KB windows and NOT a multiple of the old stride --
-    # verified below, not assumed.
+    # A byte offset outside the first/last 64KB windows and NOT a multiple of the old stride -- verified below, not assumed.
     mid_offset = raw_size // 2
     assert mid_offset > 65536 and mid_offset < raw_size - 65536
     assert mid_offset % stride != 0, "fixture must land off the old sampled stride"

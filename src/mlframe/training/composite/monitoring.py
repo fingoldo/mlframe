@@ -1,35 +1,24 @@
 """Production drift monitoring for a deployed ``CompositeTargetEstimator``.
 
 :class:`CompositeDriftMonitor` is a READ-ONLY companion to a fitted
-``CompositeTargetEstimator``. Given a stream / batch of new ``(X, y?)`` it
-computes cheap drift signals against the train-time fitted state and emits
-a structured report ``{signal -> {value, alert}}`` with configurable
-thresholds. It never copies the frame -- only narrow column pulls (the same
-``_extract_base`` one-ndarray path the estimator uses) plus the y-scale
-``predict`` the estimator already exposes.
+``CompositeTargetEstimator``. Given a stream / batch of new ``(X, y?)`` it computes cheap drift signals against the train-time fitted state and emits a
+structured report ``{signal -> {value, alert}}`` with configurable thresholds. It never copies the frame -- only narrow column pulls (the same ``_extract_base``
+one-ndarray path the estimator uses) plus the y-scale ``predict`` the estimator already exposes.
 
 Signals
 -------
-1. ``base_psi[col]`` / ``base_ks[col]`` -- per base-column distribution drift
-   (Population Stability Index + Kolmogorov-Smirnov) between the train-time
-   base quantile sketch and the new batch base.
-2. ``prediction_psi`` -- PSI of the new batch ``y_hat`` vs a stored train
-   ``y_hat`` sketch.
-3. ``residual_mean_shift`` / ``residual_scale_shift`` -- when ``y`` is given,
-   the standardised shift of ``(y - y_hat)`` mean and the log-ratio of its
-   scale vs the train residual, plus a rolling-window ``residual_rmse``.
+1. ``base_psi[col]`` / ``base_ks[col]`` -- per base-column distribution drift (Population Stability Index + Kolmogorov-Smirnov) between the train-time base
+   quantile sketch and the new batch base.
+2. ``prediction_psi`` -- PSI of the new batch ``y_hat`` vs a stored train ``y_hat`` sketch.
+3. ``residual_mean_shift`` / ``residual_scale_shift`` -- when ``y`` is given, the standardised shift of ``(y - y_hat)`` mean and the log-ratio of its scale vs
+   the train residual, plus a rolling-window ``residual_rmse``.
 
-The train-time sketch (small per-column quantile knots + the train residual
-mean / std) is stored once on the estimator under
-``fitted_params_["_drift_sketch"]`` so a second monitor reuses it; when the
-estimator was loaded without a sketch the caller supplies a reference batch
-(held-out / recent-clean rows) and the sketch is built from that. The sketch
-is fit ONLY on the rows the caller passes as reference -- never on the
-monitored stream -- so the comparison stays honest (a drifted stream cannot
-define its own "normal").
+The train-time sketch (small per-column quantile knots + the train residual mean / std) is stored once on the estimator under
+``fitted_params_["_drift_sketch"]`` so a second monitor reuses it; when the estimator was loaded without a sketch the caller supplies a reference batch
+(held-out / recent-clean rows) and the sketch is built from that. The sketch is fit ONLY on the rows the caller passes as reference -- never on the monitored
+stream -- so the comparison stays honest (a drifted stream cannot define its own "normal").
 
-A high-drift alert sets ``report["recommend_update"] = True``, the hook the
-``online_refit`` (``CompositeTargetEstimator.update``) streaming path keys on.
+A high-drift alert sets ``report["recommend_update"] = True``, the hook the ``online_refit`` (``CompositeTargetEstimator.update``) streaming path keys on.
 """
 from __future__ import annotations
 
@@ -42,8 +31,7 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# Default number of quantile knots in a column sketch. 10 deciles is the
-# standard PSI bucketisation -- cheap to store, robust on a few-hundred batch.
+# Default number of quantile knots in a column sketch. 10 deciles is the standard PSI bucketisation -- cheap to store, robust on a few-hundred batch.
 _DEFAULT_SKETCH_QUANTILES: int = 10
 # PSI laplace floor so an empty bin does not blow the log to +inf.
 _PSI_EPS: float = 1e-6
@@ -58,8 +46,7 @@ def _finite_1d(arr: Any) -> np.ndarray:
 def _quantile_knots(values: np.ndarray, n_quantiles: int) -> np.ndarray:
     """Unique, sorted interior quantile edges of ``values``.
 
-    Returns up to ``n_quantiles - 1`` interior edges; duplicates collapse so a
-    near-constant column does not manufacture zero-width PSI bins.
+    Returns up to ``n_quantiles - 1`` interior edges; duplicates collapse so a near-constant column does not manufacture zero-width PSI bins.
     """
     v = _finite_1d(values)
     if v.size == 0:
@@ -72,9 +59,8 @@ def _quantile_knots(values: np.ndarray, n_quantiles: int) -> np.ndarray:
 def _bin_fractions(values: np.ndarray, edges: np.ndarray) -> np.ndarray:
     """Fraction of ``values`` falling in each bin defined by ``edges``.
 
-    ``edges`` are the interior cut points; the result has ``len(edges) + 1``
-    bins. A Laplace ``_PSI_EPS`` floor is added then re-normalised so PSI and
-    the KS step never hit a zero bin.
+    ``edges`` are the interior cut points; the result has ``len(edges) + 1`` bins. A Laplace ``_PSI_EPS`` floor is added then re-normalised so PSI and the KS step
+    never hit a zero bin.
     """
     v = _finite_1d(values)
     n_bins = edges.size + 1
@@ -88,10 +74,8 @@ def _bin_fractions(values: np.ndarray, edges: np.ndarray) -> np.ndarray:
 def _uniform_ref_fractions(edges: np.ndarray) -> np.ndarray:
     """Reference bin fractions for a QUANTILE sketch: uniform by construction.
 
-    The stored edges are interior quantile knots, so each bin holds an equal
-    share of the train mass (1 / n_bins). We use this analytic uniform vector
-    as the PSI reference rather than re-binning the few knot points (which is
-    degenerate -- K points cannot populate K+1 bins evenly).
+    The stored edges are interior quantile knots, so each bin holds an equal share of the train mass (1 / n_bins). We use this analytic uniform vector as the PSI
+    reference rather than re-binning the few knot points (which is degenerate -- K points cannot populate K+1 bins evenly).
     """
     n_bins = edges.size + 1
     return np.full(n_bins, 1.0 / n_bins, dtype=np.float64)
@@ -100,11 +84,9 @@ def _uniform_ref_fractions(edges: np.ndarray) -> np.ndarray:
 def _missing_data_fraction(values: np.ndarray) -> float:
     """Fraction of ``values`` that is non-finite (NaN/Inf) or the array is empty (-> 1.0).
 
-    PSI/KS both degrade to a "matches reference perfectly" reading (PSI=0, KS=0) on an
-    empty/all-non-finite sample -- exactly the opposite of the intended drift signal when an
-    upstream feed breaks (all-NaN base column, every row hitting a domain-violation fallback).
-    This is reported as its OWN alert signal alongside PSI/KS so a broken feed is never silently
-    read as "no drift".
+    PSI/KS both degrade to a "matches reference perfectly" reading (PSI=0, KS=0) on an empty/all-non-finite sample -- exactly the opposite of the intended drift
+    signal when an upstream feed breaks (all-NaN base column, every row hitting a domain-violation fallback). This is reported as its OWN alert signal alongside
+    PSI/KS so a broken feed is never silently read as "no drift".
     """
     a = np.asarray(values, dtype=np.float64).reshape(-1)
     if a.size == 0:
@@ -115,21 +97,17 @@ def _missing_data_fraction(values: np.ndarray) -> float:
 def _psi(ref_frac: np.ndarray, new_frac: np.ndarray) -> float:
     """Population Stability Index between two binned fraction vectors.
 
-    ``sum((new - ref) * ln(new / ref))``. Both inputs are already floored +
-    normalised, so the log is finite.
+    ``sum((new - ref) * ln(new / ref))``. Both inputs are already floored + normalised, so the log is finite.
     """
     return float(np.sum((new_frac - ref_frac) * np.log(new_frac / ref_frac)))
 
 
 def _ks_statistic(ref_knots: np.ndarray, new_values: np.ndarray) -> float:
-    """Two-sample KS supremum distance between the train sketch CDF and the
-    new batch ECDF, evaluated at the stored knots + the new sample points.
+    """Two-sample KS supremum distance between the train sketch CDF and the new batch ECDF, evaluated at the stored knots + the new sample points.
 
-    The train side is represented by its quantile knots (a piecewise-uniform
-    CDF approximation): the knot at position ``i`` carries CDF level
-    ``(i + 1) / (K + 1)``. The new side uses the exact ECDF. The supremum is
-    taken over the union of evaluation points -- cheap and sketch-only on the
-    reference side (no train rows retained).
+    The train side is represented by its quantile knots (a piecewise-uniform CDF approximation): the knot at position ``i`` carries CDF level ``(i + 1) / (K + 1)``.
+    The new side uses the exact ECDF. The supremum is taken over the union of evaluation points -- cheap and sketch-only on the reference side (no train rows
+    retained).
     """
     new = np.sort(_finite_1d(new_values))
     if new.size == 0 or ref_knots.size == 0:
@@ -138,8 +116,7 @@ def _ks_statistic(ref_knots: np.ndarray, new_values: np.ndarray) -> float:
     # Midpoint plotting positions (i + 0.5)/k span (0,1) symmetrically and reach ~1.0 at the top knot; the prior (i + 1)/(k + 1) capped the reference CDF at k/(k+1) < 1, adding a constant ~1/(k+1) positive bias to every KS stat -> false drift alerts even on a no-drift batch.
     ref_levels = (np.arange(k, dtype=np.float64) + 0.5) / k
     points = np.unique(np.concatenate([ref_knots, new]))
-    # Train CDF at each point: fraction of knots <= point, scaled to the knot
-    # level grid (right-continuous step through the stored quantile levels).
+    # Train CDF at each point: fraction of knots <= point, scaled to the knot level grid (right-continuous step through the stored quantile levels).
     ref_idx = np.searchsorted(ref_knots, points, side="right")
     ref_cdf = np.where(ref_idx > 0, ref_levels[np.clip(ref_idx - 1, 0, k - 1)], 0.0)
     new_cdf = np.searchsorted(new, points, side="right") / new.size
@@ -152,9 +129,8 @@ class CompositeDriftMonitor:
     Parameters
     ----------
     estimator
-        A fitted ``CompositeTargetEstimator`` (has ``fitted_params_`` +
-        ``predict``). The monitor never mutates it except to memoise the
-        train-time sketch under ``fitted_params_["_drift_sketch"]``.
+        A fitted ``CompositeTargetEstimator`` (has ``fitted_params_`` + ``predict``). The monitor never mutates it except to memoise the train-time sketch under
+        ``fitted_params_["_drift_sketch"]``.
     base_psi_threshold, prediction_psi_threshold
         PSI levels above which the corresponding signal alerts. PSI > 0.25 is
         the classic "large population shift" line; > 0.1 is "moderate".
@@ -167,20 +143,16 @@ class CompositeDriftMonitor:
         ``|ln(new_resid_std / train_resid_std)|`` above which the residual
         scale signal alerts (ln 1.5 ~= 0.405 -> a 50% scale change).
     rolling_rmse_window
-        Number of recent residual RMSE observations kept in a rolling deque
-        for the ``residual_rmse`` trend (FIFO).
+        Number of recent residual RMSE observations kept in a rolling deque for the ``residual_rmse`` trend (FIFO).
     sketch_quantiles
         Quantile-knot count per column sketch (default 10 deciles).
     missing_data_threshold
-        Fraction of non-finite/missing values in a new batch's base column or predictions above
-        which a ``base_missing[col]`` / ``prediction_missing`` signal alerts. An empty or
-        all-non-finite sample makes PSI/KS degrade to a "matches reference perfectly" (PSI=0,
-        KS=0) reading -- the exact opposite of "catch drift" -- so this signal exists specifically
-        to catch a broken/renamed upstream feed that PSI/KS alone would silently miss.
+        Fraction of non-finite/missing values in a new batch's base column or predictions above which a ``base_missing[col]`` / ``prediction_missing`` signal alerts. An
+        empty or all-non-finite sample makes PSI/KS degrade to a "matches reference perfectly" (PSI=0, KS=0) reading -- the exact opposite of "catch drift" -- so this
+        signal exists specifically to catch a broken/renamed upstream feed that PSI/KS alone would silently miss.
     recommend_update_on
-        Which signals, when alerting, set ``recommend_update=True`` (the hook
-        the ``online_refit`` ``update()`` path consumes). Default: any base or
-        residual alert (prediction PSI alone is advisory).
+        Which signals, when alerting, set ``recommend_update=True`` (the hook the ``online_refit`` ``update()`` path consumes). Default: any base or residual alert
+        (prediction PSI alone is advisory).
     on_drift
         Optional callback invoked as ``on_drift(report)`` at the end of :meth:`monitor` whenever
         ``recommend_update`` is True -- the streaming hook for automatic reactions such as
@@ -239,12 +211,9 @@ class CompositeDriftMonitor:
     def ensure_sketch(self, reference: Any = None, y_reference: Any = None) -> Dict[str, Any]:
         """Return the train-time drift sketch, building + memoising it if absent.
 
-        The sketch carries per-base-column quantile knots, a ``y_hat`` quantile
-        sketch, and the train residual ``(mean, std)``. It is stored on the
-        estimator under ``fitted_params_["_drift_sketch"]`` so repeat monitors
-        reuse it. When the fitted estimator carries no sketch (loaded from an
-        old pickle), ``reference`` (a clean / held-out batch) is required and
-        the sketch is built from it -- NEVER from the monitored stream.
+        The sketch carries per-base-column quantile knots, a ``y_hat`` quantile sketch, and the train residual ``(mean, std)``. It is stored on the estimator under
+        ``fitted_params_["_drift_sketch"]`` so repeat monitors reuse it. When the fitted estimator carries no sketch (loaded from an old pickle), ``reference`` (a clean
+        / held-out batch) is required and the sketch is built from it -- NEVER from the monitored stream.
         """
         fp = self.estimator.fitted_params_
         existing = fp.get("_drift_sketch")
@@ -312,8 +281,7 @@ class CompositeDriftMonitor:
               "has_y": bool,
             }
 
-        ``reference`` / ``y_reference`` are forwarded to :meth:`ensure_sketch`
-        only when the estimator carries no stored sketch.
+        ``reference`` / ``y_reference`` are forwarded to :meth:`ensure_sketch` only when the estimator carries no stored sketch.
         """
         sketch = self.ensure_sketch(reference=reference, y_reference=y_reference)
         signals: Dict[str, Dict[str, Any]] = {}
@@ -384,9 +352,8 @@ class CompositeDriftMonitor:
         new_std = float(np.std(resid))
         rmse = float(np.sqrt(np.mean(resid * resid)))
         self._rolling_rmse.append(rmse)
-        # Standardise the mean shift by the TRAIN residual scale (the deployed
-        # reference); fall back to the new-batch scale when the sketch lacks a
-        # train residual (no y_reference was given at sketch time).
+        # Standardise the mean shift by the TRAIN residual scale (the deployed reference); fall back to the new-batch scale when the sketch lacks a train residual (no
+        # y_reference was given at sketch time).
         denom = train_std if (np.isfinite(train_std) and train_std > 1e-12) else new_std
         if denom <= 1e-12:
             denom = 1.0

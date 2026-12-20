@@ -3,8 +3,7 @@
 The determinism trio the generator's reproducibility rests on:
 
 1. bit-identity for the same ``(root_seed, path)``;
-2. INSERTION INVARIANCE - adding a stream in the middle must not move any other stream's bytes, which is
-   precisely what ``SeedSequence.spawn(n)`` fails to give;
+2. INSERTION INVARIANCE - adding a stream in the middle must not move any other stream's bytes, which is precisely what ``SeedSequence.spawn(n)`` fails to give;
 3. cross-process invariance under two different ``PYTHONHASHSEED`` values, checked in real subprocesses
    (never via ``importlib.reload``, which cannot change the interpreter's hash salt).
 """

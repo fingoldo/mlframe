@@ -2,11 +2,9 @@
 ``builtins`` is allowlisted for data containers. Pre-fix these payloads EXECUTED at load time:
 ``builtins`` was prefix-allowed wholesale, so a ``(eval, (src,))`` reduce ran ``src``.
 
-``getattr`` is a special case: it is NOT blanket-blocked (legitimate model bundles need it -- CatBoost's
-own ``__reduce__`` does ``getattr(<catboost module>, "_setattr")``), but it is routed through a restricted
-reconstructor that refuses introspection-escalation attribute names (``__globals__`` / ``__code__`` /
-``__subclasses__`` / ...). Its operand always already passed the module/class allowlist, so the classic
-``getattr(os, "system")`` gadget is unreachable.
+``getattr`` is a special case: it is NOT blanket-blocked (legitimate model bundles need it -- CatBoost's own ``__reduce__`` does ``getattr(<catboost module>,
+"_setattr")``), but it is routed through a restricted reconstructor that refuses introspection-escalation attribute names (``__globals__`` / ``__code__`` /
+``__subclasses__`` / ...). Its operand always already passed the module/class allowlist, so the classic ``getattr(os, "system")`` gadget is unreachable.
 """
 
 from __future__ import annotations

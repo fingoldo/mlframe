@@ -15,9 +15,8 @@ Five aggregation modes:
 - ``quantile``              — non-parametric quantile penalty; auto-flips to upper quantile for
                               ``direction="min"`` and lower quantile for ``direction="max"``.
 
-The function returns a *single* penalty-augmented score where ``direction="min"`` means smaller
-is better (RMSE, log-loss): worse-shard variance pushes the returned value UP. ``direction="max"``
-(AUC, accuracy) pushes it DOWN, so the caller's existing argmax / argmin works unchanged.
+The function returns a *single* penalty-augmented score where ``direction="min"`` means smaller is better (RMSE, log-loss): worse-shard variance pushes the
+returned value UP. ``direction="max"`` (AUC, accuracy) pushes it DOWN, so the caller's existing argmax / argmin works unchanged.
 """
 
 from __future__ import annotations
@@ -40,18 +39,16 @@ AUTO_INFLATION: str = "auto"
 def nadeau_bengio_inflation(k: int, test_frac: float, train_frac: float | None = None) -> float:
     """Nadeau-Bengio std-inflation factor for repeated / overlapping CV variance.
 
-    The Nadeau-Bengio (2003) corrected-resampled estimator inflates the variance of the K-fold mean from the naive
-    ``sigma^2 / K`` to ``(1/K + test_frac/train_frac) * sigma^2`` to compensate for the train-set overlap that makes
-    the per-fold errors POSITIVELY correlated (so the naive ``std/sqrt(K)`` standard error is over-optimistic and the
-    resulting CV-RMSE confidence intervals are too tight). Since :func:`aggregate_fold_scores` multiplies the *std*
-    (``se = std/sqrt(K)`` for ``t_lcb``; ``std`` for ``mean_minus_std``), the std-multiplier that turns the naive
+    The Nadeau-Bengio (2003) corrected-resampled estimator inflates the variance of the K-fold mean from the naive ``sigma^2 / K`` to ``(1/K +
+    test_frac/train_frac) * sigma^2`` to compensate for the train-set overlap that makes the per-fold errors POSITIVELY correlated (so the naive ``std/sqrt(K)``
+    standard error is over-optimistic and the resulting CV-RMSE confidence intervals are too tight). Since :func:`aggregate_fold_scores` multiplies the *std* (``se
+    = std/sqrt(K)`` for ``t_lcb``; ``std`` for ``mean_minus_std``), the std-multiplier that turns the naive
     ``sigma/sqrt(K)`` into the NB standard error is the ratio of the two standard deviations::
 
         factor = sqrt( (1/K + test_frac/train_frac) / (1/K) ) = sqrt( 1 + K * test_frac/train_frac )
 
-    For standard (non-overlapping) K-fold, ``test_frac = 1/K`` and ``train_frac = (K-1)/K``, so the factor reduces to
-    ``sqrt(1 + K/(K-1))`` (e.g. K=5 -> ~1.5; K=10 -> ~1.45; K=3 -> ~1.58) -- matching the ~1.5 default historically
-    hardcoded for ``SliceStableESConfig.correlation_inflation``.
+    For standard (non-overlapping) K-fold, ``test_frac = 1/K`` and ``train_frac = (K-1)/K``, so the factor reduces to ``sqrt(1 + K/(K-1))`` (e.g. K=5 -> ~1.5; K=10
+    -> ~1.45; K=3 -> ~1.58) -- matching the ~1.5 default historically hardcoded for ``SliceStableESConfig.correlation_inflation``.
 
     Parameters
     ----------
@@ -110,27 +107,22 @@ def aggregate_fold_scores(
     Parameters
     ----------
     fold_scores
-        Per-fold / per-shard scores. Must have at least 2 entries for any non-``mean`` mode
-        (std / quantile / t-LCB require dispersion).
+        Per-fold / per-shard scores. Must have at least 2 entries for any non-``mean`` mode (std / quantile / t-LCB require dispersion).
     mode
         See module docstring.
     direction
-        ``"min"`` for loss-like metrics, ``"max"`` for score-like. Determines sign of penalty
-        and which tail of the quantile we read for ``mode="quantile"``.
+        ``"min"`` for loss-like metrics, ``"max"`` for score-like. Determines sign of penalty and which tail of the quantile we read for ``mode="quantile"``.
     alpha
         Penalty coefficient for ``mean_minus_std`` and ``median_minus_mad``.
     confidence
         One-sided Student-t confidence for ``mode="t_lcb"`` (e.g. 0.9 = 90% one-sided LCB / UCB).
     quantile_level
-        Quantile read for ``mode="quantile"``. For ``direction="min"`` this is the UPPER
-        quantile (worst-case shard); for ``direction="max"`` we auto-flip to ``1 - q``.
+        Quantile read for ``mode="quantile"``. For ``direction="min"`` this is the UPPER quantile (worst-case shard); for ``direction="max"`` we auto-flip to ``1 - q``.
     correlation_inflation
-        Multiplier applied to std before the t-LCB / mean-std penalty, used to compensate for the Nadeau-Bengio
-        dependent-fold variance underestimate (repeated / overlapping CV folds share training rows, so per-fold errors
-        are positively correlated and the naive ``std/sqrt(K)`` SE is over-optimistic). An explicit float is applied
-        verbatim. The default :data:`AUTO_INFLATION` sentinel resolves to the Nadeau-Bengio
-        ``sqrt(1 + K * test_frac/train_frac)`` factor when ``split_geometry`` is supplied, and to ``1.0`` (no
-        correction) otherwise -- so callers that pass their split geometry get an honest (un-over-confident) interval
+        Multiplier applied to std before the t-LCB / mean-std penalty, used to compensate for the Nadeau-Bengio dependent-fold variance underestimate (repeated /
+        overlapping CV folds share training rows, so per-fold errors are positively correlated and the naive ``std/sqrt(K)`` SE is over-optimistic). An explicit float
+        is applied verbatim. The default :data:`AUTO_INFLATION` sentinel resolves to the Nadeau-Bengio ``sqrt(1 + K * test_frac/train_frac)`` factor when
+        ``split_geometry`` is supplied, and to ``1.0`` (no correction) otherwise -- so callers that pass their split geometry get an honest (un-over-confident) interval
         by default, while callers that pass neither stay bit-identical to the naive aggregator.
     split_geometry
         ``(k, test_frac)`` or ``(k, test_frac, train_frac)`` describing the CV split. Used only to derive the default
@@ -145,9 +137,8 @@ def aggregate_fold_scores(
     if mode == "mean":
         return float(np.mean(arr))
 
-    # A single fold has no spread to penalise, so every remaining mode degenerates to the mean. The
-    # `mode != "mean"` half of this condition used to be here too and is always true: the early return
-    # above is the only path that handles "mean", so control cannot reach this line with it.
+    # A single fold has no spread to penalise, so every remaining mode degenerates to the mean. The `mode != "mean"` half of this condition used to be here too and is
+    # always true: the early return above is the only path that handles "mean", so control cannot reach this line with it.
     if arr.size < 2:
         return float(np.mean(arr))
 
@@ -184,14 +175,12 @@ def compute_pareto_frontier(
 ) -> list[int]:
     """Indices of non-dominated (Pareto-optimal) ``(mean, std)`` points.
 
-    A point ``i`` dominates ``j`` iff its mean is at least as good (per ``mean_direction``)
-    AND its std is at least as low, with at least one strict. The frontier is the set of
-    non-dominated indices, returned in input order.
+    A point ``i`` dominates ``j`` iff its mean is at least as good (per ``mean_direction``) AND its std is at least as low, with at least one strict. The frontier
+    is the set of non-dominated indices, returned in input order.
 
-    O(T log T) via mean-sort + running best-std scan. For ``mean_direction="min"`` we sort
-    ascending by mean and keep points whose std improves; for ``"max"`` we sort descending.
-    Mean ties are broken by ascending std so the lower-std point is scanned first and the
-    higher-std equal-mean point is correctly rejected as dominated.
+    O(T log T) via mean-sort + running best-std scan. For ``mean_direction="min"`` we sort ascending by mean and keep points whose std improves; for ``"max"`` we
+    sort descending. Mean ties are broken by ascending std so the lower-std point is scanned first and the higher-std equal-mean point is correctly rejected as
+    dominated.
     """
     if len(points) == 0:
         return []
@@ -224,15 +213,13 @@ def select_from_pareto(
 ) -> int:
     """Pick a single ``best_iter`` from the Pareto frontier by per-iteration risk quantile.
 
-    For each iteration on the frontier, compute the non-parametric risk quantile across its
-    K shard scores (upper quantile for ``direction="min"``, lower for ``"max"``), then return
-    the global iteration index with the best risk-adjusted score. Smaller ``risk_quantile`` is
-    aggressive (close to mean); ``0.9-0.95`` is conservative.
+    For each iteration on the frontier, compute the non-parametric risk quantile across its K shard scores (upper quantile for ``direction="min"``, lower for
+    ``"max"``), then return the global iteration index with the best risk-adjusted score. Smaller ``risk_quantile`` is aggressive (close to mean); ``0.9-0.95`` is
+    conservative.
 
-    When an iteration has no shard scores, falls back to a normal-approximation risk quantile
-    from ``iter_means``/``iter_stds`` (``mean + z(risk_quantile) * std``) rather than skipping the
-    iteration outright -- so a frontier point whose per-shard scores weren't retained still
-    competes on its summary statistics instead of being silently excluded from selection.
+    When an iteration has no shard scores, falls back to a normal-approximation risk quantile from ``iter_means``/``iter_stds`` (``mean + z(risk_quantile) * std``)
+    rather than skipping the iteration outright -- so a frontier point whose per-shard scores weren't retained still competes on its summary statistics instead of
+    being silently excluded from selection.
     """
     if not frontier_indices:
         raise ValueError("select_from_pareto: empty frontier")

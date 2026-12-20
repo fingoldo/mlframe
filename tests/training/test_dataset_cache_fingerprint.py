@@ -1,21 +1,13 @@
-"""Tests for the shared content-fingerprint cache key used across all
-four booster dataset caches (xgb_shim, lgb_shim, CB train Pool, CB
-val Pool).
+"""Tests for the shared content-fingerprint cache key used across all four booster dataset caches (xgb_shim, lgb_shim, CB train Pool, CB val Pool).
 
-The pre-2026-05-23 design keyed each cache on ``id(X)`` -- defeated
-by ``sklearn.clone()`` (composite-ensemble OOF refit produces fresh
-shim instances) and ``train_X.iloc[idx].reset_index(drop=True)``
-(fresh pandas frame every call, different id). All four caches are
-now keyed on ``(columns, n_rows, n_cols, content_hash, extra)`` via
-``_dataset_cache_fingerprint.compute_signature``.
+The pre-2026-05-23 design keyed each cache on ``id(X)`` -- defeated by ``sklearn.clone()`` (composite-ensemble OOF refit produces fresh shim instances) and
+``train_X.iloc[idx].reset_index(drop=True)`` (fresh pandas frame every call, different id). All four caches are now keyed on ``(columns, n_rows, n_cols,
+content_hash, extra)`` via ``_dataset_cache_fingerprint.compute_signature``.
 
 The tests below verify:
-  1. Helper math: identical content -> identical key; different
-     content -> different key; ``extra`` participates in the key.
-  2. Each of the four sites uses the helper (no leftover ``id(X)``
-     keying).
-  3. Each callsite's signature is stable across ``.iloc`` slicing of
-     identical-content frames.
+  1. Helper math: identical content -> identical key; different content -> different key; ``extra`` participates in the key.
+  2. Each of the four sites uses the helper (no leftover ``id(X)`` keying).
+  3. Each callsite's signature is stable across ``.iloc`` slicing of identical-content frames.
 """
 
 from __future__ import annotations
@@ -47,9 +39,7 @@ class TestSharedFingerprintHelper:
         assert compute_signature(df1) == compute_signature(df2)
 
     def test_iloc_slice_same_content_same_key(self) -> None:
-        """The production failure mode: two ``.iloc`` views of the same
-        source share content but get fresh ids. Pre-fix cache missed
-        on EVERY OOF round."""
+        """The production failure mode: two ``.iloc`` views of the same source share content but get fresh ids. Pre-fix cache missed on EVERY OOF round."""
         from mlframe.training._dataset_cache_fingerprint import compute_signature
 
         df = pd.DataFrame({"a": np.arange(2000, dtype=np.float64)})
@@ -108,13 +98,10 @@ class TestSharedFingerprintHelper:
         assert compute_signature(arr3) != sig1
 
     def test_polars_uses_row_fast_path_not_full_to_numpy(self) -> None:
-        """Polars X must hit ``.row(idx)`` per-row sampling, NOT
-        ``df.to_numpy()`` which materialises the whole frame. c0103 iter261
-        attributed 4.51s (4 calls x 1.13s) to the to_numpy path on a 200k
-        x 25 polars frame.
+        """Polars X must hit ``.row(idx)`` per-row sampling, NOT ``df.to_numpy()`` which materialises the whole frame. c0103 iter261 attributed 4.51s (4 calls x 1.13s) to
+        the to_numpy path on a 200k x 25 polars frame.
 
-        Verify by patching ``to_numpy`` on a polars DataFrame to raise; the
-        fingerprint must still succeed via ``.row()``.
+        Verify by patching ``to_numpy`` on a polars DataFrame to raise; the fingerprint must still succeed via ``.row()``.
         """
         pl = pytest.importorskip("polars")
         from mlframe.training._dataset_cache_fingerprint import compute_signature
@@ -131,8 +118,7 @@ class TestSharedFingerprintHelper:
         try:
             df.to_numpy = trap  # type: ignore[method-assign]
             sig = compute_signature(df)
-            # Behavioural: signature is a non-empty hashable container distinct from None / empty-tuple AND the .row()
-            # fast path was used (to_numpy trap counter stays at 0).
+            # Behavioural: signature is a non-empty hashable container distinct from None / empty-tuple AND the .row() fast path was used (to_numpy trap counter stays at 0).
             assert sig is not None and sig != () and sig != "", f"compute_signature returned a vacuous value: {sig!r}"
             assert called["to_numpy"] == 0
             # Idempotence: a second call without mutating the frame must return an identical signature.
@@ -142,8 +128,7 @@ class TestSharedFingerprintHelper:
             df.to_numpy = real_to_numpy  # type: ignore[method-assign]
 
     def test_polars_signature_stable_across_identical_content(self) -> None:
-        """Two polars frames with identical content must share the
-        fingerprint even though they're distinct Python objects."""
+        """Two polars frames with identical content must share the fingerprint even though they're distinct Python objects."""
         pl = pytest.importorskip("polars")
         from mlframe.training._dataset_cache_fingerprint import compute_signature
 
@@ -167,8 +152,8 @@ class TestXGBShimUsesSharedHelper:
 
         df_a = pd.DataFrame({"a": np.arange(1000.0)}).iloc[:500].reset_index(drop=True)
         df_b = pd.DataFrame({"a": np.arange(1000.0)}).iloc[:500].reset_index(drop=True)
-        # Both shim signature and helper signature should match identically.
-        assert xgb_shim._signature_of(df_a) == compute_signature(df_a)
+        # The shim keys the DMatrix by the exact-numeric fingerprint (a sampled hash could hand one frame another's DMatrix), so it matches the helper in that mode.
+        assert xgb_shim._signature_of(df_a) == compute_signature(df_a, exact_numeric=True)
         assert xgb_shim._signature_of(df_a) == xgb_shim._signature_of(df_b)
 
     def test_xgb_signature_delegates_not_inlines(self, monkeypatch) -> None:
@@ -215,8 +200,7 @@ class TestLGBShimUsesSharedHelper:
 
 
 class TestCBTrainPoolCacheKeyUsesHelper:
-    """``_cb_pool_build`` builds the train CB Pool cache key via the
-    shared helper. Source-grep verifies no ``id(train_df)`` left."""
+    """``_cb_pool_build`` builds the train CB Pool cache key via the shared helper. Source-grep verifies no ``id(train_df)`` left."""
 
     def test_no_id_train_df_in_cache_key_construction(self, monkeypatch) -> None:
         """Two equal frames at different addresses share one train Pool cache entry; a frame with different content gets its own."""
@@ -249,8 +233,7 @@ class TestCBTrainPoolCacheKeyUsesHelper:
 
 
 class TestCBValPoolCacheKeyUsesHelper:
-    """``_cb_pool._maybe_rewrite_eval_set_as_cb_pool`` builds the val
-    Pool cache key via the shared helper."""
+    """``_cb_pool._maybe_rewrite_eval_set_as_cb_pool`` builds the val Pool cache key via the shared helper."""
 
     def test_no_id_val_df_in_cache_key_construction(self, monkeypatch) -> None:
         """Two equal validation frames at different addresses share one val Pool cache entry; different content gets its own."""
@@ -294,15 +277,13 @@ class TestCBValPoolCacheKeyUsesHelper:
 
 
 # ----------------------------------------------------------------------
-# 3) Cross-shim invariant: the four cache sites all hit on identical-
-#    content frames with different ids.
+# 3) Cross-shim invariant: the four cache sites all hit on identical-content frames with different ids.
 # ----------------------------------------------------------------------
 
 
 class TestCrossShimInvariant:
-    """All four cache sites must produce the SAME signature for
-    identical-content frames with different Python ids -- ensures
-    ``sklearn.clone()`` + ``.iloc[]`` reuse hits across the board."""
+    """All four cache sites must produce the SAME signature for identical-content frames with different Python ids -- ensures ``sklearn.clone()`` + ``.iloc[]`` reuse
+    hits across the board."""
 
     def test_xgb_and_lgb_agree_on_content_when_extras_match(self) -> None:
         """Xgb and lgb agree on content when extras match."""
@@ -315,9 +296,7 @@ class TestCrossShimInvariant:
             }
         )
         df_b = df_a.copy()
-        # XGB shim's _signature_of takes only X; LGB takes (X, cat).
-        # Match by passing categorical_feature=None to LGB so the extras
-        # collapse to the same value.
+        # XGB shim's _signature_of takes only X; LGB takes (X, cat). Match by passing categorical_feature=None to LGB so the extras collapse to the same value.
         sig_xgb_a = xgb_shim._signature_of(df_a)
         sig_xgb_b = xgb_shim._signature_of(df_b)
         sig_lgb_a = lgb_shim._signature_of(df_a, categorical_feature=None)
@@ -328,9 +307,8 @@ class TestCrossShimInvariant:
 
 
 class TestRowSampleHashLogsOnFailure:
-    """Baseline-debt wave 5: _row_sample_hash's per-backend sampling fallbacks must log a debug
-    trace when the fast-path sampling fails, instead of silently returning None with zero signal
-    about why the cache key fell back to an id()-based one."""
+    """Baseline-debt wave 5: _row_sample_hash's per-backend sampling fallbacks must log a debug trace when the fast-path sampling fails, instead of silently returning
+    None with zero signal about why the cache key fell back to an id()-based one."""
 
     def test_iloc_path_logs_on_failure(self, caplog):
         """Iloc path logs on failure."""
@@ -339,8 +317,7 @@ class TestRowSampleHashLogsOnFailure:
         from mlframe.training._dataset_cache_fingerprint import _row_sample_hash
 
         class _RaisingIlocIndexer:
-            """`.iloc[idx]` always raises -- `hasattr` must still see a real (non-raising)
-            attribute so the iloc branch is actually entered."""
+            """`.iloc[idx]` always raises -- `hasattr` must still see a real (non-raising) attribute so the iloc branch is actually entered."""
 
             def __getitem__(self, idx):
                 """Always raises ``RuntimeError('boom')`` on any index."""

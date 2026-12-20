@@ -1,12 +1,10 @@
 """``apply_sticky_state_persistence_floor``: enforce a minimum probability floor on the currently-active class.
 
 Source: dd_2nd_nasa-airport-config.md - "Minimum Configuration Support ... a learned parameter enforcing a
-minimum predicted-probability floor for the currently active configuration ... 'one of the most important
-aspects of our final submission.'" For "state persists unless there's strong evidence of change" multiclass
-sequence tasks (airport configuration, regime/status flags), a per-step classifier can flicker between classes
-on noisy borderline probabilities even when the true state hasn't changed; flooring the active class's
-probability (renormalizing the rest) biases the decision toward persistence, only flipping when the model's
-evidence against the current state clearly exceeds the floor.
+minimum predicted-probability floor for the currently active configuration ... 'one of the most important aspects of our final submission.'" For "state persists
+unless there's strong evidence of change" multiclass sequence tasks (airport configuration, regime/status flags), a per-step classifier can flicker between
+classes on noisy borderline probabilities even when the true state hasn't changed; flooring the active class's probability (renormalizing the rest) biases the
+decision toward persistence, only flipping when the model's evidence against the current state clearly exceeds the floor.
 """
 from __future__ import annotations
 
@@ -23,16 +21,13 @@ def apply_sticky_state_persistence_floor(probs: np.ndarray, active_class: np.nda
     probs
         ``(n, k)`` predicted class-probability matrix.
     active_class
-        ``(n,)`` integer index (into the ``k`` classes) of the currently-active class per row. Raises
-        ``ValueError`` if any value falls outside ``[0, k)``.
+        ``(n,)`` integer index (into the ``k`` classes) of the currently-active class per row. Raises ``ValueError`` if any value falls outside ``[0, k)``.
     floor
-        Minimum probability to enforce for the active class, in ``[0, 1)`` - raises ``ValueError`` outside
-        that range (``floor >= 1`` would drive the renormalized "rest" probability mass negative). Rows
-        where the active class's raw probability already exceeds ``floor`` are returned unchanged. Either a
-        single scalar applied to every class uniformly, or a ``(k,)`` per-class floor vector - different
-        classes can genuinely have different persistence tendencies (e.g. a state that almost never
-        spontaneously changes vs. one that flips often), so a single global floor is a compromise between
-        them. Opt-in: passing a scalar reproduces the original uniform-floor behavior bit-for-bit.
+        Minimum probability to enforce for the active class, in ``[0, 1)`` - raises ``ValueError`` outside that range (``floor >= 1`` would drive the renormalized
+        "rest" probability mass negative). Rows where the active class's raw probability already exceeds ``floor`` are returned unchanged. Either a single scalar
+        applied to every class uniformly, or a ``(k,)`` per-class floor vector - different classes can genuinely have different persistence tendencies (e.g. a state
+        that almost never spontaneously changes vs. one that flips often), so a single global floor is a compromise between them. Opt-in: passing a scalar reproduces
+        the original uniform-floor behavior bit-for-bit.
 
     Returns
     -------
@@ -67,9 +62,8 @@ def apply_sticky_state_persistence_floor(probs: np.ndarray, active_class: np.nda
     if not needs_floor.any():
         return probs_src
 
-    # only pay the full-array copy when at least one row actually needs flooring - the common case (floor
-    # tuned low, or most predictions already dominant) skips it entirely; measured as ~2.2s of 11.1s cProfile
-    # total (200000 rows x20 classes x200 calls) when the copy was unconditional.
+    # only pay the full-array copy when at least one row actually needs flooring - the common case (floor tuned low, or most predictions already dominant) skips it
+    # entirely; measured as ~2.2s of 11.1s cProfile total (200000 rows x20 classes x200 calls) when the copy was unconditional.
     probs_arr = probs_src.copy()
     row_floor = floor_per_row if isinstance(floor_per_row, float) else floor_per_row[needs_floor]
     # The rest of the row is its ACTUAL mass beyond the active class, not ``1 - active``: a row that does not sum to 1 otherwise came out not summing to 1
@@ -111,8 +105,8 @@ def optimize_persistence_floor(
     Returns
     -------
     dict
-        Same shape as :func:`optimize_decision_threshold`'s return value (``{"threshold": ..., "score": ...}``),
-        with ``"threshold"`` being the optimal floor value.
+        ``{"threshold": ..., "score": ...}`` with ``"threshold"`` the optimal floor value and ``"score"`` its metric. NOTE: the keys differ
+        from :func:`optimize_decision_threshold`, which returns ``best_threshold`` / ``best_score`` (plus the swept ``thresholds`` / ``scores``).
     """
 
     # optimize_decision_threshold's binary-threshold sweep expects a scalar score per row, not a full
@@ -141,12 +135,10 @@ def optimize_persistence_floor_per_class(
     """Coordinate-wise per-class floor search: opt-in generalization of :func:`optimize_persistence_floor`
     that tunes an independent floor for each class instead of one scalar shared by all classes.
 
-    A single global floor is necessarily a compromise when classes have genuinely different persistence
-    tendencies (a state that almost never spontaneously changes needs a high floor; one that flips often is
-    hurt by any floor at all) - this sweeps each class's floor in turn, holding the others fixed at their
-    current-best value, for ``n_passes`` rounds (coordinate ascent; a full ``n_thresholds**k`` grid is
-    exponential in the number of classes and unnecessary since classes interact only through renormalized
-    mass, not directly).
+    A single global floor is necessarily a compromise when classes have genuinely different persistence tendencies (a state that almost never spontaneously changes
+    needs a high floor; one that flips often is hurt by any floor at all) - this sweeps each class's floor in turn, holding the others fixed at their current-best
+    value, for ``n_passes`` rounds (coordinate ascent; a full ``n_thresholds**k`` grid is exponential in the number of classes and unnecessary since classes
+    interact only through renormalized mass, not directly).
 
     Parameters
     ----------

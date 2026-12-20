@@ -125,3 +125,24 @@ def test_gpu_resident_fault_in_the_proposal_is_logged_at_warning(monkeypatch, ca
         got = H._try_gpu_resident_fusions(SimpleNamespace(), {}, {}, [], set(), [], np.zeros(3, dtype=np.int64), None, 10, 0, 0)
     assert got is None
     assert any("host proposal runs" in r.getMessage() for r in caplog.records)
+
+
+def test_a_categorical_operand_is_skipped_without_a_failed_cast_on_both_paths(caplog):
+    """A string categorical token (``cat_a`` = 'a_0'...) was cast to float, failed and logged a WARNING on every mixed fit before being skipped. It is now skipped by
+    dtype on the host and on the device twin alike, with no verdict on it and no warning."""
+    import logging
+    from types import SimpleNamespace
+
+    from mlframe.feature_selection.filters import _fe_additive_fusion as H
+    from mlframe.feature_selection.filters import _fe_additive_fusion_gpu_resident as G
+
+    n = 40
+    X = pd.DataFrame({"cat_a": [f"a_{i % 3}" for i in range(n)]})
+    codes = np.zeros(n, dtype=np.int64)
+    with caplog.at_level(logging.WARNING):
+        host: set = set()
+        H._subsumed_raw_operand_check(SimpleNamespace(), {"tokens": {"cat_a"}}, {"tokens": set()}, host, X, {}, n, 4, codes, codes, 0, None, np.zeros(n))
+        dev: set = set()
+        G._subsumed_raw_operand_check_gpu({"tokens": {"cat_a"}}, {"tokens": set()}, dev, X, n, {}, 1, None, codes, 0, codes, SimpleNamespace(), np.zeros(n))
+    assert host == dev == set()
+    assert not [r for r in caplog.records if "failed" in r.getMessage()]

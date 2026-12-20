@@ -2,22 +2,17 @@
 
 Why this is not ``informative: Tuple[str, ...]``
 ------------------------------------------------
-A flat list of "informative" columns is not a definition, and on the flagship scenarios of this very
-benchmark it is ambiguous in at least five ways at once:
+A flat list of "informative" columns is not a definition, and on the flagship scenarios of this very benchmark it is ambiguous in at least five ways at once:
 
-* the operands of a parity (XOR) target have marginal mutual information of exactly zero, yet the target
-  is a deterministic function of them;
+* the operands of a parity (XOR) target have marginal mutual information of exactly zero, yet the target is a deterministic function of them;
 * a regionally gated feature is informative on 30% of the input space and inert elsewhere;
-* a mediator is screened off by the variable it mediates through, so it is informative until you condition
-  and useless afterwards;
+* a mediator is screened off by the variable it mediates through, so it is informative until you condition and useless afterwards;
 * five redundant copies are individually sufficient and jointly carry one bit;
 * a DESCENDANT of the target is strongly predictive while having exactly zero causal effect.
 
-The direct consequence, and the reason this matters rather than being pedantry: the natural verification
-criterion "true MI ranks the informative features above the probes, Spearman >= 0.9" CANNOT pass on the
-parity scenario the suite is built around. The criterion is not merely hard there, it is false. So truth
-is stored as a per-feature ROLE plus several NAMED TARGET SETS, and every score declares which set it is
-scored against.
+The direct consequence, and the reason this matters rather than being pedantry: the natural verification criterion "true MI ranks the informative features above
+the probes, Spearman >= 0.9" CANNOT pass on the parity scenario the suite is built around. The criterion is not merely hard there, it is false. So truth is
+stored as a per-feature ROLE plus several NAMED TARGET SETS, and every score declares which set it is scored against.
 
 Three target sets, all reported, one pre-registered as primary
 --------------------------------------------------------------
@@ -30,37 +25,29 @@ set                    definition                                  uniqueness
                                                                    observational data alone
 =====================  ==========================================  =================================
 
-``markov_blanket`` is primary because feature selection in this repository feeds predictive pipelines, the
-Markov blanket IS the optimal predictive set, and it is unique - so it is a valid scoring key.
-``minimal_sufficient`` is scored by CLASS COVERAGE (did the arm take exactly one representative of each
-equivalence class?) rather than by set equality, because set equality against a non-unique target
-penalises a correct answer for choosing a different representative. ``causal_parents`` is reported for
-causal scenarios only and never in a headline.
+``markov_blanket`` is primary because feature selection in this repository feeds predictive pipelines, the Markov blanket IS the optimal predictive set, and it
+is unique - so it is a valid scoring key. ``minimal_sufficient`` is scored by CLASS COVERAGE (did the arm take exactly one representative of each equivalence
+class?) rather than by set equality, because set equality against a non-unique target penalises a correct answer for choosing a different representative.
+``causal_parents`` is reported for causal scenarios only and never in a headline.
 
-That this distinction changes winners rather than wording is easy to demonstrate: on a spouse/collider
-scenario (``Y -> C``, ``S -> C``, ``S`` independent of ``Y``), a marginal-MI selector takes ``C`` first and
-is RIGHT under ``markov_blanket``, while an arm that refuses descendants of the target wins under
-``causal_parents``. Same data, same arms, opposite verdicts, decided entirely by a definition that a
-benchmark can forget to state.
+That this distinction changes winners rather than wording is easy to demonstrate: on a spouse/collider scenario (``Y -> C``, ``S -> C``, ``S`` independent of
+``Y``), a marginal-MI selector takes ``C`` first and is RIGHT under ``markov_blanket``, while an arm that refuses descendants of the target wins under
+``causal_parents``. Same data, same arms, opposite verdicts, decided entirely by a definition that a benchmark can forget to state.
 
 Cheap truth vs expensive truth
 ------------------------------
-Structural truth - roles, edges, redundancy groups, target sets - is derived from the graph and is always
-present. Statistical truth - the Bayes ceiling and the reference mutual information - is a Monte-Carlo
-estimate over a large oracle sample and costs orders of magnitude more, so it lives behind the lazy
-accessors :meth:`GroundTruth.ceiling` and :meth:`GroundTruth.mi_reference`, never in the constructor. Those
-accessors are declared here and implemented in a later changeset; the memo cache they will populate is
-already in place so that adding the implementation does not change this class's shape.
+Structural truth - roles, edges, redundancy groups, target sets - is derived from the graph and is always present. Statistical truth - the Bayes ceiling and the
+reference mutual information - is a Monte-Carlo estimate over a large oracle sample and costs orders of magnitude more, so it lives behind the lazy accessors
+:meth:`GroundTruth.ceiling` and :meth:`GroundTruth.mi_reference`, never in the constructor. Those accessors are declared here and implemented in a later
+changeset; the memo cache they will populate is already in place so that adding the implementation does not change this class's shape.
 
 Estimates are never bare floats. :class:`MIEstimate` carries ``(value, estimator, n_bins, n_samples)`` and
 :class:`Ceiling` carries its standard error, its method and what it is conditional on, because a bare
-float is exactly what lets a backend swap through unnoticed - and the reference estimator is required to
-come from a family that no scored arm uses, or "rank correlation with the reference MI" degenerates into
-measuring a method's agreement with itself.
+float is exactly what lets a backend swap through unnoticed - and the reference estimator is required to come from a family that no scored arm uses, or "rank
+correlation with the reference MI" degenerates into measuring a method's agreement with itself.
 
-This module is a frozen ``dataclass`` layer, not pydantic: it carries ndarrays, and pydantic v2 validation
-of an ndarray either opts out of validation (losing the benefit) or copies the array (losing the memory
-discipline this repository holds itself to).
+This module is a frozen ``dataclass`` layer, not pydantic: it carries ndarrays, and pydantic v2 validation of an ndarray either opts out of validation (losing
+the benefit) or copies the array (losing the memory discipline this repository holds itself to).
 """
 
 from __future__ import annotations
@@ -82,8 +69,7 @@ PRIMARY_TARGET_SET = "markov_blanket"
 class FeatureRole(str, Enum):
     """What a column IS with respect to the target, derived from the structural causal model.
 
-    Inherits :class:`str` so a role serialises to a plain string in a manifest and compares equal to its
-    own name without a conversion step.
+    Inherits :class:`str` so a role serialises to a plain string in a manifest and compares equal to its own name without a conversion step.
     """
 
     CAUSAL_PARENT = "causal_parent"
@@ -93,9 +79,8 @@ class FeatureRole(str, Enum):
     CHILD = "child"
     PROXY = "proxy"
     INSTRUMENT = "instrument"
-    # Conditioning on an M-collider OPENS a path between two otherwise independent variables, so the
-    # correct action is to NOT select it - the one role where inclusion is actively harmful rather than
-    # merely wasteful, and the structural vulnerability of every greedy conditional selector.
+    # Conditioning on an M-collider OPENS a path between two otherwise independent variables, so the correct action is to NOT select it - the one role where inclusion
+    # is actively harmful rather than merely wasteful, and the structural vulnerability of every greedy conditional selector.
     M_COLLIDER = "m_collider"
     REDUNDANT_EXACT = "redundant_exact"
     REDUNDANT_NOISY = "redundant_noisy"
@@ -124,9 +109,8 @@ class Edge:
 class MIEstimate:
     """One mutual-information number together with everything needed to defend it.
 
-    A bare float invites the silent-backend-swap failure documented in ``CLAUDE.md``: two numbers computed
-    with different estimators, bin counts or sample sizes are not comparable, and nothing in a float says
-    so. ``estimator`` must name a family disjoint from the MI backends of the arms being scored.
+    A bare float invites the silent-backend-swap failure documented in ``CLAUDE.md``: two numbers computed with different estimators, bin counts or sample sizes are
+    not comparable, and nothing in a float says so. ``estimator`` must name a family disjoint from the MI backends of the arms being scored.
     """
 
     value: float
@@ -140,9 +124,8 @@ class MIEstimate:
 class MIBundle:
     """Several estimates of the same quantity, plus the reliability verdict their spread implies.
 
-    Binning a huge sample is a biased, variable ESTIMATE, not truth - hence ``mi_reference``, not
-    ``true_mi``. When the spread across estimators exceeds the effect being measured, the honest output is
-    ``unreliable=True`` and a SUPPRESSED rank-correlation metric, not a number nobody can defend.
+    Binning a huge sample is a biased, variable ESTIMATE, not truth - hence ``mi_reference``, not ``true_mi``. When the spread across estimators exceeds the effect
+    being measured, the honest output is ``unreliable=True`` and a SUPPRESSED rank-correlation metric, not a number nobody can defend.
     """
 
     estimates: Tuple[MIEstimate, ...]
@@ -154,9 +137,8 @@ class MIBundle:
         """Return the max-minus-min spread across the bundled estimates.
 
         Returns:
-            The spread, or ``0.0`` when fewer than two estimates are present (a single estimate has no
-            measurable disagreement, which is not the same as agreement and is why ``unreliable`` is a
-            separate flag rather than a threshold on this value).
+            The spread, or ``0.0`` when fewer than two estimates are present (a single estimate has no measurable disagreement, which is not the same as agreement and is
+            why ``unreliable`` is a separate flag rather than a threshold on this value).
         """
         if len(self.estimates) < 2:
             return 0.0
@@ -168,16 +150,14 @@ class MIBundle:
 class Ceiling:
     """Best achievable performance on a dataset, with the provenance that makes it usable.
 
-    ``method`` distinguishes a closed form from a Monte-Carlo estimate over the realised ``true_prob``.
-    The rule the plan settles on inverts the naive one: MC is the PRODUCT (it always exists, because every
-    corruption is required to supply a ``true_prob`` update), and the closed form, where one exists, is the
+    ``method`` distinguishes a closed form from a Monte-Carlo estimate over the realised ``true_prob``. The rule the plan settles on inverts the naive one: MC is
+    the PRODUCT (it always exists, because every corruption is required to supply a ``true_prob`` update), and the closed form, where one exists, is the
     CROSS-CHECK - MC must agree with it to within four standard errors.
 
     ``conditional_on`` separates the honest comparator (the ceiling on the realised X that the arms
     actually saw) from the population ceiling. ``caveats`` carries the cases where MC is biased or noisy:
-    at very low prevalence the oracle sample must be sized by the MINORITY count rather than by total rows,
-    a deterministic gate with ``p`` in ``{0, 1}`` makes the sample log-loss ceiling zero and attainable only
-    in the limit, and under MNAR the observed-data ceiling differs from the complete-data one.
+    at very low prevalence the oracle sample must be sized by the MINORITY count rather than by total rows, a deterministic gate with ``p`` in ``{0, 1}`` makes the
+    sample log-loss ceiling zero and attainable only in the limit, and under MNAR the observed-data ceiling differs from the complete-data one.
     """
 
     value: float
@@ -193,10 +173,9 @@ class Ceiling:
 class RedundancyGroup:
     """A set of columns spanning one shared subspace, with the rank of that span.
 
-    ``rank`` is what separates the two cases the benchmark keeps confusing: five exact copies span a rank-1
-    subspace and one representative suffices, whereas replicates carrying private deltas span a
-    higher-rank subspace, so collapsing them to their mean DESTROYS information a correct selector keeps.
-    ``exact`` records which of the two this group is.
+    ``rank`` is what separates the two cases the benchmark keeps confusing: five exact copies span a rank-1 subspace and one representative suffices, whereas
+    replicates carrying private deltas span a higher-rank subspace, so collapsing them to their mean DESTROYS information a correct selector keeps. ``exact``
+    records which of the two this group is.
     """
 
     members: Tuple[str, ...]
@@ -210,9 +189,8 @@ class RedundancyGroup:
 class TargetSet:
     """One named answer key, its definition, and whether it is unique.
 
-    ``classes`` is the equivalence partition: for a unique set every member is its own singleton class,
-    while for ``minimal_sufficient`` each class holds interchangeable representatives and an arm is scored
-    by covering each class exactly once rather than by matching ``members`` exactly.
+    ``classes`` is the equivalence partition: for a unique set every member is its own singleton class, while for ``minimal_sufficient`` each class holds
+    interchangeable representatives and an arm is scored by covering each class exactly once rather than by matching ``members`` exactly.
     """
 
     name: str
@@ -229,9 +207,8 @@ class TargetSet:
             selected: The columns an arm selected.
 
         Returns:
-            ``True`` when every class intersects ``selected``. This is the correct scoring predicate for a
-            non-unique target set; exact set equality would fail a correct arm for preferring a different
-            representative of the same class.
+            ``True`` when every class intersects ``selected``. This is the correct scoring predicate for a non-unique target set; exact set equality would fail a correct
+            arm for preferring a different representative of the same class.
         """
         chosen = set(selected)
         return all(bool(set(equivalence_class) & chosen) for equivalence_class in self.classes)
@@ -241,11 +218,10 @@ class TargetSet:
 class FeatureTruth:
     """Everything the generator knows about one column.
 
-    Mutual-information truth is not stored here. Markov-blanket membership is checked through the conditional-MI
-    reference the oracle computes (``_oracle``), where "conditional MI ranks blanket members above probes" is the
-    criterion that holds on parity scenarios; the marginal version is false by construction there. The fields
-    that once promised a lazily filled MI and R^2 (``marginal_mi``, ``conditional_mi_given_rest``,
-    ``r2_to_source``) were never populated, so they were removed rather than left as silent ``None`` (audit 04-F19).
+    Mutual-information truth is not stored here. Markov-blanket membership is checked through the conditional-MI reference the oracle computes (``_oracle``), where
+    "conditional MI ranks blanket members above probes" is the criterion that holds on parity scenarios; the marginal version is false by construction there. The
+    fields that once promised a lazily filled MI and R^2 (``marginal_mi``, ``conditional_mi_given_rest``, ``r2_to_source``) were never populated, so they were
+    removed rather than left as silent ``None`` (audit 04-F19).
     """
 
     role: FeatureRole
@@ -262,11 +238,9 @@ class GroundTruth:
     Structural fields are populated by the SCM layer at generation time and are cheap. Statistical truth is
     reached only through :meth:`ceiling` and :meth:`mi_reference`, which memoise into ``_memo``.
 
-    ``pre_standardization_scale`` on each feature exists because of varsortability: in an additively
-    generated SCM the marginal variance grows with topological depth, so sorting features by variance
-    recovers the causal order and a "variance sort" control arm would win for a reason that has nothing to
-    do with feature selection. The mitigation is to standardise every column to unit variance and record
-    the original scale here rather than to discard it.
+    ``pre_standardization_scale`` on each feature exists because of varsortability: in an additively generated SCM the marginal variance grows with topological
+    depth, so sorting features by variance recovers the causal order and a "variance sort" control arm would win for a reason that has nothing to do with feature
+    selection. The mitigation is to standardise every column to unit variance and record the original scale here rather than to discard it.
     """
 
     features: Dict[str, FeatureTruth]
@@ -318,21 +292,18 @@ class GroundTruth:
     def ceiling(self, metric: str = "auc") -> Ceiling:
         """Return the Bayes ceiling for ``metric`` (lazy; expensive; memoised).
 
-        Monte-Carlo over the realised ``true_prob`` is the product, and any closed form is the cross-check
-        that MC must match to within four standard errors. The oracle sample is sized by the minority-class
-        count rather than by total rows, because at prevalence 0.01 the standard error of the AUC ceiling
-        over a million rows is already comparable to the effects being measured.
+        The ceiling is a closed-form expectation under the realised ``true_prob`` (``method="closed_form"``, standard error ``0.0``): no Monte-Carlo sampling is
+        involved, so the only uncertainty left is the label draw of the evaluation, not the ceiling itself.
 
         Args:
-            metric: Metric the ceiling is expressed in; ``"auc"``, ``"logloss"`` or ``"accuracy"``.
+            metric: Metric the ceiling is expressed in; ``"auc"``, ``"brier"``, ``"logloss"`` or ``"accuracy"``.
 
         Returns:
             The computed :class:`Ceiling`, memoised per metric.
 
         Raises:
             ValueError: If the record carries no ``true_prob``, which means the data was not produced by
-                this package's generator and no law is known -- an estimate off the labels would be a
-                different quantity wearing the same name.
+                this package's generator and no law is known -- an estimate off the labels would be a different quantity wearing the same name.
         """
         key = f"ceiling::{metric}"
         if key not in self._memo:
@@ -349,16 +320,13 @@ class GroundTruth:
     def mi_reference(self, columns: Dict[str, np.ndarray], labels: np.ndarray) -> Dict[str, MIBundle]:
         """Return the per-column reference mutual information (lazy; expensive; memoised).
 
-        Deliberately NOT named ``true_mi``: binning a huge sample is a biased, variable estimate. The
-        bundle reports an exact value where a closed form exists (jointly Gaussian, fully discrete links,
-        or any scenario with independent features and an available ``true_prob``) alongside several
-        estimators, and treats their spread as the error bar. The estimator family must be disjoint from
-        every scored arm's MI backend.
+        Deliberately NOT named ``true_mi``: binning a huge sample is a biased, variable estimate. The bundle reports an exact value where a closed form exists (jointly
+        Gaussian, fully discrete links, or any scenario with independent features and an available ``true_prob``) alongside several estimators, and treats their spread
+        as the error bar. The estimator family must be disjoint from every scored arm's MI backend.
 
         Args:
             columns: Realised feature columns. Required, because a truth record holds the law and the
-                structure but not the data -- passing the frame here keeps it that way rather than making
-                every truth record carry a copy of its dataset.
+                structure but not the data -- passing the frame here keeps it that way rather than making every truth record carry a copy of its dataset.
             labels: Realised labels.
 
         Returns:

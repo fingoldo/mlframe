@@ -1,14 +1,10 @@
 """Member-quality gate for ``mlframe.models.ensembling``.
 
-Split out of ``ensembling.py`` to keep the parent below the 1k-line monolith
-threshold. ``compute_member_quality_gate`` is re-exported from the parent
-so historical
-``from mlframe.models.ensembling import compute_member_quality_gate``
-imports continue to resolve.
+Split out of ``ensembling.py`` to keep the parent below the 1k-line monolith threshold. ``compute_member_quality_gate`` is re-exported from the parent so
+historical ``from mlframe.models.ensembling import compute_member_quality_gate`` imports continue to resolve.
 
-The gate filters ensemble members by per-member MAE / STD relative to the
-ensemble median, using the absolute / relative thresholds the caller
-configures. ``score_ensemble`` calls it once per (flavour x split) cell.
+The gate filters ensemble members by per-member MAE / STD relative to the ensemble median, using the absolute / relative thresholds the caller configures.
+``score_ensemble`` calls it once per (flavour x split) cell.
 """
 from __future__ import annotations
 
@@ -33,9 +29,8 @@ def _weighted_mean_or_nan(values, weights):
 def _exclude_if_non_finite(i: int, tot_mae: float, tot_std: float, excluded: list) -> bool:
     """Record member ``i`` as excluded (and warn) when its distance statistic is not a number; True when it was.
 
-    A NaN statistic means the member produced non-finite predictions on part of the frame. Every
-    ``tot_mae > threshold`` comparison against NaN is False, so such a member used to pass both gates untouched and
-    then turn the whole blend into NaN; restoring one in the too-restrictive fallback would do the same.
+    A NaN statistic means the member produced non-finite predictions on part of the frame. Every ``tot_mae > threshold`` comparison against NaN is False, so such a
+    member used to pass both gates untouched and then turn the whole blend into NaN; restoring one in the too-restrictive fallback would do the same.
     """
     if np.isfinite(tot_mae) and np.isfinite(tot_std):
         return False
@@ -61,16 +56,12 @@ def _k2_disagreement(preds_list: Sequence) -> float:
 
 def _collapse_to_groups(arr: np.ndarray, sample_weight: Optional[np.ndarray], group_ids: Optional[np.ndarray]) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
     """Collapse each ``group_ids`` group to one weighted row; returns ``(arr_by_group, sw_by_group)`` or ``(None, None)`` when not applicable."""
-    # ``sample_weight`` is per-row; ``group_ids`` (when supplied) is the grouping vector used to
-    # de-duplicate dense groups so a single group with 100 rows doesn't dominate the per-member
-    # MAE aggregation. Pre-fix the collapse computed ``_group_sum / _group_size`` then broadcast
-    # back via ``[_inv]`` -- this produces N per-row weights (the GROUP MEAN per row), so the
-    # downstream weighted mean over N rows still touches every row, NOT one row per group as the
-    # docstring promised. Replace with a true per-group collapse: each unique group contributes
-    # ONE entry (its summed weight); the per-member MAE branch below then aggregates over
-    # ``arr_by_group`` rather than ``arr`` so dense groups carry the same impact as singleton
-    # groups (after weighting). Falls through to legacy per-row path when group_ids is absent or
-    # shape-misaligned, preserving the existing weighted-MAE branch.
+    # ``sample_weight`` is per-row; ``group_ids`` (when supplied) is the grouping vector used to de-duplicate dense groups so a single group with 100 rows doesn't
+    # dominate the per-member MAE aggregation. Pre-fix the collapse computed ``_group_sum / _group_size`` then broadcast back via ``[_inv]`` -- this produces N
+    # per-row weights (the GROUP MEAN per row), so the downstream weighted mean over N rows still touches every row, NOT one row per group as the docstring promised.
+    # Replace with a true per-group collapse: each unique group contributes ONE entry (its summed weight); the per-member MAE branch below then aggregates over
+    # ``arr_by_group`` rather than ``arr`` so dense groups carry the same impact as singleton groups (after weighting). Falls through to legacy per-row path when
+    # group_ids is absent or shape-misaligned, preserving the existing weighted-MAE branch.
     arr_by_group: Optional[np.ndarray] = None
     sw_by_group: Optional[np.ndarray] = None
     if sample_weight is not None:
@@ -80,13 +71,10 @@ def _collapse_to_groups(arr: np.ndarray, sample_weight: Optional[np.ndarray], gr
             if _gids.shape[0] == arr.shape[1]:
                 _uniq, _inv = np.unique(_gids, return_inverse=True)
                 _G = _uniq.shape[0]
-                # ONE row per group: per-group prediction = sample-weight-AVERAGE within group;
-                # per-group weight = MEAN of sw within group (NOT the sum). Pre-fix the broadcast-
-                # back-to-N code divided sw by group_size then re-expanded, producing the per-row
-                # mean weight -- arithmetically identical to the original per-row weighting and
-                # therefore a no-op. The new collapse to G groups means a dense group with 100 rows
-                # contributes exactly ONE effective row to the downstream weighted MAE, as the
-                # docstring promised.
+                # ONE row per group: per-group prediction = sample-weight-AVERAGE within group; per-group weight = MEAN of sw within group (NOT the sum). Pre-fix the
+                # broadcast-back-to-N code divided sw by group_size then re-expanded, producing the per-row mean weight -- arithmetically identical to the original per-row
+                # weighting and therefore a no-op. The new collapse to G groups means a dense group with 100 rows contributes exactly ONE effective row to the downstream weighted
+                # MAE, as the docstring promised.
                 _w_sum = np.zeros(_G, dtype=np.float64)
                 np.add.at(_w_sum, _inv, _sw)
                 _count = np.zeros(_G, dtype=np.float64)
@@ -95,11 +83,9 @@ def _collapse_to_groups(arr: np.ndarray, sample_weight: Optional[np.ndarray], gr
                 _group_w_mean = _w_sum / _safe_count
                 if arr.ndim == 2:
                     # Sample-weight-aware per-group prediction average: sum(p*sw) / sum(sw).
-                    # FUTURE: the per-member Python loop + np.add.at (unbuffered scatter-add, the slow numpy path) here
-                    # and in the 3-D branch below could become a single segment-sum (e.g. np.add.at on a flattened
-                    # (member,group) index, or a bincount per member). Deferred: arr.shape[0] is the ensemble member
-                    # count (typically <10), so the outer Python loop is short; this runs once per quality-gate call,
-                    # not per row. Revisit only if member counts or a measured profile make it a hotspot.
+                    # FUTURE: the per-member Python loop + np.add.at (unbuffered scatter-add, the slow numpy path) here and in the 3-D branch below could become a single segment-sum
+                    # (e.g. np.add.at on a flattened (member,group) index, or a bincount per member). Deferred: arr.shape[0] is the ensemble member count (typically <10), so the
+                    # outer Python loop is short; this runs once per quality-gate call, not per row. Revisit only if member counts or a measured profile make it a hotspot.
                     _wsum = np.zeros((arr.shape[0], _G), dtype=np.float64)
                     for _mi in range(arr.shape[0]):
                         np.add.at(_wsum[_mi], _inv, arr[_mi] * _sw)
@@ -143,12 +129,10 @@ def _weighted_member_stats(
     """Recompute per-member MAE / STD with ``sample_weight`` (per-group aggregates when ``arr_by_group`` is set); unchanged when not applicable."""
     # NO-SW: weighted aggregation of the per-member MAE / STD when sample_weight supplied. The
     # statistic is "how far is THIS member from the cross-member median, averaged over rows". When
-    # rows carry weights we use the same weights to average per-row absolute deviations -- this
-    # only matters if sample_weight varies a lot, which is the regime where unweighted would
-    # otherwise misrank. When ``arr_by_group`` is populated (group_ids supplied) we operate on the
-    # per-group aggregates with per-group summed weights so dense groups contribute the same as
-    # singleton groups (after their summed weight), restoring the "one row per group" semantics
-    # the pre-fix code claimed but did not deliver.
+    # rows carry weights we use the same weights to average per-row absolute deviations -- this only matters if sample_weight varies a lot, which is the regime where
+    # unweighted would otherwise misrank. When ``arr_by_group`` is populated (group_ids supplied) we operate on the per-group aggregates with per-group summed weights
+    # so dense groups contribute the same as singleton groups (after their summed weight), restoring the "one row per group" semantics the pre-fix code claimed but
+    # did not deliver.
     if sample_weight is not None:
         if arr_by_group is not None and sw_by_group is not None:
             _arr_eff = arr_by_group
@@ -193,18 +177,12 @@ def compute_member_quality_gate(
 ) -> Tuple[List[int], List[Tuple[int, str]], dict]:
     """Cross-member outlier filter for ensemble preds.
 
-    Computes per-member MAE / STD against the cross-member median and
-    returns the indices to keep + a list of (excluded_index, reason)
-    tuples + a stats dict (median_mae, median_std, rel_mae_threshold,
-    rel_std_threshold). Pure: no logging, no side effects.
+    Computes per-member MAE / STD against the cross-member median and returns the indices to keep + a list of (excluded_index, reason) tuples + a stats dict
+    (median_mae, median_std, rel_mae_threshold, rel_std_threshold). Pure: no logging, no side effects.
 
-    Use this from a SUITE-level scorer (e.g. ``score_ensemble``) to do
-    the gate ONCE before iterating ensemble flavors -- the previous
-    behaviour ran the same filter inside ``ensemble_probabilistic_
-    predictions`` once per flavor x split, printing the same
-    "ens member ... excluded ..." line ~20 times per suite call on
-    a 4-model x 5-flavor x 2-split layout (regression suite, 2026-05
-    prod log).
+    Use this from a SUITE-level scorer (e.g. ``score_ensemble``) to do the gate ONCE before iterating ensemble flavors -- the previous behaviour ran the same filter
+    inside ``ensemble_probabilistic_ predictions`` once per flavor x split, printing the same "ens member ... excluded ..." line ~20 times per suite call on a
+    4-model x 5-flavor x 2-split layout (regression suite, 2026-05 prod log).
 
     Returns
     -------
@@ -225,39 +203,29 @@ def compute_member_quality_gate(
         # 2-element median, so no member is "more outlier" than the other). The legacy gate just
         # returned (kept-all, no-stats); this branch additionally stamps a ``k2_disagreement``
         # observability scalar = mean(|a-b|) so the suite caller / downstream metadata can surface
-        # when the two members disagreed heavily even though no drop is possible. The blend
-        # downstream is still arithmetic mean / harm / etc. of both members.
+        # when the two members disagreed heavily even though no drop is possible. The blend downstream is still arithmetic mean / harm / etc. of both members.
         _disagreement = _k2_disagreement(preds_list)
         return list(range(n)), [], {"k2_disagreement": _disagreement, "filter_too_restrictive": False}
 
     arr = np.asarray(preds_list, dtype=np.float64)
     arr, sample_weight, group_ids = _drop_rows_with_non_finite_member(arr, sample_weight, group_ids)
     arr_by_group, sw_by_group = _collapse_to_groups(arr, sample_weight, group_ids)
-    # ``np.nanmedian`` over ``np.nanquantile(arr, 0.5, ...)``: the q=0.5 codepath
-    # in nanquantile dispatches through ``apply_along_axis``, which iterates the
-    # non-axis dimensions in Python (200k rows -> 200k 1-D calls); nanmedian
-    # uses numpy's dedicated C reduction. Bench at (K=3, N=200_000): 13.5 s ->
-    # 49 ms (~275x); 3-D (K=3, N=200_000, C=4): 54 s -> 250 ms (~215x). Output
-    # matches at machine epsilon (max abs diff 2.22e-16) since both ignore
-    # NaNs by definition; we still drop into the unweighted path because the
-    # cross-member median is uniformly weighted across the K-axis by
-    # construction (row-level sample_weight only affects the downstream
+    # ``np.nanmedian`` over ``np.nanquantile(arr, 0.5, ...)``: the q=0.5 codepath in nanquantile dispatches through ``apply_along_axis``, which iterates the non-axis
+    # dimensions in Python (200k rows -> 200k 1-D calls); nanmedian uses numpy's dedicated C reduction. Bench at (K=3, N=200_000): 13.5 s -> 49 ms (~275x); 3-D (K=3,
+    # N=200_000, C=4): 54 s -> 250 ms (~215x). Output matches at machine epsilon (max abs diff 2.22e-16) since both ignore NaNs by definition; we still drop into the
+    # unweighted path because the cross-member median is uniformly weighted across the K-axis by construction (row-level sample_weight only affects the downstream
     # per-member MAE aggregation, not this median).
     median_preds = np.nanmedian(arr, axis=0)
-    # Vectorised per-member MAE/STD: collapses the explicit Python loop to a single broadcast
-    # over (K, N, ...). diffs has shape (K, N[, C]); collapse all non-member axes to a per-member
-    # scalar via mean / population-std. LOOP-MAE / PER-MEMBER-MAE-LOOP fix; bench script in
-    # `_benchmarks/bench_ensemble_mae.py` shows ~5-50x speedup over the Python loop for K>=4.
+    # Vectorised per-member MAE/STD: collapses the explicit Python loop to a single broadcast over (K, N, ...). diffs has shape (K, N[, C]); collapse all non-member
+    # axes to a per-member scalar via mean / population-std. LOOP-MAE / PER-MEMBER-MAE-LOOP fix; bench script in `_benchmarks/bench_ensemble_mae.py` shows ~5-50x
+    # speedup over the Python loop for K>=4.
     per_member_mae, per_member_std = _per_member_mae_std(arr, median_preds)
 
     per_member_mae, per_member_std = _weighted_member_stats(arr, median_preds, sample_weight, arr_by_group, sw_by_group, per_member_mae, per_member_std)
 
-    # nanmedian so a NaN-bearing per-member statistic doesn't
-    # silently make the threshold NaN -- pre-fix that NaN threshold then
-    # made `tot_mae > rel_mae_threshold` return False for every member,
-    # silently keeping members the gate was supposed to drop.
-    # nanmedian of an all-NaN array is NaN, which makes every `tot_mae > NaN` comparison below False -> the relative
-    # gate silently keeps every member. Disable the relative gate explicitly when no finite statistic exists.
+    # nanmedian so a NaN-bearing per-member statistic doesn't silently make the threshold NaN -- pre-fix that NaN threshold then made `tot_mae > rel_mae_threshold`
+    # return False for every member, silently keeping members the gate was supposed to drop. nanmedian of an all-NaN array is NaN, which makes every `tot_mae > NaN`
+    # comparison below False -> the relative gate silently keeps every member. Disable the relative gate explicitly when no finite statistic exists.
     median_mae = float(np.nanmedian(per_member_mae)) if np.isfinite(per_member_mae).any() else float("nan")
     median_std = float(np.nanmedian(per_member_std)) if np.isfinite(per_member_std).any() else float("nan")
     # A median of 0 (more than half of the peers sit exactly on the cross-member median) must not switch the relative check off: floor the threshold at a tiny positive
@@ -285,10 +253,8 @@ def compute_member_quality_gate(
             excluded.append((i, f"mae={tot_mae:.4f}, std={tot_std:.4f} [{'; '.join(reason_parts)}]"))
         else:
             kept.append(i)
-    # Defensive: if every member was excluded, the filter is too tight
-    # for the data; fall back to the original list (else
-    # ensemble_probabilistic_predictions returns a degenerate empty
-    # ensemble downstream).
+    # Defensive: if every member was excluded, the filter is too tight for the data; fall back to the original list (else ensemble_probabilistic_predictions returns a
+    # degenerate empty ensemble downstream).
     info = {
         "median_mae": median_mae,
         "median_std": median_std,

@@ -1,9 +1,8 @@
 """Tests for build_combined_report: one navigable, dependency-free HTML per (model, split).
 
 Covers:
-- unit: ChartEntry / dict / tuple entry coercion, PNG reference vs base64-inline, plotly fragment
-  embedding (verbatim, no re-render), section grouping + nav, anchor uniqueness, missing-artifact note,
-  empty input, valid standalone HTML.
+- unit: ChartEntry / dict / tuple entry coercion, PNG reference vs base64-inline, plotly fragment embedding (verbatim, no re-render), section grouping + nav,
+  anchor uniqueness, missing-artifact note, empty input, valid standalone HTML.
 - biz_value: N entries across sections -> N nav links + N panels + N img/fragments, opens as valid HTML,
   and in reference mode the file size stays ~scaffold (no chart-byte duplication).
 - cProfile: assembly is O(entries) and cheap (200 charts well under 1s).
@@ -254,10 +253,9 @@ def test_biz_val_report_html_reference_mode_no_byte_duplication(tmp_path):
 def test_sections_are_collapsible_details_all_open(tmp_path):
     """Each section is a collapsible <details>, and every one starts OPEN.
 
-    Opening only the first section made two things fail that the report exists to do: a sidebar anchor
-    jumped to a COLLAPSED <details>, so the link landed on an invisible target, and printing or exporting
-    to PDF captured exactly one section of content. The sections remain collapsible by hand -- they just
-    do not start that way.
+    Opening only the first section made two things fail that the report exists to do: a sidebar anchor jumped to a COLLAPSED <details>, so the link landed on an
+    invisible target, and printing or exporting to PDF captured exactly one section of content. The sections remain collapsible by hand -- they just do not start
+    that way.
     """
     png = _write_png(str(tmp_path / "a.png"))
     entries = [

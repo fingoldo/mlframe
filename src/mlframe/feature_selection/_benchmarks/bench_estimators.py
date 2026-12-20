@@ -1,9 +1,7 @@
 """Benchmark accuracy + speed of MI estimators / mRMR variants.
 
-Production-realistic ``n=200_000, p=50, n_informative=15`` -- on this
-scale numba JIT cache, GPU memory pools, and joblib worker spawn cost
-are all amortised. **All paths get a warmup pass before timing**;
-reported wall-times reflect steady-state cost, not first-call compile.
+Production-realistic ``n=200_000, p=50, n_informative=15`` -- on this scale numba JIT cache, GPU memory pools, and joblib worker spawn cost are all amortised.
+**All paths get a warmup pass before timing**; reported wall-times reflect steady-state cost, not first-call compile.
 
 Compares:
 * Plug-in (legacy, discretized)
@@ -13,9 +11,8 @@ Compares:
 * KSG top-K (no significance test)
 * KSG + permutation significance test
 
-Recovery rate (precision against the known set of informative features
-from ``make_classification``) is the accuracy metric; wall-time per
-fit is the speed metric.
+Recovery rate (precision against the known set of informative features from ``make_classification``) is the accuracy metric; wall-time per fit is the speed
+metric.
 
 Run::
 

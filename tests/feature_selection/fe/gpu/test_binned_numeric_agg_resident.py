@@ -86,9 +86,8 @@ def test_device_oof_matrix_matches_host_columns():
     dev = cp.asnumpy(mat)
     host = feat_df.to_numpy(dtype=np.float64)
     assert dev.shape == host.shape
-    # The device computes in float64 while the stored host columns take the precision-policy dtype (float32 by
-    # default). Allow one float32 ULP of each column's scale: the raw-moment bincount and the numpy accumulator agree
-    # in float64 to ~1e-15, so any larger gap is a real divergence, not rounding.
+    # The device computes in float64 while the stored host columns take the precision-policy dtype (float32 by default). Allow one float32 ULP of each column's scale:
+    # the raw-moment bincount and the numpy accumulator agree in float64 to ~1e-15, so any larger gap is a real divergence, not rounding.
     scale = np.maximum(np.abs(host).max(axis=0), 1.0)
     band = np.finfo(feat_df.to_numpy().dtype).eps * scale
     excess = np.abs(dev - host) - band
@@ -96,9 +95,8 @@ def test_device_oof_matrix_matches_host_columns():
 
 
 def test_structural_fold_gather_fallback_bit_exact():
-    """The STRUCTURE -- which rows took the global fallback vs a per-cell value -- must be byte-exact, even
-    though the per-cell moment values are only ULP-close. Reconstruct the host's per-column fallback mask and
-    assert the device reproduces the SAME rows-at-global set per column."""
+    """The STRUCTURE -- which rows took the global fallback vs a per-cell value -- must be byte-exact, even though the per-cell moment values are only ULP-close.
+    Reconstruct the host's per-column fallback mask and assert the device reproduces the SAME rows-at-global set per column."""
     X, y, _ = _make_frame(seed=11)
     n_folds, rs = 5, 0
     feat_df, recipes = fit_binned_numeric_agg(
@@ -162,10 +160,9 @@ def test_resident_gate_selection_identical_to_host(monkeypatch):
 
 
 def test_per_cell_stats_gpu_skew_kurt_stable_on_large_offset_small_scale_column():
-    # Same bug class already fixed on the host (_derive_cell_stats): the raw-power binomial-expansion
-    # form (s3/n - 3*mean*s2/n + ..., derived via cp.bincount raw moments on the GPU twin) catastrophically
-    # cancels on large-offset/small-scale data. Pin per-cell skew/kurt against scipy directly (not just
-    # host-vs-device parity, which would pass even if both sides shared the same bug).
+    # Same bug class already fixed on the host (_derive_cell_stats): the raw-power binomial-expansion form (s3/n - 3*mean*s2/n + ..., derived via cp.bincount raw
+    # moments on the GPU twin) catastrophically cancels on large-offset/small-scale data. Pin per-cell skew/kurt against scipy directly (not just host-vs-device
+    # parity, which would pass even if both sides shared the same bug).
     """Per cell stats gpu skew kurt stable on large offset small scale column."""
     from scipy.stats import kurtosis, skew
 

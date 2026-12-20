@@ -4,22 +4,18 @@ Question: when the target-distribution analyzer flags class_imbalance (max/min >
 class_weight="balanced" for the lgb/cb/xgb heads but NOT for the sklearn linear heads
 (_build_linear/_lasso/_elasticnet/_ridge in models.py), which silently fit unweighted.
 
-This bench measures whether "balanced" wins on the honest holdout for the linear head across
-imbalanced synthetics x seeds, on balanced-accuracy and ROC-AUC (the metrics that matter when
-one class is rare; plain accuracy is uninformative under heavy imbalance).
+This bench measures whether "balanced" wins on the honest holdout for the linear head across imbalanced synthetics x seeds, on balanced-accuracy and ROC-AUC
+(the metrics that matter when one class is rare; plain accuracy is uninformative under heavy imbalance).
 
 Run: python src/mlframe/training/_benchmarks/bench_linear_class_weight_default.py
 Pure sklearn / numpy -- no mlframe import (avoids the host cupy-probe segfault).
 
 VERDICT (deferred, NOT flipped): at a FIXED 0.5 threshold, "balanced" wins balanced-accuracy
-24/25 (mean +0.1353) but ROC-AUC is a wash (15/25, +0.0025). The flip is NOT shipped because
-the bench does not account for the production decision-threshold tuner (tune_decision_threshold,
-metric balanced_accuracy): on imbalanced targets the tuner already moves the unweighted model's
-threshold toward the minority and recovers most of the balanced-accuracy gain, so the marginal
-benefit of class_weight="balanced" ON TOP of tuning is unknown and likely much smaller. AUC
-(threshold-free) shows class_weight is ~neutral. A real flip needs a (unweighted+tuned) vs
-(balanced+tuned) bench, plus a check that balanced + per-class post-hoc calibration does not
-over-correct. The class_weight knob/wiring is held until then.
+24/25 (mean +0.1353) but ROC-AUC is a wash (15/25, +0.0025). The flip is NOT shipped because the bench does not account for the production decision-threshold
+tuner (tune_decision_threshold, metric balanced_accuracy): on imbalanced targets the tuner already moves the unweighted model's threshold toward the minority
+and recovers most of the balanced-accuracy gain, so the marginal benefit of class_weight="balanced" ON TOP of tuning is unknown and likely much smaller. AUC
+(threshold-free) shows class_weight is ~neutral. A real flip needs a (unweighted+tuned) vs (balanced+tuned) bench, plus a check that balanced + per-class
+post-hoc calibration does not over-correct. The class_weight knob/wiring is held until then.
 """
 from __future__ import annotations
 

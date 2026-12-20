@@ -1,8 +1,7 @@
 """Cross-backend parity tests: the same FigureSpec must encode the same thing in matplotlib and plotly.
 
-These divergences are invisible in a single-backend test suite -- each backend renders happily on its own and
-only disagrees with its twin. A reader comparing the saved PNG against the interactive HTML sees two different
-charts built from one spec, with no indication which is right.
+These divergences are invisible in a single-backend test suite -- each backend renders happily on its own and only disagrees with its twin. A reader comparing
+the saved PNG against the interactive HTML sees two different charts built from one spec, with no indication which is right.
 """
 
 import matplotlib
@@ -59,13 +58,11 @@ class TestHeatmapTrendLandsOnTheCategoryAxis:
     def test_trend_endpoints_land_on_the_panels_own_axis(self):
         """Every plotted x/y must be somewhere the axis can place it, or the line is simply not on the chart.
 
-        This used to require every coordinate to be a LABEL the axis already has, which forced the renderer to
-        round and clamp each endpoint to the nearest category -- and that MOVES an extrapolated endpoint to the
-        axis edge, changing the drawn segment's slope, which is the one thing the panel exists to show. A
-        category axis also accepts a numeric POSITION, so the robust fit is now drawn at fractional bin indices:
-        measured on a 20-bin panel, x spans 2.88..15.79 with slope 1.004 against a true 1.0, where the clamped
-        form collapsed both endpoints to integers. The y=x reference stays on label strings, since its endpoints
-        are the first and last categories by construction.
+        This used to require every coordinate to be a LABEL the axis already has, which forced the renderer to round and clamp each endpoint to the nearest category --
+        and that MOVES an extrapolated endpoint to the axis edge, changing the drawn segment's slope, which is the one thing the panel exists to show. A category axis
+        also accepts a numeric POSITION, so the robust fit is now drawn at fractional bin indices:
+        measured on a 20-bin panel, x spans 2.88..15.79 with slope 1.004 against a true 1.0, where the clamped form collapsed both endpoints to integers. The y=x
+        reference stays on label strings, since its endpoints are the first and last categories by construction.
 
         The real contract is that nothing lands off-grid: a label the axis has, or an index inside its range.
         """

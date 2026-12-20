@@ -67,12 +67,11 @@ def test_biz_val_boruta_early_stop_tentative_is_no_harm_to_accepted_set():
     ACCEPTED (confirmed) set and must never run MORE trials than the cap path -- i.e. it is strictly no-harm.
 
     History: the prior version of this test asserted a >=30% trial reclaim. That reclaim was an artifact of a reject-
-    side calibration bug in ``test_features`` (the reject binomial test shared the accept side's tiny ``null_hit_p``,
-    so at the canonical MAX/near-MAX-shadow gate it could never reject and EVERY noise/weak column lingered tentative
-    forever -- a residual tail that "never resolved"). With the reject side corrected (classic p=0.5 reference), the
-    canonical beds resolve to a confirmed/rejected partition well before the cap (OFF terminates with 0 tentative), so
-    there is no large tail to reclaim and the trial-reclaim win is no longer reproducible. The feature is retained
-    opt-in (REJECTED-not-DELETED) for genuinely-borderline data, and this test now pins only its load-bearing
+    side calibration bug in ``test_features`` (the reject binomial test shared the accept side's tiny ``null_hit_p``, so at the canonical MAX/near-MAX-shadow gate
+    it could never reject and EVERY noise/weak column lingered tentative forever -- a residual tail that "never resolved"). With the reject side corrected (classic
+    p=0.5 reference), the canonical beds resolve to a confirmed/rejected partition well before the cap (OFF terminates with 0 tentative), so there is no large tail
+    to reclaim and the trial-reclaim win is no longer reproducible. The feature is retained opt-in (REJECTED-not-DELETED) for genuinely-borderline data, and this
+    test now pins only its load-bearing
     invariant: it cannot alter which features are confirmed."""
     pytest.importorskip("shap")
     from sklearn.ensemble import RandomForestClassifier
@@ -117,12 +116,11 @@ def test_biz_val_boruta_early_stop_tentative_is_no_harm_to_accepted_set():
 
 
 def test_biz_val_boruta_shadow_min_pad_reduces_noise_false_accept_on_narrow_frame():
-    """biz_value for the canonical >=5 shadow pad (shadow_min_pad, B7): on a NARROW 2-feature frame (1 informative +
-    1 pure-noise column) the thin one-shadow-per-column null (pad=0) lets the noise column clear the gate more often
-    than the padded null (pad=5). Floor below the committed bench (bench_shadow_min_pad_narrow_frames.py: shape (2,1)
-    noise false-accept 0.1667 -> 0.0833 over 12 seeds): require the padded default to admit the noise column on
-    STRICTLY FEWER seeds than pad=0, with the informative column retained by BOTH. Catches a regression that disables
-    the pad (default flip back to 0) or breaks the recycled-column null."""
+    """biz_value for the canonical >=5 shadow pad (shadow_min_pad, B7): on a NARROW 2-feature frame (1 informative + 1 pure-noise column) the thin
+    one-shadow-per-column null (pad=0) lets the noise column clear the gate more often than the padded null (pad=5). Floor below the committed bench
+    (bench_shadow_min_pad_narrow_frames.py: shape (2,1) noise false-accept 0.1667 -> 0.0833 over 12 seeds): require the padded default to admit the noise column on
+    STRICTLY FEWER seeds than pad=0, with the informative column retained by BOTH. Catches a regression that disables the pad (default flip back to 0) or breaks the
+    recycled-column null."""
     import numpy as np
     import pandas as pd
     from mlframe.feature_selection.boruta_shap import BorutaShap

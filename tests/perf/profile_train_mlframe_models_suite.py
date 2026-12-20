@@ -1,10 +1,8 @@
 """CODE-LOW-6: cProfile harness for ``train_mlframe_models_suite`` end-to-end.
 
-Runs a tiny synthetic single-target regression suite, captures a cProfile dump under
-``tests/perf/results/train_mlframe_models_suite.prof``, and prints the top-30 cumulative
-hotspots. This is a sibling of ``profile_training_core.py`` with the canonical filename the
-audit table calls out (``profile_train_mlframe_models_suite.py``); kept as a thin wrapper so
-both names resolve to the same harness logic.
+Runs a tiny synthetic single-target regression suite, captures a cProfile dump under ``tests/perf/results/train_mlframe_models_suite.prof``, and prints the
+top-30 cumulative hotspots. This is a sibling of ``profile_training_core.py`` with the canonical filename the audit table calls out
+(``profile_train_mlframe_models_suite.py``); kept as a thin wrapper so both names resolve to the same harness logic.
 
 Usage::
 
@@ -12,8 +10,7 @@ Usage::
     python -m tests.perf.profile_train_mlframe_models_suite --n-rows 5000
     python -m tests.perf.profile_train_mlframe_models_suite --output custom.prof
 
-cProfile attribution overhead inflates pandas-internal call timings -- treat the dump as a
-relative-ranking tool, not an absolute cost report.
+cProfile attribution overhead inflates pandas-internal call timings -- treat the dump as a relative-ranking tool, not an absolute cost report.
 """
 
 from __future__ import annotations

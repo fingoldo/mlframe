@@ -1,12 +1,9 @@
 """Regression test: a failing fit()-finally restore action must not mask fit()'s real outcome.
 
-Code-quality audit finding #3 (2026-07-17): the 11 near-identical
-``try/except Exception as e: logger.debug("suppressed in _mrmr_class.py:<N>: %s", e); pass``
-blocks in ``fit()``'s ``finally`` clause were consolidated into one ``_safe_restore(action,
-description)`` helper. This pins the behavioral contract that motivated the consolidation: if
-ONE restore action raises, ``fit()`` must still return successfully (or propagate ONLY its own
-real exception, never the restore's), and every OTHER restore action in the ``finally`` block
-must still run.
+Code-quality audit finding #3 (2026-07-17): the 11 near-identical ``try/except Exception as e: logger.debug("suppressed in _mrmr_class.py:<N>: %s", e); pass``
+blocks in ``fit()``'s ``finally`` clause were consolidated into one ``_safe_restore(action, description)`` helper. This pins the behavioral contract that
+motivated the consolidation: if ONE restore action raises, ``fit()`` must still return successfully (or propagate ONLY its own real exception, never the
+restore's), and every OTHER restore action in the ``finally`` block must still run.
 """
 from __future__ import annotations
 
@@ -46,11 +43,9 @@ def test_safe_restore_swallows_action_exception():
 
 
 def test_fit_succeeds_when_one_finally_restore_action_raises(monkeypatch):
-    """A single failing restore step (SU-normalization thread-local, here) must not break fit() --
-    the fit's own real result is still returned, and later restore steps in the same finally block
-    still execute. ``set_su_normalization`` is called both at fit-entry (activation) and in the
-    finally block (restore); only the SECOND (restore) call is made to fail, isolating the
-    regression to the exact _safe_restore-guarded call site."""
+    """A single failing restore step (SU-normalization thread-local, here) must not break fit() -- the fit's own real result is still returned, and later restore steps
+    in the same finally block still execute. ``set_su_normalization`` is called both at fit-entry (activation) and in the finally block (restore); only the SECOND
+    (restore) call is made to fail, isolating the regression to the exact _safe_restore-guarded call site."""
     from mlframe.feature_selection.filters import info_theory as _info_theory_mod
 
     real_set_su_normalization = _mrmr_class_mod.set_su_normalization

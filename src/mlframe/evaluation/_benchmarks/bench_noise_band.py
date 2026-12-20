@@ -2,9 +2,8 @@
 
 Run: ``python -m mlframe.evaluation._benchmarks.bench_noise_band``
 
-The function is O(n_folds) with n_folds typically 3-10 in real CV loops, called potentially thousands of
-times inside a greedy/RFECV selection loop. Profiled at a representative call count to confirm the per-call
-cost is negligible relative to the model refit it gates.
+The function is O(n_folds) with n_folds typically 3-10 in real CV loops, called potentially thousands of times inside a greedy/RFECV selection loop. Profiled at
+a representative call count to confirm the per-call cost is negligible relative to the model refit it gates.
 """
 from __future__ import annotations
 
@@ -27,10 +26,9 @@ def _run(n_calls: int = 20_000, n_folds: int = 5) -> None:
 
 
 def _run_bonferroni(n_calls: int = 20_000, n_folds: int = 5, n_comparisons: int = 100) -> None:
-    """Profile the opt-in ``n_comparisons`` path -- a long RFECV/MRMR search calling the band once per
-    candidate with the running comparison count passed through. ``n_comparisons`` varies the ``alpha`` seen
-    by ``_two_sided_t``. That helper is ``lru_cache(maxsize=64)``, and the sweep cycles through 100 distinct
-    alphas, so the cache thrashes and about half of the calls recompute the t quantile (audit 07-F1).
+    """Profile the opt-in ``n_comparisons`` path -- a long RFECV/MRMR search calling the band once per candidate with the running comparison count passed through.
+    ``n_comparisons`` varies the ``alpha`` seen by ``_two_sided_t``. That helper is ``lru_cache(maxsize=64)``, and the sweep cycles through 100 distinct alphas, so
+    the cache thrashes and about half of the calls recompute the t quantile (audit 07-F1).
     """
     rng = np.random.default_rng(1)
     fold_sets = [0.85 + 0.01 * rng.standard_normal(n_folds) for _ in range(n_calls)]

@@ -6,24 +6,18 @@ The in-object identity skip compared only DATA signatures:
   MRMR  (``_mrmr_fit_impl``):  ``(X.shape, y.shape, y_hash, x_hash, x_cols)``
   RFECV (``_rfecv_fit_init``): ``(X.shape, y.shape, columns_key, y_hash, x_hash)``
 
-SELECTOR PARAMS were absent from BOTH. Refitting the SAME instance with
-changed settings (``set_params`` or direct attribute assignment) on identical
-data silently replayed the prior fit -- a selection computed under the OLD
-params. The process-wide ``MRMR._FIT_CACHE`` already folded
-``_hashable_params_signature``; the in-object layer did not (asymmetric
-guarantees, same bug class as the 2026-05-30 X-content fix).
+SELECTOR PARAMS were absent from BOTH. Refitting the SAME instance with changed settings (``set_params`` or direct attribute assignment) on identical data
+silently replayed the prior fit -- a selection computed under the OLD params. The process-wide ``MRMR._FIT_CACHE`` already folded
+``_hashable_params_signature``; the in-object layer did not (asymmetric guarantees, same bug class as the 2026-05-30 X-content fix).
 
-THE FIX: fold ``_hashable_params_signature(self.get_params(deep=True))`` into
-both in-object signatures. ``get_params`` reads CURRENT attribute values at
-fit time, so params changed after a previous fit are captured on the next
-``fit`` call; ``deep=True`` also expands the wrapped estimator's params so
-in-place estimator mutation invalidates RFECV's skip too.
+THE FIX: fold ``_hashable_params_signature(self.get_params(deep=True))`` into both in-object signatures. ``get_params`` reads CURRENT attribute values at fit
+time, so params changed after a previous fit are captured on the next ``fit`` call; ``deep=True`` also expands the wrapped estimator's params so in-place
+estimator mutation invalidates RFECV's skip too.
 
 Matrix pinned here (tiny fixtures, single-process):
   (a)  MRMR: same object, same X/y, CHANGED param -> refit happens, result
        reflects the NEW param (the user's exact bug).
-  (a2) MRMR: changed numeric param (quantization_nbins) -> full fit re-runs
-       (screen_predictors invoked again).
+  (a2) MRMR: changed numeric param (quantization_nbins) -> full fit re-runs (screen_predictors invoked again).
   (b)  MRMR: same object, same X, CHANGED y -> refit happens.
   (c)  MRMR: truly identical X/y/params -> skip DOES fire (perf preserved).
   (d)  cross-object _FIT_CACHE: clones with DIFFERENT params -> no stale
@@ -63,10 +57,8 @@ def _mrmr_data(seed: int = 0, n: int = 800):
 class _ScreenCallCounter:
     """Context manager counting full-fit entries via ``screen_predictors``.
 
-    ``_fit_impl`` lazily imports ``screen_predictors`` from ``.mrmr`` at every
-    fit call, so rebinding the module attribute is picked up immediately. Both
-    skip layers (in-object identity skip and ``_FIT_CACHE`` replay) return
-    BEFORE ``screen_predictors`` -- a count increment proves a full re-fit ran.
+    ``_fit_impl`` lazily imports ``screen_predictors`` from ``.mrmr`` at every fit call, so rebinding the module attribute is picked up immediately. Both skip
+    layers (in-object identity skip and ``_FIT_CACHE`` replay) return BEFORE ``screen_predictors`` -- a count increment proves a full re-fit ran.
     """
 
     def __init__(self):
@@ -145,8 +137,7 @@ def _selected_names(rfecv, X=None):
 
 
 def test_mrmr_refit_on_changed_param_same_data_reflects_new_param():
-    """The user's exact bug: same object + same X/y + set_params -> the
-    second fit must NOT replay the stale selection computed under old params."""
+    """The user's exact bug: same object + same X/y + set_params -> the second fit must NOT replay the stale selection computed under old params."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     X, y = _mrmr_data(seed=0)
@@ -212,17 +203,13 @@ def test_mrmr_refit_on_changed_y_same_x():
 
 
 def test_mrmr_identical_refit_still_skips():
-    """Pins the IN-OBJECT same-content signature skip specifically (not the separate cross-target
-    identity cache, ``mrmr_skip_when_prior_was_identity``, default True). This fixture's 2 informative +
-    1 noise columns all end up SELECTED (an "identity" result: every input column kept), so without
-    disabling the identity cache here, THAT mechanism would also fire and take precedence -- its
-    shortcut reconstructs ``support_`` in ascending column order regardless of the original fit's actual
-    rank order, which would make this test's exact-order assertion fail for a reason unrelated to what
-    it's testing (bug found while testing finding #5's re-entrancy guard, 05_concurrency_and_statistics.md
-    -- root-caused and separately fixed: the same-content signature itself also used to be captured from
-    a TRANSIENT mid-fit param state, permanently defeating this skip for the default
-    ``cluster_aggregate_enable=True`` config; see the pre/post-fit ctor-params snapshot in
-    ``_mrmr_class.py``'s ``fit()``/``_fit_body``)."""
+    """Pins the IN-OBJECT same-content signature skip specifically (not the separate cross-target identity cache, ``mrmr_skip_when_prior_was_identity``, default True).
+    This fixture's 2 informative + 1 noise columns all end up SELECTED (an "identity" result: every input column kept), so without disabling the identity cache
+    here, THAT mechanism would also fire and take precedence -- its shortcut reconstructs ``support_`` in ascending column order regardless of the original fit's
+    actual rank order, which would make this test's exact-order assertion fail for a reason unrelated to what it's testing (bug found while testing finding #5's
+    re-entrancy guard, 05_concurrency_and_statistics.md -- root-caused and separately fixed: the same-content signature itself also used to be captured from a
+    TRANSIENT mid-fit param state, permanently defeating this skip for the default ``cluster_aggregate_enable=True`` config; see the pre/post-fit ctor-params
+    snapshot in ``_mrmr_class.py``'s ``fit()``/``_fit_body``)."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     X, y = _mrmr_data(seed=1, n=500)
@@ -305,9 +292,8 @@ def test_rfecv_refit_on_changed_param_same_data_reflects_new_param():
 def test_rfecv_refit_on_changed_pure_selector_param():
     """Pure selector-param change with NO X/y change at all must invalidate the skip.
 
-    Unlike ``must_exclude`` (which drops columns from the sanitized X, so the DATA slots of the
-    signature already differ), ``n_features_selection_rule`` leaves the data signature untouched --
-    pre-fix this was the exact RFECV stale-replay hole (params absent from the signature)."""
+    Unlike ``must_exclude`` (which drops columns from the sanitized X, so the DATA slots of the signature already differ), ``n_features_selection_rule`` leaves the
+    data signature untouched -- pre-fix this was the exact RFECV stale-replay hole (params absent from the signature)."""
     X, y = _rfecv_data(seed=11)
     rfecv = _new_rfecv()
     rfecv.fit(X, y)
@@ -318,8 +304,7 @@ def test_rfecv_refit_on_changed_pure_selector_param():
 
 
 def test_rfecv_refit_on_inplace_estimator_param_mutation():
-    """deep=True coverage: mutating the WRAPPED estimator's hyperparams in place
-    (same estimator object) must invalidate RFECV's identity skip."""
+    """deep=True coverage: mutating the WRAPPED estimator's hyperparams in place (same estimator object) must invalidate RFECV's identity skip."""
     X, y = _rfecv_data(seed=8)
     rfecv = _new_rfecv()
     CountingLR.n_fits = 0
@@ -353,3 +338,16 @@ def test_rfecv_identical_refit_still_skips():
     rfecv.fit(X, y)  # bit-identical inputs + unchanged params
     assert CountingLR.n_fits == 0, "RFECV identity skip regressed: identical refit re-ran estimator fits"
     assert _selected_names(rfecv, X) == names_1
+
+
+def test_rfecv_post_fit_params_refresh_keeps_the_extras_slot():
+    """Regression: the post-fit refresh replaced the LAST slot of the signature, which is the sample-weight/groups/timestamps extras since they were appended, so the
+    stored signature kept the entry-time params, lost the extras, and an identical refit never skipped. Only the params slot may change."""
+    from mlframe.feature_selection.wrappers.rfecv._fit_init import _PARAMS_SLOT, _current_params_signature, with_post_fit_params
+
+    rfecv = _new_rfecv()
+    entry = ("shape_x", "shape_y", ("x1",), "y_hash", "x_hash", ("stale_params",), ("w", "g", "t"))
+    refreshed = with_post_fit_params(rfecv, entry)
+    assert refreshed[:_PARAMS_SLOT] == entry[:_PARAMS_SLOT]
+    assert refreshed[_PARAMS_SLOT] == _current_params_signature(rfecv)
+    assert refreshed[_PARAMS_SLOT + 1 :] == (("w", "g", "t"),)

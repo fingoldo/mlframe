@@ -1,7 +1,6 @@
 """``select_target`` carved out of ``mlframe.training.train_eval``.
 
-Re-imported at the parent module's bottom so historical
-``from mlframe.training.train_eval import select_target`` import sites keep working.
+Re-imported at the parent module's bottom so historical ``from mlframe.training.train_eval import select_target`` import sites keep working.
 """
 from __future__ import annotations
 
@@ -75,21 +74,16 @@ def select_target(
 ) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
     """Configure model parameters for a specific target variable.
 
-    From multiple possible targets in a dataframe, selects the required one
-    and adjusts parameters for respective level 0 models.
+    From multiple possible targets in a dataframe, selects the required one and adjusts parameters for respective level 0 models.
 
-    See parent ``mlframe.training.train_eval`` docstring history for full
-    parameter / return semantics.
+    See parent ``mlframe.training.train_eval`` docstring history for full parameter / return semantics.
     """
-    # Lazy import of trainer.configure_training_params to avoid the
-    # heavyweight trainer module being imported on every train_eval import.
+    # Lazy import of trainer.configure_training_params to avoid the heavyweight trainer module being imported on every train_eval import.
     from ..trainer import configure_training_params
 
-    # Per-split target summary. Previously the BT= / MT= / ML= summary was
-    # computed on the FULL target (train+val+test), which masked
-    # split-specific drift. New format: model_name carries ONLY the
-    # train-side rate as ``BTTR=`` / ``MTTR=`` / ``MLTR=``. Per-split
-    # report headers splice the matching ``/BTV=`` / ``/BTTS=`` inline.
+    # Per-split target summary. Previously the BT= / MT= / ML= summary was computed on the FULL target (train+val+test), which masked split-specific drift. New
+    # format: model_name carries ONLY the train-side rate as ``BTTR=`` / ``MTTR=`` / ``MLTR=``. Per-split report headers splice the matching ``/BTV=`` / ``/BTTS=``
+    # inline.
 
     def _select(target_arr, idx):
         """Slice target by index array (np / pd / pl-aware)."""
@@ -99,11 +93,8 @@ def select_target(
             return None
         if hasattr(idx, "__len__") and len(idx) == 0:
             return None
-        # Normalise any array-like idx (including a plain Python list/tuple, which has no
-        # .dtype) to a numpy array up front. Without this, a pd.Series target with a
-        # non-default index combined with a plain-list idx falls through to pandas
-        # *label*-based indexing below instead of positional -- silently wrong row
-        # selection.
+        # Normalise any array-like idx (including a plain Python list/tuple, which has no .dtype) to a numpy array up front. Without this, a pd.Series target with a
+        # non-default index combined with a plain-list idx falls through to pandas *label*-based indexing below instead of positional -- silently wrong row selection.
         if not hasattr(idx, "dtype"):
             idx = np.asarray(idx)
         if isinstance(target_arr, (pl.Series, np.ndarray)):
@@ -162,13 +153,9 @@ def select_target(
         model_name=model_name,
         common_params=common_params,
         config_params=effective_config_params,
-        # All regression flavours (REGRESSION, MULTI_TARGET_REGRESSION,
-        # QUANTILE_REGRESSION) must build REGRESSOR estimators. Keying on the
-        # bare ``== REGRESSION`` left MTR/QR with use_regression=False, so
-        # configure_training_params built CLASSIFIERS for them; the MTR
-        # MultiRMSE loss is then layered on later (only on a regressor), and a
-        # classifier with a classification loss on a 2-D continuous target
-        # crashes at fit ("Target Labels for MultiLogloss must be 0 or 1").
+        # All regression flavours (REGRESSION, MULTI_TARGET_REGRESSION, QUANTILE_REGRESSION) must build REGRESSOR estimators. Keying on the bare ``== REGRESSION`` left
+        # MTR/QR with use_regression=False, so configure_training_params built CLASSIFIERS for them; the MTR MultiRMSE loss is then layered on later (only on a
+        # regressor), and a classifier with a classification loss on a 2-D continuous target crashes at fit ("Target Labels for MultiLogloss must be 0 or 1").
         use_regression=target_type.is_any_regression,
         mlframe_models=mlframe_models,
         mlframe_models_is_default_allowlist=mlframe_models_is_default_allowlist,
@@ -282,8 +269,7 @@ def _binary_model_name(model_name, train_t, target, *, binary=True):
     The degenerate-target guard only applies to binary targets (41-F7): for multiclass
     the rate is the class-1 share, so a missing label 1 is not a single-class target.
     """
-    # Binary / multiclass -- train rate on the model_name; per-split
-    # contextual rates are appended downstream in _compute_split_metrics.
+    # Binary / multiclass -- train rate on the model_name; per-split contextual rates are appended downstream in _compute_split_metrics.
     train_perc = _binary_pos_rate(train_t)
 
     if train_perc is not None:

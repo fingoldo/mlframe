@@ -56,9 +56,8 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"method={'ensemble':>16} n_rows={n_rows:>6} n_cols={n_cols:>3} -> {wall * 1000:9.2f} ms")
 
-    # select_outlier_threshold is a pure numpy score->flag conversion (argpartition/percentile), several
-    # orders of magnitude cheaper than fitting the detector that produced the scores -- measured to confirm
-    # it never becomes the bottleneck, not to optimize it.
+    # select_outlier_threshold is a pure numpy score->flag conversion (argpartition/percentile), several orders of magnitude cheaper than fitting the detector that
+    # produced the scores -- measured to confirm it never becomes the bottleneck, not to optimize it.
     for method in ("contamination", "percentile", "iqr"):
         for n_rows, n_cols in [(5000, 10), (50000, 10)]:
             t0 = time.perf_counter()

@@ -4,10 +4,9 @@ Sweep of ``ShapProxiedFS(trust_guard_n_estimators=...)`` over {100, 50, 25} at C
 (width=10000, n_rows=10000, n_informative=20, n_redundant=20, snr=8.0, seed=0).
 
 iter93 fixed n_anchors=30. PER-ANCHOR booster size is the actual trust_guard wall driver:
-30 anchors x N trees. The trust report only consumes RANKS of anchor losses
-(Spearman / Kendall / recall@k); a capped booster should yield faithful rank fidelity at
-lower cost. Gate: chosen subset BIT-IDENTICAL across all three, trustworthy=True everywhere,
-composite proxy_fidelity_score within +-5% of baseline at the smallest tested value.
+30 anchors x N trees. The trust report only consumes RANKS of anchor losses (Spearman / Kendall / recall@k); a capped booster should yield faithful rank
+fidelity at lower cost. Gate: chosen subset BIT-IDENTICAL across all three, trustworthy=True everywhere, composite proxy_fidelity_score within +-5% of baseline
+at the smallest tested value.
 
 Run::
 

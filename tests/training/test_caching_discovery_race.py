@@ -1,9 +1,7 @@
 """Regression tests for DiscoveryCache.get atomicity (P1).
 
-Pre-fix ``get`` called ``os.path.exists`` then ``open``; on Windows a
-delete-between-the-two raised ``FileNotFoundError`` to the caller.
-Post-fix the existence check is gone and any open failure is treated
-as a cache miss (returns ``default`` cleanly).
+Pre-fix ``get`` called ``os.path.exists`` then ``open``; on Windows a delete-between-the-two raised ``FileNotFoundError`` to the caller. Post-fix the existence
+check is gone and any open failure is treated as a cache miss (returns ``default`` cleanly).
 """
 
 from __future__ import annotations

@@ -1,10 +1,9 @@
 """Per-target decisions for a target with missing labels: which rows it uses, which splits it does without, or a skip.
 
-Split thresholds (``TrainingBehaviorConfig.min_labelled_*_rows``) each have their own action: too few labelled train rows
-skips the target; too few val rows trains it with no val (an empty val, the suite's ``val_size=0`` path); too few calib
-rows skips its calibration; too few test rows only marks its test metrics ``low_n``. A classification target also needs
-two classes with at least two labelled train rows each, and its val/test/calib rows of a class train never saw are left
-out (no model can predict that class; scoring them would only measure its absence).
+Split thresholds (``TrainingBehaviorConfig.min_labelled_*_rows``) each have their own action: too few labelled train rows skips the target; too few val rows
+trains it with no val (an empty val, the suite's ``val_size=0`` path); too few calib rows skips its calibration; too few test rows only marks its test metrics
+``low_n``. A classification target also needs two classes with at least two labelled train rows each, and its val/test/calib rows of a class train never saw are
+left out (no model can predict that class; scoring them would only measure its absence).
 """
 
 from __future__ import annotations

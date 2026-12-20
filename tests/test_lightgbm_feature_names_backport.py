@@ -1,9 +1,8 @@
 """LightGBM 4.5/4.6 made every numpy fit + numpy predict print a false scikit-learn warning.
 
-"X does not have valid feature names, but LGBMRegressor was fitted with feature names" appeared in suite logs right
-after the composite-discovery baseline diagnostics: the achievable-ceiling precheck fits its tiny LightGBM probe on a
-numpy matrix and predicts on one, yet LightGBM 4.5/4.6 report the auto names ``Column_i`` through ``feature_names_in_``.
-mlframe backports LightGBM 4.7's fix; the genuine warning (fitted on a DataFrame, predicted on numpy) must survive.
+"X does not have valid feature names, but LGBMRegressor was fitted with feature names" appeared in suite logs right after the composite-discovery baseline
+diagnostics: the achievable-ceiling precheck fits its tiny LightGBM probe on a numpy matrix and predicts on one, yet LightGBM 4.5/4.6 report the auto names
+``Column_i`` through ``feature_names_in_``. mlframe backports LightGBM 4.7's fix; the genuine warning (fitted on a DataFrame, predicted on numpy) must survive.
 """
 
 from __future__ import annotations

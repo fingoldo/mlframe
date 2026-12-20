@@ -1,13 +1,10 @@
 """Regression: _GPU_PROBE_LOCK must be reentrant.
 
-`_cb_gpu_usable` acquires `_GPU_PROBE_LOCK`, then calls `_cached_gpu_info`
-which tries to acquire the same lock. With a plain `threading.Lock` this
-deadlocks on the very first probe of a process (when `_GPU_INFO_PROBED`
-is still False so `_cached_gpu_info` cannot short-circuit on its lock-free
-fast path). With an `RLock` the same thread can re-enter.
+`_cb_gpu_usable` acquires `_GPU_PROBE_LOCK`, then calls `_cached_gpu_info` which tries to acquire the same lock. With a plain `threading.Lock` this deadlocks on
+the very first probe of a process (when `_GPU_INFO_PROBED` is still False so `_cached_gpu_info` cannot short-circuit on its lock-free fast path). With an
+`RLock` the same thread can re-enter.
 
-The fuzz cell `c0097_867cf5d3-cb_hgb_lgb_mlp_xgb-pl_utf8-n1000` reliably
-surfaced the deadlock when CatBoost was the first GPU consumer.
+The fuzz cell `c0097_867cf5d3-cb_hgb_lgb_mlp_xgb-pl_utf8-n1000` reliably surfaced the deadlock when CatBoost was the first GPU consumer.
 """
 
 from __future__ import annotations
@@ -18,8 +15,7 @@ from mlframe.training.cb import _cb_pool
 
 
 def test_gpu_probe_lock_is_reentrant() -> None:
-    """The lock guarding GPU probes must be an RLock so _cb_gpu_usable can
-    call _cached_gpu_info without self-deadlock."""
+    """The lock guarding GPU probes must be an RLock so _cb_gpu_usable can call _cached_gpu_info without self-deadlock."""
     assert isinstance(_cb_pool._GPU_PROBE_LOCK, type(threading.RLock()))
 
 
@@ -41,19 +37,13 @@ def test_reentrant_acquire_does_not_deadlock() -> None:
 
 
 def test_cb_gpu_usable_then_cached_gpu_info_no_hang() -> None:
-    """End-to-end: simulate the deadlock chain by forcing the un-probed
-    state, then call _cb_gpu_usable in a worker thread with a wall-clock
-    timeout. With a plain Lock this would hang forever; with an RLock it
-    returns in microseconds.
+    """End-to-end: simulate the deadlock chain by forcing the un-probed state, then call _cb_gpu_usable in a worker thread with a wall-clock timeout. With a plain Lock
+    this would hang forever; with an RLock it returns in microseconds.
 
-    Skip when running under pytest-xdist: the CatBoost native GPU probe
-    can SIGSEGV the worker process on hosts where CUDA initialization
-    races with sibling-worker probes (observed 2026-05-24 big machine,
-    'worker gw0 crashed'). The reentrant-lock contract is already
-    proven behaviourally by test_gpu_probe_lock_is_reentrant +
-    test_reentrant_acquire_does_not_deadlock above; this end-to-end
-    test adds the native-probe round-trip which isn't worth a process
-    crash on parallel runners.
+    Skip when running under pytest-xdist: the CatBoost native GPU probe can SIGSEGV the worker process on hosts where CUDA initialization races with sibling-worker
+    probes (observed 2026-05-24 big machine, 'worker gw0 crashed'). The reentrant-lock contract is already proven behaviourally by
+    test_gpu_probe_lock_is_reentrant + test_reentrant_acquire_does_not_deadlock above; this end-to-end test adds the native-probe round-trip which isn't worth a
+    process crash on parallel runners.
     """
     import os
 
@@ -84,12 +74,9 @@ def test_cb_gpu_usable_then_cached_gpu_info_no_hang() -> None:
 
 
 def test_cb_gpu_probe_skipped_when_devices_hidden(monkeypatch) -> None:
-    """``CUDA_VISIBLE_DEVICES`` set to "" or "-1" hides every device, so
-    ``_cb_gpu_usable`` must short-circuit to False WITHOUT paying the ~4s
-    CatBoost GPU probe fit (which would just fail finding a device and return
-    False anyway). ``nvidia-smi`` still reports the physical card, so this is
-    simulated by forcing ``_cached_gpu_info`` truthy. A concrete device list or
-    an unset var must still run the probe (guard bypassed)."""
+    """``CUDA_VISIBLE_DEVICES`` set to "" or "-1" hides every device, so ``_cb_gpu_usable`` must short-circuit to False WITHOUT paying the ~4s CatBoost GPU probe fit
+    (which would just fail finding a device and return False anyway). ``nvidia-smi`` still reports the physical card, so this is simulated by forcing
+    ``_cached_gpu_info`` truthy. A concrete device list or an unset var must still run the probe (guard bypassed)."""
     monkeypatch.setattr(_cb_pool, "_cached_gpu_info", lambda: [{"index": 0}])
 
     probe_calls = {"n": 0}
@@ -127,11 +114,9 @@ def test_cb_gpu_probe_skipped_when_devices_hidden(monkeypatch) -> None:
 
 def test_gpu_probe_fit_data_has_no_constant_feature_column(monkeypatch) -> None:
     """Regression: the probe used to fit np.zeros((2, 1)) -- a single feature column whose two rows are
-    BOTH 0.0, i.e. constant. CatBoost's own quantization then raises "All features are either constant or
-    ignored" (reproduced live: two probe attempts, both hit this, and the whole process fell back to
-    CPU-only CatBoost routing on a false negative). Every column the probe actually fits on must have
-    real spread (ptp > 0), on ANY row count, so a genuinely GPU-capable wheel is never rejected by its
-    own degenerate probe input."""
+    BOTH 0.0, i.e. constant. CatBoost's own quantization then raises "All features are either constant or ignored" (reproduced live: two probe attempts, both hit
+    this, and the whole process fell back to CPU-only CatBoost routing on a false negative). Every column the probe actually fits on must have real spread (ptp >
+    0), on ANY row count, so a genuinely GPU-capable wheel is never rejected by its own degenerate probe input."""
     monkeypatch.setattr(_cb_pool, "_cached_gpu_info", lambda: [{"index": 0}])
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0")
     _cb_pool._CB_GPU_USABLE_CACHE = None

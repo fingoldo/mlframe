@@ -1,9 +1,8 @@
 """Friedman-Popescu H-statistic interaction heatmap: a model-diagnostics panel beside PDP/ICE.
 
-Reuses the same PDP machinery the PDP/ICE panels use (``mlframe.inspection.pairwise_interaction_strength`` is built on
-``compute_pdp`` / ``compute_pdp_2d``), so it belongs with the other model-explanation charts. The panel shows the symmetric
-``(F, F)`` matrix of pairwise interaction strengths in [0, 1]; the largest off-diagonal cells are the feature pairs whose
-joint model effect is most non-additive - exactly the pairs worth an explicit engineered interaction feature.
+Reuses the same PDP machinery the PDP/ICE panels use (``mlframe.inspection.pairwise_interaction_strength`` is built on ``compute_pdp`` / ``compute_pdp_2d``), so
+it belongs with the other model-explanation charts. The panel shows the symmetric ``(F, F)`` matrix of pairwise interaction strengths in [0, 1]; the largest
+off-diagonal cells are the feature pairs whose joint model effect is most non-additive - exactly the pairs worth an explicit engineered interaction feature.
 """
 
 from __future__ import annotations

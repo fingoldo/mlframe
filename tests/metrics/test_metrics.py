@@ -384,15 +384,13 @@ class TestLogLossPerformance:
 
         y_true, y_score = large_data
 
-        # Warm up numba. fast_log_loss dispatches seq vs par by N; the
-        # par kernel has its own JIT compile cost (~1.5s cold) and a
-        # small-N warmup hits seq only. Warm both paths.
+        # Warm up numba. fast_log_loss dispatches seq vs par by N; the par kernel has its own JIT compile cost (~1.5s cold) and a small-N warmup hits seq only. Warm both
+        # paths.
         _ = fast_log_loss(y_true[:1000], y_score[:1000])
         _ = fast_log_loss(y_true, y_score)
 
-        # Best-of-N per arm: a single wall measurement of a sub-ms kernel is noise-dominated
-        # (one scheduler hiccup flips the sign). Take the fastest of several trials so the
-        # comparison reflects steady-state cost rather than a transient stall.
+        # Best-of-N per arm: a single wall measurement of a sub-ms kernel is noise-dominated (one scheduler hiccup flips the sign). Take the fastest of several trials so
+        # the comparison reflects steady-state cost rather than a transient stall.
         def _best_time(fn) -> float:
             """Helper: Best time."""
             best = float("inf")
@@ -568,10 +566,8 @@ class TestCalibration:
     def test_brier_decomposition_identity(self):
         """Murphy 1973: BinnedBrier == REL - RES + UNC exactly to fp precision.
 
-        Identity is on the *binned* Brier (computed inside the kernel using
-        per-bin pred_means), not the raw Brier. Raw Brier differs by the
-        within-bin variance of predictions; that gap is small and shrinks
-        with finer binning.
+        Identity is on the *binned* Brier (computed inside the kernel using per-bin pred_means), not the raw Brier. Raw Brier differs by the within-bin variance of
+        predictions; that gap is small and shrinks with finer binning.
         """
         for seed in (1, 7, 42, 123):
             for p_pos in (0.05, 0.3, 0.5, 0.7):
@@ -662,8 +658,7 @@ class TestCalibration:
             nbins=10,
         )
         assert abs(br_binned - (rel - res + unc)) < 1e-12
-        # base_rate=0 -> UNC=0; resolution sums squared deviations of acc from 0,
-        # which equal acc^2 (and acc=0 in every bin since y_true is all-zeros) -> RES=0.
+        # base_rate=0 -> UNC=0; resolution sums squared deviations of acc from 0, which equal acc^2 (and acc=0 in every bin since y_true is all-zeros) -> RES=0.
         assert unc == 0.0
         assert res == 0.0
         # ECE = mean predicted prob (since acc=0 everywhere); positive.
@@ -799,9 +794,8 @@ class TestCalibration:
     # ============================================================
 
     def test_token_set_complete(self):
-        """TITLE_METRIC_TOKENS frozenset is the canonical allowed set.
-        2026-05-28: KS / MCC / BSS added per audit batch (Gini intentionally
-        excluded from title tokens - algebraically redundant with ROC_AUC)."""
+        """TITLE_METRIC_TOKENS frozenset is the canonical allowed set. 2026-05-28: KS / MCC / BSS added per audit batch (Gini intentionally excluded from title tokens -
+        algebraically redundant with ROC_AUC)."""
         assert TITLE_METRIC_TOKENS == frozenset(
             {
                 "ICE",
@@ -825,9 +819,8 @@ class TestCalibration:
     def test_default_token_sequence(self):
         """Default mirrors the calibration report layout - ICE first, then BARE Brier, then ECE.
 
-        ``BR``, not ``BR_DECOMP``: the decomposition renders as ``BR=20.5%(RL0.0%+U23.8%-RS3.2%)``, the longest
-        token in the headline and the one a reader cannot decode without knowing the Murphy identity. It stays
-        available as an explicit token."""
+        ``BR``, not ``BR_DECOMP``: the decomposition renders as ``BR=20.5%(RL0.0%+U23.8%-RS3.2%)``, the longest token in the headline and the one a reader cannot decode
+        without knowing the Murphy identity. It stays available as an explicit token."""
         assert DEFAULT_TITLE_METRICS_TOKENS == (
             "ICE",
             "BR",
@@ -900,9 +893,8 @@ class TestCalibration:
             f1=0.0,
         )
         # 0.1234 -> 12.3%, 0.05 -> 5.0%, 0.10 -> 10.0%, 0.21 -> 21.0%.
-        # New compact form: BR=X%(RL<rel>%+U<unc>%-RS<res>%)
-        # Per-cent metrics use ``ndigits-1`` (here 2-1=1) — ``%`` adds two
-        # chars per metric and the headline already runs long.
+        # New compact form: BR=X%(RL<rel>%+U<unc>%-RS<res>%) Per-cent metrics use ``ndigits-1`` (here 2-1=1) — ``%`` adds two chars per metric and the headline already
+        # runs long.
         assert out == "BR=12.3%(RL5.0%+U21.0%-RS10.0%)"
 
     def test_render_token_ll_skipped_when_none(self):
@@ -935,9 +927,8 @@ class TestCalibration:
         assert out == ""
 
     def test_render_token_unknown_returns_empty(self):
-        # Defence-in-depth: unknown tokens should never reach this function in
-        # practice (ReportingConfig validates), but if one slips past, render
-        # returns "" so the title just skips it without crashing.
+        # Defence-in-depth: unknown tokens should never reach this function in practice (ReportingConfig validates), but if one slips past, render returns "" so the title
+        # just skips it without crashing.
         """Render token unknown returns empty."""
         out = render_title_metric_token(
             "FOO",
@@ -977,8 +968,7 @@ class TestCalibration:
             plot_file="",
         )
         title = out[15]
-        # The metric labels appear in the same order as DEFAULT_TITLE_METRICS_TOKENS.
-        # ECE label comes between BR-decomp's UNC=...) and CMAEW.
+        # The metric labels appear in the same order as DEFAULT_TITLE_METRICS_TOKENS. ECE label comes between BR-decomp's UNC=...) and CMAEW.
         idx_ice = title.index("ICE=")
         idx_br = title.index("BR=")
         idx_ece = title.index("ECE=")
@@ -1177,10 +1167,8 @@ class TestCbLogitsToPropsMulticlass:
 
 
 class TestMaxAbsPercentDeviation:
-    """Edge cases for maximum_absolute_percentage_error.
-    (class renamed off the literal 'Error' so it stops matching log-grep
-    filters that look for ERROR/Error tokens; the metric function name is
-    unchanged.)
+    """Edge cases for maximum_absolute_percentage_error. (class renamed off the literal 'Error' so it stops matching log-grep filters that look for ERROR/Error tokens;
+    the metric function name is unchanged.)
     """
 
     def test_perfect_predictions(self):
@@ -1332,9 +1320,7 @@ class TestICEPenaltyRamp:
 
     @staticmethod
     def _ice_with_zero_rest(auc, min_roc_auc, roc_auc_penalty):
-        """Run the ICE formula with all base weights zeroed so the result
-        is exactly the penalty contribution — isolates the thing under test.
-        """
+        """Run the ICE formula with all base weights zeroed so the result is exactly the penalty contribution — isolates the thing under test."""
         return integral_calibration_error_from_metrics(
             calibration_mae=0.0,
             calibration_std=0.0,
@@ -1382,9 +1368,8 @@ class TestICEPenaltyRamp:
         np.testing.assert_allclose(left_inside, 0.8, rtol=1e-10)
 
     def test_penalty_continuous_across_threshold(self):
-        # The replacement fixes the pre-existing step cliff. Sample a dense
-        # grid across the threshold and assert adjacent samples differ by
-        # at most the expected linear step — no jumps.
+        # The replacement fixes the pre-existing step cliff. Sample a dense grid across the threshold and assert adjacent samples differ by at most the expected linear
+        # step — no jumps.
         """Penalty continuous across threshold."""
         min_roc_auc, penalty = 0.55, 5.0
         aucs = np.linspace(0.49, 0.60, 221)
@@ -1414,8 +1399,7 @@ class TestICEPenaltyRamp:
         assert self._ice_with_zero_rest(0.49, 0.50, 5.0) == 0.0
 
     def test_default_args_produce_no_penalty(self):
-        # Defaults: roc_auc_penalty=0.0 → pure behaviour unchanged for callers
-        # that never opted into the penalty mechanism.
+        # Defaults: roc_auc_penalty=0.0 → pure behaviour unchanged for callers that never opted into the penalty mechanism.
         """Default args produce no penalty."""
         val = integral_calibration_error_from_metrics(
             calibration_mae=0.01,
@@ -1436,11 +1420,9 @@ class TestICENaNGuards:
     """Sensors for NaN-propagation guard added 2026-04-18.
 
     Background: fast_aucs_per_group_optimized returns NaN for single-class
-    y_true or zero-variance y_score. Before the guard, those NaN values
-    flowed into `res = ... - np.abs(roc_auc - 0.5) * weight` and made the
-    entire ICE metric NaN, which silently broke early-stopping comparisons
-    (NaN > best is always False, so the trainer locked in iteration-1's
-    "best" and never improved — no visible error, just frozen training).
+    y_true or zero-variance y_score. Before the guard, those NaN values flowed into `res = ... - np.abs(roc_auc - 0.5) * weight` and made the entire ICE metric NaN,
+    which silently broke early-stopping comparisons (NaN > best is always False, so the trainer locked in iteration-1's "best" and never improved — no visible
+    error, just frozen training).
     """
 
     def test_nan_roc_auc_does_not_propagate(self):
@@ -1456,8 +1438,7 @@ class TestICENaNGuards:
             min_roc_auc=0.6,
         )
         assert np.isfinite(val), "NaN roc_auc must not poison ICE"
-        # With roc_term skipped: base_loss = 0.25*0.8 + 0.01*3 + 0.01*2 = 0.25
-        # minus pr_term (0.5 * 0.1 = 0.05) = 0.20. No penalty (guard skipped on NaN).
+        # With roc_term skipped: base_loss = 0.25*0.8 + 0.01*3 + 0.01*2 = 0.25 minus pr_term (0.5 * 0.1 = 0.05) = 0.20. No penalty (guard skipped on NaN).
         np.testing.assert_allclose(val, 0.20, rtol=1e-10)
 
     def test_nan_pr_auc_does_not_propagate(self):
@@ -1485,9 +1466,9 @@ class TestICENaNGuards:
         assert np.isfinite(val)
 
     def test_nan_brier_loss_scores_the_worst_value(self):
-        """A NaN LOSS term means the loss could not be computed, and dropping it from the sum makes the model look
-        BETTER than one whose Brier was merely bad -- the lower-is-better direction rewards the failure. ICE returns
-        the finite worst value instead (finite because CatBoost rejects a non-finite custom metric value)."""
+        """A NaN LOSS term means the loss could not be computed, and dropping it from the sum makes the model look BETTER than one whose Brier was merely bad -- the
+        lower-is-better direction rewards the failure. ICE returns the finite worst value instead (finite because CatBoost rejects a non-finite custom metric value).
+        """
         val = integral_calibration_error_from_metrics(
             calibration_mae=0.01,
             calibration_std=0.01,
@@ -1539,15 +1520,10 @@ class TestICENaNGuards:
 class TestPerGroupAUCEdgeCases:
     """Proactive-probe findings 2026-04-19 (round 5):
 
-    - 1.3: single-sample groups returned ``(0.0, 0.0)`` instead of
-      ``(nan, nan)``. ``compute_mean_aucs_per_group`` filters NaN but
-      treats 0.0 as legitimate data → a fold with many 1-sample groups
-      silently depressed the mean AUC toward 0.
-    - 1.1: the inner njit loop silently returned NaN for single-class or
-      single-sample groups. Operators staring at ``mean_group_roc_auc=nan``
-      had no hint that "most of my groups collapsed" was the cause.
-      Warning added at the Python-level wrapper when ≥50% of groups are
-      NaN.
+    - 1.3: single-sample groups returned ``(0.0, 0.0)`` instead of ``(nan, nan)``. ``compute_mean_aucs_per_group`` filters NaN but treats 0.0 as legitimate data → a
+      fold with many 1-sample groups silently depressed the mean AUC toward 0.
+    - 1.1: the inner njit loop silently returned NaN for single-class or single-sample groups. Operators staring at ``mean_group_roc_auc=nan`` had no hint that
+      "most of my groups collapsed" was the cause. Warning added at the Python-level wrapper when ≥50% of groups are NaN.
     """
 
     def _build(self, group_ids, y_true, y_score):
@@ -1574,9 +1550,8 @@ class TestPerGroupAUCEdgeCases:
         assert np.isnan(pr)
 
     def test_single_sample_group_excluded_from_mean(self):
-        """End-to-end: compute_mean_aucs_per_group must not include the
-        NaN from single-sample groups in the mean (was depressing mean
-        toward 0 when treated as legitimate 0.0 data)."""
+        """End-to-end: compute_mean_aucs_per_group must not include the NaN from single-sample groups in the mean (was depressing mean toward 0 when treated as legitimate
+        0.0 data)."""
         from mlframe.metrics.core import compute_mean_aucs_per_group
 
         _, _, per_group = self._build(
@@ -1585,15 +1560,12 @@ class TestPerGroupAUCEdgeCases:
             y_score=[0.1, 0.9, 0.2, 0.8, 0.5, 0.5],
         )
         mean_roc, _mean_pr = compute_mean_aucs_per_group(per_group)
-        # Group 0 should produce a high ROC (~1.0). Pre-fix, groups 1,2
-        # contributed 0.0 and dragged the mean down.
+        # Group 0 should produce a high ROC (~1.0). Pre-fix, groups 1,2 contributed 0.0 and dragged the mean down.
         assert mean_roc > 0.5, f"mean ROC should reflect only the valid group ({mean_roc}); if this is <0.5, single-sample groups are polluting the mean"
 
     def test_single_class_group_returns_nan(self):
-        """Existing behavior: group with all-same-class y_true returns
-        NaN (confirmed pre-fix). Locked in as a regression sensor —
-        the inner njit path at fast_numba_aucs_simple line 739 is
-        load-bearing for the mean-filter contract."""
+        """Existing behavior: group with all-same-class y_true returns NaN (confirmed pre-fix). Locked in as a regression sensor — the inner njit path at
+        fast_numba_aucs_simple line 739 is load-bearing for the mean-filter contract."""
         _, _, per_group = self._build(
             group_ids=[0, 0, 0, 1, 1, 1],
             y_true=[1, 1, 1, 0, 1, 0],  # group 0: all 1s; group 1: mixed
@@ -1605,9 +1577,7 @@ class TestPerGroupAUCEdgeCases:
         assert not np.isnan(roc1), "mixed-class group must compute a valid ROC"
 
     def test_warning_fires_when_majority_groups_are_nan(self, caplog):
-        """The new observability warning: when ≥50% of groups return NaN
-        (single-class or single-sample), log a single WARNING naming the
-        count and the likely causes."""
+        """The new observability warning: when ≥50% of groups return NaN (single-class or single-sample), log a single WARNING naming the count and the likely causes."""
         import logging
 
         # 4 groups: 3 single-sample (NaN), 1 valid. 3/4 = 75% NaN.
@@ -1623,9 +1593,7 @@ class TestPerGroupAUCEdgeCases:
         assert "single-class" in joined or "single-sample" in joined
 
     def test_no_warning_when_minority_groups_are_nan(self, caplog):
-        """False-positive sensor: if only 1 in 10 groups is NaN, no
-        warning should fire — the per-group mean is still trustworthy
-        and noisy logs would drown the signal."""
+        """False-positive sensor: if only 1 in 10 groups is NaN, no warning should fire — the per-group mean is still trustworthy and noisy logs would drown the signal."""
         import logging
 
         # 10 groups, 9 valid (2-sample each), 1 single-sample -> 10% NaN.
@@ -1642,11 +1610,9 @@ class TestFastAucsOverallParity:
     """Invariant: ``fast_aucs(y, score)`` must return the same overall ROC / PR AUC
     as ``fast_aucs_per_group_optimized(y, score, group_ids=None)[:2]``.
 
-    ``fast_ice_only`` was refactored to call ``fast_aucs`` directly instead of the
-    grouped variant (the grouped variant did the same overall-AUC work plus dispatcher
-    overhead and returned an empty per-group dict that was always discarded). These
-    tests lock in the equivalence so a future change to either function that breaks
-    the invariant fires immediately.
+    ``fast_ice_only`` was refactored to call ``fast_aucs`` directly instead of the grouped variant (the grouped variant did the same overall-AUC work plus
+    dispatcher overhead and returned an empty per-group dict that was always discarded). These tests lock in the equivalence so a future change to either function
+    that breaks the invariant fires immediately.
     """
 
     @pytest.mark.parametrize(
@@ -1684,8 +1650,7 @@ class TestFastAucsOverallParity:
         assert per_group == {}, "group_ids=None must yield an empty per-group dict"
 
     def test_fast_ice_only_matches_manual_recomputation(self):
-        """End-to-end sensor for the ``fast_ice_only`` AUC-call swap: recompute
-        ICE manually using the same parts and assert equality."""
+        """End-to-end sensor for the ``fast_ice_only`` AUC-call swap: recompute ICE manually using the same parts and assert equality."""
         from mlframe.metrics.core import (
             fast_aucs,
             fast_calibration_binning,
@@ -1721,13 +1686,13 @@ class TestFastAucsOverallParity:
         np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
 
     def test_fast_ice_only_empty_input_returns_one(self):
-        """The empty-input early-return is the only branch that does NOT go through
-        ``fast_aucs``; lock its contract."""
+        """The empty-input early-return is the only branch that does NOT go through ``fast_aucs``; lock its contract."""
         from mlframe.metrics.core import fast_ice_only
+        from mlframe.metrics.calibration import ICE_UNCOMPUTABLE
 
         empty_y = np.array([], dtype=np.int8)
         empty_p = np.array([], dtype=np.float64)
-        assert fast_ice_only(y_true=empty_y, y_pred=empty_p) == 1.0
+        assert fast_ice_only(y_true=empty_y, y_pred=empty_p) == ICE_UNCOMPUTABLE
 
 
 try:
@@ -1743,8 +1708,7 @@ except ImportError:
 class TestGpuMetrics:
     """Correctness checks for the cupy GPU batch metrics in mlframe.metrics.core.
 
-    cupy is optional; missing -> whole class is skipped (no GPU is required
-    to run the rest of the suite).
+    cupy is optional; missing -> whole class is skipped (no GPU is required to run the rest of the suite).
     """
 
     @pytest.mark.parametrize("seed", [0, 1])
@@ -1789,9 +1753,8 @@ class TestGpuMetrics:
         np.testing.assert_allclose(gpu, ref, rtol=0, atol=1e-12)
 
     def test_roc_auc_matches_sklearn_with_ties(self):
-        """avg-rank impl must match sklearn bit-for-bit on heavily tied
-        scores (probability bins). The naive ``argsort(argsort)`` snippet
-        drifts ~1e-5 here -- this test guards against re-introducing it."""
+        """avg-rank impl must match sklearn bit-for-bit on heavily tied scores (probability bins). The naive ``argsort(argsort)`` snippet drifts ~1e-5 here -- this test
+        guards against re-introducing it."""
         from mlframe.metrics.core import gpu_multiple_roc_auc_scores
         import cupy as cp
 
@@ -1952,11 +1915,8 @@ class TestGpuDispatchers:
 
 @pytest.mark.skipif(_cupy_available, reason="Skipped when cupy IS present")
 class TestGpuMetricsImportFailure:
-    """When cupy is NOT installed, ``gpu_*`` helpers must raise a clear
-    ImportError (not a generic ``ModuleNotFoundError``). Dispatchers
-    fall back to CPU silently.
-    (class renamed off the literal 'Error' so it stops matching log-grep
-    filters that look for ERROR/Error tokens.)
+    """When cupy is NOT installed, ``gpu_*`` helpers must raise a clear ImportError (not a generic ``ModuleNotFoundError``). Dispatchers fall back to CPU silently.
+    (class renamed off the literal 'Error' so it stops matching log-grep filters that look for ERROR/Error tokens.)
     """
 
     def test_rmse_raises_clear_message_without_cupy(self):
@@ -1967,8 +1927,7 @@ class TestGpuMetricsImportFailure:
             gpu_multiple_rmse_scores(np.zeros(10), np.zeros((10, 2)))
 
     def test_dispatcher_falls_back_to_cpu_without_cupy(self):
-        """Dispatcher should NOT raise when cupy is missing -- it just
-        runs on CPU."""
+        """Dispatcher should NOT raise when cupy is missing -- it just runs on CPU."""
         from mlframe.metrics.core import compute_batch_rmse
 
         rng = np.random.default_rng(0)
@@ -1981,8 +1940,7 @@ class TestGpuMetricsImportFailure:
 
 class TestFastRegressionMetrics:
     """fast_mean_absolute_error / mean_squared_error / root_mean_squared_error
-    / max_error / r2_score must be bit-exact drop-ins for sklearn across
-    1-D / 2-D, weighted / unweighted, and every multioutput aggregation."""
+    / max_error / r2_score must be bit-exact drop-ins for sklearn across 1-D / 2-D, weighted / unweighted, and every multioutput aggregation."""
 
     @pytest.fixture
     def rng(self):

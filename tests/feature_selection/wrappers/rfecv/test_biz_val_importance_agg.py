@@ -1,12 +1,10 @@
 """biz_value: dispatched importance aggregation measurably beats legacy on its target structures.
 
 Two quantitative wins are pinned:
-  1. TREE variance: when one true feature has steady gain and a noise feature has equal MEAN gain but high
-     fold-to-fold variance, dispatched ranks the steady true feature above the noisy one; legacy (raw mean)
-     ties / mis-ranks. Pinned: dispatched score ratio (steady/noisy) >= 1.8.
-  2. LINEAR sign-flip: a sign-flipping decoy is demoted below a weaker but sign-consistent true feature under
-     dispatched, but NOT under the legacy abs-mean vote. Pinned: under dispatched the consistent feature
-     outranks the flipper; the legacy abs-mean would rank the flipper >= the consistent feature.
+  1. TREE variance: when one true feature has steady gain and a noise feature has equal MEAN gain but high fold-to-fold variance, dispatched ranks the steady true
+     feature above the noisy one; legacy (raw mean) ties / mis-ranks. Pinned: dispatched score ratio (steady/noisy) >= 1.8.
+  2. LINEAR sign-flip: a sign-flipping decoy is demoted below a weaker but sign-consistent true feature under dispatched, but NOT under the legacy abs-mean vote.
+     Pinned: under dispatched the consistent feature outranks the flipper; the legacy abs-mean would rank the flipper >= the consistent feature.
 """
 
 from __future__ import annotations

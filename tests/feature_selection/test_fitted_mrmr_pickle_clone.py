@@ -36,6 +36,30 @@ def test_pickle_does_not_carry_the_training_frame(fitted):
     assert len(pickle.dumps(sel)) < 4 * X.memory_usage(deep=True).sum()
 
 
+def test_compacted_pickle_keeps_the_replay_state_and_output_recipes(fitted):
+    """The packed replay codes come back equal (values and int32 dtype), the stability report is unchanged, and only dropped recipes lose their array payload."""
+    from mlframe.feature_selection.filters._mrmr_pickle_compact import PAYLOAD_STRIPPED_KEY
+
+    sel, X, out = fitted
+    restored = pickle.loads(pickle.dumps(sel))  # nosec B301 - bytes just produced by this test
+    before, after = sel._stability_replay_state_, restored._stability_replay_state_
+    for key in ("cand_codes", "y_codes"):
+        assert after[key].dtype == before[key].dtype
+        np.testing.assert_array_equal(after[key], before[key])
+    kw = dict(n_boot=5, random_state=0, as_text=False)
+    assert restored.selection_stability_report(**kw) == sel.selection_stability_report(**kw)
+    output = {r.name for r in sel._engineered_recipes_}
+    for r in restored._engineered_recipes_:
+        assert PAYLOAD_STRIPPED_KEY not in r.extra
+    assert any(PAYLOAD_STRIPPED_KEY in r.extra for r in restored._produced_recipes_ if r.name not in output)
+    assert any(PAYLOAD_STRIPPED_KEY not in r.extra for r in sel._produced_recipes_), "the live estimator must keep its payloads"
+    for key in ("fe_execution_log_", "_fe_rejection_records_", "fe_family_wall_", "signature"):
+        assert repr(getattr(restored, key)) == repr(getattr(sel, key)), key  # repr: NaN fields compare unequal under ==
+    for key in ("fe_rejection_ledger_", "fe_provenance_"):
+        pd.testing.assert_frame_equal(getattr(restored, key), getattr(sel, key))
+    pd.testing.assert_frame_equal(restored.transform(X), out)
+
+
 def test_deepcopy_gives_the_same_transform(fitted):
     """copy.deepcopy of a fitted estimator transforms like the original."""
     sel, X, out = fitted

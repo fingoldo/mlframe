@@ -3,20 +3,16 @@
 Pins five robustness contracts on the estimator predict family
 (``estimator/_predict.py``):
 
-1. UNSEEN groups at predict (grouped transforms) fall back to the global
-   (alpha, beta) -- predict never raises and never leaks NaN for a label that
-   was absent at fit.
-2. DEGENERATE domains (every base row out-of-domain at predict, incl. an
-   all-NaN ``y_train`` whose stored ``y_train_median`` is non-finite) route
-   every row to the fallback and return all-finite predictions.
+1. UNSEEN groups at predict (grouped transforms) fall back to the global (alpha, beta) -- predict never raises and never leaks NaN for a label that was absent
+   at fit.
+2. DEGENERATE domains (every base row out-of-domain at predict, incl. an all-NaN ``y_train`` whose stored ``y_train_median`` is non-finite) route every row to
+   the fallback and return all-finite predictions.
 3. DUPLICATE rows predict deterministically and identically for identical rows.
-4. pandas vs polars PARITY -- the same X as pandas and as polars yields
-   bit-identical predictions across several transforms.
+4. pandas vs polars PARITY -- the same X as pandas and as polars yields bit-identical predictions across several transforms.
 5. SINGLE-row and EMPTY-frame predict do not crash and return the right shape.
 
-These are bug-detector tests: a regression that re-introduces a NaN leak, a
-broadcast crash, a non-deterministic predict, or a pandas/polars divergence
-fails here rather than weeks into prod.
+These are bug-detector tests: a regression that re-introduces a NaN leak, a broadcast crash, a non-deterministic predict, or a pandas/polars divergence fails
+here rather than weeks into prod.
 """
 
 from __future__ import annotations
@@ -36,8 +32,7 @@ import polars as pl
 class _LinearInner(BaseEstimator, RegressorMixin):
     """Deterministic inner: T_hat = w . X + b fit by lstsq.
 
-    Pure-numpy and seed-free so predict is bit-stable across pandas / polars /
-    duplicate-row inputs (no tree randomness, no float-order nondeterminism).
+    Pure-numpy and seed-free so predict is bit-stable across pandas / polars / duplicate-row inputs (no tree randomness, no float-order nondeterminism).
     """
 
     def fit(self, X, y, **kw):
@@ -84,8 +79,7 @@ def _frame(n=200, seed=0, with_group=False, n_groups=4):
     return pd.DataFrame(data), y
 
 
-# Transforms exercised for pandas/polars parity + determinism. All single-base,
-# requires_base=True, and tolerant of a positive base column.
+# Transforms exercised for pandas/polars parity + determinism. All single-base, requires_base=True, and tolerant of a positive base column.
 _PARITY_TRANSFORMS = ["diff", "linear_residual", "logratio", "ratio"]
 
 
@@ -126,9 +120,8 @@ class TestUnseenGroups:
     def test_an_unseen_group_row_is_served_with_the_global_parameters(self) -> None:
         """An unseen row differs from the same row under its fitted group by exactly the global-minus-group parameters.
 
-        The inner's T prediction does not read the group label, so it cancels in the difference, and what is left is the
-        inverse's own parameters. Asserting only finiteness passed a fallback that returned garbage or the wrong group's
-        coefficients; this pins the fallback to the stored global alpha and beta.
+        The inner's T prediction does not read the group label, so it cancels in the difference, and what is left is the inverse's own parameters. Asserting only
+        finiteness passed a fallback that returned garbage or the wrong group's coefficients; this pins the fallback to the stored global alpha and beta.
         """
         X, y = _frame(n=240, with_group=True, n_groups=4)
         est = CompositeTargetEstimator(
@@ -167,8 +160,7 @@ class TestUnseenGroups:
         assert np.all(np.isfinite(y_hat))
 
     def test_unseen_group_with_nan_base_still_finite(self) -> None:
-        """Unseen group AND a non-finite base on the same rows: the domain gate
-        must route those rows to the (finite) fallback, not leak NaN."""
+        """Unseen group AND a non-finite base on the same rows: the domain gate must route those rows to the (finite) fallback, not leak NaN."""
         X, y = _frame(n=200, with_group=True, n_groups=4)
         est = CompositeTargetEstimator(
             base_estimator=_LinearInner(),
@@ -214,19 +206,16 @@ class TestDegenerateDomain:
         assert np.all(np.isfinite(y_hat))
 
     def test_finite_median_fallback_coerces_nan_to_zero(self) -> None:
-        """Unit pin on the guard: a non-finite stored ``y_train_median`` (the
-        from_fitted_inner degenerate-y_train case) resolves to a finite 0.0."""
+        """Unit pin on the guard: a non-finite stored ``y_train_median`` (the from_fitted_inner degenerate-y_train case) resolves to a finite 0.0."""
         assert _finite_median_fallback({"y_train_median": float("nan")}) == 0.0
         assert _finite_median_fallback({"y_train_median": float("inf")}) == 0.0
         assert _finite_median_fallback({}) == 0.0
         assert _finite_median_fallback({"y_train_median": 3.5}) == 3.5
 
     def test_degenerate_ytrain_median_does_not_leak_nan(self) -> None:
-        """End-to-end: a fitted instance whose stored y_train_median is NaN
-        (degenerate domain) must still produce all-finite fallback predictions.
+        """End-to-end: a fitted instance whose stored y_train_median is NaN (degenerate domain) must still produce all-finite fallback predictions.
 
-        Mirrors the from_fitted_inner path that can stash NaN; we patch the
-        fitted params directly to isolate the predict-side guard."""
+        Mirrors the from_fitted_inner path that can stash NaN; we patch the fitted params directly to isolate the predict-side guard."""
         X, y = _frame(n=120)
         est = _fit_est("logratio", X, y, fallback_predict="y_train_median")
         est.fitted_params_["y_train_median"] = float("nan")

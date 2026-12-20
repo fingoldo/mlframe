@@ -1,10 +1,9 @@
 """The post-screen pure-form retention honours an explicit absolute relevance floor; the rejection ledger
 resolves operand names when ``feature_names_in_`` is an ndarray.
 
-The retention pass builds its own candidate pool outside the MI screen with a fixed 0.02 MI floor, so with
-``min_relevance_gain_mode='absolute'`` and a floor no feature can clear, it still re-attached engineered pair
-forms (e.g. ``sub(sqrt(f3),rint(row_extreme_top1_score))`` on a pure-noise target), and a caller asking for an
-empty selection got one engineered column back.
+The retention pass builds its own candidate pool outside the MI screen with a fixed 0.02 MI floor, so with ``min_relevance_gain_mode='absolute'`` and a floor no
+feature can clear, it still re-attached engineered pair forms (e.g. ``sub(sqrt(f3),rint(row_extreme_top1_score))`` on a pure-noise target), and a caller asking
+for an empty selection got one engineered column back.
 """
 
 from __future__ import annotations

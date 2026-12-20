@@ -9,6 +9,7 @@ import hashlib
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters.discretization.shared import code_alloc_dtype as _code_alloc_dtype
 from mlframe._array_buffer import array_buffer
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
@@ -32,7 +33,7 @@ def _validated_target_classes(y: np.ndarray, max_y_classes: int = 64, y_pseudo_c
     y = np.asarray(y)
     if y.dtype.kind in "OUS":
         return y if np.unique(y).size <= max_y_classes else None
-    if y.dtype.kind == "f" and not np.isfinite(y).all():
+    if y.dtype.kind == "f" and not all_finite(y):
         return None
     if np.unique(y).size <= max_y_classes:
         return y
@@ -65,27 +66,53 @@ def _target_dependent_columns(x, cols, *, include_categorical: bool = False) -> 
     """
     import pandas as pd
 
+    from mlframe.feature_selection.filters._fe_frame_ops import fe_column_array, fe_column_dtype
     from mlframe.feature_selection.filters._honest_spec import _LOW_CARD_CAP
 
     if not isinstance(x, pd.DataFrame):
         return None
-    numeric = {str(c) for c in cols if c in x.columns and pd.api.types.is_numeric_dtype(x[c]) and _has_more_than_distinct(x[c], _LOW_CARD_CAP)}
+    # dtypes and values are read from the columns' backing arrays: ``x[c]`` built a Series per column, 20000 of them per call on a 10000-column frame
+    present = [c for c in cols if c in x.columns]
+    dtypes = [fe_column_dtype(x, c) for c in present]
+    numeric = {str(c) for c, dt in zip(present, dtypes) if pd.api.types.is_numeric_dtype(dt) and _has_more_than_distinct(fe_column_array(x, c), _LOW_CARD_CAP)}
     if not include_categorical:
         return numeric
     # the target-aware categorical fold maps levels from the target, so those columns' codes change under a permuted target as well
     # a bool column counts as categorical here: pandas calls it numeric, but its two levels are folded by the target like any other level set
-    return numeric | {str(c) for c in cols if c in x.columns and (pd.api.types.is_bool_dtype(x[c]) or not pd.api.types.is_numeric_dtype(x[c]))}
+    return numeric | {str(c) for c, dt in zip(present, dtypes) if pd.api.types.is_bool_dtype(dt) or not pd.api.types.is_numeric_dtype(dt)}
 
 
 _DISTINCT_PROBE_ROWS = 4096
 
 
+def _n_distinct(col: Any) -> int:
+    """``nunique(dropna=True)`` of a Series or of a column's backing array (a missing value, NaN or NaT, is not a value)."""
+    if isinstance(col, np.ndarray):
+        import pandas as pd
+
+        u = pd.unique(col)
+        return int(u.size - int(np.count_nonzero(pd.isna(u))))
+    if hasattr(col, "nunique"):
+        return int(col.nunique(dropna=True))
+    import pandas as pd
+
+    return int(pd.Series(col, copy=False).nunique(dropna=True))
+
+
 def _has_more_than_distinct(col: Any, cap: int) -> bool:
-    """``col.nunique(dropna=True) > cap``: a head sample that already holds more distinct values than ``cap`` decides it (the sample's distinct values are among the column's), only a column that does not is counted in full."""
-    head = col.iloc[:_DISTINCT_PROBE_ROWS]
-    if head.shape[0] < col.shape[0] and head.nunique(dropna=True) > cap:
+    """``col.nunique(dropna=True) > cap`` of a Series or a column's backing array: a numeric array is scanned until its ``cap + 1``-th distinct value (``pd.unique`` of a 4096-row head was 0.4 ms a
+    column, 4.2 s over a 10000-column frame); otherwise a head sample that already holds more distinct values than ``cap`` decides it (the sample's distinct values are among the column's), only a
+    column that does not is counted in full."""
+    if isinstance(col, np.ndarray):
+        from mlframe.feature_selection.filters._fast_host_ops import more_distinct_than
+
+        decided = more_distinct_than(col, cap)
+        if decided is not None:
+            return decided
+    head = col.iloc[:_DISTINCT_PROBE_ROWS] if hasattr(col, "iloc") else col[:_DISTINCT_PROBE_ROWS]
+    if head.shape[0] < col.shape[0] and _n_distinct(head) > cap:
         return True
-    return bool(col.nunique(dropna=True) > cap)
+    return bool(_n_distinct(col) > cap)
 
 
 def _compact_code_storage(data):
@@ -124,6 +151,18 @@ def _rebin_continuous_targets(self, _binning, target_indices, cols, _x_for_cat, 
             _t_finite = _t_raw[np.isfinite(_t_raw.astype(_crit_np_dtype()))] if _t_raw.dtype.kind == "f" else _t_raw
             if np.unique(_t_finite).size <= int(self.quantization_nbins):
                 continue  # discrete / classification target: keep its native classes
+            if _t_raw.dtype.kind in "iub":
+                from ._post_selection import _is_classification_target
+
+                if _is_classification_target(self, _t_finite):
+                    # a class target with more classes than quantile bins keeps one code per class: merging its classes into quantile bins lost what told them
+                    # apart (24 classes of y = 6*a + 2*b + c folded into 10 bins: b's gain fell from 1.10 to 0.82 nats and c, worth 0.34, was never selected)
+                    _cls_codes = np.unique(_t_raw, return_inverse=True)[1].reshape(-1)
+                    _cls_nb = int(_cls_codes.max()) + 1
+                    if int(nbins[int(_ti)]) != _cls_nb or not np.array_equal(data[:, int(_ti)], _cls_codes):
+                        data[:, int(_ti)] = _cls_codes
+                        nbins[int(_ti)] = _cls_nb
+                    continue
             _t_codes = _t_discretize(
                 arr=_t_raw.astype(_crit_np_dtype()),
                 n_bins=int(self.quantization_nbins),
@@ -154,12 +193,32 @@ _WARMUPS: "dict[int, Any]" = {}
 _WARMUPS_LOCK = threading.Lock()  # guards the table only (the dict operations), never the warm-up or the join
 
 
+def _float32_columns(X: Any) -> int:
+    """Number of float32 columns of the frame ``X``."""
+    return int(sum(1 for dt in X.dtypes if dt == np.float32))
+
+
+def _device_mdlp_takes_frame(spec: Any, X: Any, cache_dir: Any) -> bool:
+    """Whether the real discretisation sends the frame's columns through the device MDLP route (``mdlp_edges_device``: MDLP edges, no edge cache directory, a float32 matrix, the swept device verdict
+    for its cells), taken here as most of the frame's columns being float32. That route computes the edges and codes of a block in one device pass and does not consult the content-keyed edge memo,
+    so a warm-up pass would categorise the raw frame a second time for nothing: at 100000 x 10000 the fit waited 9.7 s for it before redoing the work."""
+    if spec.edge_method != "mdlp" or cache_dir is not None or len(X.columns) == 0:
+        return False
+    n_f32 = _float32_columns(X)
+    if 2 * n_f32 < len(X.columns):
+        return False
+    from mlframe.feature_selection.filters.discretization import mdlp_edges_device_chosen
+
+    return bool(mdlp_edges_device_chosen(len(X) * n_f32))
+
+
 def start_discretization_warmup(self: Any, X: Any, y: Any) -> None:
     """Start the supervised edge search of the raw columns on a worker thread, while the feature-engineering cascades run.
 
     The edges of a column are a function of its values, the target and the settings only, and are memoised by content (``compute_col_edges``), so categorising the raw frame now fills the memo
     and the real categorisation after the cascades takes those columns from it (the codes are then the same ones: an edge hit returns the edges the search would). The pass reads a private copy of
-    the frame; ``_discretize_inputs`` waits for it. Does nothing for an unsupervised strategy, a non-pandas frame, the legacy fill path or with the stage concurrency off."""
+    the frame; ``_discretize_inputs`` waits for it. Does nothing for an unsupervised strategy, a non-pandas frame, the legacy fill path or with the stage concurrency off.
+    """
     import pandas as pd
 
     from mlframe.feature_selection.filters._mrmr_fit_impl._fe_stage_concurrency import concurrency_enabled
@@ -168,6 +227,12 @@ def start_discretization_warmup(self: Any, X: Any, y: Any) -> None:
     if not concurrency_enabled() or not spec.supervised:
         return
     if not isinstance(X, pd.DataFrame) or self.nan_strategy in ("ffill_bfill",):
+        return
+    if _device_mdlp_takes_frame(spec, X, getattr(self, "cache_dir", None)):
+        log_throttle(
+            logger, "_binning.warmup_skipped_device_mdlp", logging.INFO,
+            "discretisation warm-up skipped: the device MDLP route bins the %d float32 columns of this frame, and it does not read the edge memo the warm-up fills", int(_float32_columns(X)),
+        )
         return
     try:
         from mlframe.feature_selection.filters.mrmr.shared import target_to_numpy_values as _target_to_numpy_values
@@ -228,9 +293,7 @@ def _discretize_inputs(self, _is_polars_input, X, target_names):
         _strategy_for_categorize = self.nan_strategy
     # Hand the binning spec (``binning_scheme`` x ``nbins_rule`` x ``nbins_cap``) to categorize_dataset so the per-column bin counts of the rule (rice_capped, Sturges, Freedman-Diaconis, ...) or the
     # scheme (MDLP, optimal_joint, ...) take effect inside fit(); with ``nbins_rule='fixed'`` the fixed ``quantization_nbins`` discretiser runs.
-    _ret_discretize_inputs_part1 = _discretize_inputs_part1(self, spec_from_estimator(self), target_names, _x_for_cat, categorize_dataset, _strategy_for_categorize)
-    if _ret_discretize_inputs_part1[0]:
-        return _ret_discretize_inputs_part1[1]
+    return _discretize_inputs_part1(self, spec_from_estimator(self), target_names, _x_for_cat, categorize_dataset, _strategy_for_categorize)
 
 
 def _null_strategy_kwargs_with_plan_cache(binning: BinningSpec, kwargs: Any) -> Any:
@@ -281,9 +344,10 @@ def _make_null_binner(self: Any, binning: BinningSpec, x_for_cat: Any, cols: Any
 
 def _install_honest_null_hook(
     self: Any, *, categorize_dataset: Any, _x_for_cat: Any, cols: Any, data: Any, nbins: Any, _y_for_strategy: Any, _binning: BinningSpec,
-    _binning_kwargs: Any, _strategy_for_categorize: Any,
+    _binning_kwargs: Any, _strategy_for_categorize: Any, _early_spec: Any = None,
 ) -> None:
-    """Attach the target-permutation null of supervised binning to ``self``: the codes of each permutation are re-binned on the permuted raw target."""
+    """Attach the target-permutation null of supervised binning to ``self``: the codes of each permutation are re-binned on the permuted raw target. ``_early_spec``: the honest spec started
+    beside the categorisation (``_honest_spec_early``), taken when it was built for these columns."""
     _y_raw_for_null = np.asarray(_y_for_strategy)
 
     # Only the columns whose codes depend on the target are re-binned per permutation; the others keep their observed codes (copied now, so a later in-place
@@ -364,49 +428,29 @@ def _install_honest_null_hook(
 
     _attach_column_hook(_honest_null_codes, _binner, _y_raw_for_null, len(cols))
 
-    # Numba spec for the honest null (see _mdlp_honest_njit): only the plain 'mdlp' (fayyad_irani) strategy with no extra kwargs is
-    # covered by the njit chain, whose identity with categorize_dataset was verified on continuous columns; other strategies keep
-    # the categorise-per-permutation path.
-    _kw_keys = set((_binning_kwargs or {}).keys())
-    _strategy_lc = _binning.scheme
-    # ``mdlp_fast_mode=False`` is the production default, so spelling it out selects the same categorisation; only ``True`` (the
-    # depth-capped path) is outside the njit chain.
-    _fast_mode_off = not bool((_binning_kwargs or {}).get("mdlp_fast_mode", False))
-    if (
-        _strategy_lc in ("mdlp", "mdlp_validated")
-        and _kw_keys <= {"max_depth", "max_adaptive_nbins", "mdlp_fast_mode"}
-        and (_fast_mode_off or _kw_keys <= {"max_depth", "max_adaptive_nbins"})
-    ):
-        from mlframe.feature_selection.filters._honest_spec import build_honest_spec
+    # Numba spec for the honest null (see _mdlp_honest_njit): only the strategies the njit chain covers (``honest_spec_args``) get one; the others keep the categorise-per-permutation path.
+    from ._honest_spec_early import honest_spec_args
 
-        _validated = _strategy_lc == "mdlp_validated"
-        # The validated strategy bins against at most 64 target classes: a target with more distinct values is first cut into 64 quantile classes
-        # (mdlp_bin_edges_oos_validated). The class of a row does not depend on the row order, so the permuted target's classes are the permuted
-        # classes of the observed target and the null can run on those.
-        _y_spec = _validated_target_classes(_y_raw_for_null) if _validated else _y_raw_for_null
-        if _y_spec is not None:
-            setattr(  # noqa: B010 - the nested function carries its spec as an attribute
-                _honest_null_codes,
-                "spec",
-                build_honest_spec(
-                    X=_x_for_cat,
-                    cols=list(cols),
-                    y_raw=_y_spec,
-                    max_depth=int((_binning_kwargs or {}).get("max_depth", 8)),
-                    method="oos" if _validated else "mdlp",
-                ),
-            )
+    _spec_args = honest_spec_args(self, _binning, _binning_kwargs, _y_raw_for_null)
+    if _spec_args is not None:
+        _have, _spec = _early_spec.take(cols, _spec_args) if _early_spec is not None else (False, None)
+        if not _have:
+            from mlframe.feature_selection.filters._honest_spec import build_honest_spec
+
+            _spec = build_honest_spec(X=_x_for_cat, cols=list(cols), y_raw=_spec_args[0], max_depth=_spec_args[1], method=_spec_args[2])
+        setattr(_honest_null_codes, "spec", _spec)  # noqa: B010 - the nested function carries its spec as an attribute
+    elif _early_spec is not None:
+        _early_spec.wait()
     self._honest_null_codes_fn = _honest_null_codes
 
 
 def _strategy_kwargs(self: Any, _binning: BinningSpec) -> Any:
     """The ``binning_kwargs`` of the categorisation: the user's, with the cardinality cap's ``max_depth`` and the shared adaptive-bin ceiling added as defaults."""
     _binning_kwargs = getattr(self, "binning_kwargs", None)
-    # When capping cardinality for the compact-codes int8 goal, also bound the NUMERIC side: the supervised MDLP
-    # (fayyad_irani) recursion can emit up to 2**max_depth intervals (default max_depth=8 -> ~256), which would exceed
-    # int8 just like a high-card categorical. Cap max_depth to floor(log2(cap)) so numeric bins <= cap too (unless the
-    # user pinned max_depth explicitly). This makes max_categorical_cardinality a single knob for a universally-narrow
-    # codes matrix - categorical tail folded AND numeric intervals bounded.
+    # When capping cardinality for the compact-codes int8 goal, also bound the NUMERIC side: the supervised MDLP (fayyad_irani) recursion can emit up to 2**max_depth
+    # intervals (default max_depth=8 -> ~256), which would exceed int8 just like a high-card categorical. Cap max_depth to floor(log2(cap)) so numeric bins <= cap too
+    # (unless the user pinned max_depth explicitly). This makes max_categorical_cardinality a single knob for a universally-narrow codes matrix - categorical tail
+    # folded AND numeric intervals bounded.
     _cap = getattr(self, "max_categorical_cardinality", None)
     if _cap and int(_cap) < 255 and _binning.mdlp_family:  # at the default cap the default depth (<= 256 intervals) already fits
         _md = max(2, int(np.floor(np.log2(int(_cap)))))
@@ -419,10 +463,9 @@ def _strategy_kwargs(self: Any, _binning: BinningSpec) -> Any:
                 "binning_scheme=%r: max_categorical_cardinality=%s caps the MDLP recursion at max_depth=%d, i.e. at most %d intervals per numeric column; pass binning_kwargs={'max_depth': ...} or raise max_categorical_cardinality (255 and above leaves the default depth) to allow more.",
                 _binning.scheme, int(_cap), _md, 2**_md,
             )
-    # Constructor-level shared adaptive-bin-count ceiling of the schemes that pick their own count (bayesian_blocks, mah, optimal_joint; the count rules of the quantile / uniform
-    # schemes are bounded by ``nbins_cap``) - see MRMR.__init__'s max_adaptive_nbins docstring and _adaptive_nbins.MAX_ADAPTIVE_NBINS).
-    # setdefault so an explicit per-method override in binning_kwargs (e.g. "knuth_m_max_cap")
-    # still wins.
+    # Constructor-level shared adaptive-bin-count ceiling of the schemes that pick their own count (bayesian_blocks, mah, optimal_joint; the count rules of the
+    # quantile / uniform schemes are bounded by ``nbins_cap``) - see MRMR.__init__'s max_adaptive_nbins docstring and _adaptive_nbins.MAX_ADAPTIVE_NBINS). setdefault
+    # so an explicit per-method override in binning_kwargs (e.g. "knuth_m_max_cap") still wins.
     _max_adaptive_nbins = getattr(self, "max_adaptive_nbins", None)
     if _max_adaptive_nbins is not None:
         _binning_kwargs = dict(_binning_kwargs or {})
@@ -468,13 +511,11 @@ def _plan_code_storage_for_fit(self: Any, binning: BinningSpec, binning_kwargs: 
 def _discretize_inputs_part1(
     self: Any, _binning: BinningSpec, target_names: Any, _x_for_cat: Any, categorize_dataset: Any, _strategy_for_categorize: Any,
 ) -> tuple[Any, ...]:
-    """Extracted block of ``_discretize_inputs`` (part 1); returns the names the caller still uses."""
+    """Extracted block of ``_discretize_inputs`` (part 1); returns ``(binning, x_for_cat, cols, data, nbins)``."""
     _binning_kwargs = _strategy_kwargs(self, _binning)
     _plan_code_storage_for_fit(self, _binning, _binning_kwargs, _x_for_cat)
-    # The supervised strategies (mdlp / optimal_joint) need y. Pull the raw
-    # target column from the input frame - categorize_dataset is called with
-    # _x_for_cat which is a DataFrame; the target column is one of its members
-    # (target injection happens upstream in _mrmr_fit_impl).
+    # The supervised strategies (mdlp / optimal_joint) need y. Pull the raw target column from the input frame - categorize_dataset is called with _x_for_cat which is
+    # a DataFrame; the target column is one of its members (target injection happens upstream in _mrmr_fit_impl).
     _y_for_strategy = None
     if _binning.supervised:
         # Use the first target column as the supervised signal.
@@ -490,22 +531,29 @@ def _discretize_inputs_part1(
     _fold_codes = None
     if getattr(self, "categorical_fold_strategy", "frequency") == "target_stat" and target_names:
         _fold_codes = _fold_target(self, np.asarray(_x_for_cat[target_names[0]]))
-    data, cols, nbins = categorize_dataset(
-        df=_x_for_cat,
-        method=self.quantization_method,
-        n_bins=self.quantization_nbins,
-        dtype=_code_alloc_dtype(self),
-        max_categorical_cardinality=getattr(self, "max_categorical_cardinality", None), categorical_fold_min_support=_fold_support(self), categorical_fold_target=_fold_codes,
-        missing_strategy=_strategy_for_categorize,
-        binning=_binning,
-        binning_kwargs=_binning_kwargs,
-        y_for_strategy=_y_for_strategy,
-        cache_dir=getattr(self, "cache_dir", None),
-    )
+    from ._honest_spec_early import start_early_honest_spec
+
+    _early_spec = start_early_honest_spec(self, _binning, _binning_kwargs, _x_for_cat, _y_for_strategy)  # the honest spec of a supervised MDLP fit, built beside the categorisation
+    try:
+        data, cols, nbins = categorize_dataset(
+            df=_x_for_cat,
+            method=self.quantization_method,
+            n_bins=self.quantization_nbins,
+            dtype=_code_alloc_dtype(self),
+            max_categorical_cardinality=getattr(self, "max_categorical_cardinality", None), categorical_fold_min_support=_fold_support(self), categorical_fold_target=_fold_codes,
+            missing_strategy=_strategy_for_categorize,
+            binning=_binning,
+            binning_kwargs=_binning_kwargs,
+            y_for_strategy=_y_for_strategy,
+            cache_dir=getattr(self, "cache_dir", None),
+        )
+    except Exception:
+        if _early_spec is not None:
+            _early_spec.wait()
+        raise
     logger.debug("categorized.")
-    # Supervised binning fits its cut points on the target, so the significance null must re-bin on every permuted target with the SAME
-    # production categorisation; a null that permutes y over fixed codes cannot see the in-sample bias of those cuts. The closure is
-    # stripped from pickles (see MRMR.__getstate__).
+    # Supervised binning fits its cut points on the target, so the significance null must re-bin on every permuted target with the SAME production categorisation; a
+    # null that permutes y over fixed codes cannot see the in-sample bias of those cuts. The closure is stripped from pickles (see MRMR.__getstate__).
     _supervised = _y_for_strategy is not None and _binning.supervised
     if _supervised:
         _install_honest_null_hook(
@@ -519,7 +567,10 @@ def _discretize_inputs_part1(
             _binning=_binning,
             _binning_kwargs=_binning_kwargs,
             _strategy_for_categorize=_strategy_for_categorize,
+            _early_spec=_early_spec,
         )
     else:
+        if _early_spec is not None:
+            _early_spec.wait()
         self._honest_null_codes_fn = None
-    return True, (None if _binning.is_fixed else _binning, _x_for_cat, cols, data, nbins)
+    return None if _binning.is_fixed else _binning, _x_for_cat, cols, data, nbins

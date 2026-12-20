@@ -2,9 +2,8 @@
 
 Run:  python -m mlframe.feature_engineering._benchmarks.profile_nadaraya_watson
 
-NW is O(n_query * n_train); the prange-over-queries kernel is the optimization. This A/Bs
-serial vs parallel across sizes to justify the dispatch threshold ``_NW_PARALLEL_MIN_QUERIES``.
-cProfile mis-attributes njit body time to the caller frame; use the wall A/B, not tottime.
+NW is O(n_query * n_train); the prange-over-queries kernel is the optimization. This A/Bs serial vs parallel across sizes to justify the dispatch threshold
+``_NW_PARALLEL_MIN_QUERIES``. cProfile mis-attributes njit body time to the caller frame; use the wall A/B, not tottime.
 """
 
 from __future__ import annotations

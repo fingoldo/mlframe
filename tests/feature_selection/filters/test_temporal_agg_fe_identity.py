@@ -3,20 +3,14 @@
 Pins the bit-identity contract for two algorithmic optimizations in
 ``_temporal_agg_fe.py``:
 
-1. ``_group_row_slices`` (stable-argsort + bincount split) replacing the
-   per-group ``codes_sorted == g`` boolean-mask rescan in the fit-side
-   history-build loops. The emitted encoded columns AND the stored per-entity
-   history snapshots must be EXACT-equal to the mask path.
-2. Welford running accumulators in ``apply_temporal_expanding`` replacing the
-   per-row concatenate+reduce (O(N^2) per entity). min/max/count must be
-   EXACT-equal; mean/std may differ only by FP reduction order (~1e-9 bound,
-   never selection-altering).
+1. ``_group_row_slices`` (stable-argsort + bincount split) replacing the per-group ``codes_sorted == g`` boolean-mask rescan in the fit-side history-build
+   loops. The emitted encoded columns AND the stored per-entity history snapshots must be EXACT-equal to the mask path.
+2. Welford running accumulators in ``apply_temporal_expanding`` replacing the per-row concatenate+reduce (O(N^2) per entity). min/max/count must be EXACT-equal;
+   mean/std may differ only by FP reduction order (~1e-9 bound, never selection-altering).
 
-These run <5s. On pre-fix code (mask path + concatenate-reduce replay) the
-encoded values are identical BY DESIGN -- the guard that makes this a real
-regression test is the explicit ~1e-9 std/mean bound (a buggy accumulator that
-silently drifts would blow past it) plus the history-snapshot exact-equality
-(a wrong argsort split would scramble per-entity order).
+These run <5s. On pre-fix code (mask path + concatenate-reduce replay) the encoded values are identical BY DESIGN -- the guard that makes this a real regression
+test is the explicit ~1e-9 std/mean bound (a buggy accumulator that silently drifts would blow past it) plus the history-snapshot exact-equality (a wrong
+argsort split would scramble per-entity order).
 """
 
 from __future__ import annotations
@@ -44,8 +38,7 @@ def _make(n=3000, ne=120, seed=7):
 
 
 def _reference_history_build(df, ent_cols, val_col, tcol):
-    """Independent reference using the OLD per-group mask logic, to pin that
-    ``_group_row_slices`` produces the identical per-entity (t, v) order."""
+    """Independent reference using the OLD per-group mask logic, to pin that ``_group_row_slices`` produces the identical per-entity (t, v) order."""
     key = M._entity_key_series(df, ent_cols).to_numpy()
     time_vals = df[tcol].to_numpy()
     order = M._stable_time_order(time_vals)
@@ -81,11 +74,10 @@ def test_group_row_slices_matches_mask_history():
 
 
 def _reference_expanding_replay(X_test, recipe_extra):
-    """Naive concatenate+reduce oracle with the leak-safe STRICT-TIME merge: for each test row at time t, the
-    expanding stat is over train values with train_time < t (plus earlier-processed within-test values). Mirrors the
-    incremental accumulator in apply_temporal_expanding, which was changed to merge train history by time rather
-    than seed the entity's ENTIRE train history up front (the pre-fix seed-all replay let a test row inside the
-    train time range see FUTURE train values)."""
+    """Naive concatenate+reduce oracle with the leak-safe STRICT-TIME merge: for each test row at time t, the expanding stat is over train values with train_time < t
+    (plus earlier-processed within-test values). Mirrors the incremental accumulator in apply_temporal_expanding, which was changed to merge train history by time
+    rather than seed the entity's ENTIRE train history up front (the pre-fix seed-all replay let a test row inside the train time range see FUTURE train values).
+    """
     ent_cols = list(recipe_extra["entity_cols"])
     value_col = recipe_extra["value_col"]
     stat = recipe_extra["stat"]
@@ -144,9 +136,8 @@ def test_expanding_replay_identity(stat, tol):
     ],
 )
 def test_entity_key_series_matches_canonical_token(col):
-    """The entity key uses the CANONICAL group token (int<->float drift safe), not a bare per-row ``str``: an
-    integral float ``3.0`` collapses to ``'3'`` so a fit-int / serve-float entity id still hits the same history
-    entry instead of falling to the global prior. Matches ``canonical_group_token`` per value."""
+    """The entity key uses the CANONICAL group token (int<->float drift safe), not a bare per-row ``str``: an integral float ``3.0`` collapses to ``'3'`` so a fit-int
+    / serve-float entity id still hits the same history entry instead of falling to the global prior. Matches ``canonical_group_token`` per value."""
     from mlframe.feature_selection.filters._internals import canonical_group_token
 
     X = pd.DataFrame({"ent": col})

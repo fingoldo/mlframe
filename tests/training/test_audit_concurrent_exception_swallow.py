@@ -2,25 +2,18 @@
 
 Result: CLEAN for the core bug class (0 P0/P1). mlframe's parallel surface is
 disciplined: all joblib.Parallel sites use eager-list return (re-raises), the
-plotly Thread joins-with-exception-capture, recurrent.executor.map is fully
-materialised, and the save.py ThreadPoolExecutor calls .result() on every
-future.
+plotly Thread joins-with-exception-capture, recurrent.executor.map is fully materialised, and the save.py ThreadPoolExecutor calls .result() on every future.
 
 2 P2 fragility hardenings applied:
 
-  1. metrics/core.py:120 (_kick_cpu_count daemon-thread prefetch)
-     bare `except Exception: pass` inside the worker silently dropped any
-     failure of the perf prefetch -- completely invisible. Failure has no
-     semantic effect (the main path calls cpu_count again later) so keep the
-     swallow, but add logger.debug(..., exc_info=True) for triage.
+  1. metrics/core.py:120 (_kick_cpu_count daemon-thread prefetch) bare `except Exception: pass` inside the worker silently dropped any failure of the perf
+     prefetch -- completely invisible. Failure has no semantic effect (the main path calls cpu_count again later) so keep the swallow, but add logger.debug(...,
+     exc_info=True) for triage.
 
-  2. training/feature_handling/registry.py:307 (prewarm)
-     prewarm/wait_prewarm is a public-API contract where the caller MUST call
-     wait_prewarm() to surface worker exceptions. Without it, exceptions
-     stored on the cached future are silently retained forever.
+  2. training/feature_handling/registry.py:307 (prewarm) prewarm/wait_prewarm is a public-API contract where the caller MUST call wait_prewarm() to surface worker
+     exceptions. Without it, exceptions stored on the cached future are silently retained forever.
      Fix: attach an add_done_callback that calls fut.exception(timeout=0) and
-     logs at warning level if it's non-None -- catches the contract violation
-     even when the caller forgets the wait.
+     logs at warning level if it's non-None -- catches the contract violation even when the caller forgets the wait.
 """
 
 from __future__ import annotations
@@ -116,8 +109,7 @@ def test_prewarm_registers_done_callback(caplog) -> None:
 
 
 def test_prewarm_done_callback_logs_warning_when_worker_raises(caplog) -> None:
-    """If the prewarm worker raises and the caller never calls wait_prewarm(),
-    the registered done-callback must surface a WARNING via the module logger."""
+    """If the prewarm worker raises and the caller never calls wait_prewarm(), the registered done-callback must surface a WARNING via the module logger."""
     from mlframe.training.feature_handling import registry as reg
 
     # Build a tiny synthetic provider with a signature unique to this test.
@@ -132,10 +124,8 @@ def test_prewarm_done_callback_logs_warning_when_worker_raises(caplog) -> None:
         """Raising do load."""
         raise RuntimeError("intentional wave-43 sensor failure")
 
-    # Submit directly via the executor to bypass the registry's full prewarm
-    # logic (which depends on FrozenFeaturizerProvider semantics). We assert
-    # the done-callback PATTERN: add_done_callback -> read .exception() ->
-    # logger.warning if non-None.
+    # Submit directly via the executor to bypass the registry's full prewarm logic (which depends on FrozenFeaturizerProvider semantics). We assert the done-callback
+    # PATTERN: add_done_callback -> read .exception() -> logger.warning if non-None.
     caplog.set_level(logging.WARNING, logger=reg.__name__)
     fut = reg._PREWARM_EXECUTOR.submit(_raising_do_load)
     # Mimic the registry's wiring.

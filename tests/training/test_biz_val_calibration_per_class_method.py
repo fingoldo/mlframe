@@ -1,11 +1,9 @@
 """biz_value + unit tests for the per-class post-hoc calibration METHOD default.
 
-The multiclass / multilabel post-hoc calibrator ``_PerClassIsotonicCalibrator`` (reached in production
-from ``training.evaluation.post_calibrate_model`` for any ``(N, K!=2)`` probability matrix) defaults its
-per-class map to ``method="sigmoid"`` (Platt). On the small per-class OOF / calibration slices this path
-typically sees, free-form isotonic interpolates the training calibration and generalises worse on held-out
-data. These tests pin (a) the default is sigmoid and (b) sigmoid's held-out mean-per-class ECE win over
-isotonic on miscalibrated multiclass scores. A silent revert to an isotonic default fails the win.
+The multiclass / multilabel post-hoc calibrator ``_PerClassIsotonicCalibrator`` (reached in production from ``training.evaluation.post_calibrate_model`` for any
+``(N, K!=2)`` probability matrix) defaults its per-class map to ``method="sigmoid"`` (Platt). On the small per-class OOF / calibration slices this path
+typically sees, free-form isotonic interpolates the training calibration and generalises worse on held-out data. These tests pin (a) the default is sigmoid
+and (b) sigmoid's held-out mean-per-class ECE win over isotonic on miscalibrated multiclass scores. A silent revert to an isotonic default fails the win.
 
 Bench: src/mlframe/calibration/_benchmarks/bench_per_class_method_isotonic_vs_sigmoid.py.
 """
@@ -85,10 +83,9 @@ def test_predict_proba_rows_sum_to_one_multiclass():
 
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_biz_val_per_class_sigmoid_beats_isotonic_heldout_ece(seed):
-    """Sigmoid per-class calibration must achieve LOWER held-out mean-per-class ECE than isotonic on
-    overconfident multiclass scores with a small calibration slice. Measured deltas (n_cal=200): iso
-    ~0.038-0.052 vs sig ~0.014-0.031; floor the required improvement at 15% of the isotonic ECE to
-    absorb seed noise while still catching a regression to an isotonic default."""
+    """Sigmoid per-class calibration must achieve LOWER held-out mean-per-class ECE than isotonic on overconfident multiclass scores with a small calibration slice.
+    Measured deltas (n_cal=200): iso ~0.038-0.052 vs sig ~0.014-0.031; floor the required improvement at 15% of the isotonic ECE to absorb seed noise while still
+    catching a regression to an isotonic default."""
     K, n_cal, n_ho = 5, 200, 4000
     s_all, y_all = _overconfident_multiclass(seed, n_cal + n_ho, K)
     s_cal, y_cal, s_ho, y_ho = s_all[:n_cal], y_all[:n_cal], s_all[n_cal:], y_all[n_cal:]

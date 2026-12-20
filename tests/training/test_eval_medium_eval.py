@@ -1,5 +1,4 @@
-"""Backfill regression tests for the medium-tier eval/diagnostics fixes that
-landed during the Wave 3 audit but had no dedicated test file.
+"""Backfill regression tests for the medium-tier eval/diagnostics fixes that landed during the Wave 3 audit but had no dedicated test file.
 
 Source diff: ``git diff cba1630..HEAD -- src/mlframe/training/evaluation.py
 src/mlframe/training/dummy_baselines.py
@@ -34,9 +33,8 @@ The ten fixes covered (one test each) are the most behavior-impacting:
 9.  ``_reporting`` ``classification_report`` fallback - narrow
     ``ValueError/TypeError/ImportError/AttributeError`` so programming bugs
     propagate.
-10. ``dummy_baselines._compute_metrics_table`` numba log_loss kernel - narrow
-    ``TypeError/ValueError/FloatingPointError/RuntimeError`` so we no longer
-    paper over MemoryError / KeyboardInterrupt as ``nan``.
+10. ``dummy_baselines._compute_metrics_table`` numba log_loss kernel - narrow ``TypeError/ValueError/FloatingPointError/RuntimeError`` so we no longer paper
+    over MemoryError / KeyboardInterrupt as ``nan``.
 """
 
 from __future__ import annotations
@@ -53,8 +51,7 @@ import pytest
 
 
 def test_pick_per_group_categorical_alphabetical_tiebreaker():
-    """When two cat features tie on cardinality the alphabetically-first wins,
-    regardless of caller-supplied ``cat_features`` ordering."""
+    """When two cat features tie on cardinality the alphabetically-first wins, regardless of caller-supplied ``cat_features`` ordering."""
     from mlframe.training.baselines._dummy_baseline_compute import _pick_per_group_categorical
 
     n = 200
@@ -81,8 +78,7 @@ def test_pick_per_group_categorical_alphabetical_tiebreaker():
 
 
 def test_compute_metric_accepts_2d_binary_probabilities():
-    """A 2-D ``(N, 2)`` probability array from a binary classifier is handled
-    gracefully - the positive-class column is sliced out."""
+    """A 2-D ``(N, 2)`` probability array from a binary classifier is handled gracefully - the positive-class column is sliced out."""
     from mlframe.training.evaluation import _compute_metric
 
     rng = np.random.default_rng(42)
@@ -99,8 +95,7 @@ def test_compute_metric_accepts_2d_binary_probabilities():
 
 
 def test_normalize_pandas_offset_alias_maps_legacy_aliases():
-    """``M/Q/Y/A`` collapse onto their pandas-2.2+ end-of-period
-    equivalents; non-affected aliases pass through unchanged."""
+    """``M/Q/Y/A`` collapse onto their pandas-2.2+ end-of-period equivalents; non-affected aliases pass through unchanged."""
     from mlframe.training.evaluation import _normalize_pandas_offset_alias as norm
 
     assert norm("M") == "ME"
@@ -117,9 +112,8 @@ def test_normalize_pandas_offset_alias_maps_legacy_aliases():
 
 
 def test_compute_ml_perf_by_time_no_futurewarning_on_M_alias():
-    """``freq="M"`` no longer fires pandas's deprecation FutureWarning thanks
-    to the alias-normalization shim. We assert no FutureWarning carrying the
-    deprecation token surfaces."""
+    """``freq="M"`` no longer fires pandas's deprecation FutureWarning thanks to the alias-normalization shim. We assert no FutureWarning carrying the deprecation
+    token surfaces."""
     from mlframe.training.evaluation import compute_ml_perf_by_time
 
     rng = np.random.default_rng(0)
@@ -205,8 +199,7 @@ def test_baseline_report_lift_direction_aware_minimize_metric():
 
 
 def test_pick_strongest_alphabetical_tiebreaker_on_minimize():
-    """Two baselines tying on the optimum metric value resolve to the
-    alphabetically first name (order-independent)."""
+    """Two baselines tying on the optimum metric value resolve to the alphabetically first name (order-independent)."""
     from mlframe.training.baselines.dummy import _pick_strongest
 
     primary_metric = "val_log_loss"
@@ -247,8 +240,7 @@ def test_pick_strongest_alphabetical_tiebreaker_on_minimize():
 
 
 def test_multilabel_split_summary_well_formed_object_array_stacks():
-    """A well-formed object-array of equal-length per-row arrays still stacks
-    to (N, K). This guards the happy path of the narrow-catch site."""
+    """A well-formed object-array of equal-length per-row arrays still stacks to (N, K). This guards the happy path of the narrow-catch site."""
     from mlframe.training.drift_report import _multilabel_split_summary
 
     obj_arr = np.empty(4, dtype=object)
@@ -263,10 +255,8 @@ def test_multilabel_split_summary_well_formed_object_array_stacks():
     # 2 ones in col0, 2 ones in col1, 2 ones in col2
     assert summary["n_positive_per_label"] == [2, 2, 2]
 
-    # Behavioural: KeyboardInterrupt MUST propagate out of the helper.
-    # The narrow tuple in the implementation is what enables this. We
-    # patch np.asarray (called early inside the summary) to raise KI
-    # and assert the exception propagates instead of being swallowed.
+    # Behavioural: KeyboardInterrupt MUST propagate out of the helper. The narrow tuple in the implementation is what enables this. We patch np.asarray (called early
+    # inside the summary) to raise KI and assert the exception propagates instead of being swallowed.
     from mlframe.training import drift_report
 
     def _ki(*a, **kw):
@@ -275,8 +265,7 @@ def test_multilabel_split_summary_well_formed_object_array_stacks():
 
     import unittest.mock as _mock
 
-    # Patch a function the helper uses internally - asarray is a safe
-    # entrypoint that runs before any tuple-arithmetic.
+    # Patch a function the helper uses internally - asarray is a safe entrypoint that runs before any tuple-arithmetic.
     with _mock.patch("numpy.asarray", side_effect=_ki):
         with pytest.raises(KeyboardInterrupt):
             drift_report._multilabel_split_summary(obj_arr)
@@ -291,13 +280,9 @@ def test_baseline_diagnostics_outer_try_does_not_swallow_keyboard_interrupt(monk
     """Behavioural: KeyboardInterrupt raised from inside fit_and_report MUST
     propagate to the caller (no broad except Exception swallow).
 
-    We patch ``_to_1d_numpy`` (the FIRST function called inside the outer
-    try in fit_and_report) directly on the baseline_diagnostics module to
-    raise KI. This keeps the failure surface confined to the one production
-    call site instead of monkey-patching ``numpy.asarray`` process-wide --
-    that broader patch fires KI inside pytest's report-rendering code path
-    too, and pytest-xdist interprets that as a session interrupt and kills
-    the worker.
+    We patch ``_to_1d_numpy`` (the FIRST function called inside the outer try in fit_and_report) directly on the baseline_diagnostics module to raise KI. This keeps
+    the failure surface confined to the one production call site instead of monkey-patching ``numpy.asarray`` process-wide -- that broader patch fires KI inside
+    pytest's report-rendering code path too, and pytest-xdist interprets that as a session interrupt and kills the worker.
     """
     import pandas as _pd
     from mlframe.training.baselines import diagnostics as baseline_diagnostics
@@ -305,9 +290,8 @@ def test_baseline_diagnostics_outer_try_does_not_swallow_keyboard_interrupt(monk
     dummy_df = _pd.DataFrame({"a": [1.0, 2.0]})
     dummy_target = [0, 1]
     feature_cols = ["a"]
-    # Must be in BaselineDiagnosticsConfig.apply_to_target_types, otherwise
-    # fit_and_report short-circuits via _skipped before the early
-    # _to_1d_numpy call -- KI would never get a chance to fire.
+    # Must be in BaselineDiagnosticsConfig.apply_to_target_types, otherwise fit_and_report short-circuits via _skipped before the early _to_1d_numpy call -- KI would
+    # never get a chance to fire.
     target_type = "binary_classification"
     target_name = "y"
 
@@ -315,18 +299,14 @@ def test_baseline_diagnostics_outer_try_does_not_swallow_keyboard_interrupt(monk
         """Ki."""
         raise KeyboardInterrupt("simulated")
 
-    # Patch the LOCAL alias inside baseline_diagnostics, NOT numpy globally.
-    # baseline_diagnostics imports it as ``from .utils import coerce_to_1d_numpy
-    # as _to_1d_numpy`` at module load, so the patch is scoped to this one
-    # call site.
+    # Patch the LOCAL alias inside baseline_diagnostics, NOT numpy globally. baseline_diagnostics imports it as ``from .utils import coerce_to_1d_numpy as
+    # _to_1d_numpy`` at module load, so the patch is scoped to this one call site.
     monkeypatch.setattr(baseline_diagnostics, "_to_1d_numpy", _ki)
 
     bd_cls = baseline_diagnostics.BaselineDiagnostics
-    # B2#22: the constructor signature stabilised at ``__init__(self, config: Any)`` in mlframe at the same point
-    # that ``fit_and_report`` became the canonical fit entry. The version-conditional pytest.skip fallbacks have
-    # been replaced with direct asserts: a mismatch on EITHER the constructor or ``fit_and_report`` is now a real
-    # mlframe API regression that should fail loudly rather than skip silently. The companion compat-import via
-    # ``BaselineDiagnosticsConfig`` is kept inline.
+    # B2#22: the constructor signature stabilised at ``__init__(self, config: Any)`` in mlframe at the same point that ``fit_and_report`` became the canonical fit
+    # entry. The version-conditional pytest.skip fallbacks have been replaced with direct asserts: a mismatch on EITHER the constructor or ``fit_and_report`` is now a
+    # real mlframe API regression that should fail loudly rather than skip silently. The companion compat-import via ``BaselineDiagnosticsConfig`` is kept inline.
     from mlframe.training.configs import BaselineDiagnosticsConfig
 
     instance = bd_cls(BaselineDiagnosticsConfig())
@@ -355,40 +335,28 @@ def test_reporting_classification_report_fallback_narrow(monkeypatch):
         """Ki."""
         raise KeyboardInterrupt("simulated")
 
-    # Patch BOTH the import target (sklearn.metrics) AND the already-
-    # imported symbol in _reporting_probabilistic's module namespace.
-    # The latter is the live reference the fallback path resolves at
-    # call time -- monkeypatching only sklearn.metrics leaves the
-    # imported alias untouched, so KI is never actually raised inside
-    # the report path (the test would then silently pass with the
-    # original swallow regression undetected).
+    # Patch BOTH the import target (sklearn.metrics) AND the already-imported symbol in _reporting_probabilistic's module namespace. The latter is the live reference
+    # the fallback path resolves at call time -- monkeypatching only sklearn.metrics leaves the imported alias untouched, so KI is never actually raised inside the
+    # report path (the test would then silently pass with the original swallow regression undetected).
     import sklearn.metrics as _skm
 
     monkeypatch.setattr(_skm, "classification_report", _ki)
     monkeypatch.setattr(_rp, "classification_report", _ki)
-    # Also patch the metrics.core fast path so the try-branch itself
-    # raises KI (the test pre-condition: KI must propagate through any
-    # path in report_probabilistic_model_perf, fast OR fallback).
+    # Also patch the metrics.core fast path so the try-branch itself raises KI (the test pre-condition: KI must propagate through any path in
+    # report_probabilistic_model_perf, fast OR fallback).
     from mlframe.metrics import core as _metrics_core
 
     monkeypatch.setattr(_metrics_core, "format_classification_report", _ki)
     fn = getattr(_reporting, "report_probabilistic_model_perf", None)
     assert fn is not None, "report_probabilistic_model_perf must be importable"
-    # The print-report block at _reporting_probabilistic.py:479 is
-    # gated by ``logger.isEnabledFor(logging.INFO)``; default test
-    # logging is WARNING+ so the block is skipped unless we lift the
-    # threshold. Without this the test never reaches the classification-
-    # report call site and KI never has a chance to propagate.
+    # The print-report block at _reporting_probabilistic.py:479 is gated by ``logger.isEnabledFor(logging.INFO)``; default test logging is WARNING+ so the block is
+    # skipped unless we lift the threshold. Without this the test never reaches the classification-report call site and KI never has a chance to propagate.
     import logging
 
     monkeypatch.setattr(_rp.logger, "level", logging.INFO)
-    # 2026-05-24: switched from the legacy ``(y_true=, y_proba=)`` call
-    # to the current ``(targets=, columns=, model_name=, model=, ...)``
-    # signature. The previous test caught TypeError via pytest.skip
-    # ("signature mismatch") which silently masked any real swallow
-    # regression in the report path -- exactly the bug class the test
-    # was supposed to catch. KI is raised inside the patched
-    # ``classification_report`` callable and MUST propagate up to here.
+    # 2026-05-24: switched from the legacy ``(y_true=, y_proba=)`` call to the current ``(targets=, columns=, model_name=, model=, ...)`` signature. The previous test
+    # caught TypeError via pytest.skip ("signature mismatch") which silently masked any real swallow regression in the report path -- exactly the bug class the test
+    # was supposed to catch. KI is raised inside the patched ``classification_report`` callable and MUST propagate up to here.
     import numpy as _np
 
     raised = False
@@ -416,18 +384,12 @@ def test_reporting_classification_report_fallback_narrow(monkeypatch):
 
 def test_dummy_baselines_numba_log_loss_kernel_narrow_catch(monkeypatch):
     """Behavioural: when the log_loss numba kernel raises MemoryError
-    or KeyboardInterrupt, it MUST propagate (not be swallowed by the
-    narrow fallback tuple)."""
+    or KeyboardInterrupt, it MUST propagate (not be swallowed by the narrow fallback tuple)."""
     from mlframe.training.baselines import dummy as dummy_baselines
 
-    # The narrow catch only catches (TypeError, ValueError,
-    # FloatingPointError, RuntimeError). MemoryError must propagate.
-    # Patch the ``log_loss`` symbol already imported into the
-    # ``_dummy_metrics_pick_plot`` module namespace where
-    # ``_compute_metrics_table`` actually lives -- patching
-    # sklearn.metrics or dummy_baselines.log_loss misses because the
-    # in-function call binds the local module-namespace alias at
-    # import time, not the sklearn original.
+    # The narrow catch only catches (TypeError, ValueError, FloatingPointError, RuntimeError). MemoryError must propagate. Patch the ``log_loss`` symbol already
+    # imported into the ``_dummy_metrics_pick_plot`` module namespace where ``_compute_metrics_table`` actually lives -- patching sklearn.metrics or
+    # dummy_baselines.log_loss misses because the in-function call binds the local module-namespace alias at import time, not the sklearn original.
     from mlframe.training.baselines import _dummy_metrics_pick_plot as _dmpp
 
     def _mem(*a, **kw):
@@ -445,11 +407,9 @@ def test_dummy_baselines_numba_log_loss_kernel_narrow_catch(monkeypatch):
     _pval = _np.array([[0.5, 0.5]] * 4)
     _ptest = _np.array([[0.5, 0.5]] * 4)
     with pytest.raises((MemoryError, KeyboardInterrupt)):
-        # 2026-05-24: updated to current ``_compute_metrics_table`` signature
-        # ``(target_type, val_preds, test_preds, val_y, test_y, ...)``.
-        # The previous call used the legacy ``(target_name=, y_true=, y_pred=)``
-        # signature which was silently masked behind ``pytest.skip("signature
-        # mismatch")``; that allowed a real swallow regression to slip through.
+        # 2026-05-24: updated to current ``_compute_metrics_table`` signature ``(target_type, val_preds, test_preds, val_y, test_y, ...)``. The previous call used the
+        # legacy ``(target_name=, y_true=, y_pred=)`` signature which was silently masked behind ``pytest.skip("signature mismatch")``; that allowed a real swallow
+        # regression to slip through.
         fn(
             target_type="binary_classification",
             val_preds={"y": _pval},

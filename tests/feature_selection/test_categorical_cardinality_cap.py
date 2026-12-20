@@ -1,7 +1,6 @@
-"""``max_categorical_cardinality``: fold the rare-category tail of a high-cardinality categorical into one "other"
-bucket. Two wins: (1) the codes matrix stays a narrow int (int8 for cap<=127 -> 4x smaller compact-codes storage even
-when legit high-card categoricals exist), (2) DENSER contingency cells -> the plug-in MI/CMI on the categorical becomes
-reliable (a high-cardinality categorical's cells are otherwise too sparse for a trustworthy MI estimate).
+"""``max_categorical_cardinality``: fold the rare-category tail of a high-cardinality categorical into one "other" bucket. Two wins: (1) the codes matrix stays a
+narrow int (int8 for cap<=127 -> 4x smaller compact-codes storage even when legit high-card categoricals exist), (2) DENSER contingency cells -> the plug-in
+MI/CMI on the categorical becomes reliable (a high-cardinality categorical's cells are otherwise too sparse for a trustworthy MI estimate).
 """
 
 from __future__ import annotations
@@ -17,8 +16,7 @@ from mlframe.feature_selection.filters._binning_spec import make_binning_spec
 
 
 def test_cap_is_noop_below_cap_and_bounds_above():
-    """Columns at/below the cap are byte-identical; a high-card column is bounded to fit the cap (int8 for cap<=127) with
-    the NaN sentinel preserved."""
+    """Columns at/below the cap are byte-identical; a high-card column is bounded to fit the cap (int8 for cap<=127) with the NaN sentinel preserved."""
     rng = np.random.default_rng(0)
     low = rng.integers(0, 8, size=2000).astype(np.float64)
     high = rng.integers(0, 400, size=2000).astype(np.float64)

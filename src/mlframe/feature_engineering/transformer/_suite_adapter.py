@@ -38,9 +38,8 @@ def _to_2d_numeric(X) -> np.ndarray:
         arr = np.asarray(X)
     if arr.ndim == 1:
         arr = arr.reshape(-1, 1)
-    # float64, not float32: an id-like or large-magnitude column (epoch-microseconds ~1.7e15) loses everything below
-    # ~1e8 in float32, so kNN / RFF distances computed from it were dominated by rounding error with nothing warning.
-    # The wrapped transformer can still downcast where it knows that is safe.
+    # float64, not float32: an id-like or large-magnitude column (epoch-microseconds ~1.7e15) loses everything below ~1e8 in float32, so kNN / RFF distances computed
+    # from it were dominated by rounding error with nothing warning. The wrapped transformer can still downcast where it knows that is safe.
     return np.ascontiguousarray(arr, dtype=np.float64)
 
 
@@ -62,11 +61,10 @@ class ShortlistTransformerAdapter(TransformerMixin, BaseEstimator):
     compute_kwargs:
         Extra keyword arguments forwarded verbatim to ``compute_fn`` (e.g. ``n_features=128``, ``task="binary"``).
     splitter:
-        The CV splitter for the Mode-A out-of-fold train transform (anything with ``split(X)``). Pass a time-aware
-        one (``TimeSeriesSplit``, a purged / grouped splitter) whenever rows are ordered or grouped: the transformers'
-        own contract (``transformer/_oof.py``) makes the splitter REQUIRED precisely because a shuffled KFold on
-        temporal data builds each row's feature from its own future. ``None`` falls back to shuffled KFold, and says so
-        in the log once, since that fallback is only honest for exchangeable rows.
+        The CV splitter for the Mode-A out-of-fold train transform (anything with ``split(X)``). Pass a time-aware one (``TimeSeriesSplit``, a purged / grouped
+        splitter) whenever rows are ordered or grouped: the transformers' own contract (``transformer/_oof.py``) makes the splitter REQUIRED precisely because a
+        shuffled KFold on temporal data builds each row's feature from its own future. ``None`` falls back to shuffled KFold, and says so in the log once, since that
+        fallback is only honest for exchangeable rows.
     """
 
     def __init__(
@@ -205,9 +203,8 @@ class ShortlistTransformerAdapter(TransformerMixin, BaseEstimator):
     def _make_oof_splitter(self):
         """The splitter for the Mode-A OOF train transform: the caller's, else a logged shuffled-KFold fallback.
 
-        The fallback is plain KFold (NOT StratifiedKFold): the wrapped transformers call ``splitter.split(X)``
-        inconsistently -- some pass ``y``, some do not -- and StratifiedKFold raises without ``y``. It is announced
-        rather than silent because it is only honest when the rows are exchangeable.
+        The fallback is plain KFold (NOT StratifiedKFold): the wrapped transformers call ``splitter.split(X)`` inconsistently -- some pass ``y``, some do not -- and
+        StratifiedKFold raises without ``y``. It is announced rather than silent because it is only honest when the rows are exchangeable.
         """
         if self.splitter is not None:
             return self.splitter
@@ -224,13 +221,11 @@ class ShortlistTransformerAdapter(TransformerMixin, BaseEstimator):
         return KFold(n_splits=n_splits, shuffle=True, random_state=self._rng_seed())
 
     def fit_transform(self, X, y=None, **fit_params):
-        """Mode A: honest OUT-OF-FOLD features for the TRAINING rows (each row's feature comes from a model /
-        reference set that never saw that row), so the train features match the out-of-sample nature of the
-        val / test / predict features that ``transform`` (Mode B) produces. The default sklearn
-        ``fit().transform()`` would instead feed the model IN-SAMPLE train features, creating a train/serving
-        skew that measurably HURTS honest holdout (bench_curated_fe_holdout_value: catastrophic for
-        trust_score, net-negative on binary for the rest). Transformers with no ``splitter`` param
-        (unsupervised) have no in-sample concern and fall back to Mode B."""
+        """Mode A: honest OUT-OF-FOLD features for the TRAINING rows (each row's feature comes from a model / reference set that never saw that row), so the train features
+        match the out-of-sample nature of the val / test / predict features that ``transform`` (Mode B) produces. The default sklearn ``fit().transform()`` would
+        instead feed the model IN-SAMPLE train features, creating a train/serving skew that measurably HURTS honest holdout (bench_curated_fe_holdout_value:
+        catastrophic for trust_score, net-negative on binary for the rest). Transformers with no ``splitter`` param (unsupervised) have no in-sample concern and fall
+        back to Mode B."""
         import inspect
 
         self.fit(X, y)

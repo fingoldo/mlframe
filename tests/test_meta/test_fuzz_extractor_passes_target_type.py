@@ -1,10 +1,9 @@
 """Every fuzz suite tells its features-and-targets extractor the exact target type, never only a regression flag.
 
-``SimpleFeaturesAndTargetsExtractor(regression=...)`` is a boolean. A combo whose ``target_type`` is ``quantile_regression`` or
-``multi_target_regression`` was handed ``regression=False`` by every suite that wrote ``regression=(combo.target_type == "regression")``,
-the extractor resolved the continuous column to binary classification, and LightGBM's classifier encoder failed with "y contains
-previously unseen labels" (c0002 in deep-nightly). Three suites carried the bug for months because each built the extractor on its own;
-this scan fails the next one that does.
+``SimpleFeaturesAndTargetsExtractor(regression=...)`` is a boolean. A combo whose ``target_type`` is ``quantile_regression`` or ``multi_target_regression`` was
+handed ``regression=False`` by every suite that wrote ``regression=(combo.target_type == "regression")``, the extractor resolved the continuous column to binary
+classification, and LightGBM's classifier encoder failed with "y contains previously unseen labels" (c0002 in deep-nightly). Three suites carried the bug for
+months because each built the extractor on its own; this scan fails the next one that does.
 """
 
 from __future__ import annotations

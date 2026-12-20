@@ -1,19 +1,14 @@
 """Meta-test: no ``isinstance(x, Tick)`` fixed-duration-offset check anywhere in the repo.
 
-``compute_ml_perf_by_time`` (``training/evaluation.py``) used to gate its day-divisor fast path on
-``isinstance(_off, Tick)`` -- pandas<3 classified every fixed-duration offset (``Day``, ``Hour``,
-...) under ``pandas.tseries.offsets.Tick``. pandas 3.0 (PDEP-14-adjacent offset refactor) dropped
-``Day`` from ``Tick``'s subclass hierarchy while ``Day().nanos`` still works identically -- the
-isinstance check silently stopped matching the extremely common ``"D"`` freq on pandas>=3, falling
-through to a slower/different code path with no error, no warning, just a quiet behavior change.
-``.nanos`` (which raises ``ValueError`` for genuinely non-fixed offsets like ``Week``/``MonthEnd``
-in both pandas 2.x and 3.x) is the version-stable fixed-duration test; see the fix and its
-docstring in ``training/evaluation.py::compute_ml_perf_by_time``.
+``compute_ml_perf_by_time`` (``training/evaluation.py``) used to gate its day-divisor fast path on ``isinstance(_off, Tick)`` -- pandas<3 classified every
+fixed-duration offset (``Day``, ``Hour``, ...) under ``pandas.tseries.offsets.Tick``. pandas 3.0 (PDEP-14-adjacent offset refactor) dropped ``Day`` from
+``Tick``'s subclass hierarchy while ``Day().nanos`` still works identically -- the isinstance check silently stopped matching the extremely common ``"D"`` freq
+on pandas>=3, falling through to a slower/different code path with no error, no warning, just a quiet behavior change. ``.nanos`` (which raises ``ValueError``
+for genuinely non-fixed offsets like ``Week``/``MonthEnd`` in both pandas 2.x and 3.x) is the version-stable fixed-duration test; see the fix and its docstring
+in ``training/evaluation.py::compute_ml_perf_by_time``.
 
-Baseline-diff (not zero-tolerance) so a legitimate future ``isinstance(..., Tick)`` use -- e.g. an
-error-message branch that doesn't drive a behavioral fork -- can be explicitly grandfathered rather
-than blocking unrelated work; run with ``--refresh-tick-isinstance-baseline`` to accept new findings
-after review.
+Baseline-diff (not zero-tolerance) so a legitimate future ``isinstance(..., Tick)`` use -- e.g. an error-message branch that doesn't drive a behavioral fork --
+can be explicitly grandfathered rather than blocking unrelated work; run with ``--refresh-tick-isinstance-baseline`` to accept new findings after review.
 """
 
 from __future__ import annotations

@@ -1,11 +1,10 @@
 """Every MRMR FE family runs on polars input, not just pandas.
 
-Before the matrix-native FE seam, ~25 FE families guarded on ``isinstance(X, pd.DataFrame)`` and SILENTLY SKIPPED on a
-polars frame -- so a polars-native suite ran with most of the FE arsenal disabled. The seam (``fe_decide_on_subsample`` +
-``_fe_frame_ops``) makes each family format-agnostic: the pandas-native decision body is fed a pandas view of the frame
-(``fe_to_pandas`` -- identity for pandas, subsample/full bridge for polars) and the engineered columns are appended back in
-the source framework (``fe_append_columns``). Each case below pins that a polars fit engineers the SAME columns as pandas
-and selects identically -- the fix is a no-op on selection, only removing the format restriction.
+Before the matrix-native FE seam, ~25 FE families guarded on ``isinstance(X, pd.DataFrame)`` and SILENTLY SKIPPED on a polars frame -- so a polars-native suite
+ran with most of the FE arsenal disabled. The seam (``fe_decide_on_subsample`` + ``_fe_frame_ops``) makes each family format-agnostic: the pandas-native
+decision body is fed a pandas view of the frame (``fe_to_pandas`` -- identity for pandas, subsample/full bridge for polars) and the engineered columns are
+appended back in the source framework (``fe_append_columns``). Each case below pins that a polars fit engineers the SAME columns as pandas and selects
+identically -- the fix is a no-op on selection, only removing the format restriction.
 """
 
 import numpy as np
@@ -114,18 +113,15 @@ def _categorical(seed, n=1500):
     """Helper that categorical."""
     rng = np.random.default_rng(seed)
     cat = rng.integers(0, 8, n)
-    # EXACTLY zero population correlation between the raw category id [0..7] and eff (was an ordered [-2..3]
-    # ramp, corr(id, eff) ~= 0.9): an ordered ramp makes the raw int-coded ``cat`` column ALMOST AS LINEARLY
-    # PREDICTIVE of y as a genuine count/frequency/target encoding, so the cat-FE floor-drop rescue's held-out
-    # linear R^2 probe (which compares the encoding against a baseline that already includes raw ``cat``) finds
-    # near-zero incremental R^2 and correctly rejects the encoding as redundant -- not a bug in the rescue, but
-    # it starves every family sharing this fixture (kfold_te / count_encoding / frequency_encoding) of a case
-    # where the encoding is actually needed. A permutation with EXACT zero population correlation (not just a
-    # decorrelated-looking shuffle) keeps the realized per-seed sample correlation near zero regardless of which
-    # of the three per-family seeds draws the category column, so raw ``cat``'s linear term never gets a free
-    # ride on residual monotone structure. Validated for the three seeds this file actually uses (20/21/22 --
-    # ``list(_CASES).index("kfold_te"/"count_encoding"/"frequency_encoding")``); MRMR's screen dynamics are
-    # sensitive enough to fixture/seed interaction that this is not claimed robust for an arbitrary seed.
+    # EXACTLY zero population correlation between the raw category id [0..7] and eff (was an ordered [-2..3] ramp, corr(id, eff) ~= 0.9): an ordered ramp makes the
+    # raw int-coded ``cat`` column ALMOST AS LINEARLY PREDICTIVE of y as a genuine count/frequency/target encoding, so the cat-FE floor-drop rescue's held-out linear
+    # R^2 probe (which compares the encoding against a baseline that already includes raw ``cat``) finds near-zero incremental R^2 and correctly rejects the encoding
+    # as redundant -- not a bug in the rescue, but it starves every family sharing this fixture (kfold_te / count_encoding / frequency_encoding) of a case where the
+    # encoding is actually needed. A permutation with EXACT zero population correlation (not just a decorrelated-looking shuffle) keeps the realized per-seed sample
+    # correlation near zero regardless of which of the three per-family seeds draws the category column, so raw ``cat``'s linear term never gets a free ride on
+    # residual monotone structure. Validated for the three seeds this file actually uses (20/21/22 --
+    # ``list(_CASES).index("kfold_te"/"count_encoding"/"frequency_encoding")``); MRMR's screen dynamics are sensitive enough to fixture/seed interaction that this is
+    # not claimed robust for an arbitrary seed.
     eff = np.array([-3, 0, 1, 2, 3, 0, -1, -2], dtype=float)[cat]
     num = rng.standard_normal(n)
     noise = rng.standard_normal((n, 2))
@@ -247,12 +243,11 @@ def _fit(data, y, kwargs, to_polars):
 
 
 def test_bucket_a_family_adds_no_whole_frame_to_pandas_on_polars(monkeypatch):
-    """A CLOSED-FORM (bucket-A) FE family must decide via fe_decide_on_subsample (native subsample gather + per-column
-    recipe replay) and NEVER whole-frame ``to_pandas`` a polars input. We force MRMR's polars->pandas FE bridge OFF so a
-    NATIVE polars frame reaches the FE path, spy on ``pl.DataFrame.to_pandas`` heights, and assert the family adds ZERO
-    full-height (== n) conversions over the family-off baseline. The pre-fix code (``family(fe_to_pandas(X), ...)``) copied
-    the whole frame once per family -> this sensor fails on it. Only the small subsample gather (height <= subsample_n) is
-    allowed. This is the key regression sensor that eager ``fe_to_pandas(X)`` is gone from bucket A."""
+    """A CLOSED-FORM (bucket-A) FE family must decide via fe_decide_on_subsample (native subsample gather + per-column recipe replay) and NEVER whole-frame
+    ``to_pandas`` a polars input. We force MRMR's polars->pandas FE bridge OFF so a NATIVE polars frame reaches the FE path, spy on ``pl.DataFrame.to_pandas``
+    heights, and assert the family adds ZERO full-height (== n) conversions over the family-off baseline. The pre-fix code (``family(fe_to_pandas(X), ...)``) copied
+    the whole frame once per family -> this sensor fails on it. Only the small subsample gather (height <= subsample_n) is allowed. This is the key regression
+    sensor that eager ``fe_to_pandas(X)`` is gone from bucket A."""
     pl = pytest.importorskip("polars")
     import mlframe.training.utils as U
 

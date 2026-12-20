@@ -1,12 +1,10 @@
 """Run manifest: what was declared before a run, so what is claimed after it can be checked against it.
 
-A results file records what happened. It cannot record what was SUPPOSED to happen, and the difference is
-where a benchmark run by the author of one of its arms goes wrong -- not through fabrication, but through
-the small freedoms nobody writes down: another handful of seeds when the first twenty looked unconvincing,
-a pre-registration edited after seeing the tables, a comparison of timings across two different machines.
+A results file records what happened. It cannot record what was SUPPOSED to happen, and the difference is where a benchmark run by the author of one of its arms
+goes wrong -- not through fabrication, but through the small freedoms nobody writes down: another handful of seeds when the first twenty looked unconvincing, a
+pre-registration edited after seeing the tables, a comparison of timings across two different machines.
 
-The manifest is written when a run starts, next to its results file, and the analysis checks the run back
-against it:
+The manifest is written when a run starts, next to its results file, and the analysis checks the run back against it:
 
 * ``n_seeds_declared`` versus the seeds actually present -- optional stopping is not forbidden here, it is
   reported, which is the only version of the rule that survives a resumable runner.
@@ -54,10 +52,9 @@ def manifest_path_for(results_path: str) -> str:
 def arm_family(arm: str) -> str:
     """Return the declared FAMILY of an arm name.
 
-    The matched-cardinality control is named after the cardinality it matches -- `random-5` on a five-column
-    answer key, `random-250` on a wide bed -- so its literal name is fixed by the bed, not chosen by whoever
-    declared the run. Comparing raw names would report every bed but the first as carrying an undeclared arm,
-    which is a false alarm that trains a reader to ignore the real ones.
+    The matched-cardinality control is named after the cardinality it matches -- `random-5` on a five-column answer key, `random-250` on a wide bed -- so its
+    literal name is fixed by the bed, not chosen by whoever declared the run. Comparing raw names would report every bed but the first as carrying an undeclared
+    arm, which is a false alarm that trains a reader to ignore the real ones.
     """
     if arm.startswith("random-") and arm[len("random-") :].isdigit():
         return "random-<k>"
@@ -137,9 +134,8 @@ def build_manifest(
 ) -> Dict[str, Any]:
     """Assemble the manifest for one run."""
     prereg = os.path.join(_repo_root(), _PREREG_RELATIVE)
-    # The oracle is what every recovery and ceiling number is scored against, and it was written here. The
-    # record says whether an outside implementation confirmed its exact identity on this run, and when it
-    # did not, why -- an omitted field would read as a run whose oracle was never in question.
+    # The oracle is what every recovery and ceiling number is scored against, and it was written here. The record says whether an outside implementation confirmed its
+    # exact identity on this run, and when it did not, why -- an omitted field would read as a run whose oracle was never in question.
     from mlframe.data.datasets._oracle_crosscheck import reference_crosscheck
 
     return {
@@ -188,11 +184,23 @@ def load_manifest(results_path: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _missing_notes(manifest: Dict[str, Any], records: Sequence[Dict[str, Any]]) -> List[str]:
+    """Return notes for declared seeds, arms and scenarios that never appear in ``records`` (a run that stopped early)."""
+    notes: List[str] = []
+    axes = (("SEEDS", "dataset_seeds", "dataset_seed", int), ("ARMS", "arms", "arm", str), ("SCENARIOS", "scenarios", "scenario", str))
+    for label, manifest_key, record_key, cast_fn in axes:
+        declared = {cast_fn(v) for v in manifest.get(manifest_key, [])}
+        present = {cast_fn(r[record_key]) for r in records if record_key in r}
+        missing = sorted(declared - present)
+        if missing:
+            notes.append(f"MISSING {label}: {len(missing)} declared but never run ({missing[:8]}{'...' if len(missing) > 8 else ''})")
+    return notes
+
+
 def check_run_against_manifest(manifest: Optional[Dict[str, Any]], records: Sequence[Dict[str, Any]]) -> List[str]:
     """Return the notes a report must carry about how the run compares with what was declared.
 
-    An empty list means the run matched its declaration on every checked axis. The absence of a manifest is
-    itself a note: an undeclared run is not a clean run.
+    An empty list means the run matched its declaration on every checked axis. The absence of a manifest is itself a note: an undeclared run is not a clean run.
     """
     if manifest is None:
         return ["no manifest accompanies these results, so nothing about the run was declared in advance"]
@@ -217,6 +225,8 @@ def check_run_against_manifest(manifest: Optional[Dict[str, Any]], records: Sequ
     extra_scenarios = sorted(present_scenarios - declared_scenarios)
     if declared_scenarios and extra_scenarios:
         notes.append(f"UNDECLARED SCENARIOS: {extra_scenarios}")
+
+    notes.extend(_missing_notes(manifest, records))
 
     recorded_hash = manifest.get("preregistration_sha256")
     current_hash = _file_sha256(os.path.join(_repo_root(), _PREREG_RELATIVE))

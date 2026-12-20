@@ -1,14 +1,9 @@
-"""Regression sensor: injected constant / all-NaN NUMERIC columns must never be
-resolved as CatBoost categorical features.
+"""Regression sensor: injected constant / all-NaN NUMERIC columns must never be resolved as CatBoost categorical features.
 
-Masked-bug provenance: the fuzz suite once collapsed
-``inject_degenerate_cols=True`` to ``False`` on the CB + multilabel path because a
-``num_const`` / ``num_null`` float column was suspected of being auto-detected as a
-CatBoost categorical feature (crash / mis-train). These tests pin the production
-guarantee that fixes it: cat-feature detection is dtype-gated on string/category
-dtypes only (pandas: ``PANDAS_CATEGORICAL_DTYPES``; polars:
-``is_polars_categorical``), so a numeric float column can never enter
-``cat_features``, and the CB Pool is built with that explicit numeric-safe list.
+Masked-bug provenance: the fuzz suite once collapsed ``inject_degenerate_cols=True`` to ``False`` on the CB + multilabel path because a ``num_const`` /
+``num_null`` float column was suspected of being auto-detected as a CatBoost categorical feature (crash / mis-train). These tests pin the production guarantee
+that fixes it: cat-feature detection is dtype-gated on string/category dtypes only (pandas: ``PANDAS_CATEGORICAL_DTYPES``; polars:
+``is_polars_categorical``), so a numeric float column can never enter ``cat_features``, and the CB Pool is built with that explicit numeric-safe list.
 """
 
 from __future__ import annotations
@@ -47,9 +42,8 @@ def _frame(n: int = 200, *, with_cat: bool, polars: bool):
 def test_numeric_degenerate_cols_excluded_from_cat_features(with_cat, polars):
     """Constant/all-null numeric columns never leak into CatBoost's cat_features list under skip_categorical_encoding."""
     df = _frame(with_cat=with_cat, polars=polars)
-    # skip_categorical_encoding=True keeps cat_features un-encoded through to the
-    # CB-native boundary -- the exact path the masked CB+multilabel combo took
-    # (CB consumes raw categoricals; ordinal/onehot would empty the list instead).
+    # skip_categorical_encoding=True keeps cat_features un-encoded through to the CB-native boundary -- the exact path the masked CB+multilabel combo took (CB
+    # consumes raw categoricals; ordinal/onehot would empty the list instead).
     config = PreprocessingBackendConfig(prefer_polarsds=polars, skip_categorical_encoding=True)
     _tr, _v, _t, _pipe, cat_features = fit_and_transform_pipeline(
         df,
@@ -59,18 +53,16 @@ def test_numeric_degenerate_cols_excluded_from_cat_features(with_cat, polars):
         ensure_float32=False,
         verbose=0,
     )
-    # Numeric (incl. constant / all-NaN) columns must never be resolved as
-    # categorical, regardless of whether a genuine cat column is present or
-    # whether the default encoder later empties the list.
+    # Numeric (incl. constant / all-NaN) columns must never be resolved as categorical, regardless of whether a genuine cat column is present or whether the default
+    # encoder later empties the list.
     assert "num_const" not in cat_features
     assert "num_null" not in cat_features
     assert "f0" not in cat_features and "f1" not in cat_features
 
 
 def test_cb_pool_builds_and_fits_with_numeric_degenerate_cols():
-    """CB Pool built with the resolved (numeric-safe) cat_features fits without
-    mis-typing num_const / num_null as categorical -- the end-to-end guarantee the
-    masked fuzz combo exercised."""
+    """CB Pool built with the resolved (numeric-safe) cat_features fits without mis-typing num_const / num_null as categorical -- the end-to-end guarantee the masked
+    fuzz combo exercised."""
     Pool = pytest.importorskip("catboost").Pool
     from catboost import CatBoostClassifier
 

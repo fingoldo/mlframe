@@ -3,18 +3,13 @@ formatting must handle numeric ts columns gracefully.
 
 Pre-fix path (1M-row harness ``_profile_fuzz_1m`` with add_ts=True):
 1. The harness emits ``ts`` as an int64 epoch-seconds column.
-2. The FTE routes that column to ``make_train_test_split`` as the
-   ``timestamps`` argument.
-3. ``make_train_test_split`` built log-line "details" strings via
-   ``f"{timestamps.iloc[idx].min():%Y-%m-%d}/..."``. The ``%Y-%m-%d``
-   format-spec raises ``ValueError: Invalid format specifier
-   '%Y-%m-%d' for object of type 'int'`` on numeric inputs. The
-   splitter aborted before the train/val/test rows were even returned.
+2. The FTE routes that column to ``make_train_test_split`` as the ``timestamps`` argument.
+3. ``make_train_test_split`` built log-line "details" strings via ``f"{timestamps.iloc[idx].min():%Y-%m-%d}/..."``. The ``%Y-%m-%d`` format-spec raises
+   ``ValueError: Invalid format specifier '%Y-%m-%d' for object of type 'int'`` on numeric inputs. The splitter aborted before the train/val/test rows were even
+   returned.
 
-Post-fix: each of the 4 sites in splitting.py guards the formatter
-with an inline ``_fmt_ts`` helper that falls back to ``str(value)``
-on ``ValueError`` / ``TypeError``. Datetime ts continues to format
-as ``%Y-%m-%d`` unchanged.
+Post-fix: each of the 4 sites in splitting.py guards the formatter with an inline ``_fmt_ts`` helper that falls back to ``str(value)`` on ``ValueError`` /
+``TypeError``. Datetime ts continues to format as ``%Y-%m-%d`` unchanged.
 """
 
 from __future__ import annotations
@@ -52,16 +47,13 @@ def _assert_three_way_partition(result, n: int) -> None:
 
 
 def test_numeric_ts_no_format_specifier_error() -> None:
-    """int64 epoch-seconds ts must not crash the splitter's log
-    formatter. Pre-fix this raised
-    ``ValueError: Invalid format specifier '%Y-%m-%d' for object
-    of type 'int'`` inside the splitter."""
+    """int64 epoch-seconds ts must not crash the splitter's log formatter. Pre-fix this raised ``ValueError: Invalid format specifier '%Y-%m-%d' for object of type
+    'int'`` inside the splitter."""
     from mlframe.training.splitting import make_train_test_split
 
     df, ts = _build_inputs(200, ts_kind="numeric")
-    # Use wholeday_splitting=False since numeric ts has no .dt floor
-    # semantics; the row-based timestamps branch (with our _fmt_ts
-    # helper inline) is what the harness actually hits.
+    # Use wholeday_splitting=False since numeric ts has no .dt floor semantics; the row-based timestamps branch (with our _fmt_ts helper inline) is what the harness
+    # actually hits.
     result = make_train_test_split(
         df=df,
         test_size=0.1,
@@ -89,11 +81,8 @@ def test_datetime_ts_format_unchanged() -> None:
 
 
 def test_format_specifier_helper_contract() -> None:
-    """Locks the helper's contract: try ``%Y-%m-%d`` first, fall
-    back to ``str(value)`` on ValueError / TypeError. Replicates
-    the inline helper from splitting.py so a future regression
-    that changes it (e.g. swallows wider exceptions) fails this
-    sensor."""
+    """Locks the helper's contract: try ``%Y-%m-%d`` first, fall back to ``str(value)`` on ValueError / TypeError. Replicates the inline helper from splitting.py so a
+    future regression that changes it (e.g. swallows wider exceptions) fails this sensor."""
 
     def _fmt_ts(value):
         """Formats a timestamp as %Y-%m-%d, falling back to str() only on ValueError/TypeError."""

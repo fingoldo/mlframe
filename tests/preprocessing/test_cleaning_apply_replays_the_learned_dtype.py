@@ -1,14 +1,12 @@
 """Train and apply cast the same column to different dtypes, and integer columns crashed outright.
 
-`analyse_and_clean_features` merges rare values into `default_na_val` (NaN by default) and casts the column to
-`default_float_type` -- float32 -- because a NaN cannot live in an integer column. `apply_features_cleaning`
-then cast the same column to *the apply frame's own* dtype instead of the learned one.
+`analyse_and_clean_features` merges rare values into `default_na_val` (NaN by default) and casts the column to `default_float_type` -- float32 -- because a NaN
+cannot live in an integer column. `apply_features_cleaning` then cast the same column to *the apply frame's own* dtype instead of the learned one.
 
 Two consequences. Silently: a float64 column is fitted on float32-rounded values and scored on float64 ones, so
 any downstream binning or edge computation sees a different tie structure on train than on validation. Loudly:
-an int64 column raises `pandas.errors.IntCastingNaNError: Cannot convert non-finite values (NA or inf) to
-integer`, since the transform introduces the NaN that the cast back to int64 cannot hold. That is the DEFAULT
-configuration, so any integer feature with a rare value broke the apply path.
+an int64 column raises `pandas.errors.IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer`, since the transform introduces the NaN that
+the cast back to int64 cannot hold. That is the DEFAULT configuration, so any integer feature with a rare value broke the apply path.
 """
 
 from __future__ import annotations

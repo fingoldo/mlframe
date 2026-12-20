@@ -1,11 +1,8 @@
-"""TRAINING_COMPOSITE_CORE_A-3 regression test: factorize()'s no-pandas fallback must map NaN/null group
-labels to code -1, matching the pandas branch's documented contract ("NaN / null labels map to code -1
-(excluded downstream)").
+"""TRAINING_COMPOSITE_CORE_A-3 regression test: factorize()'s no-pandas fallback must map NaN/null group labels to code -1, matching the pandas branch's documented
+contract ("NaN / null labels map to code -1 (excluded downstream)").
 
-The bug (fixed): the no-pandas fallback used plain np.unique(..., return_inverse=True), which gives NaN
-its own real code (NaN sorts to the end of a float array and forms its own unique group) instead of -1 --
-a downstream group report in the fallback-only (no-pandas) path would silently treat a NaN group as real
-data.
+The bug (fixed): the no-pandas fallback used plain np.unique(..., return_inverse=True), which gives NaN its own real code (NaN sorts to the end of a float array
+and forms its own unique group) instead of -1 -- a downstream group report in the fallback-only (no-pandas) path would silently treat a NaN group as real data.
 """
 
 from __future__ import annotations

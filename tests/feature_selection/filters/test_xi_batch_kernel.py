@@ -21,7 +21,7 @@ def test_batch_equals_reference_with_ties_and_nan():
 
 
 def test_batch_with_more_columns_than_one_block():
-    """More finite columns than one block: the tie keys follow the column number."""
+    """More finite columns than one block: every column takes the same tie keys, whatever block it is scored in."""
     rng = np.random.default_rng(1)
     X = rng.normal(size=(800, 70))
     X[:, 10] = np.round(X[:, 10])

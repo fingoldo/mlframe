@@ -175,8 +175,7 @@ def _trained_inner_models(models) -> list:
 
 @pytest.fixture(scope="module")
 def synthetic_3label_data():
-    """800 rows × 5 features, 3 correlated binary labels.
-    Polars frame with ``pl.List(pl.Int8)`` target column for 2-D y."""
+    """800 rows × 5 features, 3 correlated binary labels. Polars frame with ``pl.List(pl.Int8)`` target column for 2-D y."""
     rng = np.random.default_rng(42)
     n = 800
     X = rng.standard_normal((n, 5)).astype(np.float32)
@@ -218,9 +217,7 @@ class TestMLPMultilabelEndToEnd:
         assert TargetTypes.MULTILABEL_CLASSIFICATION in ml_suite
 
     def test_no_multioutput_wrapper_for_native_mlp(self, ml_suite):
-        """MLP is a native multilabel learner -- the trainer's
-        ``_maybe_wrap_for_2d_target`` should NOT wrap it with
-        MultiOutputClassifier."""
+        """MLP is a native multilabel learner -- the trainer's ``_maybe_wrap_for_2d_target`` should NOT wrap it with MultiOutputClassifier."""
         inners = _trained_inner_models(ml_suite)
         assert inners, "the suite returned no trained model"
         for inner in inners:
@@ -250,8 +247,7 @@ class TestTorchDataModule2DLabels:
         )
 
     def test_1d_labels_unchanged(self):
-        """Single-label / regression (1-D) labels must still produce 1-D
-        tensor (no shape change vs pre-fix behaviour)."""
+        """Single-label / regression (1-D) labels must still produce 1-D tensor (no shape change vs pre-fix behaviour)."""
         from mlframe.training.neural.data import TorchDataset
 
         X = np.random.default_rng(0).standard_normal((10, 4)).astype(np.float32)

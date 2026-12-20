@@ -50,10 +50,9 @@ from types import SimpleNamespace as _SimpleNamespace
 def _oof_subsample_positions(n: int, groups, cap: int, seed: int):
     """Row positions for a bounded OOF weight-estimation subsample.
 
-    Group-aware when ``groups`` is supplied: keep WHOLE groups (sorted by a seeded permutation) until
-    ~``cap`` rows are collected, so the group-disjoint OOF structure the weights consume is preserved.
-    Falls back to a plain seeded random subsample without groups. Returns sorted positions, or ``None``
-    when no subsample is needed / possible.
+    Group-aware when ``groups`` is supplied: keep WHOLE groups (sorted by a seeded permutation) until ~``cap`` rows are collected, so the group-disjoint OOF
+    structure the weights consume is preserved. Falls back to a plain seeded random subsample without groups. Returns sorted positions, or ``None`` when no
+    subsample is needed / possible.
     """
     if cap <= 0 or n <= cap:
         return None
@@ -99,9 +98,8 @@ def _slice_frame_rows(frame, pos):
 def _inject_lag_predict(components: list, component_names: list, metadata: dict, tt_e: Any, orig_tname: str, filtered_train_df: Any) -> None:
     """Append the dummy-baselines lag_predict (fitted on the train rows) to the component pool, when the target has one.
 
-    On strongly auto-regressive targets (lag1_corr ~0.999 within groups) ``y_hat = lag_target_value`` often beats every
-    trained model on RMSE; the honest-OOF gate selects it when it dominates. No trainable parameters beyond the train
-    median that fills a missing lag.
+    On strongly auto-regressive targets (lag1_corr ~0.999 within groups) ``y_hat = lag_target_value`` often beats every trained model on RMSE; the honest-OOF gate
+    selects it when it dominates. No trainable parameters beyond the train median that fills a missing lag.
     """
     _lag_model: Any = None
     try:
@@ -166,10 +164,9 @@ def _build_cross_target_mtr_branch(
     composite_target_discovery_config: Any, ctx: Any,
 ) -> None:
     """MULTI_TARGET_REGRESSION path: per-column mean ensemble with honest train-K-fold OOF NNLS weights."""
-    # Honest train-K-fold OOF NNLS weights (bench: bench_mtr_nnls_oof.py -- beats equal_mean on 8/8 seeds,
-    # leak-free vs the old val-fold fit). The val fold was the early-stopping surface for the components, so
-    # fitting per-column NNLS on it double-dipped a biased surface; we now derive the weights from a true
-    # train-K-fold OOF stack on the TRAIN rows and inject them. Falls back to equal-mean if OOF fails.
+    # Honest train-K-fold OOF NNLS weights (bench: bench_mtr_nnls_oof.py -- beats equal_mean on 8/8 seeds, leak-free vs the old val-fold fit). The val fold was the
+    # early-stopping surface for the components, so fitting per-column NNLS on it double-dipped a biased surface; we now derive the weights from a true train-K-fold
+    # OOF stack on the TRAIN rows and inject them. Falls back to equal-mean if OOF fails.
     _fit_y_full = (target_by_type or {}).get(_tt_e, {}).get(_orig_tname)
     _oof_weights = None
     _oof_weights = _build_cross_target_train_fold_oof_stack(filtered_train_df, _fit_y_full, filtered_train_idx, models, _tt_e, _orig_tname, composite_target_discovery_config, ctx, _oof_weights)
@@ -198,8 +195,7 @@ def _build_cross_target_honest_oof_refine(
         st._oof_names = list(st._surviving)
         st._oof_rmses = column_rmses(st._oof_pred_matrix, st._oof_y_holdout, st._oof_sw)  # per column over its finite rows; NaN if none
     elif st._defer_train_proxy:
-        # OOF produced no usable matrix and the train-RMSE proxy was
-        # deferred -> compute it now as the fallback weighting surface.
+        # OOF produced no usable matrix and the train-RMSE proxy was deferred -> compute it now as the fallback weighting surface.
         st._rmse_arr = _compute_train_rmse_proxy()
         if not np.isfinite(st._rmse_arr).any():
             logger.warning(
@@ -207,9 +203,8 @@ def _build_cross_target_honest_oof_refine(
                 _orig_tname,
             )
             return _component_names, _components, False
-        # Drop any component whose train-predict failed (NaN proxy). No OOF
-        # matrix exists on this fallback path, so the pool lists carry the
-        # full set; restrict them to the scored subset for zero-weight.
+        # Drop any component whose train-predict failed (NaN proxy). No OOF matrix exists on this fallback path, so the pool lists carry the full set; restrict them to
+        # the scored subset for zero-weight.
         st._oof_components, st._oof_names, st._rmse_arr = _drop_unscored_from_pool(st._rmse_arr)
         if len(st._oof_components) < 2:
             logger.info(
@@ -268,9 +263,8 @@ def _build_cross_target_ensemble_for_target(
 ) -> None:
     """Build CT_ENSEMBLE for one (target_type, original_target_name).
 
-    Mutates ``models`` and ``metadata`` in place; same contract as the original inline loop body. ``ctx`` is the
-    suite TrainingContext: its ``timestamps`` / ``sample_weights`` / ``group_ids`` (full-data-indexed) drive the
-    time-aware, weighted, group-aware honest OOF split when present.
+    Mutates ``models`` and ``metadata`` in place; same contract as the original inline loop body. ``ctx`` is the suite TrainingContext: its ``timestamps`` /
+    ``sample_weights`` / ``group_ids`` (full-data-indexed) drive the time-aware, weighted, group-aware honest OOF split when present.
     """
     # Build-scoped train-prediction cache. The shared ``_train_pred_cache`` carries wrap-pass entries keyed by ``(id(inner_model),) + frame_key``; ``id()``-based keys are only meaningful while the underlying objects are alive, so we never let a builder-computed prediction leak to a sibling build. Reads consult the build-local dict first (this build's own writes), then the shared wrap-pass cache for this exact live frame; all writes go to the build-local dict, discarded when this call returns. This makes a stale cross-build hit impossible without hashing the (potentially TB-scale) frame.
     st = _SimpleNamespace()  # long-lived locals of this function (see the stage helpers below)
@@ -305,15 +299,12 @@ def _build_cross_target_ensemble_for_target(
     # Inject lag_predict dummy baseline as a free component for the cross-target ensemble pool. On strongly auto-regressive targets (lag1_corr ~0.999 within groups) the dumbest ``y_hat = lag_target_value`` baseline often beats every trained model on RMSE; honest-OOF gate naturally selects it when it dominates. NO trainable parameters; cost is one column read.
     _inject_lag_predict(_components, _component_names, metadata, _tt_e, _orig_tname, filtered_train_df)
     _build_cross_target_inject_lag_predict_dummy(_spec_list, models, _tt_e, _components, _component_names)
-    # Synthesize an ad-hoc spec for any CompositeTargetEstimator-wrapped component whose transform
-    # is not already covered by ``_spec_list``. This happens for "PR5 wrapping": once composite
-    # discovery finds a winning (transform, base_column) for this ORIGINAL target, it wraps that
-    # target's OWN "raw#N" entries in a CompositeTargetEstimator too (so their predictions come back
-    # in y-scale) -- but ``_spec_list`` here is scoped to composite target NAMES discovered FOR this
-    # original target, which never includes the original target's own name, so the wrapped raw
-    # entries have no matching spec. Build one directly from the wrapper's own fitted attributes
-    # (transform_name / base_column / base_columns / fitted_params_) rather than leaving it
-    # unmatched -- the OOF refit path needs a spec to re-derive the transform per fold.
+    # Synthesize an ad-hoc spec for any CompositeTargetEstimator-wrapped component whose transform is not already covered by ``_spec_list``. This happens for "PR5
+    # wrapping": once composite discovery finds a winning (transform, base_column) for this ORIGINAL target, it wraps that target's OWN "raw#N" entries in a
+    # CompositeTargetEstimator too (so their predictions come back in y-scale) -- but ``_spec_list`` here is scoped to composite target NAMES discovered FOR this
+    # original target, which never includes the original target's own name, so the wrapped raw entries have no matching spec. Build one directly from the wrapper's
+    # own fitted attributes (transform_name / base_column / base_columns / fitted_params_) rather than leaving it unmatched -- the OOF refit path needs a spec to
+    # re-derive the transform per fold.
     st._known_spec_keys = {(s.get("transform_name"), s.get("base_column")) for s in _spec_list}
     _spec_list = _build_cross_target_unmatched_oof_refit_path(_components, _component_names, st._known_spec_keys, _spec_list)
     if len(_components) < 2:
@@ -330,10 +321,8 @@ def _build_cross_target_ensemble_for_target(
 
     _drop_unscored_from_pool = _build_cross_target_e_step2_def_drop_unscored(_components, _component_names)
 
-    # If oof_holdout_frac > 0, the honest holdout REPLACES the train-RMSE proxy
-    # (re-fit on 1-frac, predict on frac), so computing the proxy first is a
-    # wasted full-train predict per component on the default honest-OOF path.
-    # Defer it; compute only as the fallback when the OOF produces no matrix.
+    # If oof_holdout_frac > 0, the honest holdout REPLACES the train-RMSE proxy (re-fit on 1-frac, predict on frac), so computing the proxy first is a wasted
+    # full-train predict per component on the default honest-OOF path. Defer it; compute only as the fallback when the OOF produces no matrix.
     st._oof_frac = float(getattr(
         composite_target_discovery_config, "oof_holdout_frac", 0.2,
     ))
@@ -350,8 +339,7 @@ def _build_cross_target_ensemble_for_target(
                 _orig_tname,
             )
             return
-        # Drop any component whose train-predict failed (NaN proxy) so it gets
-        # zero weight rather than a median-imputed mid-pack score.
+        # Drop any component whose train-predict failed (NaN proxy) so it gets zero weight rather than a median-imputed mid-pack score.
         st._oof_components, st._oof_names, st._rmse_arr = _drop_unscored_from_pool(st._rmse_arr)
         if len(st._oof_components) < 2:
             logger.info(
@@ -462,11 +450,10 @@ def _build_cross_target_e_step1_oof_residuals_redundancy(_ce_strategy, st, compo
                 sample_weight=getattr(st, "_oof_sw", None),  # per-row weights: unaffected by column pruning (audit 37-F5)
             )
     else:  # "oof_weighted"
-        # Pipe OOF rmses through component_oof_rmse= so from_train_metrics ranks on the honest holdout signal,
-        # and pass the strongest-dummy (lag_predict / naive) OOF RMSE as baseline_oof_rmse so weights are
-        # gain-over-naive rather than gain-over-the-worst-component (the class's self-normalising fallback,
-        # which discards every below-median component and dilutes against a meaningless baseline).
-        # The same-split naive floor (the in-pool lag_predict OOF column, or the strongest constant on the OOF rows).
+        # Pipe OOF rmses through component_oof_rmse= so from_train_metrics ranks on the honest holdout signal, and pass the strongest-dummy (lag_predict / naive) OOF RMSE
+        # as baseline_oof_rmse so weights are gain-over-naive rather than gain-over-the-worst-component (the class's self-normalising fallback, which discards every
+        # below-median component and dilutes against a meaningless baseline). The same-split naive floor (the in-pool lag_predict OOF column, or the strongest constant on
+        # the OOF rows).
         _baseline_oof_rmse = same_split_dummy_rmse(metadata, _tt_e, _orig_tname, st._oof_names, st._oof_rmses, st._oof_y_holdout)
         st._ensemble = _CrossEns.from_train_metrics(
             component_models=st._oof_components,
@@ -480,12 +467,10 @@ def _build_cross_target_e_step2_oof_validation_gate(st, _ce_strategy, composite_
     """Step 2 of _build_cross_target_ensemble_for_target: lines starting at ``if st._oof_pred_matrix is not None and st._oof_pred_matrix.shape[1] > ``."""
     if st._oof_pred_matrix is not None and st._oof_pred_matrix.shape[1] > 0 and isinstance(st._ensemble, _CrossEns):
         try:
-            # Gate==deploy: combine the OOF-holdout component preds with the SAME rule predict() uses, so
-            # the gate scores the exact predictor that ships. Non-convex stacks (linear_stack / nnls_stack)
-            # use raw solver weights with NO renormalisation (linear_stack also adds the intercept); convex
-            # strategies (mean / oof_weighted) renormalise across the surviving columns. Branching on
-            # _ensemble.is_convex (not on _ce_strategy) mirrors predict() exactly, including the case where
-            # a stacker degenerated and fell back to a convex mean inside the ensemble class.
+            # Gate==deploy: combine the OOF-holdout component preds with the SAME rule predict() uses, so the gate scores the exact predictor that ships. Non-convex stacks
+            # (linear_stack / nnls_stack) use raw solver weights with NO renormalisation (linear_stack also adds the intercept); convex strategies (mean / oof_weighted)
+            # renormalise across the surviving columns. Branching on _ensemble.is_convex (not on _ce_strategy) mirrors predict() exactly, including the case where a stacker
+            # degenerated and fell back to a convex mean inside the ensemble class.
             _w_full = np.asarray(st._ensemble.weights, dtype=np.float64)
             if not getattr(st._ensemble, "is_convex", True):
                 _intercept = float(
@@ -502,11 +487,10 @@ def _build_cross_target_e_step2_oof_validation_gate(st, _ce_strategy, composite_
                 _ens_holdout = (st._oof_pred_matrix * _w_norm[None, :]).sum(axis=1)
             _ens_rmse = gate_stack_rmse(_CrossEns, _ce_strategy, st._oof_components, st._oof_names, st._oof_pred_matrix, st._oof_y_holdout, _ens_holdout, st._oof_sw)
             _best_single_rmse = float(np.nanmin(st._oof_rmses))
-            # AR(1) failsafe: when lag_predict's OOF RMSE ties the best trained component, prefer zero-param lag. But
-            # the OOF RMSE is a group-K-fold estimate that UNDERESTIMATES the full-data model (each fold trains on
-            # fewer groups), so a tie can ship lag over a trained model that generalises far better (prod: lag test
-            # 12.29 vs trained 9.31). Cross-check on the group-disjoint VAL split (same honest regime as test): if a
-            # trained component beats lag on VAL by > tolerance the OOF tie is spurious -> veto, deploy the trained.
+            # AR(1) failsafe: when lag_predict's OOF RMSE ties the best trained component, prefer zero-param lag. But the OOF RMSE is a group-K-fold estimate that
+            # UNDERESTIMATES the full-data model (each fold trains on fewer groups), so a tie can ship lag over a trained model that generalises far better (prod: lag test
+            # 12.29 vs trained 9.31). Cross-check on the group-disjoint VAL split (same honest regime as test): if a trained component beats lag on VAL by > tolerance the OOF
+            # tie is spurious -> veto, deploy the trained.
             _lag_failsafe_tol = float(getattr(
                 composite_target_discovery_config,
                 "lag_predict_failsafe_tolerance", 0.10,
@@ -567,10 +551,9 @@ def _build_cross_target_e_step2_oof_validation_gate(st, _ce_strategy, composite_
                 "[CompositeCrossTargetEnsemble] OOF gate check " "skipped (%s: %s); ensemble retained UNVALIDATED.",
                 type(_gate_err).__name__, _gate_err,
             )
-    # Opt-in post-hoc output recalibration. Fit a monotone map on the SAME OOF holdout surface
-    # the weights were derived from (blend the OOF component matrix with the frozen weights, then
-    # map that OOF blend onto the OOF truth). Leakage-free (OOF only) and bit-identical when off.
-    # Skip when the gate fell back to a single component (no ensemble blend to recalibrate).
+    # Opt-in post-hoc output recalibration. Fit a monotone map on the SAME OOF holdout surface the weights were derived from (blend the OOF component matrix with the
+    # frozen weights, then map that OOF blend onto the OOF truth). Leakage-free (OOF only) and bit-identical when off. Skip when the gate fell back to a single
+    # component (no ensemble blend to recalibrate).
     _do_calib = bool(getattr(
         composite_target_discovery_config,
         "calibrate_cross_target_output", False,
@@ -583,11 +566,9 @@ def _build_cross_target_e_step1_spec_base_matrix(_spec_list, train_df_pd, val_df
     _base_full_per_spec: dict[str, np.ndarray] = {}
     _base_val_per_spec: dict[str, np.ndarray] = {}
     _build_cross_target_per_spec_base_matrix(_spec_list, train_df_pd, val_df_pd, test_df_pd, train_idx, val_idx, test_idx, st._oof_y_full, filtered_train_idx, filtered_val_idx, _base_full_per_spec, _base_val_per_spec)
-    # Build the spec-or-None list parallel to components. Naming ("raw#N" vs "<spec-name>#N") is
-    # only a hint, not proof: the original target's own models[..][orig_tname] slot can itself hold
-    # a promoted CompositeTargetEstimator (e.g. a composite candidate that also won the raw-target
-    # slot), so a name-based "raw# -> no spec" assumption crashes the OOF refit with "composite
-    # component with no spec" for that entry. Check the actual inner type instead.
+    # Build the spec-or-None list parallel to components. Naming ("raw#N" vs "<spec-name>#N") is only a hint, not proof: the original target's own
+    # models[..][orig_tname] slot can itself hold a promoted CompositeTargetEstimator (e.g. a composite candidate that also won the raw-target slot), so a name-based
+    # "raw# -> no spec" assumption crashes the OOF refit with "composite component with no spec" for that entry. Check the actual inner type instead.
     _component_specs: list[dict[str, Any] | None] = []
     _build_cross_target_component_no_spec_entry(_component_names, _components, _component_specs, _spec_list)
     # Thread ctx.timestamps + per-target sample_weight + group_ids (full-data-indexed) so the honest OOF split becomes time-aware / weighted / group-aware. All three are subset by filtered_train_idx to the train rows the components were fitted on.
@@ -597,9 +578,8 @@ def _build_cross_target_e_step1_spec_base_matrix(_spec_list, train_df_pd, val_df
     _ctx_sw_dict = getattr(ctx, "sample_weights", None) if ctx is not None else None
     _sw_for_oof = None
     _sw_for_oof = _build_cross_target_isinstance_ctx_sw_dict(_ctx_sw_dict, _orig_tname, filtered_train_idx, _sw_for_oof)
-    # Resolve the OOF holdout source. Default ``kfold`` computes a true train-K-fold OOF surface that never
-    # reuses the early-stopping (val) split for weighting; ``external_val`` predicts on the suite's val frame
-    # (cheaper but the early-stopped components saw that surface, so it biases weights optimistic -> WARN);
+    # Resolve the OOF holdout source. Default ``kfold`` computes a true train-K-fold OOF surface that never reuses the early-stopping (val) split for weighting;
+    # ``external_val`` predicts on the suite's val frame (cheaper but the early-stopped components saw that surface, so it biases weights optimistic -> WARN);
     # ``train_tail`` is the legacy trailing-slice carve.
     _oof_source = str(getattr(
         composite_target_discovery_config,
@@ -648,27 +628,17 @@ def _build_cross_target_e_step1_spec_base_matrix(_spec_list, train_df_pd, val_df
     _ctx_groups = getattr(ctx, "group_ids", None) if ctx is not None else None
     _group_ids_for_oof = _build_cross_target_ctx_groups_none(_ctx_groups, filtered_train_idx, _group_ids_for_oof)
 
-    # OOF pre-screen optimisation: the dummy-floor gate
-    # at the BOTTOM of this function frequently drops 60-70% of
-    # components (observed in prod: 14/21 dropped). Without it, all
-    # 21 components are OOF-refit (~10 min/MLP, ~5 min/booster),
-    # then 14 immediately discarded -- ~30-50 minutes of pure
-    # waste per target. The pre-screen uses already-trained
-    # models' predict() on the external_val frame (cheap; no
-    # refit) to compute a LEAKY val_RMSE estimate -- leaks only
-    # through early-stopping signal, not full training -- and
-    # drops components whose leaky RMSE clears the dummy floor
-    # with a generous safety margin. Final dummy-floor gate STILL
-    # runs after OOF on the honest refit RMSE, so this is a
-    # speed-up only; correctness contract unchanged.
+    # OOF pre-screen optimisation: the dummy-floor gate at the BOTTOM of this function frequently drops 60-70% of components (observed in prod: 14/21 dropped).
+    # Without it, all 21 components are OOF-refit (~10 min/MLP, ~5 min/booster), then 14 immediately discarded -- ~30-50 minutes of pure waste per target. The
+    # pre-screen uses already-trained models' predict() on the external_val frame (cheap; no refit) to compute a LEAKY val_RMSE estimate -- leaks only through
+    # early-stopping signal, not full training -- and drops components whose leaky RMSE clears the dummy floor with a generous safety margin. Final dummy-floor gate
+    # STILL runs after OOF on the honest refit RMSE, so this is a speed-up only; correctness contract unchanged.
     _prescreen_X, _prescreen_y = prescreen_frame(_ext_X, _ext_y, filtered_val_df, st._oof_y_full, filtered_val_idx)
     _component_names, _component_specs, _components = _build_cross_target_speed_up_only_correctness(_prescreen_X, _components, metadata, _tt_e, _orig_tname, _component_names, _prescreen_y, _component_specs)
 
-    # Bound the OOF weight-estimation refits to a train subsample (group-aware: keep whole groups).
-    # The NNLS / dummy-floor blend weights saturate far below millions of rows, so this turns the
-    # K-fold x N-component refit from hours to minutes with ensemble RMSE within ~1e-4 of full-data
-    # (bench_oof_subsample_speedup.py). Slices REDUCE rows -> bounded, never a 100GB copy. The
-    # deployed per-target components are untouched; only the weighting surface is subsampled.
+    # Bound the OOF weight-estimation refits to a train subsample (group-aware: keep whole groups). The NNLS / dummy-floor blend weights saturate far below millions
+    # of rows, so this turns the K-fold x N-component refit from hours to minutes with ensemble RMSE within ~1e-4 of full-data (bench_oof_subsample_speedup.py).
+    # Slices REDUCE rows -> bounded, never a 100GB copy. The deployed per-target components are untouched; only the weighting surface is subsampled.
     _oof_train_X = filtered_train_df
     _oof_y_arr = np.asarray(st._oof_y_full)[filtered_train_idx]
     _oof_base_per_spec = _base_full_per_spec
@@ -682,9 +652,8 @@ def _build_cross_target_e_step1_spec_base_matrix(_spec_list, train_df_pd, val_df
         _oof_y_arr = _oof_y_arr[_sub_pos]
         _oof_base_per_spec = {k: np.asarray(v)[_sub_pos] for k, v in (_base_full_per_spec or {}).items()}
         _oof_groups_arg = None if _oof_groups_arg is None else np.asarray(_oof_groups_arg)[_sub_pos]
-        # Reassign the ctx-derived kwargs IN PLACE (subsampled) so the call site keeps threading
-        # ``sample_weight=_sw_for_oof`` / ``time_ordering=_time_ordering`` (pinned by the call-site
-        # propagation test) while still honouring the subsample.
+        # Reassign the ctx-derived kwargs IN PLACE (subsampled) so the call site keeps threading ``sample_weight=_sw_for_oof`` / ``time_ordering=_time_ordering`` (pinned
+        # by the call-site propagation test) while still honouring the subsample.
         _sw_for_oof = None if _sw_for_oof is None else np.asarray(_sw_for_oof)[_sub_pos]
         _time_ordering = None if _time_ordering is None else np.asarray(_time_ordering)[_sub_pos]
         logger.info(
@@ -762,10 +731,8 @@ def _build_cross_target_e_step1_score_components_train(_y_full_for_rmse, filtere
     def _compute_train_rmse_proxy() -> np.ndarray:
         """Full-train predict per component -> y-scale RMSE proxy.
 
-        A component whose train-predict fails keeps a NaN here so the caller
-        drops it from the pool entirely (zero ensemble weight). Imputing the
-        failed row with the median of the survivors would instead grant the
-        broken component mid-pack weight on a fabricated score.
+        A component whose train-predict fails keeps a NaN here so the caller drops it from the pool entirely (zero ensemble weight). Imputing the failed row with the
+        median of the survivors would instead grant the broken component mid-pack weight on a fabricated score.
         """
         _rmses: list[float] = []
         if _y_full_for_rmse is not None:
@@ -798,11 +765,9 @@ def _build_cross_target_e_step2_def_drop_unscored(_components, _component_names)
     def _drop_unscored_from_pool(_rmses: np.ndarray):
         """Filter the component pool to the rows with a finite train-RMSE.
 
-        A component that failed to predict on train (NaN proxy) is excluded so
-        it never reaches ``from_train_metrics`` (which raises on non-finite
-        rmses) and never earns ensemble weight on a fabricated score. Returns
-        the (components, names, rmses) triple restricted to the finite subset;
-        all-finite input passes through unchanged.
+        A component that failed to predict on train (NaN proxy) is excluded so it never reaches ``from_train_metrics`` (which raises on non-finite rmses) and never
+        earns ensemble weight on a fabricated score. Returns the (components, names, rmses) triple restricted to the finite subset; all-finite input passes through
+        unchanged.
         """
         _fin = np.isfinite(_rmses)
         if _fin.all():
@@ -862,9 +827,8 @@ def _build_cross_target_e_step3_optional_top_cap(composite_target_discovery_conf
             # ``or []`` on a pandas Index raises ``The truth value of a Index is ambiguous``; explicit None+len check keeps both pandas Index and plain lists safe.
             _cols_attr = getattr(filtered_train_df, "columns", None)
             _ens_columns = list(_cols_attr) if _cols_attr is not None and len(_cols_attr) > 0 else []
-            # Compute train envelope once so val + test ensemble reports
-            # share the same TRAIN-bound prediction clip (k=3 sigma)
-            # rather than each fallback-deriving a different eval bound.
+            # Compute train envelope once so val + test ensemble reports share the same TRAIN-bound prediction clip (k=3 sigma) rather than each fallback-deriving a different
+            # eval bound.
             _ens_train_envelope = None
             _ens_train_envelope = _build_cross_target_rather_than_each_fallback(filtered_train_idx, _ens_y_arr, _ens_train_envelope)
             _ens_common: dict[str, Any] = dict(

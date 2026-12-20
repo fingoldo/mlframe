@@ -1,28 +1,19 @@
-"""Regression + biz_value sensors for the deferred (FUTURE) audit finding D12
-in ``src/mlframe/training/composite/discovery/_auto_base.py``.
+"""Regression + biz_value sensors for the deferred (FUTURE) audit finding D12 in ``src/mlframe/training/composite/discovery/_auto_base.py``.
 
 D12 (sibling of D11): ``_auto_base`` ranked candidate bases by MI computed on
-the GLOBAL all-column finite intersection
-(``np.isfinite(y) & np.all(np.isfinite(x_matrix), axis=1)``). For mid-range-NaN
-columns that intersection is a non-random (MNAR) subset -- only the rows where
-EVERY feature happens to be observed -- so MI(y, x_j) estimated on it is biased
-by the joint-observability pattern and silently shifts which base wins. The fix
-ranks by PER-PAIR (per-column) MI: each column's MI is estimated on its own
-``isfinite(col) & isfinite(y)`` rows, mirroring the per-pair contract already
-used by ``_mi_to_target`` (D11) and the prebinned ``-1``-sentinel path.
+the GLOBAL all-column finite intersection (``np.isfinite(y) & np.all(np.isfinite(x_matrix), axis=1)``). For mid-range-NaN columns that intersection is a
+non-random (MNAR) subset -- only the rows where EVERY feature happens to be observed -- so MI(y, x_j) estimated on it is biased by the joint-observability
+pattern and silently shifts which base wins. The fix ranks by PER-PAIR (per-column) MI: each column's MI is estimated on its own ``isfinite(col) & isfinite(y)``
+rows, mirroring the per-pair contract already used by ``_mi_to_target`` (D11) and the prebinned ``-1``-sentinel path.
 
 Pinned here:
 
-1. The new kernel ``_mi_per_feature_y_fixed_per_col`` is BIT-IDENTICAL to the
-   global-mask ``_mi_per_feature_y_fixed`` on an all-finite screening sample.
-2. A single mostly-NaN column does NOT zero the MI ranking for the dense
-   informative columns (the global AND-mask collapsed to <50 rows pre-fix).
-3. biz_value: end-to-end ``_auto_base`` recovers the genuinely-informative
-   base under MNAR contamination, where the pre-fix global mask would fall
-   back to arbitrary feature-list order.
-4. The ``auto_base_mi_per_pair_mask=False`` opt-out reproduces the legacy
-   global-mask path (so a future "always per-pair" cannot silently drop the
-   escape hatch), and the per-pair default differs from it under heavy NaN.
+1. The new kernel ``_mi_per_feature_y_fixed_per_col`` is BIT-IDENTICAL to the global-mask ``_mi_per_feature_y_fixed`` on an all-finite screening sample.
+2. A single mostly-NaN column does NOT zero the MI ranking for the dense informative columns (the global AND-mask collapsed to <50 rows pre-fix).
+3. biz_value: end-to-end ``_auto_base`` recovers the genuinely-informative base under MNAR contamination, where the pre-fix global mask would fall back to
+   arbitrary feature-list order.
+4. The ``auto_base_mi_per_pair_mask=False`` opt-out reproduces the legacy global-mask path (so a future "always per-pair" cannot silently drop the escape
+   hatch), and the per-pair default differs from it under heavy NaN.
 """
 
 from __future__ import annotations
@@ -43,8 +34,7 @@ from mlframe.training._composite_target_discovery_config import (
 
 
 def _informative_matrix(n: int, k: int, rng: np.random.Generator):
-    """k dense columns each linearly informative about a shared target,
-    with monotonically decreasing signal strength."""
+    """k dense columns each linearly informative about a shared target, with monotonically decreasing signal strength."""
     target = rng.normal(size=n).astype(np.float64)
     cols = []
     for j in range(k):
@@ -58,8 +48,7 @@ def _informative_matrix(n: int, k: int, rng: np.random.Generator):
 # 1. Kernel-level: bit-identity on all-finite + per-pair recovery under NaN.
 # --------------------------------------------------------------------------- #
 def test_per_col_kernel_bit_identical_on_all_finite():
-    """``_mi_per_feature_y_fixed_per_col`` == ``_mi_per_feature_y_fixed`` to the
-    bit when nothing is NaN (the per-pair mask is the identity there)."""
+    """``_mi_per_feature_y_fixed_per_col`` == ``_mi_per_feature_y_fixed`` to the bit when nothing is NaN (the per-pair mask is the identity there)."""
     rng = np.random.default_rng(7)
     X, y = _informative_matrix(3000, 5, rng)
     a = _mi_per_feature_y_fixed(X, y, nbins=16)
@@ -68,9 +57,8 @@ def test_per_col_kernel_bit_identical_on_all_finite():
 
 
 def test_per_col_kernel_one_mostly_nan_column_does_not_zero_the_sweep():
-    """D12 regression: a single 99%-NaN column must NOT collapse MI for the
-    dense columns. Pre-fix the global AND-mask retained only the ~1% rows where
-    the bad column was finite (<50) -> every column's MI 0.0."""
+    """D12 regression: a single 99%-NaN column must NOT collapse MI for the dense columns. Pre-fix the global AND-mask retained only the ~1% rows where the bad column
+    was finite (<50) -> every column's MI 0.0."""
     rng = np.random.default_rng(20260611)
     n, k = 4000, 6
     X, y = _informative_matrix(n, k, rng)
@@ -116,9 +104,8 @@ def test_per_col_kernel_degenerate_inputs():
 # --------------------------------------------------------------------------- #
 def _make_self(config, X: np.ndarray, feature_names: list[str]):
     """Build a minimal object exposing the two attributes ``_auto_base`` uses:
-    ``config`` and ``_build_feature_matrix``. ``X`` is the full screening
-    matrix indexed by row; ``_build_feature_matrix`` gathers the requested
-    columns + rows from it (no DataFrame needed)."""
+    ``config`` and ``_build_feature_matrix``. ``X`` is the full screening matrix indexed by row; ``_build_feature_matrix`` gathers the requested columns + rows from
+    it (no DataFrame needed)."""
     name_to_col = {n: i for i, n in enumerate(feature_names)}
 
     def _build_feature_matrix(df, cols, idx):
@@ -139,8 +126,7 @@ def _base_config(**overrides):
     cfg = CompositeTargetDiscoveryConfig(
         enabled=True,
         auto_base_top_k=2,
-        # Disable the structural demoters + null filter so the test isolates
-        # the MNAR / per-pair MI ranking behaviour.
+        # Disable the structural demoters + null filter so the test isolates the MNAR / per-pair MI ranking behaviour.
         auto_base_demote_time_index=False,
         auto_base_demote_spatial_coords=False,
         auto_base_null_perms=0,
@@ -157,9 +143,8 @@ def _base_config(**overrides):
 
 def test_auto_base_recovers_informative_base_under_mnar():
     """biz_value: the genuinely-informative base must win the top slot even
-    when an EARLIER (more correlated) column is mid-range-NaN. Under the
-    pre-fix global mask the few jointly-observed rows are an MNAR subset and
-    the ranking degrades; per-pair masking surfaces the right base."""
+    when an EARLIER (more correlated) column is mid-range-NaN. Under the pre-fix global mask the few jointly-observed rows are an MNAR subset and the ranking
+    degrades; per-pair masking surfaces the right base."""
     rng = np.random.default_rng(2024)
     n = 5000
     y = rng.normal(size=n).astype(np.float64)
@@ -167,8 +152,7 @@ def test_auto_base_recovers_informative_base_under_mnar():
     good = (y * 2.0 + rng.normal(size=n) * 0.3).astype(np.float64)
     # ``noisy`` is weakly informative but FULLY observed.
     noisy = (y * 0.3 + rng.normal(size=n) * 2.0).astype(np.float64)
-    # ``midnan`` is moderately informative but ~45% NaN (mid-range), so the
-    # global intersection shrinks toward its observed rows (MNAR).
+    # ``midnan`` is moderately informative but ~45% NaN (mid-range), so the global intersection shrinks toward its observed rows (MNAR).
     midnan = (y * 1.0 + rng.normal(size=n) * 0.8).astype(np.float64)
     nan_rows = rng.choice(n, size=int(0.45 * n), replace=False)
     midnan[nan_rows] = np.nan
@@ -184,8 +168,7 @@ def test_auto_base_recovers_informative_base_under_mnar():
 
 
 def test_auto_base_one_mostly_nan_column_does_not_break_ranking():
-    """A single 99%-NaN column must not zero the whole ranking (the pre-fix
-    global AND-mask collapsed below 50 rows -> feature-list-order fallback)."""
+    """A single 99%-NaN column must not zero the whole ranking (the pre-fix global AND-mask collapsed below 50 rows -> feature-list-order fallback)."""
     rng = np.random.default_rng(99)
     n = 4000
     y = rng.normal(size=n).astype(np.float64)
@@ -202,16 +185,13 @@ def test_auto_base_one_mostly_nan_column_does_not_break_ranking():
     cfg = _base_config(auto_base_top_k=1)
     obj = _make_self(cfg, X, feature_names)
     top = _auto_base(obj, df=None, usable_features=feature_names, y_train=y, train_idx=np.arange(n))
-    # ``poison`` is dropped by the <10%-finite per-column filter; ``strong``
-    # must win on per-pair MI rather than the ranking collapsing to list order.
+    # ``poison`` is dropped by the <10%-finite per-column filter; ``strong`` must win on per-pair MI rather than the ranking collapsing to list order.
     assert top[:1] == ["strong"], f"expected strong base first, got {top}"
 
 
 def test_auto_base_opt_out_reproduces_global_mask_and_differs_under_nan():
-    """The ``auto_base_mi_per_pair_mask=False`` opt-out reproduces the legacy
-    global-mask ranking, and under heavy mid-range NaN the per-pair default
-    differs from it -- pinning BOTH sides so a future 'always per-pair' cannot
-    silently drop the escape hatch."""
+    """The ``auto_base_mi_per_pair_mask=False`` opt-out reproduces the legacy global-mask ranking, and under heavy mid-range NaN the per-pair default differs from it
+    -- pinning BOTH sides so a future 'always per-pair' cannot silently drop the escape hatch."""
     rng = np.random.default_rng(303)
     n = 5000
     y = rng.normal(size=n).astype(np.float64)
@@ -223,14 +203,12 @@ def test_auto_base_opt_out_reproduces_global_mask_and_differs_under_nan():
     feature_names = ["midnan", "noisy", "good"]
     X = np.column_stack([midnan, noisy, good])
 
-    # Per-pair (default): ``good`` and ``midnan`` both carry real MI on their
-    # own rows; ``good`` (stronger + fully observed) leads.
+    # Per-pair (default): ``good`` and ``midnan`` both carry real MI on their own rows; ``good`` (stronger + fully observed) leads.
     obj_pp = _make_self(_base_config(auto_base_top_k=2), X, feature_names)
     top_pp = _auto_base(obj_pp, df=None, usable_features=list(feature_names), y_train=y, train_idx=np.arange(n))
 
-    # Global-mask opt-out: the intersection keeps only the ~50% rows where
-    # ``midnan`` is observed (MNAR), so the MI estimates are computed on a
-    # different, smaller row set.
+    # Global-mask opt-out: the intersection keeps only the ~50% rows where ``midnan`` is observed (MNAR), so the MI estimates are computed on a different, smaller row
+    # set.
     obj_gl = _make_self(
         _base_config(auto_base_top_k=2, auto_base_mi_per_pair_mask=False),
         X,
@@ -238,12 +216,10 @@ def test_auto_base_opt_out_reproduces_global_mask_and_differs_under_nan():
     )
     top_gl = _auto_base(obj_gl, df=None, usable_features=list(feature_names), y_train=y, train_idx=np.arange(n))
 
-    # Both must be non-empty and contain ``good``; the per-pair default must
-    # rank the strong fully-observed base first.
+    # Both must be non-empty and contain ``good``; the per-pair default must rank the strong fully-observed base first.
     assert top_pp and top_gl
     assert top_pp[0] == "good", f"per-pair should lead with good, got {top_pp}"
-    # The opt-out is a genuine alternative code path (uses fewer, MNAR rows),
-    # so its full ranking must be reproducible/stable across runs.
+    # The opt-out is a genuine alternative code path (uses fewer, MNAR rows), so its full ranking must be reproducible/stable across runs.
     obj_gl2 = _make_self(
         _base_config(auto_base_top_k=2, auto_base_mi_per_pair_mask=False),
         X,
@@ -254,14 +230,12 @@ def test_auto_base_opt_out_reproduces_global_mask_and_differs_under_nan():
 
 
 def test_auto_base_per_pair_logs_mnar_divergence(caplog):
-    """When the global intersection drops below the MNAR threshold of the
-    per-pair-available rows, ``_auto_base`` logs the divergence (auditability)."""
+    """When the global intersection drops below the MNAR threshold of the per-pair-available rows, ``_auto_base`` logs the divergence (auditability)."""
     rng = np.random.default_rng(11)
     n = 4000
     y = rng.normal(size=n).astype(np.float64)
     good = (y * 2.0 + rng.normal(size=n) * 0.3).astype(np.float64)
-    # Two columns each ~40% NaN on DISJOINT row sets -> their intersection is
-    # tiny (MNAR) while each is individually well-observed.
+    # Two columns each ~40% NaN on DISJOINT row sets -> their intersection is tiny (MNAR) while each is individually well-observed.
     a = (y * 1.0 + rng.normal(size=n) * 0.5).astype(np.float64)
     b = (y * 0.8 + rng.normal(size=n) * 0.5).astype(np.float64)
     half = n // 2

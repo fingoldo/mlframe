@@ -1,15 +1,12 @@
 """Nine feature_engineering defects that each returned a plausible number instead of failing.
 
-Four are the same shape: a fixed additive epsilon standing in for a real degeneracy branch, in a denominator
-whose natural scale is far below that epsilon -- an exponentially-decayed weighted variance, the range of a
-large-offset near-constant window. The pad does not guard a division, it replaces the answer with a
+Four are the same shape: a fixed additive epsilon standing in for a real degeneracy branch, in a denominator whose natural scale is far below that epsilon -- an
+exponentially-decayed weighted variance, the range of a large-offset near-constant window. The pad does not guard a division, it replaces the answer with a
 scale-dependent one, and the same signal in different units gives a different feature.
 
-The rest: a bounds check that tested three of four endpoints, a `pd.NA` seed that turned a numeric output
-column into object dtype, a distance-0 test standing in for a self-match test, a starved row handed a
-same-group distance through a group-filtered column, a position-based "strictly before" that counted
-contemporaneous rows, a silent zero-fill of missing prices, and a repair pass that walked every row to fix a
-handful.
+The rest: a bounds check that tested three of four endpoints, a `pd.NA` seed that turned a numeric output column into object dtype, a distance-0 test standing
+in for a self-match test, a starved row handed a same-group distance through a group-filtered column, a position-based "strictly before" that counted
+contemporaneous rows, a silent zero-fill of missing prices, and a repair pass that walked every row to fix a handful.
 """
 
 from __future__ import annotations

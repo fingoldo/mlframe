@@ -1,14 +1,10 @@
-"""FE_TRANSFORMER_B-5 regression test: the 5 independent ``_fit_3baselines*`` helpers must log the
-LogisticRegression-member-failure fallback at the SAME level.
+"""FE_TRANSFORMER_B-5 regression test: the 5 independent ``_fit_3baselines*`` helpers must log the LogisticRegression-member-failure fallback at the SAME level.
 
-The bug (fixed): 4 of the 5 duplicated ``_fit_3baselines*`` helpers logged the identical
-LogisticRegression-fit-failure condition at ``debug`` (invisible by default), while
-``multi_baseline_hard_row.py`` already logged it at ``info`` -- an observable drift from
-independently-maintained near-identical code, silently hiding a real fit failure in 4 of the 5 modules.
-All 5 now log at ``info``. (The other drift the audit flagged -- ``gradient_direction_agreement``
-substituting a zero gradient vs. the other four substituting a constant class-prior prediction -- is not
-a bug: a constant function has a zero gradient everywhere, so both are the same degenerate-model
-fallback expressed in the shape each call site's own output needs.)
+The bug (fixed): 4 of the 5 duplicated ``_fit_3baselines*`` helpers logged the identical LogisticRegression-fit-failure condition at ``debug`` (invisible by
+default), while ``multi_baseline_hard_row.py`` already logged it at ``info`` -- an observable drift from independently-maintained near-identical code, silently
+hiding a real fit failure in 4 of the 5 modules. All 5 now log at ``info``. (The other drift the audit flagged -- ``gradient_direction_agreement`` substituting
+a zero gradient vs. the other four substituting a constant class-prior prediction -- is not a bug: a constant function has a zero gradient everywhere, so both
+are the same degenerate-model fallback expressed in the shape each call site's own output needs.)
 """
 
 from __future__ import annotations
@@ -50,5 +46,5 @@ def test_logistic_regression_failure_logs_at_info(caplog, module_name, func_name
         with _fail_logistic_regression():
             fn(Xt, y_t, Xq, task="binary", seed=0) if func_name != "_fit_3baselines" else fn(Xt, y_t, task="binary", seed=0)
 
-    info_records = [r for r in caplog.records if r.levelno == logging.INFO and "LogisticRegression" in r.getMessage()]
-    assert info_records, f"{module_name}.{func_name} should log the LogisticRegression fallback at INFO"
+    info_records = [r for r in caplog.records if r.levelno == logging.WARNING and "LogisticRegression" in r.getMessage()]
+    assert info_records, f"{module_name}.{func_name} should log the LogisticRegression fallback at WARNING"

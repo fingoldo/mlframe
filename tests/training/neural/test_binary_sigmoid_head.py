@@ -1,19 +1,13 @@
-"""F-05 regression: PytorchLightningClassifier uses 1-output sigmoid +
-BCEWithLogitsLoss for binary classification, not 2-output softmax + CE.
+"""F-05 regression: PytorchLightningClassifier uses 1-output sigmoid + BCEWithLogitsLoss for binary classification, not 2-output softmax + CE.
 
 Architectural assertions:
-  * For 2-class fits: ``_binary_sigmoid_head=True``, network output_dim=1,
-    LightningModule's ``task_type=="binary"``, ``loss_fn`` is BCE.
-  * For K>=3 class fits: ``_binary_sigmoid_head=False``, network
-    output_dim=K, ``task_type`` stays None, ``loss_fn`` stays CE.
-  * predict_proba shape stays (N, 2) for binary (sklearn-canonical),
-    rows sum to 1, columns aligned with ``classes_``.
+  * For 2-class fits: ``_binary_sigmoid_head=True``, network output_dim=1, LightningModule's ``task_type=="binary"``, ``loss_fn`` is BCE.
+  * For K>=3 class fits: ``_binary_sigmoid_head=False``, network output_dim=K, ``task_type`` stays None, ``loss_fn`` stays CE.
+  * predict_proba shape stays (N, 2) for binary (sklearn-canonical), rows sum to 1, columns aligned with ``classes_``.
   * predict still returns ENTRIES of ``classes_`` (F-01 preserved).
 
-Per the user's "ignore legacy" instruction, the prior 2-output softmax
-binary path is gone -- no opt-in flag, no back-compat shim. Existing
-checkpoints from the prior architecture cannot be loaded (state_dict
-shape mismatch).
+Per the user's "ignore legacy" instruction, the prior 2-output softmax binary path is gone -- no opt-in flag, no back-compat shim. Existing checkpoints from the
+prior architecture cannot be loaded (state_dict shape mismatch).
 """
 
 from __future__ import annotations
@@ -125,8 +119,7 @@ def multiclass_data():
 
 
 def test_binary_fit_sets_sigmoid_head_attributes(binary_data):
-    """Binary fit ⇒ ``_binary_sigmoid_head=True``, network out_dim=1,
-    LightningModule's ``task_type=="binary"``, loss is BCE."""
+    """Binary fit ⇒ ``_binary_sigmoid_head=True``, network out_dim=1, LightningModule's ``task_type=="binary"``, loss is BCE."""
     clf = PytorchLightningClassifier(**_params())
     clf.fit(binary_data["X_train"], binary_data["y_train"])
 
@@ -137,8 +130,7 @@ def test_binary_fit_sets_sigmoid_head_attributes(binary_data):
 
 
 def test_multiclass_fit_keeps_softmax_head(multiclass_data):
-    """3-class fit ⇒ ``_binary_sigmoid_head=False``, network out_dim=K,
-    ``task_type`` remains None (multiclass softmax path), loss stays CE."""
+    """3-class fit ⇒ ``_binary_sigmoid_head=False``, network out_dim=K, ``task_type`` remains None (multiclass softmax path), loss stays CE."""
     clf = PytorchLightningClassifier(**_params())
     clf.fit(multiclass_data["X_train"], multiclass_data["y_train"])
 
@@ -149,8 +141,7 @@ def test_multiclass_fit_keeps_softmax_head(multiclass_data):
 
 
 def test_binary_predict_proba_shape_and_normalisation(binary_data):
-    """predict_proba returns (N, 2), rows sum to 1.0, columns aligned
-    with sorted ``classes_``."""
+    """predict_proba returns (N, 2), rows sum to 1.0, columns aligned with sorted ``classes_``."""
     clf = PytorchLightningClassifier(**_params())
     clf.fit(binary_data["X_train"], binary_data["y_train"])
     proba = clf.predict_proba(binary_data["X_test"])
@@ -164,9 +155,8 @@ def test_binary_predict_proba_shape_and_normalisation(binary_data):
 
 
 def test_binary_predict_returns_class_labels(binary_data):
-    """predict() still returns ENTRIES of classes_ (F-01 preserved
-    through the F-05 refactor). For y in {0, 1} that's still {0, 1};
-    for y in {10, 20} it would be {10, 20}."""
+    """predict() still returns ENTRIES of classes_ (F-01 preserved through the F-05 refactor). For y in {0, 1} that's still {0, 1}; for y in {10, 20} it would be {10,
+    20}."""
     # Use non-dense labels to make the assertion meaningful.
     rng = np.random.default_rng(0)
     X = rng.normal(size=(160, 5)).astype(np.float32)
@@ -179,9 +169,7 @@ def test_binary_predict_returns_class_labels(binary_data):
 
 
 def test_binary_predict_proba_matches_sigmoid_p_eq_1_minus_p(binary_data):
-    """Column 0 must EXACTLY equal 1 - column 1 (no floating-point drift
-    from independent computations). This is a stricter check than the
-    row-sum assertion."""
+    """Column 0 must EXACTLY equal 1 - column 1 (no floating-point drift from independent computations). This is a stricter check than the row-sum assertion."""
     clf = PytorchLightningClassifier(**_params())
     clf.fit(binary_data["X_train"], binary_data["y_train"])
     proba = clf.predict_proba(binary_data["X_test"])

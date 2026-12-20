@@ -1,35 +1,35 @@
 """``Tabular1DCNNRegressor``: 1D-CNN over a correlation-ordered feature sequence.
 
 Source: 2nd_mechanisms-of-action-moa-prediction.md -- reshapes/orders continuous tabular features (gene-
-expression + cell-viability) along an axis and applies a 1D convolution to capture LOCAL higher-order
-interactions a plain MLP treats as unstructured (an MLP's first layer sees every feature pair with an
-independent weight; a 1D-CNN's kernel only sees a local window, forcing it to learn compact, reusable local
-patterns -- efficient when nearby features in the ordering are genuinely related, wasteful/noisy when the
-ordering is arbitrary). Feature ordering matters for this architecture to have any local structure to exploit
-at all: :func:`correlation_order_features` greedily chains features so consecutive positions in the ordering
-are highly correlated (a 1D analogue of correlation-based hierarchical-clustering reordering), giving the
-convolution meaningful adjacency to work with instead of an arbitrary column order.
+expression + cell-viability) along an axis and applies a 1D convolution to capture LOCAL higher-order interactions a plain MLP treats as unstructured (an MLP's
+first layer sees every feature pair with an independent weight; a 1D-CNN's kernel only sees a local window, forcing it to learn compact, reusable local patterns
+-- efficient when nearby features in the ordering are genuinely related, wasteful/noisy when the ordering is arbitrary). Feature ordering matters for this
+architecture to have any local structure to exploit at all: :func:`correlation_order_features` greedily chains features so consecutive positions in the ordering
+are highly correlated (a 1D analogue of correlation-based hierarchical-clustering reordering), giving the convolution meaningful adjacency to work with instead
+of an arbitrary column order.
 
-Standalone `nn.Module` + a self-contained training loop, NOT wired into mlframe's Lightning-based NN estimator
-infra (`training/neural/base`, `flat.py`) -- matching the precedent set by `FixedSparseLinear` (raw-PyTorch
-pieces for niche architectures where the full Lightning fit/predict loop isn't the right scope).
+Standalone `nn.Module` + a self-contained training loop, NOT wired into mlframe's Lightning-based NN estimator infra (`training/neural/base`, `flat.py`) --
+matching the precedent set by `FixedSparseLinear` (raw-PyTorch pieces for niche architectures where the full Lightning fit/predict loop isn't the right scope).
 """
 from __future__ import annotations
 
 from typing import List
 
 import numpy as np
+from mlframe._finite import all_finite
 import torch
 from sklearn.base import BaseEstimator, ClassifierMixin, RegressorMixin
 from sklearn.preprocessing import LabelEncoder
 from torch import nn
 from sklearn.utils.validation import check_is_fitted
 
+from ._finite_input import _preserve_torch_rng, _refuse_nonfinite_y
+
 
 def _finite_float32(X: np.ndarray) -> np.ndarray:
     """``X`` as float32, refusing NaN or inf: one non-finite cell turns the full-batch loss, every weight and every prediction into NaN without an error."""
     arr = np.asarray(X, dtype=np.float32)
-    if not np.isfinite(arr).all():
+    if not all_finite(arr):
         raise ValueError("Tabular1DCNN: X contains NaN or inf; impute upstream (the network does not mask missing values).")
     return arr
 
@@ -37,10 +37,9 @@ def _finite_float32(X: np.ndarray) -> np.ndarray:
 def correlation_order_features(X: np.ndarray) -> List[int]:
     """Greedily chain feature indices so adjacent positions in the returned order are highly correlated.
 
-    Starts from the feature most correlated (in absolute Pearson correlation, averaged over all others) with
-    the rest, then repeatedly appends whichever remaining feature is most correlated with the LAST placed
-    feature -- a cheap nearest-neighbor-chain heuristic giving a 1D-CNN's local kernel window genuine
-    adjacency structure to exploit, without the cost of full hierarchical clustering.
+    Starts from the feature most correlated (in absolute Pearson correlation, averaged over all others) with the rest, then repeatedly appends whichever remaining
+    feature is most correlated with the LAST placed feature -- a cheap nearest-neighbor-chain heuristic giving a 1D-CNN's local kernel window genuine adjacency
+    structure to exploit, without the cost of full hierarchical clustering.
 
     Parameters
     ----------
@@ -80,9 +79,8 @@ def correlation_order_features(X: np.ndarray) -> List[int]:
 class _Tabular1DCNNBackbone(nn.Module):
     """Shared conv stack: same architecture regression and classification heads sit on top of.
 
-    Factored out so both ``Tabular1DCNNRegressor`` and ``Tabular1DCNNClassifier`` reuse one
-    implementation of "1D-CNN over the correlation-ordered sequence" instead of duplicating it --
-    only the head (and loss) differs between the two tasks.
+    Factored out so both ``Tabular1DCNNRegressor`` and ``Tabular1DCNNClassifier`` reuse one implementation of "1D-CNN over the correlation-ordered sequence" instead
+    of duplicating it -- only the head (and loss) differs between the two tasks.
     """
 
     def __init__(self, n_channels: int = 16, kernel_size: int = 5) -> None:
@@ -162,12 +160,13 @@ class Tabular1DCNNRegressor(RegressorMixin, BaseEstimator):
         self.learning_rate = learning_rate
         self.random_state = random_state
 
+    @_preserve_torch_rng
     def fit(self, X: np.ndarray, y: np.ndarray) -> "Tabular1DCNNRegressor":
         """Correlation-order features, then train the 1D-CNN regressor with full-batch Adam/MSE."""
         if np.ndim(X) == 2:
             self.n_features_in_ = int(np.shape(X)[1])
         X_arr = _finite_float32(X)
-        y_arr = np.asarray(y, dtype=np.float32).reshape(-1)
+        y_arr = _refuse_nonfinite_y(y, "Tabular1DCNNRegressor")
 
         self.feature_order_ = correlation_order_features(X_arr)
         X_ordered = X_arr[:, self.feature_order_]
@@ -207,8 +206,7 @@ class Tabular1DCNNClassifier(ClassifierMixin, BaseEstimator):
 
     Same correlation-ordered 1D-CNN backbone (:func:`correlation_order_features` +
     :class:`_Tabular1DCNNBackbone`), swapping the regression head/MSE loss for a linear
-    ``n_classes``-wide head trained with cross-entropy -- binary and multiclass both go through the
-    same code path (binary is just ``n_classes == 2``).
+    ``n_classes``-wide head trained with cross-entropy -- binary and multiclass both go through the same code path (binary is just ``n_classes == 2``).
 
     Parameters
     ----------
@@ -231,6 +229,7 @@ class Tabular1DCNNClassifier(ClassifierMixin, BaseEstimator):
         self.learning_rate = learning_rate
         self.random_state = random_state
 
+    @_preserve_torch_rng
     def fit(self, X: np.ndarray, y: np.ndarray) -> "Tabular1DCNNClassifier":
         """Correlation-order features, then train the 1D-CNN classifier with full-batch Adam/cross-entropy."""
         if np.ndim(X) == 2:

@@ -5,22 +5,19 @@ near-perfectly correlated (always co-occur), each label's OWN raw predicted prob
 of "should this be in the top-K" than the PAIR's joint evidence; the source describes analytically deriving a
 combined-probability decision threshold and "closing gaps" between correlated labels' predicted ranks.
 
-Rather than re-deriving the source's analytical MAP@K threshold formula (error-prone to generalize correctly
-outside MAP@7's exact combinatorics, as the source's own critique flags), this module uses an empirically
-safer mechanism with the same effect: detect near-perfectly co-occurring label pairs from TRAIN co-occurrence
-statistics, then at inference average each detected pair's predicted scores together -- pulling a correlated
-pair's ranks toward each other (their joint evidence), which is exactly what "closing the gap between
-correlated labels' predicted ranks" means, without depending on a metric-specific closed-form derivation.
+Rather than re-deriving the source's analytical MAP@K threshold formula (error-prone to generalize correctly outside MAP@7's exact combinatorics, as the
+source's own critique flags), this module uses an empirically safer mechanism with the same effect: detect near-perfectly co-occurring label pairs from TRAIN
+co-occurrence statistics, then at inference average each detected pair's predicted scores together -- pulling a correlated pair's ranks toward each other (their
+joint evidence), which is exactly what "closing the gap between correlated labels' predicted ranks" means, without depending on a metric-specific closed-form
+derivation.
 
 Extension: real label sets often have GROUPS of 3+ mutually co-occurring labels (e.g. several product
-variants of one underlying event), not just pairs. Pairwise detection alone still flags every edge inside
-such a group, but ``label_correlation_rerank``'s pairwise loop processes those overlapping pairs sequentially
-and the LAST pair touching a label wins (documented above) -- for a 3-way group this silently drops one
-member's contribution to the averaged score instead of computing the true group mean. ``detect_correlated_-
-label_groups`` merges overlapping pairs (union-find) into groups so the group's mean is computed once, over
-all members at once. ``optimize_group_blend_weight`` additionally lets each group's blend weight (how much of
-the group mean vs. the label's own score to use) be tuned per-group via a small CV grid search against a real
-ranking metric (LRAP by default) instead of always using a fixed full average (weight=1.0).
+variants of one underlying event), not just pairs. Pairwise detection alone still flags every edge inside such a group, but ``label_correlation_rerank``'s
+pairwise loop processes those overlapping pairs sequentially and the LAST pair touching a label wins (documented above) -- for a 3-way group this silently drops
+one member's contribution to the averaged score instead of computing the true group mean. ``detect_correlated_- label_groups`` merges overlapping pairs
+(union-find) into groups so the group's mean is computed once, over all members at once. ``optimize_group_blend_weight`` additionally lets each group's blend
+weight (how much of the group mean vs. the label's own score to use) be tuned per-group via a small CV grid search against a real ranking metric (LRAP by
+default) instead of always using a fixed full average (weight=1.0).
 """
 from __future__ import annotations
 
@@ -44,8 +41,7 @@ def detect_correlated_label_pairs(y_multilabel: np.ndarray, min_cooccurrence_rat
     min_cooccurrence_rate
         Minimum conditional co-occurrence rate (both directions) to flag a pair.
     min_support
-        Minimum number of rows where each label individually is present, to avoid flagging rare-label pairs
-        on too little evidence.
+        Minimum number of rows where each label individually is present, to avoid flagging rare-label pairs on too little evidence.
 
     Returns
     -------
@@ -56,10 +52,9 @@ def detect_correlated_label_pairs(y_multilabel: np.ndarray, min_cooccurrence_rat
     n_labels = y_arr.shape[1]
     counts = y_arr.sum(axis=0)
 
-    # a per-pair Python loop computing (y[:,i] & y[:,j]).sum() separately pays a full-array scan PER PAIR
-    # (O(n_labels^2) numpy calls, measured as the dominant cost: 41.6s cProfile total at n_labels=200/50000
-    # rows) -- a single matrix multiplication computes every pair's co-occurrence count at once (BLAS-backed,
-    # one call), since (y.T @ y)[i, j] is exactly count(label_i AND label_j) for a 0/1 matrix.
+    # a per-pair Python loop computing (y[:,i] & y[:,j]).sum() separately pays a full-array scan PER PAIR (O(n_labels^2) numpy calls, measured as the dominant cost:
+    # 41.6s cProfile total at n_labels=200/50000 rows) -- a single matrix multiplication computes every pair's co-occurrence count at once (BLAS-backed, one call),
+    # since (y.T @ y)[i, j] is exactly count(label_i AND label_j) for a 0/1 matrix.
     both_counts = y_arr.T @ y_arr
 
     pairs: List[Tuple[int, int]] = []
@@ -94,15 +89,13 @@ def label_correlation_rerank(
         Label-index pairs from :func:`detect_correlated_label_pairs` (or supplied directly). Always applied
         first, exactly as before -- pass ``[]`` to skip this stage entirely and use only ``correlated_groups``.
     correlated_groups
-        Opt-in. Label-index groups (size >= 2) from :func:`detect_correlated_label_groups`, applied AFTER
-        ``correlated_pairs``. Unlike the pairwise loop, each group's mean is computed once over ALL its
-        members simultaneously, so a 3+-way group is not corrupted by sequential pair overwrites. ``None``
-        (the default) leaves behavior bit-identical to the pairs-only path.
+        Opt-in. Label-index groups (size >= 2) from :func:`detect_correlated_label_groups`, applied AFTER ``correlated_pairs``. Unlike the pairwise loop, each group's
+        mean is computed once over ALL its members simultaneously, so a 3+-way group is not corrupted by sequential pair overwrites. ``None`` (the default) leaves
+        behavior bit-identical to the pairs-only path.
     group_weights
-        Opt-in, only used when ``correlated_groups`` is given. Maps a group tuple to a blend weight in
-        ``[0, 1]``: each member's new score is ``(1 - w) * own_score + w * group_mean``. A group absent from
-        this mapping (or when ``group_weights`` is ``None``) defaults to ``w=1.0`` (a full average, matching
-        the pairwise stage's behavior). See :func:`optimize_group_blend_weight` to tune ``w`` per group.
+        Opt-in, only used when ``correlated_groups`` is given. Maps a group tuple to a blend weight in ``[0, 1]``: each member's new score is ``(1 - w) * own_score +
+        w * group_mean``. A group absent from this mapping (or when ``group_weights`` is ``None``) defaults to ``w=1.0`` (a full average, matching the pairwise stage's
+        behavior). See :func:`optimize_group_blend_weight` to tune ``w`` per group.
 
     Returns
     -------
@@ -137,11 +130,9 @@ def label_correlation_rerank(
 def detect_correlated_label_groups(y_multilabel: np.ndarray, min_cooccurrence_rate: float = 0.9, min_support: int = 5) -> List[Tuple[int, ...]]:
     """Merge pairwise-detected co-occurring label edges into connected GROUPS of 3+ (or 2) mutually correlated labels.
 
-    Runs :func:`detect_correlated_label_pairs` for the pairwise edges, then union-finds overlapping pairs
-    into connected components -- e.g. edges ``(0, 1)``, ``(1, 2)``, ``(0, 2)`` all detected pairwise (because
-    every pair among 3 mutually co-occurring labels individually clears the threshold) merge into the single
-    group ``(0, 1, 2)``, so downstream reranking can average all 3 members at once instead of the sequential
-    pairwise loop's "last pair wins" corruption.
+    Runs :func:`detect_correlated_label_pairs` for the pairwise edges, then union-finds overlapping pairs into connected components -- e.g. edges ``(0, 1)``, ``(1,
+    2)``, ``(0, 2)`` all detected pairwise (because every pair among 3 mutually co-occurring labels individually clears the threshold) merge into the single group
+    ``(0, 1, 2)``, so downstream reranking can average all 3 members at once instead of the sequential pairwise loop's "last pair wins" corruption.
 
     Parameters
     ----------
@@ -211,14 +202,11 @@ def optimize_group_blend_weight(
 ) -> Dict[Tuple[int, ...], float]:
     """Per-group CV grid search for the blend weight in :func:`label_correlation_rerank`'s ``group_weights``.
 
-    A fixed simple average (``w=1.0``) is a reasonable default, but it is not always metric-optimal: when a
-    group's individual raw scores are less noisy than the source's simulation study assumed, a partial blend
-    (``0 < w < 1``) can rank better than either the raw scores (``w=0``) or the full average (``w=1``). This
-    does a small grid search per group, evaluated via K-fold CV on ``metric_fn`` (default: label ranking
-    average precision, LRAP) so the chosen weight is not overfit to one row split. Groups are optimized one
-    at a time, in the given order, each holding previously-optimized groups' weights fixed (coordinate
-    ascent) -- correlated groups are typically disjoint in practice, so this is exact when they don't share
-    label indices.
+    A fixed simple average (``w=1.0``) is a reasonable default, but it is not always metric-optimal: when a group's individual raw scores are less noisy than the
+    source's simulation study assumed, a partial blend (``0 < w < 1``) can rank better than either the raw scores (``w=0``) or the full average (``w=1``). This does
+    a small grid search per group, evaluated via K-fold CV on ``metric_fn`` (default: label ranking average precision, LRAP) so the chosen weight is not overfit to
+    one row split. Groups are optimized one at a time, in the given order, each holding previously-optimized groups' weights fixed (coordinate ascent) -- correlated
+    groups are typically disjoint in practice, so this is exact when they don't share label indices.
 
     Parameters
     ----------
@@ -260,13 +248,10 @@ def optimize_group_blend_weight(
         for w in weight_grid:
             candidate_weights = dict(weights)
             candidate_weights[group] = float(w)
-            # Rerank ALL previously-optimized groups too (not just the one under test), each still using
-            # its own already-decided weight via `candidate_weights` -- otherwise the CV score being
-            # searched here is computed against a scores array where earlier groups are left as raw
-            # (unblended) scores, which does not match what `label_correlation_rerank(...,
-            # correlated_groups=all_groups, group_weights=weights)` will actually produce once every group
-            # is genuinely applied together. This is what makes the search a real coordinate ascent instead
-            # of silently degrading to "each group tuned independently".
+            # Rerank ALL previously-optimized groups too (not just the one under test), each still using its own already-decided weight via `candidate_weights` -- otherwise
+            # the CV score being searched here is computed against a scores array where earlier groups are left as raw (unblended) scores, which does not match what
+            # `label_correlation_rerank(..., correlated_groups=all_groups, group_weights=weights)` will actually produce once every group is genuinely applied together. This
+            # is what makes the search a real coordinate ascent instead of silently degrading to "each group tuned independently".
             candidate_groups = [*weights.keys(), group]
             fold_scores = []
             for fold in range(n_splits):

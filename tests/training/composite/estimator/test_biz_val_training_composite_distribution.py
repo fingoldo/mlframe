@@ -1,17 +1,12 @@
 """biz_value tests for ``CompositeDistributionEstimator``.
 
-The win: on a HETEROSCEDASTIC target the composite predictive distribution (a
-dense per-quantile fan that learns the input-dependent spread) achieves a LOWER
-mean CRPS than a homoscedastic-Gaussian baseline (mean +/- a single constant
-std), AND its per-quantile pinball coverage is near-nominal.
+The win: on a HETEROSCEDASTIC target the composite predictive distribution (a dense per-quantile fan that learns the input-dependent spread) achieves a LOWER
+mean CRPS than a homoscedastic-Gaussian baseline (mean +/- a single constant std), AND its per-quantile pinball coverage is near-nominal.
 
-CRPS is strictly proper, so a distribution that correctly narrows where the noise
-is small and widens where it is large strictly beats one with a fixed width. A
-regression that flattens the per-input spread (e.g. heads collapsing to the mean)
-trips this test by losing the CRPS gap.
+CRPS is strictly proper, so a distribution that correctly narrows where the noise is small and widens where it is large strictly beats one with a fixed width. A
+regression that flattens the per-input spread (e.g. heads collapsing to the mean) trips this test by losing the CRPS gap.
 
-Uses a real pinball-capable inner if LightGBM is installed; otherwise an
-``importorskip`` keeps CI green without hard-requiring the dep.
+Uses a real pinball-capable inner if LightGBM is installed; otherwise an ``importorskip`` keeps CI green without hard-requiring the dep.
 """
 
 from __future__ import annotations
@@ -29,8 +24,7 @@ from mlframe.training.composite.distributional import (
 def _heteroscedastic_xy(n: int = 4000, seed: int = 0):
     """y = 2*base + eps(base), where the noise std GROWS with |base|.
 
-    The conditional spread is input-dependent, so a constant-width predictor
-    cannot be calibrated everywhere -- exactly where the composite distribution
+    The conditional spread is input-dependent, so a constant-width predictor cannot be calibrated everywhere -- exactly where the composite distribution
     (per-quantile, hence per-input width) wins.
     """
     rng = np.random.default_rng(seed)
@@ -44,9 +38,8 @@ def _heteroscedastic_xy(n: int = 4000, seed: int = 0):
 def _homoscedastic_gaussian_crps(mu: np.ndarray, sd: float, y: np.ndarray) -> float:
     """Closed-form CRPS of N(mu_i, sd) vs y_i (Gneiting & Raftery 2007), mean.
 
-    CRPS(N(mu,sd), y) = sd * [ z*(2*Phi(z) - 1) + 2*phi(z) - 1/sqrt(pi) ],
-    z = (y - mu)/sd. This is the homoscedastic-Gaussian baseline: one constant
-    std for every row.
+    CRPS(N(mu,sd), y) = sd * [ z*(2*Phi(z) - 1) + 2*phi(z) - 1/sqrt(pi) ], z = (y - mu)/sd. This is the homoscedastic-Gaussian baseline: one constant std for every
+    row.
     """
     z = (y - mu) / sd
     crps = sd * (z * (2.0 * norm.cdf(z) - 1.0) + 2.0 * norm.pdf(z) - 1.0 / np.sqrt(np.pi))
@@ -81,8 +74,7 @@ def test_biz_val_distribution_beats_homoscedastic_gaussian_crps():
 
     crps_dist = est.crps(X, y)
 
-    # Homoscedastic baseline: predicted mean = the distribution's median head,
-    # single std = the global residual std (the best a constant-width model can do).
+    # Homoscedastic baseline: predicted mean = the distribution's median head, single std = the global residual std (the best a constant-width model can do).
     mu = est.predict(X)
     sd = float(np.std(y - mu))
     crps_gauss = _homoscedastic_gaussian_crps(mu, sd, y)
@@ -95,9 +87,8 @@ def test_biz_val_distribution_beats_homoscedastic_gaussian_crps():
 def test_biz_val_distribution_per_quantile_coverage_near_nominal():
     """Empirical coverage P(y <= Q(q)) is near the nominal level q for each q.
 
-    A calibrated predictive distribution has the fraction of targets below its
-    q-quantile approximately equal to q. We check the dense grid: max absolute
-    deviation from nominal <= 0.10 (in-sample, dense-grid tolerance).
+    A calibrated predictive distribution has the fraction of targets below its q-quantile approximately equal to q. We check the dense grid: max absolute deviation
+    from nominal <= 0.10 (in-sample, dense-grid tolerance).
     """
     X, y = _heteroscedastic_xy()
     est = CompositeDistributionEstimator(

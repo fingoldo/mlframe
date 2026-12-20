@@ -1,19 +1,15 @@
-"""FE_ROOT_A-5 (2026-08-05 audit): add_anchor_extrapolation_features -- the anchor module's flagship,
-most-used function -- had no numba-accelerated path, unlike its four siblings (anchor_residual_rmse_features,
-anchor_quadratic_extrapolation_features, anchor_ewm_features, anchor_density_features), which were all
+"""FE_ROOT_A-5 (2026-08-05 audit): add_anchor_extrapolation_features -- the anchor module's flagship, most-used function -- had no numba-accelerated path, unlike
+its four siblings (anchor_residual_rmse_features, anchor_quadratic_extrapolation_features, anchor_ewm_features, anchor_density_features), which were all
 explicitly converted from Python list append/pop to preallocated-buffer njit cores.
 
-Added ``_anchor_extrap_core`` (njit, mirrors the other four cores' pattern) plus a dispatch wrapper
-(``_anchor_features_for_segment_dispatch``) that routes to it when numba is available, falling back to the
-original ``_anchor_features_for_segment`` (now the documented numba-unavailable fallback) otherwise.
+Added ``_anchor_extrap_core`` (njit, mirrors the other four cores' pattern) plus a dispatch wrapper (``_anchor_features_for_segment_dispatch``) that routes to
+it when numba is available, falling back to the original ``_anchor_features_for_segment`` (now the documented numba-unavailable fallback) otherwise.
 
-These tests pin the njit core's output against the original pure-Python per-segment walk across varied
-scenarios (sparse/dense anchors, K_slope edge cases, NaN-poisoned labels, single/no anchors, grouped
-input). ``rows_since``/``last_anchor_value`` are plain row copies -- exact equality. The slope/extrapolation
-outputs involve a floating-point reduction (OLS sums), and the njit core runs under the module's
-``_ANCHOR_FASTMATH`` (reassoc/contract/arcp/afn) like its four siblings -- so, mirroring
-``test_cpx_anchor_ewm_spatial_dispersion_identity.py``'s own convention for this exact fastmath set, those
-are compared with ``atol=1e-9`` rather than exact equality.
+These tests pin the njit core's output against the original pure-Python per-segment walk across varied scenarios (sparse/dense anchors, K_slope edge cases,
+NaN-poisoned labels, single/no anchors, grouped input). ``rows_since``/``last_anchor_value`` are plain row copies -- exact equality. The slope/extrapolation
+outputs involve a floating-point reduction (OLS sums), and the njit core runs under the module's ``_ANCHOR_FASTMATH`` (reassoc/contract/arcp/afn) like its four
+siblings -- so, mirroring ``test_cpx_anchor_ewm_spatial_dispersion_identity.py``'s own convention for this exact fastmath set, those are compared with
+``atol=1e-9`` rather than exact equality.
 """
 
 from __future__ import annotations
@@ -44,7 +40,7 @@ def test_njit_core_matches_python_fallback_bit_identical(K_slope, anchor_rate, s
     label, is_anchor = _make_stream(rng, n, anchor_rate, nan_rate=0.1)
 
     python_ref = _anchor_features_for_segment(label, is_anchor, K_slope)
-    dispatched = add_anchor_extrapolation_features(label, is_anchor, K_slope=K_slope)
+    dispatched = add_anchor_extrapolation_features(label, is_anchor, K_slope=K_slope, strictly_past=False)
 
     np.testing.assert_array_equal(dispatched["rows_since_last_anchor"], python_ref["rows_since"])
     np.testing.assert_array_equal(dispatched["last_anchor_value"], python_ref["last_anchor_value"])
@@ -58,7 +54,7 @@ def test_njit_core_matches_python_fallback_no_anchors():
     label = np.full(n, np.nan)
     is_anchor = np.zeros(n, dtype=bool)
     python_ref = _anchor_features_for_segment(label, is_anchor, K_slope=3)
-    dispatched = add_anchor_extrapolation_features(label, is_anchor, K_slope=3)
+    dispatched = add_anchor_extrapolation_features(label, is_anchor, K_slope=3, strictly_past=False)
     assert np.isnan(dispatched["rows_since_last_anchor"]).all()
     np.testing.assert_array_equal(dispatched["rows_since_last_anchor"], python_ref["rows_since"])
 
@@ -71,7 +67,7 @@ def test_njit_core_matches_python_fallback_single_anchor():
     label[10] = 3.5
     is_anchor[10] = True
     python_ref = _anchor_features_for_segment(label, is_anchor, K_slope=5)
-    dispatched = add_anchor_extrapolation_features(label, is_anchor, K_slope=5)
+    dispatched = add_anchor_extrapolation_features(label, is_anchor, K_slope=5, strictly_past=False)
     np.testing.assert_allclose(dispatched["last_anchor_local_slope_K5"], python_ref["local_slope"], atol=1e-9, rtol=0)
     np.testing.assert_allclose(dispatched["linear_extrap_pred_K5"], python_ref["linear_extrap_pred"], atol=1e-9, rtol=0)
     assert dispatched["linear_extrap_pred_K5"][30] == 3.5
@@ -86,7 +82,7 @@ def test_njit_core_matches_python_fallback_grouped(seed):
     label, is_anchor = _make_stream(rng, n, anchor_rate=0.15, nan_rate=0.05)
     group_ids = rng.integers(0, 4, n)
 
-    dispatched = add_anchor_extrapolation_features(label, is_anchor, group_ids, K_slope=4)
+    dispatched = add_anchor_extrapolation_features(label, is_anchor, group_ids, K_slope=4, strictly_past=False)
 
     expected = {
         "rows_since_last_anchor": np.full(n, np.nan),

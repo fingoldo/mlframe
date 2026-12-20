@@ -1,9 +1,7 @@
 """Regression: an MRMR pickle produced BEFORE a constructor param existed must re-FIT
-without AttributeError. ``__setstate__`` injected defaults only for the hand-maintained
-legacy roster (a subset of the ~460 ctor params); the rest were never injected, and the
-fit path reads many via bare ``self.<param>`` (e.g. ``self.dtype`` at _fit_impl_core), so a
-resurrected old pickle raised ``AttributeError`` on the next fit. The fix overlays every
-ctor default the roster did not cover.
+without AttributeError. ``__setstate__`` injected defaults only for the hand-maintained legacy roster (a subset of the ~460 ctor params); the rest were never
+injected, and the fit path reads many via bare ``self.<param>`` (e.g. ``self.dtype`` at _fit_impl_core), so a resurrected old pickle raised ``AttributeError``
+on the next fit. The fix overlays every ctor default the roster did not cover.
 """
 
 from __future__ import annotations
@@ -13,8 +11,7 @@ import pandas as pd
 
 from mlframe.feature_selection.filters.mrmr import MRMR
 
-# Bare-``self.<param>`` reads on the fit path (not guarded by getattr); absent from the
-# legacy roster, so a pickle predating them would crash the re-fit pre-fix.
+# Bare-``self.<param>`` reads on the fit path (not guarded by getattr); absent from the legacy roster, so a pickle predating them would crash the re-fit pre-fix.
 _PARAMS_PREDATING_ROSTER = ("dtype", "extra_x_shuffling", "fe_max_steps", "min_occupancy", "baseline_npermutations")
 
 

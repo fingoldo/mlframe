@@ -1,7 +1,6 @@
 """Bench: per-group Python-loop dispatch vs whole-batch njit for LTR metrics @200k.
 
-Each of dcg_at_k / expected_reciprocal_rank / hit_at_k / precision_at_k loops
-over groups in Python and dispatches a single-group njit kernel per group. At
+Each of dcg_at_k / expected_reciprocal_rank / hit_at_k / precision_at_k loops over groups in Python and dispatches a single-group njit kernel per group. At
 n=200k with ~20k groups that is ~20k Python->njit dispatches per metric.
 """
 import scipy.stats  # noqa: F401  (py3.14 ABI prewarm before mlframe import)
@@ -13,8 +12,7 @@ import io
 
 from mlframe._bench_timing_shared import best_of_median_seconds as best
 
-# ``mlframe.metrics.core`` native-segfaults at import on py3.14 (eager numba warmup),
-# so load the leaf module directly, bypassing the package ``__init__`` chain.
+# ``mlframe.metrics.core`` native-segfaults at import on py3.14 (eager numba warmup), so load the leaf module directly, bypassing the package ``__init__`` chain.
 import importlib.util
 import os
 import sys

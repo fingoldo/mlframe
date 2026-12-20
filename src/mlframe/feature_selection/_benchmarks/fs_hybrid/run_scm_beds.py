@@ -2,16 +2,13 @@
 
 The three legs answer different questions and are kept in separate results files on purpose:
 
-* the **real** leg (`run_phase0`) asks whether selection pays on data nobody generated, where no ground
-  truth exists and the only comparator is `all-features`;
+* the **real** leg (`run_phase0`) asks whether selection pays on data nobody generated, where no ground truth exists and the only comparator is `all-features`;
 * the **adversarial** leg (`run_synth_control`) asks whether the real leg's verdict is about real data or
   about the downstream model, using beds whose truth is hand-written alongside their generator;
-* this leg asks what a method RECOVERS when the answer key is derived from the structural model that
-  produced the data, so support recovery is a fact rather than an annotation, and each bed's ceiling is
-  calibrated rather than incidental.
+* this leg asks what a method RECOVERS when the answer key is derived from the structural model that produced the data, so support recovery is a fact rather
+  than an annotation, and each bed's ceiling is calibrated rather than incidental.
 
-Pooling them would average over three different questions, which is why the runner writes each to its own
-file and the analysis reports them separately.
+Pooling them would average over three different questions, which is why the runner writes each to its own file and the analysis reports them separately.
 
     python -m mlframe.feature_selection._benchmarks.fs_hybrid.run_scm_beds --seeds 20
 """

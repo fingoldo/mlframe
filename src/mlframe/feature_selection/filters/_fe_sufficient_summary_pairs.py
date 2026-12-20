@@ -1,14 +1,12 @@
 """Pair-level residual test for the sufficient-summary early stop.
 
-The early stop in ``_fe_sufficient_summary`` argues that no engineered feature can help when no raw column carries information about the
-residual. That holds for a feature built from ONE column. A feature built from TWO columns can carry information about the residual
-while each column alone carries none (a product, an XOR), because the data-processing inequality bounds the joint ``I(r; raws)``, not the
-per-column marginals. This module closes the gap: it scores the joint MI of the residual with every pair of raw columns and compares the
-best pair with a Bonferroni-corrected chi-square ceiling over the number of pairs.
+The early stop in ``_fe_sufficient_summary`` argues that no engineered feature can help when no raw column carries information about the residual. That holds
+for a feature built from ONE column. A feature built from TWO columns can carry information about the residual while each column alone carries none (a product,
+an XOR), because the data-processing inequality bounds the joint ``I(r; raws)``, not the per-column marginals. This module closes the gap: it scores the joint
+MI of the residual with every pair of raw columns and compares the best pair with a Bonferroni-corrected chi-square ceiling over the number of pairs.
 
-The pair grid is coarse (``PAIR_BINS`` levels per column) so the table stays dense at moderate row counts, and the chi-square null
-``2 n MI ~ chi2(df)`` holds. A false alarm only keeps the FE search running, which is the safe direction; a too-high ceiling can only fall back
-to the old behaviour.
+The pair grid is coarse (``PAIR_BINS`` levels per column) so the table stays dense at moderate row counts, and the chi-square null ``2 n MI ~ chi2(df)`` holds.
+A false alarm only keeps the FE search running, which is the safe direction; a too-high ceiling can only fall back to the old behaviour.
 """
 
 from __future__ import annotations
@@ -30,8 +28,7 @@ logger = logging.getLogger(__name__)
 PAIR_BINS = 5  # levels per raw column in the pair grid: 5 x 5 x 10 cells stay dense at a few thousand rows
 PAIR_ALPHA = 0.001  # family-wise level of the pair ceiling, split over the pairs (Bonferroni); a real interaction clears it by a wide margin
 PAIR_WORK_BUDGET = 4_000_000_000  # pair-rows scored per check on the CPU: a few seconds on a multi-core host
-# The GPU backend uses the same budget: the row count decides whether the check runs at all, so a backend choice from the host's tuning
-# cache must not change it.
+# The GPU backend uses the same budget: the row count decides whether the check runs at all, so a backend choice from the host's tuning cache must not change it.
 PAIR_WORK_BUDGET_GPU = PAIR_WORK_BUDGET
 PAIR_MIN_ROWS = 1500  # fewer rows than this cannot certify a pair: the caller keeps the FE search running
 BLOCK_COLS = 256  # raw columns per streamed block: two blocks of int8 codes are all that is held at once

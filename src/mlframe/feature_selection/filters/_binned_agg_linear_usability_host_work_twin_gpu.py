@@ -25,6 +25,7 @@ from ._binned_agg_linear_usability import (
     _BATCH,
     _MAX_DRAWS,
     _MIN_DRAWS,
+    _cell_level_keep,
     _gain,
     _pair_state,
     _rows_to_host,
@@ -379,13 +380,14 @@ def linear_usability_keeps_dev(X: Any, srcs: Any, cands: dict, y_cls: Any, cell_
         cand = _standardised(sampled[name] if sampled is not None else _rows_to_host(codes, rows_dev if rows_dev is not None and hasattr(codes, "get") else state["rows"]))
         if not cand.any():
             continue
-        per_fold = _gain(prep, cand[prep["order"]])
-        gain = float(per_fold.mean())
-        if gain <= 0.0 or gain <= 2.0 * float(per_fold.std(ddof=1)) / math.sqrt(per_fold.size):
+        cand_s = cand[prep["order"]]
+        cell_means = np.bincount(cells_s, weights=cand_s, minlength=n_cells) / cell_counts
+        gain = _cell_level_keep(prep, state["sums"], cell_means, _gain(prep, cand_s))
+        if gain is None:
             continue
         names.append(name)
         gains.append(gain)
-        means.append(np.bincount(cells_s, weights=cand[prep["order"]], minlength=n_cells) / cell_counts)
+        means.append(cell_means)
     if not names:
         return set()
     total = int(min(_MAX_DRAWS, max(_MIN_DRAWS, math.ceil(2.0 / level)))) if level > 0 else _MAX_DRAWS

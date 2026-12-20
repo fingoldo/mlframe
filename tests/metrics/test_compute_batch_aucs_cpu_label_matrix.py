@@ -1,9 +1,8 @@
 """``compute_batch_aucs`` on the CPU backend must accept the (N, M) one-vs-rest label matrix its GPU twin accepts.
 
-The per-class report builds an (N, K) label matrix for multiclass / multilabel targets and an (N, 1) one for binary. The CPU loop handed the
-whole matrix to ``fast_aucs`` for every column, which takes one 1-D label vector, so every call raised (a numba TypingError when compiled, a
-ValueError interpreted). The report swallowed it at debug level and quietly used the slower per-class path, and with JIT disabled that path
-returned NaN for every class.
+The per-class report builds an (N, K) label matrix for multiclass / multilabel targets and an (N, 1) one for binary. The CPU loop handed the whole matrix to
+``fast_aucs`` for every column, which takes one 1-D label vector, so every call raised (a numba TypingError when compiled, a ValueError interpreted). The report
+swallowed it at debug level and quietly used the slower per-class path, and with JIT disabled that path returned NaN for every class.
 """
 
 from __future__ import annotations

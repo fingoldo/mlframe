@@ -2,39 +2,28 @@
 
 WHY THIS LAYER
 --------------
-Pure VERIFICATION layer (no new prod features). L52 pinned the L1..L51
-roster + composite all-on smoke. L53 (partial_fit) and L54 (FE
-provenance / get_fe_report) shipped between then and now. Layer 55
-re-verifies the cumulative roster has grown, that the composite all-on
-kitchen-sink still fits inside a tighter < 60s budget when partial_fit
-is wired into the same path, AND that L54's fe_provenance_ DataFrame
-covers BOTH raw and engineered features under the composite all-on
-configuration (not just under the L54 hybrid_orth-only fixture).
+Pure VERIFICATION layer (no new prod features). L52 pinned the L1..L51 roster + composite all-on smoke. L53 (partial_fit) and L54 (FE provenance /
+get_fe_report) shipped between then and now. Layer 55 re-verifies the cumulative roster has grown, that the composite all-on kitchen-sink still fits inside a
+tighter < 60s budget when partial_fit is wired into the same path, AND that L54's fe_provenance_ DataFrame covers BOTH raw and engineered features under the
+composite all-on configuration (not just under the L54 hybrid_orth-only fixture).
 
 CONTRACTS PINNED
 ----------------
 C1. Cumulative roster size: at least 54 prior layer biz_value test
-    modules are discoverable on disk -- one per shipped layer including
-    L6..L54 plus the named modules (``extreme``, ``hard_cases``,
-    ``ultra``, ``multiway_synergy``, ``quality_metrics``). Catches a
-    silent removal of a layer's biz_value file.
+    modules are discoverable on disk -- one per shipped layer including L6..L54 plus the named modules (``extreme``, ``hard_cases``, ``ultra``,
+    ``multiway_synergy``, ``quality_metrics``). Catches a silent removal of a layer's biz_value file.
 
 C2. All-on smoke: enable every FE switch + DCD + cluster_aggregate on
-    the kitchen-sink, then drive the run through ``partial_fit`` (L53)
-    instead of a plain ``fit``. The composite must complete inside a
-    60s wall-clock budget on this fixture size and shape.
+    the kitchen-sink, then drive the run through ``partial_fit`` (L53) instead of a plain ``fit``. The composite must complete inside a 60s wall-clock budget on
+    this fixture size and shape.
 
 C3. Provenance integration: after the composite all-on
-    ``partial_fit`` run, the L54 ``fe_provenance_`` DataFrame must hold
-    BOTH ``origin == 'raw'`` rows and at least one non-``raw`` row
-    (engineered features). Guards against a regression where the
-    composite fit silently bypasses the provenance population step
-    (e.g. partial_fit -> fit but provenance only populated on a
+    ``partial_fit`` run, the L54 ``fe_provenance_`` DataFrame must hold BOTH ``origin == 'raw'`` rows and at least one non-``raw`` row (engineered features). Guards
+    against a regression where the composite fit silently bypasses the provenance population step (e.g. partial_fit -> fit but provenance only populated on a
     different code path).
 
-NEVER xfail. If the composite fit raises, under-fits, or fails to
-populate fe_provenance_ for both raw + engineered, fix prod / the
-fixture -- do not relax the contract.
+NEVER xfail. If the composite fit raises, under-fits, or fails to populate fe_provenance_ for both raw + engineered, fix prod / the fixture -- do not relax the
+contract.
 """
 
 from __future__ import annotations
@@ -55,10 +44,8 @@ warnings.filterwarnings("ignore")
 
 
 def _kitchen_sink(seed: int = 42, n: int = 2000):
-    """Smaller kitchen-sink than L52's (n=2000 vs n=3000) so the < 60s
-    composite-fit budget under partial_fit is enforceable on CI. Same
-    column schema as L52 so the FE switches see the same dtype mix
-    (cat_region / cat_user / numeric / threshold)."""
+    """Smaller kitchen-sink than L52's (n=2000 vs n=3000) so the < 60s composite-fit budget under partial_fit is enforceable on CI. Same column schema as L52 so the FE
+    switches see the same dtype mix (cat_region / cat_user / numeric / threshold)."""
     rng = np.random.default_rng(seed)
     n_users = 50
     user_ids = np.array([f"U_{i:03d}" for i in range(n_users)])
@@ -154,9 +141,7 @@ def _all_fe_kwargs():
 
 
 class TestLayer55_CumulativeRosterSize:
-    """At least 54 prior layer biz_value test modules must be present on
-    disk. Catches a silent prune of a shipped layer's test file.
-    """
+    """At least 54 prior layer biz_value test modules must be present on disk. Catches a silent prune of a shipped layer's test file."""
 
     def test_at_least_54_prior_layer_test_modules_on_disk(self):
         """At least 54 prior layer biz_value test modules (flat + themed-subpackage) are present on disk."""
@@ -178,9 +163,8 @@ class TestLayer55_CumulativeRosterSize:
 
 
 class TestLayer55_CompositeAllOnViaPartialFit:
-    """The composite kitchen-sink with every FE / DCD / auto switch on
-    must complete via L53's partial_fit() inside < 60s AND populate
-    L54's fe_provenance_ with both raw and engineered rows."""
+    """The composite kitchen-sink with every FE / DCD / auto switch on must complete via L53's partial_fit() inside < 60s AND populate L54's fe_provenance_ with both
+    raw and engineered rows."""
 
     def test_partial_fit_all_on_completes_under_60s_and_populates_provenance(self):
         """The composite all-on partial_fit completes within 60s and populates fe_provenance_ with raw + engineered rows."""
@@ -191,9 +175,8 @@ class TestLayer55_CompositeAllOnViaPartialFit:
         kwargs = dict(
             verbose=0,
             interactions_max_order=1,
-            # An all-FE-on composite needs an FE budget: fe_max_steps=0 is the unconditional "no feature
-            # engineering at all" contract and outranks every family flag merged in below, so this fit was
-            # raw-only and the assertions about engineered columns / provenance had nothing to measure.
+            # An all-FE-on composite needs an FE budget: fe_max_steps=0 is the unconditional "no feature engineering at all" contract and outranks every family flag merged in
+            # below, so this fit was raw-only and the assertions about engineered columns / provenance had nothing to measure.
             fe_max_steps=1,
             random_seed=0,
             fe_ntop_features=60,
@@ -205,13 +188,10 @@ class TestLayer55_CompositeAllOnViaPartialFit:
         kwargs.update(_all_fe_kwargs())
         m = MRMR(**kwargs)
 
-        # Drive the composite through partial_fit() (L53). First call ->
-        # initialises and fits on the batch (equivalent to fit() per
-        # Layer 53 C1 contract).
+        # Drive the composite through partial_fit() (L53). First call -> initialises and fits on the batch (equivalent to fit() per Layer 53 C1 contract).
         m.partial_fit(X, y)
 
-        # C2: L54 fe_provenance_ DataFrame must be populated and carry
-        # BOTH raw and engineered rows under the all-on configuration.
+        # C2: L54 fe_provenance_ DataFrame must be populated and carry BOTH raw and engineered rows under the all-on configuration.
         assert hasattr(m, "fe_provenance_"), (
             "MRMR.partial_fit() must populate fe_provenance_ at the end "
             "of the underlying fit() call (L54 default-ON contract holds "
@@ -243,9 +223,8 @@ def _build_layer55_all_on_fit():
     kwargs = dict(
         verbose=0,
         interactions_max_order=1,
-        # An all-FE-on composite needs an FE budget: fe_max_steps=0 is the unconditional "no feature
-        # engineering at all" contract and outranks every family flag merged in below, so this fit was
-        # raw-only and the assertions about engineered columns / provenance had nothing to measure.
+        # An all-FE-on composite needs an FE budget: fe_max_steps=0 is the unconditional "no feature engineering at all" contract and outranks every family flag merged in
+        # below, so this fit was raw-only and the assertions about engineered columns / provenance had nothing to measure.
         fe_max_steps=1,
         random_seed=0,
         fe_ntop_features=60,
@@ -262,18 +241,11 @@ def _build_layer55_all_on_fit():
 class TestLayer55_ProvenanceAuditTrail:
     """Regression sensor for the produced-recipes audit ledger.
 
-    ``fe_provenance_`` is an AUDIT TRAIL, not a survivor list: it must
-    surface every engineered column the FE stages PRODUCED this fit, even
-    the ones the greedy CMI screen / accuracy gate / cross-stage dedup
-    dropped before support finalisation. Pre-fix, ``fe_provenance_`` drained
-    only the post-reconciliation survivor rosters, so on a kitchen-sink
-    frame where the screen keeps the strongest ~5 of ~18 produced columns
-    the ledger reported only 3-5 mechanisms -- the audit / pickle-replay
-    path could no longer recover which mechanism produced each engineered
-    column. The fix snapshots the full produced set into
-    ``_produced_recipes_`` before the screen runs and emits one ledger row
-    per produced column (survivors keep their greedy rank; screened-out
-    columns get support_rank == -1).
+    ``fe_provenance_`` is an AUDIT TRAIL, not a survivor list: it must surface every engineered column the FE stages PRODUCED this fit, even the ones the greedy CMI
+    screen / accuracy gate / cross-stage dedup dropped before support finalisation. Pre-fix, ``fe_provenance_`` drained only the post-reconciliation survivor
+    rosters, so on a kitchen-sink frame where the screen keeps the strongest ~5 of ~18 produced columns the ledger reported only 3-5 mechanisms -- the audit /
+    pickle-replay path could no longer recover which mechanism produced each engineered column. The fix snapshots the full produced set into ``_produced_recipes_``
+    before the screen runs and emits one ledger row per produced column (survivors keep their greedy rank; screened-out columns get support_rank == -1).
     """
 
     def test_provenance_covers_every_produced_recipe(self):
@@ -295,8 +267,7 @@ class TestLayer55_ProvenanceAuditTrail:
         survivors = {str(c) for c in (getattr(m, "_engineered_features_", []) or [])}
         produced = {str(r.name) for r in (getattr(m, "_produced_recipes_", []) or []) if getattr(r, "name", None) is not None}
         dropped = produced - survivors
-        # The kitchen-sink frame is built so the screen keeps only the
-        # strongest handful of the produced columns -> at least one drop.
+        # The kitchen-sink frame is built so the screen keeps only the strongest handful of the produced columns -> at least one drop.
         assert dropped, (
             "expected at least one produced engineered column to be "
             "screened out on the kitchen-sink frame; if every produced "
@@ -321,8 +292,7 @@ class TestLayer55_ProvenanceAuditTrail:
 
     def test_survivor_rosters_stay_subset_of_feature_names_out(self):
         """Per-mechanism survivor rosters stay a subset of get_feature_names_out(); no screened-out name leaks in."""
-        # The audit-trail completion must NOT leak screened-out names into
-        # the user-facing survivor rosters (the layer28 subset contract).
+        # The audit-trail completion must NOT leak screened-out names into the user-facing survivor rosters (the layer28 subset contract).
         m, _ = _build_layer55_all_on_fit()
         names_out = set(map(str, m.get_feature_names_out()))
         for attr in (

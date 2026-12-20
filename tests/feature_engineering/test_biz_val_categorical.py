@@ -1,8 +1,6 @@
-"""biz_val tests for ``mlframe.feature_engineering.categorical`` --
-``compute_countaggs`` + ``get_countaggs_names``.
+"""biz_val tests for ``mlframe.feature_engineering.categorical`` -- ``compute_countaggs`` + ``get_countaggs_names``.
 
-Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN that
-locks in the categorical-aggregate contract. Naming:
+Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN that locks in the categorical-aggregate contract. Naming:
 ``test_biz_val_categorical_<fn>_<scenario>``.
 """
 
@@ -29,9 +27,8 @@ def _make_cat_series(n=200, n_unique=5, seed=42):
 
 
 def test_biz_val_categorical_compute_countaggs_returns_fixed_length_vector():
-    """``compute_countaggs`` must produce a fixed-length feature
-    vector regardless of input series length. This is the headline
-    "arbitrary categorical -> fixed numeric vector" contract."""
+    """``compute_countaggs`` must produce a fixed-length feature vector regardless of input series length. This is the headline "arbitrary categorical -> fixed numeric
+    vector" contract."""
     from mlframe.feature_engineering.categorical import (
         compute_countaggs,
         get_countaggs_names,
@@ -43,16 +40,13 @@ def test_biz_val_categorical_compute_countaggs_returns_fixed_length_vector():
     out_long = compute_countaggs(arr_long)
     names = get_countaggs_names()
     assert len(out_short) == len(out_long), f"output dim must be invariant to input length; short={len(out_short)}, long={len(out_long)}"
-    # Names length must match output length (contract for downstream
-    # column-naming).
+    # Names length must match output length (contract for downstream column-naming).
     assert len(names) == len(out_short), f"get_countaggs_names() must match compute_countaggs output length; got names={len(names)}, output={len(out_short)}"
 
 
 @pytest.mark.parametrize("n_unique", [2, 5, 10, 50])
 def test_biz_val_categorical_compute_countaggs_handles_cardinality(n_unique):
-    """Must handle low / medium / high cardinality without changing
-    output shape. Catches regressions where the aggregator grows
-    unbounded with unique count."""
+    """Must handle low / medium / high cardinality without changing output shape. Catches regressions where the aggregator grows unbounded with unique count."""
     from mlframe.feature_engineering.categorical import (
         compute_countaggs,
         get_countaggs_names,
@@ -65,8 +59,7 @@ def test_biz_val_categorical_compute_countaggs_handles_cardinality(n_unique):
 
 
 def test_biz_val_categorical_compute_countaggs_top_n_changes_output_shape():
-    """``counts_top_n=3`` must produce MORE features than ``=1`` --
-    each extra top-N entry contributes count + value pair."""
+    """``counts_top_n=3`` must produce MORE features than ``=1`` -- each extra top-N entry contributes count + value pair."""
     from mlframe.feature_engineering.categorical import get_countaggs_names
 
     names_n1 = get_countaggs_names(counts_top_n=1)
@@ -75,11 +68,9 @@ def test_biz_val_categorical_compute_countaggs_top_n_changes_output_shape():
 
 
 def test_biz_val_categorical_compute_countaggs_normalize_changes_values():
-    """``counts_normalize=True/False`` must produce DIFFERENT
-    aggregate values (normalisation divides counts by n).
+    """``counts_normalize=True/False`` must produce DIFFERENT aggregate values (normalisation divides counts by n).
 
-    The output may contain a MIX of numeric counts AND string top-
-    values; element-wise equality check tolerates that."""
+    The output may contain a MIX of numeric counts AND string top-values; element-wise equality check tolerates that."""
     from mlframe.feature_engineering.categorical import compute_countaggs
 
     arr = _make_cat_series(n=300, n_unique=5)
@@ -102,15 +93,13 @@ def test_biz_val_categorical_compute_countaggs_normalize_changes_values():
 
 
 def test_biz_val_categorical_compute_countaggs_singleton_series_smoke():
-    """Edge case: single-value series must not crash. Catches
-    regressions in the unique-count == 1 branch."""
+    """Edge case: single-value series must not crash. Catches regressions in the unique-count == 1 branch."""
     from mlframe.feature_engineering.categorical import compute_countaggs, get_countaggs_names
 
     arr = pd.Series(["only_value"] * 100, name="cat")
     out = compute_countaggs(arr)
-    # Behavioural: single-unique-value series must NOT crash AND the value tuple length must match the names
-    # returned by the symmetric get_countaggs_names() call. is_not_None alone passed even when the function
-    # silently emitted a value tuple whose length disagreed with the canonical name list (a real bug class - the
+    # Behavioural: single-unique-value series must NOT crash AND the value tuple length must match the names returned by the symmetric get_countaggs_names() call.
+    # is_not_None alone passed even when the function silently emitted a value tuple whose length disagreed with the canonical name list (a real bug class - the
     # downstream tabular concat aligns by position, so a mismatch silently misaligns columns).
     assert out is not None, "compute_countaggs returned None on singleton-unique input"
     assert len(out) > 0, "compute_countaggs returned empty output on singleton-unique input"
@@ -124,9 +113,8 @@ def test_biz_val_categorical_compute_countaggs_singleton_series_smoke():
 def test_biz_val_categorical_compute_countaggs_top_n_zero_smoke():
     """``counts_top_n=0`` must complete cleanly (no top-N features included). Catches regression in the zero-branch.
 
-    The corresponding ``get_countaggs_names()`` invocation must yield zero entries with top-N suffix conventions
-    (`_top_value_*` / `_top_count_*`) when top-N is disabled. A bare ``out is not None`` check would pass even if
-    the function silently emitted top-N positions in the value list despite the disable flags."""
+    The corresponding ``get_countaggs_names()`` invocation must yield zero entries with top-N suffix conventions (`_top_value_*` / `_top_count_*`) when top-N is
+    disabled. A bare ``out is not None`` check would pass even if the function silently emitted top-N positions in the value list despite the disable flags."""
     from mlframe.feature_engineering.categorical import compute_countaggs, get_countaggs_names
 
     arr = _make_cat_series(n=200, n_unique=5)
@@ -153,8 +141,7 @@ def test_biz_val_categorical_compute_countaggs_top_n_zero_smoke():
 
 
 def test_biz_val_categorical_get_countaggs_names_no_duplicates():
-    """``get_countaggs_names()`` must return unique names -- duplicates
-    would create columns that collide in a downstream DataFrame."""
+    """``get_countaggs_names()`` must return unique names -- duplicates would create columns that collide in a downstream DataFrame."""
     from mlframe.feature_engineering.categorical import get_countaggs_names
 
     names = get_countaggs_names()

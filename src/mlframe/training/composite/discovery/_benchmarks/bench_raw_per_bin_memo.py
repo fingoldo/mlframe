@@ -1,31 +1,22 @@
 """Wall-time bench: raw-y per-bin baseline -- per-base refit vs fit-once + re-bin.
 
-When the regime-aware gate is ON (``per_bin_n_bins>0``), ``_tiny_model_rerank``
-needs a per-bin raw-y RMSE baseline for every distinct base column. The raw-y
-tiny model is trained on the FULL feature matrix and is INDEPENDENT of the
-per-base ``bin_var`` -- only the per-bin quantile re-aggregation differs across
-bases. The legacy path refit the K-fold raw-y model once PER BASE
-(``_tiny_cv_rmse_raw_y(..., bin_var=base)``), so B distinct bases paid B *
-cv_folds LightGBM/Ridge fits. The new path fits the raw-y model ONCE
-(``return_fold_preds=True``) and re-bins the cached per-fold predictions per
-base via ``_per_bin_from_fold_preds`` -- 1 * cv_folds fits + B cheap re-binnings.
+When the regime-aware gate is ON (``per_bin_n_bins>0``), ``_tiny_model_rerank`` needs a per-bin raw-y RMSE baseline for every distinct base column. The raw-y
+tiny model is trained on the FULL feature matrix and is INDEPENDENT of the per-base ``bin_var`` -- only the per-bin quantile re-aggregation differs across
+bases. The legacy path refit the K-fold raw-y model once PER BASE (``_tiny_cv_rmse_raw_y(..., bin_var=base)``), so B distinct bases paid B * cv_folds
+LightGBM/Ridge fits. The new path fits the raw-y model ONCE (``return_fold_preds=True``) and re-bins the cached per-fold predictions per base via
+``_per_bin_from_fold_preds`` -- 1 * cv_folds fits + B cheap re-binnings.
 
-This bench times the whole B-base per-bin sweep for both paths, warmed once and
-repeated several times (min-of-reps reported to suppress scheduler noise). It
-also asserts bit-identity (each base's per-bin array is exactly equal between
-the two paths) so a future "just refit per base again" cannot silently diverge.
+This bench times the whole B-base per-bin sweep for both paths, warmed once and repeated several times (min-of-reps reported to suppress scheduler noise). It
+also asserts bit-identity (each base's per-bin array is exactly equal between the two paths) so a future "just refit per base again" cannot silently diverge.
 
-The win scales with B (specs-per-distinct-base): each extra distinct base saves
-one full K-fold raw-y fit. Off by default (``per_bin_n_bins=0``) so this is a
+The win scales with B (specs-per-distinct-base): each extra distinct base saves one full K-fold raw-y fit. Off by default (``per_bin_n_bins=0``) so this is a
 perf option, realised only when the regime gate is enabled.
 
-MEASURED (this Windows host, py3.14, n=8000 F=12 B=6 cv_folds=3 n_bins=8,
-family='lightgbm', 5 reps, min-of-reps wall):
+MEASURED (this Windows host, py3.14, n=8000 F=12 B=6 cv_folds=3 n_bins=8, family='lightgbm', 5 reps, min-of-reps wall):
   old (refit per base):  ~882 ms
   new (fit once+re-bin): ~160 ms   (~5.5x; saves B-1 full K-fold raw-y fits)
   bit-identical per-bin: True
-Host-relative; the DIRECTION new <= old AND bit-identical per-bin is the
-invariant the paired test pins. The factor grows with B (distinct bases).
+Host-relative; the DIRECTION new <= old AND bit-identical per-bin is the invariant the paired test pins. The factor grows with B (distinct bases).
 
 Usage::
 

@@ -1,15 +1,12 @@
 """The per-member backend memo must key on the env it reads, and must not memoise a transient failure.
 
-`_per_member_use_numba` carried an `@lru_cache` keyed on `(elements_per_member, n_groups, ndim)` while its
-body read `MLFRAME_PER_MEMBER_BACKEND` and `MLFRAME_PER_MEMBER_AUTOTUNE` and consulted the per-host
-`KernelTuningCache` file -- none of which were in the key. The first call at a given shape froze whatever
-the env said at that moment, and a later override was silently discarded.
+`_per_member_use_numba` carried an `@lru_cache` keyed on `(elements_per_member, n_groups, ndim)` while its body read `MLFRAME_PER_MEMBER_BACKEND` and
+`MLFRAME_PER_MEMBER_AUTOTUNE` and consulted the per-host `KernelTuningCache` file -- none of which were in the key. The first call at a given shape froze
+whatever the env said at that moment, and a later override was silently discarded.
 
-The same body ended in a bare `except Exception` returning the element-count heuristic, so a momentary
-lookup failure -- the tuning JSON being rewritten by a concurrent sweep, a Windows file lock from another
-mlframe process, a transient nvidia-smi fault -- pinned that heuristic for the shape for the rest of the
-process. The module's own docstring measures the two backends 5-18x apart across the 2-D regime, so a wrong
-verdict there is not cosmetic.
+The same body ended in a bare `except Exception` returning the element-count heuristic, so a momentary lookup failure -- the tuning JSON being rewritten by a
+concurrent sweep, a Windows file lock from another mlframe process, a transient nvidia-smi fault -- pinned that heuristic for the shape for the rest of the
+process. The module's own docstring measures the two backends 5-18x apart across the 2-D regime, so a wrong verdict there is not cosmetic.
 """
 
 from __future__ import annotations

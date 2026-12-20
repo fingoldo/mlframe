@@ -1,10 +1,9 @@
 """The fit-cache fingerprints are the same value in any process, and their only instability costs a miss, never a wrong hit.
 
-The cache key decides whether a fit is reused, so a fingerprint that varied between processes would either recompute needlessly or, far worse,
-collide. It is built with blake2b over sampled bytes: no ``hash()`` of a string, no dict ordering, nothing salted. The one edge that is not
-value-stable is float bytes, where ``-0.0`` and ``0.0`` compare equal but hash apart, as do NaNs with different payloads. That direction is a
-MISS, an extra fit, never a wrong reuse, which is why it is left alone; this records the reasoning so it is not re-derived, and pins the part
-that actually matters.
+The cache key decides whether a fit is reused, so a fingerprint that varied between processes would either recompute needlessly or, far worse, collide. It is
+built with blake2b over sampled bytes: no ``hash()`` of a string, no dict ordering, nothing salted. The one edge that is not value-stable is float bytes, where
+``-0.0`` and ``0.0`` compare equal but hash apart, as do NaNs with different payloads. That direction is a MISS, an extra fit, never a wrong reuse, which is why
+it is left alone; this records the reasoning so it is not re-derived, and pins the part that actually matters.
 """
 
 from __future__ import annotations

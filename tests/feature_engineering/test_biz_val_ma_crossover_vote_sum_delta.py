@@ -1,9 +1,8 @@
 """biz_value test for ``ma_crossover_features``'s ``vote_sum_delta`` output.
 
 Source: extension of "MA-crossover difference and sign-comparison features" -- the row-over-row CHANGE in
-``vote_sum`` (momentum-of-momentum) should spike distinctly AT a regime-shift ONSET moment (many pairs
-flipping direction simultaneously), whereas the raw ``vote_sum`` level itself changes slowly/smoothly
-during an already-established trend and doesn't single out the onset row.
+``vote_sum`` (momentum-of-momentum) should spike distinctly AT a regime-shift ONSET moment (many pairs flipping direction simultaneously), whereas the raw
+``vote_sum`` level itself changes slowly/smoothly during an already-established trend and doesn't single out the onset row.
 """
 
 from __future__ import annotations
@@ -85,18 +84,14 @@ def _consensus_false_flip_rate(vote_sum: np.ndarray, trend_sign: np.ndarray) -> 
 
 
 def test_biz_val_ma_crossover_short_window_weight_power_reduces_false_flips_vs_equal_weight():
-    # Synthetic: the price level is a deterministic drift ramp (slope alternates sign every `segment`
-    # bars -- a regime-switching trend) plus STATIONARY i.i.d. observation noise added ON TOP of the
-    # ramp (not cumsummed together with it -- `cumsum(rate + noise)` would turn the noise itself into an
-    # unbounded random walk that swamps the trend at every window length, defeating any pair-weighting).
-    # A rolling mean of window w recovers the ramp's slope (up to a small lag term) while shrinking the
-    # noise's contribution by ~1/sqrt(w). The short windows here (2,3,4,5) barely average any noise away
-    # -- each short-short vote is close to a coin flip -- while every pair anchored on the single long
-    # window (100) averages the noise down enough to track the true drift direction reliably. Weighting
-    # each pair by its OWN short leg raised to a power (short_window_weight_power) still discriminates
-    # within the 2/3/4/5 short-leg values themselves (2**2=4 vs 5**2=25, a 6.25x spread) enough to
-    # measurably suppress the noisiest (short=2) pairs' influence on the consensus vote relative to equal
-    # weighting (verified stable across many random seeds during development).
+    # Synthetic: the price level is a deterministic drift ramp (slope alternates sign every `segment` bars -- a regime-switching trend) plus STATIONARY i.i.d.
+    # observation noise added ON TOP of the ramp (not cumsummed together with it -- `cumsum(rate + noise)` would turn the noise itself into an unbounded random walk
+    # that swamps the trend at every window length, defeating any pair-weighting). A rolling mean of window w recovers the ramp's slope (up to a small lag term) while
+    # shrinking the noise's contribution by ~1/sqrt(w). The short windows here (2,3,4,5) barely average any noise away -- each short-short vote is close to a coin
+    # flip -- while every pair anchored on the single long window (100) averages the noise down enough to track the true drift direction reliably. Weighting each pair
+    # by its OWN short leg raised to a power (short_window_weight_power) still discriminates within the 2/3/4/5 short-leg values themselves (2**2=4 vs 5**2=25, a
+    # 6.25x spread) enough to measurably suppress the noisiest (short=2) pairs' influence on the consensus vote relative to equal weighting (verified stable across
+    # many random seeds during development).
     """Biz val ma crossover short window weight power reduces false flips vs equal weight."""
     rng = np.random.default_rng(7)
     n = 3000

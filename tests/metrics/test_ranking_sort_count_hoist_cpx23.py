@@ -3,16 +3,12 @@
 Pins the identity that the production multi-k kernel
 ``_summary_batched_kernel`` already hoists out of the per-k loop:
 
-(a) the predicted-order argsort and the ideal-order sort are computed ONCE
-    per group and reused across every k (not re-sorted per k), and
+(a) the predicted-order argsort and the ideal-order sort are computed ONCE per group and reused across every k (not re-sorted per k), and
 (b) ``n_rel_total`` is counted ONCE per group before the per-k loop.
 
-If a future change re-introduces a per-k re-sort or re-count, the numbers do
-not change (still bit-identical) but the perf win is lost; this test guards
-the CORRECTNESS contract that the hoisted form must equal both the per-call
-``_ndcg_one_query`` reference and a naive re-sort-per-k kernel, exactly (==),
-on random + tied-relevance + zero-relevance(NaN) queries. The exactness here
-is what licenses the hoist: identical output, so it is safe to compute once.
+If a future change re-introduces a per-k re-sort or re-count, the numbers do not change (still bit-identical) but the perf win is lost; this test guards the
+CORRECTNESS contract that the hoisted form must equal both the per-call ``_ndcg_one_query`` reference and a naive re-sort-per-k kernel, exactly (==), on
+random + tied-relevance + zero-relevance(NaN) queries. The exactness here is what licenses the hoist: identical output, so it is safe to compute once.
 """
 
 from __future__ import annotations

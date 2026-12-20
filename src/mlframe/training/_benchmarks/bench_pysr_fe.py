@@ -1,8 +1,7 @@
 """Bench the PySR FE upgrade vs legacy defaults.
 
-Run from the repo root with src/ on PYTHONPATH (mlframe uses the src-layout so a
-plain ``python -m mlframe...`` fails with ModuleNotFoundError unless the package
-is pip-installed in editable mode):
+Run from the repo root with src/ on PYTHONPATH (mlframe uses the src-layout so a plain ``python -m mlframe...`` fails with ModuleNotFoundError unless the
+package is pip-installed in editable mode):
 
 .. code-block:: bash
 
@@ -13,15 +12,12 @@ is pip-installed in editable mode):
 Synthetic ground-truth: ``y = 3*sin(x1) + log(|x2|+1) - 0.5*x3**2 + noise``
 with 5 extra noise features. Measures, per configuration:
 
-- Wall time (PySR fit only, Julia warm-up amortised by a 10s dummy fit before
-  the first measured run).
+- Wall time (PySR fit only, Julia warm-up amortised by a 10s dummy fit before the first measured run).
 - Holdout RMSE of the best-scoring equation on a 1000-row held-out split.
-- Form rediscovery: did the equation string mention ``sin``, ``log``/``safe_log``,
-  ``square``/``x*x``? Each found = 1; max 3.
+- Form rediscovery: did the equation string mention ``sin``, ``log``/``safe_log``, ``square``/``x*x``? Each found = 1; max 3.
 
 Configurations:
-1. legacy_defaults -- procs=1, no batching, niter=200, precision=32 (mimics the
-   pipeline.py defaults BEFORE this audit wave).
+1. legacy_defaults -- procs=1, no batching, niter=200, precision=32 (mimics the pipeline.py defaults BEFORE this audit wave).
 2. new_minimal -- new env / batching / multithread defaults + minimal preset.
 3. new_standard -- new defaults + standard preset (the in-suite default).
 4. new_physics -- new defaults + physics preset.
@@ -30,8 +26,7 @@ Output:
 - Markdown table to stdout.
 - Same table appended to ``tests/perf/results/bench_pysr_fe_<UTC-timestamp>.md``.
 
-Skips with a clear WARN if Julia / PySR isn't installed -- bench is a profiler
-not a gate.
+Skips with a clear WARN if Julia / PySR isn't installed -- bench is a profiler not a gate.
 """
 from __future__ import annotations
 

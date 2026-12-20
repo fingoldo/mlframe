@@ -1,11 +1,9 @@
-"""Entity/time-keyed FE (state_duration / recency_aggregation), applied at the same pre-encoding
-point as ``_categorical_composite_fe.py`` -- both need ``group_ids``, which the suite already
-resolves via the FeaturesAndTargetsExtractor but never threaded this far before.
+"""Entity/time-keyed FE (state_duration / recency_aggregation), applied at the same pre-encoding point as ``_categorical_composite_fe.py`` -- both need
+``group_ids``, which the suite already resolves via the FeaturesAndTargetsExtractor but never threaded this far before.
 
-Unlike the categorical composite steps, these are pure functions of (values, group_ids, order) with
-NO fit-time state to persist: predict-time replay just re-runs the same computation against the
-predict frame's own group_ids/timestamps (also resolved via the FTE). No metadata bookkeeping needed
-beyond the config itself.
+Unlike the categorical composite steps, these are pure functions of (values, group_ids, order) with NO fit-time state to persist: predict-time replay just
+re-runs the same computation against the predict frame's own group_ids/timestamps (also resolved via the FTE). No metadata bookkeeping needed beyond the config
+itself.
 
 Per-entity state (duration counters, recency windows) restarts at each entity's own first row --
 nothing carries over from a different entity or across the train/val/test split boundary.
@@ -51,13 +49,11 @@ def apply_entity_time_composite_fe(
 ) -> tuple:
     """Generate state_duration / recency_aggregation columns on train/val/test, opt-in per ``config``.
 
-    When ``metadata`` is given, persists the exact column lists/params used so ``predict.py`` can
-    replay identically via ``replay_entity_time_composite_fe`` without needing the original config
-    object (which isn't otherwise available at predict time).
+    When ``metadata`` is given, persists the exact column lists/params used so ``predict.py`` can replay identically via ``replay_entity_time_composite_fe`` without
+    needing the original config object (which isn't otherwise available at predict time).
 
-    ``group_ids``/``timestamps`` are FULL-LENGTH (pre-split) arrays aligned to the original input
-    frame; sliced here by ``train_idx``/``val_idx``/``test_idx`` to align with each split's own rows.
-    No-op entirely when ``group_ids`` is ``None`` (no FeaturesAndTargetsExtractor resolved a group key).
+    ``group_ids``/``timestamps`` are FULL-LENGTH (pre-split) arrays aligned to the original input frame; sliced here by ``train_idx``/``val_idx``/``test_idx`` to
+    align with each split's own rows. No-op entirely when ``group_ids`` is ``None`` (no FeaturesAndTargetsExtractor resolved a group key).
     """
     state_cols = list(getattr(config, "state_duration_columns", None) or [])
     recency_cols = list(getattr(config, "recency_aggregation_columns", None) or [])
@@ -155,9 +151,8 @@ def _build_entity_time_columns(df: Any, g: Any, t: Any, config: Any, state_cols:
 
 
 class _ReplayConfig:
-    """Duck-typed config stand-in built from persisted ``metadata`` -- the real
-    ``PreprocessingExtensionsConfig`` instance used at fit time isn't otherwise available at predict
-    time (only its fitted artifacts are, via ``extensions_pipeline``/``datetime_methods``-style keys)."""
+    """Duck-typed config stand-in built from persisted ``metadata`` -- the real ``PreprocessingExtensionsConfig`` instance used at fit time isn't otherwise available
+    at predict time (only its fitted artifacts are, via ``extensions_pipeline``/``datetime_methods``-style keys)."""
 
     def __init__(self, metadata: dict):
         self.state_duration_columns = metadata.get("state_duration_columns") or []
@@ -175,9 +170,8 @@ def replay_entity_time_composite_fe(
     timestamps: Any,
     verbose: int = 0,
 ) -> Any:
-    """Predict-time replay: identical computation to ``apply_entity_time_composite_fe``, no fit-time
-    DISCOVERY state needed (pure function of the predict frame's own group_ids/timestamps) -- just the
-    column lists/params persisted onto ``metadata`` at fit time."""
+    """Predict-time replay: identical computation to ``apply_entity_time_composite_fe``, no fit-time DISCOVERY state needed (pure function of the predict frame's own
+    group_ids/timestamps) -- just the column lists/params persisted onto ``metadata`` at fit time."""
     if df is None or group_ids is None:
         return df
     config = _ReplayConfig(metadata)

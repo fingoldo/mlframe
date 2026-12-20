@@ -1,11 +1,8 @@
 """Unit + biz_value tests for ``composite.autoconfig.suggest_discovery_config``.
 
-The biz_value claim: on a synthetic TEMPORAL, RIGHT-SKEWED frame the suggester
-must (a) detect the monotone time column, (b) enable the chronological-order
-transforms, (c) add a tail-compressing skew y-transform, and (d) scale
-``mi_sample_n`` to the row count. On a plain small frame it must return
-CONSERVATIVE defaults (no time column, no TS transforms, full-train MI screen,
-no skew transform).
+The biz_value claim: on a synthetic TEMPORAL, RIGHT-SKEWED frame the suggester must (a) detect the monotone time column, (b) enable the chronological-order
+transforms, (c) add a tail-compressing skew y-transform, and (d) scale ``mi_sample_n`` to the row count. On a plain small frame it must return CONSERVATIVE
+defaults (no time column, no TS transforms, full-train MI screen, no skew transform).
 """
 
 from __future__ import annotations
@@ -22,8 +19,7 @@ from mlframe.training.composite.autoconfig import (
 
 
 def _temporal_right_skewed_frame(n: int = 60_000, seed: int = 0) -> pd.DataFrame:
-    """Frame with a monotone integer timestamp, a strong autoregressive lag
-    base, a couple of plain features, and a heavily right-skewed target."""
+    """Frame with a monotone integer timestamp, a strong autoregressive lag base, a couple of plain features, and a heavily right-skewed target."""
     rng = np.random.default_rng(seed)
     t = np.arange(n, dtype=np.float64)  # strictly monotone time index
     lag = np.cumsum(rng.normal(size=n)) * 0.3  # slow-moving AR base

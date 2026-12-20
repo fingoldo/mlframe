@@ -1,33 +1,26 @@
 """Fit-constant FE operand resident-device cache.
 
-Under ``MLFRAME_FE_GPU_STRICT`` the GPU twins are applied, but several of them re-upload the SAME host
-fit-constant operands (the label ``y``, the conditioning support ``z``, and the base feature columns the
-candidate matrices are built from) on EVERY call. An H2D instrumentation of a 250k F2 strict fit (monkeypatch
-of ``cupy.asarray``/``cupy.array`` logging shape/dtype/caller) showed the leak concretely: the fit-constant
-operands are uploaded dozens of times per fit (e.g. ``_resident_candidate_mi.py:153`` base operand columns
-80x / 140 MB, ``_orth_mi_backends.py:315`` y 54x / 86 MB, the ``_mi_greedy_cmi_fe`` y/z sites ~120x). The
-candidate matrices themselves are generated ON device (no host source) and are transient - they MUST NOT be
-cached. Only the fit-constant base operands / y / z are uploaded once and reused.
+Under ``MLFRAME_FE_GPU_STRICT`` the GPU twins are applied, but several of them re-upload the SAME host fit-constant operands (the label ``y``, the conditioning
+support ``z``, and the base feature columns the candidate matrices are built from) on EVERY call. An H2D instrumentation of a 250k F2 strict fit (monkeypatch of
+``cupy.asarray``/``cupy.array`` logging shape/dtype/caller) showed the leak concretely: the fit-constant operands are uploaded dozens of times per fit (e.g.
+``_resident_candidate_mi.py:153`` base operand columns 80x / 140 MB, ``_orth_mi_backends.py:315`` y 54x / 86 MB, the ``_mi_greedy_cmi_fe`` y/z sites ~120x). The
+candidate matrices themselves are generated ON device (no host source) and are transient - they MUST NOT be cached. Only the fit-constant base operands / y / z
+are uploaded once and reused.
 
-The cache is keyed PURELY on a content fingerprint (shape + dtype + a cheap copy-free O(n) content hash), NOT on
-the caller's role discriminator. An H2D audit of a 1M strict-resident fit (monkeypatch of ``resident_operand``
-counting misses by content signature) showed 615 MB / 90 ops - 65% of the operand H2D - were CROSS-ROLE
-re-uploads of IDENTICAL content: the label ``y`` is uploaded by ~6 roles (``cmi_y`` / ``card_y`` /
-``fixedyz_y`` / ``y_mi_classif`` / ``orth_uni_y`` / ``cmi_greedy_y_fixed``) and the conditioning support ``z``
-by 3 (``cmi_z`` / ``card_z`` / ``fixedyz_z``), each a separate upload under the old ``(role, shape, dtype)``
-key. Keying on the content signature collapses every same-content upload to ONE resident device buffer shared
-across all roles. The content hash is exactly what already guarded against id recycling (a recycled ``id()``
-with different VALUES aliasing a stale buffer), so keying on it directly is strictly safer than the old key.
-Operands are fit-constant INPUTS consumed READ-ONLY by the MI / CMI / entropy / ``.max()`` kernels (FE
-generation writes to fresh output buffers, never the operands - verified: no in-place mutation of any
-``resident_operand`` result), so one shared buffer per content is correct and selection-IDENTICAL.
+The cache is keyed PURELY on a content fingerprint (shape + dtype + a cheap copy-free O(n) content hash), NOT on the caller's role discriminator. An H2D audit
+of a 1M strict-resident fit (monkeypatch of ``resident_operand`` counting misses by content signature) showed 615 MB / 90 ops - 65% of the operand H2D - were
+CROSS-ROLE re-uploads of IDENTICAL content: the label ``y`` is uploaded by ~6 roles (``cmi_y`` / ``card_y`` / ``fixedyz_y`` / ``y_mi_classif`` / ``orth_uni_y``
+/ ``cmi_greedy_y_fixed``) and the conditioning support ``z`` by 3 (``cmi_z`` / ``card_z`` / ``fixedyz_z``), each a separate upload under the old ``(role, shape,
+dtype)`` key. Keying on the content signature collapses every same-content upload to ONE resident device buffer shared across all roles. The content hash is
+exactly what already guarded against id recycling (a recycled ``id()`` with different VALUES aliasing a stale buffer), so keying on it directly is strictly
+safer than the old key. Operands are fit-constant INPUTS consumed READ-ONLY by the MI / CMI / entropy / ``.max()`` kernels (FE generation writes to fresh output
+buffers, never the operands - verified: no in-place mutation of any ``resident_operand`` result), so one shared buffer per content is correct and
+selection-IDENTICAL.
 
-This mirrors the proven y/z resident cache in ``info_theory/_cmi_cuda.py`` (``_resident_upload`` /
-``_CMI_RESIDENT_CACHE``). On a hit the cached device array is returned; on a miss the operand is uploaded in the
-FINAL kernel dtype (so repeated ``astype`` collapse) and cached. Bounded by an LRU (the single COLDEST entry is
-evicted on overflow, NOT the whole table - a clear-all forces a re-upload storm of the still-hot operands);
-NEVER ``free_all_blocks`` (that is the mempool teardown's job). Cleared at FE-step teardown alongside the
-mempool free + the cmi resident cache.
+This mirrors the proven y/z resident cache in ``info_theory/_cmi_cuda.py`` (``_resident_upload`` / ``_CMI_RESIDENT_CACHE``). On a hit the cached device array is
+returned; on a miss the operand is uploaded in the FINAL kernel dtype (so repeated ``astype`` collapse) and cached. Bounded by an LRU (the single COLDEST entry
+is evicted on overflow, NOT the whole table - a clear-all forces a re-upload storm of the still-hot operands); NEVER ``free_all_blocks`` (that is the mempool
+teardown's job). Cleared at FE-step teardown alongside the mempool free + the cmi resident cache.
 
 Pickle-safe: this cache is module-level and NEVER stored on an MRMR instance (mirrors ``_cmi_cuda``'s note).
 """
@@ -46,12 +39,12 @@ import numpy as _np
 from mlframe.utils.log_throttle import log_throttle
 
 from . import _fe_placement_ledger as _ledger
+from ._device_row_split import split_rows
 
 logger = logging.getLogger(__name__)
 
-# _FE_RESIDENT_OPERANDS used to be read/evicted
-# with no lock while multi_gpu_fe_batch_mi's ThreadPoolExecutor calls into it concurrently from every
-# device thread - the same unlocked-cache class flagged repeatedly elsewhere this audit wave.
+# _FE_RESIDENT_OPERANDS used to be read/evicted with no lock while multi_gpu_fe_batch_mi's ThreadPoolExecutor calls into it concurrently from every device
+# thread - the same unlocked-cache class flagged repeatedly elsewhere this audit wave.
 _FE_RESIDENT_OPERANDS_LOCK = threading.RLock()
 
 try:
@@ -59,9 +52,8 @@ try:
 
     @_njit(cache=True, nogil=True)
     def _njit_content_hash(words: "_np.ndarray", tail: "_np.ndarray") -> int:
-        """MurmurHash3-finalizer-mixed 64-bit hash over a buffer viewed as uint64 words + <=7 tail bytes.
-        Copy-free (numba reads the array buffer directly) and ~3x the ``hash(tobytes())`` fallback (677 vs
-        2054 us on a 300k-f64 operand) with strong avalanche so the stale-alias collision guard is preserved."""
+        """MurmurHash3-finalizer-mixed 64-bit hash over a buffer viewed as uint64 words + <=7 tail bytes. Copy-free (numba reads the array buffer directly) and ~3x the
+        ``hash(tobytes())`` fallback (677 vs 2054 us on a 300k-f64 operand) with strong avalanche so the stale-alias collision guard is preserved."""
         h = _np.uint64(1469598103934665603)
         prime = _np.uint64(1099511628211)
         for i in range(words.shape[0]):
@@ -82,14 +74,12 @@ except Exception as e:  # best-effort: numba optional; the tobytes fallback belo
     logger.debug("numba unavailable, falling back to tobytes-based content hash: %s", e)
     _njit_content_hash = None
 
-# Copy-free content hash. The signature must O(n)-hash the WHOLE operand buffer to guard against a
-# same-shape/dtype operand with different VALUES aliasing a stale device buffer (see resident_operand). The old
-# ``hash(host.tobytes())`` walked the buffer AND allocated a full host copy first (an ~8 MB tobytes churn for a
-# 1M-row f64 operand). ``xxh3_64`` walks the array buffer directly via the buffer protocol - no intermediate
-# bytes copy - at ~8x the throughput, and stays in the SAME 64-bit collision domain as the old key (shape +
-# dtype-str still split the space; a 64-bit content hash collides no more than Python's siphash-based
-# ``hash(bytes)`` did), so keying on it is exactly as safe against a stale-buffer alias. If xxhash is absent, or
-# the array is not C-contiguous (buffer protocol would reject it), fall back to the original tobytes hash.
+# Copy-free content hash. The signature must O(n)-hash the WHOLE operand buffer to guard against a same-shape/dtype operand with different VALUES aliasing a stale
+# device buffer (see resident_operand). The old ``hash(host.tobytes())`` walked the buffer AND allocated a full host copy first (an ~8 MB tobytes churn for a
+# 1M-row f64 operand). ``xxh3_64`` walks the array buffer directly via the buffer protocol - no intermediate bytes copy - at ~8x the throughput, and stays in the
+# SAME 64-bit collision domain as the old key (shape + dtype-str still split the space; a 64-bit content hash collides no more than Python's siphash-based
+# ``hash(bytes)`` did), so keying on it is exactly as safe against a stale-buffer alias. If xxhash is absent, or the array is not C-contiguous (buffer protocol
+# would reject it), fall back to the original tobytes hash.
 _xxh3_64: Optional[Callable] = None
 try:
     import xxhash as _xxhash
@@ -100,7 +90,12 @@ except Exception as e:  # nosec B110 - xxhash optional: correctness identical vi
 
 
 def _content_hash(host: Any) -> int:
-    """O(n) content hash of a host operand, copy-free when possible (see module note on the collision domain)."""
+    """O(n) content hash of a host operand, copy-free when possible (see module note on the collision domain).
+
+    Accepted risk: the key is 64 bits (the key also carries shape and dtype), so two same-shape same-dtype operands whose hashes collide
+    would share a stale device buffer, with probability about 2**-64 per pair. This is deliberate for a per-upload hot path; the sibling
+    ``_fe_accuracy_gate._baseline_cv_key`` uses a 128-bit-or-wider digest because a wrong hit there returns a cached score for a whole fit.
+    """
     if _xxh3_64 is not None and host.flags["C_CONTIGUOUS"]:
         return int(_xxh3_64(host))
     # xxhash-absent fallback: copy-free njit word hash (~3x the tobytes path) when the array is C-contiguous.
@@ -113,18 +108,13 @@ def _content_hash(host: Any) -> int:
     return hash(host.tobytes())
 
 
-# HASH MEMO (.md #6): the docstring below used to
-# document this as unaddressed - "the fit-constant y/z are re-hashed on every role's call". A full
-# caller-side handle-threading rewrite (upload y/z ONCE at the FE-step entry and hand every one of
-# the ~9 documented roles the same resident cupy array by reference) would touch every call site in
-# this file AND _cmi_cuda.py; instead, memoize the O(n) HASH itself keyed on the host array's id(),
-# mirroring the identical id()-plus-weakref-plus-shape/dtype guard convention
-# info_theory._cmi_cuda._cmi_forder_view already uses for its own per-fit cache. When the SAME y/z
-# object is handed to ``resident_operand``/``resident_qbin_codes`` across every role each round (the
-# common case: same dtype request, already contiguous -> ``np.asarray``/``astype(copy=False)``/
-# ``ascontiguousarray`` all return the identical object, not a fresh copy), the hash is computed
-# ONCE per fit instead of once per role-call. A recycled id (the original array GC'd, a new one
-# allocated at the same address) fails the ``ref() is host`` check and falls back to a full
+# HASH MEMO (.md #6): the docstring below used to document this as unaddressed - "the fit-constant y/z are re-hashed on every role's call". A full caller-side
+# handle-threading rewrite (upload y/z ONCE at the FE-step entry and hand every one of the ~9 documented roles the same resident cupy array by reference) would
+# touch every call site in this file AND _cmi_cuda.py; instead, memoize the O(n) HASH itself keyed on the host array's id(), mirroring the identical
+# id()-plus-weakref-plus-shape/dtype guard convention info_theory._cmi_cuda._cmi_forder_view already uses for its own per-fit cache. When the SAME y/z object is
+# handed to ``resident_operand``/``resident_qbin_codes`` across every role each round (the common case: same dtype request, already contiguous ->
+# ``np.asarray``/``astype(copy=False)``/ ``ascontiguousarray`` all return the identical object, not a fresh copy), the hash is computed ONCE per fit instead of
+# once per role-call. A recycled id (the original array GC'd, a new one allocated at the same address) fails the ``ref() is host`` check and falls back to a full
 # recompute - never a stale hash for different content.
 import weakref as _weakref
 
@@ -163,9 +153,8 @@ def _content_probe(host: Any) -> bytes:
 
 
 def _content_hash_memoized(host: Any) -> int:
-    """``_content_hash(host)``, memoized on ``id(host)`` with a weakref+shape/dtype recycled-id guard.
-    Falls back to a full recompute whenever the object identity, shape, or dtype does not match the
-    cached entry (a genuinely different array, or the SAME id recycled with different content)."""
+    """``_content_hash(host)``, memoized on ``id(host)`` with a weakref+shape/dtype recycled-id guard. Falls back to a full recompute whenever the object identity,
+    shape, or dtype does not match the cached entry (a genuinely different array, or the SAME id recycled with different content)."""
     key = id(host)
     with _HASH_MEMO_LOCK:
         ent = _HASH_MEMO.get(key)
@@ -193,14 +182,16 @@ def clear_hash_memo() -> None:
 # content signature (shape + dtype-str + content hash)  ->  device_array. OrderedDict gives O(1) LRU: hits
 # move-to-end (hot), overflow pops the front (coldest).
 _FE_RESIDENT_OPERANDS: "OrderedDict" = OrderedDict()
-_RESIDENT_BYTES = [0]  # bytes held by _FE_RESIDENT_OPERANDS, kept under its lock at every insert / pop / clear (the eviction check summed all entries on every upload: 245 us at 190 entries)
+_RESIDENT_BYTES = [
+    0
+]  # bytes held by _FE_RESIDENT_OPERANDS, kept under its lock at every insert / pop / clear (the eviction check summed all entries on every upload: 245 us at 190 entries)
 _BIGGEST_SEEN = [0]  # the largest operand uploaded so far (an upper bound of any entry's size; only grows)
 
-# Bound: content-keyed, so entries == DISTINCT fit-constant operands live this fit. A 1M strict-resident fit
-# touched 118 distinct contents (~330 MB) over its lifetime; 192 holds that whole working set with headroom so
-# nothing hot is ever evicted (and the operands are <=200k-row subsample columns, a few MB each -> ~330 MB of
-# VRAM worst case, comfortable alongside the chunked candidate buffers on a 4 GB card). On overflow the LRU
-# evicts only the single coldest entry (a fit-scoped re-upload of that one if reused), never the whole table.
+
+# Bound: content-keyed, so entries == DISTINCT fit-constant operands live this fit. A 1M strict-resident fit touched 118 distinct contents (~330 MB) over its
+# lifetime; 192 holds that whole working set with headroom so nothing hot is ever evicted (and the operands are <=200k-row subsample columns, a few MB each ->
+# ~330 MB of VRAM worst case, comfortable alongside the chunked candidate buffers on a 4 GB card). On overflow the LRU evicts only the single coldest entry (a
+# fit-scoped re-upload of that one if reused), never the whole table.
 def _entries_from_env() -> int:
     """Entry cap of the operand cache: ``MLFRAME_FE_RESIDENT_MAX_ENTRIES`` (default 192). The byte budget still applies, so a larger cap only lets a frame's raw columns stay resident through the fit."""
     import os
@@ -222,7 +213,9 @@ def _resident_bytes_budget(cp: Any) -> int:
     return cache_budget(cp, _RESIDENT_BYTES[0])
 
 
-_read_resident_operands_switch = env_reader("MLFRAME_FE_RESIDENT_OPERANDS")  # read on every resident_operand call (about 10 000 per fit): the live reader, not os.environ.get
+_read_resident_operands_switch = env_reader(
+    "MLFRAME_FE_RESIDENT_OPERANDS"
+)  # read on every resident_operand call (about 10 000 per fit): the live reader, not os.environ.get
 
 
 def _disabled() -> bool:
@@ -237,11 +230,11 @@ _CACHE_POOL: dict = {}
 
 
 def _cache_allocator(cp: Any) -> Any:
-    """Context in which the cache's device arrays are allocated: a pool of their own, outside the memory limit of the stage pool the calling thread works in, so a resident column neither takes its share nor trips its limit (opt-in with ``MLFRAME_FE_RESIDENT_OWN_POOL=1``; off by default because it is only measured at 100000 x 1000)."""
+    """Context in which the cache's device arrays are allocated: a pool of their own, outside the memory limit of the stage pool the calling thread works in, so a resident column neither takes its share nor trips its limit (``MLFRAME_FE_RESIDENT_OWN_POOL=0`` turns it off). Inside the limit the cache took the room of the ensemble scorers at 1000 columns and sent copula, KSG, dCor and HSIC to the host: 2000 columns took 16, 36, 8 and 6 s there, 4.4, 4.1, 2.3 and 0.5 s on the device."""
     import contextlib
     import os
 
-    if os.environ.get("MLFRAME_FE_RESIDENT_OWN_POOL", "0").strip().lower() not in ("1", "true", "on", "yes"):
+    if os.environ.get("MLFRAME_FE_RESIDENT_OWN_POOL", "1").strip().lower() in ("0", "false", "off", "no"):
         return contextlib.nullcontext()
     with _FE_RESIDENT_OPERANDS_LOCK:
         pool = _CACHE_POOL.get("pool")
@@ -272,28 +265,23 @@ def _upload_as(cp: Any, src: Any, target: Any, contiguous: bool = True) -> Any:
 def resident_operand(arr: Any, key: Any, *, dtype: Any = None, contiguous: bool = True) -> Any:
     """Return a cached device copy of host ``arr`` (uploaded ONCE per fit), keyed on its CONTENT.
 
-    ``key`` is a ROLE label (e.g. ``"cmi_y"``, ``("op", col_name)``) retained only for call-site readability
-    and A/B tracing: it is NOT part of the cache key. The key is the content signature
-    (shape + dtype + a copy-free content hash), so the SAME fit-constant content uploaded under different roles
-    (the label ``y`` by cmi_y / card_y / fixedyz_y / y_mi_classif / ...; the support ``z`` by cmi_z / card_z /
-    fixedyz_z) shares ONE resident device buffer instead of one upload per role - the 65%-of-operand-H2D
-    cross-role re-upload leak (see module docstring). The content hash is copy-free (``xxh3_64`` over the array
-    buffer, tobytes fallback for non-contiguous / no-xxhash), in the same 64-bit collision domain as before.
+    ``key`` is a ROLE label (e.g. ``"cmi_y"``, ``("op", col_name)``) retained only for call-site readability and A/B tracing: it is NOT part of the cache key. The
+    key is the content signature (shape + dtype + a copy-free content hash), so the SAME fit-constant content uploaded under different roles (the label ``y`` by
+    cmi_y / card_y / fixedyz_y / y_mi_classif / ...; the support ``z`` by cmi_z / card_z / fixedyz_z) shares ONE resident device buffer instead of one upload per
+    role - the 65%-of-operand-H2D cross-role re-upload leak (see module docstring). The content hash is copy-free (``xxh3_64`` over the array buffer, tobytes
+    fallback for non-contiguous / no-xxhash), in the same 64-bit collision domain as before.
     NOTE (2026-07-21,.md #6): the O(n) HASH of the fit-constant
     ``y`` / ``z`` is now memoized on the host array's ``id()`` (``_content_hash_memoized``, weakref
     + shape/dtype recycled-id guard) - when the SAME object is handed to this function across every
-    role each round (the common case), the hash is computed ONCE per fit instead of once per
-    role-call. A full caller-side upload-dedup (upload y/z ONCE at the FE-step entry and pass the
-    resident handle directly, skipping ``resident_operand`` entirely for them) would still remove
-    the dict-lookup itself; that is a bigger caller-side plumbing change across ~9 call sites in
-    this file and ``_cmi_cuda.py``, left as further future work. ``dtype`` (optional) is the FINAL dtype the kernel needs
-    (e.g. the device float dtype / ``np.int64``); caching in that dtype collapses repeated ``astype(copy=False)`` calls
-    AND keeps two roles that want the same values in different dtypes as distinct (correct) entries.
+    role each round (the common case), the hash is computed ONCE per fit instead of once per role-call. A full caller-side upload-dedup (upload y/z ONCE at the
+    FE-step entry and pass the resident handle directly, skipping ``resident_operand`` entirely for them) would still remove the dict-lookup itself; that is a
+    bigger caller-side plumbing change across ~9 call sites in this file and ``_cmi_cuda.py``, left as further future work. ``dtype`` (optional) is the FINAL dtype
+    the kernel needs (e.g. the device float dtype / ``np.int64``); caching in that dtype collapses repeated ``astype(copy=False)`` calls AND keeps two roles that
+    want the same values in different dtypes as distinct (correct) entries.
 
-    The content hash both deduplicates and guards correctness: a same-shape operand with different VALUES (or a
-    recycled host id) gets a different signature -> a fresh upload, never a stale-buffer alias. The hash is pure
-    CPU and far cheaper than the H2D it guards. Operands are read-only inputs, so the shared buffer is safe;
-    returned bytes are identical -> selection-IDENTICAL.
+    The content hash both deduplicates and guards correctness: a same-shape operand with different VALUES (or a recycled host id) gets a different signature -> a
+    fresh upload, never a stale-buffer alias. The hash is pure CPU and far cheaper than the H2D it guards. Operands are read-only inputs, so the shared buffer is
+    safe; returned bytes are identical -> selection-IDENTICAL.
     """
     import cupy as cp
     from mlframe.utils.cupy_pinned import install_pinned_policy
@@ -329,7 +317,8 @@ _LOW_VALUE_SIGS: set = set()
 def _headroom_bytes(nbytes: int) -> int:
     """The room the cache leaves free above the cushion when it keeps ``nbytes`` more: what the next stage is likely to ask, measured on this fit and not a share of the card. It is the larger of the biggest request a
     dispatch has made so far (``peak_request_bytes``) and room for two more operands of the biggest size the cache has seen. A card of any size reads the same rule: 100 MB matrices leave 200 MB or a stage's own peak, not
-    a quarter of 180 GB. What the headroom misses is covered by the pressure valve (the cushion check evicts cache entries, low-value ones first, before it declines a dispatch)."""
+    a quarter of 180 GB. What the headroom misses is covered by the pressure valve (the cushion check evicts cache entries, low-value ones first, before it declines a dispatch).
+    """
     from ._fe_gpu_vram import peak_request_bytes
 
     return max(int(peak_request_bytes()), 2 * max(int(_BIGGEST_SEEN[0]), int(nbytes)))
@@ -374,7 +363,8 @@ def resident_if_room(arr: Any, role: str, derive: "Callable[[], Any] | None" = N
     ``low_value`` marks a repeat that saves little (one more reader of a small block): it is the first entry evicted when a larger shared matrix or another dispatch needs the room, and a refusal for lack of room is not
     a warning (the ledger counts a ``skipped_low_value``). A matrix that is not ``low_value`` evicts the low-value entries before it is refused.
 
-    Without the room (``arr`` plus the headroom free above the cushion, after the low-value entries went) the array is uploaded for this caller only, as before, and the placement ledger logs the refusal."""
+    Without the room (``arr`` plus the headroom free above the cushion, after the low-value entries went) the array is uploaded for this caller only, as before, and the placement ledger logs the refusal.
+    """
     import cupy as cp
 
     src = _np.asarray(arr)
@@ -409,7 +399,8 @@ def _mark_low_value(sig: tuple, low_value: bool) -> None:
 
 def can_keep_resident(arr: Any, *, evict_low_value: bool = True, quiet: bool = False) -> bool:
     """Whether :func:`resident_if_room` would keep ``arr`` on the card: it is there already, or the card has its bytes plus the headroom free above the cushion; with ``evict_low_value`` the low-value entries are evicted first
-    when that makes the room (a refusal is logged by the placement ledger: a warning, or with ``quiet`` the plain ``skipped_low_value`` count of a repeat that was never worth the room)."""
+    when that makes the room (a refusal is logged by the placement ledger: a warning, or with ``quiet`` the plain ``skipped_low_value`` count of a repeat that was never worth the room).
+    """
     import cupy as cp
 
     src = _np.asarray(arr)
@@ -465,10 +456,12 @@ def _release_under_pressure(bytes_wanted: int) -> int:
 
 
 def _register_pressure_release() -> None:
-    """Let the cushion check evict this cache before it declines a dispatch."""
-    from ._fe_gpu_vram import register_pressure_release
+    """Let the cushion check evict this cache before it declines a dispatch, and report what it holds (its operands and its pool's idle blocks)."""
+    from functools import partial
 
-    register_pressure_release("resident_operands", _release_under_pressure)
+    from ._fe_gpu_vram import cache_held_bytes, register_pressure_release
+
+    register_pressure_release("resident_operands", _release_under_pressure, partial(cache_held_bytes, _FE_RESIDENT_OPERANDS_LOCK, _RESIDENT_BYTES, _CACHE_POOL))
 
 
 _register_pressure_release()
@@ -515,9 +508,10 @@ def _stored_frame_columns(frame: Any, names: Sequence[Any], dtype: Any) -> "list
         if not frame_fits(len(frame), frame.shape[1], _np.dtype(dtype).itemsize):
             return None
         token = frame.attrs.get(ROWS_ATTR)
-        got = frame_columns([frame[c].to_numpy() for c in names], dtype, None if token is None else [(token, str(c)) for c in names])
-    except Exception as exc:  # a name the frame lacks, a device fault: the operands are uploaded as before  # audit-exempt: broad_except_swallow -- a failed device attempt hands the work to the host path (the documented contract of a twin) and is logged at debug level
-        logger.debug("frame store columns not used for the operands (%s: %s)", type(exc).__name__, exc)
+        from ._fe_frame_ops import fe_column_values
+        got = frame_columns([fe_column_values(frame, c) for c in names], dtype, None if token is None else [(token, str(c)) for c in names])
+    except Exception as exc:  # a name the frame lacks, a device fault: the operands are uploaded as before
+        log_throttle(logger, "resident_operands.frame_store_unused", logging.WARNING, "frame store columns not used for the operands (%s: %s); they are uploaded", type(exc).__name__, exc)
         return None
     return got
 
@@ -586,11 +580,17 @@ def resident_operands(arrs: Sequence[Any], *, dtype: Any = None, frame: Any = No
             continue
         with _cache_allocator(cp):
             first = srcs[group[0]]
-            if all(srcs[j].dtype == first.dtype for j in group) and _widens_on_device(first, targets[group[0]]) and len(group) * int(first.size) * (first.dtype.itemsize + targets[group[0]].itemsize) <= widen_limit:
-                block = cp.asarray(np.stack([srcs[j] for j in group])).astype(targets[group[0]])  # one host-to-device copy of the narrow bytes, widened here (exact)
+            if (
+                all(srcs[j].dtype == first.dtype for j in group)
+                and _widens_on_device(first, targets[group[0]])
+                and len(group) * int(first.size) * (first.dtype.itemsize + targets[group[0]].itemsize) <= widen_limit
+            ):
+                block = cp.asarray(np.stack([srcs[j] for j in group])).astype(
+                    targets[group[0]]
+                )  # one host-to-device copy of the narrow bytes, widened here (exact)
             else:
                 block = cp.asarray(np.stack([srcs[j].astype(targets[j], copy=False) for j in group]))  # one host-to-device copy for the group
-            copies = [block[r].copy() for r in range(len(group))]
+            copies = split_rows(cp, block)  # one scatter launch for the group, each column its own allocation
         for j, one in zip(group, copies):
             out[j] = _insert_resident(cp, sigs[j], one)
         del block, copies
@@ -605,7 +605,8 @@ def raised_capacity(entries: int) -> "Any":
     """Allow ``entries`` resident operands for the duration of the block, then trim back to the usual cap (the coldest go first).
 
     The pair emission of the FE step draws its external factors from all raw columns and the usual 192-entry LRU cycled through them (13 s of host-to-device copies at 1000 columns); the same
-    capacity held for the whole fit, while the concurrent cascades run, took the memory of their slot pools and cost more than it saved. The byte budget still applies inside the block."""
+    capacity held for the whole fit, while the concurrent cascades run, took the memory of their slot pools and cost more than it saved. The byte budget still applies inside the block.
+    """
     global _MAX_ENTRIES
     with _FE_RESIDENT_OPERANDS_LOCK:
         previous = _MAX_ENTRIES
@@ -636,34 +637,48 @@ def with_raised_capacity(entries: int) -> "Any":
     return decorate
 
 
-def assemble_resident_matrix(host: "_np.ndarray | None", names: Sequence[str] | None, fallback_key: Any, *, dtype: type | None = None, columns: "Sequence[_np.ndarray] | None" = None, frame: Any = None) -> Any:
+_ASSEMBLE_BLOCK_BYTES = 128 << 20  # the transposed host block of a row-major matrix uploaded per resident_operands call
+
+
+def assemble_resident_matrix(
+    host: "_np.ndarray | None",
+    names: Sequence[str] | None,
+    fallback_key: Any,
+    *,
+    dtype: type | None = None,
+    columns: "Sequence[_np.ndarray] | None" = None,
+    frame: Any = None,
+) -> Any:
     """Return a resident ``(n, k)`` device matrix DEVICE-ASSEMBLED from its per-column resident operands.
 
-    Several FE scorers upload a fit-constant raw baseline matrix WHOLE via a single ``resident_operand`` keyed
-    on the ``(n, k)`` blob's content - but that blob is a distinct fingerprint that never dedups, even though
-    every one of its columns is the SAME raw source column already uploaded ONCE elsewhere (the basis /
-    cross-basis device builders upload each source column column-by-column). Stacking the resident PER-COLUMN
-    operands on device instead lets each column content-hit the operand cache, so the whole matrix never
-    crosses H2D (only the few distinct columns upload once, shared with every other consumer of that column).
+    Several FE scorers upload a fit-constant raw baseline matrix WHOLE via a single ``resident_operand`` keyed on the ``(n, k)`` blob's content - but that blob is a
+    distinct fingerprint that never dedups, even though every one of its columns is the SAME raw source column already uploaded ONCE elsewhere (the basis /
+    cross-basis device builders upload each source column column-by-column). Stacking the resident PER-COLUMN operands on device instead lets each column
+    content-hit the operand cache, so the whole matrix never crosses H2D (only the few distinct columns upload once, shared with every other consumer of that
+    column).
 
-    ``host`` is the ``(n, k)`` (or ``(n,)``) host matrix; column ``j`` MUST be exactly the raw column named
-    ``names[j]`` (same float bytes) so the per-column upload is the SAME content -> content-keyed dedup ->
-    selection-IDENTICAL. When ``names`` is missing / length-mismatched / STRICT-residency is off / any per-column
-    upload faults, falls back to uploading the whole matrix under ``fallback_key`` (the prior behaviour, so a
-    layout mismatch is a perf no-op, never a correctness change). ``dtype`` is the final kernel dtype (folded
-    into every per-column upload so all consumers of a column share one buffer).
+    ``host`` is the ``(n, k)`` (or ``(n,)``) host matrix; column ``j`` MUST be exactly the raw column named ``names[j]`` (same float bytes) so the per-column upload
+    is the SAME content -> content-keyed dedup -> selection-IDENTICAL. When ``names`` is missing / length-mismatched / STRICT-residency is off / any per-column
+    upload faults, falls back to uploading the whole matrix under ``fallback_key`` (the prior behaviour, so a layout mismatch is a perf no-op, never a correctness
+    change). ``dtype`` is the final kernel dtype (folded into every per-column upload so all consumers of a column share one buffer).
 
     ``columns``: the columns as separate 1-D host arrays, when the caller has them (``host`` may then be ``None``). They are handed to the operand cache as they are, so the host
     matrix is neither stacked by the caller nor sliced back into contiguous columns here (1486 strided column copies in a 100000 x 100 fit); it is built only for the fallback.
 
-    ``frame``: the pandas frame whose columns ``names`` are, when they are: a column the operand cache misses is then taken from the frame store (see :func:`resident_operands`)."""
+    ``frame``: the pandas frame whose columns ``names`` are, when they are: a column the operand cache misses is then taken from the frame store (see :func:`resident_operands`).
+    """
     import cupy as cp
     import numpy as np
 
     if columns is not None and (not _disabled()) and names is not None and len(names) == len(columns) and len(columns) >= 1:
         try:
             # contiguous, in the requested dtype: the form the matrix route hands over, so a column hits the operand another consumer uploaded (a strided view hashes in another domain)
-            cols = resident_operands([np.ascontiguousarray(c if dtype is None or c.dtype == np.dtype(dtype) else c.astype(dtype)) for c in columns], dtype=dtype, frame=frame, names=names)
+            cols = resident_operands(
+                [np.ascontiguousarray(c if dtype is None or c.dtype == np.dtype(dtype) else c.astype(dtype)) for c in columns],
+                dtype=dtype,
+                frame=frame,
+                names=names,
+            )
             return cp.stack(cols, axis=1) if len(cols) > 1 else cols[0][:, None]
         except Exception as e:  # nosec B110 - best-effort path
             logger.debug("per-column resident-operand assembly failed, falling back to whole-matrix upload: %s", e)
@@ -675,61 +690,118 @@ def assemble_resident_matrix(host: "_np.ndarray | None", names: Sequence[str] | 
     host = np.asarray(host)
     if dtype is not None:
         host = host.astype(dtype, copy=False)
-    host = np.ascontiguousarray(host)
+    from ._fast_host_ops import c_contiguous
+
     if host.ndim == 1:
         host = host[:, None]
     _n, _k = host.shape
     if columns is None and (not _disabled()) and names is not None and len(names) == _k and _k >= 1:
         try:
-            cols = resident_operands([np.ascontiguousarray(host[:, j]) for j in range(_k)], dtype=dtype, frame=frame, names=names)
+            # Each row of the transposed matrix is one column. A column-major host (what DataFrame.to_numpy gives) already has contiguous rows there, so it is used as is:
+            # making it row-major first and then transposing that copy took two copies of the matrix (2.8 GB at 33000 x 10000 single precision) for the same columns.
+            # Any other layout takes one tiled transpose (a strided copy per column took 1.8 s at 100000 x 1000).
+            if host.flags.f_contiguous:
+                cols = resident_operands(list(host.T), dtype=dtype, frame=frame, names=names)
+            else:
+                # a row-major host is transposed and uploaded a block of columns at a time: the transposed copy of the whole matrix sat beside it (1 GB at 100000 x 2500
+                # in the gate's prune, where the fit aborted on host memory); the columns hash to the same cache entries in any block
+                cols = []
+                block = max(2, _ASSEMBLE_BLOCK_BYTES // max(1, _n * host.dtype.itemsize))
+                for j0 in range(0, _k, block):
+                    j1 = _k if _k - j0 - block <= 1 else j0 + block  # a last lone column joins this block (resident_operands keys a lone column by position)
+                    rows = c_contiguous(host[:, j0:j1].T)
+                    cols.extend(resident_operands(list(rows), dtype=dtype, frame=frame, names=list(names[j0:j1])))
+                    del rows
+                    if j1 == _k:
+                        break
             return cp.stack(cols, axis=1) if _k > 1 else cols[0][:, None]
         except Exception as e:  # nosec B110 - best-effort path
-            log_throttle(logger, "_fe_resident_operands.assemble", logging.WARNING, "per-column resident-operand assembly failed, falling back to whole-matrix upload: %s", e)
-    g = resident_operand(host, fallback_key, dtype=dtype)
+            log_throttle(
+                logger,
+                "_fe_resident_operands.assemble",
+                logging.WARNING,
+                "per-column resident-operand assembly failed, falling back to whole-matrix upload: %s",
+                e,
+            )
+    g = resident_operand(c_contiguous(host), fallback_key, dtype=dtype)
     return g[:, None] if g.ndim == 1 else g
 
 
-def resident_code_operand(codes: _np.ndarray, role: str) -> Any:
+#: ``(role, id(array))`` -> ``(array, probe, narrow resident codes)`` of the arrays :func:`resident_code_operand` met last; a few entries (the label codes of the fit and the anchors of a pass).
+_CODE_OPERAND_MEMO: "dict" = {}
+_CODE_OPERAND_MEMO_MAX = 8
+_CODE_OPERAND_MEMO_LOCK = threading.Lock()
+
+
+def _code_probe(codes: Any) -> tuple:
+    """Shape, dtype and 16 sampled values of ``codes``: what has to agree for a remembered array to stand for the same codes (an array changed in place between two calls would differ here with overwhelming likelihood)."""
+    a = _np.asarray(codes)
+    n = int(a.size)
+    flat = a.reshape(-1) if a.flags.c_contiguous else a.ravel()
+    step = max(1, n // 16)
+    return (a.shape, a.dtype.str, tuple(flat[::step][:16].tolist()))
+
+
+def resident_code_operand(codes: _np.ndarray, role: str, keep_wide: bool = False) -> Any:
     """Upload candidate BIN CODES once as int16 (with an int64 escape for genuinely high-cardinality inputs) and
     return them cast to int64 on the device for the joint-histogram kernels.
 
-    Candidate codes are equi-frequency bin indices in ``0..nbins-1`` (nbins a few dozen), so int16 (2 B) holds
-    them with a wide safety margin (up to 32767 bins) - uploading them as int64 (8 B) was 4x the bytes at every
-    ``cmi_cand_x`` / ``card_cand_x`` / ``permnull_cand_x`` (and the fit-constant y-code) re-upload site. int16 is
-    chosen over int8 deliberately: int8 would save another 2x but only holds 0..127, so a higher-resolution
-    binning (or a code array that is not a plain per-column bin index) would need a per-array range check to stay
-    safe; int16 needs no such reasoning and is robust to any realistic nbins. The rare array whose max does not
-    fit int16 (e.g. a densified high-cardinality JOINT accidentally routed here) falls back to int64. Upload the
-    narrow codes (content-keyed, so identical content still dedups) and return the int64 cast the CMI / entropy
-    kernels index histograms with. BIT-IDENTICAL: int16 holds ``0..nbins-1`` exactly and the widening cast
-    restores the same int64 values the kernels saw before, so the partition - and every downstream MI /
-    cardinality - is unchanged, not merely selection-equivalent. The narrow array is cached + reused across
-    calls; only the transient int64 view is rebuilt per call (a cheap device widen), so the H2D shrinks 4x with
-    no re-upload."""
+    Candidate codes are equi-frequency bin indices in ``0..nbins-1`` (nbins a few dozen), so int16 (2 B) holds them with a wide safety margin (up to 32767 bins) -
+    uploading them as int64 (8 B) was 4x the bytes at every ``cmi_cand_x`` / ``card_cand_x`` / ``permnull_cand_x`` (and the fit-constant y-code) re-upload site.
+    int16 is chosen over int8 deliberately: int8 would save another 2x but only holds 0..127, so a higher-resolution binning (or a code array that is not a plain
+    per-column bin index) would need a per-array range check to stay safe; int16 needs no such reasoning and is robust to any realistic nbins. The rare array whose
+    max does not fit int16 (e.g. a densified high-cardinality JOINT accidentally routed here) falls back to int64. Upload the narrow codes (content-keyed, so
+    identical content still dedups) and return the int64 cast the CMI / entropy kernels index histograms with. BIT-IDENTICAL: int16 holds ``0..nbins-1`` exactly and
+    the widening cast restores the same int64 values the kernels saw before, so the partition - and every downstream MI / cardinality - is unchanged, not merely
+    selection-equivalent. The narrow array is cached + reused across calls; only the transient int64 view is rebuilt per call (a cheap device widen), so the H2D
+    shrinks 4x with no re-upload.
+
+    ``keep_wide``: keep the int64 cast in the memo entry too and hand that same array back on a hit (the fit-constant label codes were widened once per call, 133 casts in the 100000 x 1000
+    fit). The caller must only read it."""
     import cupy as cp
     import numpy as np
 
+    # The lock guards the memo only: the probe, the range scan and the upload run outside it, so concurrent FE stages do not queue behind one upload.
+    memo_key = (role, id(codes))
+    probe = _code_probe(codes)
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        hit = _CODE_OPERAND_MEMO.get(memo_key)
+    if (
+        hit is not None and hit[0] is codes and hit[1] == probe
+    ):  # the same array again (the fit-constant label codes, read thousands of times): no range scan, no content hash
+        dev = hit[2]
+        if dev.dtype == cp.int64:
+            return dev
+        if hit[3] is not None:
+            return hit[3]
+        wide = dev.astype(cp.int64)
+        if keep_wide:
+            fresh = (hit[0], hit[1], hit[2], wide)
+            with _FE_RESIDENT_OPERANDS_LOCK:
+                if _CODE_OPERAND_MEMO.get(memo_key) is hit:
+                    _CODE_OPERAND_MEMO[memo_key] = fresh
+        return wide
     host = np.ascontiguousarray(np.asarray(codes).ravel())
     _m = int(host.max()) if host.size else 0
     _mn = int(host.min()) if host.size else 0
     _dt = np.int16 if (0 <= _mn and _m < 32768) else np.int64
     dev = resident_operand(host, role, dtype=_dt)
+    with _FE_RESIDENT_OPERANDS_LOCK:
+        if len(_CODE_OPERAND_MEMO) >= _CODE_OPERAND_MEMO_MAX and memo_key not in _CODE_OPERAND_MEMO:
+            _CODE_OPERAND_MEMO.pop(next(iter(_CODE_OPERAND_MEMO)))  # evict-ok: a miss re-uploads the codes from the host array the caller still holds
+        _CODE_OPERAND_MEMO[memo_key] = (codes, probe, dev, None)  # the entry holds the host array, so its id cannot be reused while the entry lives; the int64 cast joins it on a keep_wide hit
     return dev.astype(cp.int64) if dev.dtype != cp.int64 else dev
 
 
 # content signature (shape + dtype-str + content hash + nbins + bin-dtype)  ->  RESIDENT int16 bin codes. The
 # same candidate column is re-binned across greedy steps with IDENTICAL content (H2D audit of a 1M strict fit:
-# 42 qbin calls / 20 distinct contents), yet each call re-ran the full O(n log n) ``cp.sort`` in
-# ``_sync_free_qbin_codes`` (the cub DeviceMergeSort at 5.6% of GPU time). The float operand was already
-# content-deduped (``qbin_x`` via ``resident_operand``), but nothing cached the CODES, so a repeat bin of
-# identical content re-sorted from scratch. Caching the codes on the SAME content signature skips the sort
-# ENTIRELY on the ~half of calls that re-bin an already-seen column: same float bytes + same nbins + same bin
-# dtype -> same sorted order -> same edges -> BIT-IDENTICAL codes (not merely selection-equivalent), with NO
-# device->host sync (the key is a pure host content hash, the same one the operand cache computes). Stored as
-# int16 (codes are ``0..nbins-1``, a few dozen bins; the widening cast on retrieval restores the exact int64 the
-# kernels index - the same narrow-store/widen discipline as ``resident_code_operand``), so the whole 20-content
-# working set is a few MB of VRAM, not the 160 MB an int64 store would cost. Same LRU + teardown as the operand
-# cache below.
+# 42 qbin calls / 20 distinct contents), yet each call re-ran the full O(n log n) ``cp.sort`` in ``_sync_free_qbin_codes`` (the cub DeviceMergeSort at 5.6% of GPU
+# time). The float operand was already content-deduped (``qbin_x`` via ``resident_operand``), but nothing cached the CODES, so a repeat bin of identical content
+# re-sorted from scratch. Caching the codes on the SAME content signature skips the sort ENTIRELY on the ~half of calls that re-bin an already-seen column: same
+# float bytes + same nbins + same bin dtype -> same sorted order -> same edges -> BIT-IDENTICAL codes (not merely selection-equivalent), with NO device->host sync
+# (the key is a pure host content hash, the same one the operand cache computes). Stored as int16 (codes are ``0..nbins-1``, a few dozen bins; the widening cast
+# on retrieval restores the exact int64 the kernels index - the same narrow-store/widen discipline as ``resident_code_operand``), so the whole 20-content working
+# set is a few MB of VRAM, not the 160 MB an int64 store would cost. Same LRU + teardown as the operand cache below.
 _FE_RESIDENT_QBIN_CODES: "OrderedDict" = OrderedDict()
 _MAX_QBIN_CODE_ENTRIES = 64
 
@@ -737,15 +809,12 @@ _MAX_QBIN_CODE_ENTRIES = 64
 def resident_qbin_codes(a: Any, nbins: int, dtype: Any, compute_fn: Any) -> Any:
     """Return RESIDENT int64 equi-frequency bin codes for host column ``a``, content-cached to skip a repeat sort.
 
-    ``compute_fn(cp, xd, nbins)`` is the sync-free device binner (``_sync_free_qbin_codes``): called only on a
-    cache MISS, on the content-deduped resident float column ``xd`` (uploaded via ``resident_operand`` in the
-    ``dtype`` the binner needs). On a HIT the previously computed codes are returned WITHOUT re-uploading the
-    float or re-running the sort. The cache key is the host content signature (shape + dtype + copy-free content
-    hash) plus ``nbins`` and the bin dtype, so only genuinely identical bin requests share a result - a
-    different column, a different nbins, or a different bin dtype gets a fresh compute. Codes are stored int16 and
-    widened to int64 on return (values are ``0..nbins-1`` -> bit-identical), mirroring ``resident_code_operand``.
-    Fully sync-free: the key is a host hash, ``compute_fn`` is the sync-free binner, and the widen is a device
-    op - nothing scalar crosses the bus."""
+    ``compute_fn(cp, xd, nbins)`` is the sync-free device binner (``_sync_free_qbin_codes``): called only on a cache MISS, on the content-deduped resident float
+    column ``xd`` (uploaded via ``resident_operand`` in the ``dtype`` the binner needs). On a HIT the previously computed codes are returned WITHOUT re-uploading
+    the float or re-running the sort. The cache key is the host content signature (shape + dtype + copy-free content hash) plus ``nbins`` and the bin dtype, so only
+    genuinely identical bin requests share a result - a different column, a different nbins, or a different bin dtype gets a fresh compute. Codes are stored int16
+    and widened to int64 on return (values are ``0..nbins-1`` -> bit-identical), mirroring ``resident_code_operand``. Fully sync-free: the key is a host hash,
+    ``compute_fn`` is the sync-free binner, and the widen is a device op - nothing scalar crosses the bus."""
     import cupy as cp
     import numpy as np
 
@@ -780,7 +849,8 @@ def resident_qbin_codes_host(a: Any, nbins: int, dtype: Any, compute_fn: Any) ->
     """Host int64 equi-frequency bin codes of host column ``a``: :func:`resident_qbin_codes` brought back to the host, narrow.
 
     The codes are ``0..nbins-1``, so they cross the bus as int16 (a quarter of the bytes of the int64 the kernels index) and are widened on the host; the narrow host copy is cached
-    by the same content signature, so a repeat bin of identical content moves nothing at all. Values are identical to ``cp.asnumpy(resident_qbin_codes(...))``."""
+    by the same content signature, so a repeat bin of identical content moves nothing at all. Values are identical to ``cp.asnumpy(resident_qbin_codes(...))``.
+    """
     import cupy as cp
     import numpy as np
 
@@ -891,6 +961,7 @@ def clear_fe_resident_operands() -> None:
         _LOW_VALUE_SIGS.clear()
         _RESIDENT_BYTES[0] = 0
         _FE_RESIDENT_QBIN_CODES.clear()
+        _CODE_OPERAND_MEMO.clear()
         _QBIN_HOST_CODES.clear()
         _SHARED_LEGS.clear()
         _COLUMN_MAJOR_VIEWS.clear()

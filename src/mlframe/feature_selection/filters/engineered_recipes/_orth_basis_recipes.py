@@ -1,10 +1,8 @@
 """Replay + builders for the orthogonal-basis engineered-recipe kinds.
 
-Houses the orth-univariate / orth-pair-cross / orth-diff-basis / orth-cluster-basis
-and the B-spline / Fourier recipe ``_apply_*`` + ``build_*`` functions, plus the
-shared basis-eval + Cox-de Boor B-spline helpers. The ``apply_recipe`` dispatcher
-in the parent ``engineered_recipes`` lazy-imports these; the ``EngineeredRecipe``
-dataclass + ``_extract_column`` are lazy-imported in-body to avoid a cycle.
+Houses the orth-univariate / orth-pair-cross / orth-diff-basis / orth-cluster-basis and the B-spline / Fourier recipe ``_apply_*`` + ``build_*`` functions, plus
+the shared basis-eval + Cox-de Boor B-spline helpers. The ``apply_recipe`` dispatcher in the parent ``engineered_recipes`` lazy-imports these; the
+``EngineeredRecipe`` dataclass + ``_extract_column`` are lazy-imported in-body to avoid a cycle.
 """
 from __future__ import annotations
 
@@ -13,13 +11,27 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from types import MappingProxyType
 
+import logging
 import threading
 import weakref
 from collections import OrderedDict
 
 import numpy as np
 from numba import njit, prange
+from mlframe.utils.log_throttle import log_throttle
 from mlframe.utils.numeric_floors import SD_FLOOR
+
+logger = logging.getLogger(__name__)
+
+
+def _batch_nan_fill(vals: np.ndarray, finite: np.ndarray, kind: str) -> float:
+    """Mean of the finite entries of the REPLAYED batch, the legacy fallback for a recipe stored without ``nan_fill``; warns because it is batch-dependent."""
+    log_throttle(
+        logger, "orth_basis_recipes.legacy_nan_fill." + kind, logging.WARNING,
+        "%s recipe has no stored nan_fill (legacy pickle): NaN rows are filled with the mean of the batch being replayed, so the same row can encode "
+        "differently depending on the other rows; re-fit or call freeze_orth_fit_stats to store the fit-time fill.", kind, max_count=1,
+    )
+    return float(np.nanmean(vals[finite])) if finite.any() else 0.0
 
 
 @njit(cache=True, parallel=True, nogil=True)
@@ -50,11 +62,9 @@ if TYPE_CHECKING:
 # Layer 23: orthogonal-polynomial univariate / pair-cross recipes
 # ---------------------------------------------------------------------------
 #
-# These replay the engineered columns produced by ``hybrid_orth_mi_fe`` /
-# ``hybrid_orth_mi_pair_fe`` from ``_orthogonal_univariate_fe.py``. Both
-# routes are CLOSED-FORM functions of the source column(s) alone - the MI
-# scoring that picked them at fit time consumed y, but the column value
-# itself does not depend on y. Replay therefore reads only X.
+# These replay the engineered columns produced by ``hybrid_orth_mi_fe`` / ``hybrid_orth_mi_pair_fe`` from ``_orthogonal_univariate_fe.py``. Both routes are
+# CLOSED-FORM functions of the source column(s) alone - the MI scoring that picked them at fit time consumed y, but the column value itself does not depend on y.
+# Replay therefore reads only X.
 #
 # extra layout:
 # * orth_univariate : {basis: str, degree: int}
@@ -62,8 +72,7 @@ if TYPE_CHECKING:
 
 
 def _apply_orth_pre_transform(x: np.ndarray, pre_transform: str, sd: Optional[float] = None) -> np.ndarray:
-    """Layer 58 per-column pre-transform: optionally reshape the
-    raw column BEFORE the basis-domain preprocess kicks in. Supported values:
+    """Layer 58 per-column pre-transform: optionally reshape the raw column BEFORE the basis-domain preprocess kicks in. Supported values:
 
     * ``"raw"``  - identity (no pre-transform; legacy Layer 21/57 path)
     * ``"log_abs"``  - ``log(|x| + 1e-12)`` - captures heavy-tail log-normal
@@ -89,10 +98,8 @@ def _apply_orth_pre_transform(x: np.ndarray, pre_transform: str, sd: Optional[fl
         if sd is None:  # legacy recipes (no frozen std): the replay batch's own std
             sd = float(np.std(x))
         return cast("np.ndarray", np.tanh(x / sd) if sd > SD_FLOOR else np.tanh(x))
-    # Unknown - warn and fall back to identity. Avoids raising at replay
-    # time on pickles produced by older clients that introduced bespoke
-    # tags; the worst case is one orth column that's the wrong shape, which
-    # downstream MRMR will deselect on the next refit.
+    # Unknown - warn and fall back to identity. Avoids raising at replay time on pickles produced by older clients that introduced bespoke tags; the worst case is one
+    # orth column that's the wrong shape, which downstream MRMR will deselect on the next refit.
     import logging as _lg_pretrans
     _lg_pretrans.getLogger(__name__).warning(
         "_apply_orth_pre_transform: unknown pre_transform %r; falling back " "to identity.",
@@ -149,27 +156,20 @@ def _eval_orth_basis_column(
     nan_fill: Optional[float] = None,
     pre_sd: Optional[float] = None,
 ) -> np.ndarray:
-    """Preprocess x to the basis domain (z-score for hermite, min-max for
-    legendre/chebyshev, shift for laguerre), then evaluate the single basis
-    function of the given degree via a one-hot coefficient vector.
+    """Preprocess x to the basis domain (z-score for hermite, min-max for legendre/chebyshev, shift for laguerre), then evaluate the single basis function of the given
+    degree via a one-hot coefficient vector.
 
-    Mirrors ``_orthogonal_univariate_fe._evaluate_basis_column`` so that
-    transform()-time replay produces the SAME value as fit-time generation.
-    Lazy import of ``hermite_fe`` keeps the recipes module dependency-light.
+    Mirrors ``_orthogonal_univariate_fe._evaluate_basis_column`` so that transform()-time replay produces the SAME value as fit-time generation. Lazy import of
+    ``hermite_fe`` keeps the recipes module dependency-light.
 
     Layer 58: optional ``pre_transform`` applied to the column
     BEFORE the basis preprocess (log|x| for heavy-tail, tanh for bounded
-    mapping, etc.). ``pre_transform='raw'`` (default) keeps Layer 21/57
-    byte-identical - existing recipes deserialized without the field
-    behave unchanged.
+    mapping, etc.). ``pre_transform='raw'`` (default) keeps Layer 21/57 byte-identical - existing recipes deserialized without the field behave unchanged.
 
-    BUG2 FIX: ``preprocess_params`` carries the FROZEN fit-time
-    basis-preprocess statistics (z-score mean/std, min-max lo/hi, or shift lo,
-    plus any robust clip). When present the basis axis is rebuilt with the
-    basis ``apply`` function from these frozen params instead of REFITTING the
-    axis from ``x`` - so a row-slice transform replays BYTE-EXACTLY against the
-    full-frame transform (a refit-from-slice recomputed mean/std drifting the
-    z-score by ~1e-3, which after the downstream quantisation produced a
+    BUG2 FIX: ``preprocess_params`` carries the FROZEN fit-time basis-preprocess statistics (z-score mean/std, min-max lo/hi, or shift lo, plus any robust clip).
+    When present the basis axis is rebuilt with the basis ``apply`` function from these frozen params instead of REFITTING the axis from ``x`` - so a row-slice
+    transform replays BYTE-EXACTLY against the full-frame transform (a refit-from-slice recomputed mean/std drifting the z-score by ~1e-3, which after the
+    downstream quantisation produced a
     |delta|=1 bin drift on a nested ``a__He2`` sub-operand). ``None`` (legacy /
     pre-fix pickles) falls back to the refit path, byte-identical to before.
     """
@@ -177,31 +177,25 @@ def _eval_orth_basis_column(
     from mlframe.feature_selection.filters.hermite_fe.shared import POLY_BASES as _POLY_BASES
     basis_info = _POLY_BASES[basis]
     fit_fn = basis_info["fit"]
-    # NaN-safe: mirror fit-time finite-mask behaviour. Fit-time uses the
-    # COLUMN mean to fill NaN before z-score / min-max. Test-time must use
-    # the SAME fill so the basis-evaluation parity holds row-by-row when the
-    # train and test frames disagree on which rows are NaN. The hybrid FE
-    # path uses ``np.nanmean`` on the column at fit time; we replicate.
+    # NaN-safe: mirror fit-time finite-mask behaviour. Fit-time uses the COLUMN mean to fill NaN before z-score / min-max. Test-time must use the SAME fill so the
+    # basis-evaluation parity holds row-by-row when the train and test frames disagree on which rows are NaN. The hybrid FE path uses ``np.nanmean`` on the column at
+    # fit time; we replicate.
     # Intentional float64: fit/replay bit-identity contract, the recipe evaluator runs in float64 as the fit did
     x = _as_float64(x)
     finite_mask = np.isfinite(x)
     if not finite_mask.all():
-        fill = nan_fill if nan_fill is not None else (float(np.nanmean(x[finite_mask])) if finite_mask.any() else 0.0)
+        fill = nan_fill if nan_fill is not None else _batch_nan_fill(x, finite_mask, "orth_univariate")
         x = np.where(finite_mask, x, fill)
-    # Layer 58: optional pre-transform before basis preprocess. Identity
-    # when ``pre_transform='raw'`` (default) - legacy bit-exact path.
+    # Layer 58: optional pre-transform before basis preprocess. Identity when ``pre_transform='raw'`` (default) - legacy bit-exact path.
     x = _apply_orth_pre_transform(x, pre_transform, sd=pre_sd)
-    # The pre-transform can produce non-finite values for pathological inputs
-    # (e.g. log(0) when caller passed a value at the floor); guard with one
-    # more NaN-safe fill so the basis preprocess (z-score / min-max) doesn't
-    # propagate NaN through every downstream column.
+    # The pre-transform can produce non-finite values for pathological inputs (e.g. log(0) when caller passed a value at the floor); guard with one more NaN-safe fill
+    # so the basis preprocess (z-score / min-max) doesn't propagate NaN through every downstream column.
     finite_mask2 = np.isfinite(x)
     if not finite_mask2.all():
         fill2 = float(np.nanmean(x[finite_mask2])) if finite_mask2.any() else 0.0
         x = np.where(finite_mask2, x, fill2)
     if preprocess_params is not None:
-        # BUG2 FIX: replay the basis axis from the FROZEN fit-time params (no
-        # data-dependent refit -> byte-exact on any row-slice).
+        # BUG2 FIX: replay the basis axis from the FROZEN fit-time params (no data-dependent refit -> byte-exact on any row-slice).
         apply_fn = basis_info["apply"]
         # Intentional float64: fit/replay bit-identity contract, the recipe evaluator runs in float64 as the fit did
         z = apply_fn(np.asarray(x, dtype=np.float64), preprocess_params)
@@ -218,11 +212,10 @@ def _basis_cache_key(
 ) -> tuple:
     """Cache key for one hub-operand basis evaluation, scoped to ONE ``transform()`` call's ``basis_cache``.
 
-    Content-keyed (not ``id(preprocess_params)``): sibling recipes sharing the same source column each carry
-    their OWN frozen copy of ``preprocess_params`` (``_freeze_preprocess_params`` allocates a fresh dict per
-    recipe build), so an identity-based key would never hit across recipes even when the values are identical.
-    ``preprocess_params`` is a small flat float dict (z-score mean/std or min-max lo/hi), so hashing its sorted
-    items is cheap relative to the ``polyeval_dispatch`` work it lets us skip."""
+    Content-keyed (not ``id(preprocess_params)``): sibling recipes sharing the same source column each carry their OWN frozen copy of ``preprocess_params``
+    (``_freeze_preprocess_params`` allocates a fresh dict per recipe build), so an identity-based key would never hit across recipes even when the values are
+    identical. ``preprocess_params`` is a small flat float dict (z-score mean/std or min-max lo/hi), so hashing its sorted items is cheap relative to the
+    ``polyeval_dispatch`` work it lets us skip."""
     pp_key = None if not preprocess_params else tuple(sorted(preprocess_params.items()))
     return (name, basis, degree, pre_transform, pp_key, nan_fill, pre_sd)
 
@@ -232,14 +225,12 @@ def _apply_orth_univariate(
     col_cache: "dict[str, np.ndarray] | None" = None,
     basis_cache: "dict[tuple, np.ndarray] | None" = None,
 ) -> np.ndarray:
-    """Replay an orthogonal-polynomial univariate column: extract the
-    source column, evaluate basis_n(z) where z is the per-basis preprocessed
-    value. Stateless given the stored basis + degree; no y reference.
+    """Replay an orthogonal-polynomial univariate column: extract the source column, evaluate basis_n(z) where z is the per-basis preprocessed value. Stateless given
+    the stored basis + degree; no y reference.
 
-    ``col_cache`` / ``basis_cache``: optional dicts shared across every recipe replayed in ONE ``transform()``
-    call (see ``apply_recipe``). ``col_cache`` dedupes the raw ``_extract_column`` pull; ``basis_cache`` dedupes
-    the basis evaluation itself for a hub column shared by several ``orth_univariate`` / ``orth_pair_cross``
-    recipes at the SAME ``(basis, degree)``.
+    ``col_cache`` / ``basis_cache``: optional dicts shared across every recipe replayed in ONE ``transform()`` call (see ``apply_recipe``). ``col_cache`` dedupes
+    the raw ``_extract_column`` pull; ``basis_cache`` dedupes the basis evaluation itself for a hub column shared by several ``orth_univariate`` /
+    ``orth_pair_cross`` recipes at the SAME ``(basis, degree)``.
     """
     from . import _extract_column
     if len(recipe.src_names) != 1:
@@ -250,13 +241,10 @@ def _apply_orth_univariate(
     src_name = recipe.src_names[0]
     basis = str(recipe.extra["basis"])
     degree = int(recipe.extra["degree"])
-    # Layer 58: optional pre-transform applied to the raw column
-    # before the basis preprocess. Default ``"raw"`` (identity) keeps recipes
-    # produced by Layer 21/57 byte-identical - existing pickles missing the
-    # ``pre_transform`` key replay unchanged.
+    # Layer 58: optional pre-transform applied to the raw column before the basis preprocess. Default ``"raw"`` (identity) keeps recipes produced by Layer 21/57
+    # byte-identical - existing pickles missing the ``pre_transform`` key replay unchanged.
     pre_transform = str(recipe.extra.get("pre_transform", "raw"))
-    # BUG2 FIX: frozen fit-time basis-preprocess params (if the
-    # recipe was built with them) make replay byte-exact on any row-slice.
+    # BUG2 FIX: frozen fit-time basis-preprocess params (if the recipe was built with them) make replay byte-exact on any row-slice.
     preprocess_params = recipe.extra.get("preprocess_params")
     if basis_cache is not None:
         _key = _basis_cache_key(src_name, basis, degree, pre_transform, preprocess_params, recipe.extra.get("nan_fill"), recipe.extra.get("pre_sd"))
@@ -293,13 +281,11 @@ def _apply_orth_pair_cross(
     col_cache: "dict[str, np.ndarray] | None" = None,
     basis_cache: "dict[tuple, np.ndarray] | None" = None,
 ) -> np.ndarray:
-    """Replay a pair-cross-basis column: extract both source columns,
-    evaluate basis_a^{deg_a}(z_i) * basis_b^{deg_b}(z_j). Stateless given
-    the stored bases + degrees; no y reference.
+    """Replay a pair-cross-basis column: extract both source columns, evaluate basis_a^{deg_a}(z_i) * basis_b^{deg_b}(z_j). Stateless given the stored bases + degrees;
+    no y reference.
 
-    ``col_cache`` / ``basis_cache``: see ``_apply_orth_univariate``. The per-operand basis evaluation depends
-    only on ``(name, basis, degree, preprocess_params)``, not on the pair partner, so a hub operand shared by
-    several ``orth_pair_cross`` recipes (e.g. ``(i,j1)``, ``(i,j2)``, ...) evaluates its ``i``-side basis once.
+    ``col_cache`` / ``basis_cache``: see ``_apply_orth_univariate``. The per-operand basis evaluation depends only on ``(name, basis, degree, preprocess_params)``,
+    not on the pair partner, so a hub operand shared by several ``orth_pair_cross`` recipes (e.g. ``(i,j1)``, ``(i,j2)``, ...) evaluates its ``i``-side basis once.
     """
     from . import _extract_column
     if len(recipe.src_names) != 2:
@@ -323,11 +309,9 @@ def _apply_orth_pair_cross(
             _cached = basis_cache.get(_key)
             if _cached is not None:
                 return _cached
-        # Cast to _crit_np_dtype() (f32 under the default MLFRAME_CRIT_DTYPE_RELAXED) to match
-        # generate_pair_cross_basis_features's operand dtype at fit time - _extract_column returns
-        # the column's native dtype (float64 for a plain numeric frame) with no cast, so without this
-        # replay would run the basis recurrence at a different precision than fit even though both
-        # read the identical row values, reproducing the fit/replay drift bug documented in
+        # Cast to _crit_np_dtype() (f32 under the default MLFRAME_CRIT_DTYPE_RELAXED) to match generate_pair_cross_basis_features's operand dtype at fit time -
+        # _extract_column returns the column's native dtype (float64 for a plain numeric frame) with no cast, so without this replay would run the basis recurrence at a
+        # different precision than fit even though both read the identical row values, reproducing the fit/replay drift bug documented in
         # _orthogonal_univariate_fe/_orth_pair_cross_fe.py's own value-construction comment.
         from .._fe_usability_signal import _crit_np_dtype
         _vals = np.asarray(_extract_column(X, name, col_cache=col_cache), dtype=_crit_np_dtype())
@@ -338,18 +322,16 @@ def _apply_orth_pair_cross(
 
     h_a = _eval_side(name_i, basis_i, deg_a, pp_i)
     h_b = _eval_side(name_j, basis_j, deg_b, pp_j)
-    # Match fit-time NaN/Inf scrubbing in ``generate_pair_cross_basis_features`` (the twin fit-time
-    # generator): a high-degree basis product can overflow, and unlike ``_apply_unary_binary`` this
-    # replay path had no downstream scrub at all.
+    # Match fit-time NaN/Inf scrubbing in ``generate_pair_cross_basis_features`` (the twin fit-time generator): a high-degree basis product can overflow, and unlike
+    # ``_apply_unary_binary`` this replay path had no downstream scrub at all.
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         out = h_a * h_b
     return np.asarray(np.nan_to_num(out, copy=False, nan=0.0, posinf=0.0, neginf=0.0))
 
 
 def _freeze_preprocess_params(params: Optional[dict]) -> Optional[dict]:
-    """Coerce fit-time basis-preprocess params to a JSON-light, pickle-stable
-    dict of plain floats so the frozen recipe compares equal byte-for-byte and
-    survives pickle round-trips. ``None`` -> ``None`` (legacy refit path)."""
+    """Coerce fit-time basis-preprocess params to a JSON-light, pickle-stable dict of plain floats so the frozen recipe compares equal byte-for-byte and survives
+    pickle round-trips. ``None`` -> ``None`` (legacy refit path)."""
     if not params:
         return None
     out: dict = {}
@@ -373,24 +355,20 @@ def build_orth_univariate_recipe(
     pre_transform: str = "raw",
     preprocess_params: Optional[dict] = None,
 ) -> EngineeredRecipe:
-    """Frozen recipe for one orthogonal-polynomial univariate column
-    ``basis_n(preprocess(pre_transform(X[src_name])))``. Replay is closed-form
-    and deterministic; no y reference is captured.
+    """Frozen recipe for one orthogonal-polynomial univariate column ``basis_n(preprocess(pre_transform(X[src_name])))``. Replay is closed-form and deterministic; no y
+    reference is captured.
 
-    ``pre_transform`` defaults to ``"raw"`` (identity) so Layer 21/57
-    recipes remain byte-identical. Layer 58 routing FE picks one of
+    ``pre_transform`` defaults to ``"raw"`` (identity) so Layer 21/57 recipes remain byte-identical. Layer 58 routing FE picks one of
     ``"raw" | "log_abs" | "sqrt_abs" | "tanh"`` per surviving column.
     """
     from . import EngineeredRecipe
     extra = {"basis": str(basis), "degree": int(degree)}
-    # Only write the field when the caller picked a non-default value so
-    # legacy pickles continue to compare equal byte-for-byte (the recipe's
-    # ``__eq__`` walks ``extra`` content).
+    # Only write the field when the caller picked a non-default value so legacy pickles continue to compare equal byte-for-byte (the recipe's ``__eq__`` walks
+    # ``extra`` content).
     if pre_transform and pre_transform != "raw":
         extra["pre_transform"] = str(pre_transform)
-    # BUG2 FIX: freeze the fit-time basis-preprocess params into the
-    # recipe so transform() replays the axis byte-exactly (no slice-vs-full mean/std
-    # refit drift). Omitted when None so legacy recipes stay byte-equal.
+    # BUG2 FIX: freeze the fit-time basis-preprocess params into the recipe so transform() replays the axis byte-exactly (no slice-vs-full mean/std refit drift).
+    # Omitted when None so legacy recipes stay byte-equal.
     _pp = _freeze_preprocess_params(preprocess_params)
     if _pp is not None:
         extra["preprocess_params"] = _pp
@@ -408,9 +386,7 @@ def build_orth_pair_cross_recipe(
     preprocess_params_i: Optional[dict] = None,
     preprocess_params_j: Optional[dict] = None,
 ) -> EngineeredRecipe:
-    """Frozen recipe for one cross-basis pair column
-    ``basis_i^{deg_a}(preprocess(X[a])) * basis_j^{deg_b}(preprocess(X[b]))``.
-    """
+    """Frozen recipe for one cross-basis pair column ``basis_i^{deg_a}(preprocess(X[a])) * basis_j^{deg_b}(preprocess(X[b]))``."""
     from . import EngineeredRecipe
     extra = {
         "basis_i": str(basis_i),
@@ -438,24 +414,18 @@ def build_orth_diff_basis_recipe(
     basis: str, degree: int, pre_transform: str = "raw",
     preprocess_params: Optional[dict] = None,
 ) -> EngineeredRecipe:
-    """Layer 59: frozen recipe for one diff-basis column
-    ``basis_degree(preprocess(pre_transform(X[col_a] - X[col_b])))``.
+    """Layer 59: frozen recipe for one diff-basis column ``basis_degree(preprocess(pre_transform(X[col_a] - X[col_b])))``.
 
-    The diff orientation is FIXED as ``col_a - col_b`` so the recipe replays
-    deterministically; reversing the column order yields a sign-flipped
-    column which the MI scorer treats as a distinct candidate. Replay is a
-    pure function of X (no y reference). ``pre_transform`` defaults to
-    ``"raw"`` so the field is omitted from ``extra`` on the legacy path,
-    keeping recipe byte-equality with earlier diff-basis pickles that pre-
-    date the pre-transform feature.
+    The diff orientation is FIXED as ``col_a - col_b`` so the recipe replays deterministically; reversing the column order yields a sign-flipped column which the MI
+    scorer treats as a distinct candidate. Replay is a pure function of X (no y reference). ``pre_transform`` defaults to ``"raw"`` so the field is omitted from
+    ``extra`` on the legacy path, keeping recipe byte-equality with earlier diff-basis pickles that pre-date the pre-transform feature.
     """
     from . import EngineeredRecipe
     extra = {"basis": str(basis), "degree": int(degree)}
     if pre_transform and pre_transform != "raw":
         extra["pre_transform"] = str(pre_transform)
-    # REPLAY-FIDELITY FIX: freeze the fit-time basis-preprocess params of the diff so
-    # replay reproduces the axis byte-exactly (no slice-vs-full refit drift). Omitted when None so
-    # legacy diff-basis pickles stay byte-equal.
+    # REPLAY-FIDELITY FIX: freeze the fit-time basis-preprocess params of the diff so replay reproduces the axis byte-exactly (no slice-vs-full refit drift). Omitted
+    # when None so legacy diff-basis pickles stay byte-equal.
     _pp = _freeze_preprocess_params(preprocess_params)
     if _pp is not None:
         extra["preprocess_params"] = _pp
@@ -472,22 +442,17 @@ def build_orth_cluster_basis_recipe(
     basis: str, degree: int, aggregator: str = "mean_z",
     agg_stats: dict | None = None, basis_params: dict | None = None,
 ) -> EngineeredRecipe:
-    """Layer 61: frozen recipe for one per-cluster shared-
-    basis column ``basis_degree(preprocess(aggregator(members)))``.
+    """Layer 61: frozen recipe for one per-cluster shared-basis column ``basis_degree(preprocess(aggregator(members)))``.
 
-    The member tuple is stored in deterministic (sorted) order so the
-    aggregate orientation matches fit time exactly. ``aggregator`` is
-    one of ``mean_z`` / ``median_z`` / ``pc1`` - see
+    The member tuple is stored in deterministic (sorted) order so the aggregate orientation matches fit time exactly. ``aggregator`` is one of ``mean_z`` /
+    ``median_z`` / ``pc1`` - see
     :func:`compute_cluster_aggregate` in the cluster-basis FE module.
     Replay is a pure function of X (no y reference).
 
-    2026-06-03 (audit cluster-aggregate-6/7): persist the fit-time aggregate
-    stats (``agg_stats`` = per-member mean/std/signs + combiner weights) and the
-    basis preprocess params (``basis_params`` = e.g. z-score mean/std) so replay
-    APPLIES them rather than refitting on the test distribution -> byte parity
-    under train/test drift. Both are plain float lists/dicts (recipe-__eq__- and
-    pickle-safe). Omitted when absent so legacy recipes (which fall back to the
-    refit path with a warning) are unaffected.
+    2026-06-03 (audit cluster-aggregate-6/7): persist the fit-time aggregate stats (``agg_stats`` = per-member mean/std/signs + combiner weights) and the basis
+    preprocess params (``basis_params`` = e.g. z-score mean/std) so replay APPLIES them rather than refitting on the test distribution -> byte parity under
+    train/test drift. Both are plain float lists/dicts (recipe-__eq__- and pickle-safe). Omitted when absent so legacy recipes (which fall back to the refit path
+    with a warning) are unaffected.
     """
     from . import EngineeredRecipe
     if len(members) < 2:
@@ -555,19 +520,13 @@ def _bspline_basis_values(z: np.ndarray, knots: np.ndarray, idx: int, degree: in
 def _bspline_basis_values_numpy(z: np.ndarray, knots: np.ndarray, idx: int, degree: int = 3) -> np.ndarray:
     """The numpy twin of :func:`_bspline_basis_values` (kept as its test oracle): evaluate the ``idx``-th cubic B-spline basis function at points ``z``.
 
-    Uses the Cox-de Boor recursion, fully vectorised across all points at once (no
-    per-point Python loop): this is the CPU/numpy twin of the GPU-resident
-    ``_orthogonal_univariate_fe/_extra_basis_resident.py::_bspline_col_gpu`` - same
-    memoised recursion ``B_{i,0}(z) = 1[knots[i] <= z < knots[i+1]]`` then
-    ``B_{i,p} = (z-k_i)/(k_{i+p}-k_i) B_{i,p-1} + (k_{i+p+1}-z)/(k_{i+p+1}-k_{i+1}) B_{i+1,p-1}``
-    with the same zero-denominator guard, just with ``np`` in place of ``cp``. ``knots``
-    is the full augmented knot vector (with degree+1 repeated boundary knots). Returns
-    shape (n,).
+    Uses the Cox-de Boor recursion, fully vectorised across all points at once (no per-point Python loop): this is the CPU/numpy twin of the GPU-resident
+    ``_orthogonal_univariate_fe/_extra_basis_resident.py::_bspline_col_gpu`` - same memoised recursion ``B_{i,0}(z) = 1[knots[i] <= z < knots[i+1]]`` then ``B_{i,p}
+    = (z-k_i)/(k_{i+p}-k_i) B_{i,p-1} + (k_{i+p+1}-z)/(k_{i+p+1}-k_{i+1}) B_{i+1,p-1}`` with the same zero-denominator guard, just with ``np`` in place of ``cp``.
+    ``knots`` is the full augmented knot vector (with degree+1 repeated boundary knots). Returns shape (n,).
 
-    The eval-point clip (into ``[knots[degree]+1e-12, knots[nk-degree-1]-1e-12]``) uses
-    ``np.clip`` here instead of the original two-branch if/elif; the two differ only
-    inside a ``1e-12``-wide boundary sliver immediately above ``knots[degree]``, well
-    below FP-reorder tolerance and never hit by real (non-adversarial) data.
+    The eval-point clip (into ``[knots[degree]+1e-12, knots[nk-degree-1]-1e-12]``) uses ``np.clip`` here instead of the original two-branch if/elif; the two differ
+    only inside a ``1e-12``-wide boundary sliver immediately above ``knots[degree]``, well below FP-reorder tolerance and never hit by real (non-adversarial) data.
     """
     # Intentional float64: fit/replay bit-identity contract, the recipe evaluator runs in float64 as the fit did
     z = np.asarray(z, dtype=np.float64)
@@ -608,8 +567,7 @@ def _bspline_basis_values_numpy(z: np.ndarray, knots: np.ndarray, idx: int, degr
 def _fit_spline_knots(x: np.ndarray, n_inner_knots: int, degree: int = 3) -> tuple[np.ndarray, float, float]:
     """Fit a cubic B-spline knot vector at quantiles ``(1..K)/(K+1)`` of x.
 
-    Returns the FULL augmented knot vector (with degree+1 boundary
-    repetitions at 0 and 1) plus the (lo, hi) normalisation range.
+    Returns the FULL augmented knot vector (with degree+1 boundary repetitions at 0 and 1) plus the (lo, hi) normalisation range.
     """
     # Intentional float64: fit/replay bit-identity contract, the recipe evaluator runs in float64 as the fit did
     x = np.asarray(x, dtype=np.float64)
@@ -644,12 +602,10 @@ def _fit_spline_knots(x: np.ndarray, n_inner_knots: int, degree: int = 3) -> tup
 
 
 def _apply_orth_spline(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, np.ndarray] | None" = None) -> np.ndarray:
-    """Replay one cubic B-spline basis column: B_{idx}(z) where z is min-max
-    normalised x with knots fixed at fit time. Stateless given the stored
-    knots + idx + (lo, hi); no y reference.
+    """Replay one cubic B-spline basis column: B_{idx}(z) where z is min-max normalised x with knots fixed at fit time. Stateless given the stored knots + idx + (lo,
+    hi); no y reference.
 
-    ``col_cache``: optional dict shared across every recipe replayed in ONE ``transform()`` call (see
-    ``apply_recipe``); forwarded to ``_extract_column``.
+    ``col_cache``: optional dict shared across every recipe replayed in ONE ``transform()`` call (see ``apply_recipe``); forwarded to ``_extract_column``.
     """
     from . import _extract_column
     if len(recipe.src_names) != 1:
@@ -669,7 +625,7 @@ def _apply_orth_spline(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, n
     if not finite.all():
         fill = recipe.extra.get("nan_fill")
         if fill is None:
-            fill = float(np.nanmean(vals[finite])) if finite.any() else 0.0
+            fill = _batch_nan_fill(vals, finite, "orth_spline_fourier")
         vals = np.where(finite, vals, fill)
     span = max(hi - lo, 1e-12)
     z = np.clip((vals - lo) / span, 0.0, 1.0)
@@ -677,11 +633,9 @@ def _apply_orth_spline(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, n
 
 
 def _apply_orth_fourier(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, np.ndarray] | None" = None) -> np.ndarray:
-    """Replay one Fourier basis column: sin(2*pi*freq*z) or cos(2*pi*freq*z)
-    where z = (x - lo) / span, with (lo, span) fixed at fit time.
+    """Replay one Fourier basis column: sin(2*pi*freq*z) or cos(2*pi*freq*z) where z = (x - lo) / span, with (lo, span) fixed at fit time.
 
-    ``col_cache``: optional dict shared across every recipe replayed in ONE ``transform()`` call (see
-    ``apply_recipe``); forwarded to ``_extract_column``.
+    ``col_cache``: optional dict shared across every recipe replayed in ONE ``transform()`` call (see ``apply_recipe``); forwarded to ``_extract_column``.
     """
     from . import _extract_column
     if len(recipe.src_names) != 1:
@@ -705,16 +659,14 @@ def _apply_orth_fourier(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, 
     if not finite.all():
         fill = recipe.extra.get("nan_fill")
         if fill is None:
-            fill = float(np.nanmean(vals[finite])) if finite.any() else 0.0
+            fill = _batch_nan_fill(vals, finite, "orth_spline_fourier")
         vals = np.where(finite, vals, fill)
-    # A replay row's magnitude can exceed anything the fit-time optimiser screened (fit-time only rejects
-    # a whole column when the FIT sample overflows); ``power`` != 1 or an extreme z-score can overflow to
-    # +-inf, which sin/cos then map to NaN with zero downstream scrub, unlike the sibling recipe kinds.
+    # A replay row's magnitude can exceed anything the fit-time optimiser screened (fit-time only rejects a whole column when the FIT sample overflows); ``power`` !=
+    # 1 or an extreme z-score can overflow to +-inf, which sin/cos then map to NaN with zero downstream scrub, unlike the sibling recipe kinds.
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         if arg == "quadratic":
-            # ADAPTIVE-CHIRP axis: z = (u - lo) / span where u = sign(zs)*zs**2,
-            # zs = (x - mean) / std. mean/std/lo/span are the train-fit warp params,
-            # so this reproduces the fit-time axis byte-for-byte from X alone (no y).
+            # ADAPTIVE-CHIRP axis: z = (u - lo) / span where u = sign(zs)*zs**2, zs = (x - mean) / std. mean/std/lo/span are the train-fit warp params, so this reproduces the
+            # fit-time axis byte-for-byte from X alone (no y).
             mean = recipe.extra.get("mean")
             std = recipe.extra.get("std")
             if mean is None or std is None:
@@ -743,9 +695,8 @@ def _apply_orth_fourier(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, 
 def build_orth_spline_recipe(
     *, name: str, src_name: str, knots: np.ndarray, idx: int, lo: float, hi: float,
 ) -> EngineeredRecipe:
-    """Frozen recipe for one cubic B-spline basis column ``B_{idx}(z)`` where
-    ``z = clip((X[src_name] - lo) / (hi - lo), 0, 1)`` with quantile-placed
-    knots fixed at fit time."""
+    """Frozen recipe for one cubic B-spline basis column ``B_{idx}(z)`` where ``z = clip((X[src_name] - lo) / (hi - lo), 0, 1)`` with quantile-placed knots fixed at
+    fit time."""
     from . import EngineeredRecipe
     return EngineeredRecipe(
         name=name,
@@ -766,28 +717,19 @@ def build_orth_fourier_recipe(
     power: int = 1, adaptive: bool = False,
     arg: str = "linear", mean: Optional[float] = None, std: Optional[float] = None,
 ) -> EngineeredRecipe:
-    """Frozen recipe for one Fourier basis column ``sin(2*pi*freq*z)`` or
-    ``cos(2*pi*freq*z)`` where ``z = (X[src_name]**power - lo) / span`` with
-    (power, lo, span) fixed at fit time. ``power`` > 1 builds the Fourier on the
-    POWER-transformed argument (e.g. power=2 -> Fourier on x**2, recovering chirps
-    like ``sin(a**2)``); the recipe is self-contained (raw src -> power -> Fourier),
-    1-deep, replayable. ``power`` defaults to 1 (legacy linear-argument Fourier).
+    """Frozen recipe for one Fourier basis column ``sin(2*pi*freq*z)`` or ``cos(2*pi*freq*z)`` where ``z = (X[src_name]**power - lo) / span`` with (power, lo, span)
+    fixed at fit time. ``power`` > 1 builds the Fourier on the POWER-transformed argument (e.g. power=2 -> Fourier on x**2, recovering chirps like ``sin(a**2)``);
+    the recipe is self-contained (raw src -> power -> Fourier), 1-deep, replayable. ``power`` defaults to 1 (legacy linear-argument Fourier).
 
     ``arg`` selects the argument WARP applied before the Fourier:
     * ``"linear"`` (default) - ``z = (x**power - lo) / span`` (the legacy axis).
-    * ``"quadratic"`` - the ADAPTIVE-CHIRP axis ``z = (u - lo) / span`` where
-      ``u = sign(zs)*zs**2`` and ``zs = (x - mean) / std``. Squaring the
-      STANDARDISED, SIGNED z turns a growing-frequency chirp ``sin(2*pi*f*zs**2)``
-      into a stationary-frequency sinusoid that the detector can lock; ``mean`` /
-      ``std`` (the train-fit standardisation) are stored alongside (lo, span) so
-      the warp replays leak-free. ``power`` is ignored for the quadratic arg.
+    * ``"quadratic"`` - the ADAPTIVE-CHIRP axis ``z = (u - lo) / span`` where ``u = sign(zs)*zs**2`` and ``zs = (x - mean) / std``. Squaring the STANDARDISED,
+      SIGNED z turns a growing-frequency chirp ``sin(2*pi*f*zs**2)`` into a stationary-frequency sinusoid that the detector can lock; ``mean`` / ``std`` (the
+      train-fit standardisation) are stored alongside (lo, span) so the warp replays leak-free. ``power`` is ignored for the quadratic arg.
 
-    ``adaptive`` (default False) is a pure TAG stored in ``extra`` - it marks a
-    column emitted at an ADAPTIVELY-DETECTED z-space frequency (held-out
-    validated) rather than a fixed-grid one. Replay reads ``arg``/``mean``/``std``
-    to rebuild the warp but never reads ``adaptive``; the tag lets MRMR protect
-    these columns past screening (a single sin/cos has low marginal MI - phase -
-    so the screen would otherwise drop the held-out-validated pair)."""
+    ``adaptive`` (default False) is a pure TAG stored in ``extra`` - it marks a column emitted at an ADAPTIVELY-DETECTED z-space frequency (held-out validated)
+    rather than a fixed-grid one. Replay reads ``arg``/``mean``/``std`` to rebuild the warp but never reads ``adaptive``; the tag lets MRMR protect these columns
+    past screening (a single sin/cos has low marginal MI - phase - so the screen would otherwise drop the held-out-validated pair)."""
     from . import EngineeredRecipe
     if kind not in ("sin", "cos"):
         raise ValueError(f"orth_fourier kind must be 'sin' or 'cos'; got {kind!r}")

@@ -1,13 +1,9 @@
 """Regression: the prebinned-codes null-MI fast path added to ``_auto_base``
-(permutation-MI null filter) must be BIT-IDENTICAL to the per-call
-``_mi_pair_bin`` it replaces, for NaN-free columns.
+(permutation-MI null filter) must be BIT-IDENTICAL to the per-call ``_mi_pair_bin`` it replaces, for NaN-free columns.
 
-``np.quantile`` is shuffle-invariant (it sorts internally) and ``np.searchsorted``
-is element-wise (so it commutes with any permutation). Therefore binning a
-*shuffled* clean column equals shuffling that column's integer bin codes —
-which lets the null loop bin y + each column ONCE and shuffle the codes per
-permutation (``_mi_from_binned_pair``) instead of re-binning every permutation
-(~5x faster on n=20k). This test locks in the exactness the optimization relies
+``np.quantile`` is shuffle-invariant (it sorts internally) and ``np.searchsorted`` is element-wise (so it commutes with any permutation). Therefore binning a
+*shuffled* clean column equals shuffling that column's integer bin codes — which lets the null loop bin y + each column ONCE and shuffle the codes per
+permutation (``_mi_from_binned_pair``) instead of re-binning every permutation (~5x faster on n=20k). This test locks in the exactness the optimization relies
 on; any drift would silently alter which features survive the null threshold.
 """
 

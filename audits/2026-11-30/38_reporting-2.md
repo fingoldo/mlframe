@@ -79,3 +79,40 @@ Scope: all 41 files of `audits/2026-11-30/manifests/38_reporting-2.txt` (reporti
 - 38-F12: FIXED. spectral_embedding.py: sparse path tries shift-invert (sigma=-1e-3, which=LM) first, then plain SA, logging each failure at WARNING; the dense fallback logs a WARNING and raises ValueError above new _DENSE_FALLBACK_MAX_NODES=8000 instead of allocating n x n. Tests: test_spectral_layout_refuses_oversized_dense_fallback; test_spectral_layout_sparse_path_converges_on_ring
 
 - 38-F13: FIXED. training_curve.py: metric family now also split on ':' so 'AUC:type=Mean' / 'NDCG:top=5' are recognised; added auc_mu and mcc to the higher-is-better set. Tests: test_training_curve_optimum_for_parametrised_higher_is_better_metric
+
+- 38-F14: FIXED. shap_per_instance._skip now takes plot_file/plot_outputs, writes the notice via _save_figure and closes the figure; all skip callers pass them. Without plot_file the open figure is still returned for the caller. Tests: tests/reporting/test_reporting_small_fixes_rendering.py
+
+- 38-F15: FIXED. _restart_kaleido_server no longer holds _KALEIDO_STATE_LOCK across stop_sync_server. It flips the started flag under the lock, runs the stop on a daemon thread with a bounded join (_KALEIDO_STOP_TIMEOUT_S), and logs failures at WARNING. The counters are reset under the lock after a restart. Tests: tests/reporting/test_cluster21_kaleido_html_fallback_is_counted.py (existing, passed)
+
+- 38-F16: FIXED. RESID_ACF caption now says non-finite rows are dropped and the series closed up, matching the panel title. Tests: text only
+
+- 38-F17: FIXED. ERR_BY_DECILE caption changed to 'target decile'. Tests: text only
+
+- 38-F18: FIXED. PINBALL_DECOMP caption now describes the CORP miscalibration/discrimination/uncertainty split. The _width_dist_panel docstring now says column-wise span (max-min). Tests: text only
+
+- 38-F19: FIXED. The temporal caption now says the step line is the segment mean and the shaded red bands mark the change points. Tests: text only
+
+- 38-F20: FIXED. multilabel module docstring now says 8 tokens (8 are listed). Tests: text only
+
+- 38-F21: FIXED. line_style docstring now uses 10 and the len(LINE_PALETTE) wrap (classes 0 and 10 share a colour). Tests: text only
+
+- 38-F22: FIXED. _build_combos takes row_mask and builds mat[row_mask] only inside the 3-way branch (max_arity>=3 and p>3). find_weak_slices no longer copies the matrix up front. Tests: tests/reporting/test_slice_finder_pair_cap_is_lazy.py (existing, passed)
+
+- 38-F23: FIXED. slice_finder module docstring now says int64 code matrix, 8 bytes per cell. Tests: text only
+
+- 38-F24: FIXED. _empty_slice_result now includes the error_ratio_lo and error_ratio_hi columns. Tests: test_reporting_small_fixes_rendering.py::test_empty_slice_result_has_ci_columns
+
+- 38-F25: FIXED. Delta-table header cells are now f'{a[:2]}->{b[:2]}'.ljust(8), the same 8-character width as the data cells. Tests: test_reporting_small_fixes_rendering.py::test_delta_table_header_and_cells_share_width
+
+- 38-F26: FIXED. The matplotlib _draw_cell_text loop skips non-finite cells. The plotly annotation cell list is filtered to finite cells. NaN cells are now blank, as the caption says. The plotly path has no new test. Tests: test_reporting_small_fixes_rendering.py::test_matplotlib_heatmap_nan_cell_text_is_blank
+
+- 38-F27: FIXED. The tie-block means in compute_risk_coverage now use run boundaries of the already-sorted confidences (flatnonzero + np.add.reduceat + np.repeat), O(n), with no second np.unique sort. The stale profile claim in the docstring is replaced. Tests: test_reporting_small_fixes_rendering.py::test_risk_coverage_tie_blocks_take_block_mean
+
+- 38-F28: FIXED. _render_split_error_diagnostics now uses n=min(len(yt), len(yp), rows). The _prepared_error_inputs call is inside try/except in both it and render_slice_finder_diagnostic, so a short y_pred is logged and the run continues. No new test for this path. Tests: tests/reporting/test_diagnostics_dispatch.py (existing, passed)
+
+- 38-F29: FIXED. The shap, shap-interactions and shap-per-instance dispatchers now pass an extensionless base (_matplotlib_base), so the DSL picks the formats. They skip when no matplotlib clause is present (_wants_matplotlib). svg now produces svg and plotly-only runs write no PNGs. No new test. Tests: tests/reporting/test_diagnostics_dispatch.py (existing, passed)
+
+- 38-F30: FIXED. Added a compute-only shap_interactions.interaction_matrix (shared _sampled_interaction_matrix with the summary). pdp_2d._default_pair uses it, so no throwaway figures are built. Tests: tests/reporting/test_pdp_2d.py and test_charts_shap_interactions.py (existing, passed)
+
+
+- 38-F31: DOCUMENTED. No code changed. Narrowing the exception types or recording kind='predict' in the title changes the documented wrapper case. Owner decision: whether that documented behaviour may change.

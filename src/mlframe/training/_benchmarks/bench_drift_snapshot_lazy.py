@@ -68,9 +68,8 @@ def _synth(n_rows: int, n_cats: int, seed: int) -> tuple[pl.DataFrame, pl.DataFr
 
 
 # ---------------------------------------------------------------------------
-# Pre-fix reference: per-column eager n_unique + per-column anti-join.
-# This is the EXACT pre-fix logic, vendored here so the bench can compare
-# pre vs post without flipping git state.
+# Pre-fix reference: per-column eager n_unique + per-column anti-join. This is the EXACT pre-fix logic, vendored here so the bench can compare pre vs post without
+# flipping git state.
 # ---------------------------------------------------------------------------
 _DRIFT_SKIP_CARD = 100_000
 

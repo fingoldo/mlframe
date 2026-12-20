@@ -1,11 +1,9 @@
 """Model performance reporting functions extracted from ``evaluation.py``.
 
-``report_model_perf`` — top-level dispatch (regression vs classification).
-``report_regression_model_perf`` — MAE, RMSE, MaxError, R2, scatter plots.
+``report_model_perf`` — top-level dispatch (regression vs classification). ``report_regression_model_perf`` — MAE, RMSE, MaxError, R2, scatter plots.
 ``report_probabilistic_model_perf`` — AUC, logloss, calibration, ICE, PR curves.
 
-All three accept pre-computed ``preds`` / ``probs`` (from cached models)
-or live-compute via ``model.predict`` when none are provided.
+All three accept pre-computed ``preds`` / ``probs`` (from cached models) or live-compute via ``model.predict`` when none are provided.
 """
 
 from __future__ import annotations
@@ -34,8 +32,7 @@ except ImportError:
 
 from pyutilz.pythonlib import get_human_readable_set_size
 
-# .evaluation imports back from ._reporting; deferring breaks the cycle.
-# (See line 477 / 580 for the two call-sites.)
+# .evaluation imports back from ._reporting; deferring breaks the cycle. (See line 477 / 580 for the two call-sites.)
 from ..phases import phase
 
 if TYPE_CHECKING:
@@ -80,10 +77,8 @@ except ImportError:  # pragma: no cover
 
 def _is_probabilistic_model(model: Any, probs: np.ndarray | None) -> bool:
     """True when the report should take the classification branch (``model`` is a classifier, or ``model`` is None and ``probs`` were supplied)."""
-    # sklearn>=1.6 raises AttributeError when is_classifier(None) triggers
-    # get_tags(None) (formerly just returned False). The just_evaluate=True
-    # path passes model=None with pre-computed preds/probs -- infer task type
-    # from whether probs were supplied (presence of probs => classification).
+    # sklearn>=1.6 raises AttributeError when is_classifier(None) triggers get_tags(None) (formerly just returned False). The just_evaluate=True path passes
+    # model=None with pre-computed preds/probs -- infer task type from whether probs were supplied (presence of probs => classification).
     if model is None:
         is_probabilistic = probs is not None
     else:
@@ -116,9 +111,8 @@ def _report_probabilistic(
 ) -> tuple[np.ndarray, np.ndarray | None]:
     """Classification branch of ``report_model_perf``: wraps ``report_probabilistic_model_perf`` in its phase with the ReportingConfig toggles resolved."""
     targets = common_params["targets"]
-    # G7: calibration binning strategy + reliability-CI toggle from ReportingConfig
-    # (default-ON binning="auto"; reliability_show_ci forwarded for when the wave-5 y_err
-    # spec field lands so the Wilson band renders).
+    # G7: calibration binning strategy + reliability-CI toggle from ReportingConfig (default-ON binning="auto"; reliability_show_ci forwarded for when the wave-5
+    # y_err spec field lands so the Wilson band renders).
     _calib_binning = getattr(reporting_config, "calibration_binning", None)
     _reliability_show_ci = getattr(reporting_config, "reliability_show_ci", None)
     _fairness_calibration_charts = getattr(reporting_config, "fairness_calibration_charts", True)
@@ -172,18 +166,12 @@ def _report_regression(
         "report_regression_model_perf",
         n_rows=(len(targets) if hasattr(targets, "__len__") else None),
     ):
-        # Thread plot_outputs explicitly so the regression
-        # report can pick the plotly DSL path. Probabilistic path
-        # uses plot_outputs differently (multi_target_panels at L277);
-        # regression's only consumer is the residual-diagnostics chart.
+        # Thread plot_outputs explicitly so the regression report can pick the plotly DSL path. Probabilistic path uses plot_outputs differently (multi_target_panels at
+        # L277); regression's only consumer is the residual-diagnostics chart.
         #
-        # Decompose ``y_train_envelope_stats`` (computed once per
-        # (model, target) in the trainer) into the three legacy
-        # kwargs so the prediction-envelope clip uses the TRAIN
-        # bound (k=3 sigma) instead of the per-split eval-fallback
-        # bound (k=10 sigma). Composite-target wrap pass attaches
-        # its own y-scale stats; degenerate train targets pass
-        # None and the reporter falls back to eval-derived bounds.
+        # Decompose ``y_train_envelope_stats`` (computed once per (model, target) in the trainer) into the three legacy kwargs so the prediction-envelope clip uses the
+        # TRAIN bound (k=3 sigma) instead of the per-split eval-fallback bound (k=10 sigma). Composite-target wrap pass attaches its own y-scale stats; degenerate train
+        # targets pass None and the reporter falls back to eval-derived bounds.
         _ytmin, _ytmax, _ytstd = _train_envelope_bounds(y_train_envelope_stats)
         _scatter_sample = getattr(reporting_config, "regression_scatter_sample_size", DEFAULT_PLOT_SAMPLE_SIZE)
         preds, probs = report_regression_model_perf(
@@ -227,11 +215,8 @@ def _render_panel_grids(
     reporting_config: Any,
 ) -> None:
     """Render the per-target_type panel grids (no-op unless templates + output DSL are set); see the notes below."""
-    # Render multiclass / multilabel / LTR panel
-    # grids when the caller has supplied per-target_type templates +
-    # output DSL. No-op for binary classification / regression / when
-    # templates are unset. Failures are logged + swallowed (panels are
-    # additive; existing perf chart + FI still emit).
+    # Render multiclass / multilabel / LTR panel grids when the caller has supplied per-target_type templates + output DSL. No-op for binary classification /
+    # regression / when templates are unset. Failures are logged + swallowed (panels are additive; existing perf chart + FI still emit).
     if plot_file and plot_outputs and (binary_panels or multiclass_panels or multilabel_panels or ltr_panels or quantile_panels):
         from mlframe.reporting.auto_dispatch import render_multi_target_panels
 
@@ -269,11 +254,8 @@ def _render_panel_grids(
                 emphasis_imbalance_hi=_emph_hi,
                 base_path=plot_file,
                 suptitle=(report_title + " " + model_name).strip() + _shape_hdr,
-                # Authoritative target_type gate — prevents regression
-                # targets that happen to carry group_ids from FTE
-                # (grouped-CV pattern) from incorrectly triggering the
-                # LTR panels branch, which used to render NDCG/MRR
-                # nonsense for regression + paid 10-30s on 5M rows.
+                # Authoritative target_type gate — prevents regression targets that happen to carry group_ids from FTE (grouped-CV pattern) from incorrectly triggering the LTR
+                # panels branch, which used to render NDCG/MRR nonsense for regression + paid 10-30s on 5M rows.
                 target_type=target_type,
                 panel_failures=_panel_failures,
             )
@@ -349,15 +331,10 @@ def _finalize_report(
             # Lazy import: _reporting <- evaluation <- _reporting cycle (see comment at top of file).
             from ..evaluation import plot_model_feature_importances
 
-            # Thread df + targets through to power the permutation-FI
-            # fallback for estimators without native ``feature_importances_``
-            # / ``coef_`` (PyTorch-Lightning MLP, Keras nets, custom predict-
-            # only wrappers). When the inner exposes a native source the
-            # permutation path is skipped automatically.
-            # NOTE: report_model_perf itself has no genuine per-row sample_weight parameter (its own
-            # ``use_weights`` is bin-count weighting, unrelated -- see this function's docstring), so
-            # the permutation-FI fallback's own ``sample_weight`` support (see
-            # ``_permutation_feature_importances``) can only be reached by a caller passing
+            # Thread df + targets through to power the permutation-FI fallback for estimators without native ``feature_importances_`` / ``coef_`` (PyTorch-Lightning MLP,
+            # Keras nets, custom predict-only wrappers). When the inner exposes a native source the permutation path is skipped automatically.
+            # NOTE: report_model_perf itself has no genuine per-row sample_weight parameter (its own ``use_weights`` is bin-count weighting, unrelated -- see this function's
+            # docstring), so the permutation-FI fallback's own ``sample_weight`` support (see ``_permutation_feature_importances``) can only be reached by a caller passing
             # ``sample_weight=...`` explicitly via ``fi_kwargs``, not automatically from this scope.
             _fi_X = df[list(columns)] if (df is not None and columns is not None and len(columns) > 0) else None
             feature_importances = plot_model_feature_importances(
@@ -444,8 +421,7 @@ def report_model_perf(
     """
     Generate a unified performance report for both classifiers and regressors.
 
-    Automatically detects model type and routes to the appropriate reporting
-    function (classification or regression).
+    Automatically detects model type and routes to the appropriate reporting function (classification or regression).
 
     Parameters
     ----------
@@ -468,14 +444,11 @@ def report_model_perf(
     report_title : str, default=""
         Title prefix for reports.
     use_weights : bool, default=True
-        NOT a genuine per-sample weight vector -- despite the name, this only controls whether the
-        calibration-MAE aggregation inside the calibration report is BIN-COUNT weighted (each confidence
-        bin's contribution scaled by how many rows fall in it) vs unweighted. There is currently no
-        parameter anywhere in this function that accepts a genuine per-row ``sample_weight`` array: every
-        reported metric (AUC, PR AUC, Brier, log loss, calibration, fairness) is computed fully unweighted
-        even when the underlying model was fit with ``sample_weight``. Threading real per-row weighting
-        through the full classification-metrics pipeline would need weighted kernel variants for each of
-        those metrics (most don't have one today) -- a larger undertaking than this flag's name suggests.
+        NOT a genuine per-sample weight vector -- despite the name, this only controls whether the calibration-MAE aggregation inside the calibration report is
+        BIN-COUNT weighted (each confidence bin's contribution scaled by how many rows fall in it) vs unweighted. There is currently no parameter anywhere in this
+        function that accepts a genuine per-row ``sample_weight`` array: every reported metric (AUC, PR AUC, Brier, log loss, calibration, fairness) is computed fully
+        unweighted even when the underlying model was fit with ``sample_weight``. Threading real per-row weighting through the full classification-metrics pipeline
+        would need weighted kernel variants for each of those metrics (most don't have one today) -- a larger undertaking than this flag's name suggests.
     calib_report_ndigits : int, default=2
         Decimal digits for calibration metrics.
     verbose : bool, default=False
@@ -543,16 +516,11 @@ def report_model_perf(
     return preds, probs
 
 
-# report_probabilistic_model_perf (~520 lines)
-# moved to sibling file _reporting_probabilistic.py to drop this file
-# below the 1k-line monolith threshold. Re-exported below so existing
-# callers (`from .._reporting import report_probabilistic_model_perf`)
-# keep working.
+# report_probabilistic_model_perf (~520 lines) moved to sibling file _reporting_probabilistic.py to drop this file below the 1k-line monolith threshold.
+# Re-exported below so existing callers (`from .._reporting import report_probabilistic_model_perf`) keep working.
 from ._reporting_probabilistic import report_probabilistic_model_perf
 
-# report_regression_model_perf (~650 lines) moved to sibling file
-# _reporting_regression.py for the same 1k-line monolith threshold;
-# re-exported below.
+# report_regression_model_perf (~650 lines) moved to sibling file _reporting_regression.py for the same 1k-line monolith threshold; re-exported below.
 from ._reporting_regression import report_regression_model_perf
 from ._reporting_diagnostics import (  # noqa: F401
     _binary_positive_score,

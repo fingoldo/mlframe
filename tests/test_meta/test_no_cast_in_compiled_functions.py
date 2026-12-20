@@ -1,23 +1,19 @@
 """Meta-test: no ``@njit``/``@torch.jit.script`` function may call ``typing.cast``.
 
-``cast(T, val)`` is a pure static-typing no-op at runtime (``typing.cast`` literally
-``return val``), which is exactly why the mypy-clean-code sweep wraps numpy/pandas/torch
-arithmetic-chain returns in it -- to satisfy mypy's ``no-any-return`` without changing
-behavior. But ``cast`` is a real Python function CALL from a compiler's point of view, and
-neither numba nor TorchScript know what to do with it:
+``cast(T, val)`` is a pure static-typing no-op at runtime (``typing.cast`` literally ``return val``), which is exactly why the mypy-clean-code sweep wraps
+numpy/pandas/torch arithmetic-chain returns in it -- to satisfy mypy's ``no-any-return`` without changing behavior. But ``cast`` is a real Python function CALL
+from a compiler's point of view, and neither numba nor TorchScript know what to do with it:
 
 - TorchScript (``@torch.jit.script``): ``RuntimeError: builtin cannot be used as a value``
   at compile time -- confirmed on ``_ranker_losses._ranknet_loss_precomputed_core``, added by
   commit f430e085b ("mypy: fix all 10 remaining errors ... closing out training/neural") and
   broke import-time collection of every test that imports ``ranker.py`` (2026-07-10).
-- numba ``@njit``: ``TypingError: Untyped global name 'cast': Cannot determine Numba type of
-  <class 'function'>`` -- confirmed empirically the same day; no known occurrence in this repo
-  yet, but the same mypy-sweep pattern could introduce one in a future pass.
+- numba ``@njit``: ``TypingError: Untyped global name 'cast': Cannot determine Numba type of <class 'function'>`` -- confirmed empirically the same day; no
+  known occurrence in this repo yet, but the same mypy-sweep pattern could introduce one in a future pass.
 
-The check is a structural ``ast`` walk over the installed package source, so it matches CALLS
-only -- mentions in docstrings/comments are ignored. Fix for any real finding: drop the
-``cast(...)`` wrapper inside the compiled function body (it changes nothing at runtime); keep
-it in eager/wrapper code around the compiled call if mypy still needs the hint there.
+The check is a structural ``ast`` walk over the installed package source, so it matches CALLS only -- mentions in docstrings/comments are ignored. Fix for any
+real finding: drop the ``cast(...)`` wrapper inside the compiled function body (it changes nothing at runtime); keep it in eager/wrapper code around the
+compiled call if mypy still needs the hint there.
 """
 
 from __future__ import annotations
@@ -33,9 +29,8 @@ PKG_ROOT = Path(mlframe.__file__).resolve().parent
 
 
 def _is_compiled_decorator(dec: ast.expr) -> bool:
-    """True for ``@njit(...)``/``@numba.njit(...)``/``@jit(nopython=True)`` (CPU nopython) and
-    ``@torch.jit.script``. Plain ``@numba.cuda.jit`` is excluded -- CUDA kernels have their own
-    typing surface, not exercised by this check."""
+    """True for ``@njit(...)``/``@numba.njit(...)``/``@jit(nopython=True)`` (CPU nopython) and ``@torch.jit.script``. Plain ``@numba.cuda.jit`` is excluded -- CUDA
+    kernels have their own typing surface, not exercised by this check."""
     target = dec.func if isinstance(dec, ast.Call) else dec
     if isinstance(target, ast.Attribute):
         name = target.attr

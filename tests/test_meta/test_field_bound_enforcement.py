@@ -1,10 +1,9 @@
 """Every numeric bound and string ``Literal`` a training config declares is enforced at construction.
 
-The failure this catches looks like a checked constraint and is not one: a field declares ``Field(ge=0)`` in a call
-shape pydantic's runtime validator never reads, the schema and the IDE tooltip both say "must be >= 0", a caller
-passes -1, construction accepts it, and things go wrong two functions deeper. For every field with a ``gt`` /
-``ge`` / ``lt`` / ``le`` bound or a string ``Literal``, ``py_ci_shared.pydantic_field_bounds`` constructs the model
-with a value that violates it and requires a ``ValidationError``.
+The failure this catches looks like a checked constraint and is not one: a field declares ``Field(ge=0)`` in a call shape pydantic's runtime validator never
+reads, the schema and the IDE tooltip both say "must be >= 0", a caller passes -1, construction accepts it, and things go wrong two functions deeper. For every
+field with a ``gt`` / ``ge`` / ``lt`` / ``le`` bound or a string ``Literal``, ``py_ci_shared.pydantic_field_bounds`` constructs the model with a value that
+violates it and requires a ``ValidationError``.
 
 The config classes live in sibling modules re-exported from ``mlframe.training.configs``, so the accepted homes are
 ``configs`` itself and each of those siblings.

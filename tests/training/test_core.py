@@ -26,15 +26,12 @@ except ImportError:  # pragma: no cover
         return list(values)
 
 
-# Every test in this file exercises train_mlframe_models_suite end-to-end, which routes through
-# mlframe's reporting pipeline (report_model_perf alone builds 5+ matplotlib figures per call, see
-# tests/conftest.py's cleanup_memory fixture -- the SAME leak this marker exists to prevent). None
-# of this file's 104 tests carried uses_matplotlib, so cleanup_memory took its fast path (a single
-# gc.collect(), no plt.close('all')) after every one of them -- figures accumulated monotonically
-# across the whole file instead of being released, a plausible contributor to CI (both ci.yml and
-# numba-coverage-nightly, --dist=loadgroup-serialized, single-worker) OOM-killing the worker on this
-# file's later, heavier integration tests ("node down: Not properly terminated", no other diagnostic
-# available -- 2026-08-22).
+# Every test in this file exercises train_mlframe_models_suite end-to-end, which routes through mlframe's reporting pipeline (report_model_perf alone builds 5+
+# matplotlib figures per call, see tests/conftest.py's cleanup_memory fixture -- the SAME leak this marker exists to prevent). None of this file's 104 tests
+# carried uses_matplotlib, so cleanup_memory took its fast path (a single gc.collect(), no plt.close('all')) after every one of them -- figures accumulated
+# monotonically across the whole file instead of being released, a plausible contributor to CI (both ci.yml and numba-coverage-nightly,
+# --dist=loadgroup-serialized, single-worker) OOM-killing the worker on this file's later, heavier integration tests ("node down: Not properly terminated", no
+# other diagnostic available -- 2026-08-22).
 pytestmark = pytest.mark.uses_matplotlib
 
 
@@ -49,10 +46,8 @@ _W53_RNG = __import__("numpy").random.default_rng(0)
 def _assert_trained_target_entries(entries, *, target_type_label: str):
     """Behavioural upgrade of bare ``len(models[ttype]['target']) > 0`` asserts.
 
-    Pre-fix the assert only checked that *some* entry existed; a regression that returned a
-    single placeholder SimpleNamespace with no fitted model would pass. We now probe each entry
-    for the actual contract: it must carry a fitted ``.model`` attribute with predict-shaped
-    output."""
+    Pre-fix the assert only checked that *some* entry existed; a regression that returned a single placeholder SimpleNamespace with no fitted model would pass. We
+    now probe each entry for the actual contract: it must carry a fitted ``.model`` attribute with predict-shaped output."""
     assert isinstance(entries, list), f"{target_type_label}: expected models[ttype]['target'] to be a list, got {type(entries).__name__}"
     assert len(entries) >= 1, f"{target_type_label}: no trained entries returned (empty list)"
     for i, entry in enumerate(entries):
@@ -208,9 +203,8 @@ class TestUnifiedTrainingLoop:
         """
         THE CRITICAL TEST: Validate unified training loop with linear + tree models.
 
-        This test confirms that linear models (ridge) and tree models (cb)
-        can be trained together through the same unified training code path.
-        This validates the entire refactoring effort!
+        This test confirms that linear models (ridge) and tree models (cb) can be trained together through the same unified training code path. This validates the
+        entire refactoring effort!
         """
         pytest = __import__("pytest")
 
@@ -393,8 +387,7 @@ class TestTrainMLFrameModelsSuiteMetadata:
         assert "pipeline" in metadata["configs"]
         assert "split" in metadata["configs"]
 
-        # Verify metadata file was saved
-        # 2026-04-29: format switched joblib -> pickle proto=5 + zstd L3 (8c301f2).
+        # Verify metadata file was saved 2026-04-29: format switched joblib -> pickle proto=5 + zstd L3 (8c301f2).
         from pyutilz.strings import slugify
         import pickle  # nosec B403 -- test-only local pickle round-trip, never untrusted/network data
 
@@ -665,10 +658,8 @@ class TestTrainMLFrameModelsSuiteEdgeCases:
 
         fte = SimpleFeaturesAndTargetsExtractor(target_column="target", regression=True)
 
-        # Single row cannot be split into train/val/test; the suite must
-        # either raise ValueError/IndexError OR succeed with degenerate
-        # output. Either is a valid contract; we just assert the call
-        # doesn't silently return None / hang.
+        # Single row cannot be split into train/val/test; the suite must either raise ValueError/IndexError OR succeed with degenerate output. Either is a valid contract;
+        # we just assert the call doesn't silently return None / hang.
         try:
             models, metadata = train_mlframe_models_suite(
                 df=df,
@@ -686,11 +677,8 @@ class TestTrainMLFrameModelsSuiteEdgeCases:
             assert models is not None
             assert metadata is not None
         except (ValueError, IndexError):
-            # Expected path: split / fit refused the degenerate 1-row input.
-            # Treat as PASS -- the suite surfaced the limitation cleanly
-            # rather than producing garbage output. (Was pytest.skip; that
-            # made the test silently green even if some future refactor
-            # turned the raise into a hang or wrong-shape success.)
+            # Expected path: split / fit refused the degenerate 1-row input. Treat as PASS -- the suite surfaced the limitation cleanly rather than producing garbage output.
+            # (Was pytest.skip; that made the test silently green even if some future refactor turned the raise into a hang or wrong-shape success.)
             pass
 
     def test_with_very_few_samples(self, temp_data_dir, common_init_params):
@@ -751,11 +739,8 @@ class TestTrainMLFrameModelsSuiteEdgeCases:
             # If it succeeds, check results
             assert "target" in models or models is not None
         except (ValueError, AttributeError, Exception) as e:
-            # Expected - no features remaining after preprocessing or related errors.
-            # Empty-feature path can also surface as ``NotFittedError`` when the
-            # pre-pipeline is asked to transform an all-constant frame whose fit
-            # was skipped (sklearn Pipeline -> 'not fitted yet'); accept the
-            # downstream messaging too.
+            # Expected - no features remaining after preprocessing or related errors. Empty-feature path can also surface as ``NotFittedError`` when the pre-pipeline is asked
+            # to transform an all-constant frame whose fit was skipped (sklearn Pipeline -> 'not fitted yet'); accept the downstream messaging too.
             error_msg = str(e).lower()
             assert any(
                 keyword in error_msg
@@ -812,14 +797,10 @@ class TestTrainMLFrameModelsSuiteEdgeCases:
     def test_with_binary_classification_imbalanced(self, temp_data_dir, common_init_params):
         """Test with highly imbalanced binary classification.
 
-        Bumped n=100 -> 1000 (95% / 5%, 50 minority) so the unstratified
-        random split lands a few minority samples into both val and
-        test. The post-2026-04 ``_validate_target_values`` guard in
-        trainer.py raises ValueError when val has only one class - on
-        n=100 with 5% rate the splitter (10% val) routinely drops to 0
-        minorities. Per persisted memory `rare_imbalance_needs_large_n`:
-        rare_1pct needs n>=5000 for reliable random split; 5% at n=1000
-        is enough.
+        Bumped n=100 -> 1000 (95% / 5%, 50 minority) so the unstratified random split lands a few minority samples into both val and test. The post-2026-04
+        ``_validate_target_values`` guard in trainer.py raises ValueError when val has only one class - on n=100 with 5% rate the splitter (10% val) routinely drops to
+        0 minorities. Per persisted memory `rare_imbalance_needs_large_n`:
+        rare_1pct needs n>=5000 for reliable random split; 5% at n=1000 is enough.
         """
         np.random.seed(42)
         n_samples = 1000
@@ -1068,10 +1049,8 @@ class TestTrainMLFrameModelsSuiteEdgeCases:
             assert models is not None
             assert metadata is not None
         except (ValueError, KeyError):
-            # Expected path: suite refused the duplicate-columns input
-            # rather than producing wrong-shape output. Treat as PASS
-            # (was pytest.skip; that made silent green even if a future
-            # refactor turned the raise into a hang or wrong-shape return).
+            # Expected path: suite refused the duplicate-columns input rather than producing wrong-shape output. Treat as PASS (was pytest.skip; that made silent green even
+            # if a future refactor turned the raise into a hang or wrong-shape return).
             pass
 
     def test_special_characters_in_column_names(self, temp_data_dir, common_init_params):
@@ -1482,10 +1461,8 @@ class TestConfidenceAnalysis:
 
         fte = SimpleFeaturesAndTargetsExtractor(target_column="target", regression=False)
 
-        # 2026-04-27: ConfidenceAnalysisConfig wired as first-class kwarg of
-        # the suite. Pre-refactor this test could only set
-        # `init_common_params={"include_confidence_analysis": True}`; now it
-        # constructs the typed config explicitly.
+        # 2026-04-27: ConfidenceAnalysisConfig wired as first-class kwarg of the suite. Pre-refactor this test could only set
+        # `init_common_params={"include_confidence_analysis": True}`; now it constructs the typed config explicitly.
         from mlframe.training import ConfidenceAnalysisConfig
 
         models, _metadata = train_mlframe_models_suite(
@@ -1707,8 +1684,7 @@ class TestGroupIds:
 class TestFairnessFeaturesExtended:
     """Extended tests for fairness subgroup evaluation with min_pop_cat_thresh.
 
-    Fairness analysis evaluates model performance consistency across different
-    demographic groups (e.g., age, gender, region) or categorical segments.
+    Fairness analysis evaluates model performance consistency across different demographic groups (e.g., age, gender, region) or categorical segments.
     """
 
     def test_fairness_categorical_features(self, temp_data_dir, common_init_params):
@@ -1977,9 +1953,8 @@ class TestPredictMLFrameModelsSuite:
 class TestFeatureSelectorsWithPolarsPipeline:
     """Tests for feature selectors (MRMR, RFECV) with polars-ds pipeline.
 
-    These tests verify that feature selectors are NOT skipped when polars pipeline is applied.
-    The bug was that skip_pre_pipeline_transform=True was set when polars pipeline was applied,
-    which incorrectly skipped feature selectors along with preprocessing.
+    These tests verify that feature selectors are NOT skipped when polars pipeline is applied. The bug was that skip_pre_pipeline_transform=True was set when polars
+    pipeline was applied, which incorrectly skipped feature selectors along with preprocessing.
     """
 
     def test_mrmr_with_polars_pipeline_regression(self, sample_regression_data, temp_data_dir, common_init_params):
@@ -2439,12 +2414,10 @@ class TestCustomPrePipelines:
         _assert_trained_target_entries(models[TargetTypes.BINARY_CLASSIFICATION]["target"], target_type_label="BINARY_CLASSIFICATION")
 
 
-# Pinned to the same xdist worker as TestTextAndEmbeddingFeatures below (2026-08-21): this class
-# also fits real CatBoost models (Polars-native fastpath) and hit the identical "node down: Not
-# properly terminated" OOM-kill signature on CI once TestTextAndEmbeddingFeatures's own pin removed
-# it from the concurrent mix -- confirming the crash isn't specific to text/embedding features, just
-# to running multiple real CatBoost fits concurrently on the 2-vCPU/7GB hosted runner. See that
-# class's own comment for the full rationale.
+# Pinned to the same xdist worker as TestTextAndEmbeddingFeatures below (2026-08-21): this class also fits real CatBoost models (Polars-native fastpath) and hit
+# the identical "node down: Not properly terminated" OOM-kill signature on CI once TestTextAndEmbeddingFeatures's own pin removed it from the concurrent mix --
+# confirming the crash isn't specific to text/embedding features, just to running multiple real CatBoost fits concurrently on the 2-vCPU/7GB hosted runner. See
+# that class's own comment for the full rationale.
 @pytest.mark.xdist_group(name="catboost_text_embedding_heavy")
 class TestPolarsNativeFastpath:
     """Tests for CatBoost Polars native fastpath — no pandas conversion."""
@@ -2484,13 +2457,9 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper was lifted into its own module (_training_loop) and re-
-        # imported into trainer / _trainer_configure / _trainer_train_and_evaluate
-        # at the 2026-05-22 split. Patch every binding so the spy intercepts
-        # whichever the suite reaches.
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper was lifted into its own module (_training_loop) and re-imported into trainer / _trainer_configure / _trainer_train_and_evaluate at the 2026-05-22
+        # split. Patch every binding so the spy intercepts whichever the suite reaches. The helper is re-imported into multiple sibling modules after the 2026-05-22
+        # trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -2554,13 +2523,9 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper was lifted into its own module (_training_loop) and re-
-        # imported into trainer / _trainer_configure / _trainer_train_and_evaluate
-        # at the 2026-05-22 split. Patch every binding so the spy intercepts
-        # whichever the suite reaches.
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper was lifted into its own module (_training_loop) and re-imported into trainer / _trainer_configure / _trainer_train_and_evaluate at the 2026-05-22
+        # split. Patch every binding so the spy intercepts whichever the suite reaches. The helper is re-imported into multiple sibling modules after the 2026-05-22
+        # trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -2624,9 +2589,7 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -2650,11 +2613,8 @@ class TestPolarsNativeFastpath:
         assert len(captured_dfs) > 0
         train_df = captured_dfs[0]
         assert isinstance(train_df, pl.DataFrame)
-        # cat_feat must be a categorical dtype (pl.Categorical OR pl.Enum) —
-        # NOT raw pl.String. Enum is produced by the default
-        # ``align_polars_categorical_dicts=True`` behaviour, which pins
-        # the category universe across train/val/test and dodges the
-        # XGBoost sparse-code bug; the HGB fastpath accepts either.
+        # cat_feat must be a categorical dtype (pl.Categorical OR pl.Enum) — NOT raw pl.String. Enum is produced by the default ``align_polars_categorical_dicts=True``
+        # behaviour, which pins the category universe across train/val/test and dodges the XGBoost sparse-code bug; the HGB fastpath accepts either.
         dtype = train_df["cat_feat"].dtype
         assert (dtype == pl.Categorical) or isinstance(dtype, pl.Enum), f"cat_feat dtype is {dtype}, expected pl.Categorical or pl.Enum"
 
@@ -2704,13 +2664,9 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper was lifted into its own module (_training_loop) and re-
-        # imported into trainer / _trainer_configure / _trainer_train_and_evaluate
-        # at the 2026-05-22 split. Patch every binding so the spy intercepts
-        # whichever the suite reaches.
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper was lifted into its own module (_training_loop) and re-imported into trainer / _trainer_configure / _trainer_train_and_evaluate at the 2026-05-22
+        # split. Patch every binding so the spy intercepts whichever the suite reaches. The helper is re-imported into multiple sibling modules after the 2026-05-22
+        # trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -2780,9 +2736,7 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -2842,9 +2796,7 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -2869,11 +2821,9 @@ class TestPolarsNativeFastpath:
         assert len(captured_dfs) > 0
         train_df = captured_dfs[0][1]
         assert isinstance(train_df, pl.DataFrame)
-        # High-cardinality column: HGB's max_bins=255 limit means a 300-unique column cannot be
-        # kept as pl.Categorical. HGBStrategy.prepare_polars_dataframe ordinal-encodes it to an
-        # integer dtype (UInt32); polars-ds's int_to_float(f32=True) may then cast to Float32.
-        # Both outcomes are acceptable — the column must still exist and must no longer be string.
-        # Column may also be absent if the pipeline dropped it after ordinal encoding.
+        # High-cardinality column: HGB's max_bins=255 limit means a 300-unique column cannot be kept as pl.Categorical. HGBStrategy.prepare_polars_dataframe
+        # ordinal-encodes it to an integer dtype (UInt32); polars-ds's int_to_float(f32=True) may then cast to Float32. Both outcomes are acceptable — the column must
+        # still exist and must no longer be string. Column may also be absent if the pipeline dropped it after ordinal encoding.
         if "high_card" in train_df.columns:
             dt = train_df["high_card"].dtype
             assert dt != pl.String and dt != pl.Utf8, f"high_card should be numeric-encoded, got {dt}"
@@ -2886,12 +2836,9 @@ class TestPolarsNativeFastpath:
 
         np.random.seed(42)
         n = 200
-        # Cast string cols to pl.Categorical so they're treated as categorical features.
-        # Without the cast, mlframe's auto_detect_feature_types promotes any pl.String
-        # column above cat_text_cardinality_threshold (default 300 as of round 12,
-        # was 50 previously) to a CatBoost text feature — which on tiny train sets
-        # (n=200, 100 unique values for cat_high) raises "Dictionary size is 0"
-        # inside CatBoost's text feature estimator.
+        # Cast string cols to pl.Categorical so they're treated as categorical features. Without the cast, mlframe's auto_detect_feature_types promotes any pl.String
+        # column above cat_text_cardinality_threshold (default 300 as of round 12, was 50 previously) to a CatBoost text feature — which on tiny train sets (n=200, 100
+        # unique values for cat_high) raises "Dictionary size is 0" inside CatBoost's text feature estimator.
         pl_df = pl.DataFrame(
             {
                 "num_feat": np.random.randn(n),
@@ -2928,9 +2875,7 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -2949,11 +2894,8 @@ class TestPolarsNativeFastpath:
             use_mlframe_ensembles=False,
             output_config=OutputConfig(data_dir=temp_data_dir, models_dir="models"),
             verbose=0,
-            # Caller cast the columns to ``pl.Categorical`` explicitly; the
-            # ``honor_user_dtype=True`` knob propagates that intent to the
-            # auto-detect pass so a high-cardinality ``pl.Categorical`` (e.g.
-            # ``cat_high`` with 100 uniques over 200 rows) is NOT auto-
-            # promoted to ``text_features`` (where CB's TF-IDF estimator
+            # Caller cast the columns to ``pl.Categorical`` explicitly; the ``honor_user_dtype=True`` knob propagates that intent to the auto-detect pass so a
+            # high-cardinality ``pl.Categorical`` (e.g. ``cat_high`` with 100 uniques over 200 rows) is NOT auto-promoted to ``text_features`` (where CB's TF-IDF estimator
             # would trip "Dictionary size is 0").
             feature_types_config=__import__(
                 "mlframe.training.configs",
@@ -3012,13 +2954,9 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper was lifted into its own module (_training_loop) and re-
-        # imported into trainer / _trainer_configure / _trainer_train_and_evaluate
-        # at the 2026-05-22 split. Patch every binding so the spy intercepts
-        # whichever the suite reaches.
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper was lifted into its own module (_training_loop) and re-imported into trainer / _trainer_configure / _trainer_train_and_evaluate at the 2026-05-22
+        # split. Patch every binding so the spy intercepts whichever the suite reaches. The helper is re-imported into multiple sibling modules after the 2026-05-22
+        # trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -3085,9 +3023,7 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -3146,9 +3082,7 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -3205,9 +3139,8 @@ class TestPolarsNativeFastpath:
 
         captured_configs = []
 
-        # ``fit_and_transform_pipeline`` lives in ``training.pipeline`` and is re-imported into
-        # ``_phase_helpers_fit_pipeline`` (current call site). ``_phase_helpers``/``_phase_helpers_fit_split``
-        # no longer import this name directly, so only these two bindings need patching.
+        # ``fit_and_transform_pipeline`` lives in ``training.pipeline`` and is re-imported into ``_phase_helpers_fit_pipeline`` (current call site).
+        # ``_phase_helpers``/``_phase_helpers_fit_split`` no longer import this name directly, so only these two bindings need patching.
         from mlframe.training import pipeline as _pipeline_mod
         from mlframe.training.core import _phase_helpers_fit_pipeline as _phfit_mod
 
@@ -3271,9 +3204,7 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -3344,9 +3275,7 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -3455,9 +3384,7 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -3520,13 +3447,9 @@ class TestPolarsNativeFastpath:
                 verbose=verbose,
             )
 
-        # The helper was lifted into its own module (_training_loop) and re-
-        # imported into trainer / _trainer_configure / _trainer_train_and_evaluate
-        # at the 2026-05-22 split. Patch every binding so the spy intercepts
-        # whichever the suite reaches.
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper was lifted into its own module (_training_loop) and re-imported into trainer / _trainer_configure / _trainer_train_and_evaluate at the 2026-05-22
+        # split. Patch every binding so the spy intercepts whichever the suite reaches. The helper is re-imported into multiple sibling modules after the 2026-05-22
+        # trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -3574,9 +3497,8 @@ class TestPolarsNativeFastpath:
 
         captured_configs = []
 
-        # ``fit_and_transform_pipeline`` lives in ``training.pipeline`` and is re-imported into
-        # ``_phase_helpers_fit_pipeline`` (current call site). ``_phase_helpers``/``_phase_helpers_fit_split``
-        # no longer import this name directly, so only these two bindings need patching.
+        # ``fit_and_transform_pipeline`` lives in ``training.pipeline`` and is re-imported into ``_phase_helpers_fit_pipeline`` (current call site).
+        # ``_phase_helpers``/``_phase_helpers_fit_split`` no longer import this name directly, so only these two bindings need patching.
         from mlframe.training import pipeline as _pipeline_mod
         from mlframe.training.core import _phase_helpers_fit_pipeline as _phfit_mod
 
@@ -3628,15 +3550,11 @@ def _make_text_embedding_polars_df(n=200, n_cat_unique=5, n_text_unique=100):
     )
 
 
-# Pinned to one xdist worker (2026-08-21): CI (both ci.yml and numba-coverage-nightly, multiple
-# shards) repeatedly showed several of these tests' workers dying mid-fit with "node down: Not
-# properly terminated" and no Python traceback -- the signature of an OOM-kill, not a real bug in
-# this file. Each test here fits real CatBoost models with text_features/embedding_features
-# (CatBoost's own text tokenizer/dictionary build is memory-heavy), and under -n auto several of
-# these can land on DIFFERENT workers and run concurrently on the same 2-vCPU/7GB hosted runner
-# alongside the rest of the suite. Forcing them onto one worker caps the peak concurrent CatBoost-
-# text-fit memory at 1x instead of up to 7x. Mirrors the existing xdist_group(name="gpu") pattern
-# in tests/conftest.py.
+# Pinned to one xdist worker (2026-08-21): CI (both ci.yml and numba-coverage-nightly, multiple shards) repeatedly showed several of these tests' workers dying
+# mid-fit with "node down: Not properly terminated" and no Python traceback -- the signature of an OOM-kill, not a real bug in this file. Each test here fits real
+# CatBoost models with text_features/embedding_features (CatBoost's own text tokenizer/dictionary build is memory-heavy), and under -n auto several of these can
+# land on DIFFERENT workers and run concurrently on the same 2-vCPU/7GB hosted runner alongside the rest of the suite. Forcing them onto one worker caps the peak
+# concurrent CatBoost-text-fit memory at 1x instead of up to 7x. Mirrors the existing xdist_group(name="gpu") pattern in tests/conftest.py.
 @pytest.mark.xdist_group(name="catboost_text_embedding_heavy")
 class TestTextAndEmbeddingFeatures:
     """Tests for text_features and embedding_features support (CatBoost)."""
@@ -3671,9 +3589,7 @@ class TestTextAndEmbeddingFeatures:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -3687,11 +3603,9 @@ class TestTextAndEmbeddingFeatures:
             features_and_targets_extractor=fte,
             mlframe_models=["cb"],
             feature_types_config=FeatureTypesConfig(text_features=["text_feat"]),
-            # pdp_ice disabled: CatBoost's predict_proba on a text-feature model, called from PDP-ICE's
-            # grid-batched-predict path, has native-crashed the CI worker (segfault, not a Python
-            # exception) on 3.9/3.11/3.13 shards. This test only asserts on fit_params plumbing, not
-            # diagnostic chart content -- see common_init_params' own docstring: pdp_ice is left ON by
-            # default "in case any consuming test's own local override still wants it".
+            # pdp_ice disabled: CatBoost's predict_proba on a text-feature model, called from PDP-ICE's grid-batched-predict path, has native-crashed the CI worker (segfault,
+            # not a Python exception) on 3.9/3.11/3.13 shards. This test only asserts on fit_params plumbing, not diagnostic chart content -- see common_init_params' own
+            # docstring: pdp_ice is left ON by default "in case any consuming test's own local override still wants it".
             reporting_config=common_init_params.model_copy(update={"pdp_ice": False}),
             hyperparams_config={"iterations": 10, "cb_kwargs": {"thread_count": 2}},
             use_ordinary_models=True,
@@ -3731,9 +3645,7 @@ class TestTextAndEmbeddingFeatures:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -3788,9 +3700,7 @@ class TestTextAndEmbeddingFeatures:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -3841,9 +3751,7 @@ class TestTextAndEmbeddingFeatures:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -3968,20 +3876,14 @@ class TestTextAndEmbeddingFeatures:
         assert "text_feat" not in text_feats, "text_feat should stay categorical (5 unique < threshold 50), but found in text_features"
 
     def test_user_declared_polars_categorical_not_promoted_to_text(self, temp_data_dir, common_init_params):
-        """Columns the user explicitly marked as pl.Categorical must stay
-        categorical even when their cardinality would otherwise trigger
-        text-auto-detection — IF the caller passes
-        ``FeatureTypesConfig(honor_user_dtype=True)``. Default behaviour
-        (honor_user_dtype=False) still promotes by cardinality; see
-        ``test_auto_detect_polars_categorical_promoted_by_cardinality``
-        in ``test_core_helper_functions.py``.
+        """Columns the user explicitly marked as pl.Categorical must stay categorical even when their cardinality would otherwise trigger text-auto-detection — IF the
+        caller passes ``FeatureTypesConfig(honor_user_dtype=True)``. Default behaviour (honor_user_dtype=False) still promotes by cardinality; see
+        ``test_auto_detect_polars_categorical_promoted_by_cardinality`` in ``test_core_helper_functions.py``.
         """
         from mlframe.training.configs import FeatureTypesConfig
 
-        # 100 unique values + pl.Categorical dtype — threshold=50 would promote if we
-        # didn't honor the user's explicit dtype. honor_user_dtype=True tells
-        # auto-detect to treat pl.Categorical / pl.Enum as user-declared and
-        # skip the cardinality-based promotion.
+        # 100 unique values + pl.Categorical dtype — threshold=50 would promote if we didn't honor the user's explicit dtype. honor_user_dtype=True tells auto-detect to
+        # treat pl.Categorical / pl.Enum as user-declared and skip the cardinality-based promotion.
         pl_df = _make_text_embedding_polars_df(n_text_unique=100)
         pl_df = pl_df.with_columns(pl.col("text_feat").cast(pl.Categorical))
 
@@ -4031,9 +3933,7 @@ class TestTextAndEmbeddingFeatures:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -4089,9 +3989,7 @@ class TestTextAndEmbeddingFeatures:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -4181,9 +4079,7 @@ class TestTextAndEmbeddingFeatures:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -4237,9 +4133,7 @@ class TestTextAndEmbeddingFeatures:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -4294,13 +4188,10 @@ class TestTextAndEmbeddingFeatures:
             features_and_targets_extractor=fte,
             mlframe_models=["cb"],
             reporting_config=common_init_params,
-            # thread_count capped: CatBoost defaults to os.cpu_count() threads per fit; under
-            # pytest-xdist's "-n auto" (one worker per vCPU) on a 2-vCPU CI runner, N concurrent
-            # workers each spawning an unthrottled CatBoost thread pool oversubscribes the 2 real
-            # cores and has been observed crashing the native xdist worker outright ("node down: Not
-            # properly terminated") -- the same xdist/CatBoost contention class already documented next
-            # to CB_GENERAL_PARAMS's allow_writing_files=False (_helpers_training_configs.py), here on
-            # the threading axis instead of the file-I/O axis.
+            # thread_count capped: CatBoost defaults to os.cpu_count() threads per fit; under pytest-xdist's "-n auto" (one worker per vCPU) on a 2-vCPU CI runner, N
+            # concurrent workers each spawning an unthrottled CatBoost thread pool oversubscribes the 2 real cores and has been observed crashing the native xdist worker
+            # outright ("node down: Not properly terminated") -- the same xdist/CatBoost contention class already documented next to CB_GENERAL_PARAMS's
+            # allow_writing_files=False (_helpers_training_configs.py), here on the threading axis instead of the file-I/O axis.
             hyperparams_config={"iterations": 10, "cb_kwargs": {"thread_count": 2}},
             use_ordinary_models=True,
             use_mlframe_ensembles=False,
@@ -4341,9 +4232,8 @@ class TestTextAndEmbeddingFeatures:
             output_config=OutputConfig(data_dir=temp_data_dir),
         )
 
-        # If we got here without OOM, the test passes — the point is that
-        # post-pipeline DFs were deleted. Hard to assert memory directly,
-        # so we just verify training completed successfully.
+        # If we got here without OOM, the test passes — the point is that post-pipeline DFs were deleted. Hard to assert memory directly, so we just verify training
+        # completed successfully.
         assert TargetTypes.BINARY_CLASSIFICATION in models
 
     def test_prepare_polars_cached_across_weights(self, temp_data_dir, common_init_params, monkeypatch):
@@ -4379,8 +4269,7 @@ class TestTextAndEmbeddingFeatures:
             output_config=OutputConfig(data_dir=temp_data_dir),
         )
 
-        # With 1 weight schema (uniform), prepare should be called exactly 3 times
-        # (train, val, test) — NOT more from the weight loop
+        # With 1 weight schema (uniform), prepare should be called exactly 3 times (train, val, test) — NOT more from the weight loop
         assert len(prepare_calls) <= 3, f"prepare_polars_dataframe called {len(prepare_calls)} times — should be ≤3 (once per split)"
 
     def test_tier_uses_select_not_drop(self, temp_data_dir, common_init_params, monkeypatch):
@@ -4409,9 +4298,7 @@ class TestTextAndEmbeddingFeatures:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 
@@ -4432,13 +4319,10 @@ class TestTextAndEmbeddingFeatures:
             output_config=OutputConfig(data_dir=temp_data_dir),
         )
 
-        # Ridge's tier-trimmed frame must not carry text_feat / emb_feat (or any column
-        # derived from them by name) through to training -- the real "select not drop"
-        # contract this test pins. A raw total-column-count bound (e.g. "< 4") is NOT a
-        # valid proxy: row_wise_summary_stats_enabled / row_wise_extreme_columns_enabled
-        # (both default ON, see PreprocessingExtensionsConfig) additively inject their own
-        # numeric columns on top of num_feat/cat_feat, so the total column count on a tier-
-        # trimmed frame can legitimately exceed the raw pre-trim feature count.
+        # Ridge's tier-trimmed frame must not carry text_feat / emb_feat (or any column derived from them by name) through to training -- the real "select not drop"
+        # contract this test pins. A raw total-column-count bound (e.g. "< 4") is NOT a valid proxy: row_wise_summary_stats_enabled / row_wise_extreme_columns_enabled
+        # (both default ON, see PreprocessingExtensionsConfig) additively inject their own numeric columns on top of num_feat/cat_feat, so the total column count on a
+        # tier-trimmed frame can legitimately exceed the raw pre-trim feature count.
         ridge_columns = {name: cols for name, cols in captured_columns.items() if "Ridge" in name}
         assert ridge_columns, f"the Ridge model was never trained; captured {sorted(captured_columns)}"
         assert all(ridge_columns.values()), "Ridge trained on a frame without columns"
@@ -4472,9 +4356,7 @@ class TestTextAndEmbeddingFeatures:
                 verbose=verbose,
             )
 
-        # The helper is re-imported into multiple sibling modules after the
-        # 2026-05-22 trainer split; patch every binding so whichever the
-        # suite reaches sees the spy.
+        # The helper is re-imported into multiple sibling modules after the 2026-05-22 trainer split; patch every binding so whichever the suite reaches sees the spy.
         from mlframe.training import _trainer_train_and_evaluate as _tte_mod
         from mlframe.training import _training_loop as _tl_mod
 

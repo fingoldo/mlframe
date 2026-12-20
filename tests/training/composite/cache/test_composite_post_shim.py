@@ -67,9 +67,8 @@ class _StubEstimator(BaseEstimator, RegressorMixin):
 
 
 class _QuantileStubEstimator(_StubEstimator):
-    """``_StubEstimator`` that ALSO exposes ``predict_quantile`` so the shim's
-    conditional quantile delegation can be exercised. Records the X it was asked
-    to quantile-predict so the test can assert the pre_pipeline routed it."""
+    """``_StubEstimator`` that ALSO exposes ``predict_quantile`` so the shim's conditional quantile delegation can be exercised. Records the X it was asked to
+    quantile-predict so the test can assert the pre_pipeline routed it."""
 
     def predict_quantile(self, X, alpha=0.5):
         """Predict quantile."""
@@ -82,9 +81,8 @@ class _QuantileStubEstimator(_StubEstimator):
 
 
 class _CompositeLikeWrapper(BaseEstimator, RegressorMixin):
-    """Mimics a quantile-capable ``CompositeTargetEstimator``: exposes both
-    ``estimator_`` (the raw inner) and ``predict_quantile`` on the wrapper, so
-    the shim's predicate path through ``model.predict_quantile`` is covered."""
+    """Mimics a quantile-capable ``CompositeTargetEstimator``: exposes both ``estimator_`` (the raw inner) and ``predict_quantile`` on the wrapper, so the shim's
+    predicate path through ``model.predict_quantile`` is covered."""
 
     def __init__(self, inner=None) -> None:
         self.inner = inner
@@ -241,14 +239,10 @@ class TestOofRefitWithShim:
 class TestShimIsFitted:
     """E19: ``check_is_fitted(shim)`` must reflect the REAL fit state.
 
-    Verified pre-fix mechanism (sklearn 1.8 ``_is_fitted`` scans
-    ``vars(estimator)`` for a trailing-underscore attribute, and falls back to
-    ``__sklearn_is_fitted__`` only when defined): the shim had no
-    ``__sklearn_is_fitted__`` and its ``fit`` set NO trailing-underscore
-    instance attribute (the ``estimator_`` property is class-level, so invisible
-    to ``vars()``). Result: a *fitted* shim was wrongly reported as NOT fitted by
-    ``check_is_fitted`` -- breaking any caller (e.g. nested-clone OOF flows) that
-    gates on it. ``__sklearn_is_fitted__`` now reports both directions correctly.
+    Verified pre-fix mechanism (sklearn 1.8 ``_is_fitted`` scans ``vars(estimator)`` for a trailing-underscore attribute, and falls back to
+    ``__sklearn_is_fitted__`` only when defined): the shim had no ``__sklearn_is_fitted__`` and its ``fit`` set NO trailing-underscore instance attribute (the
+    ``estimator_`` property is class-level, so invisible to ``vars()``). Result: a *fitted* shim was wrongly reported as NOT fitted by ``check_is_fitted`` --
+    breaking any caller (e.g. nested-clone OOF flows) that gates on it. ``__sklearn_is_fitted__`` now reports both directions correctly.
     """
 
     def test_unfitted_shim_is_not_fitted(self) -> None:
@@ -259,8 +253,7 @@ class TestShimIsFitted:
         assert shim.__sklearn_is_fitted__() is False
 
     def test_fitted_shim_reports_fitted(self) -> None:
-        # Pre-fix this FAILED: a fitted shim raised NotFittedError because nothing
-        # in vars(shim) ended in '_'. Post-fix __sklearn_is_fitted__ returns True.
+        # Pre-fix this FAILED: a fitted shim raised NotFittedError because nothing in vars(shim) ended in '_'. Post-fix __sklearn_is_fitted__ returns True.
         """Fitted shim reports fitted."""
         shim = PrePipelinePredictShim(model=_StubEstimator(), pre_pipeline=None, name="f")
         shim.fit(np.array([[1.0], [2.0], [3.0]]), np.array([1.0, 2.0, 3.0]))
@@ -268,8 +261,7 @@ class TestShimIsFitted:
         assert shim.__sklearn_is_fitted__() is True
 
     def test_pre_fitted_inner_without_shim_fit_reports_fitted(self) -> None:
-        # Cross-target ensemble wraps an ALREADY-trained inner and calls predict
-        # without re-calling shim.fit; the shim must still report fitted.
+        # Cross-target ensemble wraps an ALREADY-trained inner and calls predict without re-calling shim.fit; the shim must still report fitted.
         """Pre fitted inner without shim fit reports fitted."""
         inner = _StubEstimator().fit(np.array([[1.0], [2.0]]), np.array([1.0, 2.0]))
         shim = PrePipelinePredictShim(model=inner, pre_pipeline=None, name="p")
@@ -277,8 +269,7 @@ class TestShimIsFitted:
         assert shim.__sklearn_is_fitted__() is True
 
     def test_clone_of_fitted_shim_is_not_fitted(self) -> None:
-        # Cloning drops fitted state; the fresh shim must report UNFITTED so the
-        # OOF refit knows it has to fit it.
+        # Cloning drops fitted state; the fresh shim must report UNFITTED so the OOF refit knows it has to fit it.
         """Clone of fitted shim is not fitted."""
         shim = PrePipelinePredictShim(model=_StubEstimator(), pre_pipeline=None, name="c")
         shim.fit(np.array([[1.0], [2.0]]), np.array([1.0, 2.0]))
@@ -291,9 +282,8 @@ class TestShimPredictQuantile:
     """E19: ``predict_quantile`` must be delegated (through ``pre_pipeline``)
     whenever the nested member supports it, and HIDDEN otherwise.
 
-    Pre-fix the shim defined no ``predict_quantile`` at all, so a
-    quantile-capable nested member silently lost its quantile head and
-    ``hasattr(shim, "predict_quantile")`` was always False.
+    Pre-fix the shim defined no ``predict_quantile`` at all, so a quantile-capable nested member silently lost its quantile head and ``hasattr(shim,
+    "predict_quantile")`` was always False.
     """
 
     def test_quantile_hidden_when_inner_lacks_it(self) -> None:

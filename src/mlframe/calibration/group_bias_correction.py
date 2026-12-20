@@ -1,10 +1,9 @@
 """``fit_group_bias_correction``/``apply_group_bias_correction``: per-group multiplicative bias correction.
 
 Source: 5th_m5-forecasting-accuracy.md - "I decided to create an average correction factor for each
-store/department, based on the last week (validation)... instead of using a magic multiplier, I used a magic
-multiplier for each store/department." A model can be well-calibrated on average but systematically
-over/under-predict for specific segments (a store, a department, a regime) - a per-group ratio correction
-fixes that residual bias cheaply, without retraining, using only a held-out validation slice.
+store/department, based on the last week (validation)... instead of using a magic multiplier, I used a magic multiplier for each store/department." A model can
+be well-calibrated on average but systematically over/under-predict for specific segments (a store, a department, a regime) - a per-group ratio correction fixes
+that residual bias cheaply, without retraining, using only a held-out validation slice.
 """
 from __future__ import annotations
 
@@ -18,11 +17,10 @@ logger = logging.getLogger(__name__)
 
 
 def _canonical_group_key_series(group: np.ndarray) -> pd.Series:
-    """Stringify group labels the SAME way at fit and apply time, so an int64<->float64 dtype drift between
-    the two calls (e.g. a stray NaN elsewhere in the same store_id column upcasting it between the validation
-    run and a later scoring run) can't silently split one logical group into two different string keys
-    (``3`` vs ``3.0``). A genuine NaN group label is preserved as NaN (not stringified) so it still falls
-    through pandas' own dropna-groupby / dict-lookup-miss behavior unchanged.
+    """Stringify group labels the SAME way at fit and apply time, so an int64<->float64 dtype drift between the two calls (e.g. a stray NaN elsewhere in the same
+    store_id column upcasting it between the validation run and a later scoring run) can't silently split one logical group into two different string keys (``3`` vs
+    ``3.0``). A genuine NaN group label is preserved as NaN (not stringified) so it still falls through pandas' own dropna-groupby / dict-lookup-miss behavior
+    unchanged.
     """
     arr = np.asarray(group)
     if np.issubdtype(arr.dtype, np.floating):
@@ -74,32 +72,24 @@ def fit_group_bias_correction(
     group
         ``(n,)`` group/segment label per row (e.g. store/department id).
     min_group_size
-        Groups with fewer than this many validation rows get NO correction (ratio ``1.0``) - too few
-        observations to trust a group-specific ratio; avoids overfitting to validation noise for rare
-        segments. Ignored when ``shrinkage_k`` is set (shrinkage handles small groups continuously instead
-        of this binary cutoff).
+        Groups with fewer than this many validation rows get NO correction (ratio ``1.0``) - too few observations to trust a group-specific ratio; avoids overfitting to
+        validation noise for rare segments. Ignored when ``shrinkage_k`` is set (shrinkage handles small groups continuously instead of this binary cutoff).
     clip_range
-        ``(low, high)`` bounds on the correction ratio, or ``None`` for no clipping - guards against a
-        near-zero ``mean(y_pred)`` producing an extreme multiplier.
+        ``(low, high)`` bounds on the correction ratio, or ``None`` for no clipping - guards against a near-zero ``mean(y_pred)`` producing an extreme multiplier.
     shrinkage_k
-        Opt-in empirical-Bayes-style shrinkage strength. ``None`` (default) preserves the exact prior
-        behavior (hard ``min_group_size`` cutoff, ratio ``1.0`` below it). When set, every group's raw ratio
-        is blended toward the GLOBAL ``mean(y_true)/mean(y_pred)`` ratio with weight
-        ``count / (count + shrinkage_k)`` - large groups (``count >> shrinkage_k``) keep ~their full raw
-        ratio (real bias gets corrected), tiny groups (``count << shrinkage_k``) shrink toward the global
-        ratio instead of overfitting a noisy few-row estimate. ``min_group_size`` is not applied in this
-        mode; shrinkage itself is the small-group safeguard. Larger ``shrinkage_k`` shrinks harder; a
-        reasonable starting point is the group size below which per-group ratios feel unstable (e.g. 10-50).
+        Opt-in empirical-Bayes-style shrinkage strength. ``None`` (default) preserves the exact prior behavior (hard ``min_group_size`` cutoff, ratio ``1.0`` below it).
+        When set, every group's raw ratio is blended toward the GLOBAL ``mean(y_true)/mean(y_pred)`` ratio with weight ``count / (count + shrinkage_k)`` - large groups
+        (``count >> shrinkage_k``) keep ~their full raw ratio (real bias gets corrected), tiny groups (``count << shrinkage_k``) shrink toward the global ratio instead
+        of overfitting a noisy few-row estimate. ``min_group_size`` is not applied in this mode; shrinkage itself is the small-group safeguard. Larger ``shrinkage_k``
+        shrinks harder; a reasonable starting point is the group size below which per-group ratios feel unstable (e.g. 10-50).
 
     Returns
     -------
     dict
-        ``{group_value: correction_ratio}`` - store this and reapply via ``apply_group_bias_correction`` at
-        inference; never recompute on rows without ground truth (that's what this validation-slice-only fit
-        exists to avoid). Keys are canonicalized (see :func:`_canonical_group_key_series`) so a numeric
-        group column that drifts int64<->float64 between the fit and apply calls still matches. Rows whose
-        ``group`` is NaN are excluded from the table (logged as a warning) and fall back to ``default_ratio``
-        at apply time.
+        ``{group_value: correction_ratio}`` - store this and reapply via ``apply_group_bias_correction`` at inference; never recompute on rows without ground truth
+        (that's what this validation-slice-only fit exists to avoid). Keys are canonicalized (see :func:`_canonical_group_key_series`) so a numeric group column that
+        drifts int64<->float64 between the fit and apply calls still matches. Rows whose ``group`` is NaN are excluded from the table (logged as a warning) and fall
+        back to ``default_ratio`` at apply time.
     """
     n_nan_groups = int(pd.isna(pd.Series(group)).sum())
     if n_nan_groups:
@@ -112,11 +102,9 @@ def fit_group_bias_correction(
 
     y_true_arr, y_pred_arr, group_arr = _finite_rows(y_true, y_pred, group)
     df = pd.DataFrame({"y_true": y_true_arr, "y_pred": y_pred_arr, "group": group_arr})
-    # A per-group loop calling sub["y_true"].mean()/sub["y_pred"].mean() separately pays pandas per-group
-    # column-access + reduction overhead TWICE per group (measured as the dominant cProfile cost at
-    # n_groups=2000). A single groupby(...).agg(["mean", "count"]) computes both means and the group size for
-    # EVERY group in one vectorized pass, then the ratio/clip/min-size logic is cheap elementwise arithmetic
-    # over just the (small) per-group aggregate table.
+    # A per-group loop calling sub["y_true"].mean()/sub["y_pred"].mean() separately pays pandas per-group column-access + reduction overhead TWICE per group (measured
+    # as the dominant cProfile cost at n_groups=2000). A single groupby(...).agg(["mean", "count"]) computes both means and the group size for EVERY group in one
+    # vectorized pass, then the ratio/clip/min-size logic is cheap elementwise arithmetic over just the (small) per-group aggregate table.
     agg = df.groupby("group", sort=False).agg(y_true_mean=("y_true", "mean"), y_pred_mean=("y_pred", "mean"), count=("y_true", "size"))
 
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -145,9 +133,8 @@ def apply_group_bias_correction(y_pred: np.ndarray, group: np.ndarray, ratios: D
     :func:`_canonical_group_key_series`), so an int64<->float64 dtype drift in the group column between the
     fit and apply calls does not silently miss every lookup.
     """
-    # A per-row Python dict.get() list comprehension is a real bottleneck at large n (measured as the
-    # dominant cost at n=500k). pandas.Series.map with a dict does the same lookup via a vectorized C-level
-    # hashtable pass instead of a Python-level loop.
+    # A per-row Python dict.get() list comprehension is a real bottleneck at large n (measured as the dominant cost at n=500k). pandas.Series.map with a dict does the
+    # same lookup via a vectorized C-level hashtable pass instead of a Python-level loop.
     group_arr = _canonical_group_key_series(group)
     n_nan_groups = int(pd.isna(group_arr).sum())
     if n_nan_groups:

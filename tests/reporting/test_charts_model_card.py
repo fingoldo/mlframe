@@ -1,8 +1,7 @@
 """Tests for the one-glance MODEL CARD (charts/model_card.py).
 
-Covers figure structure (header text + headline bar + up to 3 minis), headline-metric presence in the
-header text, verdict color logic at the green/amber/red thresholds, the biz_value traffic-light flip
-(strong synthetic -> green, near-random / high-noise -> red) for BOTH classification and regression,
+Covers figure structure (header text + headline bar + up to 3 minis), headline-metric presence in the header text, verdict color logic at the green/amber/red
+thresholds, the biz_value traffic-light flip (strong synthetic -> green, near-random / high-noise -> red) for BOTH classification and regression,
 degenerate-input degradation, and a bounded cProfile on a production-shape card.
 """
 
@@ -301,10 +300,8 @@ def test_cprofile_bounded_at_production_shape():
         pr.disable()
     st = pstats.Stats(pr, stream=io.StringIO())
     total = st.total_tt
-    # Through perf_time_budget rather than a bare 5.0: this went red at 5.12 s purely because other work was
-    # running on the box, which is the failure mode that budget helper exists for. It still trips on an
-    # order-of-magnitude regression, and it widens under xdist / detected contention / NUMBA_DISABLE_JIT
-    # instead of flaking.
+    # Through perf_time_budget rather than a bare 5.0: this went red at 5.12 s purely because other work was running on the box, which is the failure mode that budget
+    # helper exists for. It still trips on an order-of-magnitude regression, and it widens under xdist / detected contention / NUMBA_DISABLE_JIT instead of flaking.
     budget = perf_time_budget(5.0)
     assert total < budget, f"model card build too slow at n=1M: {total:.2f}s (budget {budget:.1f}s)"
     # Mini ROC / gain decimate to the coarse cap; verify the drawn curves are small.

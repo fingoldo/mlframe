@@ -1,22 +1,16 @@
 """Regression residual audit - distribution diagnostics + noise model hint.
 
-A scatter of true vs predicted is necessary but not sufficient for
-understanding regression-model error structure. The same R^2=0.85 looks
-identical on a scatter for:
+A scatter of true vs predicted is necessary but not sufficient for understanding regression-model error structure. The same R^2=0.85 looks identical on a
+scatter for:
 
 * well-calibrated Gaussian noise (MSE is the right loss),
-* heavy-tailed Laplace / Student-t (MSE chases outliers; MAE / Huber
-  would be more robust),
-* multiplicative LogNormal noise (MSE on log-scale would be more
-  appropriate),
-* heteroscedastic noise where sigma proportional to y_hat (the model's confidence is
-  itself prediction-dependent - typical of count / monetary targets).
+* heavy-tailed Laplace / Student-t (MSE chases outliers; MAE / Huber would be more robust),
+* multiplicative LogNormal noise (MSE on log-scale would be more appropriate),
+* heteroscedastic noise where sigma proportional to y_hat (the model's confidence is itself prediction-dependent - typical of count / monetary targets).
 
-This module computes residuals = (y_true - y_pred), reports
-distributional diagnostics (skewness, excess kurtosis, Anderson-Darling
+This module computes residuals = (y_true - y_pred), reports distributional diagnostics (skewness, excess kurtosis, Anderson-Darling
 vs Normal, Spearman correlation of |residuals| vs y_hat for
-heteroscedasticity), and emits a noise-distribution hypothesis with
-a concrete actionable training recommendation:
+heteroscedasticity), and emits a noise-distribution hypothesis with a concrete actionable training recommendation:
 
 | observation                                         | hypothesis            | suggested loss / model           |
 |-----------------------------------------------------|-----------------------|----------------------------------|
@@ -32,14 +26,11 @@ Public surface:
 - plot_residual_diagnostics(audit, ax_hist, ax_resid_vs_pred, save_path=None)
 - ResidualAudit (dataclass)
 
-The audit is wired automatically into
-``report_regression_model_perf``: the existing scatter is now in a
-1x3 grid alongside the residual histogram and a residuals-vs-predicted
-plot, and the diagnostic / hypothesis text is printed underneath.
+The audit is wired automatically into ``report_regression_model_perf``: the existing scatter is now in a 1x3 grid alongside the residual histogram and a
+residuals-vs-predicted plot, and the diagnostic / hypothesis text is printed underneath.
 """
 from __future__ import annotations
 
-from typing import cast
 import logging
 import math
 from dataclasses import dataclass, field
@@ -50,8 +41,7 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 
-# numba-optional fused-moments kernels. Lazy import so a numba-less env still
-# imports this module fine (the dispatcher falls back to numpy).
+# numba-optional fused-moments kernels. Lazy import so a numba-less env still imports this module fine (the dispatcher falls back to numpy).
 try:
     from numba import njit as _njit, prange as _prange
     _HAS_NUMBA_MOMENTS = True
@@ -62,16 +52,12 @@ except ImportError:
 
 
 if _HAS_NUMBA_MOMENTS:
-    # Single-pass-per-statistic fused moments kernel. Computes mean, std,
-    # skew, excess_kurt, pct_outliers_3sigma in 3 passes over (y_true, y_pred)
-    # with explicit scalar accumulators -- the numpy path needed ~6 passes
-    # over (residuals,) tensors. Bench at n=50k: 2.4 ms numpy -> 0.21 ms
-    # numba seq (~11x); at n=500k: 35 ms -> 2.2 ms seq (~16x), 0.96 ms par
-    # (~36x).
+    # Single-pass-per-statistic fused moments kernel. Computes mean, std, skew, excess_kurt, pct_outliers_3sigma in 3 passes over (y_true, y_pred) with explicit
+    # scalar accumulators -- the numpy path needed ~6 passes over (residuals,) tensors. Bench at n=50k: 2.4 ms numpy -> 0.21 ms numba seq (~11x); at n=500k: 35 ms ->
+    # 2.2 ms seq (~16x), 0.96 ms par (~36x).
     #
-    # Median / MAD / percentiles / spearman stay in numpy: those are O(n log n)
-    # sort-based and numpy's C implementations are already optimal. The 3-pass
-    # moments kernel only fuses the linear-time reductions.
+    # Median / MAD / percentiles / spearman stay in numpy: those are O(n log n) sort-based and numpy's C implementations are already optimal. The 3-pass moments
+    # kernel only fuses the linear-time reductions.
     @_njit(cache=True, fastmath=False)
     def _audit_moments_njit_seq(y_true: np.ndarray, y_pred: np.ndarray) -> tuple:
         """Single-threaded 3-pass fused computation of residual (mean, std, skew, excess kurtosis, pct-outside-3-sigma); avoids numpy's ``**3``/``**4`` power dispatch via integer-exponent multiplication."""
@@ -90,10 +76,8 @@ if _HAS_NUMBA_MOMENTS:
         std = var**0.5
         if std <= 0:
             return mean, std, 0.0, 0.0, 0.0
-        # Pass 3: skew / kurt / 3-sigma count via standardized residual z.
-        # ``z * z2`` for z^3 and ``z2 * z2`` for z^4 -- numpy's ``z ** 3`` /
-        # ``z ** 4`` dispatch through np.power (~7x slower than the integer-
-        # exponent identity).
+        # Pass 3: skew / kurt / 3-sigma count via standardized residual z. ``z * z2`` for z^3 and ``z2 * z2`` for z^4 -- numpy's ``z ** 3`` / ``z ** 4`` dispatch through
+        # np.power (~7x slower than the integer-exponent identity).
         z3_sum = 0.0
         z4_sum = 0.0
         out3 = 0
@@ -148,10 +132,8 @@ if _HAS_NUMBA_MOMENTS:
 #   n=50k  : seq 0.21 ms, par 0.21 ms (no win)
 #   n=200k : seq 1.0 ms,  par 0.6 ms (1.5x)
 #   n=500k : seq 2.2 ms,  par 0.96 ms (2.3x)
-# Hardcoded constant rather than kernel_tuning_cache because this is a CPU
-# threshold (per feedback_use_kernel_tuning_cache_for_gpu, KTC is for GPU);
-# 200k is the empirical crossover on the dev machine and survives modest
-# HW variance.
+# Hardcoded constant rather than kernel_tuning_cache because this is a CPU threshold (per feedback_use_kernel_tuning_cache_for_gpu, KTC is for GPU); 200k is the
+# empirical crossover on the dev machine and survives modest HW variance.
 _AUDIT_MOMENTS_PAR_THRESHOLD: int = 200_000
 
 
@@ -164,20 +146,16 @@ own (smaller) sample independently."""
 
 SKEW_MODERATE: float = 0.3  # tightened from 0.5 -> 0.3
 SKEW_HIGH: float = 0.8  # tightened from 1.0 -> 0.8
-# Thresholds significantly tightened after a user-reported
-# case where the audit verdict said "Gaussian (well-behaved)" for a
-# histogram with excess_kurt=+2.40 -- the threshold was set at the
-# LAPLACE excess kurt level (3.0), so anything Logistic-like or peakier
-# but not quite Laplace got labeled Gaussian. Reference excess kurtosis:
+# Thresholds significantly tightened after a user-reported case where the audit verdict said "Gaussian (well-behaved)" for a histogram with excess_kurt=+2.40 --
+# the threshold was set at the LAPLACE excess kurt level (3.0), so anything Logistic-like or peakier but not quite Laplace got labeled Gaussian. Reference excess
+# kurtosis:
 #   Normal:           0
 #   Logistic:         1.2 (only slightly peakier than Normal)
 #   Laplace:          3.0 (sharp peak + heavy tails -- clearly non-N)
 #   Student-t(df=5):  ~6
 #   Contaminated:     10+
-# With kurt=+2.40 the residual is between Logistic and Laplace -- the
-# histogram VISIBLY shows a sharp peak at 0 with thin shoulders. That
-# is NOT well-behaved Gaussian; calling it so is profanation, the user
-# was right to flag.
+# With kurt=+2.40 the residual is between Logistic and Laplace -- the histogram VISIBLY shows a sharp peak at 0 with thin shoulders. That is NOT well-behaved
+# Gaussian; calling it so is profanation, the user was right to flag.
 EXCESS_KURT_NEAR_GAUSSIAN: float = 0.5  # < 0.5 -> truly Normal-like
 EXCESS_KURT_HEAVY: float = 1.5  # 0.5-1.5 -> mild leptokurtosis; > 1.5 -> heavy tails (was 3.0!)
 EXCESS_KURT_EXTREME: float = 10.0  # > 10 -> outlier contamination
@@ -212,11 +190,8 @@ class ResidualAudit:
     suggested_loss: str  # e.g. "MSE", "MAE", "Huber"
     rationale: list[str] = field(default_factory=list)
     warnings_: list[str] = field(default_factory=list)
-    # Formal normality test result -- D'Agostino K^2 + Anderson-Darling.
-    # The moment-based heuristic above misses bimodal / asymmetric
-    # distributions whose skew + excess_kurt happen to land inside the
-    # cutoff band; these tests catch them via principled hypothesis
-    # testing instead. None when n < 20.
+    # Formal normality test result -- D'Agostino K^2 + Anderson-Darling. The moment-based heuristic above misses bimodal / asymmetric distributions whose skew +
+    # excess_kurt happen to land inside the cutoff band; these tests catch them via principled hypothesis testing instead. None when n < 20.
     normality_test: dict | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -246,21 +221,11 @@ class ResidualAudit:
         }
 
 
-def _sample(arr: np.ndarray, size: int, seed: int = 0) -> np.ndarray:
-    """Random subsample without replacement when arr is larger."""
-    if arr.size <= size:
-        return arr
-    rng = np.random.default_rng(seed)
-    idx = rng.choice(arr.size, size=size, replace=False)
-    return cast("np.ndarray", arr[idx])
-
-
 def _ranks_via_scatter(x: np.ndarray) -> np.ndarray:
     """0-based ranks of ``x`` with ties assigned their average rank, matching ``scipy.stats.rankdata``.
 
-    One argsort gives the order; tied runs are found on the sorted values and each run gets the mean of
-    its positions (41-F12). Positional tie-breaking made ``hetero_spearman`` depend on row order whenever
-    a tree model emitted many identical predictions.
+    One argsort gives the order; tied runs are found on the sorted values and each run gets the mean of its positions (41-F12). Positional tie-breaking made
+    ``hetero_spearman`` depend on row order whenever a tree model emitted many identical predictions.
     """
     order = np.argsort(x, kind="stable")
     sorted_x = x[order]
@@ -273,9 +238,7 @@ def _ranks_via_scatter(x: np.ndarray) -> np.ndarray:
 
 
 def _spearman_corr(x: np.ndarray, y: np.ndarray) -> float:
-    """Spearman rank correlation. Self-contained (no scipy dep) so the
-    audit doesn't add a new mandatory import; same definition as
-    ``scipy.stats.spearmanr``."""
+    """Spearman rank correlation. Self-contained (no scipy dep) so the audit doesn't add a new mandatory import; same definition as ``scipy.stats.spearmanr``."""
     if x.size < 3:
         return 0.0
     rx = _ranks_via_scatter(x)
@@ -291,14 +254,12 @@ def _spearman_corr(x: np.ndarray, y: np.ndarray) -> float:
 def _contaminated_beyond_huber_ceiling(excess_kurt: float, rationale: list) -> tuple:
     """``_diagnose`` verdict for contaminated residuals whose kurtosis is past the bounded-influence ceiling.
 
-    Above the ceiling the suite's own loss recommender REFUSES Huber, because its gradient ``delta * sign(r)`` vanishes
-    when most rows sit near zero and the booster stops at iter 0-1. Advising it here anyway put the two components in
-    direct contradiction on the same statistic -- a production run printed "suggested: Huber" 25 times on targets
-    whose kurtosis the recommender was simultaneously using to reject it. One ladder, read the same way in both places.
+    Above the ceiling the suite's own loss recommender REFUSES Huber, because its gradient ``delta * sign(r)`` vanishes when most rows sit near zero and the booster
+    stops at iter 0-1. Advising it here anyway put the two components in direct contradiction on the same statistic -- a production run printed "suggested: Huber"
+    25 times on targets whose kurtosis the recommender was simultaneously using to reject it. One ladder, read the same way in both places.
 
-    The HYPOTHESIS is unchanged -- the residuals are still contaminated, which is a statement about the distribution.
-    Only the remedy differs, because at this kurtosis the bounded-influence loss that normally answers contamination
-    is itself the failure mode.
+    The HYPOTHESIS is unchanged -- the residuals are still contaminated, which is a statement about the distribution. Only the remedy differs, because at this
+    kurtosis the bounded-influence loss that normally answers contamination is itself the failure mode.
     """
     rationale.append(
         f"excess kurt={excess_kurt:+.2f} is ALSO above the {EXCESS_KURT_HUBER_FAILS} ceiling where a "
@@ -348,17 +309,15 @@ def _diagnose(
         rationale.append(f"right-skewed (skew={skew:+.2f}) AND y >= 0 - additive Gamma/Exponential family.")
         return "Gamma / Exponential", "Gamma deviance loss (LightGBM 'gamma' / XGBoost 'reg:gamma' / sklearn GLM)", rationale
 
-    # Heavy tails - outlier-robust losses. Distinguish Laplace-class
-    # (excess_kurt ~3, naturally heavy but not contaminated; Laplace's
+    # Heavy tails - outlier-robust losses. Distinguish Laplace-class (excess_kurt ~3, naturally heavy but not contaminated; Laplace's
     # P(|z|>3) ~= 1.5%) from true contamination by EXCESS KURTOSIS, not
     # by outlier fraction. Empirical reference (n=50k):
     #   Gaussian:     kurt ~= 0,    pct_3sigma ~= 0.27%
     #   Laplace:      kurt ~= 3,    pct_3sigma ~= 1.5%
     #   Student-t(3): kurt ~= 60+,  pct_3sigma ~= 1.4%
     #   Contaminated: kurt ~= 50+,  pct_3sigma ~= 2.5%
-    # Using pct_3sigma to flag contamination misclassifies Laplace; using
-    # the kurtosis cliff (kurt > 10) catches both Student-t and the
-    # mixture-contamination case while letting Laplace through.
+    # Using pct_3sigma to flag contamination misclassifies Laplace; using the kurtosis cliff (kurt > 10) catches both Student-t and the mixture-contamination case
+    # while letting Laplace through.
     if excess_kurt > EXCESS_KURT_EXTREME:
         rationale.append(
             f"extreme tails / outlier contamination: excess kurt={excess_kurt:+.2f} "
@@ -378,10 +337,9 @@ def _diagnose(
         )
         return "Laplace / Student-t", "MAE (Laplace-MLE) or Huber as a compromise", rationale
 
-    # Skew is evaluated before the kurtosis-band returns below: those returns used to preempt it, so residuals
-    # with skew +1.5 and mild kurtosis were labelled Near-Gaussian (audit 41-F4).
-    # Asymmetry without a non-negativity constraint. This branch is TERMINAL: it used to append a rationale and
-    # fall through, so any skew whatever -- +2.0 included -- reached the final block and was reported as
+    # Skew is evaluated before the kurtosis-band returns below: those returns used to preempt it, so residuals with skew +1.5 and mild kurtosis were labelled
+    # Near-Gaussian (audit 41-F4). Asymmetry without a non-negativity constraint. This branch is TERMINAL: it used to append a rationale and fall through, so any skew
+    # whatever -- +2.0 included -- reached the final block and was reported as
     # "residuals look ~Gaussian: |skew|=2.00 (< 0.3)", a sentence contradicted by its own number, under the
     # verdict "Gaussian (well-behaved)" and the advice that MSE is appropriate. That text is rendered into the
     # default regression log block and into the residual-histogram panel title.
@@ -403,14 +361,9 @@ def _diagnose(
             rationale,
         )
 
-    # Intermediate verdict for mildly leptokurtic residuals
-    # (excess_kurt in [0.5, 1.5]). Previously these silently passed
-    # as "Gaussian (well-behaved)" -- the user flagged this on a
-    # histogram with kurt=+2.40 that visibly showed a sharp peak at 0.
-    # Now we honestly label them as "Near-Gaussian (mildly peaky)" and
-    # still suggest MSE because the deviation is small enough not to
-    # warrant changing the loss -- but the verdict label no longer
-    # claims a clean Normal.
+    # Intermediate verdict for mildly leptokurtic residuals (excess_kurt in [0.5, 1.5]). Previously these silently passed as "Gaussian (well-behaved)" -- the user
+    # flagged this on a histogram with kurt=+2.40 that visibly showed a sharp peak at 0. Now we honestly label them as "Near-Gaussian (mildly peaky)" and still
+    # suggest MSE because the deviation is small enough not to warrant changing the loss -- but the verdict label no longer claims a clean Normal.
     if excess_kurt > EXCESS_KURT_NEAR_GAUSSIAN:
         # Mild leptokurtosis -- not Gaussian, but MSE still OK.
         rationale.append(
@@ -424,10 +377,8 @@ def _diagnose(
         return "Near-Gaussian (mildly peaky)", "MSE (default) - mild leptokurtosis is tolerable; Huber an option if outliers concern you", rationale
 
     if excess_kurt < -EXCESS_KURT_NEAR_GAUSSIAN:
-        # Platykurtic (flat distribution, lighter-than-Normal tails).
-        # Rare in practice; usually indicates uniform-ish residuals or
-        # bounded targets (saturating predictions). Still ~symmetric
-        # so MSE works.
+        # Platykurtic (flat distribution, lighter-than-Normal tails). Rare in practice; usually indicates uniform-ish residuals or bounded targets (saturating
+        # predictions). Still ~symmetric so MSE works.
         rationale.append(
             f"platykurtic: excess kurt={excess_kurt:+.2f} "
             f"(< {-EXCESS_KURT_NEAR_GAUSSIAN}); residuals are flatter than Normal. "
@@ -437,12 +388,9 @@ def _diagnose(
 
     # True Gaussian verdict reserved for tight near-Normal:
     # |skew| < 0.3 AND |excess_kurt| < 0.5 AND |hetero| < 0.3.
-    # Final gate: formal normality test (D'Agostino K^2 + Anderson-Darling).
-    # Moment-based heuristics above can return ``True`` for bimodal /
-    # asymmetric distributions whose skew + excess_kurt happen to land
-    # inside the cutoff band (user-reported case: skew=-0.17 kurt=-0.12
-    # with visible asymmetric hist tails -> labelled Gaussian). When the
-    # formal test rejects H0, downgrade the verdict.
+    # Final gate: formal normality test (D'Agostino K^2 + Anderson-Darling). Moment-based heuristics above can return ``True`` for bimodal / asymmetric distributions
+    # whose skew + excess_kurt happen to land inside the cutoff band (user-reported case: skew=-0.17 kurt=-0.12 with visible asymmetric hist tails -> labelled
+    # Gaussian). When the formal test rejects H0, downgrade the verdict.
     if normality_test is not None and normality_test.get("reject_normal"):
         rationale.append(
             f"moment-based heuristics within Normal band "
@@ -477,14 +425,10 @@ def audit_residuals(
     Parameters
     ----------
     y_true, y_pred : array-like
-        True target values and model predictions. Same length. 2-D
-        inputs (multi-output regression) are flattened - per-output
-        analysis is the caller's job.
+        True target values and model predictions. Same length. 2-D inputs (multi-output regression) are flattened - per-output analysis is the caller's job.
     sample_size : int or None, default 50000
-        Down-sample to this many points before computing diagnostics.
-        ``None`` disables sampling. The math is O(n log n) so 50k
-        keeps the audit sub-second for any practical N. The plotting
-        path samples independently.
+        Down-sample to this many points before computing diagnostics. ``None`` disables sampling. The math is O(n log n) so 50k keeps the audit sub-second for any
+        practical N. The plotting path samples independently.
     seed : int, default 0
         RNG seed for the subsample (deterministic across reruns).
 
@@ -502,14 +446,10 @@ def audit_residuals(
     if n_total == 0:
         raise ValueError("y_true / y_pred are empty.")
 
-    # Sample BEFORE the finite filter on large inputs. Pre-fix the
-    # function ran np.isfinite + finite_mask boolean-index on the full
-    # input (~1M rows ~16MB allocations x 4 -- the finite-mask itself,
-    # both masked output arrays, and the int .sum() reduction) only to
-    # then subsample down to ``sample_size`` rows. The audit's purpose
-    # is distribution diagnostics on a representative sample; non-finite
-    # detection only needs to surface ANY occurrences. The post-sample
-    # finite-mask path stays sub-millisecond.
+    # Sample BEFORE the finite filter on large inputs. Pre-fix the function ran np.isfinite + finite_mask boolean-index on the full input (~1M rows ~16MB allocations
+    # x 4 -- the finite-mask itself, both masked output arrays, and the int .sum() reduction) only to then subsample down to ``sample_size`` rows. The audit's purpose
+    # is distribution diagnostics on a representative sample; non-finite detection only needs to surface ANY occurrences. The post-sample finite-mask path stays
+    # sub-millisecond.
     warnings: list[str] = []
     sampled = False
     if sample_size is not None and n_total > sample_size:
@@ -519,17 +459,14 @@ def audit_residuals(
         y_pred = y_pred[idx]
         sampled = True
 
-    # Filter NaN / inf - common with degenerate model outputs. After
-    # sampling on large inputs (above), this runs on at most sample_size
-    # points. The dropped-count reported below is "in sample" not "total";
-    # the warning text reflects that the audit is sample-scoped.
+    # Filter NaN / inf - common with degenerate model outputs. After sampling on large inputs (above), this runs on at most sample_size points. The dropped-count
+    # reported below is "in sample" not "total"; the warning text reflects that the audit is sample-scoped.
     finite_mask = np.isfinite(y_true) & np.isfinite(y_pred)
     n_post_sample = int(y_true.size)
     n_finite = int(finite_mask.sum())
     if n_finite < n_post_sample:
         n_dropped = n_post_sample - n_finite
-        # Use n_post_sample (not the pre-sample n_total) as the denominator
-        # so the percentage reflects what the audit actually saw.
+        # Use n_post_sample (not the pre-sample n_total) as the denominator so the percentage reflects what the audit actually saw.
         _scope_word = "sampled" if sampled else "input"
         warnings.append(
             f"dropped {n_dropped} non-finite point(s) from the audit "
@@ -545,20 +482,16 @@ def audit_residuals(
     residuals = y_true - y_pred
     n = int(residuals.size)
 
-    # Moments dispatcher: prefer the fused @njit kernel when available; pick
-    # the prange variant above the empirical CPU crossover. Bench at n=50k:
-    # 2.4 ms numpy -> 0.21 ms numba seq (~11x); at n=500k: 35 ms -> 2.2 ms
-    # seq (~16x), 0.96 ms par (~36x). Median / MAD / percentile / spearman
-    # stay in numpy (sort-based; already C-optimal).
+    # Moments dispatcher: prefer the fused @njit kernel when available; pick the prange variant above the empirical CPU crossover. Bench at n=50k:
+    # 2.4 ms numpy -> 0.21 ms numba seq (~11x); at n=500k: 35 ms -> 2.2 ms seq (~16x), 0.96 ms par (~36x). Median / MAD / percentile / spearman stay in numpy
+    # (sort-based; already C-optimal).
     mean = std = skew = excess_kurt = pct_outliers_3sigma = 0.0
     from mlframe.training.targets._residual_audit_moments import _residual_moments
     excess_kurt, mean, pct_outliers_3sigma, skew, std = _residual_moments(n, y_true, y_pred, warnings, residuals, excess_kurt, mean, pct_outliers_3sigma, skew, std)
 
-    # Single ``np.percentile(residuals, [1, 50, 99])`` does one partial sort and extracts all three
-    # quantiles at once. The median is percentile-50 (bit-identical to ``np.median`` up to ULP FP
-    # reduction-order), so folding it into this call drops the separate ``np.median(residuals)``
-    # partition entirely (bench n=50k: median+percentile[1,99] 0.83 ms / call vs combined [1,50,99]
-    # 0.68 ms = 1.22x). The MAD median is on the distinct abs-deviation array, so it stays separate.
+    # Single ``np.percentile(residuals, [1, 50, 99])`` does one partial sort and extracts all three quantiles at once. The median is percentile-50 (bit-identical to
+    # ``np.median`` up to ULP FP reduction-order), so folding it into this call drops the separate ``np.median(residuals)`` partition entirely (bench n=50k:
+    # median+percentile[1,99] 0.83 ms / call vs combined [1,50,99] 0.68 ms = 1.22x). The MAD median is on the distinct abs-deviation array, so it stays separate.
     _p01_50_99 = np.percentile(residuals, [1, 50, 99])
     p01, median, p99 = float(_p01_50_99[0]), float(_p01_50_99[1]), float(_p01_50_99[2])
     mad = float(np.median(np.abs(residuals - median)))
@@ -570,11 +503,8 @@ def audit_residuals(
     y_true_all_nonneg = bool(y_true.min() >= 0)
     y_pred_all_nonneg = bool(y_pred.min() >= 0)
 
-    # Formal normality test (D'Agostino K^2 + Anderson-Darling) gates the
-    # final "Gaussian (well-behaved)" verdict. The two tests catch
-    # bimodal / asymmetric distributions whose moments happen to land
-    # inside the heuristic cutoff band -- a class of bug the legacy
-    # diagnose path could not detect.
+    # Formal normality test (D'Agostino K^2 + Anderson-Darling) gates the final "Gaussian (well-behaved)" verdict. The two tests catch bimodal / asymmetric
+    # distributions whose moments happen to land inside the heuristic cutoff band -- a class of bug the legacy diagnose path could not detect.
     normality_test: dict | None = None
     try:
         from pyutilz.stats.normality import normality_verdict as _nv
@@ -618,8 +548,7 @@ def audit_residuals(
 
 
 def format_residual_audit_report(audit: ResidualAudit, *, ndigits: int = 4) -> str:
-    """Compact log block: header + one-line moments + hypothesis +
-    rationale + warnings."""
+    """Compact log block: header + one-line moments + hypothesis + rationale + warnings."""
     sample_note = f" (sampled {audit.n:_}/{audit.n_total:_})" if audit.sampled else f" (n={audit.n:_})"
     lines = [
         f"residual_audit{sample_note}:",
@@ -654,30 +583,21 @@ def plot_residual_diagnostics(
     dpi: int | None = None,
     panels_template: str | None = None,
 ) -> ResidualAudit | None:
-    """Render the residual histogram + residuals-vs-predicted plot
-    on the supplied matplotlib axes.
+    """Render the residual histogram + residuals-vs-predicted plot on the supplied matplotlib axes.
 
-    The two diagnostic plots intended to flank the existing true-vs-
-    predicted scatter in ``report_regression_model_perf``:
+    The two diagnostic plots intended to flank the existing true-vs-predicted scatter in ``report_regression_model_perf``:
 
-    * ``ax_hist`` - histogram of residuals with overlaid Normal density
-      fitted to (mean, std). A heavy/skewed observed distribution
-      vs the dashed Normal bell visually flags non-Gaussian noise.
-    * ``ax_resid_vs_pred`` - scatter of residuals vs y_pred. A funnel
-      shape (variance growing with y_hat) is the visual signature of
-      heteroscedasticity. A straight line of points suggests a model
-      bias dependent on prediction magnitude.
+    * ``ax_hist`` - histogram of residuals with overlaid Normal density fitted to (mean, std). A heavy/skewed observed distribution vs the dashed Normal bell
+      visually flags non-Gaussian noise.
+    * ``ax_resid_vs_pred`` - scatter of residuals vs y_pred. A funnel shape (variance growing with y_hat) is the visual signature of heteroscedasticity. A straight
+      line of points suggests a model bias dependent on prediction magnitude.
 
     Both axes are optional - pass ``None`` to skip a panel.
 
-    Returns the audit (computed if not supplied) so callers can use
-    its diagnostic fields without computing twice.
+    Returns the audit (computed if not supplied) so callers can use its diagnostic fields without computing twice.
     """
-    # Opt-in DSL render path (matplotlib + plotly via the
-    # spec pipeline). When ``plot_outputs`` + ``base_path`` are set,
-    # bypass the in-place axes path and emit a full figure via the
-    # shared renderer. Default behaviour preserved for callers that
-    # supply their own axes.
+    # Opt-in DSL render path (matplotlib + plotly via the spec pipeline). When ``plot_outputs`` + ``base_path`` are set, bypass the in-place axes path and emit a full
+    # figure via the shared renderer. Default behaviour preserved for callers that supply their own axes.
     if plot_outputs and base_path:
         from mlframe.reporting.charts.regression import (
             DEFAULT_REGRESSION_PANELS, build_regression_panel_spec, compose_regression_report_figures,
@@ -702,10 +622,9 @@ def plot_residual_diagnostics(
                 audit = None
         _outputs = parse_plot_output_dsl(plot_outputs)
         if panels_template is None:
-            # Default report: 3 SEPARATE figures (predictions / residuals / res_dist_and_acf) instead of one
-            # combined grid -- see compose_regression_report_figures's docstring. Each gets its own
-            # descriptive file suffix (e.g. "{base_path}_predictions.{backend}.{ext}") rather than every
-            # diagnostic sharing one image whose only distinguishing filename token was the render backend.
+            # Default report: 3 SEPARATE figures (predictions / residuals / res_dist_and_acf) instead of one combined grid -- see compose_regression_report_figures's
+            # docstring. Each gets its own descriptive file suffix (e.g. "{base_path}_predictions.{backend}.{ext}") rather than every diagnostic sharing one image whose only
+            # distinguishing filename token was the render backend.
             _figures = compose_regression_report_figures(
                 _yt, _yp,
                 audit=audit, suptitle=header_str, metrics_str=metrics_str,
@@ -717,9 +636,8 @@ def plot_residual_diagnostics(
                     _spec = _dc.replace(_spec, dpi=dpi)
                 render_and_save(_spec, _outputs, f"{base_path}_{_suffix}")
             return audit
-        # Caller (or ReportingConfig.regression_panels) explicitly customized the panel set -- keep the
-        # legacy single-figure behaviour so an existing custom template still renders exactly the panels
-        # asked for, in one file, rather than being silently reshuffled into the new 3-figure split.
+        # Caller (or ReportingConfig.regression_panels) explicitly customized the panel set -- keep the legacy single-figure behaviour so an existing custom template
+        # still renders exactly the panels asked for, in one file, rather than being silently reshuffled into the new 3-figure split.
         spec = build_regression_panel_spec(
             _yt, _yp,
             audit=audit, header_str=header_str, metrics_str=metrics_str,

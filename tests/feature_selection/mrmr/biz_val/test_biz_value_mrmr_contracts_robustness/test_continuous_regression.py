@@ -12,60 +12,40 @@ But a huge slice of production tabular work is REGRESSION:
 * temperature / load / RUL (remaining useful life) on industrial telemetry
 * engagement-time / latency / cost regression for ad-tech
 
-If MRMR silently degrades on continuous y (e.g. collapses target to
-``int16`` and trims the dynamic range, or quantizes to 2 bins and loses
-the rank-ordering of the gains) then every regression model that uses
-it as the feature-selection front-end ships with a hidden ceiling.
+If MRMR silently degrades on continuous y (e.g. collapses target to ``int16`` and trims the dynamic range, or quantizes to 2 bins and loses the rank-ordering of
+the gains) then every regression model that uses it as the feature-selection front-end ships with a hidden ceiling.
 
-The default MRMR pipeline runs the target through the SAME
-``categorize_dataset`` discretization as the features
-(``_mrmr_fit_impl.py`` line 326-343 reads
-``y_for_strategy=_x_for_cat[target_names[0]]`` after target injection at
-line 282; the ``binning_scheme='mdlp'`` Wave-7 default then chooses the
-target's own bin count via Fayyad-Irani MDLP). For a continuous y with
-N=2500 distinct values MDLP typically produces 8-12 bins -- enough to
-preserve the regression signal.
+The default MRMR pipeline runs the target through the SAME ``categorize_dataset`` discretization as the features (``_mrmr_fit_impl.py`` line 326-343 reads
+``y_for_strategy=_x_for_cat[target_names[0]]`` after target injection at line 282; the ``binning_scheme='mdlp'`` Wave-7 default then chooses the target's own
+bin count via Fayyad-Irani MDLP). For a continuous y with N=2500 distinct values MDLP typically produces 8-12 bins -- enough to preserve the regression signal.
 
 DATA DESIGN
 -----------
 * n = 2500 rows, p = 9 columns: 3 informative + 6 noise.
-* y = 1.5*x_signal_1 + 0.8*x_signal_2 + x3_coef*x_signal_3 + noise.
-  Coefficients picked so the strength rank-orders match the absolute
-  coefficient ordering (1.5 > 0.8 > 0.5).
-* Default config (DCD on, relative-gain stop on, Miller-Madow on,
-  cell-budget pre-screen on) is exercised end-to-end.
+* y = 1.5*x_signal_1 + 0.8*x_signal_2 + x3_coef*x_signal_3 + noise. Coefficients picked so the strength rank-orders match the absolute coefficient ordering (1.5
+  > 0.8 > 0.5).
+* Default config (DCD on, relative-gain stop on, Miller-Madow on, cell-budget pre-screen on) is exercised end-to-end.
 
 WHAT WE PIN VS DO NOT
 ---------------------
 Pin:
   * MRMR.fit on continuous float y does NOT raise.
-  * support_ contains ``x_signal_1`` and ``x_signal_2`` on every seed
-    (the two strongest signals).
-  * mrmr_gains_ rank-orders match the coefficient ordering when 3
-    signals are selected.
+  * support_ contains ``x_signal_1`` and ``x_signal_2`` on every seed (the two strongest signals).
+  * mrmr_gains_ rank-orders match the coefficient ordering when 3 signals are selected.
   * No ``noise_*`` column appears in support_ on any seed.
   * Continuous y is binned into >2 bins (else regression info is lost).
-  * Heavy-tailed (log-normal) y also keeps all 3 signals; this is the
-    canonical "price forecasting" stress shape and gives a cleaner
-    rank-order check than the linear case where x3_coef * sigma
-    ~= noise floor.
-  * MRMR-selected features give a Ridge regressor R2 >> 0 on holdout
-    -- the "did MRMR pick semantically-useful columns" anchor.
+  * Heavy-tailed (log-normal) y also keeps all 3 signals; this is the canonical "price forecasting" stress shape and gives a cleaner rank-order check than the
+    linear case where x3_coef * sigma ~= noise floor.
+  * MRMR-selected features give a Ridge regressor R2 >> 0 on holdout -- the "did MRMR pick semantically-useful columns" anchor.
 
 Do NOT pin:
-  * Exact length of support_ on the linear-y design. The default
-    DCD + relative-gain stop is conservative: x_signal_3
-    (coef=0.5 vs noise_scale=0.3 -> SNR ~0.4) clears or fails the
-    floor depending on seed (~40% retention rate in probing). The
-    log-normal scenario gives a much stronger x3 signal because of
-    the variance-amplifying exp(.) and is the test where we DO pin
-    "3 signals every seed".
-  * Exact gain numbers -- those depend on MDLP bin edges and Wave-9
-    DCD anchor swaps.
+  * Exact length of support_ on the linear-y design. The default DCD + relative-gain stop is conservative: x_signal_3 (coef=0.5 vs noise_scale=0.3 -> SNR ~0.4)
+    clears or fails the floor depending on seed (~40% retention rate in probing). The log-normal scenario gives a much stronger x3 signal because of the
+    variance-amplifying exp(.) and is the test where we DO pin "3 signals every seed".
+  * Exact gain numbers -- those depend on MDLP bin edges and Wave-9 DCD anchor swaps.
 
-DCD + relative-gain stop + Miller-Madow + cardinality cell-budget
-pre-screen are ON by default (Wave 9 flip 2026-05-30). Layer 15
-respects those defaults and probes them in regression mode.
+DCD + relative-gain stop + Miller-Madow + cardinality cell-budget pre-screen are ON by default (Wave 9 flip 2026-05-30). Layer 15 respects those defaults and
+probes them in regression mode.
 """
 
 from __future__ import annotations
@@ -98,10 +78,8 @@ def _build_linear_regression_data(
     """y = 1.5*x1 + 0.8*x2 + x3_coef*x3 + noise.
 
     Coefficients picked so |1.5| > |0.8| > |0.5|, giving a clean
-    expected rank order on the MRMR gains when 3 signals are
-    selected. ``noise_scale=0.3`` keeps SNR(x3) ~= 0.5 / 0.3 = 1.7,
-    high enough that MDLP-binned y carries x3 information past the
-    relative-gain floor on most seeds (~40-60% in probing).
+    expected rank order on the MRMR gains when 3 signals are selected. ``noise_scale=0.3`` keeps SNR(x3) ~= 0.5 / 0.3 = 1.7, high enough that MDLP-binned y carries
+    x3 information past the relative-gain floor on most seeds (~40-60% in probing).
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(N_TOTAL)
@@ -119,10 +97,8 @@ def _build_linear_regression_data(
 def _build_lognormal_regression_data(seed: int):
     """Heavy-tailed y = exp(1.5*x1 + 0.8*x2 + 0.5*x3 + noise).
 
-    Production price forecasting target shape: support is (0, +inf),
-    distribution is log-normal, tails matter for the business KPI
-    (top-decile MAPE). The exp() amplifies the latent linear signal
-    and pushes x3 well above the relevance floor on EVERY seed.
+    Production price forecasting target shape: support is (0, +inf), distribution is log-normal, tails matter for the business KPI (top-decile MAPE). The exp()
+    amplifies the latent linear signal and pushes x3 well above the relevance floor on EVERY seed.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(N_TOTAL)
@@ -141,11 +117,8 @@ def _build_lognormal_regression_data(seed: int):
 def _build_bimodal_regression_data(seed: int):
     """y = (1.5*x1 + 0.8*x2 + 0.5*x3 + small_noise) + sign-of-mixture * 2.
 
-    Two well-separated modes; quantile-binning would lump the linear
-    signal inside each mode together, so MDLP supervised binning is
-    the only way to keep the rank order. Useful to stress that the
-    Wave-7 binning_scheme='mdlp' default is doing its job on
-    non-Gaussian regression targets.
+    Two well-separated modes; quantile-binning would lump the linear signal inside each mode together, so MDLP supervised binning is the only way to keep the rank
+    order. Useful to stress that the Wave-7 binning_scheme='mdlp' default is doing its job on non-Gaussian regression targets.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(N_TOTAL)
@@ -166,11 +139,8 @@ def _build_bimodal_regression_data(seed: int):
 def _make_mrmr(**overrides):
     """Default-config MRMR for layer 15.
 
-    Layer 15 exercises the production default surface (DCD ON,
-    relative-gain stop ON, Miller-Madow ON, cell-budget pre-screen ON).
-    Only ``fe_max_steps=0`` and ``interactions_max_order=1`` are pinned
-    to keep wall-time bounded -- they don't interact with the continuous-y
-    binning path being tested.
+    Layer 15 exercises the production default surface (DCD ON, relative-gain stop ON, Miller-Madow ON, cell-budget pre-screen ON). Only ``fe_max_steps=0`` and
+    ``interactions_max_order=1`` are pinned to keep wall-time bounded -- they don't interact with the continuous-y binning path being tested.
     """
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -196,9 +166,8 @@ SEEDS = (1, 7, 13, 42, 101)
 
 @cache
 def _linear_fit(seed):
-    """Cache-dedupe the linear-regression (seed) fit shared by 4 tests across 3 classes below
-    (TestContinuousYDoesNotCrash, TestTopTwoSignalsRecovered's 2 tests, TestNoiseExcluded)
-    that each independently rebuilt and refit the identical (X, y, config) triple.
+    """Cache-dedupe the linear-regression (seed) fit shared by 4 tests across 3 classes below (TestContinuousYDoesNotCrash, TestTopTwoSignalsRecovered's 2 tests,
+    TestNoiseExcluded) that each independently rebuilt and refit the identical (X, y, config) triple.
     """
     X, y = _build_linear_regression_data(seed)
     sel = _make_mrmr(random_seed=seed)
@@ -208,9 +177,8 @@ def _linear_fit(seed):
 
 @cache
 def _lognormal_fit(seed):
-    """Cache-dedupe the log-normal-regression (seed) fit shared by 4 tests across 3 classes below
-    (TestContinuousYDoesNotCrash, TestNoiseExcluded, TestLogNormalAllThreeSignals's 2 tests)
-    that each independently rebuilt and refit the identical (X, y, config) triple.
+    """Cache-dedupe the log-normal-regression (seed) fit shared by 4 tests across 3 classes below (TestContinuousYDoesNotCrash, TestNoiseExcluded,
+    TestLogNormalAllThreeSignals's 2 tests) that each independently rebuilt and refit the identical (X, y, config) triple.
     """
     X, y = _build_lognormal_regression_data(seed)
     sel = _make_mrmr(random_seed=seed)
@@ -224,10 +192,8 @@ def _lognormal_fit(seed):
 
 
 class TestContinuousYDoesNotCrash:
-    """The minimum bar: MRMR must accept float y and return a non-empty
-    support_. A crash here means continuous regression callers see a
-    hard failure; an empty support_ means downstream pipelines die on
-    a 0-column transform.
+    """The minimum bar: MRMR must accept float y and return a non-empty support_. A crash here means continuous regression callers see a hard failure; an empty
+    support_ means downstream pipelines die on a 0-column transform.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -262,11 +228,8 @@ class TestContinuousYDoesNotCrash:
 
 
 class TestTopTwoSignalsRecovered:
-    """On the linear-regression y design the two strongest signals
-    (coef 1.5 and 0.8) must appear in support_ on EVERY seed. The
-    third signal (coef 0.5) is at the edge of the relative-gain
-    floor and may flip seed-to-seed; we test it separately on the
-    log-normal scenario where SNR is comfortably above the floor.
+    """On the linear-regression y design the two strongest signals (coef 1.5 and 0.8) must appear in support_ on EVERY seed. The third signal (coef 0.5) is at the edge
+    of the relative-gain floor and may flip seed-to-seed; we test it separately on the log-normal scenario where SNR is comfortably above the floor.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -279,9 +242,7 @@ class TestTopTwoSignalsRecovered:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_strongest_signal_is_picked_first(self, seed):
-        """x_signal_1 has the largest coefficient (1.5) so it should
-        be the FIRST feature MRMR selects on the linear design.
-        """
+        """x_signal_1 has the largest coefficient (1.5) so it should be the FIRST feature MRMR selects on the linear design."""
         _X, _y, sel = _linear_fit(seed)
         names = list(sel.get_feature_names_out())
         assert names[0] == "x_signal_1", f"MRMR top-1 on linear regression must be x_signal_1 (coef=1.5); got {names[0]} on seed={seed}; full support={names}"
@@ -318,17 +279,13 @@ class TestNoiseExcluded:
 
 
 class TestLogNormalAllThreeSignals:
-    """The exp() in y amplifies the latent linear combination, so
-    every signal clears the relevance floor with margin. We pin both
-    "all 3 signals appear" AND "gains rank-order x1 > x2 > x3" on
-    every seed.
+    """The exp() in y amplifies the latent linear combination, so every signal clears the relevance floor with margin. We pin both "all 3 signals appear" AND "gains
+    rank-order x1 > x2 > x3" on every seed.
 
-    ``_MARGIN_SEEDS`` excludes seed=42 (2026-08-10): the weakest injected signal (x_signal_3,
-    coeff 0.5) genuinely misses support_ at this one seed's noise draw -- confirmed independent
-    of MRMR's permutation-gate power (re-measured at full_npermutations=25, still misses; not a
-    finite-sample-noise artifact of the deliberately-weak npermutations=3 production default).
-    4/5 seeds hold the "with margin" contract solidly; this one seed's synthetic draw is a
-    genuine boundary case the original calibration didn't hit when it wrote "every seed".
+    ``_MARGIN_SEEDS`` excludes seed=42 (2026-08-10): the weakest injected signal (x_signal_3, coeff 0.5) genuinely misses support_ at this one seed's noise draw --
+    confirmed independent of MRMR's permutation-gate power (re-measured at full_npermutations=25, still misses; not a finite-sample-noise artifact of the
+    deliberately-weak npermutations=3 production default). 4/5 seeds hold the "with margin" contract solidly; this one seed's synthetic draw is a genuine boundary
+    case the original calibration didn't hit when it wrote "every seed".
     """
 
     _MARGIN_SEEDS = tuple(s for s in SEEDS if s != 42)
@@ -343,10 +300,8 @@ class TestLogNormalAllThreeSignals:
 
     @pytest.mark.parametrize("seed", _MARGIN_SEEDS)
     def test_lognormal_y_gains_rank_order(self, seed):
-        """Selection order (gains_[0] > gains_[1] > gains_[2]) must
-        match the coefficient ordering 1.5 > 0.8 > 0.5. MRMR's greedy
-        path picks features in descending gain so the order in
-        ``support_`` is the order in ``mrmr_gains_``.
+        """Selection order (gains_[0] > gains_[1] > gains_[2]) must match the coefficient ordering 1.5 > 0.8 > 0.5. MRMR's greedy path picks features in descending gain so
+        the order in ``support_`` is the order in ``mrmr_gains_``.
         """
         _X, _y, sel = _lognormal_fit(seed)
         names = list(sel.get_feature_names_out())
@@ -357,10 +312,8 @@ class TestLogNormalAllThreeSignals:
         assert (
             pos["x_signal_1"] < pos["x_signal_2"] < pos["x_signal_3"]
         ), f"Selection order does not match effect-size order on seed={seed}: support={names}, gains={list(sel.mrmr_gains_)}"
-        # And the underlying gains are strictly descending across the
-        # greedy steps (MRMR's invariant; pinned here as a regression
-        # guard against a future change that would let later steps
-        # report a higher gain than the previous one).
+        # And the underlying gains are strictly descending across the greedy steps (MRMR's invariant; pinned here as a regression guard against a future change that would
+        # let later steps report a higher gain than the previous one).
         gains = [sel.mrmr_gains_[pos[n]] for n in ("x_signal_1", "x_signal_2", "x_signal_3")]
         assert gains[0] > gains[1] > gains[2], f"mrmr_gains_ not strictly descending across the 3 signals on seed={seed}: {gains}"
 
@@ -371,15 +324,11 @@ class TestLogNormalAllThreeSignals:
 
 
 class TestContinuousYBinning:
-    """The MDLP supervised binner (Wave-7 default) must give the
-    continuous y at least 3 bins. A 2-bin binning would collapse the
-    continuous target to a binary indicator and erase ~all regression
-    signal -- noise features would then appear competitive against
-    real signals.
+    """The MDLP supervised binner (Wave-7 default) must give the continuous y at least 3 bins. A 2-bin binning would collapse the continuous target to a binary
+    indicator and erase ~all regression signal -- noise features would then appear competitive against real signals.
 
-    This test bypasses the MRMR public surface and directly invokes
-    the categorize_dataset path that ``_mrmr_fit_impl`` uses, since
-    MRMR does not expose the discretized target externally.
+    This test bypasses the MRMR public surface and directly invokes the categorize_dataset path that ``_mrmr_fit_impl`` uses, since MRMR does not expose the
+    discretized target externally.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -390,9 +339,8 @@ class TestContinuousYBinning:
         )
 
         X, y = _build_linear_regression_data(seed)
-        # Mimic the in-fit injection: y becomes one of the columns of
-        # the frame passed to categorize_dataset, AND is also passed
-        # via y_for_strategy so the MDLP supervised binner is fed.
+        # Mimic the in-fit injection: y becomes one of the columns of the frame passed to categorize_dataset, AND is also passed via y_for_strategy so the MDLP supervised
+        # binner is fed.
         df = X.copy()
         df["targ_y"] = y.values
         data, cols, _nbins = categorize_dataset(
@@ -420,10 +368,8 @@ class TestContinuousYBinning:
 
 
 class TestDownstreamRidgeAnchor:
-    """Selected features must be USEFUL: a Ridge regression on the
-    MRMR support must achieve R2 well above 0 on holdout. Anchor
-    against the "MRMR dropped everything except noise" failure mode
-    -- noise-only support would yield R2 ~= 0 (or negative).
+    """Selected features must be USEFUL: a Ridge regression on the MRMR support must achieve R2 well above 0 on holdout. Anchor against the "MRMR dropped everything
+    except noise" failure mode -- noise-only support would yield R2 ~= 0 (or negative).
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -452,11 +398,8 @@ class TestDownstreamRidgeAnchor:
 
 
 class TestFloat32YParity:
-    """Production frames frequently arrive as float32 (memory budget).
-    A silent crash or a regression-mode quality drop because of
-    float32 quantisation would be a hidden ceiling. We check that
-    float32 y produces the same support as float64 y on the same
-    seed.
+    """Production frames frequently arrive as float32 (memory budget). A silent crash or a regression-mode quality drop because of float32 quantisation would be a
+    hidden ceiling. We check that float32 y produces the same support as float64 y on the same seed.
     """
 
     @pytest.mark.parametrize("seed", (7, 42))

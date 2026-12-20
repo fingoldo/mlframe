@@ -1,26 +1,20 @@
 """Benchmark: does graph community detection (modularity) beat single-linkage
 connected-components on the SU/MI feature graph? (audit friend-graph-5,
 dcd-graph-community-8, integration-defaults-9, hierarchy-stability-14,
-shap-proxy-clustering-8 -- all propose Louvain/Leiden vs the current
-single-linkage CC / star clustering, which chains via bridge edges.)
+shap-proxy-clustering-8 -- all propose Louvain/Leiden vs the current single-linkage CC / star clustering, which chains via bridge edges.)
 
 Synthetic: G planted groups of reflections of distinct latents, PLUS deliberate
-BRIDGE features correlated with TWO groups. Single-linkage CC (edge if SU>tau)
-chains bridged groups into one giant cluster; modularity should resist chaining
+BRIDGE features correlated with TWO groups. Single-linkage CC (edge if SU>tau) chains bridged groups into one giant cluster; modularity should resist chaining
 and recover the planted groups.
 
 Metric: adjusted Rand index (ARI) of recovered labels vs the planted grouping,
 and the recovered cluster count, averaged over seeds. Bounded n.
 
 RESULT (2026-06-03): NO ACTIONABLE WIN -> do NOT add a community-detection
-backend. The chaining failure mode does not occur on the THRESHOLDED BINNED-SU
-graph the code actually uses: a bridge correlated ~0.6 with two groups has
-binned SU ~0.09 (within-group SU ~0.50), so it never clears tau and never
-chains. Single-linkage CC recovers the planted groups PERFECTLY (ARI 1.0, k=3)
-at every tau in [0.25, 0.4]; modularity matches it exactly. To make CC chain you
-would need bridge SU > tau, i.e. a bridge that is genuinely a cluster member.
-Binning + the SU threshold already provide the separation modularity would add.
-Closes friend-graph-5, dcd-graph-community-8, integration-defaults-9,
+backend. The chaining failure mode does not occur on the THRESHOLDED BINNED-SU graph the code actually uses: a bridge correlated ~0.6 with two groups has binned
+SU ~0.09 (within-group SU ~0.50), so it never clears tau and never chains. Single-linkage CC recovers the planted groups PERFECTLY (ARI 1.0, k=3) at every tau
+in [0.25, 0.4]; modularity matches it exactly. To make CC chain you would need bridge SU > tau, i.e. a bridge that is genuinely a cluster member. Binning + the
+SU threshold already provide the separation modularity would add. Closes friend-graph-5, dcd-graph-community-8, integration-defaults-9,
 hierarchy-stability-14, shap-proxy-clustering-8.
 """
 from __future__ import annotations
@@ -96,8 +90,7 @@ def _make(n, seed, G=3, per=4):
     for gi, z in enumerate(latents):
         for _ in range(per):
             cols.append(z + 0.18 * rng.standard_normal(n)); truth.append(gi)  # corr ~0.97
-    # Bridge features: near-equal mixture of two adjacent groups -> a strong edge
-    # to members of BOTH, which single-linkage CC uses to chain the groups.
+    # Bridge features: near-equal mixture of two adjacent groups -> a strong edge to members of BOTH, which single-linkage CC uses to chain the groups.
     for gi in range(G - 1):
         cols.append(0.75 * latents[gi] + 0.75 * latents[gi + 1] + 0.12 * rng.standard_normal(n))
         truth.append(-1)  # bridge: no true group

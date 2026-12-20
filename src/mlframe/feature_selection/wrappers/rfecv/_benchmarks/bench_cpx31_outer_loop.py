@@ -9,33 +9,42 @@ Run: ``CUDA_VISIBLE_DEVICES="" python bench_cpx31_outer_loop.py``. Warm, best-of
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
+
+from mlframe.feature_selection.wrappers.rfecv import _fit_outer_loop as outer
 
 
-def _bench(n_iters: int, keys_per_iter: int, build_list: bool, repeats: int = 7) -> float:
-    """Simulate the keys-rebuild pattern: a dict grows by ``keys_per_iter`` entries each iter; OLD builds list(keys()) every iter, NEW skips it (decay off)."""
-    best = float("inf")
-    for _ in range(repeats):
-        fi: dict = {}
-        t0 = time.perf_counter()
-        for it in range(n_iters):
-            for f in range(keys_per_iter):
-                fi[f"{it}_{f}"] = {}
-            if build_list:
-                _run_order = list(fi.keys())  # OLD: O(len(fi)) each iter -> O(steps^2)
-            else:
-                _run_order = None  # NEW (decay off): O(1)
-        dt = time.perf_counter() - t0
-        best = min(best, dt)
-    return best
+def _bench(n_iters: int, keys_per_iter: int, fi_decay_rate: float, repeats: int = 7) -> float:
+    """Time the REAL ``_select_candidate_features`` over a ``feature_importances`` dict that grows by ``keys_per_iter`` entries per iteration.
+
+    ``get_next_features_subset`` is stubbed out so only the per-iteration ``fi_run_order`` materialisation guarded by ``fi_decay_rate`` is measured:
+    removing the guard makes the ``fi_decay_rate=0`` row as slow as the ``>0`` row.
+    """
+    original = outer.get_next_features_subset
+    outer.get_next_features_subset = lambda **kwargs: []
+    try:
+        best = float("inf")
+        for _ in range(repeats):
+            self_ = SimpleNamespace(special_feature_indices=None, fi_decay_rate=fi_decay_rate)
+            state = SimpleNamespace(feature_importances={}, nsteps=0, evaluated_scores_mean={}, evaluated_scores_std={}, Optimizer=None)
+            t0 = time.perf_counter()
+            for it in range(n_iters):
+                for f in range(keys_per_iter):
+                    state.feature_importances[f"{it}_{f}"] = {}
+                outer._select_candidate_features(self_, None, state, None, [], True, False, False, False, None)
+            best = min(best, time.perf_counter() - t0)
+        return best
+    finally:
+        outer.get_next_features_subset = original
 
 
 def main() -> None:
-    print(f"{'n_iters':>8} {'keys/it':>8} | {'OLD list(keys) ms':>18} {'NEW None ms':>14} {'speedup':>9}")
+    print(f"{'n_iters':>8} {'keys/it':>8} | {'decay>0 (list built) ms':>24} {'decay=0 (None) ms':>18} {'speedup':>9}")
     for n_iters in (500, 1000, 2000):
         keys_per_iter = 5  # ~n_splits FI runs added per outer iter
-        old = _bench(n_iters, keys_per_iter, build_list=True)
-        new = _bench(n_iters, keys_per_iter, build_list=False)
-        print(f"{n_iters:>8} {keys_per_iter:>8} | {old*1e3:>18.3f} {new*1e3:>14.3f} {old/new:>8.1f}x")
+        old = _bench(n_iters, keys_per_iter, fi_decay_rate=0.5)
+        new = _bench(n_iters, keys_per_iter, fi_decay_rate=0.0)
+        print(f"{n_iters:>8} {keys_per_iter:>8} | {old*1e3:>24.3f} {new*1e3:>18.3f} {old/new:>8.1f}x")
 
 
 if __name__ == "__main__":

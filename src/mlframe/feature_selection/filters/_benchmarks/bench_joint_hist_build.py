@@ -1,9 +1,7 @@
 """Bench + identity for the bincount-based joint-histogram build (CPX9).
 
-The pre-fix joint build was a pure-Python ``joint[xb[i],yb[i]]+=1`` loop outside
-njit in _mah / _pid_decomposition / _chao_shen. Replaced by
-``np.bincount(xb*K_y+yb).reshape(K_x,K_y)`` (C-level), bit-identical (integer
-counts). Run: python bench_joint_hist_build.py
+The pre-fix joint build was a pure-Python ``joint[xb[i],yb[i]]+=1`` loop outside njit in _mah / _pid_decomposition / _chao_shen. Replaced by
+``np.bincount(xb*K_y+yb).reshape(K_x,K_y)`` (C-level), bit-identical (integer counts). Run: python bench_joint_hist_build.py
 """
 from __future__ import annotations
 

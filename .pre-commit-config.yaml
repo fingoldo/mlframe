@@ -76,7 +76,9 @@ repos:
       - id: end-of-file-fixer
         exclude: '\.secrets\.baseline$'
       - id: trailing-whitespace
-        exclude: '\.secrets\.baseline$'
+        # a .patch/.diff carries its empty context lines as a lone space: stripping it corrupts the patch; two trailing spaces are a Markdown line break
+        args: [--markdown-linebreak-ext=md]
+        exclude: '(\.secrets\.baseline|\.patch|\.diff)$'
 
   # Secret-scanner -- catches accidental commits of API keys / tokens /
   # secrets. Runs on every staged change. Mirrors pyutilz's hook setup.
@@ -311,9 +313,9 @@ repos:
         # name can mask a real error in this one, letting a broken commit land locally and only
         # fail once pushed to CI (which always runs cold). See reference_mlframe_shared_mypy_cache_dir
         # memory note for the prior (now superseded) rationale for sharing.
-        # mypy_gate requires mypy's own completion line and a file floor: --min-files 1850 against the ~2000 source files mypy checks
+        # mypy_gate requires mypy's own completion line and a file floor: --min-files 2440 against the ~2700 source files mypy checks
         # (about 90%), held there by tests/test_meta/test_mypy_gate_floor.py.
-        entry: python -m host_gate_lock --label mypy-full --min-headroom-gib 30 -- python -m py_ci_shared.mypy_gate --min-files 2300 src/mlframe --cache-dir=.mypy_cache_precommit_full
+        entry: python -m host_gate_lock --label mypy-full --min-headroom-gib 30 -- python -m py_ci_shared.mypy_gate --min-files 2440 src/mlframe --cache-dir=.mypy_cache_precommit_full
         language: system
         types: [python]
         pass_filenames: false
@@ -386,7 +388,7 @@ repos:
   # exclusively from a file outside the scan set reads as dead and false-positives. Tried and
   # reverted once already; keep whole-repo. Costs ~100-110s on a ~1300-file src/mlframe tree
   # (no meaningful further speedup found: vulture has no built-in cache/parallelism, and
-  # excluding legacy/benchmarks/profiling the way ruff does would reintroduce the same
+  # excluding legacy/_benchmarks the way ruff does would reintroduce the same
   # cross-file blind spot for symbols used only from those directories).
   - repo: local
     hooks:
@@ -425,7 +427,7 @@ repos:
         # match (bug found 2026-07-17: a tests/-only commit failed here at 52.8% coverage despite
         # CI never checking tests/ docstring coverage at all). tests/ gets its own dedicated lint
         # job/hooks.
-        exclude: (^|/)(tests|scripts|legacy|benchmarks|_benchmarks|profiling)/
+        exclude: (^|/)(tests|scripts|legacy|_benchmarks)/
         stages: [pre-commit, pre-merge-commit]
 
   # Dependency-drift gate: deptry (unused/missing/transitive). Blocking since 2026-07-09,
@@ -682,7 +684,7 @@ repos:
   # runnable via `pre-commit run mypy-full-manual --hook-stage manual` for a quick changed-files-
   # only check without paying the whole-project scan) rather than deleting the hook entirely.
   - repo: https://github.com/fingoldo/py-ci-shared
-    rev: 51859d9e755861a5fa90708ee5c255e95ab4c6ba  # v1.23.23  # pragma: allowlist secret
+    rev: 8939f86b175a847d9d0fbb845171373b7fb7dbcb  # v1.23.26  # pragma: allowlist secret
     hooks:
       - id: mypy-full-manual
         pass_filenames: true

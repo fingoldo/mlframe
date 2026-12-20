@@ -1,9 +1,8 @@
 """Identity regression for the vectorised ``np.ix_`` scatter in ``base._pairwise_corr_or_nan``.
 
-The NaN-padded correlation-matrix scatter was changed from an O(K^2) Python double loop to a single
-``np.ix_`` block assignment. This pins that the optimized helper reproduces the reference double-loop
-scatter EXACTLY (it is a pure index reshuffle -- bit-identical by construction), including the
-NaN-padded skipped-member rows when ``return_full_shape=True``.
+The NaN-padded correlation-matrix scatter was changed from an O(K^2) Python double loop to a single ``np.ix_`` block assignment. This pins that the optimized
+helper reproduces the reference double-loop scatter EXACTLY (it is a pure index reshuffle -- bit-identical by construction), including the NaN-padded
+skipped-member rows when ``return_full_shape=True``.
 """
 
 from __future__ import annotations

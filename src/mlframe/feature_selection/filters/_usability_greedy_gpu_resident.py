@@ -1,60 +1,42 @@
 """GPU-RESIDENT twin of :func:`_usability_aware_selection.usability_greedy` (REGRESSION path).
 
-RESIDENCY CONTRACT (not a wall win). Gated on the resident flag
-(``MLFRAME_FE_GPU_STRICT`` + ``MLFRAME_FE_GPU_STRICT_RESIDENT``); default OFF. On
-this GTX 1050 Ti the usability greedy runs on a ~3000-row pool subsample, so the
-cupy launch + reduction overhead dominates the tiny per-fold linear algebra and
-this twin is EXPECTED to be SLOWER than the incremental-bordered numpy/sklearn CPU
-path - and that is a PASS by the residency contract. The twin exists to KILL the
+RESIDENCY CONTRACT (not a wall win). Gated on the resident flag (``MLFRAME_FE_GPU_STRICT`` + ``MLFRAME_FE_GPU_STRICT_RESIDENT``); default OFF. On this GTX 1050
+Ti the usability greedy runs on a ~3000-row pool subsample, so the cupy launch + reduction overhead dominates the tiny per-fold linear algebra and this twin is
+EXPECTED to be SLOWER than the incremental-bordered numpy/sklearn CPU path - and that is a PASS by the residency contract. The twin exists to KILL the
 per-candidate value D2H/H2D churn the gated ``_usability_gpu`` primitives incur:
-the prior GPU usability path (``MLFRAME_FE_GPU_USABILITY``) re-uploaded each
-candidate's column and pulled each scalar back PER candidate PER fold PER round
-(measured ~628 bulk H2D / ~80 bulk D2H over one F2 100k STRICT retention call). This
-twin uploads the candidate value matrix + the target ONCE (one bulk H2D at entry)
-and keeps EVERYTHING resident across all rounds/folds: the per-round held-out
+the prior GPU usability path (``MLFRAME_FE_GPU_USABILITY``) re-uploaded each candidate's column and pulled each scalar back PER candidate PER fold PER round
+(measured ~628 bulk H2D / ~80 bulk D2H over one F2 100k STRICT retention call). This twin uploads the candidate value matrix + the target ONCE (one bulk H2D at
+entry) and keeps EVERYTHING resident across all rounds/folds: the per-round held-out
 residual + the |corr| shortlist (one device GEMV over all candidates), and the
-per-candidate K-fold CV-MAE via the SAME incremental bordered normal equations as
-the CPU path - pulling back only bounded per-round SCALARS (the shortlist order is
-recovered on host from a small (P,) score vector; the per-candidate fold-MAE
-matrix is a bounded (shortlist, n_folds) result, NOT per-candidate value data).
+per-candidate K-fold CV-MAE via the SAME incremental bordered normal equations as the CPU path - pulling back only bounded per-round SCALARS (the shortlist
+order is recovered on host from a small (P,) score vector; the per-candidate fold-MAE matrix is a bounded (shortlist, n_folds) result, NOT per-candidate value
+data).
 
 What is resident vs host control-flow (allowed by the contract):
-  * RESIDENT (one bulk H2D at entry): the (n, P) candidate value matrix ``Vdev``
-    (double) and the (n,) target ``ydev``. From them every round computes - on
+  * RESIDENT (one bulk H2D at entry): the (n, P) candidate value matrix ``Vdev`` (double) and the (n,) target ``ydev``. From them every round computes - on
     device - the selected-set design, the held-out residual, the centered |corr|
-    of EVERY candidate vs that residual (the shortlist score), and for the
-    shortlisted candidates the bordered (k+1)x(k+1) Gram solve per fold giving the
-    per-fold MAE. NO per-candidate H2D and NO per-candidate value D2H.
-  * HOST scalar / bounded D2H (allowed by the contract): the (P,) shortlist score
-    vector (a per-ROUND result, used only to argsort host-side -> the same
-    shortlist the CPU path picks), the (shortlist, n_folds) fold-MAE matrix (a
-    per-ROUND result, bounded by ``shortlist`` not by the pool size), and the
-    no-selection baseline fold MAEs. These mirror the CPU path's OWN per-round
-    scalars; none is bulk per-candidate value data.
+    of EVERY candidate vs that residual (the shortlist score), and for the shortlisted candidates the bordered (k+1)x(k+1) Gram solve per fold giving the per-fold
+    MAE. NO per-candidate H2D and NO per-candidate value D2H.
+  * HOST scalar / bounded D2H (allowed by the contract): the (P,) shortlist score vector (a per-ROUND result, used only to argsort host-side -> the same shortlist
+    the CPU path picks), the (shortlist, n_folds) fold-MAE matrix (a per-ROUND result, bounded by ``shortlist`` not by the pool size), and the no-selection baseline
+    fold MAEs. These mirror the CPU path's OWN per-round scalars; none is bulk per-candidate value data.
 
 SELECTION-EQUIVALENCE IS THE BAR. The algorithm is byte-for-byte the SAME as the
 CPU ``usability_greedy``: the same balanced ``arange % k`` fold partition seeded
 the same way, the same ``(1-w)*mi/mi_max + w*|corr|`` shortlist pre-rank with the
-same stable argsort, the same centered-OLS bordered normal equations (the unique
-minimiser sklearn's StandardScaler+LinearRegression also finds), the same
-majority-of-folds (>=75%) improvement gate, the same relative-MAE stop. Only the
-float reduction ORDER differs between cupy and numpy (~1e-12), to which the
-majority-of-folds gate is tolerant in practice (F2 selection-equivalent). NOTE: there
-is NO explicit near-tie detector here - the only fall-throughs to the exact CPU path
-are the singular-border ``_ResidentFallbackError`` (refits exactly) and any cupy/device
-error (returns None); a pathological reduction-order tie that the gate cannot absorb
-is a theoretical residual, not a guarded case.
+same stable argsort, the same centered-OLS bordered normal equations (the unique minimiser sklearn's StandardScaler+LinearRegression also finds), the same
+majority-of-folds (>=75%) improvement gate, the same relative-MAE stop. Only the float reduction ORDER differs between cupy and numpy (~1e-12), to which the
+majority-of-folds gate is tolerant in practice (F2 selection-equivalent). NOTE: there is NO explicit near-tie detector here - the only fall-throughs to the
+exact CPU path are the singular-border ``_ResidentFallbackError`` (refits exactly) and any cupy/device error (returns None); a pathological reduction-order tie
+that the gate cannot absorb is a theoretical residual, not a guarded case.
 
 CLASSIFICATION is handled by the resident logistic sibling
 :mod:`_usability_greedy_clf_gpu_resident` (an L2 Newton / IRLS on the standardized
-bordered design giving the same strictly-convex optimum sklearn's lbfgs finds, scored
-by resident CV-logloss). This module's ``classification=True`` entry delegates to that
-sibling so each module stays under the LOC budget; both keep the ``None``-on-failure /
-flag-off byte-identical CPU contract.
+bordered design giving the same strictly-convex optimum sklearn's lbfgs finds, scored by resident CV-logloss). This module's ``classification=True`` entry
+delegates to that sibling so each module stays under the LOC budget; both keep the ``None``-on-failure / flag-off byte-identical CPU contract.
 
-Any cupy / device / import error returns ``None`` so the caller falls back to the
-unchanged CPU greedy, keeping the default (flag-off) path byte-identical and a GPU
-fault never breaking a fit.
+Any cupy / device / import error returns ``None`` so the caller falls back to the unchanged CPU greedy, keeping the default (flag-off) path byte-identical and a
+GPU fault never breaking a fit.
 """
 from __future__ import annotations
 
@@ -65,13 +47,16 @@ import math
 from typing import Optional, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 
 logger = logging.getLogger(__name__)
 
 
 from ._usability_greedy_gpu_shared import _shrink_shortlist_to_ram_budget
+from ._oom_retry import oom_resilient, reraise_oom
 
 
+@oom_resilient
 def usability_greedy_gpu_resident(
     pool: list,
     y_cont: np.ndarray,
@@ -87,20 +72,16 @@ def usability_greedy_gpu_resident(
 ) -> Optional[list]:
     """Resident twin of :func:`_usability_aware_selection.usability_greedy` (regression only).
 
-    Returns the SAME selected ``UsableCandidate`` list (selection-equivalent: same
-    indices in the same order) as the CPU greedy, computed with the candidate value
-    matrix resident on the GPU. Returns ``None`` - so the caller falls back to the
-    exact CPU path - for the classification scorer, an empty/degenerate pool, or
-    any cupy/device/import error.
+    Returns the SAME selected ``UsableCandidate`` list (selection-equivalent: same indices in the same order) as the CPU greedy, computed with the candidate value
+    matrix resident on the GPU. Returns ``None`` - so the caller falls back to the exact CPU path - for the classification scorer, an empty/degenerate pool, or any
+    cupy/device/import error.
 
-    The signature mirrors the CPU function exactly (the dispatcher forwards every
-    kwarg unchanged); the RAM-governor ``K``-shrink the CPU path applies is also
+    The signature mirrors the CPU function exactly (the dispatcher forwards every kwarg unchanged); the RAM-governor ``K``-shrink the CPU path applies is also
     applied here so the resident selection matches under memory pressure."""
     if classification:
-        # CLASSIFICATION is handled by the resident logistic twin (its own module so each stays
-        # under the LOC budget). It returns ``None`` for a single-class target, a non-convergent /
-        # singular / degenerate fold fit, or any cupy/device error -> the dispatcher then falls
-        # through to the exact CPU logistic greedy, keeping flag-off + failures byte-identical CPU.
+        # CLASSIFICATION is handled by the resident logistic twin (its own module so each stays under the LOC budget). It returns ``None`` for a single-class target, a
+        # non-convergent / singular / degenerate fold fit, or any cupy/device error -> the dispatcher then falls through to the exact CPU logistic greedy, keeping
+        # flag-off + failures byte-identical CPU.
         try:
             from ._usability_greedy_clf_gpu_resident import usability_greedy_clf_gpu_resident
         except ImportError as e:
@@ -145,9 +126,8 @@ def usability_greedy_gpu_resident(
         Vdev = cp.asarray(Vhost)  # (n, P) resident
         ydev = cp.asarray(y_host)  # (n,) resident
 
-        # RAM GOVERNOR (mirror the CPU path so the resident selection matches under memory pressure). The
-        # CPU greedy caps K (and the shortlist with it) to the largest (n, K) float64 design the FE buffer
-        # budget allows; replicate that here so a memory-pressured host selects the SAME set on both paths.
+        # RAM GOVERNOR (mirror the CPU path so the resident selection matches under memory pressure). The CPU greedy caps K (and the shortlist with it) to the largest (n,
+        # K) float64 design the FE buffer budget allows; replicate that here so a memory-pressured host selects the SAME set on both paths.
         K, shortlist = _shrink_shortlist_to_ram_budget(K, P, n, shortlist)
 
         # Balanced ``arange % k`` partition, seeded + shuffled IDENTICALLY to the CPU path (host RNG -> the
@@ -163,10 +143,9 @@ def usability_greedy_gpu_resident(
         # Intentional float64: statistic vector (MI / score / fold error), exact ties decide the selection
         mi_dev = cp.asarray(np.asarray([float(c.mi) for c in pool], dtype=np.float64))
 
-        # Resident per-fold train/val ROW INDICES (n,) - reused every round. Integer indices, not boolean
-        # masks: a boolean-mask gather Vdev[mask] / ci[mask] re-syncs on the mask nonzero count for EVERY
-        # candidate and fold (the dominant residency stall in this path), whereas an integer-index gather has a
-        # known output size (no sync). The cp.where cost is paid once here (2*nf syncs) instead of per gather.
+        # Resident per-fold train/val ROW INDICES (n,) - reused every round. Integer indices, not boolean masks: a boolean-mask gather Vdev[mask] / ci[mask] re-syncs on
+        # the mask nonzero count for EVERY candidate and fold (the dominant residency stall in this path), whereas an integer-index gather has a known output size (no
+        # sync). The cp.where cost is paid once here (2*nf syncs) instead of per gather.
         tr_masks = [cp.where(folds_dev != fo)[0] for fo in range(nf)]
         va_masks = [cp.where(folds_dev == fo)[0] for fo in range(nf)]
 
@@ -186,6 +165,7 @@ def usability_greedy_gpu_resident(
         log_throttle(logger, "usability_greedy_gpu_resident.fallback", logging.WARNING, "usability_greedy_gpu_resident: singular border / degenerate device fit, falling back to the exact CPU greedy: %s", e)
         return None
     except Exception as e:
+        reraise_oom(e)
         logger.warning("usability_greedy_gpu_resident: cupy/device error, falling back to the exact CPU greedy: %s", e)
         return None
 
@@ -245,7 +225,8 @@ def _usability_greedy_gpu_step1_known_output_size(Vdev, cp, P):
 
     def _abscorr_batch_resident(resid_dev, rows_mask) -> np.ndarray:
         """:func:`_abscorr_batch_resident_reference` with the candidate side computed once per row set (the diversity filter and every round score the same candidates against a new residual: the
-        gather, the column standard deviations, the centred matrix and its squared sums were recomputed on every call) and the tail as one kernel; the same arithmetic, so the same scores."""
+        gather, the column standard deviations, the centred matrix and its squared sums were recomputed on every call) and the tail as one kernel; the same arithmetic, so the same scores.
+        """
         key = id(rows_mask) if rows_mask is not None else None
         entry = col_stats.get(key)
         if entry is None or (rows_mask is not None and entry[0] is not rows_mask):
@@ -293,6 +274,7 @@ def _usability_greedy_gpu_step1_known_output_size(Vdev, cp, P):
     return _abscorr_batch_resident
 
 
+@oom_resilient
 def _usability_greedy_gpu_step2_def_shortlist_sel(va_masks, tr_masks, Vdev, ydev, _abscorr_batch_resident, cp, mi_dev, P, w, mi_max, shortlist_diversity_corr, shortlist, nf):
     """Step 2 of usability_greedy_gpu_resident: lines starting at ``def _shortlist(sel_idx) -> list:``."""
     def _shortlist(sel_idx) -> list:
@@ -305,8 +287,7 @@ def _usability_greedy_gpu_step2_def_shortlist_sel(va_masks, tr_masks, Vdev, ydev
             tr = tr_masks[0]
             beta, ybar, mu = _fit_selected(sel_idx, tr)
             if beta is None:
-                # singular selected design on the train fold: fall back to the exact CPU shortlist for
-                # this round (selection correctness never depends on the fast path).
+                # singular selected design on the train fold: fall back to the exact CPU shortlist for this round (selection correctness never depends on the fast path).
                 raise _ResidentFallbackError()
             Sho = Vdev[ho][:, sel_idx]
             pred = ybar + (Sho - mu) @ beta
@@ -318,11 +299,9 @@ def _usability_greedy_gpu_step2_def_shortlist_sel(va_masks, tr_masks, Vdev, ydev
         sel_set = set(sel_idx)
         scored = []
         mi_host = cp.asnumpy(mi_dev)
-        # `uses` is already a host numpy array here -
-        # _abscorr_batch_resident is type-hinted -> np.ndarray and returns np.asarray(cp.asnumpy(out))
-        # on every branch - so the `cp.asnumpy(uses) if hasattr(...) else ...` dead branch (left over
-        # from an earlier refactor where the function may have returned a device array) always took the
-        # no-op np.asarray(uses) path. Removed; uses is used directly.
+        # `uses` is already a host numpy array here - _abscorr_batch_resident is type-hinted -> np.ndarray and returns np.asarray(cp.asnumpy(out)) on every branch - so
+        # the `cp.asnumpy(uses) if hasattr(...) else ...` dead branch (left over from an earlier refactor where the function may have returned a device array) always took
+        # the no-op np.asarray(uses) path. Removed; uses is used directly.
         uses_host = uses
         for i in range(P):
             if i in sel_set:
@@ -330,10 +309,9 @@ def _usability_greedy_gpu_step2_def_shortlist_sel(va_masks, tr_masks, Vdev, ydev
             use = float(uses_host[i])
             scored.append((i, (1.0 - w) * (mi_host[i] / mi_max) + w * use))
         scored.sort(key=lambda t: t[1], reverse=True)
-        # Diversity filter (mirrors the CPU usability_greedy._shortlist): several top-scored
-        # candidates can be near-duplicate views of the SAME underlying signal and would
-        # otherwise occupy multiple shortlist slots, starving room for a genuinely different
-        # candidate. Reuses _abscorr_batch_resident (one GEMV per KEPT candidate, computing every
+        # Diversity filter (mirrors the CPU usability_greedy._shortlist): several top-scored candidates can be near-duplicate views of the SAME underlying signal and
+        # would otherwise occupy multiple shortlist slots, starving room for a genuinely different candidate. Reuses _abscorr_batch_resident (one GEMV per KEPT candidate,
+        # computing every
         # remaining candidate's |corr| against it in one device pass) rather than a per-pair CPU
         # loop, to stay resident. Bounded cost: at most `shortlist` GEMVs per greedy round.
         out_idx: list[int] = []
@@ -369,6 +347,7 @@ def _usability_greedy_gpu_step2_def_shortlist_sel(va_masks, tr_masks, Vdev, ydev
         try:
             beta = cp.linalg.solve(G, b)
         except Exception as e:
+            reraise_oom(e)
             logger.debug("usability_greedy_gpu_resident._fit_selected: centered Gram is singular, caller falls back to the CPU refit: %s", e)
             return None, None, None
         if not bool(cp.all(cp.isfinite(beta))):
@@ -456,7 +435,7 @@ def _cv_candidates_block(cp, Vdev, tr_masks, va_masks, ydev, nf, sel_idx, cand_l
         errs[fo] = cp.mean(cp.abs(yva[:, None] - pred), axis=0)
     if mind is None:
         host = cp.asnumpy(errs)  # (nf, m)
-        if not np.isfinite(host).all():
+        if not all_finite(host):
             raise _ResidentFallbackError()
     else:
         both = cp.asnumpy(cp.concatenate([errs.ravel(), mind.astype(cp.float64)]))  # ONE D2H: the errors and the round-1 borders. Intentional float64: the errors are double, so the borders join them at double

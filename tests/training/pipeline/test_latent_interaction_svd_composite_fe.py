@@ -1,10 +1,9 @@
 """Unit + biz_value coverage for ``mlframe.training.pipeline._latent_interaction_svd_composite_fe``.
 
-The underlying trick (``latent_interaction_features``/``FittedLatentInteractionSvd``) already has
-its own biz_value test at the function level. This file covers the suite-wiring layer: the auxiliary
-events-table contract (fit once, join by group_ids), schema alignment, and predict-time replay via
-``transform_new_entities`` on a FRESH events table (no refitting) -- plus one biz_value test proving
-the wired module recovers a latent customer-cluster signal a raw entity-id can't.
+The underlying trick (``latent_interaction_features``/``FittedLatentInteractionSvd``) already has its own biz_value test at the function level. This file covers
+the suite-wiring layer: the auxiliary events-table contract (fit once, join by group_ids), schema alignment, and predict-time replay via
+``transform_new_entities`` on a FRESH events table (no refitting) -- plus one biz_value test proving the wired module recovers a latent customer-cluster signal
+a raw entity-id can't.
 """
 
 from __future__ import annotations
@@ -130,8 +129,7 @@ def test_replay_latent_interaction_svd_composite_fe_cold_start_entity_gets_zero_
 
     cold_start_id = 999999
     fresh = pd.DataFrame({"dummy": [0]})
-    # cold-start entity has ZERO events in the fresh table too -- transform_new_entities must still
-    # produce a row (all-zero embedding), not crash or drop the row.
+    # cold-start entity has ZERO events in the fresh table too -- transform_new_entities must still produce a row (all-zero embedding), not crash or drop the row.
     empty_events = events.iloc[0:0]
     replayed = replay_latent_interaction_svd_composite_fe(fresh, metadata, empty_events, np.array([cold_start_id]), verbose=0)
     svd_cols = [c for c in replayed.columns if "svd" in c]
@@ -140,11 +138,9 @@ def test_replay_latent_interaction_svd_composite_fe_cold_start_entity_gets_zero_
 
 
 def test_biz_val_latent_interaction_svd_composite_wiring_recovers_customer_cluster():
-    """Customers belong to one of 3 hidden purchase-affinity clusters; the target depends on the
-    cluster, not the raw customer_id (a fresh integer id has no numeric relationship to the
-    cluster). Raw customer_id as a single numeric feature carries no usable signal (arbitrary id
-    ordering); the wired SVD embedding (built from the customer x item interaction log) recovers
-    the cluster structure directly."""
+    """Customers belong to one of 3 hidden purchase-affinity clusters; the target depends on the cluster, not the raw customer_id (a fresh integer id has no numeric
+    relationship to the cluster). Raw customer_id as a single numeric feature carries no usable signal (arbitrary id ordering); the wired SVD embedding (built from
+    the customer x item interaction log) recovers the cluster structure directly."""
     rng = np.random.default_rng(4)
     n_customers, n_items, n_clusters = 150, 30, 3
     customer_cluster = rng.integers(0, n_clusters, n_customers)

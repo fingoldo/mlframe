@@ -1,9 +1,8 @@
 """The prebinned code matrix is read one column at a time, so it must be stored that way.
 
-``_mi_per_feature_prebinned`` walks a single int16 column element by element, and so do the per-candidate ``MI(T, X)``
-and the ``mi_y`` comparison. In C order each of those reads jumps ``2 * F`` bytes, touching a fresh cache line per
-element; the MI pass measured 239 ms against 35 ms at n=100k, F=100 on this host, and 1958 ms against 82 ms at F=300.
-The values are unchanged: only the layout differs.
+``_mi_per_feature_prebinned`` walks a single int16 column element by element, and so do the per-candidate ``MI(T, X)`` and the ``mi_y`` comparison. In C order
+each of those reads jumps ``2 * F`` bytes, touching a fresh cache line per element; the MI pass measured 239 ms against 35 ms at n=100k, F=100 on this host, and
+1958 ms against 82 ms at F=300. The values are unchanged: only the layout differs.
 """
 
 from __future__ import annotations

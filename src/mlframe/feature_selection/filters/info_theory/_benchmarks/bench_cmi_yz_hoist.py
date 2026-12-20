@@ -1,15 +1,12 @@
 """Bench: hoist the fixed Y,Z entropies/classes out of the per-candidate conditional_mi loop.
 
-In an MRMR greedy round the target Y and the just-selected feature Z are FIXED across the whole
-candidate pool, yet ``conditional_mi`` rebuilds H(Z), the (Y,Z) joint melt (``classes_yz``) and
-H(Y,Z) on EVERY candidate. Its existing ``entropy_z``/``entropy_yz`` params cannot remove that work
-because the H(X,Y,Z) term is built by melting X on top of ``classes_yz`` -- so ``classes_yz`` is
-needed per candidate and gets recomputed each time.
+In an MRMR greedy round the target Y and the just-selected feature Z are FIXED across the whole candidate pool, yet ``conditional_mi`` rebuilds H(Z), the (Y,Z)
+joint melt (``classes_yz``) and H(Y,Z) on EVERY candidate. Its existing ``entropy_z``/``entropy_yz`` params cannot remove that work because the H(X,Y,Z) term is
+built by melting X on top of ``classes_yz`` -- so ``classes_yz`` is needed per candidate and gets recomputed each time.
 
-This bench prototypes ``_cpu_cmi_loop_hoisted``: compute ``classes_yz`` / ``entropy_yz`` / H(Z) ONCE
-per round, then in the prange over candidates reuse a per-thread COPY of ``classes_yz`` (cheap O(n)
-copy) instead of re-melting (Y,Z) + Z from scratch. Bit-identical by construction (same merge order,
-same entropy reduction). A/B vs the current ``_cpu_cmi_loop_parallel`` at the wellbore shape.
+This bench prototypes ``_cpu_cmi_loop_hoisted``: compute ``classes_yz`` / ``entropy_yz`` / H(Z) ONCE per round, then in the prange over candidates reuse a
+per-thread COPY of ``classes_yz`` (cheap O(n) copy) instead of re-melting (Y,Z) + Z from scratch. Bit-identical by construction (same merge order, same entropy
+reduction). A/B vs the current ``_cpu_cmi_loop_parallel`` at the wellbore shape.
 
 Run: python -u bench_cmi_yz_hoist.py
 """

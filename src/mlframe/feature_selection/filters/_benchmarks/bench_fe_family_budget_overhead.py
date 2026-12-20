@@ -2,11 +2,10 @@
 
 Run: python -m mlframe.feature_selection.filters._benchmarks.bench_fe_family_budget_overhead
 
-Compares total MRMR.fit wall with fe_budget_learning=False vs True on a fixture sized to exercise the
-triplet/quadruplet FE stages, isolating the budgeting bookkeeping's own cost (load + quota-scale +
-credit + reallocate + persist) via direct microbenchmarks of the engine functions themselves (cProfile
-cannot cleanly attribute the FE stages' own compiled-kernel time, per ``_fe_family_timing.py``'s own
-module docstring, so the budgeting overhead is isolated by microbench rather than by cProfile delta).
+Compares total MRMR.fit wall with fe_budget_learning=False vs True on a fixture sized to exercise the triplet/quadruplet FE stages, isolating the budgeting
+bookkeeping's own cost (load + quota-scale + credit + reallocate + persist) via direct microbenchmarks of the engine functions themselves (cProfile cannot
+cleanly attribute the FE stages' own compiled-kernel time, per ``_fe_family_timing.py``'s own module docstring, so the budgeting overhead is isolated by
+microbench rather than by cProfile delta).
 """
 
 from __future__ import annotations
@@ -38,10 +37,9 @@ def bench_fit_wall_with_vs_without_budget_learning():
         fb._BUDGET_CACHE_DIR = Path(td)
 
         def _one_fit(budget_learning: bool, seed: int) -> float:
-            """Time one MRMR.fit call with fe_budget_learning set as requested, on a NOVEL seed
-            (MRMR memoizes fits by content-hash -- reusing the same (X, y, params) across calls
-            would short-circuit every repeat after the first via the cross-instance identity cache,
-            making the comparison meaningless; see CLAUDE.md's GPU-profiling-traps note)."""
+            """Time one MRMR.fit call with fe_budget_learning set as requested, on a NOVEL seed (MRMR memoizes fits by content-hash -- reusing the same (X, y, params) across
+            calls would short-circuit every repeat after the first via the cross-instance identity cache, making the comparison meaningless; see CLAUDE.md's
+            GPU-profiling-traps note)."""
             X_s, y_s = _make_fixture(seed=seed)
             t0 = time.perf_counter()
             MRMR(

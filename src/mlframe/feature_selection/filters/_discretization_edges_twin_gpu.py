@@ -290,7 +290,8 @@ def _kernels(cp: Any, real: str, fit: str = "double") -> dict:
 def knuth_best_M_dev(a_sorted: np.ndarray, a_min: float, a_max: float, M_max: int, real: str = "double", variant: str = "multi") -> "int | None":
     """Device twin of ``_knuth_best_M``: the optimal bin count in ``[2, M_max]`` for the sorted column, or ``None`` without a usable device.
 
-    ``variant="multi"`` (default) scores every candidate ``M`` in its own block; ``"single"`` is the one-block kernel (kept). A tie keeps the smallest ``M`` in both."""
+    ``variant="multi"`` (default) scores every candidate ``M`` in its own block; ``"single"`` is the one-block kernel (kept). A tie keeps the smallest ``M`` in both.
+    """
     if gpu_globally_disabled() or not cuda_available_for_run():
         return None
     import cupy as cp

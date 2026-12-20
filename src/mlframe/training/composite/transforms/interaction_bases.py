@@ -76,10 +76,9 @@ def generate_interaction_bases(
     train_mask
         Optional boolean mask over rows of each candidate; when supplied, the divide-by-zero epsilon
         floor (``median(|b|) * factor``) is computed from TRAIN rows only. ``None`` (default) declares every
-        row a training row (discovery passes its train screening sample), so the whole-array median is the
-        train median; a caller passing train+test rows must pass the mask, or the eps floor sees test scale.
-        A mask whose length differs from the candidate arrays raises ``ValueError`` (it used to be ignored
-        silently, so the caller who meant to prevent the leak still got it).
+        row a training row (discovery passes its train screening sample), so the whole-array median is the train median; a caller passing train+test rows must pass the
+        mask, or the eps floor sees test scale. A mask whose length differs from the candidate arrays raises ``ValueError`` (it used to be ignored silently, so the
+        caller who meant to prevent the leak still got it).
 
     Returns
     -------

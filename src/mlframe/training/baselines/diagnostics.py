@@ -1,26 +1,15 @@
 """Baseline diagnostics for ``train_mlframe_models_suite``.
 
-A cheap (~30-90 s on a sample) per-target diagnostic that runs before
-expensive training. It surfaces three signals operators ask for after
-the fact:
+A cheap (~30-90 s on a sample) per-target diagnostic that runs before expensive training. It surfaces three signals operators ask for after the fact:
 
-1. Headline metric of a quick-fit model (RMSE for regression, AUC for
-   binary). Sets the baseline that every later improvement is measured
-   against.
-2. Sequential ablation: drop top-K features by feature_importances_,
-   retrain, measure delta. Identifies dominant features (the lag-feature
-   case in the original motivation: one lag feature contributing >20%
-   of headline metric).
-3. ``init_score`` baseline (regression only): refits the quick model
-   with the top-1 dominant feature passed via LightGBM's init_score so
-   the model learns only the residual. If init_score baseline already
-   matches the raw fit within ``init_score_optimal_threshold_pct``,
-   downstream composite-target discovery is unlikely to add value -
-   the residual is already extracted natively.
+1. Headline metric of a quick-fit model (RMSE for regression, AUC for binary). Sets the baseline that every later improvement is measured against.
+2. Sequential ablation: drop top-K features by feature_importances_, retrain, measure delta. Identifies dominant features (the lag-feature case in the original
+   motivation: one lag feature contributing >20% of headline metric).
+3. ``init_score`` baseline (regression only): refits the quick model with the top-1 dominant feature passed via LightGBM's init_score so the model learns only
+   the residual. If init_score baseline already matches the raw fit within ``init_score_optimal_threshold_pct``, downstream composite-target discovery is unlikely
+   to add value - the residual is already extracted natively.
 
-Composite-target discovery (future component) reads the
-``composite_recommendation`` flag to gate its expensive MI / tiny-model
-screening loops.
+Composite-target discovery (future component) reads the ``composite_recommendation`` flag to gate its expensive MI / tiny-model screening loops.
 
 Public surface:
 - :class:`BaselineDiagnosticsReport`
@@ -55,10 +44,8 @@ CompositeRecommendation = Literal["high_potential", "marginal", "unlikely_to_hel
 class AblationEntry:
     """One row of the ablation report - drop a single feature, refit, measure delta.
 
-    delta% is signed so a higher-is-better metric (AUC) and a lower-is-better
-    metric (RMSE) both produce a positive ``delta_pct`` when the dropped
-    feature was contributing - i.e. ``delta_pct > 0`` always means
-    "removing this feature hurt performance".
+    delta% is signed so a higher-is-better metric (AUC) and a lower-is-better metric (RMSE) both produce a positive ``delta_pct`` when the dropped feature was
+    contributing - i.e. ``delta_pct > 0`` always means "removing this feature hurt performance".
     """
 
     feature: str
@@ -69,8 +56,7 @@ class AblationEntry:
 
 @dataclass(frozen=True)
 class InitScoreBaseline:
-    """Result of a quick refit using the top-1 (or top-K) dominant feature
-    as ``init_score`` (LightGBM regression)."""
+    """Result of a quick refit using the top-1 (or top-K) dominant feature as ``init_score`` (LightGBM regression)."""
 
     feature_used: str
     model_family: str
@@ -80,19 +66,15 @@ class InitScoreBaseline:
 
 def _cast_non_numeric_to_category(X: pd.DataFrame) -> pd.DataFrame:
     """Cast every non-numeric, scalar-celled feature column of ``X`` to the pandas 'category' dtype (see comments)."""
-    # The quick model is LightGBM, which rejects object/string feature columns ("pandas dtypes must be int,
-    # float or bool") even when they are named in categorical_feature -- it needs pandas 'category' dtype.
-    # Cast the declared categoricals that arrive as object/string ONCE on the full frame (via assign, so the
-    # untouched numeric blocks are reused -- no whole-frame copy on a possibly-huge frame) so the sample /
-    # split / ablation all inherit consistent category codes. Without this the ENTIRE diagnostic was silently
-    # skipped (broad-except-swallowed) for any frame carrying string categoricals -- e.g. a pandas frame with
-    # string cat columns, or a multi_target_regression combo downgraded to regression. Polars Categorical /
-    # Enum columns already arrive as 'category' via the Arrow bridge and are left untouched.
-    # Cast EVERY non-numeric feature column (not just the declared cat_features) to 'category' -- an object/
-    # string column the caller did NOT declare categorical (e.g. a text feature, or an undeclared string col)
-    # would otherwise reach the LightGBM quick model and raise the same "pandas dtypes must be int/float/bool".
-    # A column whose object cells are non-scalar (embedding List / ndarray) can't be a category; skip it (best-
-    # effort -- the quick model would ignore it or the outer except still guards).
+    # The quick model is LightGBM, which rejects object/string feature columns ("pandas dtypes must be int, float or bool") even when they are named in
+    # categorical_feature -- it needs pandas 'category' dtype. Cast the declared categoricals that arrive as object/string ONCE on the full frame (via assign, so the
+    # untouched numeric blocks are reused -- no whole-frame copy on a possibly-huge frame) so the sample / split / ablation all inherit consistent category codes.
+    # Without this the ENTIRE diagnostic was silently skipped (broad-except-swallowed) for any frame carrying string categoricals -- e.g. a pandas frame with string
+    # cat columns, or a multi_target_regression combo downgraded to regression. Polars Categorical / Enum columns already arrive as 'category' via the Arrow bridge
+    # and are left untouched. Cast EVERY non-numeric feature column (not just the declared cat_features) to 'category' -- an object/ string column the caller did NOT
+    # declare categorical (e.g. a text feature, or an undeclared string col) would otherwise reach the LightGBM quick model and raise the same "pandas dtypes must be
+    # int/float/bool". A column whose object cells are non-scalar (embedding List / ndarray) can't be a category; skip it (best-effort -- the quick model would ignore
+    # it or the outer except still guards).
     _needs_cat = []
     for c in X.columns:
         _dt = X[c].dtype
@@ -109,8 +91,7 @@ def _cast_non_numeric_to_category(X: pd.DataFrame) -> pd.DataFrame:
 
 @dataclass(frozen=True)
 class BaselineDiagnosticsReport:
-    """Structured diagnostic output. Stored on metadata for retrospective
-    inspection; one instance per (target_type, target_name) pair."""
+    """Structured diagnostic output. Stored on metadata for retrospective inspection; one instance per (target_type, target_name) pair."""
 
     target_name: str
     target_type: str
@@ -175,11 +156,8 @@ from ..utils import coerce_to_1d_numpy as _to_1d_numpy
 
 
 def _coerce_to_pandas(df: Any, columns: Sequence[str]) -> pd.DataFrame:
-    """Return a pandas frame with exactly ``columns``. Handles polars / pandas /
-    ndarray. Fast-path: if already pandas with the right columns, return as is.
-    """
-    # Polars: route through the Arrow-backed bridge (~32x faster than the
-    # consolidating default .to_pandas() on multi-million-row frames).
+    """Return a pandas frame with exactly ``columns``. Handles polars / pandas / ndarray. Fast-path: if already pandas with the right columns, return as is."""
+    # Polars: route through the Arrow-backed bridge (~32x faster than the consolidating default .to_pandas() on multi-million-row frames).
     if hasattr(df, "to_pandas") and not isinstance(df, pd.DataFrame):
         from ..utils import get_pandas_view_of_polars_df as _get_pandas_view
         df = _get_pandas_view(df)
@@ -198,8 +176,7 @@ def _coerce_to_pandas(df: Any, columns: Sequence[str]) -> pd.DataFrame:
 def _select_metric(target_type: str) -> tuple[str, bool]:
     """Pick a quick-eval metric per target_type.
 
-    Returns ``(metric_name, higher_is_better)``. Mirrors the conventions
-    used elsewhere in mlframe (RMSE for regression, AUC for binary).
+    Returns ``(metric_name, higher_is_better)``. Mirrors the conventions used elsewhere in mlframe (RMSE for regression, AUC for binary).
     """
     if target_type == "regression":
         return "RMSE", False
@@ -213,17 +190,14 @@ def _compute_metric(
     y_pred: np.ndarray,
     metric_name: str,
 ) -> float:
-    """Quick metric computation. Standalone to avoid pulling in mlframe.metrics.core
-    (which has heavy numba prewarm cost on cold cache).
-    """
+    """Quick metric computation. Standalone to avoid pulling in mlframe.metrics.core (which has heavy numba prewarm cost on cold cache)."""
     if metric_name == "RMSE":
         diff = y_true.astype(np.float64) - y_pred.astype(np.float64)
         return float(np.sqrt(np.mean(diff * diff)))
     if metric_name == "AUC":
         from mlframe.metrics.core import fast_roc_auc
-        # Single-class evaluation set (e.g. tiny val sample where one
-        # class is missing) -> AUC undefined; report nan and let caller
-        # decide. Caller already guards on min sample size.
+        # Single-class evaluation set (e.g. tiny val sample where one class is missing) -> AUC undefined; report nan and let caller decide. Caller already guards on min
+        # sample size.
         if len(np.unique(y_true)) < 2:
             return float("nan")
         # Ablation drops run on joblib threads and the AUC argsort is a prange kernel at n >= 200k: enter it through the guard.
@@ -243,8 +217,7 @@ def _delta_pct(
     For higher-is-better (AUC):  delta% = (1 - after / baseline) * 100.
 
     Defends against ``baseline ≈ 0`` (constant target -> RMSE near zero):
-    falls back to absolute delta in that regime so delta% doesn't explode
-    to ±inf and break threshold comparisons downstream.
+    falls back to absolute delta in that regime so delta% doesn't explode to ±inf and break threshold comparisons downstream.
     """
     if not math.isfinite(metric_baseline) or not math.isfinite(metric_after):
         return float("nan")
@@ -259,8 +232,7 @@ def _delta_pct(
 def _drop_unlabelled_rows(y: Any, X: Any) -> "tuple[Any, Any]":
     """``(y, X)`` restricted to rows with a label; unchanged when every row has one.
 
-    Kept, an unlabelled row made the regression RMSE NaN (reported as a "degenerate target" skip), counted NaN as a
-    class, and put NaN into the binary init score.
+    Kept, an unlabelled row made the regression RMSE NaN (reported as a "degenerate target" skip), counted NaN as a class, and put NaN into the binary init score.
     """
     labelled = ~pd.isna(y)
     return (y[labelled], X.loc[labelled]) if not labelled.all() else (y, X)
@@ -271,9 +243,8 @@ class BaselineDiagnostics:
 
     Single-shot semantics: construct with a config, call
     :meth:`fit_and_report` once per (target_type, target_name) pair, get
-    a :class:`BaselineDiagnosticsReport` back. The instance does NOT
-    cache models or state across calls - each invocation fits its own
-    quick LightGBM models on a fresh sample.
+    a :class:`BaselineDiagnosticsReport` back. The instance does NOT cache models or state across calls - each invocation fits its own quick LightGBM models on a
+    fresh sample.
     """
 
     # Bound onto this class after definition (see bottom of module) from sibling modules so
@@ -285,10 +256,8 @@ class BaselineDiagnostics:
     _build_recommendation: Any
 
     def __init__(self, config: Any) -> None:
-        # Accept either a BaselineDiagnosticsConfig or a dict; dict path
-        # is a thin convenience for callers that don't want to import
-        # the config class. Pydantic-side validation already happens at
-        # the suite-level _ensure_config call site.
+        # Accept either a BaselineDiagnosticsConfig or a dict; dict path is a thin convenience for callers that don't want to import the config class. Pydantic-side
+        # validation already happens at the suite-level _ensure_config call site.
         if isinstance(config, dict):
             from ..configs import BaselineDiagnosticsConfig
             config = BaselineDiagnosticsConfig(**config)
@@ -307,30 +276,22 @@ class BaselineDiagnostics:
         target_name: str,
         cat_features: Sequence[str] | None = None,
     ) -> BaselineDiagnosticsReport:
-        """Run the diagnostic. Never raises; on internal errors returns
-        a ``skipped=True`` report and logs a warning so suite training
-        always continues.
+        """Run the diagnostic. Never raises; on internal errors returns a ``skipped=True`` report and logs a warning so suite training always continues.
 
         Parameters
         ----------
         train_df
-            Training-time feature frame (pandas, polars, or 2-D
-            ndarray). Outlier-filtered indices already applied; this
-            view IS the training set used by downstream models.
+            Training-time feature frame (pandas, polars, or 2-D ndarray). Outlier-filtered indices already applied; this view IS the training set used by downstream models.
         train_target
             1-D target array aligned to ``train_df``.
         feature_cols
-            Column names to consider. Categorical features should be
-            included here too (LightGBM consumes them via
-            ``categorical_feature=``).
+            Column names to consider. Categorical features should be included here too (LightGBM consumes them via ``categorical_feature=``).
         target_type
-            String value from :class:`mlframe.training.configs.TargetTypes`.
-            Diagnostic skipped for unsupported types.
+            String value from :class:`mlframe.training.configs.TargetTypes`. Diagnostic skipped for unsupported types.
         target_name
             For logging / report identity only.
         cat_features
-            Subset of ``feature_cols`` that are categorical (passed to
-            LightGBM as ``categorical_feature=``).
+            Subset of ``feature_cols`` that are categorical (passed to LightGBM as ``categorical_feature=``).
         """
         t0 = timer()
         cat_features = list(cat_features or [])
@@ -355,8 +316,7 @@ class BaselineDiagnostics:
             X = _coerce_to_pandas(train_df, feature_cols)
             y, X = _drop_unlabelled_rows(y, X)
             X = _cast_non_numeric_to_category(X)
-            # Sanity: align lengths (FTE drift can produce mismatches if
-            # caller passes the wrong slice).
+            # Sanity: align lengths (FTE drift can produce mismatches if caller passes the wrong slice).
             if len(X) != len(y):
                 return self._skipped(
                     target_name, target_type,
@@ -364,10 +324,8 @@ class BaselineDiagnostics:
                     elapsed=timer() - t0,
                 )
 
-            # Sample if requested. Sampling is RANDOM (not stratified or
-            # quantile-aware) - the diagnostic is intentionally cheap;
-            # full-train numbers are recovered by downstream training,
-            # not by this routine.
+            # Sample if requested. Sampling is RANDOM (not stratified or quantile-aware) - the diagnostic is intentionally cheap; full-train numbers are recovered by
+            # downstream training, not by this routine.
             X_s, y_s, sample_n = self._sample(X, y)
             # Below 50 rows the quick model would hold out nothing: train and validation are the same rows, so the headline metric and
             # every ablation delta are in-sample and can recommend a feature on noise (audit 32-F12). Skip instead.
@@ -429,11 +387,8 @@ class BaselineDiagnostics:
                 elapsed_seconds=timer() - t0,
             )
         except (ValueError, TypeError, RuntimeError, ImportError, KeyError, AttributeError, IndexError) as exc:  # pragma: no cover - defensive
-            # Narrow catch covers degenerate-input ValueError, dtype-mismatch
-            # TypeError, LightGBM RuntimeError, missing optional dep ImportError,
-            # config KeyError. KeyboardInterrupt / MemoryError / generic Exception
-            # still propagate so a programming bug is not swallowed as
-            # "internal_error".
+            # Narrow catch covers degenerate-input ValueError, dtype-mismatch TypeError, LightGBM RuntimeError, missing optional dep ImportError, config KeyError.
+            # KeyboardInterrupt / MemoryError / generic Exception still propagate so a programming bug is not swallowed as "internal_error".
             logger.warning(
                 "BaselineDiagnostics failed for target='%s' (type=%s): %s. "
                 "Training continues without diagnostics.",
@@ -467,8 +422,7 @@ class BaselineDiagnostics:
     def _sample(
         self, X: pd.DataFrame, y: np.ndarray,
     ) -> tuple[pd.DataFrame, np.ndarray, int]:
-        """Random sample to ``sample_n`` rows. No-op when sample_n is None
-        or when the frame is already smaller."""
+        """Random sample to ``sample_n`` rows. No-op when sample_n is None or when the frame is already smaller."""
         sample_n = self.config.sample_n
         n = len(X)
         if sample_n is None or n <= sample_n:
@@ -478,10 +432,8 @@ class BaselineDiagnostics:
         idx.sort()  # preserve row order to keep any latent temporal structure
         return X.iloc[idx].reset_index(drop=True), y[idx], sample_n
 
-    # Methods _make_quick_model, _fit_quick_and_score, _run_ablation,
-    # _fit_init_score_baseline, _build_recommendation are bound onto this class
-    # from sibling modules at the bottom of this file. Kept here as a forward
-    # reference so the class block is otherwise self-contained.
+    # Methods _make_quick_model, _fit_quick_and_score, _run_ablation, _fit_init_score_baseline, _build_recommendation are bound onto this class from sibling modules
+    # at the bottom of this file. Kept here as a forward reference so the class block is otherwise self-contained.
 
 
 # ----------------------------------------------------------------------
@@ -493,11 +445,9 @@ def format_baseline_diagnostics_report(
     *,
     target_name: str | None = None,
 ) -> str:
-    """Render a multi-line human-readable summary suitable for a single
-    ``logger.info`` call.
+    """Render a multi-line human-readable summary suitable for a single ``logger.info`` call.
 
-    Mirrors the style of :func:`format_drift_report` so suite output
-    has consistent visual rhythm.
+    Mirrors the style of :func:`format_drift_report` so suite output has consistent visual rhythm.
     """
     name = next((c for c in (target_name, report.target_name) if c is not None and c != ""), "target")
     if report.skipped:

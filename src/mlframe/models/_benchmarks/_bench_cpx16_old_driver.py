@@ -1,5 +1,4 @@
-"""Loads the OLD (HEAD) optimization.py source and runs the CPX16 bench logic
-against it, so OLD vs NEW timings are apples-to-apples. Invoked by the A/B step."""
+"""Loads the OLD (HEAD) optimization.py source and runs the CPX16 bench logic against it, so OLD vs NEW timings are apples-to-apples. Invoked by the A/B step."""
 import os
 
 if __name__ == "__main__":

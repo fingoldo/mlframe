@@ -5,28 +5,22 @@ enumerates, for each of the top joint-MI pairs, ``|unary|^2 * |binary|`` forms, 
 ``MI(binary(unary_a(x1), unary_b(x2)); y)``. The original loop Python-dispatches numpy for every
 combo's value + quantile-bin + plug-in MI - ~3.5s/pair at n=10000, ~62s of a structured fit.
 
-This module fuses that triple into ONE njit kernel: for each ``(ua_code, ub_code, bn_code)`` combo,
-compute the value in nopython (float32 semantics, matching the numpy bin_funcs bit-for-bit), skip if
-``std<=1e-9`` (sentinel ``-1.0``), else quantile-bin (MATCHING ``_quantile_bin``'s numpy edges +
-searchsorted) and compute the marginal Miller-Madow MI vs ``y_codes`` (MATCHING
-``marginal_mi_binned_fixed_y``). The Python caller then ranks by MI, applies the unchanged diversity
-filter, and rebuilds recipes only for the kept few - so what is RECOVERED is identical to the
-Python loop (verified: per-combo MI matches to ~6e-15, value to 0.0).
+This module fuses that triple into ONE njit kernel: for each ``(ua_code, ub_code, bn_code)`` combo, compute the value in nopython (float32 semantics, matching
+the numpy bin_funcs bit-for-bit), skip if ``std<=1e-9`` (sentinel ``-1.0``), else quantile-bin (MATCHING ``_quantile_bin``'s numpy edges + searchsorted) and
+compute the marginal Miller-Madow MI vs ``y_codes`` (MATCHING ``marginal_mi_binned_fixed_y``). The Python caller then ranks by MI, applies the unchanged
+diversity filter, and rebuilds recipes only for the kept few - so what is RECOVERED is identical to the Python loop (verified: per-combo MI matches to ~6e-15,
+value to 0.0).
 
-CORRECTNESS (the pool replay-VERIFIES every kept recipe with ``np.allclose atol=1e-4`` against the
-Python unary): all 17 ``medium`` unaries (identity,neg,abs,sqr,reciproc,sqrt,log,sin,sign,rint,
-qubed,invsquared,invqubed,cbrt,invcbrt,invsqrt,exp) and all 6 ``minimal`` binaries (mul,add,sub,div,
-max,min) reproduce the numpy path to 0.0 abs diff in float32 (measured over normal/exponential/
-heavy-tail/integer-tie operands). ``smart_log``'s data-dependent additive shift is matched exactly by
-passing each operand's ``nanmin`` into the kernel (the shift is ``1e-5 - x_min`` when ``x_min<=0``).
-If a future preset adds a unary/binary that is NOT in the code tables, the caller falls back to the
-Python loop for the WHOLE pool (``njit_op_codes_or_none`` returns None) - correctness first.
+CORRECTNESS (the pool replay-VERIFIES every kept recipe with ``np.allclose atol=1e-4`` against the Python unary): all 17 ``medium`` unaries
+(identity,neg,abs,sqr,reciproc,sqrt,log,sin,sign,rint, qubed,invsquared,invqubed,cbrt,invcbrt,invsqrt,exp) and all 6 ``minimal`` binaries (mul,add,sub,div,
+max,min) reproduce the numpy path to 0.0 abs diff in float32 (measured over normal/exponential/ heavy-tail/integer-tie operands). ``smart_log``'s data-dependent
+additive shift is matched exactly by passing each operand's ``nanmin`` into the kernel (the shift is ``1e-5 - x_min`` when ``x_min<=0``). If a future preset
+adds a unary/binary that is NOT in the code tables, the caller falls back to the Python loop for the WHOLE pool (``njit_op_codes_or_none`` returns None) -
+correctness first.
 
-THREE kernel versions are kept (``feedback_keep_all_kernel_versions``): a SERIAL njit, a
-``parallel=True`` (prange over combos) njit twin, and a cupy GPU twin (``_pair_combo_mi_cupy``, which
-vectorises the value+bin+MI across a chunk of combos on device). They are dispatched per-host by
-(n_rows, n_combos) via the canonical ``kernel_tuning_cache`` (NO hardcoded threshold -
-``feedback_use_kernel_tuning_cache_for_gpu``). CPU njit is the DEFAULT and the FALLBACK: any missing
+THREE kernel versions are kept (``feedback_keep_all_kernel_versions``): a SERIAL njit, a ``parallel=True`` (prange over combos) njit twin, and a cupy GPU twin
+(``_pair_combo_mi_cupy``, which vectorises the value+bin+MI across a chunk of combos on device). They are dispatched per-host by (n_rows, n_combos) via the
+canonical ``kernel_tuning_cache`` (NO hardcoded threshold - ``feedback_use_kernel_tuning_cache_for_gpu``). CPU njit is the DEFAULT and the FALLBACK: any missing
 cupy / global-GPU-off / device error routes back to CPU and the fit is never broken. Force a backend
 for testing via ``MLFRAME_USABILITY_POOL_BACKEND=njit|njit_parallel|gpu`` (mirrors ``MLFRAME_MI_BACKEND``).
 The GPU per-combo MI is bit-faithful to the CPU kernels to fp64 round-off (~1e-15) - same lerp
@@ -81,15 +75,13 @@ from mlframe.feature_selection.filters._device_sort_safe import device_argsort, 
 # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
 
 
-# UNARY-TABLE kernels (``feedback_keep_all_kernel_versions``). The per-combo loop above
-# recomputes ``_apply_unary(x1[i], ua)`` and ``_apply_unary(x2[i], ub)`` for EVERY combo - so each
-# distinct unary (sin/exp/log/cbrt/... - the transcendental ones are NOT free) is re-evaluated once per
+# UNARY-TABLE kernels (``feedback_keep_all_kernel_versions``). The per-combo loop above recomputes ``_apply_unary(x1[i], ua)`` and ``_apply_unary(x2[i], ub)`` for
+# EVERY combo - so each distinct unary (sin/exp/log/cbrt/... - the transcendental ones are NOT free) is re-evaluated once per
 # binary that pairs with it (|binary| times, 6x in the minimal preset). Precomputing the ``nu_tab``
-# distinct unary transforms of x1 and x2 ONCE into a ``(nu_tab, n)`` table, then indexing it in the combo
-# loop, drops the value step to a single binary op + two table reads per element. The qbin (sort) + MI
-# are unchanged, so the per-combo MI is BIT-IDENTICAL (verified max abs diff 0.0 over the medium/minimal
-# preset). Measured n=3000, 1734 combos: parallel 107ms -> 76ms (~1.4x). ``nu_tab`` = max op-code+1 so the
-# table is indexed directly by the op-code stored in ``ua_arr``/``ub_arr`` (the kernel reads U1[ua_arr[j]]).
+# distinct unary transforms of x1 and x2 ONCE into a ``(nu_tab, n)`` table, then indexing it in the combo loop, drops the value step to a single binary op + two
+# table reads per element. The qbin (sort) + MI are unchanged, so the per-combo MI is BIT-IDENTICAL (verified max abs diff 0.0 over the medium/minimal preset).
+# Measured n=3000, 1734 combos: parallel 107ms -> 76ms (~1.4x). ``nu_tab`` = max op-code+1 so the table is indexed directly by the op-code stored in
+# ``ua_arr``/``ub_arr`` (the kernel reads U1[ua_arr[j]]).
 
 
 # ----------------------------------------------------------------------------------------------
@@ -109,10 +101,9 @@ from mlframe.feature_selection.filters._device_sort_safe import device_argsort, 
 #   * MI: the SAME plug-in entropies (natural log), the SAME Miller-Madow bias
 #     ``(kx_occ + k_y - kxy - 1)/(2n)`` and the same clamp-to-0. Joint id = ``xb*k_y + y`` via bincount.
 #
-# Because every per-combo MI is computed from the identical formula on the identical edges, the
-# returned MI array matches the CPU kernel to fp64 round-off (~1e-15), so the RANKING - and hence
-# the recovered forms - are unchanged. cupy is NEVER put on ``self`` (the pool is transient); only
-# module-level singletons (the tuner spec) persist.
+# Because every per-combo MI is computed from the identical formula on the identical edges, the returned MI array matches the CPU kernel to fp64 round-off
+# (~1e-15), so the RANKING - and hence the recovered forms - are unchanged. cupy is NEVER put on ``self`` (the pool is transient); only module-level singletons
+# (the tuner spec) persist.
 
 # Per-chunk combo budget so the (chunk x n) float64 working set + sort/bincount temporaries stay well
 # inside a 4GB card. ~ chunk*n*8 * (a few buffers); 256*50000*8 = ~100MB per buffer.
@@ -173,9 +164,8 @@ def _gpu_apply_binary(a, b, bn):
 
 
 def _gpu_quantile_bin_codes(V, qs):
-    """Equi-frequency quantile-bin each ROW of ``V`` (shape ``(m, n)``, finite double precision) - BIT-IDENTICAL
-    to :func:`_qbin_into` per row. Returns ``(codes (m,n) int64, kx (m,) int64)``. Vectorised over the
-    ``m`` combos in the chunk; the searchsorted is done per row (each row has its own edge vector)."""
+    """Equi-frequency quantile-bin each ROW of ``V`` (shape ``(m, n)``, finite double precision) - BIT-IDENTICAL to :func:`_qbin_into` per row. Returns ``(codes (m,n)
+    int64, kx (m,) int64)``. Vectorised over the ``m`` combos in the chunk; the searchsorted is done per row (each row has its own edge vector)."""
     cp = _cp
     m, n = V.shape
     srt = device_sort(V, axis=1)  # (m, n) ascending - matches np.sort
@@ -211,9 +201,8 @@ _MARGINAL_MI_CELLS = 1 << 25  # joint cells (rows x Kx x ky) one block of ``_gpu
 
 
 def _gpu_marginal_mi(codes, kx, y_codes, h_y, k_y, n):
-    """Vectorised Miller-Madow marginal MI for each ROW of ``codes`` (shape ``(m, n)`` dense 0..kx[r]-1)
-    vs the shared ``y_codes`` (dense 0..k_y-1). Same plug-in entropies (natural log), same bias
-    ``(kx_occ + k_y - kxy - 1)/(2n)``, same clamp as :func:`_marginal_mi_njit`, up to the order of the entropy sums (~1e-15).
+    """Vectorised Miller-Madow marginal MI for each ROW of ``codes`` (shape ``(m, n)`` dense 0..kx[r]-1) vs the shared ``y_codes`` (dense 0..k_y-1). Same plug-in
+    entropies (natural log), same bias ``(kx_occ + k_y - kxy - 1)/(2n)``, same clamp as :func:`_marginal_mi_njit`, up to the order of the entropy sums (~1e-15).
     Returns (m,) MI.
 
     The rows are counted together: one ``bincount`` over ``row * Kx * k_y + code * k_y + y`` gives every row's joint table, the marginals are its sum over y, and the entropies and
@@ -252,10 +241,9 @@ _GPU_BATCH_BYTES = 768 * 1024 * 1024  # ceiling of the (n, m) candidate block of
 def _pair_combo_mi_cupy(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_arr, xmin_a, xmin_b):
     """cupy GPU twin of :func:`_pair_combo_mi_njit`, batched: per-combo MI (or -1.0 std-sentinel) for ``m`` combos at once.
 
-    The per-combo twin (:func:`_pair_combo_mi_cupy_loop`) spent ~4 ms per combo on ~15 launches and several host syncs, so it
-    lost to the CPU at every size. Here the unary transforms are computed once, the candidates are built per binary op as whole
-    column blocks, the quantile edges come from ONE column sort, and the fused bin + Miller-Madow kernel scores every column.
-    Raises on any cupy/device error so the dispatcher falls back to CPU."""
+    The per-combo twin (:func:`_pair_combo_mi_cupy_loop`) spent ~4 ms per combo on ~15 launches and several host syncs, so it lost to the CPU at every size. Here
+    the unary transforms are computed once, the candidates are built per binary op as whole column blocks, the quantile edges come from ONE column sort, and the
+    fused bin + Miller-Madow kernel scores every column. Raises on any cupy/device error so the dispatcher falls back to CPU."""
     from ._fe_batched_mi import binned_mm_mi_from_values_gpu
 
     cp = _cp
@@ -318,9 +306,8 @@ def _pair_combo_mi_cupy(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_arr, x
 
 
 def _pair_combo_mi_cupy_loop(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_arr, xmin_a, xmin_b):
-    """Per-combo cupy twin of :func:`_pair_combo_mi_njit` - per-combo MI (or -1.0 std-sentinel), BIT-FAITHFUL
-    to the CPU kernels (see the section docstring). Precomputes the ``nu`` distinct unary transforms of
-    each operand ONCE on device, then processes combos in chunks. Raises on any cupy/device error so the
+    """Per-combo cupy twin of :func:`_pair_combo_mi_njit` - per-combo MI (or -1.0 std-sentinel), BIT-FAITHFUL to the CPU kernels (see the section docstring).
+    Precomputes the ``nu`` distinct unary transforms of each operand ONCE on device, then processes combos in chunks. Raises on any cupy/device error so the
     dispatcher can fall back to CPU (the fit is never broken by a GPU problem)."""
     cp = _cp
     nc = int(ua_arr.shape[0])
@@ -359,10 +346,9 @@ def _pair_combo_mi_cupy_loop(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_a
             a = ua_cache[ua_codes[j]]
             b = ub_cache[ub_codes[j]]
             V[r] = _gpu_apply_binary(a, b, bn_codes[j])
-        # std<=1e-9 sentinel. Centred, and with an exact constant test alongside it: the raw-power-sum form
-        # ``(V*V).mean - mean*mean`` has a cancellation noise floor of ~eps * mean^2, far above this 1e-18 gate
-        # at any realistic scale, so the gate was reading noise and silently rejecting informative combos about
-        # half the time. See the njit twins above.
+        # std<=1e-9 sentinel. Centred, and with an exact constant test alongside it: the raw-power-sum form ``(V*V).mean - mean*mean`` has a cancellation noise floor of
+        # ~eps * mean^2, far above this 1e-18 gate at any realistic scale, so the gate was reading noise and silently rejecting informative combos about half the time.
+        # See the njit twins above.
         var = V.var(axis=1)
         live = (var > 1e-18) & (V.max(axis=1) > V.min(axis=1))
         codes, kx = _gpu_quantile_bin_codes(V, d_qs)
@@ -374,15 +360,12 @@ def _pair_combo_mi_cupy_loop(x1, x2, y_codes, h_y, k_y, qs, ua_arr, ub_arr, bn_a
 
 
 # ----------------------------------------------------------------------------------------------
-# Per-host backend crossover (serial njit / parallel njit / GPU cupy), resolved via the canonical
-# kernel_tuning_cache - NO hardcoded threshold (feedback_use_kernel_tuning_cache_for_gpu /
-# feedback_fastest_default_with_dispatch). All three kernels are bit-faithful so the sweep just
-# picks the FASTEST EQUIVALENT per (n_rows, n_combos) cell. CPU njit is the DEFAULT + FALLBACK: any
-# cupy import / device error routes back to CPU, the fit is never broken.
+# Per-host backend crossover (serial njit / parallel njit / GPU cupy), resolved via the canonical kernel_tuning_cache - NO hardcoded threshold
+# (feedback_use_kernel_tuning_cache_for_gpu / feedback_fastest_default_with_dispatch). All three kernels are bit-faithful so the sweep just picks the FASTEST
+# EQUIVALENT per (n_rows, n_combos) cell. CPU njit is the DEFAULT + FALLBACK: any cupy import / device error routes back to CPU, the fit is never broken.
 #
-# On a GTX 1050 Ti (cc 6.1, the dev box) prior fused MI kernels were HW-BOUND (no win vs CPU); the
-# tuner is expected to keep this kernel on CPU here. The GPU path is the deliverable that wins on
-# large-n / stronger cards - the tuner measures and routes, we hardcode nothing.
+# On a GTX 1050 Ti (cc 6.1, the dev box) prior fused MI kernels were HW-BOUND (no win vs CPU); the tuner is expected to keep this kernel on CPU here. The GPU path
+# is the deliverable that wins on large-n / stronger cards - the tuner measures and routes, we hardcode nothing.
 # ----------------------------------------------------------------------------------------------
 _USABILITY_SWEEP_COMBOS = [64, 289, 578, 1156, 1734]  # ~ |unary|^2*|binary| neighbourhood (17^2*{...})
 _USABILITY_SWEEP_ROWS = [2_000, 10_000, 50_000]  # n_rows axis: GPU H2D/launch overhead amortises with n
@@ -423,9 +406,8 @@ def _run_usability_sweep() -> list:
     }
     if _CUPY_AVAIL:
         variants["gpu"] = lambda *a: _pair_combo_mi_cupy(*a)
-    # GPU sort/bincount/log reassociate at the last bit -> the per-combo MI agrees with the CPU njit
-    # to fp64 round-off, not bit-for-bit. The retention ranking only needs the ORDER preserved, so a
-    # loosened equiv tol on the GPU cell is the documented deviation (see the GPU section docstring).
+    # GPU sort/bincount/log reassociate at the last bit -> the per-combo MI agrees with the CPU njit to fp64 round-off, not bit-for-bit. The retention ranking only
+    # needs the ORDER preserved, so a loosened equiv tol on the GPU cell is the documented deviation (see the GPU section docstring).
     return cast(
         list,
         sweep_backend_grid(
@@ -441,10 +423,9 @@ def _run_usability_sweep() -> list:
 
 
 def _usability_fallback_choice(n_rows: int, n_combos: int) -> str:
-    """Pre-sweep heuristic (the spec's dynamic fallback callable): parallel njit above a conservative
-    combo count where the prange fork-join overhead is amortised by the per-combo work. NEVER defaults
-    to GPU - the GPU path only fires once the per-host tuner has MEASURED it faster (on the dev GTX
-    1050 Ti it is HW-bound, so the measured choice stays CPU)."""
+    """Pre-sweep heuristic (the spec's dynamic fallback callable): parallel njit above a conservative combo count where the prange fork-join overhead is amortised by
+    the per-combo work. NEVER defaults to GPU - the GPU path only fires once the per-host tuner has MEASURED it faster (on the dev GTX 1050 Ti it is HW-bound, so
+    the measured choice stays CPU)."""
     return "parallel" if int(n_combos) >= 64 else "serial"
 
 
@@ -489,22 +470,18 @@ def score_pair_combos(
     ub_codes: Union[Sequence[int], np.ndarray],
     bn_codes: Union[Sequence[int], np.ndarray],
 ) -> np.ndarray:
-    """Score every ``(ua, ub, bn)`` combo for a pair, returning the per-combo MI array (sentinel -1.0
-    for an ``std<=1e-9`` value). ``ua_codes``/``ub_codes`` are the per-unary op-codes (in preset order),
-    ``bn_codes`` the per-binary op-codes; this enumerates the full ``ua x ub x bn`` product in the
-    SAME iteration order as the Python loop (``for ua: for ub: for bn``) so the returned index maps
-    1:1 to the Python enumeration. ``y_terms`` is ``(y_i, h_y, k_y)`` from ``precompute_marginal_y_terms``."""
+    """Score every ``(ua, ub, bn)`` combo for a pair, returning the per-combo MI array (sentinel -1.0 for an ``std<=1e-9`` value). ``ua_codes``/``ub_codes`` are the
+    per-unary op-codes (in preset order), ``bn_codes`` the per-binary op-codes; this enumerates the full ``ua x ub x bn`` product in the SAME iteration order as the
+    Python loop (``for ua: for ub: for bn``) so the returned index maps 1:1 to the Python enumeration. ``y_terms`` is ``(y_i, h_y, k_y)`` from
+    ``precompute_marginal_y_terms``."""
     _, h_y, k_y = y_terms
     nu = len(ua_codes)
     nb = len(bn_codes)
-    # Vectorized cartesian-product build (was a Python triple `for ia: for ib: for ibn` loop writing one
-    # scalar at a time): the SAME (ia, ib, ibn) enumeration order falls out of repeat/tile directly --
-    # ua cycles slowest (each value repeated nu*nb times), ub cycles at the middle rate (each value
-    # repeated nb times, the whole pattern tiled nu times), bn cycles fastest (tiled nu*nu times).
-    # Bit-identical to the loop (verified via direct array-equality across nu/nb combinations), 6-24x
-    # faster at this function's realistic combo-grid sizes (nc in the hundreds-to-low-thousands) --
-    # no njit needed here, plain vectorized numpy already beats the per-scalar Python loop by a wide
-    # margin at this size.
+    # Vectorized cartesian-product build (was a Python triple `for ia: for ib: for ibn` loop writing one scalar at a time): the SAME (ia, ib, ibn) enumeration order
+    # falls out of repeat/tile directly -- ua cycles slowest (each value repeated nu*nb times), ub cycles at the middle rate (each value repeated nb times, the whole
+    # pattern tiled nu times), bn cycles fastest (tiled nu*nu times). Bit-identical to the loop (verified via direct array-equality across nu/nb combinations), 6-24x
+    # faster at this function's realistic combo-grid sizes (nc in the hundreds-to-low-thousands) -- no njit needed here, plain vectorized numpy already beats the
+    # per-scalar Python loop by a wide margin at this size.
     ua_codes_arr = np.asarray(ua_codes, dtype=np.int64)
     ub_codes_arr = np.asarray(ub_codes, dtype=np.int64)
     bn_codes_arr = np.asarray(bn_codes, dtype=np.int64)
@@ -523,24 +500,19 @@ def score_pair_combos(
     n_rows = int(x1.shape[0])
     args = (x1, x2, y_codes, float(h_y), int(k_y), qs, ua_arr, ub_arr, bn_arr, xmin_a, xmin_b)
 
-    # bench-attempt-rejected (2026-06-23, GTX 1050 Ti, F2 100k MRMR wall /loop): forcing this pair-combo
-    # MI table to the GPU twin (MLFRAME_USABILITY_POOL_BACKEND=gpu) is a 3x LOSS end-to-end - F2 100k wall
-    # 34.8s -> 102.5s (selection byte-identical, recipe hash 962a4c7b). The per-PAIR invocation enumerates a
-    # small ua x ub x bn combo grid, so the GPU sees many tiny launches + per-pair H2D that swamp the
-    # _pair_combo_mi_njit_table_parallel CPU kernel (cProfile tottime 0.97s, 10 calls). KTC correctly routes
-    # this shape to "parallel" (CPU); the GPU path only pays off at large n_combos batched across pairs.
-    # iter16 re-confirmed: the genuine resident fix is to batch EVERY pair's candidate columns
-    # into ONE resident (n, K) matrix scored by the resident plug-in MI (the iter15 best_existing_op_mi_resident
-    # pattern), NOT per-pair. That requires restructuring the per-pair retention loop + its lazy-recompute
-    # diversity filter (_usability_aware_selection.py:230) which is tightly coupled to per-pair iteration - a
-    # large refactor whose payoff is sub-crossover on this card (small per-pair k). Deferred to a quiet machine
-    # / capable GPU; the resident-GPU win this iter went to the maxT permutation-null floor (a single batched
-    # workload, no caller refactor) - see _permutation_null_resident.py (1.17-1.64x, bit-identical floor).
+    # bench-attempt-rejected (2026-06-23, GTX 1050 Ti, F2 100k MRMR wall /loop): forcing this pair-combo MI table to the GPU twin (MLFRAME_USABILITY_POOL_BACKEND=gpu)
+    # is a 3x LOSS end-to-end - F2 100k wall 34.8s -> 102.5s (selection byte-identical, recipe hash 962a4c7b). The per-PAIR invocation enumerates a small ua x ub x bn
+    # combo grid, so the GPU sees many tiny launches + per-pair H2D that swamp the _pair_combo_mi_njit_table_parallel CPU kernel (cProfile tottime 0.97s, 10 calls).
+    # KTC correctly routes this shape to "parallel" (CPU); the GPU path only pays off at large n_combos batched across pairs. iter16 re-confirmed: the genuine
+    # resident fix is to batch EVERY pair's candidate columns into ONE resident (n, K) matrix scored by the resident plug-in MI (the iter15
+    # best_existing_op_mi_resident pattern), NOT per-pair. That requires restructuring the per-pair retention loop + its lazy-recompute diversity filter
+    # (_usability_aware_selection.py:230) which is tightly coupled to per-pair iteration - a large refactor whose payoff is sub-crossover on this card (small per-pair
+    # k). Deferred to a quiet machine / capable GPU; the resident-GPU win this iter went to the maxT permutation-null floor (a single batched workload, no caller
+    # refactor) - see _permutation_null_resident.py (1.17-1.64x, bit-identical floor).
     choice = _usability_backend_choice(n_rows, nc)
     if choice == "gpu":
-        # GPU path - gated on live cupy + the global GPU off-switch (MLFRAME_DISABLE_GPU /
-        # CUDA_VISIBLE_DEVICES=""). Any cupy/device error falls back to the CPU kernel: the fit is
-        # NEVER broken by a GPU problem (correctness first).
+        # GPU path - gated on live cupy + the global GPU off-switch (MLFRAME_DISABLE_GPU / CUDA_VISIBLE_DEVICES=""). Any cupy/device error falls back to the CPU kernel:
+        # the fit is NEVER broken by a GPU problem (correctness first).
         from ._gpu_policy import gpu_globally_disabled
 
         if _CUPY_AVAIL and not gpu_globally_disabled():
@@ -560,11 +532,9 @@ def score_pair_combos(
         # cupy missing / disabled / device error -> CPU. Re-resolve serial-vs-parallel for the CPU twin.
         choice = _usability_fallback_choice(n_rows, nc)
 
-    # CPU path: use the UNARY-TABLE kernels (precompute each operand's distinct unary transforms once;
-    # bit-identical to the recompute-per-combo twins, ~1.4x faster). ``nu_tab`` = highest
-    # op-code present + 1 so the table is indexed directly by the op-codes in ua_arr/ub_arr. The
-    # recompute-per-combo originals (_pair_combo_mi_njit[_parallel]) are kept as the tuner's measured
-    # CPU bodies + an instant rollback (feedback_keep_all_kernel_versions).
+    # CPU path: use the UNARY-TABLE kernels (precompute each operand's distinct unary transforms once; bit-identical to the recompute-per-combo twins, ~1.4x faster).
+    # ``nu_tab`` = highest op-code present + 1 so the table is indexed directly by the op-codes in ua_arr/ub_arr. The recompute-per-combo originals
+    # (_pair_combo_mi_njit[_parallel]) are kept as the tuner's measured CPU bodies + an instant rollback (feedback_keep_all_kernel_versions).
     nu_tab = int(max(int(ua_arr.max()), int(ub_arr.max())) + 1) if nc else 1
     table_kernel = _pair_combo_mi_njit_table_parallel if choice == "parallel" else _pair_combo_mi_njit_table
     return cast(np.ndarray, table_kernel(*args, nu_tab))

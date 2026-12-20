@@ -1,31 +1,22 @@
-"""GPU-resident replay for ``unary_binary`` engineered recipes (sibling of
-``_recipe_unary_binary``).
+"""GPU-resident replay for ``unary_binary`` engineered recipes (sibling of ``_recipe_unary_binary``).
 
-The CPU ``_apply_unary_binary`` materialises the final engineered column by
-applying ``binary(unary_a(X[a]), unary_b(X[b]))`` ELEMENTWISE on the FULL-n host
-columns. On the F2 STRICT 300k-1M path this is the dominant FE-replay cost
-(~3.4s), and unlike the small sequential FE stages it is embarrassingly parallel
-(one large operand, not launch-bound), so a cupy port wins on this card.
+The CPU ``_apply_unary_binary`` materialises the final engineered column by applying ``binary(unary_a(X[a]), unary_b(X[b]))`` ELEMENTWISE on the FULL-n host
+columns. On the F2 STRICT 300k-1M path this is the dominant FE-replay cost (~3.4s), and unlike the small sequential FE stages it is embarrassingly parallel (one
+large operand, not launch-bound), so a cupy port wins on this card.
 
-``apply_unary_binary_gpu`` uploads the two source columns ONCE, applies the
-operator chain with cupy elementwise ops on device, and returns the materialised
-column to host (one legitimate bulk D2H - the engineered output). Each operator
-is mapped to its EXACT cupy equivalent so the values match the numpy path within
+``apply_unary_binary_gpu`` uploads the two source columns ONCE, applies the operator chain with cupy elementwise ops on device, and returns the materialised
+column to host (one legitimate bulk D2H - the engineered output). Each operator is mapped to its EXACT cupy equivalent so the values match the numpy path within
 the f32/f64 discipline of the resident path (selection-equivalent on F2).
 
-GATING + FALLBACK: the caller takes this path only when
-``fe_gpu_strict_resident_enabled()`` is True. Operands that are nested-engineered
-parents, the ``prewarp`` / ``gate_med`` closed-form pseudo-unaries, or any unary
-not in the closed-form cupy map are NOT handled here - the function returns
-``None`` so the caller falls back to the numpy ``_apply_unary_binary`` (which
-also recurses for nested parents). Any cupy failure raises and the caller's
-try/except logs debug + falls back. NEVER calls
-``cp.get_default_memory_pool().free_all_blocks()``.
+GATING + FALLBACK: the caller takes this path only when ``fe_gpu_strict_resident_enabled()`` is True. Operands that are nested-engineered parents, the
+``prewarp`` / ``gate_med`` closed-form pseudo-unaries, or any unary not in the closed-form cupy map are NOT handled here - the function returns ``None`` so the
+caller falls back to the numpy ``_apply_unary_binary`` (which also recurses for nested parents). Any cupy failure raises and the caller's try/except logs
+debug + falls back. NEVER calls ``cp.get_default_memory_pool().free_all_blocks()``.
 """
 
 from __future__ import annotations
 
-from .._device_power import small_power
+from .._device_power import nan_sign, small_power
 from .._twin_launch import threads_for
 import logging
 from typing import Any, Optional
@@ -40,10 +31,8 @@ import threading
 
 logger = logging.getLogger(__name__)
 
-# Closed-form unary names whose cupy form is byte-faithful to the numpy registry
-# (``create_unary_transformations``). EXCLUDES the pseudo-unaries (prewarp /
-# gate_med, handled closed-form on CPU from fit-time state) and the scipy.special
-# / sinc / arc* / hyperbolic-without-cupy families that the resident batch path
+# Closed-form unary names whose cupy form is byte-faithful to the numpy registry (``create_unary_transformations``). EXCLUDES the pseudo-unaries (prewarp /
+# gate_med, handled closed-form on CPU from fit-time state) and the scipy.special / sinc / arc* / hyperbolic-without-cupy families that the resident batch path
 # also leaves on host. ``log`` is handled separately (data-dependent shift).
 _GPU_UNARY = frozenset(
     {
@@ -72,8 +61,7 @@ _GPU_UNARY = frozenset(
     }
 )
 
-# Binary names with an exact cupy elementwise equivalent (mirrors
-# ``create_binary_transformations``). ``div`` mirrors ``_safe_div`` exactly.
+# Binary names with an exact cupy elementwise equivalent (mirrors ``create_binary_transformations``). ``div`` mirrors ``_safe_div`` exactly.
 _GPU_BINARY = frozenset(
     {
         "mul",
@@ -101,8 +89,7 @@ _PSEUDO = (_PREWARP, _GATE_MED)
 
 
 def _vram_f32() -> bool:
-    """Match the rest of the resident FE path's dtype discipline (f32 under
-    ``MLFRAME_FE_VRAM_F32``, else f64)."""
+    """Match the rest of the resident FE path's dtype discipline (f32 under ``MLFRAME_FE_VRAM_F32``, else f64)."""
     try:
         from .._fe_gpu_batch._devices import fe_gpu_f32_enabled
 
@@ -117,7 +104,6 @@ def _vram_f32() -> bool:
 
 _GPU_UNARY_CUPY_FN = {
     "abs": "abs",
-    "sign": "sign",
     "rint": "rint",
     "cbrt": "cbrt",
     "exp": "exp",
@@ -134,9 +120,8 @@ _GPU_SAFE_POW_EXPONENT = {"reciproc": -1, "invsquared": -2, "invqubed": -3, "inv
 def _gpu_unary(cp, name: str, x, recipe: EngineeredRecipe, side: str):
     """Apply one unary operator on device, byte-faithful to the numpy registry.
 
-    Returns the cupy array. ``log`` reproduces the registry ``smart_log`` shift
-    (data-dependent ``1e-5 - nanmin``) OR the FROZEN ``log_shift_<side>`` anchor
-    when the recipe stored one (BUG2 fit-time freeze), matching the CPU replay."""
+    Returns the cupy array. ``log`` reproduces the registry ``smart_log`` shift (data-dependent ``1e-5 - nanmin``) OR the FROZEN ``log_shift_<side>`` anchor when
+    the recipe stored one (BUG2 fit-time freeze), matching the CPU replay."""
     if name == "identity":
         return x
     if name == "neg":
@@ -147,6 +132,8 @@ def _gpu_unary(cp, name: str, x, recipe: EngineeredRecipe, side: str):
         return small_power(cp, x, 3)
     if name == "sqrt":
         return cp.sqrt(cp.abs(x))
+    if name == "sign":
+        return nan_sign(cp, x)
     if name in _GPU_UNARY_CUPY_FN:
         return getattr(cp, _GPU_UNARY_CUPY_FN[name])(x)
     if name in _GPU_SAFE_POW_EXPONENT:
@@ -158,11 +145,9 @@ def _gpu_unary(cp, name: str, x, recipe: EngineeredRecipe, side: str):
 
 def _gpu_safe_pow(cp, name: str, x):
     """Negative-power unary mirroring the numpy registry's ``_safe_pow`` exactly."""
-    # Fixed-ceiling (not fixed-eps) substitution: a fixed eps=1e-9 floor would give eps**-1=1e9 for reciproc but
-    # eps**-2=1e18 / eps**-3=1e27 for invsquared/invqubed, well outside the codebase's normal ~1e9 zero-substitution
-    # scale and able to dominate a downstream model by many orders of magnitude (see _safe_pow's docstring for the
-    # traced regression). The substituted x==0 output is the SAME 1e9 ceiling regardless of exponent; every nonzero
-    # x is untouched.
+    # Fixed-ceiling (not fixed-eps) substitution: a fixed eps=1e-9 floor would give eps**-1=1e9 for reciproc but eps**-2=1e18 / eps**-3=1e27 for invsquared/invqubed,
+    # well outside the codebase's normal ~1e9 zero-substitution scale and able to dominate a downstream model by many orders of magnitude (see _safe_pow's docstring
+    # for the traced regression). The substituted x==0 output is the SAME 1e9 ceiling regardless of exponent; every nonzero x is untouched.
     is_zero = x == 0.0
     safe_x = cp.where(is_zero, cp.asarray(1.0, dtype=x.dtype), x)
     # integer powers by division, the form of the fused batch kernel (and of ``small_power``); fractional ones by ``power``
@@ -181,13 +166,11 @@ def _gpu_smart_log(cp, x, recipe: EngineeredRecipe, side: str):
     """Log replay: the FROZEN fit-time ``log_shift_<side>`` anchor when stored, else ``smart_log`` on the batch."""
     _skey = f"log_shift_{side}"
     if _skey in recipe.extra:
-        # FROZEN fit-time anchor (BUG2 FIX): replay log from that exact shift,
-        # mirroring ``_apply_unary_binary``'s frozen-anchor branch.
+        # FROZEN fit-time anchor (BUG2 FIX): replay log from that exact shift, mirroring ``_apply_unary_binary``'s frozen-anchor branch.
         _shift = float(recipe.extra[_skey])
         return cp.log(x + _shift) if _shift != 0.0 else cp.log(x)
-    # ``smart_log``: shift non-positive inputs by ``(1e-5 - nanmin(x))``. Branchless + resident: keep the
-    # shift as a device 0-dim scalar (cp.where picks 0 when min>0) instead of a float(x_min) sync - x+0.0
-    # is identity, so this is bit-identical to the min>0 -> log(x) branch.
+    # ``smart_log``: shift non-positive inputs by ``(1e-5 - nanmin(x))``. Branchless + resident: keep the shift as a device 0-dim scalar (cp.where picks 0 when min>0)
+    # instead of a float(x_min) sync - x+0.0 is identity, so this is bit-identical to the min>0 -> log(x) branch.
     x_min = cp.nanmin(x)
     # Intentional float64: the replay domain shift must equal the fit-time shift, computed in double
     shift = cp.where(x_min > 0.0, cp.float64(0.0), 1e-5 - x_min)
@@ -203,7 +186,7 @@ _GPU_BINARY_OPS = {
     "min": lambda cp, a, b: cp.minimum(a, b),
     "abs_diff": lambda cp, a, b: cp.abs(a - b),
     "hypot": lambda cp, a, b: cp.hypot(a, b),
-    "signed": lambda cp, a, b: cp.sign(a) * cp.abs(b),
+    "signed": lambda cp, a, b: nan_sign(cp, a) * cp.abs(b),
     "ratio_abs": lambda cp, a, b: a / (cp.abs(b) + 1.0),
     "pow": lambda cp, a, b: cp.power(a, b),
     "logaddexp": lambda cp, a, b: cp.logaddexp(a, b),
@@ -226,19 +209,16 @@ def _materialise_recipe_gpu(recipe: EngineeredRecipe, X: Any, cp, dt, col_cache:
     """RECURSIVELY materialise a ``unary_binary`` recipe ON device, returning a RESIDENT cupy ``(n,)`` array, or
     ``None`` when the recipe (or any nested parent) is not GPU-eligible.
 
-    This is the device twin of the host ``_apply_unary_binary`` recursion (``_nested_continuous`` -> replay the
-    parent WITHOUT quantization -> continuous operand). A NESTED-engineered operand is materialised device-born
-    by recursing here instead of bailing to CPU - so a compound like ``add(div(sqr(a),b), mul(log(c),d))`` is
-    built entirely on device from the resident raw base columns, its intermediate product/ratio operands never
-    crossing H2D. A raw operand rides the content-keyed resident-operand cache (uploaded once, shared). The
-    pseudo-unaries (prewarp / gate_med) + unmapped unary/binary names still bail (``None``) so the caller keeps
-    the exact CPU replay; a nested parent that bails propagates the ``None`` up. Selection-equivalent: the
-    device unary/binary kernels mirror the numpy registry op-for-op (see ``_gpu_unary`` / ``_gpu_binary``).
+    This is the device twin of the host ``_apply_unary_binary`` recursion (``_nested_continuous`` -> replay the parent WITHOUT quantization -> continuous operand).
+    A NESTED-engineered operand is materialised device-born by recursing here instead of bailing to CPU - so a compound like ``add(div(sqr(a),b), mul(log(c),d))``
+    is built entirely on device from the resident raw base columns, its intermediate product/ratio operands never crossing H2D. A raw operand rides the
+    content-keyed resident-operand cache (uploaded once, shared). The pseudo-unaries (prewarp / gate_med) + unmapped unary/binary names still bail (``None``) so the
+    caller keeps the exact CPU replay; a nested parent that bails propagates the ``None`` up. Selection-equivalent: the device unary/binary kernels mirror the numpy
+    registry op-for-op (see ``_gpu_unary`` / ``_gpu_binary``).
 
-    ``col_cache``: optional dict shared across every recipe replayed in ONE ``transform()`` call (see
-    ``apply_recipe``); forwarded to the host-side ``_extract_column`` pull so a hub raw operand referenced by
-    several sibling recipes is read from ``X`` at most once, before it rides the (separate) resident-operand
-    device cache."""
+    ``col_cache``: optional dict shared across every recipe replayed in ONE ``transform()`` call (see ``apply_recipe``); forwarded to the host-side
+    ``_extract_column`` pull so a hub raw operand referenced by several sibling recipes is read from ``X`` at most once, before it rides the (separate)
+    resident-operand device cache."""
     if len(recipe.src_names) != 2 or len(recipe.unary_names) != 2:
         return None
     u_a, u_b = recipe.unary_names
@@ -280,10 +260,9 @@ def _materialise_recipe_gpu(recipe: EngineeredRecipe, X: Any, cp, dt, col_cache:
     ta = _gpu_unary(cp, u_a, a_gpu, recipe, "a")
     tb = _gpu_unary(cp, u_b, b_gpu, recipe, "b")
     out_gpu = _gpu_binary(cp, recipe.binary_name, ta, tb)
-    # Match fit-time NaN/Inf scrubbing in check_prospective_fe_pairs + the CPU replay's nan_to_num.
-    # cp.where(cp.isfinite(...)) not cp.nan_to_num(nan=0,posinf=0,neginf=0): cupy's nan_to_num runs
-    # cupy.isnan() on each scalar fill arg internally, a blocking D2H sync on every call - the where form is
-    # elementwise and identical (nan / +-inf -> 0.0, finite unchanged).
+    # Match fit-time NaN/Inf scrubbing in check_prospective_fe_pairs + the CPU replay's nan_to_num. cp.where(cp.isfinite(...)) not
+    # cp.nan_to_num(nan=0,posinf=0,neginf=0): cupy's nan_to_num runs cupy.isnan() on each scalar fill arg internally, a blocking D2H sync on every call - the where
+    # form is elementwise and identical (nan / +-inf -> 0.0, finite unchanged).
     return cp.where(cp.isfinite(out_gpu), out_gpu, cp.asarray(0.0, dtype=out_gpu.dtype))
 
 
@@ -455,10 +434,9 @@ def _batch_kernels(cp: Any, dt: Any) -> "tuple[Any, Any]":
 def apply_unary_binary_gpu_resident_batch(recipes: "dict[str, EngineeredRecipe]", X: Any, col_cache: "dict[str, np.ndarray] | None" = None) -> "dict[str, Any]":
     """Batched resident replay of many ``unary_binary`` recipes -> ``{name: cupy 1-D | None}`` (None where the recipe is not batchable).
 
-    The distinct raw columns are stacked once and uploaded as one resident operand. Each distinct (source column, unary code, log shift) is
-    transformed once (pass 1), and every batchable recipe is one row of the output combining two of those transforms (pass 2). The log shifts
-    are resolved on the device: a stored ``log_shift_<side>`` anchor, else the ``smart_log`` shift of that column (``nanmin`` taken once per
-    distinct column)."""
+    The distinct raw columns are stacked once and uploaded as one resident operand. Each distinct (source column, unary code, log shift) is transformed once (pass
+    1), and every batchable recipe is one row of the output combining two of those transforms (pass 2). The log shifts are resolved on the device: a stored
+    ``log_shift_<side>`` anchor, else the ``smart_log`` shift of that column (``nanmin`` taken once per distinct column)."""
     out: dict = {name: None for name in recipes}
     todo = {name: r for name, r in recipes.items() if _flat_batchable(r)}
     if not todo:
@@ -538,14 +516,11 @@ def apply_unary_binary_gpu_resident_batch(recipes: "dict[str, EngineeredRecipe]"
 def apply_unary_binary_gpu(recipe: EngineeredRecipe, X: Any, col_cache: "dict[str, np.ndarray] | None" = None) -> Optional[np.ndarray]:
     """GPU-resident replay of a ``unary_binary`` recipe -> host 1-D ``np.ndarray``.
 
-    Returns ``None`` when the recipe is NOT GPU-eligible (a ``prewarp`` / ``gate_med`` pseudo-unary or an
-    unmapped unary/binary name, at any nesting level) so the caller falls back to the numpy
-    ``_apply_unary_binary``. NESTED-engineered operands are now materialised device-born (recursion in
-    ``_materialise_recipe_gpu``) rather than bailing to CPU. Raises on a cupy runtime failure - the caller's
-    try/except logs debug + falls back.
+    Returns ``None`` when the recipe is NOT GPU-eligible (a ``prewarp`` / ``gate_med`` pseudo-unary or an unmapped unary/binary name, at any nesting level) so the
+    caller falls back to the numpy ``_apply_unary_binary``. NESTED-engineered operands are now materialised device-born (recursion in ``_materialise_recipe_gpu``)
+    rather than bailing to CPU. Raises on a cupy runtime failure - the caller's try/except logs debug + falls back.
 
-    ``col_cache``: optional dict shared across every recipe replayed in ONE ``transform()`` call; forwarded to
-    ``_materialise_recipe_gpu`` (see there)."""
+    ``col_cache``: optional dict shared across every recipe replayed in ONE ``transform()`` call; forwarded to ``_materialise_recipe_gpu`` (see there)."""
     if len(recipe.src_names) != 2 or len(recipe.unary_names) != 2:
         return None  # let the numpy path raise its descriptive ValueError
 

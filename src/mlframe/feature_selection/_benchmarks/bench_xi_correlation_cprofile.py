@@ -1,11 +1,9 @@
-"""cProfile harness for ``filters._orthogonal_xi_fe.xi_correlation_batch`` (Layer 72, Chatterjee's
-Xi rank correlation, mrmr_audit_2026-07-20 fe_expansion.md).
+"""cProfile harness for ``filters._orthogonal_xi_fe.xi_correlation_batch`` (Layer 72, Chatterjee's Xi rank correlation, mrmr_audit_2026-07-20 fe_expansion.md).
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_xi_correlation_cprofile``
 
-Cost is O(n log n) per column (one argsort dominates); expect ``np.lexsort`` / ``np.argsort`` to be
-the top cumtime entries, not a numba/cupy kernel -- this scorer is pure-numpy by design (see the
-module docstring's GPU-residency note: HIGH potential via ``cp.argsort``, not yet ported).
+Cost is O(n log n) per column (one argsort dominates); expect ``np.lexsort`` / ``np.argsort`` to be the top cumtime entries, not a numba/cupy kernel -- this
+scorer is pure-numpy by design (see the module docstring's GPU-residency note: HIGH potential via ``cp.argsort``, not yet ported).
 """
 
 from __future__ import annotations

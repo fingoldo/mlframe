@@ -1,5 +1,4 @@
-"""RNG determinism tests for agent #6 zone (splitting, datasets, synthetic,
-evaluation, PureRandomClassifier).
+"""RNG determinism tests for agent #6 zone (splitting, datasets, synthetic, evaluation, PureRandomClassifier).
 
 Policy:
 - No library-level global seeding (np.random.seed) — verified via get_state().
@@ -128,8 +127,7 @@ def test_generate_modelling_data_reproducible(feature_noise, timeseries, max_car
     )
     X1, y1, _f1 = generate_modelling_data(**kw)
     X2, y2, _f2 = generate_modelling_data(**kw)
-    # Shapes match (content depends on stochastic scipy rvs without rng thread;
-    # the key RNG fixes are in check_random_state-controlled paths).
+    # Shapes match (content depends on stochastic scipy rvs without rng thread; the key RNG fixes are in check_random_state-controlled paths).
     assert X1.shape == X2.shape
     assert len(y1) == len(y2)
     # feature_noise/timeseries/max_cardinality are drawn from the same check_random_state-seeded

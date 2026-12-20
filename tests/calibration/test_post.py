@@ -1,7 +1,6 @@
 """Smoke tests for mlframe.calibration.post.
 
-Imports the module behind importorskip for optional calibration deps,
-then verifies public helpers operate on a tiny synthetic binary task.
+Imports the module behind importorskip for optional calibration deps, then verifies public helpers operate on a tiny synthetic binary task.
 """
 
 from __future__ import annotations
@@ -12,16 +11,14 @@ import pytest
 post = pytest.importorskip("mlframe.calibration.post")
 
 
-# B2#32 DRY: the 6 optional calibration libs were re-importorskip'd in every test body. Hoisting to a single
-# module-scope tuple + a tiny helper keeps the skip reason readable and removes the 18+ redundant import probes
-# that ran at fit time on every test.
+# B2#32 DRY: the 6 optional calibration libs were re-importorskip'd in every test body. Hoisting to a single module-scope tuple + a tiny helper keeps the skip
+# reason readable and removes the 18+ redundant import probes that ran at fit time on every test.
 _OPTIONAL_CALIB_DEPS = ("netcal", "pycalib", "ml_insights", "betacal", "venn_abers", "calibration")
 
 
 def _require_optional_calib_deps():
-    """Skip the calling test when ANY of the heavy optional calibration backends is missing. ``calibration`` is the
-    ``verified_calibration`` alias -- the package is imported as ``calibration`` even though it ships on PyPI under
-    the ``verified-calibration`` name."""
+    """Skip the calling test when ANY of the heavy optional calibration backends is missing. ``calibration`` is the ``verified_calibration`` alias -- the package is
+    imported as ``calibration`` even though it ships on PyPI under the ``verified-calibration`` name."""
     for mod in _OPTIONAL_CALIB_DEPS:
         pytest.importorskip(mod)
 
@@ -51,9 +48,8 @@ def test_should_run_include_skip_filters():
 def test_get_postcalibrators_returns_nonempty_list(tiny_binary):
     """get_postcalibrators must yield a non-empty calibrator list for a binary task.
 
-    Skips on boxes lacking the heavy optional calibration deps (netcal / pycalib /
-    ml_insights / betacal / venn_abers) -- they are lazy-imported inside the
-    function so the module loads but the call raises ModuleNotFoundError.
+    Skips on boxes lacking the heavy optional calibration deps (netcal / pycalib / ml_insights / betacal / venn_abers) -- they are lazy-imported inside the function
+    so the module loads but the call raises ModuleNotFoundError.
     """
     _require_optional_calib_deps()
 

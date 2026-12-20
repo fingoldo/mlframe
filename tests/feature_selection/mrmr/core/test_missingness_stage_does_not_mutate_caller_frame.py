@@ -1,8 +1,7 @@
 """The missingness FE stage must not write into the caller's DataFrame.
 
-Before deriving missingness encodings the stage reinstates the fit-entry NaN positions of columns an earlier stage imputed. It did so with
-``X[col] = restored_float64``, so whenever that branch ran the caller's frame came back with a changed column: values replaced and an integer
-column coerced to float64.
+Before deriving missingness encodings the stage reinstates the fit-entry NaN positions of columns an earlier stage imputed. It did so with ``X[col] =
+restored_float64``, so whenever that branch ran the caller's frame came back with a changed column: values replaced and an integer column coerced to float64.
 """
 
 from __future__ import annotations

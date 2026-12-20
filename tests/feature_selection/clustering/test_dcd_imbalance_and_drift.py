@@ -1,7 +1,5 @@
-"""Final edge-case probes for DCD clustering (2026-06-03): extreme class
-imbalance (a known mlframe sensitivity) and recipe replay under train/test
-distribution DRIFT. Assert graceful, finite, non-crashing behaviour -- failures
-are prod bugs.
+"""Final edge-case probes for DCD clustering (2026-06-03): extreme class imbalance (a known mlframe sensitivity) and recipe replay under train/test distribution
+DRIFT. Assert graceful, finite, non-crashing behaviour -- failures are prod bugs.
 """
 
 from __future__ import annotations
@@ -24,8 +22,7 @@ def _fit(X, y, **kw):
 
 
 def test_dcd_extreme_imbalance_no_crash():
-    # ~1.5% positive rate + a redundancy cluster. The swap null + MI clustering
-    # must not crash or emit garbage on the rare-positive regime.
+    # ~1.5% positive rate + a redundancy cluster. The swap null + MI clustering must not crash or emit garbage on the rare-positive regime.
     """Dcd extreme imbalance no crash."""
     rng = np.random.default_rng(0)
     n = 6000
@@ -51,9 +48,8 @@ def test_dcd_extreme_imbalance_no_crash():
 
 
 def test_dcd_transform_under_distribution_drift_is_finite():
-    # Fit on train, transform a DRIFTED test frame (shifted mean + inflated
-    # scale). Replay of any cluster aggregate recipe must stay finite and not
-    # crash even though the test distribution differs from fit.
+    # Fit on train, transform a DRIFTED test frame (shifted mean + inflated scale). Replay of any cluster aggregate recipe must stay finite and not crash even though
+    # the test distribution differs from fit.
     """Dcd transform under distribution drift is finite."""
     rng = np.random.default_rng(1)
     n = 2000

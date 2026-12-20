@@ -1,8 +1,7 @@
 """Audit 2026-11-20 finding 04-F24: a status-only replay compares the spec hash and does not generate the bed.
 
-replay_report prints one line per scenario, so generating every scenario's dataset to read its status was wasted work
-that grew with the results file. The check is that generate() is not called when with_data is False, and that the
-status is the same as the full replay's.
+replay_report prints one line per scenario, so generating every scenario's dataset to read its status was wasted work that grew with the results file. The check
+is that generate() is not called when with_data is False, and that the status is the same as the full replay's.
 """
 
 from mlframe.data.datasets import generator, scenarios

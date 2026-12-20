@@ -1,18 +1,13 @@
 """Unit + biz_value tests for the ``causal_anchor_residual`` composite transform.
 
-``causal_anchor_residual`` fits ``T = y - alpha*base`` with ``alpha`` a robust
-SHRINK coefficient clamped to ``[0, 1]``. It is the safe middle ground between
-``diff`` (implicit ``alpha=1``, over-commits to a noisy anchor) and a free
-``linear_residual`` (can fit a fragile large ``alpha`` that extrapolates badly on
+``causal_anchor_residual`` fits ``T = y - alpha*base`` with ``alpha`` a robust SHRINK coefficient clamped to ``[0, 1]``. It is the safe middle ground between
+``diff`` (implicit ``alpha=1``, over-commits to a noisy anchor) and a free ``linear_residual`` (can fit a fragile large ``alpha`` that extrapolates badly on
 unseen groups). The clamp bounds the additive inverse relative to the anchor.
 
 biz_value assertions pin measured wins with margin (per CLAUDE.md):
-* mean-reverting anchor -> reconstruction RMSE beats ``diff`` (measured ratio
-  ~0.385; floor 0.55).
-* group-disjoint OOD holdout -> does NOT blow up like an unconstrained
-  large-alpha ``linear_residual`` (measured ratio ~0.32; floor 0.6).
-* strong-AR anchor (true ``alpha~1``) -> ties ``diff`` (floor 1.05) -- safe to
-  include in a transform set.
+* mean-reverting anchor -> reconstruction RMSE beats ``diff`` (measured ratio ~0.385; floor 0.55).
+* group-disjoint OOD holdout -> does NOT blow up like an unconstrained large-alpha ``linear_residual`` (measured ratio ~0.32; floor 0.6).
+* strong-AR anchor (true ``alpha~1``) -> ties ``diff`` (floor 1.05) -- safe to include in a transform set.
 """
 
 from __future__ import annotations
@@ -112,8 +107,7 @@ def test_causal_anchor_robust_to_vertical_outliers():
 
 
 def test_causal_anchor_scarce_data_defaults_toward_prior():
-    """Below MIN_N the prior is returned outright; a tiny n with a moderate
-    would-be slope is pulled toward the 0.5 prior (not left at the raw slope)."""
+    """Below MIN_N the prior is returned outright; a tiny n with a moderate would-be slope is pulled toward the 0.5 prior (not left at the raw slope)."""
     tiny = _causal_anchor_residual_fit(np.array([1.0, 2.0, 3.0]), np.array([1.0, 2.0, 3.0]))
     assert tiny["alpha"] == pytest.approx(_CAUSAL_ANCHOR_ALPHA_PRIOR)
 
@@ -159,8 +153,7 @@ def test_causal_anchor_fit_does_not_mutate_inputs():
 
 
 def test_causal_anchor_constant_base_stays_bounded():
-    """Degenerate (zero-variance) base carries no slope info; alpha must stay a
-    finite value in [0, 1] rather than NaN / blow up."""
+    """Degenerate (zero-variance) base carries no slope info; alpha must stay a finite value in [0, 1] rather than NaN / blow up."""
     a = _causal_anchor_residual_fit(np.arange(50.0), np.full(50, 5.0))["alpha"]
     assert 0.0 <= a <= 1.0 and np.isfinite(a)
 
@@ -190,10 +183,8 @@ def _rmse(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def _reconstruct(t, anchor_tr, feat_tr, y_tr, anchor_te, feat_te):
-    """Fit transform -> forward -> fit a downstream OLS(T ~ residual feature) ->
-    inverse on the holdout. The downstream sees ONLY the generalisable
-    mean-reversion feature (NOT the anchor), so a bad alpha leaves anchor
-    structure in T the downstream cannot recover and the inverse must extrapolate."""
+    """Fit transform -> forward -> fit a downstream OLS(T ~ residual feature) -> inverse on the holdout. The downstream sees ONLY the generalisable mean-reversion
+    feature (NOT the anchor), so a bad alpha leaves anchor structure in T the downstream cannot recover and the inverse must extrapolate."""
     p = t.fit(y_tr, anchor_tr)
     T_tr = t.forward(y_tr, anchor_tr, p)
     coef = _ols(feat_tr, T_tr)
@@ -216,10 +207,8 @@ def _gen_mean_revert(n, seed):
 
 
 def test_biz_val_causal_anchor_beats_diff_on_mean_reverting_anchor():
-    """True y = 0.6*anchor + mean_revert + noise: the honest shrink is ~0.6, so
-    diff (alpha=1) over-commits and leaves -0.4*anchor in its residual that the
-    base-agnostic downstream cannot recover. causal_anchor's reconstruction RMSE
-    must beat diff by a clear margin (measured ratio ~0.385; floor 0.55)."""
+    """True y = 0.6*anchor + mean_revert + noise: the honest shrink is ~0.6, so diff (alpha=1) over-commits and leaves -0.4*anchor in its residual that the
+    base-agnostic downstream cannot recover. causal_anchor's reconstruction RMSE must beat diff by a clear margin (measured ratio ~0.385; floor 0.55)."""
     ca = get_transform("causal_anchor_residual")
     diff = get_transform("diff")
     ca_rmses, diff_rmses, alphas = [], [], []
@@ -243,8 +232,7 @@ def test_biz_val_causal_anchor_beats_diff_on_mean_reverting_anchor():
 
 
 def _gen_train_leverage_outliers(n, seed):
-    """Train group: clean mean-revert relation PLUS a few high-leverage outliers
-    (anchor far out of range, steep slope) that drag an unconstrained OLS
+    """Train group: clean mean-revert relation PLUS a few high-leverage outliers (anchor far out of range, steep slope) that drag an unconstrained OLS
     (linear_residual) toward a fragile large alpha."""
     r = np.random.default_rng(seed)
     anchor = r.uniform(-3.0, 3.0, n)
@@ -267,11 +255,8 @@ def _gen_ood_group(n, seed):
 
 
 def test_biz_val_causal_anchor_bounded_on_ood_group_vs_linear_residual():
-    """linear_residual's free OLS is dragged to alpha>1.5 by leverage outliers;
-    on a group-disjoint holdout with the anchor out of range its inverse
-    extrapolates and blows up. causal_anchor's alpha is clamped to <=1 so the
-    additive inverse stays bounded -> far lower OOD RMSE (measured ratio ~0.32;
-    floor 0.6)."""
+    """linear_residual's free OLS is dragged to alpha>1.5 by leverage outliers; on a group-disjoint holdout with the anchor out of range its inverse extrapolates and
+    blows up. causal_anchor's alpha is clamped to <=1 so the additive inverse stays bounded -> far lower OOD RMSE (measured ratio ~0.32; floor 0.6)."""
     ca = get_transform("causal_anchor_residual")
     lin = get_transform("linear_residual")
     ca_rmses, lin_rmses, ca_alphas, lin_alphas = [], [], [], []
@@ -307,9 +292,8 @@ def _gen_strong_ar(n, seed):
 
 
 def test_biz_val_causal_anchor_ties_diff_on_strong_ar():
-    """When the true relation is a strong AR (alpha~1), causal_anchor's clamp
-    lets alpha reach ~1 so it reconstructs as well as diff (does not hurt) --
-    the transform is therefore safe to add to any transform set (floor 1.05)."""
+    """When the true relation is a strong AR (alpha~1), causal_anchor's clamp lets alpha reach ~1 so it reconstructs as well as diff (does not hurt) -- the transform
+    is therefore safe to add to any transform set (floor 1.05)."""
     ca = get_transform("causal_anchor_residual")
     diff = get_transform("diff")
     ca_rmses, diff_rmses, alphas = [], [], []

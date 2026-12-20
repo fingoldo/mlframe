@@ -91,7 +91,11 @@ def test_28_f1_agglomerate_helpers_are_jitted() -> None:
     """The O(k^3) merge loop helpers are compiled and still merge the closest levels first."""
     from mlframe.feature_selection.filters.discretization import _categorical_target_fold as f
 
-    assert hasattr(f._cheapest_pair, "py_func") and hasattr(f._merge_levels, "py_func")
+    import numba
+
+    # Under NUMBA_DISABLE_JIT=1 (the nightly kernel-body coverage run) @njit returns the plain function, which has no py_func; the merge-order checks below still run.
+    if not numba.config.DISABLE_JIT:
+        assert hasattr(f._cheapest_pair, "py_func") and hasattr(f._merge_levels, "py_func")
     counts = np.array([[50.0, 50.0], [49.0, 51.0], [5.0, 95.0], [95.0, 5.0]])
     labels = f._agglomerate(counts, 1e9, 1)
     assert len(set(labels.tolist())) == 1

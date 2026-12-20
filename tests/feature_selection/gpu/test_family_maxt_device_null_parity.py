@@ -1,13 +1,11 @@
 """The family max-T gate returns the same mask whether its permutation null runs on the device or on the host.
 
-The device null has two branches. Up to ``BITSET_MAX_BINS`` bins a column is counted through bit sets on the device
-(``null_max_bits_device``); above it the histogram kernel runs there (``family_null_max_device``). Both are only taken when
-``_null_device_wanted`` says so, which the tuned backend choice does not do for small problems, so the test forces it on and
-counts the device calls to make sure the branch really ran.
+The device null has two branches. Up to ``BITSET_MAX_BINS`` bins a column is counted through bit sets on the device (``null_max_bits_device``); above it the
+histogram kernel runs there (``family_null_max_device``). Both are only taken when ``_null_device_wanted`` says so, which the tuned backend choice does not do
+for small problems, so the test forces it on and counts the device calls to make sure the branch really ran.
 
-A dense family with a strong signal is decided by the analytic triage before any permutation is drawn, so the bit-set case uses
-pure noise (the triage stays undecided and the permutation null runs), and the histogram case uses a sparse table, which the
-triage never decides.
+A dense family with a strong signal is decided by the analytic triage before any permutation is drawn, so the bit-set case uses pure noise (the triage stays
+undecided and the permutation null runs), and the histogram case uses a sparse table, which the triage never decides.
 """
 
 import numpy as np

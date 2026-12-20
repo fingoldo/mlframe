@@ -1,9 +1,8 @@
 """Diagnostic sweep that confirms the iter23 noise-pool diagnosis.
 
 Hypothesis (from iter23): at high width (e.g. 7000) and low ``n_rows`` (~2000), recall sometimes
-sits at 7/8 because the weakest planted informatives (linspace 1.0->0.4 coefs) become indistinguishable
-from spurious correlations in the large independent-noise pool. The signal/noise floor of
-``make_regime_dataset`` (NOT a ShapProxiedFS pipeline bias) drives the apparent recall ceiling.
+sits at 7/8 because the weakest planted informatives (linspace 1.0->0.4 coefs) become indistinguishable from spurious correlations in the large
+independent-noise pool. The signal/noise floor of ``make_regime_dataset`` (NOT a ShapProxiedFS pipeline bias) drives the apparent recall ceiling.
 
 Prediction: the effect should DISSOLVE as we either
   - raise ``n_rows`` (random correlations average out as ~1/sqrt(n_rows)), or
@@ -17,8 +16,7 @@ Run (PowerShell)::
     $env:PYTHONPATH = '<worktree>\\src'
     D:/ProgramData/anaconda3/python.exe -m mlframe.feature_selection._benchmarks.bench_shap_proxy_noise_pool_sweep --axis n_rows
 
-The default axis is ``n_rows`` because it's the most diagnostic for a *finite-sample* artifact;
-``--axis snr`` swaps in the higher-SNR sweep instead.
+The default axis is ``n_rows`` because it's the most diagnostic for a *finite-sample* artifact; ``--axis snr`` swaps in the higher-SNR sweep instead.
 
 WATCHDOG: each fit is ~30-60s, default sweep is 3 levels x ``n_seeds`` (default 3) = 9 fits, so
 budget ~10min. Per-cell summary lands on stdout immediately for liveness.

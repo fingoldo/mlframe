@@ -3,18 +3,15 @@
 `assert_estimators_disjoint` keeps the oracle's estimator families apart from the arms' backends, which
 stops the rank-correlation metric from measuring self-agreement. It does nothing at all about the other
 failure: the oracle's own closed form being wrong. Both the value and the test of that value are written
-here, by the same hand, against the same understanding of the same formula -- and a shared misunderstanding
-produces a test that passes.
+here, by the same hand, against the same understanding of the same formula -- and a shared misunderstanding produces a test that passes.
 
-So the exact path is checked against `dit`, a third-party information-theory package with its own joint
-distribution object and its own implementation of `I(X;Y)`. The comparison is made on the exact joint LAW
-rather than on a sample: for a discrete column the generator knows `P(x, y)` exactly -- it is the average
-of `true_prob` within each level -- so both sides compute the same quantity with no estimation error
-between them, and a disagreement is a disagreement about the mathematics rather than about binning.
+So the exact path is checked against `dit`, a third-party information-theory package with its own joint distribution object and its own implementation of
+`I(X;Y)`. The comparison is made on the exact joint LAW rather than on a sample: for a discrete column the generator knows `P(x, y)` exactly -- it is the
+average of `true_prob` within each level -- so both sides compute the same quantity with no estimation error between them, and a disagreement is a disagreement
+about the mathematics rather than about binning.
 
-`dit` is optional. It is imported inside the function, and its absence raises with the install line rather
-than degrading to a silently skipped check: a cross-check that quietly does not run is worse than none,
-because the manifest would still say the oracle was cross-checked.
+`dit` is optional. It is imported inside the function, and its absence raises with the install line rather than degrading to a silently skipped check: a
+cross-check that quietly does not run is worse than none, because the manifest would still say the oracle was cross-checked.
 """
 
 from __future__ import annotations
@@ -67,9 +64,8 @@ def exact_joint(codes: np.ndarray, true_prob: np.ndarray) -> Tuple[np.ndarray, n
         true_prob: `P(y = 1 | row)` under the law the labels were drawn from, one per row.
 
     Returns:
-        A `(n_levels, 2)` joint summing to one, and the levels in the order its rows are in. The joint is
-        conditional on the REALISED column, which is the comparator the benchmark scores against -- the
-        population version would be a different number and is not what any arm ever sees.
+        A `(n_levels, 2)` joint summing to one, and the levels in the order its rows are in. The joint is conditional on the REALISED column, which is the comparator
+        the benchmark scores against -- the population version would be a different number and is not what any arm ever sees.
 
     Raises:
         ValueError: When the two arrays disagree in length, or a probability sits outside `[0, 1]`.
@@ -98,9 +94,8 @@ def mutual_information_via_dit(joint: np.ndarray) -> float:
         joint: A `(n_levels, 2)` exact joint, as `exact_joint` returns.
 
     Returns:
-        The mutual information in nats. `dit` works in bits by default, so the distribution is built with
-        base `e` explicitly rather than its result being rescaled afterwards -- a rescale is one more line
-        of ours between the two implementations, which is exactly what this check is trying to avoid.
+        The mutual information in nats. `dit` works in bits by default, so the distribution is built with base `e` explicitly rather than its result being rescaled
+        afterwards -- a rescale is one more line of ours between the two implementations, which is exactly what this check is trying to avoid.
 
     Raises:
         ImportError: When `dit` is not installed, naming the install. A cross-check that skips itself would
@@ -137,10 +132,9 @@ def crosscheck_exact_mi(
 
     Args:
         columns: Columns by name, each carrying consecutive integer level codes. The oracle bins on an
-            equal-width grid of `_ORACLE_BINS` cells, which separates consecutive integers one per bin
-            exactly while the level count stays at or below `max_levels` -- above it two levels would
-            share a bin, the two sides would be computing different joints, and the check would report a
-            disagreement that is about resolution rather than about the formula.
+            equal-width grid of `_ORACLE_BINS` cells, which separates consecutive integers one per bin exactly while the level count stays at or below `max_levels` -- above
+            it two levels would share a bin, the two sides would be computing different joints, and the check would report a disagreement that is about resolution rather
+            than about the formula.
         true_prob: `P(y = 1 | row)` under the law the labels came from.
         tolerance: Permitted gap in nats.
         max_levels: The level cap above which a column is skipped.
@@ -218,9 +212,8 @@ def crosscheck_summary(checks: List[CrossCheck]) -> Optional[Dict[str, Any]]:
 def reference_crosscheck(n_levels: Tuple[int, ...] = (2, 5, 17, 64), n_samples: int = 4000, seed: int = 20260923) -> Dict[str, Any]:
     """Run the cross-check on a fixed discrete probe and return the record a run's manifest carries.
 
-    The probe is built here rather than taken from the scenario library on purpose: it exists to exercise
-    the exact identity at several level counts, which no registered bed is shaped for, and pinning it to a
-    fixed seed makes the manifest's number comparable between runs.
+    The probe is built here rather than taken from the scenario library on purpose: it exists to exercise the exact identity at several level counts, which no
+    registered bed is shaped for, and pinning it to a fixed seed makes the manifest's number comparable between runs.
 
     Args:
         n_levels: Level counts of the discrete probe columns, one column per entry.
@@ -228,9 +221,8 @@ def reference_crosscheck(n_levels: Tuple[int, ...] = (2, 5, 17, 64), n_samples: 
         seed: Seed of the probe's random generator.
 
     Returns:
-        A record naming the third-party estimator, how many columns agreed and the worst gap; or one
-        stating plainly that the check did NOT run, with the reason, when `dit` is not installed. It never
-        returns silence -- a manifest that simply omits the field reads as a run that had no oracle.
+        A record naming the third-party estimator, how many columns agreed and the worst gap; or one stating plainly that the check did NOT run, with the reason, when
+        `dit` is not installed. It never returns silence -- a manifest that simply omits the field reads as a run that had no oracle.
     """
     rng = np.random.default_rng(seed)
     columns: Dict[str, np.ndarray] = {}

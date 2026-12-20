@@ -1,12 +1,9 @@
 """Regression: the fairness ROC-AUC path must use the positive-class indicator,
 not the raw target labels.
 
-``fast_roc_auc`` assumes ``y_true`` is a 0/1 indicator (it accumulates
-``tps += y_true[i]``). ``report_probabilistic_model_perf`` previously threaded
-the RAW ``targets`` into ``compute_fairness_metrics`` for the binary ROC-AUC
-metric, so non-0/1 binary labels (e.g. {1, 2}) silently produced NaN / wrong
-per-group AUC. The fix maps targets to the positive-class indicator
-(``targets == classes[1]``) before the fairness/calibration consumers.
+``fast_roc_auc`` assumes ``y_true`` is a 0/1 indicator (it accumulates ``tps += y_true[i]``). ``report_probabilistic_model_perf`` previously threaded the RAW
+``targets`` into ``compute_fairness_metrics`` for the binary ROC-AUC metric, so non-0/1 binary labels (e.g. {1, 2}) silently produced NaN / wrong per-group AUC.
+The fix maps targets to the positive-class indicator (``targets == classes[1]``) before the fairness/calibration consumers.
 """
 
 from __future__ import annotations

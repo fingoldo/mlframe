@@ -1,9 +1,8 @@
 """P-2 bench: does cpu_fe_batch_mi force a float64 copy of an already-f64/C-contiguous candidate matrix?
 
 Verdict: NO. ``np.ascontiguousarray(arr, dtype=np.float64)`` already returns the INPUT UNCHANGED (same
-object, shared memory) when the array is already float64 and C-contiguous -- the proposed
-``arr if arr.dtype==float64 and arr.flags.c_contiguous else np.ascontiguousarray(...)`` branch is exactly
-what numpy does internally. So the copy the item claims to avoid does not exist; the site is already optimal.
+object, shared memory) when the array is already float64 and C-contiguous -- the proposed ``arr if arr.dtype==float64 and arr.flags.c_contiguous else
+np.ascontiguousarray(...)`` branch is exactly what numpy does internally. So the copy the item claims to avoid does not exist; the site is already optimal.
 
 Run: PYTHONPATH=src python -m mlframe.feature_selection.filters._benchmarks.bench_fe_cpu_batch_copy_avoid
 """

@@ -1,10 +1,8 @@
-"""Tests for ``mlframe.reporting.diagnostics_dispatch`` -- the suite wiring for the
-error-analysis + drift diagnostic charts.
+"""Tests for ``mlframe.reporting.diagnostics_dispatch`` -- the suite wiring for the error-analysis + drift diagnostic charts.
 
 Covers: default-ON rendering + file emission + chart accounting for each entry point,
-the no-op short-circuits (missing df / plot_outputs / base_path), large-n RAM safety
-(bounded row subsample), and biz_value (worst-K localises the injected weak region;
-adversarial AUC ~0.5 on identical splits vs > 0.7 on a shifted split).
+the no-op short-circuits (missing df / plot_outputs / base_path), large-n RAM safety (bounded row subsample), and biz_value (worst-K localises the injected weak
+region; adversarial AUC ~0.5 on identical splits vs > 0.7 on a shifted split).
 """
 
 from __future__ import annotations
@@ -164,8 +162,7 @@ class TestSplitErrorDiagnostics:
         y = df["f0"].to_numpy()
         yp = y.copy()
         yp[-1] += 100.0  # single worst row -- must survive subsampling
-        # Distinctive timestamps: row i's timestamp encodes i itself, so the surfaced worst-K
-        # timestamp can be checked against the true original row index.
+        # Distinctive timestamps: row i's timestamp encodes i itself, so the surfaced worst-K timestamp can be checked against the true original row index.
         ts = np.arange(n, dtype=np.int64)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -244,9 +241,8 @@ class TestTargetDriftDiagnostics:
         assert _chart_exists(tmp_path, "drift_adversarial")
 
     def test_adversarial_validation_false_skips_the_panel(self, reg_data, tmp_path):
-        """``adversarial_validation=False`` (2026-08-16) must skip the panel even though train+test frames are
-        present -- pins the opt-out this diagnostic had no flag for until now (unlike every sibling diagnostic
-        in this function, which already had one)."""
+        """``adversarial_validation=False`` (2026-08-16) must skip the panel even though train+test frames are present -- pins the opt-out this diagnostic had no flag for
+        until now (unlike every sibling diagnostic in this function, which already had one)."""
         df, y, yp, _bad, ts = reg_data
         m: dict = {}
         with warnings.catch_warnings():
@@ -273,11 +269,9 @@ class TestTargetDriftDiagnostics:
     def test_adversarial_identical_vs_shifted(self, tmp_path):
         """biz_value: adversarial AUC is inside its own null band on identical splits, outside it when shifted.
 
-        The band is measured here rather than pinned at 0.6. `auc_same` is a null statistic, and where its
-        sampling distribution sits depends on the adversarial model's capacity and its CV fold split -- a
-        changed sklearn default or fold shuffle can push a healthy null past a literal cut, and nothing
-        about 0.6 was derived from the distribution. Drawing the null from independently resampled
-        identical pairs is a permutation test, which travels exactly.
+        The band is measured here rather than pinned at 0.6. `auc_same` is a null statistic, and where its sampling distribution sits depends on the adversarial model's
+        capacity and its CV fold split -- a changed sklearn default or fold shuffle can push a healthy null past a literal cut, and nothing about 0.6 was derived from
+        the distribution. Drawing the null from independently resampled identical pairs is a permutation test, which travels exactly.
         """
         from mlframe.reporting.charts.drift import adversarial_auc
 
@@ -304,10 +298,9 @@ class TestTargetDriftDiagnostics:
         assert auc_shift > null_high, f"a 4-sigma mean shift scored {auc_shift:.3f}, inside the identical-pair null (top {null_high:.3f}); the detector is not detecting"
 
     def test_adversarial_validation_caps_feature_count_on_a_wide_frame(self, tmp_path, monkeypatch):
-        """Unlike every other builder in this dispatcher (row/histogram capped), adversarial_validation's
-        LightGBM fit cost scales with COLUMN count and had no bound at all -- a production profile traced a
-        wide-frame fit costing far more than the (separately fixed) categorical PDP sweep. feature_names
-        must be capped to DIAG_MAX_FEATURES before the fit, not passed through uncapped."""
+        """Unlike every other builder in this dispatcher (row/histogram capped), adversarial_validation's LightGBM fit cost scales with COLUMN count and had no bound at
+        all -- a production profile traced a wide-frame fit costing far more than the (separately fixed) categorical PDP sweep. feature_names must be capped to
+        DIAG_MAX_FEATURES before the fit, not passed through uncapped."""
         import mlframe.reporting.diagnostics_dispatch as dd
 
         monkeypatch.setattr(dd, "DIAG_MAX_FEATURES", 5)
@@ -381,11 +374,9 @@ class TestTargetDistOverlay:
 
 class TestNoCircularImport:
     """Regression: importing the CHILD module (_diagnostics_dispatch_extra) FIRST must not raise a
-    circular ImportError. Previously its top-level ``from .diagnostics_dispatch import _record, ...``
-    re-entered the half-initialised parent, whose bottom re-export then failed to find ``_entry_score``
-    (defined further down the child). discover_tuners (refresh-all) imports the child first, so this
-    crashed the kernel-tuning CLI. The four parent helpers are now lazy-delegated. Verified in a FRESH
-    subprocess so module-cache order from earlier tests cannot mask the cycle."""
+    circular ImportError. Previously its top-level ``from .diagnostics_dispatch import _record, ...`` re-entered the half-initialised parent, whose bottom re-export
+    then failed to find ``_entry_score`` (defined further down the child). discover_tuners (refresh-all) imports the child first, so this crashed the kernel-tuning
+    CLI. The four parent helpers are now lazy-delegated. Verified in a FRESH subprocess so module-cache order from earlier tests cannot mask the cycle."""
 
     def test_child_first_import_in_subprocess(self):
         """Child first import in subprocess."""

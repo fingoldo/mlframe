@@ -4,21 +4,18 @@ Two halves:
 
 * ``record_split_membership`` writes ``split_ids.parquet`` ([id_column, "split"]) + a ``split_ids.json`` sidecar for
   every run with ``TrainingSplitConfig.id_column`` set, so a later run can replay the exact holdouts.
-* ``pinned_train_val_test_split`` builds a split where some splits are fixed by that file (``split_ids_path`` +
-  ``reuse_splits``) or by half-open date windows (``test_start``/``test_end``/``val_start``/``val_end``). Whatever is
-  not pinned is carved from the remaining rows by the regular ``make_train_test_split`` via index mapping, so the
-  fraction machinery (shuffle_val, val_placement, calib_size, groups, stratification) is reused, never duplicated.
+* ``pinned_train_val_test_split`` builds a split where some splits are fixed by that file (``split_ids_path`` + ``reuse_splits``) or by half-open date windows
+  (``test_start``/``test_end``/``val_start``/``val_end``). Whatever is not pinned is carved from the remaining rows by the regular ``make_train_test_split`` via
+  index mapping, so the fraction machinery (shuffle_val, val_placement, calib_size, groups, stratification) is reused, never duplicated.
 
 Rules (also documented on the config fields):
 
 * ids must be unique and non-null in the frame, and unique in the membership file -> ValueError otherwise;
 * ids listed for a reused split but absent from the frame -> WARNING with the per-split count; a reused split that
   matches zero rows -> ValueError (nothing would be pinned, almost always a wrong file / id dtype);
-* leakage guard (``train_before_holdout``): pool rows with timestamp >= the earliest pinned holdout start are
-  excluded from train. A file-pinned split's start is its SEQUENTIAL block start recorded in the sidecar (rows of
-  the split newer than every earlier-split row), so a shuffled val's random part never moves the cutoff; without a
-  sidecar the pinned test's min timestamp is used. A window's start is the window start (or the min pinned
-  timestamp when only an end is given);
+* leakage guard (``train_before_holdout``): pool rows with timestamp >= the earliest pinned holdout start are excluded from train. A file-pinned split's start
+  is its SEQUENTIAL block start recorded in the sidecar (rows of the split newer than every earlier-split row), so a shuffled val's random part never moves the
+  cutoff; without a sidecar the pinned test's min timestamp is used. A window's start is the window start (or the min pinned timestamp when only an end is given);
 * a split pinned by both a file and a window, or a row claimed by two pinned splits -> ValueError.
 """
 
@@ -261,10 +258,9 @@ def _details(ts: Optional[pd.Series], idx: np.ndarray, tag: str) -> str:
 def _pool_relative_sizes(test_size: float, val_size: float, calib_size, *, n_rows: int, n_pool: int, n_pinned_test: int):
     """Configured whole-frame split fractions, rescaled to the unpinned pool the splitter actually receives.
 
-    The splitter reads ``test_size`` / ``calib_size`` as fractions of the frame it is given and ``val_size`` as a fraction
-    of what is left after test. Handing it the configured values with only the unpinned pool made every carve a share of
-    that pool: with test pinned to 20% of the rows, ``val_size=0.2`` produced a 16% val, and nothing reported it. The
-    returned sizes reproduce the configured whole-frame counts. When the pool is too small for that they cannot, and the
+    The splitter reads ``test_size`` / ``calib_size`` as fractions of the frame it is given and ``val_size`` as a fraction of what is left after test. Handing it
+    the configured values with only the unpinned pool made every carve a share of that pool: with test pinned to 20% of the rows, ``val_size=0.2`` produced a 16%
+    val, and nothing reported it. The returned sizes reproduce the configured whole-frame counts. When the pool is too small for that they cannot, and the
     pool-relative values are kept with a warning.
     """
     if n_pool <= 0 or n_pool == n_rows:

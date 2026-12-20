@@ -1,17 +1,13 @@
 """Closed-form freeze + replay fidelity for the orthogonal / basis FE families.
 
-The basis families (``orth_univariate``, ``orth_pair_cross``, ``orth_fourier``,
-``orth_wavelet``, ``hinge_basis``) replay a CLOSED-FORM function of the source column(s)
-plus frozen scalar constants (degree, basis name, lo/span/freq/tau...). No y reference is
-captured at fit, so replay is leakage-free by construction. This file pins:
+The basis families (``orth_univariate``, ``orth_pair_cross``, ``orth_fourier``, ``orth_wavelet``, ``hinge_basis``) replay a CLOSED-FORM function of the source
+column(s) plus frozen scalar constants (degree, basis name, lo/span/freq/tau...). No y reference is captured at fit, so replay is leakage-free by construction.
+This file pins:
 
-* MANUAL-REPLAY parity -- ``apply_recipe`` reproduces the documented closed form (Haar leg,
-  hinge ``max(x-tau,0)`` / step, Fourier ``sin/cos(2*pi*freq*z)``) bit-for-bit on a
-  held-out frame the recipe never saw at build time.
-* FROZEN-CONSTANT replay -- the SAME recipe replayed against a DIFFERENT (held-out) frame
-  uses the SAME frozen lo/span/tau (transform-before-refit on new data): a row whose value
-  matches a fit row produces the identical engineered value, and the constants do not
-  silently refit to the new frame's min/max.
+* MANUAL-REPLAY parity -- ``apply_recipe`` reproduces the documented closed form (Haar leg, hinge ``max(x-tau,0)`` / step, Fourier ``sin/cos(2*pi*freq*z)``)
+  bit-for-bit on a held-out frame the recipe never saw at build time.
+* FROZEN-CONSTANT replay -- the SAME recipe replayed against a DIFFERENT (held-out) frame uses the SAME frozen lo/span/tau (transform-before-refit on new data):
+  a row whose value matches a fit row produces the identical engineered value, and the constants do not silently refit to the new frame's min/max.
 * NO-Y leakage -- replay output is invariant to any y in scope.
 * COLUMN-ORDER invariance + pickle round-trip.
 """
@@ -52,8 +48,7 @@ def frames():
             "b": rng.normal(loc=2.0, scale=3.0, size=400),
         }
     )
-    # Held-out frame with a DIFFERENT range (wider) -> exposes any silent refit of
-    # lo/span to the new data.
+    # Held-out frame with a DIFFERENT range (wider) -> exposes any silent refit of lo/span to the new data.
     Xnew = pd.DataFrame(
         {
             "a": rng.normal(scale=5.0, size=120),
@@ -87,8 +82,7 @@ def test_hinge_basis_closed_form_replay_on_heldout(frames, side, fn):
 
 
 def test_hinge_tau_is_frozen_not_refit(frames):
-    """The change-point tau is frozen at fit; replaying on a wider held-out frame must
-    keep the SAME tau, so a value below tau in BOTH frames maps to 0 either way."""
+    """The change-point tau is frozen at fit; replaying on a wider held-out frame must keep the SAME tau, so a value below tau in BOTH frames maps to 0 either way."""
     _X, Xnew = frames
     rec = build_hinge_basis_recipe(name="h", src_name="a", tau=0.5, side="gt")
     # Manually clamp: any held-out value <= 0.5 must give exactly 0.
@@ -195,17 +189,13 @@ def test_orth_pair_cross_is_product_of_univariate_legs(frames):
     """A pair-cross column must equal the elementwise PRODUCT of its two univariate
     basis legs (the documented ``h_a * h_b`` replay), to FLOAT32 precision -- not bit-exact.
 
-    ``_apply_orth_pair_cross``'s ``_eval_side`` deliberately casts each operand to
-    ``_crit_np_dtype()`` (float32 under the default ``MLFRAME_CRIT_DTYPE_RELAXED``) before
-    evaluating the basis, to match ``generate_pair_cross_basis_features``'s fit-time operand dtype
-    (see that function's own comment: this cast FIXES a fit/replay precision-drift bug). The
-    standalone ``_apply_orth_univariate`` path used for ``leg_i``/``leg_j`` here has no such cast
-    (native float64), so ``cross`` and ``leg_i * leg_j`` are genuinely two DIFFERENT-precision
-    computations of the same mathematical identity -- comparing them at ``atol=1e-10`` compares f32
-    accumulation against f64 and fails on every run (verified: max diff 1.38e-7, exactly float32
-    epsilon-scale, not a bug). ``atol=1e-6`` comfortably covers a degree-3 Legendre eval + multiply
-    at float32 precision while still catching a genuine correctness break (a wrong basis/degree/side
-    diverges by orders of magnitude more than rounding noise)."""
+    ``_apply_orth_pair_cross``'s ``_eval_side`` deliberately casts each operand to ``_crit_np_dtype()`` (float32 under the default ``MLFRAME_CRIT_DTYPE_RELAXED``)
+    before evaluating the basis, to match ``generate_pair_cross_basis_features``'s fit-time operand dtype (see that function's own comment: this cast FIXES a
+    fit/replay precision-drift bug). The standalone ``_apply_orth_univariate`` path used for ``leg_i``/``leg_j`` here has no such cast (native float64), so
+    ``cross`` and ``leg_i * leg_j`` are genuinely two DIFFERENT-precision computations of the same mathematical identity -- comparing them at ``atol=1e-10``
+    compares f32 accumulation against f64 and fails on every run (verified: max diff 1.38e-7, exactly float32 epsilon-scale, not a bug). ``atol=1e-6`` comfortably
+    covers a degree-3 Legendre eval + multiply at float32 precision while still catching a genuine correctness break (a wrong basis/degree/side diverges by orders
+    of magnitude more than rounding noise)."""
     _X, Xnew = frames
     deg = 3
     rec_i = build_orth_univariate_recipe(name="L(a)", src_name="a", basis="legendre", degree=deg)

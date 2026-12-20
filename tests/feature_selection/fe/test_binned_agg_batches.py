@@ -13,8 +13,11 @@ from mlframe.feature_selection.filters._unified_fe_gate import local_mi_gate
 
 def test_rows_per_batch_follows_the_free_memory_of_the_working_device():
     """The host budget bounds the batch; the device budget (float64 upload) bounds it further when the gate runs on the device; never below one."""
+    from mlframe.feature_selection.filters._device_budget import with_margin
+
     host = bat.rows_per_batch(1_000_000, 4, 8 << 30, None)
-    assert host == int(0.5 * (8 << 30) / (4 * 1_000_000 * 4))
+    row = 2.0 * bat._BLOCK_COPIES * 1_000_000 * 4  # the stored row with its working copies and the site's slack
+    assert with_margin(int(host * row)) <= 8 << 30 < with_margin(int((host + 1) * row))  # the most rows the room holds with its margin
     assert bat.rows_per_batch(1_000_000, 4, 8 << 30, 1 << 30) < host
     assert bat.rows_per_batch(1_000_000, 4, 1 << 10, None) == 1
 
@@ -25,7 +28,11 @@ def test_pair_batches_keep_rank_order_and_cover_every_pair(monkeypatch):
     monkeypatch.setattr(bat, "_free_device_bytes", lambda n: None)
     monkeypatch.setattr(bat, "_free_host_bytes", lambda: 1 << 40)
     assert bat.pair_batches(pairs, 10_000, 4) == [pairs]
-    monkeypatch.setattr(bat, "_free_host_bytes", lambda: 10_000 * 4 * 4 * 8 * 2)  # eight stored rows per batch: two pairs of four stats
+    from mlframe.feature_selection.filters._device_budget import with_margin
+
+    monkeypatch.setattr(
+        bat, "_free_host_bytes", lambda: with_margin(8 * int(2.0 * bat._BLOCK_COPIES * 10_000 * 4))
+    )  # eight stored rows per batch: two pairs of four stats
     batches = bat.pair_batches(pairs, 10_000, 4)
     assert len(batches) == 8 and [p for b in batches for p in b] == pairs
 

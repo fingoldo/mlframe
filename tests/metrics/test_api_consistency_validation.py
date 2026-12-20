@@ -1,14 +1,11 @@
 """Public-API consistency / validation regression tests for mlframe.metrics.
 
 Each test pins a confirmed public-surface bug fix:
-  * API-P0-1 -- fast_* wrappers raise ValueError on mismatched-length inputs
-    (the numba kernels loop on len(y_true) and index y_pred[i] with bounds
-    checking off, so a mismatch silently read out-of-bounds garbage).
-  * API13 -- fast_brier_score_loss returns NaN on out-of-[0,1] / NaN probs,
-    mirroring fast_log_loss_binary.
+  * API-P0-1 -- fast_* wrappers raise ValueError on mismatched-length inputs (the numba kernels loop on len(y_true) and index y_pred[i] with bounds checking off,
+    so a mismatch silently read out-of-bounds garbage).
+  * API13 -- fast_brier_score_loss returns NaN on out-of-[0,1] / NaN probs, mirroring fast_log_loss_binary.
   * API19 -- fast_aucs raises on sample_weight rather than silently ignoring it.
-  * API20 -- ranking.py family accepts group_ids=None as a single group,
-    matching the _ranking_extras family.
+  * API20 -- ranking.py family accepts group_ids=None as a single group, matching the _ranking_extras family.
   * API8 -- _split_by_group returns a consistent 3-tuple on empty input.
 """
 
@@ -20,8 +17,7 @@ import numpy as np
 import pytest
 
 # --------------------------------------------------------------------------- #
-# API-P0-1: equal-length validation in fast_* wrappers
-# --------------------------------------------------------------------------- #
+# API-P0-1: equal-length validation in fast_* wrappers --------------------------------------------------------------------------- #
 
 
 def test_fast_roc_auc_mismatched_lengths_raises():
@@ -123,8 +119,7 @@ def test_equal_length_inputs_still_work():
 
 
 # --------------------------------------------------------------------------- #
-# API13: Brier NaN guard mirrors log-loss
-# --------------------------------------------------------------------------- #
+# API13: Brier NaN guard mirrors log-loss --------------------------------------------------------------------------- #
 
 
 def test_brier_returns_nan_on_out_of_range_prob():
@@ -158,8 +153,7 @@ def test_brier_valid_range_unchanged():
 
 
 # --------------------------------------------------------------------------- #
-# API19: fast_aucs sample_weight is not silently ignored
-# --------------------------------------------------------------------------- #
+# API19: fast_aucs sample_weight is not silently ignored --------------------------------------------------------------------------- #
 
 
 def test_fast_aucs_rejects_sample_weight():
@@ -185,8 +179,7 @@ def test_fast_aucs_without_weight_still_works():
 
 
 # --------------------------------------------------------------------------- #
-# API20: ranking.py family accepts group_ids=None as a single group
-# --------------------------------------------------------------------------- #
+# API20: ranking.py family accepts group_ids=None as a single group --------------------------------------------------------------------------- #
 
 
 def test_ranking_none_group_ids_treated_as_single_group():
@@ -207,8 +200,7 @@ def test_ranking_none_group_ids_treated_as_single_group():
 
 
 # --------------------------------------------------------------------------- #
-# API8: _split_by_group consistent 3-tuple on empty input
-# --------------------------------------------------------------------------- #
+# API8: _split_by_group consistent 3-tuple on empty input --------------------------------------------------------------------------- #
 
 
 def test_split_by_group_empty_unpacks_as_triple():

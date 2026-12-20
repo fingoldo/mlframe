@@ -20,8 +20,7 @@ __all__ = ["CatboostParamsOptimizer"]
 def _catboost_default_params(GPU_ENABLED: bool, groups: bool) -> dict:
     """Default CatBoost hyperparameter search space (float/int/categorical/bool distributions), gated on device and ``groups``."""
     params = {
-        # Special params
-        # monotone-constraints = "Feature2:1,Feature4:-1"
+        # Special params monotone-constraints = "Feature2:1,Feature4:-1"
         # feature_weights = [0.1, 1, 3]
         # first_feature_use_penalties = "2:1.1,4:0.1"
         # per_object_feature_penalties = "2:1.1,4:0.1"
@@ -93,7 +92,7 @@ def _catboost_default_params(GPU_ENABLED: bool, groups: bool) -> dict:
             "Ordered",
         ],  # ,  It is set to Ordered by default for datasets with less then 50 thousand objects. TheOrdered scheme requires a lot of memory.
         "sampling_frequency": ["PerTree", "PerTreeLevel"],  # Frequency to sample weights and objects when building trees.
-        "leaf_estimation_method": ["Newton", "Gradient", "Exact"],  # The method used to calculate the values in leaves.
+        "leaf_estimation_method": ["Newton", "Gradient"],  # Leaf method; "Exact" is omitted: its rule needs a loss_function this space never sets, so it was always rejected.
         "nan_mode": ["Min", "Max"],
         "counter_calc_method": ["SkipTest", "Full"],
         "feature_border_type": "Median Uniform UniformAndQuantiles MaxLogSum MinEntropy GreedyLogSum".split(),  # The quantization mode for numerical features.
@@ -149,18 +148,14 @@ def _catboost_default_params(GPU_ENABLED: bool, groups: bool) -> dict:
 class CatboostParamsOptimizer(ParamsOptimizer):
     """Concrete ``ParamsOptimizer`` for CatBoost.
 
-    Builds a large parameter-distribution search space spanning CatBoost's float/int/categorical/bool
-    hyperparameters plus CTR (categorical-feature encoding) config, along with the full drop/skip/allow rule
-    set encoding CatBoost's real parameter-compatibility constraints.
+    Builds a large parameter-distribution search space spanning CatBoost's float/int/categorical/bool hyperparameters plus CTR (categorical-feature encoding)
+    config, along with the full drop/skip/allow rule set encoding CatBoost's real parameter-compatibility constraints.
 
-    Populates ``self.params`` with distributions spanning CatBoost's float/int/categorical/bool
-    hyperparameters (device-gated where CPU/GPU support differs) plus randomly-generated CTR encoding
-    strings (``simple_ctr``/``combinations_ctr`` via ``create_ctr_params``), then ``params_override``
-    (merged on top) and ``delete_params`` (removed) are applied. Also builds ``self.drop_if_rules``,
-    ``self.drop_if_not_rules``, ``self.skip_if_values_or``, ``self.allow_if_values_or`` and
-    ``self.allow_if_values_and``, encoding CatBoost's real parameter-compatibility constraints (e.g.
-    ``posterior_sampling`` requires Constant Model Shrink Mode + Langevin boosting; MVS bootstrap supports
-    only per-object sampling; Newton leaf estimation is unsupported for MAE/MAPE/Quantile losses).
+    Populates ``self.params`` with distributions spanning CatBoost's float/int/categorical/bool hyperparameters (device-gated where CPU/GPU support differs) plus
+    randomly-generated CTR encoding strings (``simple_ctr``/``combinations_ctr`` via ``create_ctr_params``), then ``params_override`` (merged on top) and
+    ``delete_params`` (removed) are applied. Also builds ``self.drop_if_rules``, ``self.drop_if_not_rules``, ``self.skip_if_values_or``, ``self.allow_if_values_or``
+    and ``self.allow_if_values_and``, encoding CatBoost's real parameter-compatibility constraints (e.g. ``posterior_sampling`` requires Constant Model Shrink
+    Mode + Langevin boosting; MVS bootstrap supports only per-object sampling; Newton leaf estimation is unsupported for MAE/MAPE/Quantile losses).
 
     Args:
         GPU_ENABLED: build the GPU-compatible search space instead of the CPU one.

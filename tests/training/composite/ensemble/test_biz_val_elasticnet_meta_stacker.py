@@ -1,15 +1,13 @@
 """biz_value: ElasticNet meta-stacker is more STABLE than Lasso on a highly-correlated component group.
 
 Synthetic: two informative components (``a``, ``b``, weighted 0.7/0.3 into ``y``) plus a GROUP of 3 near-identical
-copies of ``a`` (small added noise -- a highly-correlated redundant group, not just a single duplicate) and 3
-pure-noise components. Lasso's L1 penalty is known in the statistics literature to arbitrarily pick ONE member of a
-correlated group to keep and zero the rest -- WHICH member survives is unstable across resamples. ElasticNet's added
-L2 term should make the fit prefer to keep-or-drop the correlated group TOGETHER, more consistently, across resamples.
+copies of ``a`` (small added noise -- a highly-correlated redundant group, not just a single duplicate) and 3 pure-noise components. Lasso's L1 penalty is known
+in the statistics literature to arbitrarily pick ONE member of a correlated group to keep and zero the rest -- WHICH member survives is unstable across
+resamples. ElasticNet's added L2 term should make the fit prefer to keep-or-drop the correlated group TOGETHER, more consistently, across resamples.
 
-This is validated empirically here (not assumed from theory): fit both stackers on many independent resamples of the
-same generative process and measure how often each keeps the correlated group's zero/nonzero pattern IDENTICAL across
-resamples (group-consistency) and how often the whole group is either fully kept or fully dropped together (a proxy
-for "the group is treated as ONE unit" rather than sliced arbitrarily).
+This is validated empirically here (not assumed from theory): fit both stackers on many independent resamples of the same generative process and measure how
+often each keeps the correlated group's zero/nonzero pattern IDENTICAL across resamples (group-consistency) and how often the whole group is either fully kept
+or fully dropped together (a proxy for "the group is treated as ONE unit" rather than sliced arbitrarily).
 """
 
 from __future__ import annotations

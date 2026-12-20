@@ -1,8 +1,7 @@
 """Round-4 FE-acceptance ideas A3-3 (holdout_greedy_FE) + A3-6 (fe_residual_target) -- MEMORY-FRUGAL.
 
-Same question as round4_fe_accept_bench.py, rebuilt to survive HEAVY concurrent load (a sibling rich-tree
-madelon bench was eating RAM -> the original died with a LightGBM model_to_string MemoryError inside the
-greedy inner loop, which refit a full LightGBM O(candidates^2) times).
+Same question as round4_fe_accept_bench.py, rebuilt to survive HEAVY concurrent load (a sibling rich-tree madelon bench was eating RAM -> the original died with
+a LightGBM model_to_string MemoryError inside the greedy inner loop, which refit a full LightGBM O(candidates^2) times).
 
 Setup (EXTERNAL, no production edit): per bed, one cheap shallow GBM proposes co-occurrence PAIRS (features the
 tree branches on together). We engineer raw[a]*raw[b] product columns from a GENEROUS pool of those pairs, then
@@ -24,9 +23,8 @@ Downstream AUC = mean over {lgbm, logit, knn} of [tree_top25 raw + kept products
 VERDICT: does holdout_greedy or resid_mi_topk beat keep_all by >= +0.005 on a bed (cleaner set at >= AUC, or
 higher AUC)? Report all numbers. Plain negative is fine.
 
-Memory-frugal: n_jobs=2, n_estimators<=200, free boosters, gc between beds, single-thread MI; synth/hard_synth
-primary, madelon final stress only (cached + env-skippable). stdout -> file. ASCII-only prints (cp1251).
-On OOM the outer driver sleeps 90s and retries once.
+Memory-frugal: n_jobs=2, n_estimators<=200, free boosters, gc between beds, single-thread MI; synth/hard_synth primary, madelon final stress only (cached +
+env-skippable). stdout -> file. ASCII-only prints (cp1251). On OOM the outer driver sleeps 90s and retries once.
 """
 from __future__ import annotations
 from mlframe.feature_selection._benchmarks.fs_hybrid._bench_out import bench_out
@@ -89,12 +87,10 @@ def shallow_tree_signals(X, y, n_estimators=120, max_depth=3, top_pairs=30, seed
 def holdout_greedy_accept(base_mat, prod_dict, y, floor=GREEDY_FLOOR, seed=0):
     """Forward-select products by HELD-OUT incremental AUC gain on an inner honest split.
 
-    The inner gain is scored with a CHEAP standardized logistic regression (not a full LightGBM): we are
-    measuring whether each candidate product adds OUT-OF-SAMPLE signal beyond the already-accepted set, and a
-    linear probe on standardized columns is a low-memory, fast, monotone proxy for that incremental gain. This
-    sidesteps the LightGBM model_to_string allocation that OOM'd under concurrent load. The FINAL downstream AUC
-    of the chosen product set is still judged by the full {lgbm,logit,knn} panel in emit(), so the comparison
-    against keep_all is apples-to-apples on the same scoring panel.
+    The inner gain is scored with a CHEAP standardized logistic regression (not a full LightGBM): we are measuring whether each candidate product adds OUT-OF-SAMPLE
+    signal beyond the already-accepted set, and a linear probe on standardized columns is a low-memory, fast, monotone proxy for that incremental gain. This
+    sidesteps the LightGBM model_to_string allocation that OOM'd under concurrent load. The FINAL downstream AUC of the chosen product set is still judged by the
+    full {lgbm,logit,knn} panel in emit(), so the comparison against keep_all is apples-to-apples on the same scoring panel.
 
     base_mat: (n, p) float64 raw selected matrix (RangeIndex aligned). prod_dict: name -> (n,) product array.
     Returns the accepted product names in acceptance order.

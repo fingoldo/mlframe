@@ -1,9 +1,8 @@
 """Analytic large-n MI null (2026-06-16): equivalence to the permutation null + the speed win.
 
-At n >= threshold, mi_direct(return_null_mean=...) replaces the permutation null with the analytic
-Miller-Madow null mean + G-test p-value (see _analytic_mi_null). These tests pin: (1) the closed-form
-matches the permutation kernel's null mean and is decision-equivalent on the p-value, (2) the off-switch
-restores the permutation path, (3) below threshold the analytic path stays dormant (byte-identical),
+At n >= threshold, mi_direct(return_null_mean=...) replaces the permutation null with the analytic Miller-Madow null mean + G-test p-value (see
+_analytic_mi_null). These tests pin: (1) the closed-form matches the permutation kernel's null mean and is decision-equivalent on the p-value, (2) the
+off-switch restores the permutation path, (3) below threshold the analytic path stays dormant (byte-identical),
 (4) the analytic path is dramatically faster (the biz-value win that motivated it).
 """
 
@@ -52,11 +51,9 @@ def _md(data, nbins, **kw):
 
 
 def test_permutation_converges_to_analytic(monkeypatch):
-    """EQUIVALENCE PROOF: the analytic null is the nperm->infinity limit of the permutation null.
-    Both estimate the SAME independence null; the permutation is a Monte-Carlo estimate (error
-    ~1/sqrt(nperm)). So as nperm grows the permutation null_mean and p converge to the analytic
-    values -- the analytic is not an approximation, it is the exact limit (and more accurate than any
-    finite-nperm run). Demonstrated here on both a noise and a signal case at large n."""
+    """EQUIVALENCE PROOF: the analytic null is the nperm->infinity limit of the permutation null. Both estimate the SAME independence null; the permutation is a
+    Monte-Carlo estimate (error ~1/sqrt(nperm)). So as nperm grows the permutation null_mean and p converge to the analytic values -- the analytic is not an
+    approximation, it is the exact limit (and more accurate than any finite-nperm run). Demonstrated here on both a noise and a signal case at large n."""
     n = max(int(analytic_null_min_n()), 80_000)
     for signal in (0.0, 0.04):
         data, nbins = _binned(n, signal, seed=2)
@@ -89,9 +86,8 @@ def test_permutation_converges_to_analytic(monkeypatch):
 
 
 def test_occupancy_safe_condition():
-    """The analytic null applies only when n >= threshold AND cells are not sparse (avg expected
-    count N/(Bx*By) >= 5). A high-cardinality table with sparse cells must NOT be applicable even at
-    large n -- the caller then falls back to the (sparsity-correct) permutation test."""
+    """The analytic null applies only when n >= threshold AND cells are not sparse (avg expected count N/(Bx*By) >= 5). A high-cardinality table with sparse cells must
+    NOT be applicable even at large n -- the caller then falls back to the (sparsity-correct) permutation test."""
     n = max(int(analytic_null_min_n()), 60_000)
     # low cardinality (10x10 -> 100 cells -> ~600/cell at 60k): applicable.
     assert analytic_null_applicable(n, 10, 10)
@@ -181,9 +177,8 @@ def _mi_nats(x, y, n, nb):
 
 
 def test_batch_noise_gate_keeps_signal_rejects_noise():
-    """The analytic batch gate keeps every genuine-signal candidate and rejects pure noise at large n
-    -- the asymptotic-exact decision the per-candidate permutation gate approximates (without its
-    Monte-Carlo false positives)."""
+    """The analytic batch gate keeps every genuine-signal candidate and rejects pure noise at large n -- the asymptotic-exact decision the per-candidate permutation
+    gate approximates (without its Monte-Carlo false positives)."""
     nb = NB
     n = max(int(analytic_null_min_n()), 80_000)
     K = 30
@@ -206,19 +201,17 @@ def test_batch_noise_gate_keeps_signal_rejects_noise():
     assert signal <= kept, f"dropped genuine signal: missing {sorted(signal - kept)}"
     for k in kept:
         assert fe[k] == pytest.approx(observed[k])
-    # noise rejection: a significance gate at alpha = 1 - 0.95 = 0.05 admits ~alpha * n_noise nulls by
-    # construction (here 20 noise cols -> ~1 expected). Allow a small false-positive budget; the point
-    # is the gate rejects the BULK of noise, not that it is infallible.
+    # noise rejection: a significance gate at alpha = 1 - 0.95 = 0.05 admits ~alpha * n_noise nulls by construction (here 20 noise cols -> ~1 expected). Allow a small
+    # false-positive budget; the point is the gate rejects the BULK of noise, not that it is infallible.
     n_noise = K - len(signal)
     false_pos = kept - signal
     assert len(false_pos) <= max(3, int(0.10 * n_noise)), f"too many noise candidates admitted: {sorted(false_pos)} (n_noise={n_noise})"
 
 
 def test_analytic_batch_noise_gate_vectorised_matches_scalar_loop():
-    """The 2026-07-03 vectorisation of ``analytic_batch_noise_gate`` (one array ``chi2.sf`` instead of
-    ~K scalar calls) must be BIT-IDENTICAL to the prior per-column scalar loop over the exact
-    ``analytic_null_applicable`` + ``analytic_mi_null`` decision -- across n below/above the min-n gate,
-    sparse/dense cells, zero and positive observed MI, and single-occupied-bin (df=0) candidates."""
+    """The 2026-07-03 vectorisation of ``analytic_batch_noise_gate`` (one array ``chi2.sf`` instead of ~K scalar calls) must be BIT-IDENTICAL to the prior per-column
+    scalar loop over the exact ``analytic_null_applicable`` + ``analytic_mi_null`` decision -- across n below/above the min-n gate, sparse/dense cells, zero and
+    positive observed MI, and single-occupied-bin (df=0) candidates."""
     from mlframe.feature_selection.filters._analytic_mi_null import (
         analytic_null_applicable,
         analytic_mi_null as _scalar_null,

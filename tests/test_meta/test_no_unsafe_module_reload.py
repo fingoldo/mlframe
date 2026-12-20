@@ -1,8 +1,7 @@
 """No test reloads a module, or drops it from sys.modules, without a restore in the same scope.
 
-`py_ci_shared.module_reload_safety`: a reload rebinds the module's names, so tests that imported it earlier
-hold the old objects and later ones the new, and `isinstance` and class-level caches disagree far from the
-cause. Each site needs a restore reachable from its own function or fixture, or a subprocess.
+`py_ci_shared.module_reload_safety`: a reload rebinds the module's names, so tests that imported it earlier hold the old objects and later ones the new, and
+`isinstance` and class-level caches disagree far from the cause. Each site needs a restore reachable from its own function or fixture, or a subprocess.
 """
 
 from __future__ import annotations

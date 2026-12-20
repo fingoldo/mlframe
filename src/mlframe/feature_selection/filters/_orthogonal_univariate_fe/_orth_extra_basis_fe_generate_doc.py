@@ -68,6 +68,11 @@ GENERATE_EXTRA_BASIS_FEATURES_DOC = """For each column in cols and each requeste
         the remaining columns still get the cheap FIXED-GRID Fourier basis (unaffected
         by this cap) - only the expensive per-column detector is bounded, not basis
         emission itself.
+    deferred_legs : DeferredLegs, optional
+        Leaves the Fourier legs built on the device there (see ``_extra_basis_legs_batch.DeferredLegs``).
+    adaptive_allowed : set or None, optional
+        The columns allowed the adaptive / chirp detector, ranked by the caller over its whole column list (``None``: every column); by default they are ranked here
+        from ``max_adaptive_cols``. A caller that scans its columns in blocks passes the set so every block sees the ranking of the whole list.
 
     Returns
     -------

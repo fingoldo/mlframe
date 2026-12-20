@@ -1,11 +1,9 @@
 """biz_value: the y-scale group-aware holdout gate drops composite specs that collapse on unseen groups.
 
-Reproduces the production TVT failure in miniature: a residual spec ``T = y - alpha*base`` whose base is a
-per-GROUP level feature (like ``pf_tvt_post_mean`` per well). On a group-disjoint holdout the tree model's
-``T_hat`` is clamped to the train-group range while the inverse adds ``alpha*base`` for a holdout group whose
-base extrapolates beyond train -- so ``y = T_hat + alpha*base`` blows up and the prediction collapses
-(``R^2 << 0`` in prod). The forward-only MI screen / i.i.d. honest-holdout never sees this; the y-scale
-group-aware gate must catch it and DROP the spec before any full model is trained.
+Reproduces the production TVT failure in miniature: a residual spec ``T = y - alpha*base`` whose base is a per-GROUP level feature (like ``pf_tvt_post_mean``
+per well). On a group-disjoint holdout the tree model's ``T_hat`` is clamped to the train-group range while the inverse adds ``alpha*base`` for a holdout group
+whose base extrapolates beyond train -- so ``y = T_hat + alpha*base`` blows up and the prediction collapses (``R^2 << 0`` in prod). The forward-only MI screen /
+i.i.d. honest-holdout never sees this; the y-scale group-aware gate must catch it and DROP the spec before any full model is trained.
 
 Pins:
 * a large-alpha residual spec on a group-level base is REJECTED by the gate;
@@ -26,8 +24,7 @@ from mlframe.training.configs import CompositeTargetDiscoveryConfig
 def _grouped_frame(n_groups: int = 10, per: int = 150, seed: int = 0):
     """y = base + 3*x1 + noise, where ``base`` is a strong per-GROUP level (range ~100..1000).
 
-    Holdout groups whose level lands at the extremes sit OUTSIDE the train-group base range -- the
-    tree-extrapolation regime where a high-alpha inverse blows up.
+    Holdout groups whose level lands at the extremes sit OUTSIDE the train-group base range -- the tree-extrapolation regime where a high-alpha inverse blows up.
     """
     rng = np.random.default_rng(seed)
     levels = rng.uniform(100.0, 1000.0, n_groups)
@@ -119,10 +116,8 @@ def test_biz_val_yscale_gate_noop_without_group_ids():
 
 
 def _train_and_val_extrapolating(per=150, n_train_groups=8, n_val_groups=4, seed=3):
-    """Separate TRAIN and VAL frames. Group levels are MONOTONE, and the VAL groups sit at the HIGH
-    end -- their base values fall OUTSIDE the train range, the real unseen-well extrapolation that
-    collapses a high-alpha inverse. Mirrors the discovery wiring: df is train-only; val is a separate
-    frame + its own targets."""
+    """Separate TRAIN and VAL frames. Group levels are MONOTONE, and the VAL groups sit at the HIGH end -- their base values fall OUTSIDE the train range, the real
+    unseen-well extrapolation that collapses a high-alpha inverse. Mirrors the discovery wiring: df is train-only; val is a separate frame + its own targets."""
     rng = np.random.default_rng(seed)
     n_groups = n_train_groups + n_val_groups
     levels = np.linspace(100.0, 1000.0, n_groups)  # monotone: high-id groups = high base
@@ -214,9 +209,8 @@ def test_biz_val_structural_gate_drops_additive_inverse_on_per_well_base():
 
 
 def test_rejection_ledger_records_structural_gate_drops():
-    """The rejection ledger answers "why was MY spec rejected?": a structural-fragility drop must appear in
-    disc.rejection_ledger with stage='structural_fragility' + the dropped spec name + numbers -- previously the
-    gate's verdict lived only in a discarded local list."""
+    """The rejection ledger answers "why was MY spec rejected?": a structural-fragility drop must appear in disc.rejection_ledger with stage='structural_fragility' +
+    the dropped spec name + numbers -- previously the gate's verdict lived only in a discarded local list."""
     from mlframe.training.composite.discovery._rejection_ledger import ledger_init
 
     df, groups, y = _per_well_base_frame()
@@ -263,10 +257,9 @@ def test_biz_val_structural_gate_drops_chain_linres_variants_on_per_well_base():
 
 
 def test_biz_val_structural_gate_drops_chain_monres_on_per_well_base():
-    """chain_monres_* (monotonic_residual + unary tail) also re-inject a per-group-level base at inverse; its bivariate
-    has no ``alpha`` so sensitivity resolves to 1.0 (base-additive). Prod TVT 2026-07: chain_monotonic_residual_yj on
-    pf_tvt_post_p90 was auto-chain-discovered AFTER the early structural pass, bypassed it, and collapsed R^2=-4.44 on
-    test; the second structural pass (after opt-in steps) + this sensitivity must drop it on a per-well base."""
+    """chain_monres_* (monotonic_residual + unary tail) also re-inject a per-group-level base at inverse; its bivariate has no ``alpha`` so sensitivity resolves to 1.0
+    (base-additive). Prod TVT 2026-07: chain_monotonic_residual_yj on pf_tvt_post_p90 was auto-chain-discovered AFTER the early structural pass, bypassed it, and
+    collapsed R^2=-4.44 on test; the second structural pass (after opt-in steps) + this sensitivity must drop it on a per-well base."""
     df, groups, y = _per_well_base_frame()
     disc = _make_gate_ctx(groups)
     monres = _spec_t("y-monresYj-base", "chain_monotonic_residual_yj", "base", {"bivariate_params": {"iso": 1}, "unary_stage_params": [{}]})

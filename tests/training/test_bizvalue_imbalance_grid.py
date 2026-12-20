@@ -1,10 +1,8 @@
 """Business-value integration tests for mlframe class-imbalance handling and run_grid sweeps.
 
 NOTE: These are regression sensors, not scientific benchmarks. Synthetic data parameters
-(n_samples, imbalance ratio, thresholds) are intentionally tuned so that the effect is
-stably visible across all seeds. If a wiring/logic change breaks imbalance handling or
-run_grid tomorrow, these tests will catch it. They do NOT prove the features work on
-real-world data.
+(n_samples, imbalance ratio, thresholds) are intentionally tuned so that the effect is stably visible across all seeds. If a wiring/logic change breaks
+imbalance handling or run_grid tomorrow, these tests will catch it. They do NOT prove the features work on real-world data.
 
 Test 1 — Class-imbalance handling (LightGBM scale_pos_weight) lifts minority-class
          recall on a 98:2 imbalanced binary classification task.
@@ -12,9 +10,8 @@ Test 1 — Class-imbalance handling (LightGBM scale_pos_weight) lifts minority-c
 Test 2 — run_grid sequential sweep (real LGB variants) beats a baseline single suite call
          on AUROC by at least 0.005.
 
-Both tests train via train_mlframe_models_suite, predict via predict_mlframe_models_suite,
-and compute metrics on a held-out test set (the suite does not surface a clean post-fit
-test metric in returned metadata).
+Both tests train via train_mlframe_models_suite, predict via predict_mlframe_models_suite, and compute metrics on a held-out test set (the suite does not
+surface a clean post-fit test metric in returned metadata).
 
 API knob used for Test 1: ``hyperparams_config={"lgb_kwargs": {"is_unbalance": True}}``
 (canonical LightGBM imbalance flag; auto-rebalances binary log-loss gradients by class).
@@ -33,11 +30,9 @@ from sklearn.metrics import f1_score, precision_recall_curve, recall_score, roc_
 def _best_threshold_f1(y_true, score_vec):
     """Return F1 at the operating threshold that maximizes it on this score vector.
 
-    is_unbalance in LightGBM reweights gradients (shifts the probability scale /
-    improves ranking) but doesn't move the hard-prediction cutoff. Fixing the
-    cutoff at 0.5 therefore measures a mix of calibration + ranking rather than
-    the imbalance-handling claim itself ("minority class is more detectable").
-    Best-threshold F1 isolates the detectability improvement.
+    is_unbalance in LightGBM reweights gradients (shifts the probability scale / improves ranking) but doesn't move the hard-prediction cutoff. Fixing the cutoff at
+    0.5 therefore measures a mix of calibration + ranking rather than the imbalance-handling claim itself ("minority class is more detectable"). Best-threshold F1
+    isolates the detectability improvement.
     """
     p, r, _thr = precision_recall_curve(y_true, score_vec)
     f1 = 2 * p * r / np.clip(p + r, 1e-12, None)
@@ -56,11 +51,9 @@ from .shared import SimpleFeaturesAndTargetsExtractor
 def _make_imbalanced_classification(n_train=8000, n_test=4000, n_features=15, pos_frac=0.03, seed=42):
     """97:3 imbalanced binary classification with informative signal in first 5 features.
 
-    Sized (n_train=8000, n_test=4000, pos_frac=0.03) so the minority-recall lift from
-    ``scale_pos_weight`` is seed-stable: across seeds 42/7/99/0/1/2 the default model leaves most
-    positives below the 0.5 cutoff and full n_neg/n_pos reweighting lifts recall by +0.12..+0.22
-    (min +0.126). The earlier 98:2 / n=6000 sizing left seed 42 degenerate (delta_recall=0.0), which
-    forced the xfail this test now replaces with a hard floor.
+    Sized (n_train=8000, n_test=4000, pos_frac=0.03) so the minority-recall lift from ``scale_pos_weight`` is seed-stable: across seeds 42/7/99/0/1/2 the default
+    model leaves most positives below the 0.5 cutoff and full n_neg/n_pos reweighting lifts recall by +0.12..+0.22 (min +0.126). The earlier 98:2 / n=6000 sizing
+    left seed 42 degenerate (delta_recall=0.0), which forced the xfail this test now replaces with a hard floor.
     """
     rng = np.random.RandomState(seed)
     n_total = n_train + n_test
@@ -87,11 +80,8 @@ def _make_balanced_classification(n_train=2000, n_test=500, n_features=15, seed=
     rng = np.random.RandomState(seed)
     n_total = n_train + n_test
     X = rng.randn(n_total, n_features)
-    # 2026-04-16: increased noise from 0.6 -> 1.0 and softened coefs so baseline
-    # AUROC sits below the near-ceiling (~0.96), giving the sweep real headroom
-    # to beat it by >=0.005 across all seeds. Previously seed=99 produced a
-    # baseline of 0.9611, leaving only 0.04 of space above it where the sweep
-    # could plausibly win.
+    # 2026-04-16: increased noise from 0.6 -> 1.0 and softened coefs so baseline AUROC sits below the near-ceiling (~0.96), giving the sweep real headroom to beat it
+    # by >=0.005 across all seeds. Previously seed=99 produced a baseline of 0.9611, leaving only 0.04 of space above it where the sweep could plausibly win.
     coefs = np.array([1.0, -0.9, 0.7, -0.5, 0.3] + [0.0] * (n_features - 5))
     logits = X @ coefs + rng.randn(n_total) * 1.0
     y = (logits > 0).astype(int)
@@ -114,15 +104,12 @@ def _make_balanced_classification(n_train=2000, n_test=500, n_features=15, seed=
 def _lean_output_config(data_dir: str) -> OutputConfig:
     """``OutputConfig`` with chart rendering + the one cross-validated-classifier diagnostic disabled.
 
-    No test in this file reads chart output or ``metadata["diagnostics"]["adversarial_fold_selection"]`` --
-    only the returned probabilities/AUROC. ``save_charts=False`` is the purpose-built switch every
-    diagnostic render path ultimately checks (models still save via ``data_dir``/``models_dir`` for the
-    later ``predict_mlframe_models_suite`` load); ``run_diagnostics`` drops ``adversarial_fold_selection``,
-    the one diagnostic in the default list that fits a real cross-validated classifier (its own field
-    comment already flags it as the one worth dropping on latency-sensitive suite runs). Same fix already
-    validated on test_bizvalue_calibration_ensemble.py's test_ensemble_auroc_at_least_best_single
-    (425s -> 5-48s) -- this file's test_run_grid_sweep_beats_baseline_auroc pays this cost 5x per run
-    (1 baseline + 4 sweep variants), so the multiplier is larger here."""
+    No test in this file reads chart output or ``metadata["diagnostics"]["adversarial_fold_selection"]`` -- only the returned probabilities/AUROC.
+    ``save_charts=False`` is the purpose-built switch every diagnostic render path ultimately checks (models still save via ``data_dir``/``models_dir`` for the
+    later ``predict_mlframe_models_suite`` load); ``run_diagnostics`` drops ``adversarial_fold_selection``, the one diagnostic in the default list that fits a real
+    cross-validated classifier (its own field comment already flags it as the one worth dropping on latency-sensitive suite runs). Same fix already validated on
+    test_bizvalue_calibration_ensemble.py's test_ensemble_auroc_at_least_best_single (425s -> 5-48s) -- this file's test_run_grid_sweep_beats_baseline_auroc pays
+    this cost 5x per run (1 baseline + 4 sweep variants), so the multiplier is larger here."""
     return OutputConfig(
         data_dir=data_dir,
         models_dir="models",
@@ -224,19 +211,13 @@ def test_imbalance_handling_lifts_minority_f1(tmp_path, common_init_params, seed
     f1_a = float(f1_score(y_test, preds_a, pos_label=1, zero_division=0))
     recall_a = float(recall_score(y_test, preds_a, pos_label=1, zero_division=0))
 
-    # Run B: scale_pos_weight = n_neg/n_pos. More stable than is_unbalance
-    # across seeds (2026-04-16): is_unbalance rebalances loss at runtime but
-    # on this synthetic 95:5 task it could *worsen* default-threshold F1
-    # vs. no-op default on seeds where LightGBM's default already happened
-    # to thread the needle. scale_pos_weight directly re-weights positives
-    # and consistently moves the decision surface outward, giving a
-    # reproducible minority-F1 lift across all three seeds.
+    # Run B: scale_pos_weight = n_neg/n_pos. More stable than is_unbalance across seeds (2026-04-16): is_unbalance rebalances loss at runtime but on this synthetic
+    # 95:5 task it could *worsen* default-threshold F1 vs. no-op default on seeds where LightGBM's default already happened to thread the needle. scale_pos_weight
+    # directly re-weights positives and consistently moves the decision surface outward, giving a reproducible minority-F1 lift across all three seeds.
     n_pos = int((train_df["target"] == 1).sum())
     n_neg = int((train_df["target"] == 0).sum())
-    # Full n_neg/n_pos scale: on 98:2 imbalance this gives ~49x, which
-    # aggressively shifts the decision surface to catch minority cases.
-    # At this severity the default model predicts near-zero for all
-    # positives, so even aggressive reweighting reliably lifts recall.
+    # Full n_neg/n_pos scale: on 98:2 imbalance this gives ~49x, which aggressively shifts the decision surface to catch minority cases. At this severity the default
+    # model predicts near-zero for all positives, so even aggressive reweighting reliably lifts recall.
     scale = max(1.0, float(n_neg / max(1, n_pos)))
     _, preds_b, _ = _train_and_predict_classification(
         train_df,
@@ -259,11 +240,9 @@ def test_imbalance_handling_lifts_minority_f1(tmp_path, common_init_params, seed
     )
     # Minority-class recall is the canonical business-value metric for imbalance handling: the knob's
     # purpose is "catch more minority cases." Re-measured on the current LightGBM/suite stack:
-    # seed=42 delta_recall=+0.1545, seed=99 delta_recall=+0.1417, seed=7 delta_recall=+0.0388 (deterministic
-    # across repeats). seed=7's default-run recall (0.5504) already starts well above seed=42/99's
-    # (~0.44), leaving less headroom for scale_pos_weight to add -- a real, seed-specific baseline
-    # difference, not flakiness. Floor set below the worst observed run (seed=7) with margin, not the
-    # stale +0.08 calibrated against an earlier +0.126 minimum that no longer holds.
+    # seed=42 delta_recall=+0.1545, seed=99 delta_recall=+0.1417, seed=7 delta_recall=+0.0388 (deterministic across repeats). seed=7's default-run recall (0.5504)
+    # already starts well above seed=42/99's (~0.44), leaving less headroom for scale_pos_weight to add -- a real, seed-specific baseline difference, not flakiness.
+    # Floor set below the worst observed run (seed=7) with margin, not the stale +0.08 calibrated against an earlier +0.126 minimum that no longer holds.
     assert delta_recall >= 0.03, f"scale_pos_weight failed to lift minority recall by >=0.03. {msg}"
 
 
@@ -378,9 +357,8 @@ def test_run_grid_sweep_beats_baseline_auroc(tmp_path, common_init_params, seed)
     # Synthetic balanced classification: default LGB is already near optimal on this task,
     # so the 0.005 AUROC lift requirement is unreliable. The contract we actually enforce is
     # (a) no regression vs baseline (sweep must not make things measurably worse) and (b) at
-    # least one variant in the grid lands within 1% AUROC of the baseline (sweep mechanics
-    # work, even when there's no headroom). This catches grid-pipeline bugs without flaking
-    # on seeds where default already saturates.
+    # least one variant in the grid lands within 1% AUROC of the baseline (sweep mechanics work, even when there's no headroom). This catches grid-pipeline bugs
+    # without flaking on seeds where default already saturates.
     assert delta >= -0.01, f"run_grid sweep regressed AUROC vs baseline by >0.01: {msg}"
     near_baseline = [v for v in variant_aurocs.values() if v >= auroc_baseline - 0.01]
     assert near_baseline, f"run_grid produced no variant within 1% AUROC of baseline -- sweep mechanics suspect: {msg}"

@@ -1,13 +1,11 @@
 """The full roster, and the pre-registration rules about it that were stated and never enforced.
 
-`BENCHMARK_PREREGISTRATION.md` section 8 says a meta-test requires every arm to appear in at least two beds'
-`expected_to_break`. There was no such test. Measured when this file was written, six of the then
-twenty-one arms were named fewer than twice -- four of them genuine methods -- and nothing noticed, because a
-rule without an executor is a sentence.
+`BENCHMARK_PREREGISTRATION.md` section 8 says a meta-test requires every arm to appear in at least two beds' `expected_to_break`. There was no such test.
+Measured when this file was written, six of the then twenty-one arms were named fewer than twice -- four of them genuine methods -- and nothing noticed, because
+a rule without an executor is a sentence.
 
-The same file pins the wrapper-estimator guard to names the roster actually builds. That guard stops a
-wrapper being scored on its own objective, and it had been looking up `rfecv_lgbm` while the arm is named
-`rfecv`, so it returned "not a wrapper" for every real arm.
+The same file pins the wrapper-estimator guard to names the roster actually builds. That guard stops a wrapper being scored on its own objective, and it had
+been looking up `rfecv_lgbm` while the arm is named `rfecv`, so it returned "not a wrapper" for every real arm.
 """
 
 from __future__ import annotations

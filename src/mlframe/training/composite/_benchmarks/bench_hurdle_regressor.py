@@ -7,13 +7,11 @@ The question it answers is whether the hurdle's own orchestration (row subsettin
 next to the two estimator fits it wraps, and how much ``smearing="oof"``'s K extra magnitude fits add.
 
 Verdict (n=200k, 8 features, HGB x100 iterations; cProfile, cumulative): no actionable speedup in the hurdle itself.
-``fit`` took 2.98 s of which the two wrapped HGB fits were 2.82 s, so the orchestration is ~0.16 s (~5%); ``predict``
-took 0.94 s, all of it the two HGB ``predict`` calls. The one cost the hurdle adds is a third HGB ``predict`` over the
-event rows during ``fit``, which in-sample Duan smearing needs for its residuals (~0.35 s here) -- inseparable from the
-estimator, since HGB exposes no training-time predictions. ``smearing="oof"`` adds ``smearing_cv`` (default 5) extra
-magnitude fits, as designed. The single-shot wall timings printed above are too noisy to rank the modes against each
-other on a contended host (one run had ``"none"`` slower than ``"insample"`` at 50k); read the cProfile attribution,
-not them.
+``fit`` took 2.98 s of which the two wrapped HGB fits were 2.82 s, so the orchestration is ~0.16 s (~5%); ``predict`` took 0.94 s, all of it the two HGB
+``predict`` calls. The one cost the hurdle adds is a third HGB ``predict`` over the event rows during ``fit``, which in-sample Duan smearing needs for its
+residuals (~0.35 s here) -- inseparable from the estimator, since HGB exposes no training-time predictions. ``smearing="oof"`` adds ``smearing_cv`` (default 5)
+extra magnitude fits, as designed. The single-shot wall timings printed above are too noisy to rank the modes against each other on a contended host (one run
+had ``"none"`` slower than ``"insample"`` at 50k); read the cProfile attribution, not them.
 """
 from __future__ import annotations
 from typing import Any, cast

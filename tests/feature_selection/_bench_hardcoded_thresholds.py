@@ -1,13 +1,10 @@
-"""Sensitivity benchmark for the 31 audited hardcoded MRMR thresholds
-(see MRMR_HARDCODED_THRESHOLDS_AUDIT.md).
+"""Sensitivity benchmark for the 31 audited hardcoded MRMR thresholds (see MRMR_HARDCODED_THRESHOLDS_AUDIT.md).
 
-For each threshold we sweep its value across a plausible band on a grid of synthetic datasets
-(varying n + signal archetype) and measure the downstream test MAE of a linear AND a tree model on
-the MRMR-selected/transformed feature space. The verdict per threshold:
+For each threshold we sweep its value across a plausible band on a grid of synthetic datasets (varying n + signal archetype) and measure the downstream test MAE
+of a linear AND a tree model on the MRMR-selected/transformed feature space. The verdict per threshold:
 
-* FLAT (test MAE insensitive to the value across the band, AND the optimal value does not move with
-  the dataset) -> converting it to a data-derived value buys nothing; KEEP the hardcoded default,
-  documented with the measured flat response.
+* FLAT (test MAE insensitive to the value across the band, AND the optimal value does not move with the dataset) -> converting it to a data-derived value buys
+  nothing; KEEP the hardcoded default, documented with the measured flat response.
 * DATA-DEPENDENT (the optimal value shifts with n / archetype, and a wrong fixed value costs MAE)
   -> a real conversion candidate; implement the audit's permutation-null / CV replacement.
 
@@ -35,8 +32,7 @@ from sklearn.metrics import mean_absolute_error as MAE
 
 
 def _datasets(n: int, seed: int = 0):
-    """A small grid of magnitude-carrying regression archetypes (the targets where FE-pair gates
-    actually bite). Each returns (df, y, name)."""
+    """A small grid of magnitude-carrying regression archetypes (the targets where FE-pair gates actually bite). Each returns (df, y, name)."""
     rng = np.random.default_rng(seed)
     a, b, c, d, e, f = (rng.random(n) for _ in range(6))
     out = []
@@ -50,8 +46,7 @@ def _datasets(n: int, seed: int = 0):
 
 
 def _eval_threshold(param: str, values, ns=(2500,), seeds=(0,), extra_kwargs=None):
-    """Fit MRMR for each (dataset, value) and report linear+tree test MAE. Returns a list of rows
-    dict(dataset, n, value, lin_mae, n_features)."""
+    """Fit MRMR for each (dataset, value) and report linear+tree test MAE. Returns a list of rows dict(dataset, n, value, lin_mae, n_features)."""
     from mlframe.feature_selection.filters import MRMR
 
     rows = []
@@ -83,8 +78,7 @@ def _eval_threshold(param: str, values, ns=(2500,), seeds=(0,), extra_kwargs=Non
 
 
 def _verdict(rows):
-    """FLAT if, within each dataset, the linear MAE spread across values is < 1% of the mean AND the
-    argmin value is the same across datasets; else DATA-DEPENDENT."""
+    """FLAT if, within each dataset, the linear MAE spread across values is < 1% of the mean AND the argmin value is the same across datasets; else DATA-DEPENDENT."""
     by_ds = {}
     for r in rows:
         by_ds.setdefault(r["dataset"], []).append(r)

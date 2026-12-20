@@ -1,8 +1,7 @@
 """biz_value test for ``preprocessing.adversarial_rebin_categorical``.
 
-The win: a categorical column with a handful of extremely train/test-skewed values should show a
-substantially lower adversarial-validation AUC after those specific values are merged into a shared bucket,
-while the well-behaved majority of categories (and the signal they carry) is left untouched -- the source
+The win: a categorical column with a handful of extremely train/test-skewed values should show a substantially lower adversarial-validation AUC after those
+specific values are merged into a shared bucket, while the well-behaved majority of categories (and the signal they carry) is left untouched -- the source
 writeup's own reported effect (adversarial AUC dropped from ~0.98 to under 0.7 after this kind of rebinning).
 """
 
@@ -91,10 +90,9 @@ def test_adversarial_rebin_categorical_mode_default_is_bit_identical():
 
 
 def _make_drifting_numeric_column(seed: int):
-    """A numeric feature whose overall quantile SHAPE is identical in train vs test, but whose upper-tail
-    density shifted between the two -- undetectable as a "category" issue (every raw float is near-unique,
-    so the categorical path would either merge almost nothing at min_count or explode/merge nearly everything)
-    but visible once the range is quantile-binned."""
+    """A numeric feature whose overall quantile SHAPE is identical in train vs test, but whose upper-tail density shifted between the two -- undetectable as a
+    "category" issue (every raw float is near-unique, so the categorical path would either merge almost nothing at min_count or explode/merge nearly everything) but
+    visible once the range is quantile-binned."""
     rng = np.random.default_rng(seed)
     n_train, n_test = 4000, 4000
 
@@ -119,9 +117,8 @@ def test_biz_val_adversarial_rebin_continuous_mode_reduces_adversarial_auc_on_dr
 
     auc_before, _fpr, _tpr, _imp, _names = adversarial_auc(pd.DataFrame({"num_col": train_series}), pd.DataFrame({"num_col": test_series}), seed=0)
 
-    # the categorical-only path cannot help: raw floats are near-unique so merging by raw value either
-    # touches nothing (large min_count aside) or requires enumerating the whole column -- it has no notion
-    # of "adjacent numeric range", which is exactly what the new continuous mode adds.
+    # the categorical-only path cannot help: raw floats are near-unique so merging by raw value either touches nothing (large min_count aside) or requires enumerating
+    # the whole column -- it has no notion of "adjacent numeric range", which is exactly what the new continuous mode adds.
     result = adversarial_rebin_categorical(train_series, test_series, skew_log_ratio_threshold=1.0, mode="continuous", n_quantile_bins=20)
     assert len(result["merged_categories"]) > 0
     assert "bin_edges" in result

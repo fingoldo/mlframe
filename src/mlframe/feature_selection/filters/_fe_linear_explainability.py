@@ -1,18 +1,15 @@
 """Cheap "do the raws already explain y linearly?" probe - a necessary-condition gate for the
 expensive nonlinear-FE passes (the discrete-structural operators and the pure-form retention).
 
-Several FE passes hunt for NONLINEAR / interaction structure (regime-switch conditional gates, modular
-/ gcd integer lattices, binned-numeric aggregates, pure pair interactions). They are expensive (MI-kernel
-scans over many candidate combos) and run by default on every fit - but on an ADDITIVE-LINEAR regression
+Several FE passes hunt for NONLINEAR / interaction structure (regime-switch conditional gates, modular / gcd integer lattices, binned-numeric aggregates, pure
+pair interactions). They are expensive (MI-kernel scans over many candidate combos) and run by default on every fit - but on an ADDITIVE-LINEAR regression
 target there is simply no such structure to find, so the scans burn time and recover nothing (measured:
-~58% of an additive-regression fit went to the conditional-gate + binned-agg scans, and the pure-form
-retention's pool build was ~88% before it was gated). A single plain linear fit on the raw columns is a
-cheap necessary condition: if it already explains y well, no nonlinear pass can add anything, so skip them.
+~58% of an additive-regression fit went to the conditional-gate + binned-agg scans, and the pure-form retention's pool build was ~88% before it was gated). A
+single plain linear fit on the raw columns is a cheap necessary condition: if it already explains y well, no nonlinear pass can add anything, so skip them.
 
-Regression-only by construction: an R^2 gate is meaningless for a classification target, so a
-classification y always returns ``False`` (the operators must still run there - they capture class
-structure a linear regression R^2 cannot see). Best-effort: any failure returns ``False`` (run the
-passes - correctness over the optimisation).
+Regression-only by construction: an R^2 gate is meaningless for a classification target, so a classification y always returns ``False`` (the operators must
+still run there - they capture class structure a linear regression R^2 cannot see). Best-effort: any failure returns ``False`` (run the passes - correctness
+over the optimisation).
 """
 from __future__ import annotations
 
@@ -22,6 +19,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.log_throttle import log_throttle
 
@@ -30,19 +28,17 @@ def raws_linearly_explain_y(
     X: Any, y: Any, *, thresh: float = 0.92, clf_thresh: float = 0.92,
     max_rows: int = 2000, seed: int = 0,
 ) -> bool:
-    """True iff a plain (standardised) LINEAR model on the numeric raw columns of ``X`` already explains
-    ``y`` well - i.e. there is no nonlinear/interaction structure left for a downstream nonlinear-FE pass
-    to recover, so it can be skipped. Row-subsamples to ``max_rows`` so the probe stays ~O(0.1s).
+    """True iff a plain (standardised) LINEAR model on the numeric raw columns of ``X`` already explains ``y`` well - i.e. there is no nonlinear/interaction structure
+    left for a downstream nonlinear-FE pass to recover, so it can be skipped. Row-subsamples to ``max_rows`` so the probe stays ~O(0.1s).
 
     REGRESSION (default): in-sample R^2 >= ``thresh`` (LinearRegression) - a low residual variance means a
     nonlinear pass cannot add much, so it is skipped.
 
     CLASSIFICATION: always returns ``False`` (keep the passes). A high raw-only logistic AUC/accuracy does
-    NOT imply the absence of exploitable nonlinear/discrete structure - a linearly-SEPARABLE target can
-    still hold a clean composite the operators recover (canonical: y=argmax(a,b,c) is high-accuracy from the
-    raws yet argmax__a__b__c is a genuine selectable composite), so an in-sample classification score is not
-    a licence to skip an enabled discrete-structural operator. ``clf_thresh`` is retained for back-compat
-    only. Returns ``False`` on any error (run the passes - correctness over the optimisation)."""
+    NOT imply the absence of exploitable nonlinear/discrete structure - a linearly-SEPARABLE target can still hold a clean composite the operators recover
+    (canonical: y=argmax(a,b,c) is high-accuracy from the raws yet argmax__a__b__c is a genuine selectable composite), so an in-sample classification score is not a
+    licence to skip an enabled discrete-structural operator. ``clf_thresh`` is retained for back-compat only. Returns ``False`` on any error (run the passes -
+    correctness over the optimisation)."""
     try:
         import pandas as pd
         from ._fe_accuracy_gate import infer_classification
@@ -59,19 +55,17 @@ def raws_linearly_explain_y(
 
         is_clf = infer_classification(yraw)
         if is_clf:
-            # CLASSIFICATION: always keep the operators (return False). A high raw-only logistic
-            # AUC/accuracy does NOT mean there is no exploitable nonlinear/discrete structure - a
-            # linearly-SEPARABLE target can still hold a clean composite the operators recover
-            # (canonical: y=argmax(a,b,c) - raw-only logistic accuracy is high, yet argmax__a__b__c
-            # is a genuine selectable composite). The in-sample classification score is NOT a licence
-            # to skip an enabled discrete-structural operator, so the R^2-style shortcut is regression-only.
+            # CLASSIFICATION: always keep the operators (return False). A high raw-only logistic AUC/accuracy does NOT mean there is no exploitable nonlinear/discrete
+            # structure - a linearly-SEPARABLE target can still hold a clean composite the operators recover (canonical: y=argmax(a,b,c) - raw-only logistic accuracy is high,
+            # yet argmax__a__b__c is a genuine selectable composite). The in-sample classification score is NOT a licence to skip an enabled discrete-structural operator, so
+            # the R^2-style shortcut is regression-only.
             return False
         else:
             # REGRESSION path - byte-identical to the original contract.
             if yraw.dtype.kind not in "fiu":
                 return False  # non-numeric target -> classification-like; keep the passes
             yc = yraw.astype(np.float64)  # Intentional float64: sklearn LinearRegression R^2 gate target; solved in float64
-            if not np.isfinite(yc).all():
+            if not all_finite(yc):
                 return False
             if n > max_rows:
                 rg = np.random.default_rng(int(seed) + 11)
@@ -84,16 +78,12 @@ def raws_linearly_explain_y(
             Xn = np.nan_to_num(Xn, nan=0.0, posinf=0.0, neginf=0.0)
             from ._linear_probes import ScaledOLS, cross_val_r2
 
-            # an IN-SAMPLE R^2 has no columns-vs-rows guard -
-            # empirically confirmed on pure noise (n=2000, matching this function's own max_rows default)
-            # that in-sample R^2 crosses the default 0.92 threshold purely from overfitting once p numeric
-            # raw columns exceeds ~95% of n (p=1900,n=2000 -> R^2=0.936 with ZERO real linear signal). MRMR
-            # is a wide-p feature-selection tool, so this shape is plausible, not exotic, and a false-
-            # positive here silently disables the discrete-structural operators for the WHOLE fit. Use
-            # held-out (K-fold CV) R^2 instead: pure noise gives a near-zero-or-negative CV R^2 regardless
-            # of p (each fold overfits its own train split but generalizes poorly to the held-out fold), so
-            # only a GENUINE linear relationship clears the threshold. Bounded cost: still O(0.1s)-class
-            # (few folds x one LinearRegression fit each on the same subsampled Xn/yy).
+            # an IN-SAMPLE R^2 has no columns-vs-rows guard - empirically confirmed on pure noise (n=2000, matching this function's own max_rows default) that in-sample R^2
+            # crosses the default 0.92 threshold purely from overfitting once p numeric raw columns exceeds ~95% of n (p=1900,n=2000 -> R^2=0.936 with ZERO real linear
+            # signal). MRMR is a wide-p feature-selection tool, so this shape is plausible, not exotic, and a false-positive here silently disables the discrete-structural
+            # operators for the WHOLE fit. Use held-out (K-fold CV) R^2 instead: pure noise gives a near-zero-or-negative CV R^2 regardless of p (each fold overfits its own
+            # train split but generalizes poorly to the held-out fold), so only a GENUINE linear relationship clears the threshold. Bounded cost: still O(0.1s)-class (few
+            # folds x one LinearRegression fit each on the same subsampled Xn/yy).
             n_splits = min(5, max(2, Xn.shape[0] // 50))
             if n_splits < 2 or Xn.shape[0] < 2 * n_splits:
                 return False  # too few rows to CV meaningfully - keep the passes (correctness over speed)

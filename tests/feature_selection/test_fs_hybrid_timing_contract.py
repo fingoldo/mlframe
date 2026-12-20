@@ -1,8 +1,7 @@
 """The three things that make a cell's timing quotable: a drained memo, an anchor, and a versioned store.
 
-Each of these exists because of a way a number could be wrong while looking right. The memo drain stops an
-arm's cost being measured as a dictionary lookup; the anchor stops two machines' seconds being compared as
-though they were the same unit; the schema version stops a resume from averaging two different quantities.
+Each of these exists because of a way a number could be wrong while looking right. The memo drain stops an arm's cost being measured as a dictionary lookup; the
+anchor stops two machines' seconds being compared as though they were the same unit; the schema version stops a resume from averaging two different quantities.
 """
 
 from __future__ import annotations
@@ -84,8 +83,7 @@ def test_drain_clears_both_caches_and_verifies(monkeypatch: pytest.MonkeyPatch) 
 def test_drain_reports_unverified_when_the_clear_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     """A failed clear leaves a populated memo, so the cell's timing must be marked unusable, not published.
 
-    This is the whole point of the module. A fit that hits the memo returns the right answer instantly, so
-    nothing downstream looks wrong -- only the number is.
+    This is the whole point of the module. A fit that hits the memo returns the right answer instantly, so nothing downstream looks wrong -- only the number is.
     """
     module = _fake_mrmr_module(fit_entries=2, identity_entries=2, clear_works=False)
     monkeypatch.setitem(sys.modules, _MRMR_MODULE, module)
@@ -101,8 +99,7 @@ def test_drain_reports_unverified_when_entries_survive(monkeypatch: pytest.Monke
     """A clear that returns cleanly but leaves entries behind is still a failed drain."""
     module = _fake_mrmr_module(fit_entries=1, identity_entries=0)
     monkeypatch.setitem(sys.modules, _MRMR_MODULE, module)
-    # A cache that refills itself is the realistic version of this: another thread mid-fit writes its
-    # entry back immediately after the clear.
+    # A cache that refills itself is the realistic version of this: another thread mid-fit writes its entry back immediately after the clear.
     original = module.MRMR.clear_fit_cache
 
     def _clear_then_refill() -> int:
@@ -141,9 +138,8 @@ def test_assert_memo_drained_raises_rather_than_returning_a_bad_timing(monkeypat
 def test_anchor_is_positive_and_repeatable_within_an_order_of_magnitude() -> None:
     """The anchor must actually run and must not vary wildly on an idle-ish machine.
 
-    The tolerance is deliberately loose: this host runs many processes, and a tight bound would make the
-    test a contention detector. What it pins is that the workload is real (non-zero) and not accidentally
-    optimised away to a constant.
+    The tolerance is deliberately loose: this host runs many processes, and a tight bound would make the test a contention detector. What it pins is that the
+    workload is real (non-zero) and not accidentally optimised away to a constant.
     """
     readings = [measure_anchor() for _ in range(3)]
 

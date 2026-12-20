@@ -2,22 +2,18 @@
 
 Mirrors ``scripts/vulture_whitelist.py``'s convention (a bare name as an expression
 statement counts as a "use" in vulture's model) but scoped to tests/-only names:
-pytest fixture parameters that a test never references in its own body (the fixture's
-setup/teardown side effect IS the point), and monkeypatch/mock replacement-function
-parameters kept only to match the real function's calling signature.
+pytest fixture parameters that a test never references in its own body (the fixture's setup/teardown side effect IS the point), and monkeypatch/mock
+replacement-function parameters kept only to match the real function's calling signature.
 
-This file is never imported by test or production code, only parsed by vulture
-alongside the real target: ``vulture tests scripts/vulture_whitelist.py
+This file is never imported by test or production code, only parsed by vulture alongside the real target: ``vulture tests scripts/vulture_whitelist.py
 tests/vulture_whitelist.py``.
 """
 # ruff: noqa: B018, F821 -- every bare name below is a vulture "use" marker for an
-# intentionally-undefined name (vulture's own --make-whitelist convention); this file is
-# never imported or executed, only parsed by vulture, so ruff's real-bugs checks (useless
-# expression, undefined name) are false positives here by construction.
+# intentionally-undefined name (vulture's own --make-whitelist convention); this file is never imported or executed, only parsed by vulture, so ruff's real-bugs
+# checks (useless expression, undefined name) are false positives here by construction.
 # mypy: ignore-errors
 
-# --- pytest fixture params consumed only for their setup/teardown side effect, never
-# referenced in the test body itself (2026-08-04 vulture sweep of tests/). ---
+# --- pytest fixture params consumed only for their setup/teardown side effect, never referenced in the test body itself (2026-08-04 vulture sweep of tests/). ---
 session  # tests/conftest.py pytest_sessionfinish hook -- pytest's own hook signature
 exitstatus
 no_gpu  # tests/feature_selection/fe/gpu/test_exhaustive_device_independent.py -- monkeypatches GPU-absence
@@ -30,9 +26,8 @@ patched_pysr  # tests/training/test_fe_pysr_seed.py -- monkeypatches the vendore
 recwarn  # tests/training/test_hf_provider.py -- pytest's built-in warnings-recorder fixture
 sample_categorical_classification_data  # tests/training/test_session_fixture_immutability_extended_sensor.py -- session-scoped fixture immutability probe
 
-# --- Monkeypatch/mock/stub function params kept only to match the real function's
-# calling signature (same class as scripts/vulture_whitelist.py's "Framework-mandated /
-# documented-no-op parameter names" section, scoped to tests/). ---
+# --- Monkeypatch/mock/stub function params kept only to match the real function's calling signature (same class as scripts/vulture_whitelist.py's
+# "Framework-mandated / documented-no-op parameter names" section, scoped to tests/). ---
 constants  # test_core_infra_a_fixes.py fake_cv_func(**constants) -- CV callable signature
 init_model  # test_evaluation_fixes.py fake CatBoost fit() -- sklearn/CatBoost fit() signature parity
 window_index_name  # test_coverage_fill.py -- apply_fcn callback signature parity
@@ -85,11 +80,9 @@ tokenizer  # test_fairness_computation.py _fake_scorer -- naive_*_score(model, t
 y_i8  # test_split_njit_fallback_logs.py _boom -- real _iterative_stratification_njit(y_i8, r, seed_int) signature parity
 seed_int
 
-# --- unsatisfiable-condition findings: intentionally unreachable branches, each with its
-# own inline rationale at the call site (kept as `_NEVER_TRUE`-gated dead code, not deleted,
-# per the comment at each site -- vulture has no per-line suppression, so the branch guard
-# itself was changed from a literal `if False` to a module-level name so vulture's constant-
-# folding no longer flags it; this whitelist entry documents that decision, not a silenced name). ---
+# --- unsatisfiable-condition findings: intentionally unreachable branches, each with its own inline rationale at the call site (kept as `_NEVER_TRUE`-gated dead
+# code, not deleted, per the comment at each site -- vulture has no per-line suppression, so the branch guard itself was changed from a literal `if False` to a
+# module-level name so vulture's constant-folding no longer flags it; this whitelist entry documents that decision, not a silenced name). ---
 
 # --- tests/feature_selection/conftest.py: IS_FAST_MODE is a documented re-export (see the
 # comment directly above its import) so subdir tests can keep importing it from this conftest. ---
@@ -112,9 +105,8 @@ add_one
 # pytest fixture, requested by name in each test signature. ---
 on_windows
 
-# --- tests/feature_selection/regression/test_regression_mrmr_audit_2026_07_22.py: the monkeypatched lambda
-# stands in for ``auto_detect_group_cols(X, max_cols, caller)`` and must keep that signature, so both
-# parameters exist to be accepted and ignored. ---
+# --- tests/feature_selection/regression/test_regression_mrmr_audit_2026_07_22.py: the monkeypatched lambda stands in for ``auto_detect_group_cols(X, max_cols,
+# caller)`` and must keep that signature, so both parameters exist to be accepted and ignored. ---
 max_cols
 caller
 
@@ -131,14 +123,12 @@ raising_inverse
 # ``_bootstrap_gain_replicates`` and must accept its full keyword signature to be swapped in via monkeypatch. ---
 mi_y_reps
 
-# --- tests/training/composite/estimator/test_wrap_watchdog_oracle.py and
-# test_regression_watchdog_yscale_object_target.py: the monkeypatched predict lambda stands in for the real
-# wrapper.predict(X, inner_X=None) and must accept its full signature. ---
+# --- tests/training/composite/estimator/test_wrap_watchdog_oracle.py and test_regression_watchdog_yscale_object_target.py: the monkeypatched predict lambda
+# stands in for the real wrapper.predict(X, inner_X=None) and must accept its full signature. ---
 inner_X
 
-# --- tests/training/composite/screening/test_lgb_shared_fold_construct_is_serialised.py and
-# test_masked_fold_lgb_is_locked_and_identical.py: ``_ConcurrencyProbe``/the fake train callable stand in for
-# ``lightgbm.Dataset``/``lightgbm.train`` and must accept their full constructor/call signature. ---
+# --- tests/training/composite/screening/test_lgb_shared_fold_construct_is_serialised.py and test_masked_fold_lgb_is_locked_and_identical.py:
+# ``_ConcurrencyProbe``/the fake train callable stand in for ``lightgbm.Dataset``/``lightgbm.train`` and must accept their full constructor/call signature. ---
 free_raw_data
 num_boost_round
 
@@ -203,3 +193,21 @@ shared_mem_bytes  # tests/feature_selection/gpu/test_joint_hist_sweep_times_skew
 sidecar_oldest  # tests/utils/test_cluster29_disk_cache_protect_names.py:43 (+1 more)
 small_pool_allowed  # tests/feature_selection/filters/test_pair_floor_scaled.py:46 (+7 more)
 tile_rows  # tests/feature_selection/discretization/test_categorize_dataset_no_nan_mask.py:30
+y_test_test  # tests/evaluation/test_oracle_drift_bootstrap_decorrelator_data_fixes.py:199
+span_correction  # tests/feature_engineering/test_feature_engineering_edge_semantics.py:72
+cf_base  # tests/feature_selection/mrmr/test_fe_stage_cascade_family_stages.py:54 (+1 more)
+cf_va  # tests/feature_selection/mrmr/test_fe_stage_cascade_family_stages.py:54
+autoreset  # tests/test_colorama_init_patch_covers_package_binding.py:15
+is_partial_fit  # tests/training/test_pipeline_composite_fe_p2_fixes.py:97
+z_joint  # tests/feature_selection/fe/gates/test_three_gate_batched_cmi_splits_on_out_of_memory.py:23 (mock replacement parameter kept for the real signature)
+
+# --- 2026-12-14: replacement-function params matching the real signature, and a side-effect fixture. ---
+lookup_only  # test_auto_scorer_shared_device_block.py, test_column_scan_resident_goes_to_device.py -- frame_columns signature
+apply_fn  # test_replay_memo_shared_host_copies.py -- device_replay signature
+exact_above  # test_orthogonal_pair_filter_vectorised.py -- cached_dense_finite_corr_matrix signature
+passes_prevalence  # test_pairs_main_loop_arrays_equivalence.py -- patched method signature
+passes_maxt
+mem_size  # test_oof_warp_device_scan.py -- cupy memory hook malloc_postprocess signature
+mem_ptr
+pmem_id
+omp_loads  # test_numba_layer_pinned_before_pynndescent.py -- skip-if-omp-cannot-load fixture

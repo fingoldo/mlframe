@@ -1,14 +1,12 @@
-"""Baseline-debt wave 10: representative logging regression tests for the 18 genuine
-broad_except_swallow sites fixed across data_valuation/_propagate_gpu_ktc.py,
+"""Baseline-debt wave 10: representative logging regression tests for the 18 genuine broad_except_swallow sites fixed across data_valuation/_propagate_gpu_ktc.py,
 feature_engineering/_recursion_autotune.py, inference/_ktc_dispatch.py, signal/__init__.py,
 training/honest_diagnostics.py, training/phases.py, training/_eval_helpers.py,
 training/_feature_importances.py, training/_io_save.py, training/_training_loop.py,
 training/_uncertainty_eval.py, utils/misc.py, votenrank/_confidence_gated_blend_ktc_dispatch.py,
 training/baselines/_dummy_metrics_pick_plot.py, training/composite/bagging.py,
-training/composite/glm.py, training/composite/hpo.py, training/composite/meta.py, and
-training/composite/orthogonal.py -- one spot-check per file rather than one test per site, since
-these are uniform additive debug-log-on-failure changes with no behavior change on the success
-path (already covered by each module's existing test suite).
+training/composite/glm.py, training/composite/hpo.py, training/composite/meta.py, and training/composite/orthogonal.py -- one spot-check per file rather than
+one test per site, since these are uniform additive debug-log-on-failure changes with no behavior change on the success path (already covered by each module's
+existing test suite).
 """
 
 from __future__ import annotations
@@ -59,8 +57,7 @@ def test_recursion_autotune_code_version_logs_on_failure(caplog):
 
 
 def test_inference_ktc_dispatch_get_cache_logs_on_import_failure(caplog):
-    """``get_ktc_cache`` (shared helper, formerly a per-module ``_get_cache``) must log when the
-    pyutilz import fails."""
+    """``get_ktc_cache`` (shared helper, formerly a per-module ``_get_cache``) must log when the pyutilz import fails."""
     import sys
     from mlframe._ktc_dispatch_shared import get_ktc_cache
 
@@ -108,8 +105,7 @@ def test_honest_diagnostics_is_binary_classif_logs_on_failure(caplog):
     from mlframe.training.honest_diagnostics import _is_binary_classif
 
     class _BadDtype:
-        """An object with a `.dtype.kind` that is a non-`fc` string, forcing `np.unique` on a raw
-        object array whose comparison raises."""
+        """An object with a `.dtype.kind` that is a non-`fc` string, forcing `np.unique` on a raw object array whose comparison raises."""
 
         class _Kind:
             """A `.kind` stand-in that isn't 'f' or 'c'."""
@@ -176,10 +172,9 @@ def test_feature_importances_integrated_gradients_logs_on_coercion_failure(caplo
 
 
 def test_io_save_looks_like_training_bloat_logs_on_introspection_failure(caplog, tmp_path):
-    """`_looks_like_training_bloat`'s introspection except must log on failure. It's a closure
-    nested inside `save_mlframe_model`, reached by actually saving a payload that embeds an
-    object whose type's own `.__name__` raises (a custom metaclass overriding `__name__` as a
-    raising property), forcing the try/except inside the bloat-detection walk."""
+    """`_looks_like_training_bloat`'s introspection except must log on failure. It's a closure nested inside `save_mlframe_model`, reached by actually saving a payload
+    that embeds an object whose type's own `.__name__` raises (a custom metaclass overriding `__name__` as a raising property), forcing the try/except inside the
+    bloat-detection walk."""
     from types import SimpleNamespace
 
     from mlframe.training._io_save import save_mlframe_model
@@ -187,11 +182,9 @@ def test_io_save_looks_like_training_bloat_logs_on_introspection_failure(caplog,
     import sys
 
     class _RaisingNameMeta(type):
-        """Metaclass whose instances' class raises on `.__name__` access ONLY when the caller is
-        ``_looks_like_training_bloat`` -- ``save_mlframe_model`` also runs a pympler.asizeof
-        size-precheck before the bloat walk, which independently probes ``__name__`` on every
-        reachable object; a global one-shot counter fires there instead of in the walk we're
-        actually targeting, so gate on the immediate caller's frame instead."""
+        """Metaclass whose instances' class raises on `.__name__` access ONLY when the caller is ``_looks_like_training_bloat`` -- ``save_mlframe_model`` also runs a
+        pympler.asizeof size-precheck before the bloat walk, which independently probes ``__name__`` on every reachable object; a global one-shot counter fires there
+        instead of in the walk we're actually targeting, so gate on the immediate caller's frame instead."""
 
         def __getattribute__(cls, item):
             """Raise ``RuntimeError('boom')`` when accessed from ``_looks_like_training_bloat``."""
@@ -212,8 +205,7 @@ def test_io_save_looks_like_training_bloat_logs_on_introspection_failure(caplog,
 
 
 def test_training_loop_in_interactive_notebook_logs_on_probe_failure(caplog):
-    """`_in_interactive_notebook` must log and return False when the IPython probe fails
-    (IPython is not installed / importable in this environment)."""
+    """`_in_interactive_notebook` must log and return False when the IPython probe fails (IPython is not installed / importable in this environment)."""
     from mlframe.training._training_loop import _in_interactive_notebook
 
     with caplog.at_level(logging.DEBUG, logger="mlframe.training._training_loop"):
@@ -261,8 +253,7 @@ def test_utils_misc_restore_caller_frame_columns_logs_on_failure(caplog):
 
 
 def test_votenrank_confidence_blend_get_cache_logs_on_import_failure(caplog):
-    """``get_ktc_cache`` (shared helper, imported into the votenrank dispatch module) must log
-    when the pyutilz import fails."""
+    """``get_ktc_cache`` (shared helper, imported into the votenrank dispatch module) must log when the pyutilz import fails."""
     import sys
     import mlframe.votenrank._confidence_gated_blend_ktc_dispatch as vcd
 

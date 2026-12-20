@@ -4,12 +4,10 @@ sklearn-shaped (``fit(X, y, group_ids=...)`` + ``predict(X)``) so it slots into
 ``mlframe.training.ranking::fit_ranker`` alongside CatBoostRanker, XGBRanker, LGBMRanker.
 
 Losses:
-- RankNet (Burges 2005): pairwise BCEWithLogitsLoss on score differences. For every pair
-  (i, j) within the same query where rel_i > rel_j, minimise -log sigmoid(score_i - score_j)
-  (equivalently BCE(s_i - s_j, target=1.0)). Numerically stable - log(sigmoid) would overflow
+- RankNet (Burges 2005): pairwise BCEWithLogitsLoss on score differences. For every pair (i, j) within the same query where rel_i > rel_j, minimise -log
+  sigmoid(score_i - score_j) (equivalently BCE(s_i - s_j, target=1.0)). Numerically stable - log(sigmoid) would overflow
   for large |s_diff|.
-- ListNet (Cao 2007): listwise softmax cross-entropy between predicted top-1 distribution
-  and the relevance-induced one. O(n) per query.
+- ListNet (Cao 2007): listwise softmax cross-entropy between predicted top-1 distribution and the relevance-induced one. O(n) per query.
 
 Group-aware batching via ``GroupBatchSampler`` yields ONE query per batch (skipping queries
 with <2 docs or single-class relevance - no positive pairs possible).
@@ -21,6 +19,7 @@ import logging
 from typing import Any, List, Optional
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 import torch
 import torch.nn as nn
@@ -38,10 +37,8 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# Losses + pair-cache carved out to sibling _ranker_losses.py to drop
-# this file below the 1k-LOC monolith threshold. Re-exported here so existing
-# from mlframe.training.neural.ranker import ranknet_pairwise_loss callers
-# keep working unchanged.
+# Losses + pair-cache carved out to sibling _ranker_losses.py to drop this file below the 1k-LOC monolith threshold. Re-exported here so existing from
+# mlframe.training.neural.ranker import ranknet_pairwise_loss callers keep working unchanged.
 # ---------------------------------------------------------------------------
 from ._ranker_losses import (  # noqa: F401
     _RANKNET_MAX_PAIRS_PER_QUERY,
@@ -79,11 +76,9 @@ class _RankerDataset(Dataset):
     def __init__(self, X: np.ndarray, y: np.ndarray):
         # forward to torch Dataset base for forward-compat.
         super().__init__()
-        # audit5 memory: eager float32 conversion copies the buffer when the source is not already float32 (a
-        # 100GB frame would then double peak RAM). The row-level indexing paths here assume a resident tensor,
-        # so this stays eager -- but WARN when the resident tensor would exceed 2GB so the operator sees the
-        # cost (mirrors the byte gate in neural/data.py's TorchDataset). torch.as_tensor shares the buffer when
-        # the source is already float32, so a pre-cast X avoids the copy.
+        # audit5 memory: eager float32 conversion copies the buffer when the source is not already float32 (a 100GB frame would then double peak RAM). The row-level
+        # indexing paths here assume a resident tensor, so this stays eager -- but WARN when the resident tensor would exceed 2GB so the operator sees the cost (mirrors
+        # the byte gate in neural/data.py's TorchDataset). torch.as_tensor shares the buffer when the source is already float32, so a pre-cast X avoids the copy.
         _bytes = getattr(np.asarray(X), "nbytes", 0)
         if _bytes > 2 * 1024**3:
             logger.warning(
@@ -93,47 +88,31 @@ class _RankerDataset(Dataset):
             )
         self.X = torch.as_tensor(np.asarray(X), dtype=torch.float32)
         self.y = torch.as_tensor(np.asarray(y), dtype=torch.float32)
-        # Per-query precomputed (i_idx, j_idx) pair-index tensors, keyed by the
-        # bytes view of the sorted row-index array yielded by GroupBatchSampler.
-        # Populated by ``install_pair_index_cache`` BEFORE the DataLoader starts;
-        # leaving this attribute as None falls back to the in-loss runtime cache
-        # (tuple(rel.tolist()) key) which needs a per-call GPU->CPU sync.
+        # Per-query precomputed (i_idx, j_idx) pair-index tensors, keyed by the bytes view of the sorted row-index array yielded by GroupBatchSampler. Populated by
+        # ``install_pair_index_cache`` BEFORE the DataLoader starts; leaving this attribute as None falls back to the in-loss runtime cache (tuple(rel.tolist()) key)
+        # which needs a per-call GPU->CPU sync.
         self._pair_idx_by_query: dict[tuple, tuple] | None = None
-        # iter357: per-query precomputed batch tuple keyed by the
-        # same indices_key as ``_pair_idx_by_query``. Each entry is the EXACT
-        # return value of ``__getitems__`` for that query -- either a 4-tuple
-        # (X_slice, y_slice, i_idx, j_idx) for queries with informative pairs
-        # or a 2-tuple (X_slice, y_slice) for queries without. Indices yielded
-        # by GroupBatchSampler in queries_per_batch=1 mode repeat verbatim
-        # across epochs, so caching the (X, y) slices once shifts ~28k * (2 x
-        # tensor-index + as_tensor + dict.get) into a single dict lookup. On
-        # c0079 1M-row LTR profile, __getitems__ tottime drops 19s -> ~2s.
-        # OPT-7 multi-query mode skips this cache; its batch key is a packed
-        # multi-query union that doesn't repeat exactly across epochs.
+        # iter357: per-query precomputed batch tuple keyed by the same indices_key as ``_pair_idx_by_query``. Each entry is the EXACT return value of ``__getitems__`` for
+        # that query -- either a 4-tuple (X_slice, y_slice, i_idx, j_idx) for queries with informative pairs or a 2-tuple (X_slice, y_slice) for queries without. Indices
+        # yielded by GroupBatchSampler in queries_per_batch=1 mode repeat verbatim across epochs, so caching the (X, y) slices once shifts ~28k * (2 x tensor-index +
+        # as_tensor + dict.get) into a single dict lookup. On c0079 1M-row LTR profile, __getitems__ tottime drops 19s -> ~2s. OPT-7 multi-query mode skips this cache;
+        # its batch key is a packed multi-query union that doesn't repeat exactly across epochs.
         self._batch_by_query: dict[tuple, tuple] | None = None
-        # OPT-7: optional reference to the active batch sampler so
-        # ``__getitems__`` can read multi-query batch partition info to compose
-        # offset-corrected concatenated pair tensors. Set via
-        # ``attach_sampler``; None means legacy single-query path only.
+        # OPT-7: optional reference to the active batch sampler so ``__getitems__`` can read multi-query batch partition info to compose offset-corrected concatenated
+        # pair tensors. Set via ``attach_sampler``; None means legacy single-query path only.
         self._sampler: Optional["GroupBatchSampler"] = None
 
     def attach_sampler(self, sampler: "GroupBatchSampler") -> None:
-        """OPT-7: register the active batch sampler so multi-query batch
-        partition info is reachable from ``__getitems__``. Idempotent."""
+        """OPT-7: register the active batch sampler so multi-query batch partition info is reachable from ``__getitems__``. Idempotent."""
         self._sampler = sampler
 
     def install_pair_index_cache(self, query_slices: list[np.ndarray]) -> None:
-        """Build (i_idx, j_idx) once per query on CPU; key by ``tuple(indices)``
-        so __getitems__ can attach them at near-zero per-call cost. Avoids the
-        ``tuple(rel.tolist())`` device sync that ranknet_pairwise_loss
-        otherwise pays each batch (~80us per cuda call on n=10 queries; 540k
-        calls/30-epoch fit -> 43s saved on c0083).
+        """Build (i_idx, j_idx) once per query on CPU; key by ``tuple(indices)`` so __getitems__ can attach them at near-zero per-call cost. Avoids the
+        ``tuple(rel.tolist())`` device sync that ranknet_pairwise_loss otherwise pays each batch (~80us per cuda call on n=10 queries; 540k calls/30-epoch fit -> 43s
+        saved on c0083).
 
-        Key choice: ``tuple(indices)`` beats ``np.asarray(indices).tobytes()``
-        by ~4.5x at the microbench (0.26us vs 1.17us per __getitems__ call;
-        ~0.9s saved on a 540k-call fit). Python ints fit in CPython's small-
-        int cache for typical row-indices so tuple hashing is just N pointer
-        compares -- no allocation per call.
+        Key choice: ``tuple(indices)`` beats ``np.asarray(indices).tobytes()`` by ~4.5x at the microbench (0.26us vs 1.17us per __getitems__ call; ~0.9s saved on a
+        540k-call fit). Python ints fit in CPython's small-int cache for typical row-indices so tuple hashing is just N pointer compares -- no allocation per call.
         """
         cache: dict[tuple, tuple] = {}
         batch_cache: dict[tuple, tuple] = {}
@@ -141,14 +120,10 @@ class _RankerDataset(Dataset):
             idx_tensor = torch.as_tensor(indices, dtype=torch.long)
             rel = self.y[idx_tensor]
             if rel.dim() > 1:
-                # Multilabel y -> sum across labels matches what GBS uses to
-                # decide query inclusion. Not used by ranknet directly.
+                # Multilabel y -> sum across labels matches what GBS uses to decide query inclusion. Not used by ranknet directly.
                 continue
-            # Binary-relevance Cartesian shortcut for large per-query slices
-            # (>= _BINARY_PAIR_SHORTCUT_MIN_N). Typical fuzz queries are
-            # N=10-15 where torch.where is faster; gating preserves that
-            # path and only opts in for production-scale per-query slices
-            # where the (N, N) mask materialisation dominates.
+            # Binary-relevance Cartesian shortcut for large per-query slices (>= _BINARY_PAIR_SHORTCUT_MIN_N). Typical fuzz queries are N=10-15 where torch.where is faster;
+            # gating preserves that path and only opts in for production-scale per-query slices where the (N, N) mask materialisation dominates.
             from ._ranker_losses import (  # local import: avoid cycle at module load
                 _BINARY_PAIR_SHORTCUT_MIN_N,
                 _binary_pair_indices,
@@ -161,21 +136,15 @@ class _RankerDataset(Dataset):
                     i_idx, j_idx = torch.where(rel.unsqueeze(1) > rel.unsqueeze(0))
             else:
                 i_idx, j_idx = torch.where(rel.unsqueeze(1) > rel.unsqueeze(0))
-            # ``tuple(indices.tolist())`` is 6.3x faster than the prior
-            # ``tuple(int(v) for v in indices)`` (0.45us vs 2.85us / call at
-            # the 10-row query shape; 78ms saved on c0149 32400-call install).
-            # Same Python-int tuple shape so ``__getitems__`` ``indices_key
-            # = tuple(indices)`` hash-matches identically; .tolist() returns
-            # Python ints from numpy int64 via the C buffer protocol.
+            # ``tuple(indices.tolist())`` is 6.3x faster than the prior ``tuple(int(v) for v in indices)`` (0.45us vs 2.85us / call at the 10-row query shape; 78ms saved on
+            # c0149 32400-call install). Same Python-int tuple shape so ``__getitems__`` ``indices_key = tuple(indices)`` hash-matches identically; .tolist() returns Python
+            # ints from numpy int64 via the C buffer protocol.
             key = tuple(indices.tolist())
-            # iter357: pre-build X slice once per query. Same fancy-indexing
-            # copy that __getitems__ would do every batch, but amortised
-            # across all epochs (~10x on 10-epoch fits).
+            # iter357: pre-build X slice once per query. Same fancy-indexing copy that __getitems__ would do every batch, but amortised across all epochs (~10x on 10-epoch
+            # fits).
             x_slice = self.X[idx_tensor]
             if i_idx.numel() == 0:
-                # No informative pair; the loss returns 0 without needing
-                # pair indices. Mark with sentinel so __getitems__ can skip
-                # the runtime cache build for these too.
+                # No informative pair; the loss returns 0 without needing pair indices. Mark with sentinel so __getitems__ can skip the runtime cache build for these too.
                 cache[key] = (None, None)
                 batch_cache[key] = (x_slice, rel)
                 continue
@@ -191,14 +160,10 @@ class _RankerDataset(Dataset):
 
     def install_batch_cache_no_pairs(self, query_slices: list[np.ndarray]) -> None:
         """iter364: listnet-side counterpart to install_pair_index_cache. The
-        listnet loss doesn't need (i_idx, j_idx) pair tensors -- it only reads
-        batch[1] (relevance) -- so we cache the (X_slice, y_slice) 2-tuple
-        without paying the torch.where(rel_i > rel_j) cost. Cache shape
-        matches the no-pair sentinel branch in install_pair_index_cache so
-        __getitems__ can hit the same fast path. On c0059 1M-row LTR listnet
-        the legacy __getitems__ ran 20.07s tottime / 28140 batches (711us per
-        call doing torch.as_tensor + X[idx] + y[idx]); the cache collapses
-        each batch to a single dict.get + return."""
+        listnet loss doesn't need (i_idx, j_idx) pair tensors -- it only reads batch[1] (relevance) -- so we cache the (X_slice, y_slice) 2-tuple without paying the
+        torch.where(rel_i > rel_j) cost. Cache shape matches the no-pair sentinel branch in install_pair_index_cache so __getitems__ can hit the same fast path. On
+        c0059 1M-row LTR listnet the legacy __getitems__ ran 20.07s tottime / 28140 batches (711us per call doing torch.as_tensor + X[idx] + y[idx]); the cache
+        collapses each batch to a single dict.get + return."""
         batch_cache: dict[tuple, tuple] = {}
         for indices in query_slices:
             idx_tensor = torch.as_tensor(indices, dtype=torch.long)
@@ -217,29 +182,18 @@ class _RankerDataset(Dataset):
         return self.X[idx], self.y[idx]
 
     def __getitems__(self, indices):
-        # PyTorch >= 1.13 calls __getitems__(list_of_indices) when present
-        # instead of running [dataset[i] for i in indices] one row at a
-        # time. One batched tensor index call replaces ~11 single-row slices
-        # per query batch; ~3-3.5x faster end-to-end vs per-row + default
-        # collate (microbench, batch=11x32 floats). The matching
-        # `_ranker_passthrough_collate` below unwraps the 1-element list so
-        # the DataLoader doesn't re-stack an already-stacked batch.
-        # iter357: legacy queries_per_batch=1 hot path -- check the precomputed
-        # batch cache FIRST so the torch.as_tensor(indices, ...) + X[idx] +
-        # y[idx] work is skipped entirely on hits. On c0079 1M-row LTR the
-        # cache hits 100% of batches (indices repeat exactly across epochs),
-        # collapsing __getitems__ to a single dict.get + indices->tuple.
-        # ``tuple(indices)`` is ~4.5x faster than
-        # ``np.asarray(indices, dtype=np.int64).tobytes()`` at the typical
-        # ~10-row query shape (0.26us vs 1.17us / call) and matches the key
-        # built by install_pair_index_cache via ``tuple(indices.tolist())``.
+        # PyTorch >= 1.13 calls __getitems__(list_of_indices) when present instead of running [dataset[i] for i in indices] one row at a time. One batched tensor index
+        # call replaces ~11 single-row slices per query batch; ~3-3.5x faster end-to-end vs per-row + default collate (microbench, batch=11x32 floats). The matching
+        # `_ranker_passthrough_collate` below unwraps the 1-element list so the DataLoader doesn't re-stack an already-stacked batch. iter357: legacy queries_per_batch=1
+        # hot path -- check the precomputed batch cache FIRST so the torch.as_tensor(indices, ...) + X[idx] + y[idx] work is skipped entirely on hits. On c0079 1M-row LTR
+        # the cache hits 100% of batches (indices repeat exactly across epochs), collapsing __getitems__ to a single dict.get + indices->tuple. ``tuple(indices)`` is
+        # ~4.5x faster than ``np.asarray(indices, dtype=np.int64).tobytes()`` at the typical ~10-row query shape (0.26us vs 1.17us / call) and matches the key built by
+        # install_pair_index_cache via ``tuple(indices.tolist())``.
         if self._batch_by_query is not None and not torch.is_tensor(indices):
             indices_key = tuple(indices)
             cached_batch = self._batch_by_query.get(indices_key)
             if cached_batch is not None:
-                # OPT-7 multi-query path falls through; that path uses
-                # _sampler._batch_partition which is keyed by a packed
-                # multi-query union, not present in _batch_by_query.
+                # OPT-7 multi-query path falls through; that path uses _sampler._batch_partition which is keyed by a packed multi-query union, not present in _batch_by_query.
                 if self._sampler is None or self._sampler.queries_per_batch <= 1:
                     return [cached_batch]
         else:
@@ -251,14 +205,9 @@ class _RankerDataset(Dataset):
             idx = torch.as_tensor(indices, dtype=torch.long)
             if indices_key is None:
                 indices_key = tuple(indices)
-        # OPT-7: multi-query batch -- sampler stamped a
-        # partition table when it yielded this batch. Compose per-query
-        # pair tensors into one offset-corrected concat by adding each
-        # query's start-offset to its (i_idx, j_idx). After concat, the
-        # standard loss kernel
-        # ``softplus(-(scores[i_idx] - scores[j_idx])).mean()`` computes
-        # the cross-query loss in ONE forward+backward; each (i, j) pair
-        # is intra-query by construction so no cross-query contamination.
+        # OPT-7: multi-query batch -- sampler stamped a partition table when it yielded this batch. Compose per-query pair tensors into one offset-corrected concat by
+        # adding each query's start-offset to its (i_idx, j_idx). After concat, the standard loss kernel ``softplus(-(scores[i_idx] - scores[j_idx])).mean()`` computes
+        # the cross-query loss in ONE forward+backward; each (i, j) pair is intra-query by construction so no cross-query contamination.
         if self._sampler is not None and self._sampler.queries_per_batch > 1 and indices_key is not None and self._pair_idx_by_query is not None:
             partition = self._sampler._batch_partition.get(indices_key)
             if partition is not None:
@@ -285,9 +234,7 @@ class _RankerDataset(Dataset):
                 # All queries in batch had zero informative pairs (rare):
                 # fall through to 2-tuple shape so loss returns 0.
                 return [(self.X[idx], self.y[idx])]
-        # Legacy single-query path: attach precomputed pair indices if available.
-        # The 4-tuple shape is recognised by _ranker_passthrough_collate +
-        # training_step.
+        # Legacy single-query path: attach precomputed pair indices if available. The 4-tuple shape is recognised by _ranker_passthrough_collate + training_step.
         if self._pair_idx_by_query is not None and indices_key is not None:
             pair = self._pair_idx_by_query.get(indices_key)
             if pair is not None:
@@ -298,12 +245,9 @@ class _RankerDataset(Dataset):
 def _ranker_passthrough_collate(batch):
     """Collate that unwraps the singleton produced by ``_RankerDataset.__getitems__``.
 
-    When ``__getitems__`` returns ``[(X_batch, y_batch)]``, default_collate would
-    iterate it as a 1-element list of rows and stack each tensor into shape
-    ``(1, B, F)`` / ``(1, B)`` — wrong. This collate detects the marker shape
-    (1-element list whose sole element is a pair of >=1-D tensors with matching
-    first dim) and passes the pre-stacked batch through unchanged. Falls back to
-    default_collate for the per-row __getitem__ path used by older PyTorch.
+    When ``__getitems__`` returns ``[(X_batch, y_batch)]``, default_collate would iterate it as a 1-element list of rows and stack each tensor into shape ``(1, B,
+    F)`` / ``(1, B)`` — wrong. This collate detects the marker shape (1-element list whose sole element is a pair of >=1-D tensors with matching first dim) and
+    passes the pre-stacked batch through unchanged. Falls back to default_collate for the per-row __getitem__ path used by older PyTorch.
     """
     if (
         len(batch) == 1
@@ -324,9 +268,8 @@ def _ranker_passthrough_collate(batch):
 
 
 def _import_lightning() -> Any:
-    """Lazily import PyTorch Lightning, tolerating either the new ``lightning.pytorch`` or the legacy
-    ``pytorch_lightning`` package name, so the ``lightning`` dependency stays optional for callers that never
-    train an MLPRanker (import only fails when a ranker is actually instantiated/fit)."""
+    """Lazily import PyTorch Lightning, tolerating either the new ``lightning.pytorch`` or the legacy ``pytorch_lightning`` package name, so the ``lightning``
+    dependency stays optional for callers that never train an MLPRanker (import only fails when a ranker is actually instantiated/fit)."""
     L: Any
     try:
         import lightning.pytorch as L
@@ -336,13 +279,11 @@ def _import_lightning() -> Any:
         return L
 
 
-# Must be module-level (NOT nested inside _make_lightning_module) so PyTorch Lightning
-# can pickle the class for save_hyperparameters / ModelCheckpoint. Closure-bound classes
-# raise _pickle.PicklingError: Can't pickle ... it's not found as ...<locals>...
+# Must be module-level (NOT nested inside _make_lightning_module) so PyTorch Lightning can pickle the class for save_hyperparameters / ModelCheckpoint.
+# Closure-bound classes raise _pickle.PicklingError: Can't pickle ... it's not found as ...<locals>...
 _L_MODULE = _import_lightning()
 
-# Module-top EarlyStopping resolution: the fit-time try/except ImportError was repeated
-# on every fit call and obscured the hot-loop signal.
+# Module-top EarlyStopping resolution: the fit-time try/except ImportError was repeated on every fit call and obscured the hot-loop signal.
 try:
     from lightning.pytorch.callbacks import EarlyStopping as _EarlyStopping
 except ImportError:
@@ -355,8 +296,7 @@ except ImportError:
 class MLPRankerLightningModule(_L_MODULE.LightningModule):  # type: ignore[name-defined]  # _L_MODULE is either lightning.pytorch or pytorch_lightning, resolved at runtime; mypy can't statically type a dynamic base class
     """LightningModule for MLPRanker.
 
-    Module-level so it pickles cleanly for Lightning's checkpointing and
-    save_hyperparameters. ``network`` is excluded from save_hyperparameters (large nn.Module,
+    Module-level so it pickles cleanly for Lightning's checkpointing and save_hyperparameters. ``network`` is excluded from save_hyperparameters (large nn.Module,
     held via direct attribute assignment instead).
     """
 
@@ -381,11 +321,9 @@ class MLPRankerLightningModule(_L_MODULE.LightningModule):  # type: ignore[name-
         # 4-tuple shape ``(X, y, i_idx, j_idx)`` is the precomputed-pairs fast
         # path installed by ``_RankerDataset.install_pair_index_cache``; the
         # 2-tuple ``(X, y)`` shape stays valid for the legacy in-loss cache.
-        For ``loss_name == "ranknet"``: uses the precomputed ``(i_idx, j_idx)`` pair-index tensors when the
-        batch carries them (fast path, no device sync), else falls back to ``ranknet_pairwise_loss`` which
-        builds pairs from raw relevance on the fly. For ``loss_name == "listnet"``: computes the ListNet
-        top-1 softmax cross-entropy between predicted and relevance-induced distributions. Raises
-        ``ValueError`` for any other ``loss_name``.
+        For ``loss_name == "ranknet"``: uses the precomputed ``(i_idx, j_idx)`` pair-index tensors when the batch carries them (fast path, no device sync), else falls
+        back to ``ranknet_pairwise_loss`` which builds pairs from raw relevance on the fly. For ``loss_name == "listnet"``: computes the ListNet top-1 softmax
+        cross-entropy between predicted and relevance-induced distributions. Raises ``ValueError`` for any other ``loss_name``.
         """
         if self.loss_name == "ranknet":
             if len(batch) == 4:
@@ -400,24 +338,21 @@ class MLPRankerLightningModule(_L_MODULE.LightningModule):  # type: ignore[name-
         """Compute one training step's loss for a grouped-ranking batch (one query, or a packed multi-query
         union under OPT-7) yielded by ``GroupBatchSampler`` + ``_RankerDataset``.
 
-        ``batch`` is either the 2-tuple ``(X, y)`` or the 4-tuple ``(X, y, i_idx, j_idx)`` shape produced by
-        ``_ranker_passthrough_collate``. Runs the forward pass then ``_compute_loss`` (RankNet or ListNet).
-        Lightning backpropagates the returned loss and steps the optimizer.
+        ``batch`` is either the 2-tuple ``(X, y)`` or the 4-tuple ``(X, y, i_idx, j_idx)`` shape produced by ``_ranker_passthrough_collate``. Runs the forward pass then
+        ``_compute_loss`` (RankNet or ListNet). Lightning backpropagates the returned loss and steps the optimizer.
         """
         x = batch[0]
         scores = self.forward(x)
         loss = self._compute_loss(batch, scores)
-        # train_loss intentionally NOT logged: val_loss drives EarlyStopping and ranking
-        # metrics are computed in ranker_suite.py from per-row predict scores. self.log
+        # train_loss intentionally NOT logged: val_loss drives EarlyStopping and ranking metrics are computed in ranker_suite.py from per-row predict scores. self.log
         # dominated ~10-15% of trainer.fit wall on tiny queries in profiling.
         return loss
 
     def validation_step(self, batch, batch_idx):
         """Compute and log ``val_loss`` for one validation query batch, driving Lightning's EarlyStopping.
 
-        Mirrors ``training_step`` (same batch shapes, same ``_compute_loss`` dispatch) but runs under
-        ``torch.no_grad()`` and logs the per-epoch aggregated loss under the ``"val_loss"`` key that
-        ``_EarlyStopping(monitor="val_loss", ...)`` watches.
+        Mirrors ``training_step`` (same batch shapes, same ``_compute_loss`` dispatch) but runs under ``torch.no_grad()`` and logs the per-epoch aggregated loss under
+        the ``"val_loss"`` key that ``_EarlyStopping(monitor="val_loss", ...)`` watches.
         """
         x = batch[0]
         with torch.no_grad():
@@ -450,10 +385,8 @@ def _make_lightning_module(network: nn.Module, loss_name: str, learning_rate: fl
 class _SamplerSetEpochCallback(_L_MODULE.Callback):  # type: ignore[name-defined]  # _L_MODULE is either lightning.pytorch or pytorch_lightning, resolved at runtime; mypy can't statically type a dynamic base class
     """Call set_epoch(current_epoch) on a custom train batch_sampler.
 
-    PyTorch Lightning only auto-calls ``set_epoch`` on torch's DistributedSampler;
-    custom samplers (here: ``GroupBatchSampler``) must be advanced explicitly per
-    epoch so shuffle=True actually produces a different order across epochs. Without
-    this, every epoch processed queries in the SAME random order (seeded once at
+    PyTorch Lightning only auto-calls ``set_epoch`` on torch's DistributedSampler; custom samplers (here: ``GroupBatchSampler``) must be advanced explicitly per
+    epoch so shuffle=True actually produces a different order across epochs. Without this, every epoch processed queries in the SAME random order (seeded once at
     sampler construction) and training stalled in a local optimum.
     """
 
@@ -462,9 +395,8 @@ class _SamplerSetEpochCallback(_L_MODULE.Callback):  # type: ignore[name-defined
         self._sampler = sampler
 
     def on_train_epoch_start(self, trainer, pl_module) -> None:
-        """Lightning hook fired at the start of every training epoch; forwards ``trainer.current_epoch`` to
-        the wrapped sampler's ``set_epoch`` so ``GroupBatchSampler`` reshuffles queries each epoch (correct
-        behaviour under both single-process and DDP/multi-epoch training)."""
+        """Lightning hook fired at the start of every training epoch; forwards ``trainer.current_epoch`` to the wrapped sampler's ``set_epoch`` so ``GroupBatchSampler``
+        reshuffles queries each epoch (correct behaviour under both single-process and DDP/multi-epoch training)."""
         if hasattr(self._sampler, "set_epoch"):
             self._sampler.set_epoch(trainer.current_epoch)
 
@@ -509,19 +441,16 @@ class MLPRanker(RegressorMixin, BaseEstimator):
     Hyperparameters:
         loss_fn      : "ranknet" (default) or "listnet"
         n_estimators : epoch count (default 100). Named to match the sibling CatBoostRanker /
-                       XGBRanker / LGBMRanker booster-style constructors in this same module (see
-                       ``ranking.py``'s ``iterations`` -> ``n_estimators`` normalization); ``n_epochs``
-                       is accepted as an alias for callers coming from the ``n_epochs``-named neural
-                       regressors in ``training/neural/`` (``FieldGroupedMLPRegressor`` etc.).
+                       XGBRanker / LGBMRanker booster-style constructors in this same module (see ``ranking.py``'s ``iterations`` -> ``n_estimators`` normalization); ``n_epochs`` is
+                       accepted as an alias for callers coming from the ``n_epochs``-named neural regressors in ``training/neural/`` (``FieldGroupedMLPRegressor`` etc.).
         learning_rate: AdamW lr (default 1e-3)
         hidden_layers: tuple of hidden-layer sizes (default (64, 64))
         dropout      : (default 0.1)
         early_stopping_patience: stop when val_loss doesn't improve (default 10);
                                  None disables.
         enable_checkpointing: forwarded to Lightning Trainer (default False). Lightning's
-                              default ModelCheckpoint writes last.ckpt per epoch; pure
-                              overhead in the ranker_suite flow (joblib-serialised at end
-                              of fit). Set True for resume-capable checkpoints.
+                              default ModelCheckpoint writes last.ckpt per epoch; pure overhead in the ranker_suite flow (joblib-serialised at end of fit). Set True for resume-capable
+                              checkpoints.
     """
 
     def __init__(
@@ -542,9 +471,8 @@ class MLPRanker(RegressorMixin, BaseEstimator):
     ):
         self.loss_fn = loss_fn
         if n_epochs is not None:
-            # Alias for callers coming from the n_epochs-named neural regressors in training/neural/;
-            # n_estimators stays the canonical name (matches the booster-style CatBoostRanker/XGBRanker/
-            # LGBMRanker constructors this class is normalized alongside in ranking.py).
+            # Alias for callers coming from the n_epochs-named neural regressors in training/neural/; n_estimators stays the canonical name (matches the booster-style
+            # CatBoostRanker/XGBRanker/ LGBMRanker constructors this class is normalized alongside in ranking.py).
             n_estimators = n_epochs
         self.n_estimators = n_estimators
         self.n_epochs = n_epochs
@@ -565,42 +493,25 @@ class MLPRanker(RegressorMixin, BaseEstimator):
         self.seed = seed
         self.verbose = verbose
         self.enable_checkpointing = enable_checkpointing
-        # OPT-7: TRUE LTR batch packing. GroupBatchSampler packs
-        # N=``queries_per_batch`` queries into each yielded batch; the Dataset
-        # composes per-query (i_idx, j_idx) pair tensors with offset
-        # corrections into one concat. Net: ONE forward + ONE backward +
-        # ONE optimizer.step per packed batch instead of one per query.
-        # iter216 measured 162000 batches / epoch on c0098 LTR (~800s in
-        # optimizer.step alone); qpb=32 drops to ~5000 batches with same
-        # gradient information. SUPERSEDES OPT-6 (accumulate_grad_batches)
-        # which only amortised optimizer.step but kept forward+backward
-        # per-query -- now both are amortised. Default reverted from 32 to 1
-        # for ``accumulate_grad_batches`` since OPT-7 is the active path.
-        # Set ``queries_per_batch=1`` to revert to the legacy per-query
-        # path (e.g., for bit-exact gradient reproduction).
+        # OPT-7: TRUE LTR batch packing. GroupBatchSampler packs N=``queries_per_batch`` queries into each yielded batch; the Dataset composes per-query (i_idx, j_idx)
+        # pair tensors with offset corrections into one concat. Net: ONE forward + ONE backward + ONE optimizer.step per packed batch instead of one per query. iter216
+        # measured 162000 batches / epoch on c0098 LTR (~800s in optimizer.step alone); qpb=32 drops to ~5000 batches with same gradient information. SUPERSEDES OPT-6
+        # (accumulate_grad_batches) which only amortised optimizer.step but kept forward+backward per-query -- now both are amortised. Default reverted from 32 to 1 for
+        # ``accumulate_grad_batches`` since OPT-7 is the active path. Set ``queries_per_batch=1`` to revert to the legacy per-query path (e.g., for bit-exact gradient
+        # reproduction).
         self.queries_per_batch = queries_per_batch
-        # OPT-6: accumulate gradients across N "batches" (queries)
-        # before each optimizer.step(). The Lightning-native equivalent of
-        # explicit batch-packing across queries: each forward+backward is
-        # cheap per-query, but optimizer.step() at ~5ms/call is the dominant
-        # cost on the LTR-MLP tiny-batch (one-query-per-batch) path. iter183/
-        # 216 measured 162000 optimizer.step() calls on c0098 LTR -> 800s of
-        # 1150s wall (75%). With accumulate=32 the call count drops to ~5000
-        # for the same epochs; effective batch size becomes 32 queries
-        # (~10-50 rows/query x 32 = ~300-1600 rows per gradient update),
-        # which is well within stable-optimizer territory for AdamW + LayerNorm.
-        # accumulate_grad_batches=1 reverts to the legacy per-query update
-        # path. Set via constructor for callers that need bit-exact gradient
-        # flow vs prior behaviour (e.g., test reproducibility on a tiny
-        # query set where the 32x averaging shifts the loss surface).
+        # OPT-6: accumulate gradients across N "batches" (queries) before each optimizer.step(). The Lightning-native equivalent of explicit batch-packing across queries:
+        # each forward+backward is cheap per-query, but optimizer.step() at ~5ms/call is the dominant cost on the LTR-MLP tiny-batch (one-query-per-batch) path. iter183/
+        # 216 measured 162000 optimizer.step() calls on c0098 LTR -> 800s of 1150s wall (75%). With accumulate=32 the call count drops to ~5000 for the same epochs;
+        # effective batch size becomes 32 queries (~10-50 rows/query x 32 = ~300-1600 rows per gradient update), which is well within stable-optimizer territory for
+        # AdamW + LayerNorm. accumulate_grad_batches=1 reverts to the legacy per-query update path. Set via constructor for callers that need bit-exact gradient flow vs
+        # prior behaviour (e.g., test reproducibility on a tiny query set where the 32x averaging shifts the loss surface).
         self.accumulate_grad_batches = accumulate_grad_batches
 
     def __getstate__(self) -> dict:
-        # ``trainer_`` is a live ``lightning.pytorch.Trainer`` that references a
-        # ``WarningCache`` the mlframe save_load ``_SafeUnpickler`` allowlist blocks,
-        # so a downstream joblib.dump of a fitted MLPRanker would lose the model.
-        # Drop the trainer (rebuilt by the next fit) and move the LightningModule's
-        # parameters to CPU so the pickled state never carries a CUDA tensor.
+        # ``trainer_`` is a live ``lightning.pytorch.Trainer`` that references a ``WarningCache`` the mlframe save_load ``_SafeUnpickler`` allowlist blocks, so a
+        # downstream joblib.dump of a fitted MLPRanker would lose the model. Drop the trainer (rebuilt by the next fit) and move the LightningModule's parameters to CPU
+        # so the pickled state never carries a CUDA tensor.
         state = self.__dict__.copy()
         state["trainer_"] = None
         module = state.get("module_")
@@ -619,19 +530,16 @@ class MLPRanker(RegressorMixin, BaseEstimator):
     def _x_to_array(self, X) -> np.ndarray:
         """Coerce a sklearn-style feature input (DataFrame or array-like) to a float32 numpy array.
 
-        For a ``pd.DataFrame``, selects only numeric dtypes as defence-in-depth against callers that forgot
-        to strip qid/target columns upstream. Any other array-like is passed through ``np.asarray`` with a
-        float32 cast (matching the dtype the torch tensors in ``_RankerDataset`` are built from).
+        For a ``pd.DataFrame``, selects only numeric dtypes as defence-in-depth against callers that forgot to strip qid/target columns upstream. Any other array-like
+        is passed through ``np.asarray`` with a float32 cast (matching the dtype the torch tensors in ``_RankerDataset`` are built from).
         """
         if isinstance(X, pd.DataFrame):
             # Defence-in-depth: caller should already have removed qid/target columns.
             numeric = X.select_dtypes(include=[np.number])
             dropped = [c for c in X.columns if c not in numeric.columns]
             if dropped:
-                # A caller who forgot to strip qid/target columns is the intended case, but this equally
-                # masks a caller who forgot to ENCODE a genuine categorical feature -- the model would
-                # silently train on fewer features than intended with no signal anything was dropped. Log
-                # the names so a real encoding gap is at least visible.
+                # A caller who forgot to strip qid/target columns is the intended case, but this equally masks a caller who forgot to ENCODE a genuine categorical feature -- the
+                # model would silently train on fewer features than intended with no signal anything was dropped. Log the names so a real encoding gap is at least visible.
                 logger.warning("MLPRanker._x_to_array: dropping %d non-numeric column(s) from X: %s", len(dropped), dropped)
             return np.asarray(numeric.to_numpy(dtype=np.float32, copy=False))
         return np.asarray(X, dtype=np.float32)
@@ -668,23 +576,18 @@ class MLPRanker(RegressorMixin, BaseEstimator):
         bad = ~np.isfinite(X_arr)
         if not bad.any():
             return X_arr
-        # always copy. The prior inverse logic
-        # `X_arr.copy() if not X_arr.flags.writeable else X_arr` silently
-        # mutated the caller's writable buffer (the most common case), leaking
-        # NaN/Inf replacements back into the user's frame. Caller-aliasing is
-        # the bug class flagged by wave-38; do not propagate it here.
+        # always copy. The prior inverse logic `X_arr.copy() if not X_arr.flags.writeable else X_arr` silently mutated the caller's writable buffer (the most common
+        # case), leaking NaN/Inf replacements back into the user's frame. Caller-aliasing is the bug class flagged by wave-38; do not propagate it here.
         X_out = X_arr.copy()
-        # Broadcast the (n_features,) mean vector across rows; only NaN/Inf cells
-        # are replaced so legitimate finite values pass through untouched.
+        # Broadcast the (n_features,) mean vector across rows; only NaN/Inf cells are replaced so legitimate finite values pass through untouched.
         X_out[bad] = np.broadcast_to(means, X_arr.shape)[bad]
         return np.asarray(X_out)
 
     def _fit_scaler(self, X_arr: np.ndarray) -> None:
         """Fit per-column standard scaling (mean/std z-score) statistics on the (already-imputed) training array.
 
-        Stores ``self._scaler_mean_``/``self._scaler_std_``; constant columns (std==0) get std=1.0 so scaling
-        is a no-op there instead of producing inf/NaN. Must be fitted train-only and applied identically to
-        train/val/predict inputs via ``_apply_scaler`` so all splits share the same transform.
+        Stores ``self._scaler_mean_``/``self._scaler_std_``; constant columns (std==0) get std=1.0 so scaling is a no-op there instead of producing inf/NaN. Must be
+        fitted train-only and applied identically to train/val/predict inputs via ``_apply_scaler`` so all splits share the same transform.
 
         # NeuralNetStrategy.requires_scaling=True for a reason: AdamW + softplus
         # on raw-magnitude features (one binary 0/1 column next to a float column
@@ -698,8 +601,7 @@ class MLPRanker(RegressorMixin, BaseEstimator):
         """
         mean = X_arr.mean(axis=0)
         std = X_arr.std(axis=0)
-        # Constant columns -> std=0; substitute 1.0 so the divide is a no-op
-        # rather than producing inf or nan. The column already carries no signal.
+        # Constant columns -> std=0; substitute 1.0 so the divide is a no-op rather than producing inf or nan. The column already carries no signal.
         std = np.where(std > 0, std, 1.0)
         self._scaler_mean_ = mean.astype(np.float32, copy=False)
         self._scaler_std_ = std.astype(np.float32, copy=False)
@@ -718,9 +620,8 @@ class MLPRanker(RegressorMixin, BaseEstimator):
     def _build_train_loader(self, X_arr: np.ndarray, y_arr: np.ndarray, group_ids) -> tuple[_RankerDataset, GroupBatchSampler, DataLoader]:
         """Build the training dataset, query sampler and DataLoader (with the per-query pair/batch caches installed); return all three."""
         train_ds = _RankerDataset(X_arr, y_arr)
-        # OPT-7: pack queries_per_batch queries per gradient update. ranknet
-        # loss needs precomputed per-query (i_idx, j_idx); the multi-query
-        # path needs both. listnet falls back to single-query.
+        # OPT-7: pack queries_per_batch queries per gradient update. ranknet loss needs precomputed per-query (i_idx, j_idx); the multi-query path needs both. listnet
+        # falls back to single-query.
         _train_qpb = max(1, int(self.queries_per_batch)) if (self.loss_fn == "ranknet" and y_arr.ndim == 1) else 1
         train_sampler = GroupBatchSampler(
             group_ids=np.asarray(group_ids), relevance=y_arr,
@@ -732,19 +633,14 @@ class MLPRanker(RegressorMixin, BaseEstimator):
                 "MLPRanker.fit: zero usable training queries (every query has <2 docs OR "
                 "single-class relevance). Increase rows per query OR ensure y has graded values."
             )
-        # Precompute per-query pair-index tensors on CPU so __getitems__ can
-        # attach them to each batch and the loss skips the tuple(rel.tolist())
-        # device sync on every call. Only enabled for ranknet (listnet doesn't
-        # need pair indices); skips when relevance is multilabel since the loss
-        # falls back to the legacy path on those.
+        # Precompute per-query pair-index tensors on CPU so __getitems__ can attach them to each batch and the loss skips the tuple(rel.tolist()) device sync on every
+        # call. Only enabled for ranknet (listnet doesn't need pair indices); skips when relevance is multilabel since the loss falls back to the legacy path on those.
         if self.loss_fn == "ranknet" and y_arr.ndim == 1:
             train_ds.install_pair_index_cache(train_sampler._query_slices)
             if _train_qpb > 1:
                 train_ds.attach_sampler(train_sampler)
         elif self.loss_fn == "listnet" and y_arr.ndim == 1:
-            # iter364: listnet doesn't need pair indices but still benefits
-            # from the (X_slice, y_slice) batch cache that collapses
-            # __getitems__ to one dict.get per epoch.
+            # iter364: listnet doesn't need pair indices but still benefits from the (X_slice, y_slice) batch cache that collapses __getitems__ to one dict.get per epoch.
             train_ds.install_batch_cache_no_pairs(train_sampler._query_slices)
         train_loader = DataLoader(
             train_ds,
@@ -783,15 +679,11 @@ class MLPRanker(RegressorMixin, BaseEstimator):
 
     def _build_trainer(self, callbacks: list):
         """Create the Lightning ``Trainer`` for ``fit`` from the estimator hyper-parameters and the given callbacks."""
-        # _L_MODULE is the module-level resolved lightning package; the prior per-fit
-        # ``_import_lightning()`` call re-resolved it on every fit (cheap but tarnishes
-        # the audit signal for "lazy import inside hot loop"). Reuse the module top result.
+        # _L_MODULE is the module-level resolved lightning package; the prior per-fit ``_import_lightning()`` call re-resolved it on every fit (cheap but tarnishes the
+        # audit signal for "lazy import inside hot loop"). Reuse the module top result.
         L = _L_MODULE
-        # CUDA-broken-host guard: probe a 1-element allocation before
-        # Lightning auto-selects ``cuda``. On hosts where the CUDA libs are
-        # present but the runtime can't open a context (CURAND init fail /
-        # illegal memory access on first model_to_device), Lightning's
-        # ``accelerator='auto'`` crashes deep inside the strategy setup.
+        # CUDA-broken-host guard: probe a 1-element allocation before Lightning auto-selects ``cuda``. On hosts where the CUDA libs are present but the runtime can't open
+        # a context (CURAND init fail / illegal memory access on first model_to_device), Lightning's ``accelerator='auto'`` crashes deep inside the strategy setup.
         # Falling back to CPU keeps the ranker fit-able everywhere.
         from ._base_tensor_helpers import safe_accelerator
         trainer = L.Trainer(
@@ -803,12 +695,9 @@ class MLPRanker(RegressorMixin, BaseEstimator):
             callbacks=callbacks,
             num_sanity_val_steps=0,
             check_val_every_n_epoch=1,
-            # ModelCheckpoint default is dead weight in the suite (joblib-serialised) and
-            # emits "Checkpoint directory exists and is not empty" UserWarning across LTR runs.
+            # ModelCheckpoint default is dead weight in the suite (joblib-serialised) and emits "Checkpoint directory exists and is not empty" UserWarning across LTR runs.
             enable_checkpointing=self.enable_checkpointing,
-            # OPT-6: see __init__ docstring -- amortizes
-            # optimizer.step() cost across N batches (queries). 1 = legacy
-            # per-query update; 32 = batched gradient update.
+            # OPT-6: see __init__ docstring -- amortizes optimizer.step() cost across N batches (queries). 1 = legacy per-query update; 32 = batched gradient update.
             accumulate_grad_batches=max(1, int(self.accumulate_grad_batches)),
         )
         return trainer
@@ -825,30 +714,20 @@ class MLPRanker(RegressorMixin, BaseEstimator):
     ):
         """Fit the ranker.
 
-        ``cat_features`` is accepted for signature symmetry with other rankers; categorical
-        columns must already be numeric-encoded by the caller (MLPRanker doesn't support
-        raw categoricals).
+        ``cat_features`` is accepted for signature symmetry with other rankers; categorical columns must already be numeric-encoded by the caller (MLPRanker doesn't
+        support raw categoricals).
         """
-        # drop global RNG mutations -- they silently
-        # overwrote caller's torch/numpy stream and broke reproducibility for any
-        # sibling code in the same process. Downstream consumers already use
-        # local generators (lines 224 + 488/509: np.random.default_rng(self.seed)
-        # and the per-sampler seed kwarg); the only remaining torch RNG surface
-        # is model init / DataLoader shuffle, which honour torch.Generator passed
-        # through Lightning's `seed_everything(workers=False)`-equivalent contract.
-        # If the caller wants global torch determinism they call torch.manual_seed
-        # themselves before calling fit.
+        # drop global RNG mutations -- they silently overwrote caller's torch/numpy stream and broke reproducibility for any sibling code in the same process. Downstream
+        # consumers already use local generators (lines 224 + 488/509: np.random.default_rng(self.seed) and the per-sampler seed kwarg); the only remaining torch RNG
+        # surface is model init / DataLoader shuffle, which honour torch.Generator passed through Lightning's `seed_everything(workers=False)`-equivalent contract. If the
+        # caller wants global torch determinism they call torch.manual_seed themselves before calling fit.
 
-        # Seed the network weight-init / dropout draws so two fit() calls with the same `seed` are
-        # bit-identical, as the constructor's own docstring promises -- pre-fix only GroupBatchSampler's
-        # query-shuffle order (a local numpy RNG, per the note above) was seeded; torch's global
-        # RNG (weight init / dropout) drew from whatever process-wide state happened to exist at call
-        # time. Save/restore (not a permanent torch.manual_seed) keeps this from polluting sibling code in
-        # the same process, honouring the original "no global RNG mutation" concern while still
-        # making THIS estimator's own repeated fit() calls reproducible.
-        # NaN relevance labels: torch comparisons with NaN silently drop those pairs from training. Refuse them here, before the
-        # global RNG is touched (audit 40-F22).
-        if not np.all(np.isfinite(np.asarray(y, dtype=np.float64))):
+        # Seed the network weight-init / dropout draws so two fit() calls with the same `seed` are bit-identical, as the constructor's own docstring promises -- pre-fix
+        # only GroupBatchSampler's query-shuffle order (a local numpy RNG, per the note above) was seeded; torch's global RNG (weight init / dropout) drew from whatever
+        # process-wide state happened to exist at call time. Save/restore (not a permanent torch.manual_seed) keeps this from polluting sibling code in the same process,
+        # honouring the original "no global RNG mutation" concern while still making THIS estimator's own repeated fit() calls reproducible.
+        # NaN relevance labels: torch comparisons with NaN silently drop those pairs from training. Refuse them here, before the global RNG is touched (audit 40-F22).
+        if not all_finite(np.asarray(y, dtype=np.float64)):
             raise ValueError("MLPRanker.fit: relevance labels y contain NaN or inf; drop or impute those rows first.")
         _prior_torch_rng_state = torch.get_rng_state()
         _prior_cuda_rng_state = torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
@@ -860,10 +739,8 @@ class MLPRanker(RegressorMixin, BaseEstimator):
             n_features = X_arr.shape[1]
             # Column names and order are part of the schema: predict must see the same columns in the same order (audit 40-F22).
             self.feature_names_in_ = [str(c) for c in X.columns] if hasattr(X, "columns") else None
-            # Fit imputer + scaler on train statistics before applying to train/val/predict;
-            # the same column means and z-score parameters are reused across all splits so
-            # OOF / OOS see the same transform. Order matters: impute first (NaN -> mean)
-            # so the scaler's std isn't poisoned by skipped NaN cells.
+            # Fit imputer + scaler on train statistics before applying to train/val/predict; the same column means and z-score parameters are reused across all splits so OOF
+            # / OOS see the same transform. Order matters: impute first (NaN -> mean) so the scaler's std isn't poisoned by skipped NaN cells.
             self._fit_imputer(X_arr)
             X_arr = self._apply_imputer(X_arr)
             self._fit_scaler(X_arr)
@@ -910,13 +787,9 @@ class MLPRanker(RegressorMixin, BaseEstimator):
             torch.set_rng_state(_prior_torch_rng_state)
             if _prior_cuda_rng_state is not None:
                 torch.cuda.set_rng_state_all(_prior_cuda_rng_state)
-        # iter357: the per-query batch caches built by install_pair_index_cache
-        # are only useful during fit. Lightning's Trainer retains a reference
-        # to train_ds via the DataLoader; without explicit cleanup those
-        # ~18k pair tensors + X-slice tensors get joblib.dump'd downstream
-        # (+114s on c0079 1M-row LTR profile). Nulling the dict releases the
-        # tensors for GC and reduces the pickled MLPRanker to its essential
-        # state (network weights + hparams).
+        # iter357: the per-query batch caches built by install_pair_index_cache are only useful during fit. Lightning's Trainer retains a reference to train_ds via the
+        # DataLoader; without explicit cleanup those ~18k pair tensors + X-slice tensors get joblib.dump'd downstream (+114s on c0079 1M-row LTR profile). Nulling the
+        # dict releases the tensors for GC and reduces the pickled MLPRanker to its essential state (network weights + hparams).
         train_ds._pair_idx_by_query = None
         train_ds._batch_by_query = None
         if val_loader is not None and val_ds is not None:
@@ -930,8 +803,7 @@ class MLPRanker(RegressorMixin, BaseEstimator):
         """Return per-row scores (1-D, higher=more relevant)."""
         check_is_fitted(self)
         X_arr = self._x_to_array(X)
-        # Feature count must match the fitted schema before any transform; a mismatch used to fail deep in the scaler or
-        # score garbage (audit 40-F22).
+        # Feature count must match the fitted schema before any transform; a mismatch used to fail deep in the scaler or score garbage (audit 40-F22).
         if X_arr.shape[1] != self.n_features_in_:
             raise ValueError(f"MLPRanker.predict: got {X_arr.shape[1]} features, fitted with {self.n_features_in_}.")
         _fitted_names = getattr(self, "feature_names_in_", None)

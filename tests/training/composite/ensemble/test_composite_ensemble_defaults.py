@@ -1,10 +1,8 @@
 """Regression: CompositeTargetDiscoveryConfig defaults must not silently
 fit an in-sample-stacked ensemble.
 
-Pre-fix: ``cross_target_ensemble_strategy="nnls_stack"`` (stacker) combined
-with ``oof_holdout_frac=0.0`` meant NNLS fit on TRAIN component predictions
-where each component had effectively memorised its training rows. Classic
-stacking leak.
+Pre-fix: ``cross_target_ensemble_strategy="nnls_stack"`` (stacker) combined with ``oof_holdout_frac=0.0`` meant NNLS fit on TRAIN component predictions where
+each component had effectively memorised its training rows. Classic stacking leak.
 """
 
 from __future__ import annotations

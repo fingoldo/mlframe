@@ -1,77 +1,55 @@
-"""Layer 81: LASSO (L1) coefficient-based ranking for hybrid
-orth-poly FE.
+"""Layer 81: LASSO (L1) coefficient-based ranking for hybrid orth-poly FE.
 
 Why this layer
 --------------
 
-Layers 21 / 65-74 score candidate engineered columns via mutual-information
-or dependence metrics (plug-in MI, KSG k-NN MI, copula MI, dCor, HSIC,
-JMIM, TC, CMIM). All of those are NON-PARAMETRIC: they make no assumption
-about the functional form linking candidate to ``y``; they reward any
-statistical dependence.
+Layers 21 / 65-74 score candidate engineered columns via mutual-information or dependence metrics (plug-in MI, KSG k-NN MI, copula MI, dCor, HSIC, JMIM, TC,
+CMIM). All of those are NON-PARAMETRIC: they make no assumption about the functional form linking candidate to ``y``; they reward any statistical dependence.
 
-L1-regularised linear regression (Lasso, Tibshirani 1996) is the dual
-PARAMETRIC approach. We stack the raw and engineered columns into one
+L1-regularised linear regression (Lasso, Tibshirani 1996) is the dual PARAMETRIC approach. We stack the raw and engineered columns into one
 design matrix, fit a single Lasso, and rank features by ``|coef|``.
-Engineered columns whose linear contribution to ``y`` survives the L1
-shrinkage are SELECTED; columns the L1 path drives to exactly zero are
-REJECTED.
+Engineered columns whose linear contribution to ``y`` survives the L1 shrinkage are SELECTED; columns the L1 path drives to exactly zero are REJECTED.
 
 What Lasso wins / loses against MI
 ----------------------------------
 
-* WINS on linear-additive signals. When ``y = a * He_2(x_1) + b * He_3(x_2)``
-  (orth-poly engineered columns enter the target ADDITIVELY and linearly),
-  Lasso recovers ``(a, b)`` directly and ranks the two columns by their
-  contribution magnitude. MI estimators on the same fixture rank them
-  correctly too, but Lasso gives a sharper margin against noise columns
-  because L1 explicitly drives noise coefficients to zero.
+* WINS on linear-additive signals. When ``y = a * He_2(x_1) + b * He_3(x_2)`` (orth-poly engineered columns enter the target ADDITIVELY and linearly), Lasso
+  recovers ``(a, b)`` directly and ranks the two columns by their contribution magnitude. MI estimators on the same fixture rank them correctly too, but Lasso
+  gives a sharper margin against noise columns because L1 explicitly drives noise coefficients to zero.
 
-* LOSES on non-monotone, non-linear targets that have ZERO Pearson
-  correlation but non-zero MI: ``y = cos(x)`` is the canonical example.
+* LOSES on non-monotone, non-linear targets that have ZERO Pearson correlation but non-zero MI: ``y = cos(x)`` is the canonical example.
   ``|cov(cos(x), x)|`` is small (cosine is even-symmetric on standard
-  Gaussian x), so Lasso drives the linear coefficient to zero and the
-  column drops out. The plug-in MI on the same column posts a large
-  value because mutual information is invariant under monotone
+  Gaussian x), so Lasso drives the linear coefficient to zero and the column drops out. The plug-in MI on the same column posts a large value because mutual
+  information is invariant under monotone
   transformations of either variable AND captures the |cos(x)| pattern
-  through binning. This is the documented LIMITATION of Lasso pre-
-  selection - the COST of the parametric assumption.
+  through binning. This is the documented LIMITATION of Lasso pre-selection - the COST of the parametric assumption.
 
-The two pre-selection paths are COMPLEMENTARY - a user can opt into
-both and union the winners. Production tilts toward Lasso when the
-ground-truth signal is known to be linear-additive (price / quantity
-forecasts, additive utility models), MI when the signal is unknown
-or known to be non-monotone (anomaly detection, oscillatory targets).
+The two pre-selection paths are COMPLEMENTARY - a user can opt into both and union the winners. Production tilts toward Lasso when the ground-truth signal is
+known to be linear-additive (price / quantity forecasts, additive utility models), MI when the signal is unknown or known to be non-monotone (anomaly detection,
+oscillatory targets).
 
 Why this is "Lasso PRE-SELECTION", not "Lasso feature engineering"
 ------------------------------------------------------------------
 
-The L1 path here REPLACES the MI ranking inside the hybrid orth-poly
-pipeline. The orth-poly basis generator (``He_n``, ``L_n``, ``T_n``,
-``L^Lag_n``) still emits exactly the same engineered VALUES Layer 21
-ships - only the SCORING (and therefore the selection) changes. So
-recipe replay uses the existing ``orth_univariate`` kind; no new replay
-infrastructure is needed.
+The L1 path here REPLACES the MI ranking inside the hybrid orth-poly pipeline. The orth-poly basis generator (``He_n``, ``L_n``, ``T_n``, ``L^Lag_n``) still
+emits exactly the same engineered VALUES Layer 21 ships - only the SCORING (and therefore the selection) changes. So recipe replay uses the existing
+``orth_univariate`` kind; no new replay infrastructure is needed.
 
 Standardisation
 ---------------
 
-Lasso is NOT scale-invariant: a column with std=100 and a column with
-std=0.01 carrying identical predictive content will receive coefficients
-that differ by 4 orders of magnitude. We standardise (``StandardScaler``)
-the stacked design matrix BEFORE the Lasso fit by default so the
+Lasso is NOT scale-invariant: a column with std=100 and a column with std=0.01 carrying identical predictive content will receive coefficients that differ by 4
+orders of magnitude. We standardise (``StandardScaler``) the stacked design matrix BEFORE the Lasso fit by default so the
 ``|coef|`` ranking is comparable across columns. ``standardize=False``
 preserves the raw scale for callers who pre-standardised upstream.
 
 Recipe replay
 -------------
 
-Each emitted column is backed by an ``orth_univariate`` recipe - the
-SAME kind Layers 21 / 65-74 use - because the engineered VALUES are
-bit-equal; only the SCORING differs.
+Each emitted column is backed by an ``orth_univariate`` recipe - the SAME kind Layers 21 / 65-74 use - because the engineered VALUES are bit-equal; only the
+SCORING differs.
 
-NOT wired into ``MRMR.fit`` by default - opt-in via
-``fe_hybrid_orth_lasso_enable=True`` on the MRMR ctor.
+NOT wired into ``MRMR.fit`` by default - opt-in via ``fe_hybrid_orth_lasso_enable=True`` on the MRMR ctor.
 """
 from __future__ import annotations
 
@@ -119,19 +97,15 @@ def _fit_lasso_abs_coefs(  # unused-ok: the coordinate-descent solver is determi
 ) -> np.ndarray:
     """Fit Lasso(alpha) on the stacked design matrix and return ``|coef|``.
 
-    Returns shape ``(n_features,)``. Constant columns receive coefficient
-    zero by construction (the StandardScaler would divide by zero - we
-    short-circuit by replacing constant columns with zeros before scaling).
-    Handles binary y by treating it as a regression target on
-    ``{0.0, 1.0}``: Lasso of indicator-coded y against the design matrix
+    Returns shape ``(n_features,)``. Constant columns receive coefficient zero by construction (the StandardScaler would divide by zero - we short-circuit by
+    replacing constant columns with zeros before scaling). Handles binary y by treating it as a regression target on ``{0.0, 1.0}``: Lasso of indicator-coded y
+    against the design matrix
     has the same |coef| ranking as the canonical logistic-Lasso path at
-    the typical sample sizes / signal strengths Layer 21's downstream
-    gates work with, AND is dramatically cheaper.
-    Multiclass y (>2 discrete classes) is one-hot/binarised and a Lasso is
+    the typical sample sizes / signal strengths Layer 21's downstream gates work with, AND is dramatically cheaper. Multiclass y (>2 discrete classes) is
+    one-hot/binarised and a Lasso is
     fit per class indicator; the per-feature score is the MAX ``|coef|``
-    across the one-vs-rest fits. This is invariant to class-label
-    ordinality, unlike regressing on the raw ordinal class integers (which
-    would let a meaningless label ordering drive selection).
+    across the one-vs-rest fits. This is invariant to class-label ordinality, unlike regressing on the raw ordinal class integers (which would let a meaningless
+    label ordering drive selection).
     """
     X_arr = np.asarray(X_stack, dtype=np.float64)  # Intentional float64: standardising a float32 cast loses columns with a large offset
     y_raw = np.asarray(y).ravel()
@@ -176,31 +150,24 @@ def score_features_by_lasso_coef(
         Original source columns (used to compute the per-source baseline
         ``|coef|``). Positionally aligned with ``y``.
     engineered_X : DataFrame
-        Output of :func:`generate_univariate_basis_features`. Column names
-        carry the ``"{source}__{basis_code}{degree}"`` suffix so the
-        baseline can be looked up by source.
+        Output of :func:`generate_univariate_basis_features`. Column names carry the ``"{source}__{basis_code}{degree}"`` suffix so the baseline can be looked up by
+        source.
     y : array-like (n,)
-        Target. Continuous, binary {0, 1}, or multiclass. Multiclass
-        (>2 discrete classes) is binarised one-vs-rest and the per-feature
+        Target. Continuous, binary {0, 1}, or multiclass. Multiclass (>2 discrete classes) is binarised one-vs-rest and the per-feature
         score is the MAX ``|coef|`` across the per-class Lasso fits, so the
-        ranking is invariant to the arbitrary class-label ordering (binary
-        remains the dominant production path).
+        ranking is invariant to the arbitrary class-label ordering (binary remains the dominant production path).
     alpha : float
-        Lasso L1 strength. Higher -> sparser support, more candidates
-        driven to zero. Default 0.01 matches the orth-poly fixture SNR.
+        Lasso L1 strength. Higher -> sparser support, more candidates driven to zero. Default 0.01 matches the orth-poly fixture SNR.
     standardize : bool
-        Whether to z-score the design matrix before the fit. Lasso is
-        not scale-invariant; standardising is the canonical recipe for
+        Whether to z-score the design matrix before the fit. Lasso is not scale-invariant; standardising is the canonical recipe for
         ranking by ``|coef|``.
 
     Returns
     -------
     DataFrame with columns ``[engineered_col, source_col, baseline_mi,
     engineered_mi, uplift]`` sorted by ``engineered_mi`` (= |coef|)
-    descending. Column names use ``baseline_mi`` / ``engineered_mi`` for
-    cross-layer consistency with Layers 21 / 65 / 66 / 67; the VALUES
-    are absolute Lasso coefficients (not MI), and the ranking semantics
-    are identical (higher = better).
+    descending. Column names use ``baseline_mi`` / ``engineered_mi`` for cross-layer consistency with Layers 21 / 65 / 66 / 67; the VALUES are absolute Lasso
+    coefficients (not MI), and the ranking semantics are identical (higher = better).
     """
     if len(raw_X) != len(engineered_X):
         raise ValueError(
@@ -216,9 +183,8 @@ def score_features_by_lasso_coef(
             "engineered_mi", "uplift",
         ])
     # Single Lasso on the JOINT stack so the |coef| values are comparable
-    # across raw and engineered columns. (Two separate Lasso fits would
-    # double-count the shared linear signal and bias the uplift ratio.)
-    # f64 kept: covariance/coordinate-descent stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype.
+    # across raw and engineered columns. (Two separate Lasso fits would double-count the shared linear signal and bias the uplift ratio.) f64 kept:
+    # covariance/coordinate-descent stability (f32 sums lose precision here) - NOT routed through _crit_np_dtype.
     stack_arr = stack_columns([
         # Intentional float64: the sklearn Lasso solver runs in float64; the design is cast there either way
         raw_X.to_numpy(dtype=np.float64),
@@ -254,9 +220,8 @@ def score_features_by_lasso_coef(
     df = pd.DataFrame(rows)
     if not df.empty:
         # Primary ranking by raw |coef| magnitude: a column the L1 path
-        # admitted with high weight is more useful than a column with
-        # high RATIO of low absolute weights. This differs from the MI
-        # variants (which rank by uplift) because uplift is symmetric in
+        # admitted with high weight is more useful than a column with high RATIO of low absolute weights. This differs from the MI variants (which rank by uplift) because
+        # uplift is symmetric in
         # the denominator while |coef| is a direct quality score.
         df = df.sort_values(
             ["engineered_mi", "uplift"], ascending=[False, False],
@@ -279,9 +244,7 @@ def hybrid_orth_mi_lasso_fe(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Lasso-coefficient variant of :func:`hybrid_orth_mi_fe`.
 
-    Replaces the plug-in quantile-binned MI estimator with absolute
-    L1-regularised linear-regression coefficients and applies a two-gate
-    selection:
+    Replaces the plug-in quantile-binned MI estimator with absolute L1-regularised linear-regression coefficients and applies a two-gate selection:
 
     1. relative: ``|coef_eng| / |coef_source_raw| >= min_uplift`` - the
        engineered column must improve on the raw source's own linear
@@ -293,12 +256,9 @@ def hybrid_orth_mi_lasso_fe(
        Lasso drives noise coefficients to EXACTLY zero, so a column with
        ``|coef| == 0`` is a noise reject by construction.
 
-    The non-monotone LOSS (the documented expected behaviour): if the
-    target is ``y = cos(x_1)``, every engineered column receives a Lasso
-    coefficient of zero because Pearson correlation between cosine of
-    Gaussian and Gaussian is zero. Lasso-pre-selection is the wrong
-    scorer for that fixture; the user should pick a non-parametric
-    Layer 21 / 65-74 variant instead.
+    The non-monotone LOSS (the documented expected behaviour): if the target is ``y = cos(x_1)``, every engineered column receives a Lasso coefficient of zero
+    because Pearson correlation between cosine of Gaussian and Gaussian is zero. Lasso-pre-selection is the wrong scorer for that fixture; the user should pick a
+    non-parametric Layer 21 / 65-74 variant instead.
 
     Returns
     -------
@@ -328,10 +288,8 @@ def hybrid_orth_mi_lasso_fe(
     raw_baselines = scores["baseline_mi"].to_numpy()
     max_raw_baseline = float(raw_baselines.max()) if raw_baselines.size else 0.0
     legacy_floor = float(min_abs_mi_frac) * max(0.0, max_raw_baseline)
-    # L1 floor: columns Lasso drove to EXACTLY zero are guaranteed
-    # noise rejects; they never enter the qualified set regardless of the
-    # uplift ratio (uplift = 0 / 0 is undefined / inf; the strict
-    # ``engineered_mi > 0`` gate is the safety net).
+    # L1 floor: columns Lasso drove to EXACTLY zero are guaranteed noise rejects; they never enter the qualified set regardless of the uplift ratio (uplift = 0 / 0 is
+    # undefined / inf; the strict ``engineered_mi > 0`` gate is the safety net).
     qualified = scores[(scores["engineered_mi"] > 0.0) & (scores["engineered_mi"] >= legacy_floor) & (scores["uplift"] >= float(min_uplift))]
     winners = qualified.head(int(top_k))
     keep = list(winners["engineered_col"])
@@ -353,14 +311,10 @@ def hybrid_orth_mi_lasso_fe_with_recipes(
     standardize: bool = True,
     random_state: int = 0,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_lasso_fe` plus a list of
-    ``orth_univariate`` recipes - one per appended column - so that
-    ``MRMR.transform`` can recompute each engineered column on test data
-    without re-running the Lasso fit.
+    """Same as :func:`hybrid_orth_mi_lasso_fe` plus a list of ``orth_univariate`` recipes - one per appended column - so that ``MRMR.transform`` can recompute each
+    engineered column on test data without re-running the Lasso fit.
 
-    Recipes are byte-identical to Layer 21 because the engineered VALUES
-    are byte-identical - only the SCORING (and therefore the selection)
-    differs.
+    Recipes are byte-identical to Layer 21 because the engineered VALUES are byte-identical - only the SCORING (and therefore the selection) differs.
     """
     from .engineered_recipes import build_orth_univariate_recipe
     from ._orthogonal_univariate_fe import _evaluate_basis_column

@@ -1,22 +1,16 @@
 """Microbench: per-class one-hot build in report_probabilistic_model_perf.
 
-The multiclass one-vs-rest label matrix at the GPU batch-AUC fastpath is
-built as ``np.column_stack([(targets == c).astype(int8) for c in classes])``
--- K passes over an N-vector + K temporaries + a column_stack copy. The
-vectorized form maps labels to 0..K-1 once and scatters into a single
-(N, K) int8 buffer with one fancy-index write.
+The multiclass one-vs-rest label matrix at the GPU batch-AUC fastpath is built as ``np.column_stack([(targets == c).astype(int8) for c in classes])`` -- K
+passes over an N-vector + K temporaries + a column_stack copy. The vectorized form maps labels to 0..K-1 once and scatters into a single (N, K) int8 buffer with
+one fancy-index write.
 
 Run: python -m mlframe.training._benchmarks.bench_report_one_hot
 
 REJECT (measured, multi-size): at the report regime the labels are RAW
-(``classes`` come from model.classes_ / np.unique(targets), not 0..K-1), so
-the scatter form MUST first map label->column. With the map included the
-scatter LOSES: n=100k/K=5 col_stack=873us vs best scatter (searchsorted)
-2511us = 0.35x (3x slower); n=10k/K=3 = 0.29x. searchsorted only wins at
-n=500k/K=20 (1.32x). The lead's "855->591us" win is the NO-MAP 0..K-1 case
-(``out[arange,y]=1``): pure=985us vs col_stack=1369us = 1.4x -- but that
-path does not apply here. The build runs ONCE per report (not in the
-per-class loop), so even a 0.4ms saving is <0.5% of report wall. Not
+(``classes`` come from model.classes_ / np.unique(targets), not 0..K-1), so the scatter form MUST first map label->column. With the map included the scatter
+LOSES: n=100k/K=5 col_stack=873us vs best scatter (searchsorted) 2511us = 0.35x (3x slower); n=10k/K=3 = 0.29x. searchsorted only wins at n=500k/K=20 (1.32x).
+The lead's "855->591us" win is the NO-MAP 0..K-1 case (``out[arange,y]=1``): pure=985us vs col_stack=1369us = 1.4x -- but that path does not apply here. The
+build runs ONCE per report (not in the per-class loop), so even a 0.4ms saving is <0.5% of report wall. Not
 shipped: a K int8 == + column_stack is already cache-friendly and cheap;
 the 2D random-index scatter is the slow part.
 """
@@ -35,8 +29,7 @@ def build_column_stack(targets: np.ndarray, classes) -> np.ndarray:
 def build_vectorized(targets: np.ndarray, classes) -> np.ndarray:
     """Scatter path: label->index map once, single fancy-index write.
 
-    Rows whose label is not in ``classes`` get an all-zero one-hot row,
-    matching column_stack (no comparison would be True for them).
+    Rows whose label is not in ``classes`` get an all-zero one-hot row, matching column_stack (no comparison would be True for them).
     """
     n = targets.shape[0]
     k = len(classes)
@@ -52,8 +45,7 @@ def build_vectorized(targets: np.ndarray, classes) -> np.ndarray:
 
 
 def build_searchsorted(targets: np.ndarray, classes) -> np.ndarray:
-    """Map labels to column index via searchsorted on the sorted class array,
-    then one masked fancy-index scatter. No Python per-class loop."""
+    """Map labels to column index via searchsorted on the sorted class array, then one masked fancy-index scatter. No Python per-class loop."""
     n = targets.shape[0]
     k = len(classes)
     cls = np.asarray(classes)
@@ -72,9 +64,8 @@ def build_searchsorted(targets: np.ndarray, classes) -> np.ndarray:
 
 
 def build_searchsorted_allvalid(targets: np.ndarray, classes) -> np.ndarray:
-    """Variant skipping the validity mask when caller guarantees every
-    target is a known class (the report path: classes derive from the
-    targets / model.classes_, so every target IS a class)."""
+    """Variant skipping the validity mask when caller guarantees every target is a known class (the report path: classes derive from the targets / model.classes_, so
+    every target IS a class)."""
     k = len(classes)
     cls = np.asarray(classes)
     order = np.argsort(cls, kind="stable")

@@ -1,22 +1,16 @@
 """Meta-test: ctx-derived kwargs MUST be forwarded to inner-function call sites.
 
-Complements `test_setup_configuration_propagation.py` (which guards the
-**constructor layer**: public-API kwarg -> ctx slot). This guards the
-**call-site layer**: ctx slot -> inner-function kwarg at the orchestrator call.
+Complements `test_setup_configuration_propagation.py` (which guards the **constructor layer**: public-API kwarg -> ctx slot). This guards the **call-site
+layer**: ctx slot -> inner-function kwarg at the orchestrator call.
 
-The bug class this catches: an inner function (e.g. ``score_ensemble``,
-``compute_oof_holdout_predictions``, ``RecurrentClassifierWrapper.fit``,
-``compute_dummy_baselines``) ACCEPTS a kwarg like ``group_ids`` / ``sample_weight`` /
-``time_ordering`` -- but the orchestrator that has the corresponding ctx slot
-forgets to pass it. The inner function silently uses its default (None ->
-"no group awareness", "i.i.d. rows", "random shuffle"). Behavioural tests don't
-catch this: the model still trains, metrics still look plausible. Per-function
-unit tests don't catch this either: they call the inner fn with explicit kwargs.
+The bug class this catches: an inner function (e.g. ``score_ensemble``, ``compute_oof_holdout_predictions``, ``RecurrentClassifierWrapper.fit``,
+``compute_dummy_baselines``) ACCEPTS a kwarg like ``group_ids`` / ``sample_weight`` / ``time_ordering`` -- but the orchestrator that has the corresponding ctx
+slot forgets to pass it. The inner function silently uses its default (None -> "no group awareness", "i.i.d. rows", "random shuffle"). Behavioural tests don't
+catch this: the model still trains, metrics still look plausible. Per-function unit tests don't catch this either: they call the inner fn with explicit kwargs.
 The gap is at the boundary.
 
-The check parses the orchestrator modules and inspects the syntax tree: a contract names the
-callee, the keyword it must receive and the expression that feeds it, so renaming a comment or
-reflowing a call does not matter but dropping or re-pointing the keyword does.
+The check parses the orchestrator modules and inspects the syntax tree: a contract names the callee, the keyword it must receive and the expression that feeds
+it, so renaming a comment or reflowing a call does not matter but dropping or re-pointing the keyword does.
 """
 
 from __future__ import annotations

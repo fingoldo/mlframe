@@ -3,16 +3,10 @@ Tests for the phase-A2 :class:`EmbeddingProvider` structured config.
 
 Coverage:
   * Construction with `kind` literal validation.
-  * `from_uri` parsing -- happy path AND malformed URIs (per round-2
-    test agent's correction: ``hf://model?device=cuda:0`` is RFC 3986
-    valid, NOT malformed).
-  * `signature` is stable across runs and does not include resolved
-    secret values (round-3 R2-6).
-  * `resolve_secrets` swaps `env:VAR` indirections, raises on missing
-    env var.
-  * `model_dump(scrub_secrets=True)` (default) masks secret-looking
-    keys; `__repr__` likewise so debugger / Sentry doesn't leak
-    creds (round-3 U-R2-28).
+  * `from_uri` parsing -- happy path AND malformed URIs (per round-2 test agent's correction: ``hf://model?device=cuda:0`` is RFC 3986 valid, NOT malformed).
+  * `signature` is stable across runs and does not include resolved secret values (round-3 R2-6).
+  * `resolve_secrets` swaps `env:VAR` indirections, raises on missing env var.
+  * `model_dump(scrub_secrets=True)` (default) masks secret-looking keys; `__repr__` likewise so debugger / Sentry doesn't leak creds (round-3 U-R2-28).
 """
 
 from __future__ import annotations
@@ -71,8 +65,7 @@ class TestFromUri:
         assert p.params == {}
 
     def test_hf_with_query_params(self):
-        # Note: per round-2 test agent's correction, the ``cuda:0``
-        # colon-in-query is RFC 3986 valid, NOT malformed.
+        # Note: per round-2 test agent's correction, the ``cuda:0`` colon-in-query is RFC 3986 valid, NOT malformed.
         """Hf with query params."""
         p = EmbeddingProvider.from_uri("hf://BAAI/bge-small-en-v1.5?device=cuda:0&dtype=fp16")
         assert p.kind == "huggingface"
@@ -94,9 +87,8 @@ class TestFromUri:
         assert p.model == "all-MiniLM-L6-v2"
 
     def test_onnx_local_path(self):
-        # Note: ONNX URIs to local files use a single leading slash;
-        # absolute Windows paths via from_uri are an explicit non-goal
-        # for v1 (round-3 R2-4 surface). Document via test:
+        # Note: ONNX URIs to local files use a single leading slash; absolute Windows paths via from_uri are an explicit non-goal for v1 (round-3 R2-4 surface). Document
+        # via test:
         """Onnx local path."""
         p = EmbeddingProvider.from_uri("onnx://path/to/model.onnx")
         assert p.kind == "onnx"
@@ -160,9 +152,7 @@ class TestSignature:
         assert p1.signature != p2.signature
 
     def test_signature_does_NOT_change_with_secret_value(self):
-        """Round-3 R2-6: changing api_key value (e.g. env-var swap)
-        MUST NOT invalidate cache. Signature scrubs secrets before
-        hashing."""
+        """Round-3 R2-6: changing api_key value (e.g. env-var swap) MUST NOT invalidate cache. Signature scrubs secrets before hashing."""
         p1 = EmbeddingProvider(
             kind="openai",
             model="x",
@@ -235,8 +225,7 @@ class TestScrubSecrets:
         assert "***" in repr(p)
 
     def test_str_masks_api_key(self):
-        """str(provider) must also scrub secrets: pydantic.BaseModel defines its own
-        __str__ that does NOT fall back to __repr__, so overriding only __repr__ left
+        """str(provider) must also scrub secrets: pydantic.BaseModel defines its own __str__ that does NOT fall back to __repr__, so overriding only __repr__ left
         str()/f-strings/%s-logging printing the raw unscrubbed params."""
         p = EmbeddingProvider(
             kind="openai",
@@ -260,9 +249,7 @@ class TestScrubSecrets:
         assert d["params"]["dimensions"] == 256
 
     def test_model_dump_unscrubbed_for_runtime_handoff(self):
-        """When loading the actual provider we need the real key.
-        ``scrub_secrets=False`` exposes it -- only call from inside
-        the provider acquire() flow."""
+        """When loading the actual provider we need the real key. ``scrub_secrets=False`` exposes it -- only call from inside the provider acquire() flow."""
         p = EmbeddingProvider(
             kind="openai",
             model="x",

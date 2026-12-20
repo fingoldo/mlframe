@@ -1,8 +1,7 @@
 """Sensor: trainer post-fit tail carve into ``_calib_oof_outputs.py``.
 
-Verifies re-export identity AND calls into the moved bodies (calib/OOF outputs +
-confidence-analysis dispatch) so a missing import would fail at runtime, not pass
-an import-only check.
+Verifies re-export identity AND calls into the moved bodies (calib/OOF outputs + confidence-analysis dispatch) so a missing import would fail at runtime, not
+pass an import-only check.
 """
 
 from __future__ import annotations

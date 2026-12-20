@@ -1,8 +1,7 @@
 """Append-only parquet store + canonical-JSON helpers for ParamOracle.
 
-Carved from ``_param_oracle.py`` so the parent stays under the LOC ceiling.
-The store mirrors KernelTuningCache's concurrency-safe merge-on-write; the
-sort-keys JSON serialiser keys oracle rows. Re-exported from the parent.
+Carved from ``_param_oracle.py`` so the parent stays under the LOC ceiling. The store mirrors KernelTuningCache's concurrency-safe merge-on-write; the sort-keys
+JSON serialiser keys oracle rows. Re-exported from the parent.
 """
 from __future__ import annotations
 
@@ -43,16 +42,12 @@ def stable_json(obj: Any) -> str:
 class _ParquetStore:
     """Append-only parquet store with concurrency-safe writes.
 
-    Mirrors ``KernelTuningCache._save``: writes go to a per-PROCESS temp
-    shard then merge into the canonical store under a ``filelock`` advisory
-    lock with an atomic ``os.replace``. If ``filelock`` is unavailable we
-    still serialise within-process via a re-read-merge-write but accept the
-    cross-process race (documented, same degradation policy as the kernel
-    cache).
+    Mirrors ``KernelTuningCache._save``: writes go to a per-PROCESS temp shard then merge into the canonical store under a ``filelock`` advisory lock with an atomic
+    ``os.replace``. If ``filelock`` is unavailable we still serialise within-process via a re-read-merge-write but accept the cross-process race (documented, same
+    degradation policy as the kernel cache).
 
     Aggregation: rows with the same ``(fn_name, host, fp_bucket_json,
-    param_combo_json)`` are folded to a single row whose ``objective_json``
-    holds the per-key MEDIAN and ``n_obs`` the total observation count.
+    param_combo_json)`` are folded to a single row whose ``objective_json`` holds the per-key MEDIAN and ``n_obs`` the total observation count.
 
     Bind the store to ``store_path``, creating its parent directory.
     """
@@ -154,8 +149,7 @@ class _ParquetStore:
 
     @staticmethod
     def _aggregate(rows: list[dict]) -> list[dict]:
-        """Fold rows on (fn_name, host, fp_bucket_json, param_combo_json),
-        median-aggregating each objective metric and summing n_obs."""
+        """Fold rows on (fn_name, host, fp_bucket_json, param_combo_json), median-aggregating each objective metric and summing n_obs."""
         from collections import defaultdict
         groups: dict[tuple, list[dict]] = defaultdict(list)
         for r in rows:
@@ -190,12 +184,9 @@ class _ParquetStore:
                 w = int(r.get("n_obs", 1) or 1)
                 for mk, mv in obj.items():
                     if isinstance(mv, (int, float)) and not isinstance(mv, bool):
-                        # Carry the (value, weight) PAIR rather than replicating the value `n_obs` times.
-                        # `n_obs` accumulates monotonically across every append and `_aggregate` runs over all
-                        # existing rows on each one, so a row whose count had reached ~500k built a 500k-element
-                        # Python float list per metric per row -- gigabytes across a few dozen keys, and a
-                        # multi-second stall INSIDE the cross-process file lock, blocking every other process
-                        # appending to the same store.
+                        # Carry the (value, weight) PAIR rather than replicating the value `n_obs` times. `n_obs` accumulates monotonically across every append and `_aggregate` runs over
+                        # all existing rows on each one, so a row whose count had reached ~500k built a 500k-element Python float list per metric per row -- gigabytes across a few dozen
+                        # keys, and a multi-second stall INSIDE the cross-process file lock, blocking every other process appending to the same store.
                         metric_vals.setdefault(mk, []).append((float(mv), max(1, w)))
             # Known approximation (audit 29-F14, documented choice): aggregated rows keep only the median and n_obs, so a later append takes a
             # median of medians and the result depends on the batching of appends. An exact fix keeps the (value, weight) pairs per metric,
@@ -217,8 +208,7 @@ class _ParquetStore:
 def _weighted_median(pairs: "list[tuple[float, int]]") -> float:
     """Median of ``value`` weighted by integer ``weight``, computed from the pairs without expanding them.
 
-    Same result as taking the median of the expanded list, in O(k log k) on the number of DISTINCT rows rather
-    than O(sum of weights) time AND memory.
+    Same result as taking the median of the expanded list, in O(k log k) on the number of DISTINCT rows rather than O(sum of weights) time AND memory.
     """
     if not pairs:
         return float("nan")

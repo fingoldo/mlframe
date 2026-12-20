@@ -1,12 +1,10 @@
-"""Regression sensor for S47: ``_filter_polars_cat_features_by_dtype`` must be hoisted out of
-the per-weight loop in ``_phase_train_one_target_body``.
+"""Regression sensor for S47: ``_filter_polars_cat_features_by_dtype`` must be hoisted out of the per-weight loop in ``_phase_train_one_target_body``.
 
 The function result depends only on (prepared_train schema, _cat_features), both invariant across
 weights. Re-calling it inside the weight loop pays a per-col dtype check on every iteration.
 
-The hoist landed in an earlier wave. This sensor pins the location so a refactor that re-inlines
-the call back into the weight loop (e.g. moving it into ``current_model_params`` build) trips a
-clear failure rather than a silent perf regression.
+The hoist landed in an earlier wave. This sensor pins the location so a refactor that re-inlines the call back into the weight loop (e.g. moving it into
+``current_model_params`` build) trips a clear failure rather than a silent perf regression.
 """
 
 from __future__ import annotations

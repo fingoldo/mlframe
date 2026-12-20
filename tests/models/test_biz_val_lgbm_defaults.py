@@ -1,10 +1,8 @@
 """biz_value + unit tests for ``models.default_lgbm_params`` (``extra_trees=True`` by default).
 
-The win: on a synthetic regression dataset with many correlated/noisy features and a large tree count —
-exactly the regime Ubiquant's 7th place team reported the gain in ("steady improvement when the number of
-trees goes large") — LightGBM's randomized-split-threshold ``extra_trees`` mode measurably reduces held-out
-RMSE vs the LightGBM default (greedy-best-split trees), averaged across several seeds to avoid a single-run
-coin flip.
+The win: on a synthetic regression dataset with many correlated/noisy features and a large tree count — exactly the regime Ubiquant's 7th place team reported
+the gain in ("steady improvement when the number of trees goes large") — LightGBM's randomized-split-threshold ``extra_trees`` mode measurably reduces held-out
+RMSE vs the LightGBM default (greedy-best-split trees), averaged across several seeds to avoid a single-run coin flip.
 """
 
 from __future__ import annotations
@@ -21,9 +19,8 @@ def _make_correlated_noisy_regression(n_train: int, n_test: int, seed: int):
     """Helper: Make correlated noisy regression."""
     rng = np.random.default_rng(seed)
     n = n_train + n_test
-    # 4 informative latent factors, each duplicated into 5 noisy correlated observed columns (20 cols
-    # total) plus 15 pure-noise columns -- the "many correlated + noisy features" regime where greedy-
-    # best-split trees repeatedly pick near-identical splits across trees (correlated ensemble).
+    # 4 informative latent factors, each duplicated into 5 noisy correlated observed columns (20 cols total) plus 15 pure-noise columns -- the "many correlated +
+    # noisy features" regime where greedy-best-split trees repeatedly pick near-identical splits across trees (correlated ensemble).
     latents = rng.standard_normal((n, 4))
     correlated_cols = []
     for k in range(4):
@@ -62,9 +59,8 @@ def test_biz_val_extra_trees_reduces_holdout_rmse_at_large_tree_count():
     for seed in range(n_seeds):
         X_train, y_train, X_test, y_test = _make_correlated_noisy_regression(1500, 1500, seed=seed)
 
-        # n_jobs=1: default_lgbm_params' own n_jobs=-1 default fights every other CI xdist worker's
-        # own n_jobs=-1 LightGBM fit for the same handful of runner cores -- confirmed as the cause
-        # of an intermittent 900s pytest-timeout on this test (2026-08-27, py3.14 CI leg).
+        # n_jobs=1: default_lgbm_params' own n_jobs=-1 default fights every other CI xdist worker's own n_jobs=-1 LightGBM fit for the same handful of runner cores --
+        # confirmed as the cause of an intermittent 900s pytest-timeout on this test (2026-08-27, py3.14 CI leg).
         params_extra = default_lgbm_params(n_estimators=600, extra_trees=True, random_state=seed, n_jobs=1)
         model_extra = lgb.LGBMRegressor(**params_extra)
         model_extra.fit(X_train, y_train)
@@ -88,9 +84,8 @@ def test_biz_val_extra_trees_reduces_holdout_rmse_at_large_tree_count():
 
 
 def test_biz_val_default_lgbm_params_auto_extra_trees_adapts_to_tree_count():
-    """``auto_extra_trees=True`` must flip ``extra_trees`` off below the measured floor (where it actively
-    hurts) and on at/above it (where it measurably helps), tracking real held-out RMSE rather than just the
-    static flag -- reuses the same correlated/noisy-features regime as the static ``extra_trees`` win above.
+    """``auto_extra_trees=True`` must flip ``extra_trees`` off below the measured floor (where it actively hurts) and on at/above it (where it measurably helps),
+    tracking real held-out RMSE rather than just the static flag -- reuses the same correlated/noisy-features regime as the static ``extra_trees`` win above.
     """
     n_seeds = 6
     small_n_estimators = 30  # well under AUTO_EXTRA_TREES_MIN_N_ESTIMATORS -- extra_trees measured to LOSE here.
@@ -140,10 +135,9 @@ def test_default_lgbm_params_auto_extra_trees_is_opt_in():
     baseline_large = default_lgbm_params(n_estimators=300)
     assert baseline_small["extra_trees"] is True
     assert baseline_large["extra_trees"] is True
-    # `default_lgbm_params() == default_lgbm_params()` compares the function to ITSELF: it can only fail if the
-    # function is nondeterministic, and says nothing about the documented contract -- that OMITTING
-    # `auto_extra_trees` leaves the static default unchanged. Compare the omitted call against the explicit
-    # default instead, which is the comparison the docstring describes.
+    # `default_lgbm_params() == default_lgbm_params()` compares the function to ITSELF: it can only fail if the function is nondeterministic, and says nothing about
+    # the documented contract -- that OMITTING `auto_extra_trees` leaves the static default unchanged. Compare the omitted call against the explicit default instead,
+    # which is the comparison the docstring describes.
     _omitted = default_lgbm_params()
     _explicit_off = default_lgbm_params(auto_extra_trees=False)
     assert _omitted == _explicit_off, (

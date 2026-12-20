@@ -18,10 +18,9 @@ logger = logging.getLogger("mlframe.training.pipeline._pipeline_extensions")
 
 def _rw_apply(_fn, _df, _rw_cols):
     """Apply a row-wise-stats function to _df's pinned columns and join the result back on."""
-    # ``keep_cols`` pinning upstream intersects with each split's own columns, so a raw
-    # column genuinely missing from val/test (rather than typo'd) can leave that split with
-    # fewer pinned columns than train -- re-intersect ``_rw_cols`` against the actual frame
-    # here so a per-split KeyError never fires instead of raising into the caller.
+    # ``keep_cols`` pinning upstream intersects with each split's own columns, so a raw column genuinely missing from val/test (rather than typo'd) can leave that
+    # split with fewer pinned columns than train -- re-intersect ``_rw_cols`` against the actual frame here so a per-split KeyError never fires instead of raising
+    # into the caller.
     if _df is None or not isinstance(_df, pd.DataFrame) or _df.shape[1] == 0:
         return _df
     _new = _fn(_df, [c for c in _rw_cols if c in _df.columns])
@@ -47,13 +46,10 @@ def _apply_row_wise_summary_stats(train, val, test, config, verbose, _rw_cols):
         return row_wise_summary_stats(_d, **_kwargs)
 
     try:
-        # ATOMIC across train/val/test: computed into locals first and only reassigned once
-        # ALL THREE succeed. A per-split exception (e.g. an all-NaN column unique to one
-        # split, seen more often on a composite-discovered target's transformed y/X than the
-        # original target's) previously left whichever split(s) executed before the raise
-        # WITH the new columns and the rest WITHOUT them -- schema-drifting the fitted
-        # pre_pipeline's imputer against a later split, surfaced live as sklearn's "Feature
-        # names should match those that were passed during fit".
+        # ATOMIC across train/val/test: computed into locals first and only reassigned once ALL THREE succeed. A per-split exception (e.g. an all-NaN column unique to one
+        # split, seen more often on a composite-discovered target's transformed y/X than the original target's) previously left whichever split(s) executed before the
+        # raise WITH the new columns and the rest WITHOUT them -- schema-drifting the fitted pre_pipeline's imputer against a later split, surfaced live as sklearn's
+        # "Feature names should match those that were passed during fit".
         _train_rw = _rw_apply(_summary_stats_for, train, _rw_cols)
         _val_rw = _rw_apply(_summary_stats_for, val, _rw_cols)
         _test_rw = _rw_apply(_summary_stats_for, test, _rw_cols)
@@ -73,11 +69,9 @@ def _apply_row_wise_extreme_columns(train, val, test, config, verbose, _rw_cols,
     from mlframe.feature_engineering.row_wise_extremality import row_wise_top_k_extreme_columns
     _rw_k_raw = getattr(config, "row_wise_extreme_columns_k", None)
     _rw_k = int(_rw_k_raw) if _rw_k_raw is not None else 3
-    # Rank against a reference fixed on TRAIN rather than within each split. Ranking within the
-    # frame made the feature depend on which rows were present: train, val and test were each
-    # ranked against themselves, and a single row scored at predict time is its own median, so
-    # every score collapsed to 0.0 -- a train/serve skew in a default-on feature. Set
-    # ``row_wise_extreme_columns_fit_reference=False`` for the historical batch-relative score.
+    # Rank against a reference fixed on TRAIN rather than within each split. Ranking within the frame made the feature depend on which rows were present: train, val
+    # and test were each ranked against themselves, and a single row scored at predict time is its own median, so every score collapsed to 0.0 -- a train/serve skew
+    # in a default-on feature. Set ``row_wise_extreme_columns_fit_reference=False`` for the historical batch-relative score.
     _rw_reference = None
     if getattr(config, "row_wise_extreme_columns_fit_reference", True) and isinstance(train, pd.DataFrame):
         try:
@@ -95,16 +89,12 @@ def _apply_row_wise_extreme_columns(train, val, test, config, verbose, _rw_cols,
     def _extreme_scores_only(_df, _cols):
         """Numeric-only slice of ``row_wise_top_k_extreme_columns`` output -- drops the ``topK_column`` name columns (object dtype), which would otherwise break the numeric-only contract the sklearn-bridge enforces on every downstream step (scaler / kbins / polynomial / dim_reducer).
 
-        ``row_wise_top_k_extreme_columns`` internally clips ``k`` to the number of columns it was
-        actually given (``k = min(k, n_cols)``); since ``_cols`` is ``_rw_cols`` RE-INTERSECTED
-        against THIS split's own columns (see ``_rw_apply``'s docstring), a split with fewer
-        eligible columns than another split -- e.g. train missing a raw column that val/test
-        still have -- silently produces FEWER ``topN_score`` columns than the other splits,
-        schema-drifting the fitted pre_pipeline's imputer against a later split with more
-        columns (surfaced live: "Feature names should match" at test-transform time, train fit
-        without ``row_extreme_top3_score`` while test carried it). Always request the SAME
-        ``_rw_k`` and pad any missing ``topN_score`` slot with NaN so every split's output width
-        is identical regardless of how many of ``_rw_cols`` that split actually had.
+        ``row_wise_top_k_extreme_columns`` internally clips ``k`` to the number of columns it was actually given (``k = min(k, n_cols)``); since ``_cols`` is
+        ``_rw_cols`` RE-INTERSECTED against THIS split's own columns (see ``_rw_apply``'s docstring), a split with fewer eligible columns than another split -- e.g.
+        train missing a raw column that val/test still have -- silently produces FEWER ``topN_score`` columns than the other splits, schema-drifting the fitted
+        pre_pipeline's imputer against a later split with more columns (surfaced live: "Feature names should match" at test-transform time, train fit without
+        ``row_extreme_top3_score`` while test carried it). Always request the SAME ``_rw_k`` and pad any missing ``topN_score`` slot with NaN so every split's output
+        width is identical regardless of how many of ``_rw_cols`` that split actually had.
         """
         _out = row_wise_top_k_extreme_columns(_df, columns=_cols, k=_rw_k, reference=_rw_reference)
         if not isinstance(_out, pd.DataFrame):  # an assert here would vanish under python -O
@@ -121,8 +111,7 @@ def _apply_row_wise_extreme_columns(train, val, test, config, verbose, _rw_cols,
         return _result[[f"row_extreme_top{_i}_score" for _i in range(1, _rw_k + 1)]]
 
     try:
-        # ATOMIC across train/val/test -- see the matching comment in the summary-stats
-        # block above for why a partial per-split application schema-drifts the fitted
+        # ATOMIC across train/val/test -- see the matching comment in the summary-stats block above for why a partial per-split application schema-drifts the fitted
         # pre_pipeline.
         _train_rw = _rw_apply(_extreme_scores_only, train, _rw_cols)
         _val_rw = _rw_apply(_extreme_scores_only, val, _rw_cols)
@@ -139,18 +128,15 @@ def apply_row_wise_steps(train: Any, val: Any, test: Any, config: Any, verbose: 
     """Run the row-wise steps on train/val/test and return ``(train, val, test, n_columns_before)``.
 
     ``out_row_wise_replay``, when given, receives what predict needs to reproduce these columns exactly:
-    ``"columns"``, the pinned numeric column list the steps were computed over (fixed here, after the numeric filter
-    and the all-null drop - re-deriving it from the serving frame's dtypes brought back a column that was all-null on
-    train and so never entered any statistic, shifting every row_summary_* value with no warning), and
-    ``"extreme_columns_reference"``, the fitted extremality reference as lists (it travels through persisted metadata;
-    predict rebuilds float64 arrays). Without the reference predict re-ranks within the serving batch, where a single
-    row is its own median and every extremality score is 0.0.
+    ``"columns"``, the pinned numeric column list the steps were computed over (fixed here, after the numeric filter and the all-null drop - re-deriving it from the
+    serving frame's dtypes brought back a column that was all-null on train and so never entered any statistic, shifting every row_summary_* value with no warning),
+    and ``"extreme_columns_reference"``, the fitted extremality reference as lists (it travels through persisted metadata; predict rebuilds float64 arrays). Without
+    the reference predict re-ranks within the serving batch, where a single row is its own median and every extremality score is 0.0.
     """
-    # Row-wise summary stats / top-k extreme columns (step 1.5). Purely additive, generic per-row
-    # aggregates over the already-numeric column subset -- no dataset-specific column names or entity
-    # IDs required, so both default ON (see PreprocessingExtensionsConfig docstring + DEFAULTS_CHANGELOG.md).
-    # Computed on the SAME pinned numeric column list across train/val/test (``_rw_cols``, fixed from
-    # train BEFORE either step adds its own new columns) so all three splits stay schema-aligned.
+    # Row-wise summary stats / top-k extreme columns (step 1.5). Purely additive, generic per-row aggregates over the already-numeric column subset -- no
+    # dataset-specific column names or entity IDs required, so both default ON (see PreprocessingExtensionsConfig docstring + DEFAULTS_CHANGELOG.md). Computed on the
+    # SAME pinned numeric column list across train/val/test (``_rw_cols``, fixed from train BEFORE either step adds its own new columns) so all three splits stay
+    # schema-aligned.
     _pre_row_wise_ncols = train.shape[1]
     if isinstance(train, pd.DataFrame) and train.shape[1] > 0 and (
         getattr(config, "row_wise_summary_stats_enabled", False) or getattr(config, "row_wise_extreme_columns_enabled", False)

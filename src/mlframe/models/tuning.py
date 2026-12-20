@@ -1,16 +1,13 @@
 """Hyperparameter candidate sampling/filtering utilities plus a CatBoost-specific ML-guided trial suggestion system.
 
-Provides a rule-based constraint DSL (``check_condition``/``check_rules``) for filtering out invalid hyperparameter
-combinations produced by sklearn's ``ParameterSampler`` (``generate_valid_candidates``), and ``ParamsOptimizer`` /
-``CatboostParamsOptimizer``, which learn from past trial results stored in a DB (via ``pyutilz.db``) to bias future
-candidate sampling toward promising regions of CatBoost's hyperparameter space using a CatBoost surrogate model.
+Provides a rule-based constraint DSL (``check_condition``/``check_rules``) for filtering out invalid hyperparameter combinations produced by sklearn's
+``ParameterSampler`` (``generate_valid_candidates``), and ``ParamsOptimizer`` / ``CatboostParamsOptimizer``, which learn from past trial results stored in a DB
+(via ``pyutilz.db``) to bias future candidate sampling toward promising regions of CatBoost's hyperparameter space using a CatBoost surrogate model.
 
-Thin re-export facade (monolith split, CLAUDE.md "sibling re-export" convention): the actual
-implementations live in ``_tuning_types.py`` (``MLTaskType``/``HashableDict``), ``tuning_rules.py``
-(the rule DSL + ``ParamsOptimizer``), and ``tuning_catboost.py`` (``CatboostParamsOptimizer``) --
-split three ways specifically to avoid an import cycle: ``CatboostParamsOptimizer`` needs
-``ParamsOptimizer`` as a base class, and ``ParamsOptimizer`` needs the rule-DSL functions, so neither
-sibling can import back through this facade without cycling.
+Thin re-export facade (monolith split, CLAUDE.md "sibling re-export" convention): the actual implementations live in ``_tuning_types.py``
+(``MLTaskType``/``HashableDict``), ``tuning_rules.py`` (the rule DSL + ``ParamsOptimizer``), and ``tuning_catboost.py`` (``CatboostParamsOptimizer``) -- split
+three ways specifically to avoid an import cycle: ``CatboostParamsOptimizer`` needs ``ParamsOptimizer`` as a base class, and ``ParamsOptimizer`` needs the
+rule-DSL functions, so neither sibling can import back through this facade without cycling.
 """
 
 from __future__ import annotations

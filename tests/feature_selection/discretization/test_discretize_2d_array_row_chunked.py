@@ -1,16 +1,13 @@
 """Tests for the row-chunked GPU fallback in ``discretize_2d_array``'s CUDA dispatch.
 
-Companion to ``test_discretize_2d_array_vram_guard.py`` (which pins the VRAM pre-flight check). Per
-explicit user feedback, a VRAM-insufficient rejection should not just fall back to slow CPU when a
-row-chunked GPU pass could still deliver most of the GPU speed win. Two methods, two different
-correctness stories:
+Companion to ``test_discretize_2d_array_vram_guard.py`` (which pins the VRAM pre-flight check). Per explicit user feedback, a VRAM-insufficient rejection should
+not just fall back to slow CPU when a row-chunked GPU pass could still deliver most of the GPU speed win. Two methods, two different correctness stories:
 
 * ``uniform``: EXACT. Column min/max are genuinely reducible across row-chunks (running min/max), so the
   row-chunked result must be BIT-IDENTICAL to the full-upload CUDA kernel.
-* ``quantile``: APPROXIMATE by construction (exact quantiles need the full column's order statistics,
-  which isn't reducible across row-chunks). Bin edges come from a GPU-resident random subsample instead.
-  Per the project's documented FE/MRMR exception, the bar here is closeness/selection-equivalence, not
-  bit-identity -- validated via a high match-fraction + small max-code-drift assertion, not ``==``.
+* ``quantile``: APPROXIMATE by construction (exact quantiles need the full column's order statistics, which isn't reducible across row-chunks). Bin edges come
+  from a GPU-resident random subsample instead. Per the project's documented FE/MRMR exception, the bar here is closeness/selection-equivalence, not bit-identity
+  -- validated via a high match-fraction + small max-code-drift assertion, not ``==``.
 """
 
 from __future__ import annotations
@@ -36,12 +33,10 @@ pytestmark = pytest.mark.skipif(
 
 
 def _cuda_available() -> bool:
-    """True only when BOTH the driver/hardware reports CUDA available AND the ``cupy`` package
-    (what discretize_2d_array_cuda actually imports) is installed in this environment. Checking
-    only ``is_cuda_available()`` (driver/hardware presence) let TestRealHardware run-and-fail with
-    a plain ``RuntimeError: cupy not installed`` on a box with a CUDA-capable GPU but no cupy in
-    this particular venv -- a real, reproducible skip-guard/dependency mismatch, not a hardware
-    or discretize_2d_array_cuda bug."""
+    """True only when BOTH the driver/hardware reports CUDA available AND the ``cupy`` package (what discretize_2d_array_cuda actually imports) is installed in this
+    environment. Checking only ``is_cuda_available()`` (driver/hardware presence) let TestRealHardware run-and-fail with a plain ``RuntimeError: cupy not
+    installed`` on a box with a CUDA-capable GPU but no cupy in this particular venv -- a real, reproducible skip-guard/dependency mismatch, not a hardware or
+    discretize_2d_array_cuda bug."""
     try:
         from pyutilz.core.pythonlib import is_cuda_available
 
@@ -58,11 +53,9 @@ def _cuda_available() -> bool:
 
 @pytest.fixture(autouse=True)
 def _no_ambient_gpu_disable(monkeypatch):
-    """Immunize this file's fully-mocked dispatch tests against the host/CI runner's ambient
-    ``CUDA_VISIBLE_DEVICES``/``MLFRAME_DISABLE_GPU`` -- see the identical fixture in
-    ``test_batch_pair_mi_gpu_vram_guard.py`` for the full root-cause writeup (``gpu_globally_disabled()``
-    silently overrides every mock in this file whenever the ambient env carries the off-switch). Does not
-    affect ``TestRealHardware``'s own skip condition, which probes real device presence directly."""
+    """Immunize this file's fully-mocked dispatch tests against the host/CI runner's ambient ``CUDA_VISIBLE_DEVICES``/``MLFRAME_DISABLE_GPU`` -- see the identical
+    fixture in ``test_batch_pair_mi_gpu_vram_guard.py`` for the full root-cause writeup (``gpu_globally_disabled()`` silently overrides every mock in this file
+    whenever the ambient env carries the off-switch). Does not affect ``TestRealHardware``'s own skip condition, which probes real device presence directly."""
     monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     monkeypatch.delenv("MLFRAME_DISABLE_GPU", raising=False)
 
@@ -165,11 +158,9 @@ class TestRealHardware:
         assert np.all(out >= 0) and np.all(out < 5)
 
     def test_quantile_row_chunked_hoists_cuts_transpose_once_across_chunks(self, monkeypatch):
-        """The (n_cols, n_bins-1) cut-point transpose (``bin_edges[1:-1, :].T``) is fit-constant across
-        every row-chunk of one quantile row-chunked call -- ``bin_edges`` is computed ONCE before the
-        chunk loop and never changes -- so it must be derived ONCE, not re-transposed inside
-        ``_discretize_quantile_rawkernel`` on every chunk. Forces >=10 tiny chunks with n_cols=1200 (>=
-        the RawKernel threshold) and counts ``cp.ascontiguousarray`` calls matching the cuts shape."""
+        """The (n_cols, n_bins-1) cut-point transpose (``bin_edges[1:-1, :].T``) is fit-constant across every row-chunk of one quantile row-chunked call -- ``bin_edges``
+        is computed ONCE before the chunk loop and never changes -- so it must be derived ONCE, not re-transposed inside ``_discretize_quantile_rawkernel`` on every
+        chunk. Forces >=10 tiny chunks with n_cols=1200 (>= the RawKernel threshold) and counts ``cp.ascontiguousarray`` calls matching the cuts shape."""
         import cupy as cp
 
         rng = np.random.default_rng(13)

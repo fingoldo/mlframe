@@ -1,6 +1,5 @@
-"""biz_val tests for ``mlframe.training.trainer`` --
-``get_function_param_names`` (pure helper). ``configure_training_params``
-skipped during active trainer refactor -- API surface is in flux.
+"""biz_val tests for ``mlframe.training.trainer`` -- ``get_function_param_names`` (pure helper). ``configure_training_params`` skipped during active trainer
+refactor -- API surface is in flux.
 
 Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN.
 """
@@ -20,9 +19,7 @@ warnings.filterwarnings("ignore")
 
 
 def test_biz_val_trainer_get_function_param_names_returns_names():
-    """``get_function_param_names`` must return a list of parameter
-    names from a callable. Catches regressions in the introspection
-    helper."""
+    """``get_function_param_names`` must return a list of parameter names from a callable. Catches regressions in the introspection helper."""
     from mlframe.training.trainer import get_function_param_names
 
     def foo(a, b, c=3):
@@ -42,8 +39,7 @@ def test_biz_val_trainer_get_function_param_names_returns_names():
     ],
 )
 def test_biz_val_trainer_get_function_param_names_parametrized(func, expected_in):
-    """Parametrize over lambda signatures -- must extract names correctly
-    for positional, default-bearing, and *args-only functions."""
+    """Parametrize over lambda signatures -- must extract names correctly for positional, default-bearing, and *args-only functions."""
     from mlframe.training.trainer import get_function_param_names
 
     names = get_function_param_names(func)

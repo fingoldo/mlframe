@@ -1,28 +1,18 @@
-"""Wave 9.1 loop-iter-24 regression: ``pid_decomposition`` MUST validate
-input ranges symmetrically.
+"""Wave 9.1 loop-iter-24 regression: ``pid_decomposition`` MUST validate input ranges symmetrically.
 
-Pre-fix at ``_pid_decomposition.py:184-186``: ``joint[x1[i], x2[i],
-y[i]] += 1.0`` accepted negative integer sentinels (e.g. ``-1`` from
-NaN encoding) and silently wrapped them via numpy negative-indexing to
-``joint[K_x1-1, ...]``. Upper-bound overflow (``x1[i] >= K_x1``)
-correctly raised ``IndexError`` -- the asymmetric handling was the
-smoking gun.
+Pre-fix at ``_pid_decomposition.py:184-186``: ``joint[x1[i], x2[i], y[i]] += 1.0`` accepted negative integer sentinels (e.g. ``-1`` from NaN encoding) and
+silently wrapped them via numpy negative-indexing to ``joint[K_x1-1, ...]``. Upper-bound overflow (``x1[i] >= K_x1``) correctly raised ``IndexError`` -- the
+asymmetric handling was the smoking gun.
 
 Effect: any caller that uses ``-1`` as a NaN sentinel (the convention
-adopted by the discretizer post-iter-11) silently corrupted the PID
-output. The four PID values (redundant, unique_x1, unique_x2,
-synergistic) all looked numerically plausible but were tabulated against
-the wrong joint distribution.
+adopted by the discretizer post-iter-11) silently corrupted the PID output. The four PID values (redundant, unique_x1, unique_x2, synergistic) all looked
+numerically plausible but were tabulated against the wrong joint distribution.
 
 Severity: medium. The module is exported via ``__all__`` and called by
-``training/feature_handling/locking.py`` and through the
-``pid_synergy_bonus`` parameter; downstream consumers had no way to
-detect the silent corruption.
+``training/feature_handling/locking.py`` and through the ``pid_synergy_bonus`` parameter; downstream consumers had no way to detect the silent corruption.
 
-Fix mirrors the iter-13 (factorize raise) + iter-22 (target_encoding
-raise) explicit-raise pattern: validate both lower bound (>= 0) and
-upper bound (< K) before tabulation; raise ``ValueError`` with the
-offending values for diagnostics.
+Fix mirrors the iter-13 (factorize raise) + iter-22 (target_encoding raise) explicit-raise pattern: validate both lower bound (>= 0) and upper bound (< K)
+before tabulation; raise ``ValueError`` with the offending values for diagnostics.
 """
 
 from __future__ import annotations
@@ -72,9 +62,8 @@ def test_negative_y_raises():
 
 
 def test_upper_overflow_x1_raises_valueerror():
-    """Upper bound (x1[i] >= K_x1) now raises ValueError too (was
-    IndexError pre-fix). Either error type is acceptable; the test
-    pins to ValueError per the iter-24 contract.
+    """Upper bound (x1[i] >= K_x1) now raises ValueError too (was IndexError pre-fix). Either error type is acceptable; the test pins to ValueError per the iter-24
+    contract.
     """
     from mlframe.feature_selection.filters._pid_decomposition import pid_decomposition
 
@@ -85,9 +74,7 @@ def test_upper_overflow_x1_raises_valueerror():
 
 
 def test_valid_inputs_succeed():
-    """Negative control: valid inputs (no negatives, no overflow) must
-    succeed and produce all four PID components.
-    """
+    """Negative control: valid inputs (no negatives, no overflow) must succeed and produce all four PID components."""
     from mlframe.feature_selection.filters._pid_decomposition import pid_decomposition
 
     x1, x2, y = _setup_valid_xor()
@@ -112,11 +99,10 @@ def test_empty_input_returns_zeros():
 def test_x1_marginal_y_occupancy_equals_composite_y_occupancy():
     """The X1-marginal joint's y-occupancy is IDENTICAL to the composite joint's y-occupancy.
 
-    This pins the invariant behind the A10 disposition (DOC, no behavior change): ``p_x1y = joint.sum(axis=1)`` has already
-    summed over X2, so a y-bin is occupied in ``p_x1y`` iff some (x1, x2) row carries it. The ``total = I({X1,X2};Y)``
-    Miller-Madow correction therefore reuses the X1-marginal y-count CORRECTLY -- a y-bin X2 occupies but X1 does not is
-    still counted (it lands in ``p_x1y`` regardless of which x1 it pairs with). Guards a future "fix" that wrongly assumes
-    the two counts can differ. Tested over many random joints including the X2-extends-support shape.
+    This pins the invariant behind the A10 disposition (DOC, no behavior change): ``p_x1y = joint.sum(axis=1)`` has already summed over X2, so a y-bin is occupied
+    in ``p_x1y`` iff some (x1, x2) row carries it. The ``total = I({X1,X2};Y)`` Miller-Madow correction therefore reuses the X1-marginal y-count CORRECTLY -- a
+    y-bin X2 occupies but X1 does not is still counted (it lands in ``p_x1y`` regardless of which x1 it pairs with). Guards a future "fix" that wrongly assumes the
+    two counts can differ. Tested over many random joints including the X2-extends-support shape.
     """
     from mlframe.feature_selection.filters._pid_decomposition import _occupied_counts_2d
 

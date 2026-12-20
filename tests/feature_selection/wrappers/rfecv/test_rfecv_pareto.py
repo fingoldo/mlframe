@@ -49,9 +49,8 @@ def test_rfecv_pareto_front_and_knee():
 
 
 def test_rfecv_plateau_rule_selectable():
-    """'plateau' (round-2 R2r-6) is a selectable parsimony-oriented rule: picks the plateau-onset N.
-    Benchmarked it is NOT an accuracy default (0/6 vs one_se_max, behaves like one_se_min on flat GBM tails);
-    shipped as an explicit option, not the default. Here: it must fit and yield a valid N <= one_se_max's N."""
+    """'plateau' (round-2 R2r-6) is a selectable parsimony-oriented rule: picks the plateau-onset N. Benchmarked it is NOT an accuracy default (0/6 vs one_se_max,
+    behaves like one_se_min on flat GBM tails); shipped as an explicit option, not the default. Here: it must fit and yield a valid N <= one_se_max's N."""
     pytest.importorskip("sklearn")
     from sklearn.datasets import make_classification
     from sklearn.ensemble import RandomForestClassifier

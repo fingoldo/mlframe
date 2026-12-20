@@ -1,11 +1,9 @@
 """CMI-greedy feature constructor (Layer 60, 2026-05-31).
 
-Sibling to :mod:`_mi_greedy_fe` (Layer 26). Where Layer 26 ranks the same
-candidate transform pool by MARGINAL ``MI(candidate; y)`` and de-duplicates
-selected winners post-hoc via Spearman, THIS module ranks by CONDITIONAL
+Sibling to :mod:`_mi_greedy_fe` (Layer 26). Where Layer 26 ranks the same candidate transform pool by MARGINAL ``MI(candidate; y)`` and de-duplicates selected
+winners post-hoc via Spearman, THIS module ranks by CONDITIONAL
 ``MI(candidate; y | current_support)`` - i.e. each step directly measures
-the NEW information the candidate adds on top of the already-selected
-columns.
+the NEW information the candidate adds on top of the already-selected columns.
 
 Carved out of this family: the chunked batched CMI (`_mi_greedy_cmi_chunks`, imported below) and the dense joint renumbering (`_mi_greedy_cmi_joint`, re-exported through `_mi_greedy_cmi_fe_steps`).
 
@@ -14,31 +12,24 @@ Why CMI ranking matters
 
 Marginal MI ranks ``log_abs(x)``, ``square(x)``, ``abs(x)`` all near the top
 when ``y = sign(x^2 - 1)`` because each is monotone in ``|x|`` and so
-captures the same signal. The marginal-MI greedy path then picks all three
-and the downstream Spearman dedup drops two of them post-hoc - waste.
+captures the same signal. The marginal-MI greedy path then picks all three and the downstream Spearman dedup drops two of them post-hoc - waste.
 CMI ranking sees that once ``square(x)`` is in the support, ``CMI(abs(x); y |
 square(x))`` is near zero, so ``abs(x)`` is never picked.
 
 Algorithm
 ---------
 
-1. Materialise the candidate library via :func:`_mi_greedy_fe.iter_candidates`
-   over the top-N seed columns (same enumeration as Layer 26).
+1. Materialise the candidate library via :func:`_mi_greedy_fe.iter_candidates` over the top-N seed columns (same enumeration as Layer 26).
 2. Quantile-bin every candidate column to ``nbins`` integer bins once.
 3. Quantile-bin the seed columns identically.
-4. Seed the support with the top-``seed_cols_count`` raw columns by marginal
-   MI(x; y).
+4. Seed the support with the top-``seed_cols_count`` raw columns by marginal MI(x; y).
 5. Greedy loop: at each step compute
    ``CMI(candidate; y | joint_support)`` for every remaining candidate,
-   pick the one with the highest CMI provided it clears ``min_cmi_gain``.
-   Stop when no candidate clears the gate or ``top_k`` winners are seated.
-6. Emit recipes of kind ``"mi_greedy_transform"`` (same as Layer 26) so
-   transform-time replay is shared infrastructure.
+   pick the one with the highest CMI provided it clears ``min_cmi_gain``. Stop when no candidate clears the gate or ``top_k`` winners are seated.
+6. Emit recipes of kind ``"mi_greedy_transform"`` (same as Layer 26) so transform-time replay is shared infrastructure.
 
-The conditional joint Z is the per-row class id of the cross-product of
-the currently-selected binned columns - collapsed via the densely-renumbered
-contingency table so the joint stays computable even at d=8+ support cols
-(memory dominated by ``n``, not by the cartesian bin space).
+The conditional joint Z is the per-row class id of the cross-product of the currently-selected binned columns - collapsed via the densely-renumbered contingency
+table so the joint stays computable even at d=8+ support cols (memory dominated by ``n``, not by the cartesian bin space).
 """
 
 from __future__ import annotations
@@ -49,6 +40,7 @@ from typing import Any, Callable, Optional, Sequence, cast
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_usability_signal import _crit_np_dtype
 import pandas as pd
 
@@ -68,13 +60,11 @@ except ImportError:  # pragma: no cover - numba is a hard dep in practice
 from mlframe.utils.log_throttle import log_throttle
 from types import SimpleNamespace as _SimpleNamespace
 
-# GPU quantile-bin crossover (synchronized micro-bench of _quantile_bin_gpu incl. code D2H, GTX
-# 1050 Ti, nbins=10): a single host column round-tripped to the device for equi-frequency binning (H2D +
-# cp.percentile sort + cp.searchsorted + code D2H) only beats the host introselect-partition np.quantile path
-# well above the launch/transfer floor - n=20k CPU 0.92ms vs GPU 1.67ms; n=35k near-tie 1.53 vs 1.71ms; n=100k
-# GPU 2.10 vs CPU 4.12ms = 2x; n=300k GPU 3.06 vs CPU 14.1ms = 4.6x. The gate is set at 50k (clear of the 35k
-# near-tie) so every routed call is a decisive win; the small (3k/20k) gate-redundancy columns stay on the
-# host, where the fixed ~1.7ms device round-trip overhead loses to numpy.
+# GPU quantile-bin crossover (synchronized micro-bench of _quantile_bin_gpu incl. code D2H, GTX 1050 Ti, nbins=10): a single host column round-tripped to the
+# device for equi-frequency binning (H2D + cp.percentile sort + cp.searchsorted + code D2H) only beats the host introselect-partition np.quantile path well above
+# the launch/transfer floor - n=20k CPU 0.92ms vs GPU 1.67ms; n=35k near-tie 1.53 vs 1.71ms; n=100k GPU 2.10 vs CPU 4.12ms = 2x; n=300k GPU 3.06 vs CPU 14.1ms =
+# 4.6x. The gate is set at 50k (clear of the 35k near-tie) so every routed call is a decisive win; the small (3k/20k) gate-redundancy columns stay on the host,
+# where the fixed ~1.7ms device round-trip overhead loses to numpy.
 _GPU_QBIN_MIN_ROWS = 50_000
 
 __all__ = [
@@ -84,23 +74,18 @@ __all__ = [
 ]
 
 # ---------------------------------------------------------------------------
-# Binning + entropy helpers (self-contained — mirrors ``_mi_classif_batch``'s
-# equi-frequency binning so CMI numbers are directly comparable to the
-# marginal-MI numbers Layer 26 reports).
+# Binning + entropy helpers (self-contained — mirrors ``_mi_classif_batch``'s equi-frequency binning so CMI numbers are directly comparable to the marginal-MI
+# numbers Layer 26 reports).
 # ---------------------------------------------------------------------------
 
-# Direct-array factorize is used while the joint's max id keeps the ``seen``
-# lookup buffer under this many int64 entries (~128 MB at the cap). Above it
-# (cartesian blow-up: a high-cardinality support col times a large running
-# class count) we fall back to the hash path so memory stays bounded.
-# Parallel-memset crossover for the dense ``seen`` buffer in ``_combine_factorize_njit``. The first-seen
-# factorize WALK is irreducibly sequential (each id depends on the running ``seen``/``nc`` state), but its
-# ``np.full(kmax+1, -1)`` initialisation is an independent fill that prange-splits across threads. The fill
-# is only worth the thread spin-up once it is large: synchronized micro-bench (4 threads, GTX
-# box, n=1M) put the crossover near kmax~500k - below it parallel loses (kmax~40k 0.99x, ~200k 0.92x),
-# above it wins and scales (500k 1.08x, 1M 1.06x, 2M 1.09x, 4M 1.12x, 16M 1.24x). At the cap (16M int64 =
-# 128 MB) the fill alone is ~28ms of the ~55ms call, so parallelising it is the single largest safe win on
-# this sequential kernel. Below the gate the fill stays serial -> bit-identical, zero regression.
+# Direct-array factorize is used while the joint's max id keeps the ``seen`` lookup buffer under this many int64 entries (~128 MB at the cap). Above it (cartesian
+# blow-up: a high-cardinality support col times a large running class count) we fall back to the hash path so memory stays bounded. Parallel-memset crossover for
+# the dense ``seen`` buffer in ``_combine_factorize_njit``. The first-seen factorize WALK is irreducibly sequential (each id depends on the running
+# ``seen``/``nc`` state), but its ``np.full(kmax+1, -1)`` initialisation is an independent fill that prange-splits across threads. The fill is only worth the
+# thread spin-up once it is large: synchronized micro-bench (4 threads, GTX box, n=1M) put the crossover near kmax~500k - below it parallel loses (kmax~40k 0.99x,
+# ~200k 0.92x), above it wins and scales (500k 1.08x, 1M 1.06x, 2M 1.09x, 4M 1.12x, 16M 1.24x). At the cap (16M int64 = 128 MB) the fill alone is ~28ms of the
+# ~55ms call, so parallelising it is the single largest safe win on this sequential kernel. Below the gate the fill stays serial -> bit-identical, zero
+# regression.
 from ._mi_greedy_cmi_fe_binning import (  # noqa: F401  -- carved helpers
     _qbin_float_dtype,
     _sync_free_qbin_codes,
@@ -137,6 +122,7 @@ from ._mi_greedy_cmi_fe_steps import (  # noqa: F401  -- carved helpers
     _greedy_cmi_fe_constr_step3_while_st_remaining,
 )
 from typing import TYPE_CHECKING
+from ._oom_retry import oom_resilient, reraise_oom
 
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
@@ -190,42 +176,32 @@ def _cmi_from_binned(
     kz: int = 0,
 ):
     """``CMI(X; Y | Z) = H(X,Z) + H(Y,Z) - H(Z) - H(X,Y,Z)`` from binned
-    integer arrays. Miller-Madow bias correction applied: each plug-in
-    entropy is reduced by ``(K-1)/(2n)`` where K is the number of
-    occupied cells. The four entropy bias terms combine in CMI to
-    ``-(K_xz + K_yz - K_z - K_xyz) / (2n)`` (subtracted from the plug-in
-    CMI). On noise data this drives the CMI estimate toward zero where
-    the unbiased MLE would inflate to e.g. 0.005 - 0.02 nats and admit
-    false positives. On signal data the bias term is dwarfed by the
-    true CMI so the correction is benign.
+    integer arrays. Miller-Madow bias correction applied: each plug-in entropy is reduced by ``(K-1)/(2n)`` where K is the number of occupied cells. The four
+    entropy bias terms combine in CMI to ``-(K_xz + K_yz - K_z - K_xyz) / (2n)`` (subtracted from the plug-in CMI). On noise data this drives the CMI estimate
+    toward zero where the unbiased MLE would inflate to e.g. 0.005 - 0.02 nats and admit false positives. On signal data the bias term is dwarfed by the true CMI so
+    the correction is benign.
 
-    When ``z_joint is None`` (empty support), reduces to marginal
-    ``MI(X; Y) = H(X) + H(Y) - H(X, Y)`` (also Miller-Madow corrected).
+    When ``z_joint is None`` (empty support), reduces to marginal ``MI(X; Y) = H(X) + H(Y) - H(X, Y)`` (also Miller-Madow corrected).
 
-    ``return_cards`` (conditional path only): also return the OCCUPIED-cell cards ``(k_z, k_xz, k_yz, k_xyz)``
-    already computed here, so a same-(x,y,z) analytic CMI null can reuse them (``precomp_cards``) instead of
-    recomputing the four joints. Returns ``(cmi, cards)``; ``cards`` is ``None`` on the marginal path.
+    ``return_cards`` (conditional path only): also return the OCCUPIED-cell cards ``(k_z, k_xz, k_yz, k_xyz)`` already computed here, so a same-(x,y,z) analytic CMI
+    null can reuse them (``precomp_cards``) instead of recomputing the four joints. Returns ``(cmi, cards)``; ``cards`` is ``None`` on the marginal path.
     """
-    # GPU route: same partition-entropy-via-cp.unique offload as cmi_from_binned_fixed_yz,
-    # covering the general CMI callers (conditional-perm null, candidate scoring). value-order densify ->
-    # same partition -> same CMI; selection-identical. Gated (STRICT / MLFRAME_CMI_GPU), default CPU.
+    # GPU route: same partition-entropy-via-cp.unique offload as cmi_from_binned_fixed_yz, covering the general CMI callers (conditional-perm null, candidate
+    # scoring). value-order densify -> same partition -> same CMI; selection-identical. Gated (STRICT / MLFRAME_CMI_GPU), default CPU.
     #
-    # ``x`` may ALREADY be device-resident (e.g. _step_score.py's DEVICE-BORN marginal-MI path binning a
-    # candidate via _quantile_bin_gpu_resident before ever calling here) - the shape-based gate below only
-    # decides whether it's worth PROACTIVELY uploading, it has no way to know the array is already on-device.
-    # An already-device x MUST take the cupy path regardless of that heuristic (np.ascontiguousarray on a
-    # cupy array raises TypeError - cupy forbids the implicit host conversion __array__ would trigger), and
-    # a cupy failure there must explicitly pull x/y/z_joint to host before falling back (the swallow-and-
-    # retry-on-CPU pattern below assumes host arrays).
+    # ``x`` may ALREADY be device-resident (e.g. _step_score.py's DEVICE-BORN marginal-MI path binning a candidate via _quantile_bin_gpu_resident before ever calling
+    # here) - the shape-based gate below only decides whether it's worth PROACTIVELY uploading, it has no way to know the array is already on-device. An
+    # already-device x MUST take the cupy path regardless of that heuristic (np.ascontiguousarray on a cupy array raises TypeError - cupy forbids the implicit host
+    # conversion __array__ would trigger), and a cupy failure there must explicitly pull x/y/z_joint to host before falling back (the swallow-and-retry-on-CPU pattern
+    # below assumes host arrays).
     _x_device = hasattr(x, "__cuda_array_interface__")
     if _x_device or _cmi_gpu_enabled(n=int(x.size), p=1):
         try:
             return _cmi_from_binned_cupy(x, y, z_joint, return_cards=return_cards, kx=kx, kz=kz)
         except Exception as e:
-            # A cupy import error, a kernel-shape miss, transient GPU contention and a genuine numeric
-            # regression in the cupy path all land here, so the message has to name which kernel and at what
-            # shape. The CPU recomputation below keeps the answer correct, which is exactly why a real kernel
-            # regression would otherwise never be noticed.
+            # A cupy import error, a kernel-shape miss, transient GPU contention and a genuine numeric regression in the cupy path all land here, so the message has to name
+            # which kernel and at what shape. The CPU recomputation below keeps the answer correct, which is exactly why a real kernel regression would otherwise never be
+            # noticed.
             log_throttle(
                 logger,
                 "cmi_gpu_kernel_fallback",
@@ -251,34 +227,28 @@ def _cmi_from_binned(
         h_y, k_y = _entropy_from_classes(y_i)
         h_xy, k_xy = _joint_entropy_two(x_i, y_i)  # fused densify+entropy; xy labels discarded
         mi_plugin = h_x + h_y - h_xy
-        # Plug-in MLE entropy underestimates the true entropy by
-        # ``(K-1)/(2n)`` (Miller 1955). MI = H(X) + H(Y) - H(XY)
-        # therefore OVERESTIMATES the true MI by ``(K_xy - K_x - K_y + 1)/(2n)``. The Miller-Madow
-        # correction ``(K_x + K_y - K_xy - 1)/(2n)`` is that bias with its sign flipped (it is negative
-        # for nearly any table), so it is ADDED to the plug-in.
+        # Plug-in MLE entropy underestimates the true entropy by ``(K-1)/(2n)`` (Miller 1955). MI = H(X) + H(Y) - H(XY) therefore OVERESTIMATES the true MI by ``(K_xy -
+        # K_x - K_y + 1)/(2n)``. The Miller-Madow correction ``(K_x + K_y - K_xy - 1)/(2n)`` is that bias with its sign flipped (it is negative for nearly any table), so
+        # it is ADDED to the plug-in.
         mi_correction = (k_x + k_y - k_xy - 1) / (2.0 * n)
         mi = max(0.0, mi_plugin + mi_correction)
         return (mi, None) if return_cards else mi
     z_i = np.ascontiguousarray(z_joint, dtype=np.int64)
-    # Fused densify+entropy for the joints (labels feed only the entropy). yz is materialised DENSE once
-    # and reused for H(X,Y,Z): partition(x, part(y,z)) == partition(x,y,z) -> identical counts -> the
-    # 3-column renumber(x,y,z) collapses to a 2-array densify against yz_dense.
+    # Fused densify+entropy for the joints (labels feed only the entropy). yz is materialised DENSE once and reused for H(X,Y,Z): partition(x, part(y,z)) ==
+    # partition(x,y,z) -> identical counts -> the 3-column renumber(x,y,z) collapses to a 2-array densify against yz_dense.
     yz_dense, _ = _renumber_joint(y_i, z_i)
     h_z, k_z = _entropy_from_classes(z_i)
     h_xz, k_xz = _joint_entropy_two(x_i, z_i)
     h_yz, k_yz = _entropy_from_classes(yz_dense)
     h_xyz, k_xyz = _joint_entropy_two(x_i, yz_dense)
     cmi_plugin = h_xz + h_yz - h_z - h_xyz
-    # Plug-in CMI = H(XZ) + H(YZ) - H(Z) - H(XYZ). Each plug-in entropy
-    # is biased low by (K-1)/(2n). The CMI bias from combining them
-    # (with signs +H_xz +H_yz -H_z -H_xyz, where each contributes
+    # Plug-in CMI = H(XZ) + H(YZ) - H(Z) - H(XYZ). Each plug-in entropy is biased low by (K-1)/(2n). The CMI bias from combining them (with signs +H_xz +H_yz -H_z
+    # -H_xyz, where each contributes
     # -(K-1)/(2n) to the plug-in vs true entropy) is:
     #   E[CMI_plugin] - CMI_true
     #   = -((k_xz-1) + (k_yz-1) - (k_z-1) - (k_xyz-1))/(2n)
     #   = (k_xyz + k_z - k_xz - k_yz)/(2n).
-    # On noise frames k_xyz - k_xz dominates (XYZ has many empty cells
-    # filled by noise) so plug-in CMI is biased UP - subtract the
-    # bias to denoise.
+    # On noise frames k_xyz - k_xz dominates (XYZ has many empty cells filled by noise) so plug-in CMI is biased UP - subtract the bias to denoise.
     cmi_bias = (k_xyz + k_z - k_xz - k_yz) / (2.0 * n)
     cmi = max(0.0, cmi_plugin - cmi_bias)
     return (cmi, (int(k_z), int(k_xz), int(k_yz), int(k_xyz))) if return_cards else cmi
@@ -349,9 +319,11 @@ def _qbin_device_wanted(dtype: Any, cells: int) -> bool:
     return forced == "1" or (forced != "0" and dtype == np.float32 and cells >= _QBIN_DEVICE_MIN_CELLS)
 
 
+@oom_resilient
 def _qbin_block_on_device(v: np.ndarray, nbins: int, codes: np.ndarray) -> bool:
     """Fill ``codes`` ``(k, n)`` int16 with the codes of the all-finite host block ``v`` ``(k, n)`` from the device twin of ``quantile_bin_block`` (``_qbin_block_gpu.sync_free_qbin_codes_block``, equal to the
-    host binner on every column: ties, few levels, the two-class rule), or return ``False`` so the caller runs the host kernel. ``MLFRAME_QBIN_COLUMNS_DEVICE=0|1`` forces a side."""
+    host binner on every column: ties, few levels, the two-class rule), or return ``False`` so the caller runs the host kernel. ``MLFRAME_QBIN_COLUMNS_DEVICE=0|1`` forces a side.
+    """
     if not _qbin_device_wanted(v.dtype, int(v.size)):
         return False
     try:
@@ -363,15 +335,17 @@ def _qbin_block_on_device(v: np.ndarray, nbins: int, codes: np.ndarray) -> bool:
         def _block(lo: int, hi: int) -> None:
             """Bin the columns ``lo:hi`` on the device and copy their int16 codes into ``codes``."""
             # the codes are below nbins: bytes come back when they fit one, and the assignment widens them into the int16 host block
-            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, cp.asarray(v[lo:hi]), nbins).astype(cp.int8 if int(nbins) <= 127 else cp.int16))
+            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, cp.asarray(v[lo:hi]), nbins, out_dtype=np.int8 if int(nbins) <= 126 else np.int16).astype(cp.int8 if int(nbins) <= 126 else cp.int16, copy=False))
 
         run_column_blocks(cp, int(v.shape[0]), first_block(cp, int(v.shape[1]), int(v.shape[0]), int(v.dtype.itemsize), 8), _block)
         return True
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "mi_greedy_cmi_fe_device_quantile_binning_failed", logging.WARNING, "device quantile binning failed (%s: %s); host binner", type(exc).__name__, exc)
         return False
 
 
+@oom_resilient
 def _qbin_stored_columns(X: np.ndarray, nbins: int, j0: int, j1: int) -> "np.ndarray | None":
     """The ``(j1 - j0, n)`` int16 codes of the columns ``j0:j1`` of ``X`` when ``X`` is a matrix the frame store or the cell registry can rebuild on the device and every one of those values is finite: the columns
     come from the stored device copies (not uploaded from the host) and are binned there. ``None`` when ``X`` is not registered, the block is below the device bound, or the device cannot serve it: the caller
@@ -380,7 +354,7 @@ def _qbin_stored_columns(X: np.ndarray, nbins: int, j0: int, j1: int) -> "np.nda
     if X.dtype != np.float32 or np.dtype(_crit_np_dtype()) != X.dtype or n < 2 or not _qbin_device_wanted(X.dtype, n * (j1 - j0)):
         return None
     from ._fe_cells_device import cells_of
-    from ._fe_frame_device_store import _enabled, columns_of, device_block
+    from ._fe_frame_device_store import _enabled, columns_of, device_block_rows
 
     if not _enabled() or (columns_of(X) is None and cells_of(X) is None):
         return None
@@ -394,18 +368,17 @@ def _qbin_stored_columns(X: np.ndarray, nbins: int, j0: int, j1: int) -> "np.nda
 
         def _chunk(lo: int, hi: int) -> None:
             """Bin the columns ``lo:hi`` of the block from their device copies; ``_NotStoredError`` when a column is not served or not finite."""
-            dev = device_block(X[:, j0 + lo : j0 + hi])
-            if dev is None or not bool(cp.isfinite(dev).all()):
+            v = device_block_rows(X[:, j0 + lo : j0 + hi])
+            if v is None or not bool(cp.isfinite(v).all()):
                 raise _NotStoredError
-            v = cp.ascontiguousarray(dev.T)
-            del dev
-            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, v, nbins).astype(cp.int8 if int(nbins) <= 127 else cp.int16))
+            codes[lo:hi] = cp.asnumpy(sync_free_qbin_codes_block(cp, v, nbins, out_dtype=np.int8 if int(nbins) <= 126 else np.int16).astype(cp.int8 if int(nbins) <= 126 else cp.int16, copy=False))
 
         run_column_blocks(cp, j1 - j0, first_block(cp, j1 - j0, n, int(X.dtype.itemsize), 8), _chunk)
         return codes
     except _NotStoredError:  # best-effort: the columns are not in the frame store, the caller bins them from the host block
         return None
     except Exception as exc:
+        reraise_oom(exc)
         log_throttle(logger, "mi_greedy_cmi_fe_stored_quantile_binning_failed", logging.WARNING, "device quantile binning of stored columns failed (%s: %s); host binner", type(exc).__name__, exc)
         return None
 
@@ -567,9 +540,8 @@ def score_candidates_by_cmi(
     y : ndarray
         Target; promoted to int64 if not already integer-typed.
     X_support : DataFrame or None
-        Currently-selected support columns. ``None`` (or empty) -> CMI
-        reduces to marginal ``MI(candidate; y)`` and the function behaves
-        as a batch-MI scorer (useful for the seed step).
+        Currently-selected support columns. ``None`` (or empty) -> CMI reduces to marginal ``MI(candidate; y)`` and the function behaves as a batch-MI scorer (useful
+        for the seed step).
     nbins : int
         Bins per column for equi-frequency quantile binning.
 
@@ -579,18 +551,15 @@ def score_candidates_by_cmi(
     """
     if X_cand.empty:
         return pd.Series(dtype=_crit_np_dtype())
-    # This used to `.astype(np.int64)` (TRUNCATE) any
-    # non-integer y BEFORE the np.unique densify below - for a continuous y confined to one integer
-    # bucket (e.g. a [0,1) probability), truncation collapses every distinct value to the SAME integer
-    # first, so the subsequent np.unique can no longer recover the distinctness (the exact B-18 bug class
-    # already fixed in 7 sibling orth-scoring files via _coerce_y_int64, but never applied here). Densify
-    # directly via np.unique on the RAW y instead - safe for an already-integer y too (same result).
+    # This used to `.astype(np.int64)` (TRUNCATE) any non-integer y BEFORE the np.unique densify below - for a continuous y confined to one integer bucket (e.g. a
+    # [0,1) probability), truncation collapses every distinct value to the SAME integer first, so the subsequent np.unique can no longer recover the distinctness (the
+    # exact B-18 bug class already fixed in 7 sibling orth-scoring files via _coerce_y_int64, but never applied here). Densify directly via np.unique on the RAW y
+    # instead - safe for an already-integer y too (same result).
     y_arr = np.asarray(y)
     if y_arr.size != len(X_cand) or (X_support is not None and X_support.shape[1] > 0 and len(X_support) != len(X_cand)):
         raise ValueError(f"score_candidates_by_cmi: y has {y_arr.size} rows, X_cand {len(X_cand)}, X_support {None if X_support is None else len(X_support)}")
-    # Bin y by unique-value remap (renumbers to dense 0..K-1; the caller's y may already be class-typed,
-    # in which case this is a no-op renumber, or a raw continuous target, in which case this is what
-    # actually turns it into usable class codes without truncation).
+    # Bin y by unique-value remap (renumbers to dense 0..K-1; the caller's y may already be class-typed, in which case this is a no-op renumber, or a raw continuous
+    # target, in which case this is what actually turns it into usable class codes without truncation).
     _, y_bin = np.unique(y_arr, return_inverse=True)
     y_bin = y_bin.astype(np.int64)
 
@@ -617,7 +586,7 @@ def score_candidates_by_cmi(
             # filled as contiguous rows of the transpose (a column write into a C-ordered matrix strides over every row); the F-ordered view keeps every column block contiguous
             X_rows = _candidate_rows(X_cand, cand_cols, _crit_np_dtype())
             X_float = X_rows.T
-            if np.isfinite(X_float).all():
+            if all_finite(X_float):
                 # Born-on-device: bin the whole candidate matrix on the GPU (one batched cp.percentile
                 # sort) and keep the codes RESIDENT, scoring CMI on them without a code H2D round-trip.
                 import cupy as cp
@@ -697,33 +666,22 @@ def greedy_cmi_fe_construct(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """End-to-end CMI-greedy feature constructor.
 
-    ``seed``: seeds the noise-floor permutation RNG
-    (previously hardcoded to ``0xC011`` with no way to vary it). Defaults to the historical constant so
-    existing pinned tests/behaviour stay byte-identical when the caller does not override it; pass
-    ``self.random_seed`` (or any other seed) to decorrelate the FE admission gate across nominally-
-    independent bootstrap/multi-seed replicates (stability selection, seed ensembles).
+    ``seed``: seeds the noise-floor permutation RNG (previously hardcoded to ``0xC011`` with no way to vary it). Defaults to the historical constant so existing
+    pinned tests/behaviour stay byte-identical when the caller does not override it; pass ``self.random_seed`` (or any other seed) to decorrelate the FE admission
+    gate across nominally-independent bootstrap/multi-seed replicates (stability selection, seed ensembles).
 
     Pipeline:
 
-    1. Enumerate UNARY candidates over the FULL numeric column pool (NOT a
-       top-N seed pool). The whole point of CMI ranking is that columns
-       with near-zero marginal ``MI(x; y)`` can still emit transforms that
-       carry the signal - on ``y = sign(x^2 - 1)``, ``MI(x; y) ~= 0``
-       because ``x`` is symmetric, yet ``square(x)`` is perfectly
-       informative. Restricting unary enumeration to the top-N raw-MI
-       cols would discard exactly the signal Layer 60 is designed to
-       recover. BINARY candidates are enumerated only over the
-       top-``seed_cols_count`` raw cols by marginal ``MI(x; y)`` because
+    1. Enumerate UNARY candidates over the FULL numeric column pool (NOT a top-N seed pool). The whole point of CMI ranking is that columns with near-zero marginal
+       ``MI(x; y)`` can still emit transforms that carry the signal - on ``y = sign(x^2 - 1)``, ``MI(x; y) ~= 0`` because ``x`` is symmetric, yet ``square(x)`` is
+       perfectly informative. Restricting unary enumeration to the top-N raw-MI cols would discard exactly the signal Layer 60 is designed to recover. BINARY
+       candidates are enumerated only over the top-``seed_cols_count`` raw cols by marginal ``MI(x; y)`` because
        the pair explosion is O(N^2 * |BINARY_TRANSFORMS|) and quickly
        exceeds the gain.
     2. Materialise every candidate; drop near-constants.
-    3. Start the conditioning support Z EMPTY (Z grows step-by-step from
-       the greedy loop). This avoids the fragmentation trap of dumping
-       several raw cols into Z up front: when several raw cols enter Z,
-       the joint Z cardinality climbs into the hundreds and the CMI of
-       any candidate collapses toward noise (cells average < 5 samples).
-       The greedy loop itself caps Z growth with the contingency budget
-       below.
+    3. Start the conditioning support Z EMPTY (Z grows step-by-step from the greedy loop). This avoids the fragmentation trap of dumping several raw cols into Z up
+       front: when several raw cols enter Z, the joint Z cardinality climbs into the hundreds and the CMI of any candidate collapses toward noise (cells average < 5
+       samples). The greedy loop itself caps Z growth with the contingency budget below.
     4. Greedy loop: compute ``CMI(cand; y | support)`` for every remaining
        candidate, pick the highest, add it to support if it clears
        ``min_cmi_gain``; otherwise stop. Z is grown ONLY when the resulting
@@ -731,9 +689,7 @@ def greedy_cmi_fe_construct(
        thumb: cells must average >= 5 samples for CMI to be stable).
        Past that cap, the winner is still appended but Z is frozen, so
        subsequent CMI gains stay measurable.
-    5. Append winners to X; return (X_augmented, scores) where ``scores``
-       is a DataFrame with one row per appended column ordered by
-       selection sequence.
+    5. Append winners to X; return (X_augmented, scores) where ``scores`` is a DataFrame with one row per appended column ordered by selection sequence.
     """
     _ret_greedy_cmi_fe_construct_part1 = _greedy_cmi_fe_construct_part1(
         cols,
@@ -750,15 +706,12 @@ def greedy_cmi_fe_construct(
         return _early_greedy_cmi_fe_construct_part1
     st, y_bin, engineered, z_joint, z_joint_dev, cand_names, _bin_fingerprint = _ret_greedy_cmi_fe_construct_part1[1:]
 
-    # RESIDENT candidate codes: when GPU-strict-resident is on, bin every candidate ONCE on-device
-    # (``cand_bins_dev``) and fingerprint via a device-side reduction instead of the host ``_quantile_bin`` +
-    # ``.tobytes()`` pair below. This closes the confirmed residency gap (``_fe_gpu_strict.py`` docstring, "KNOWN
-    # NON-PRODUCTION RESIDENCY GAP"): the host path forces one bulk (n,) D2H PER CANDIDATE just to hash its
-    # bytes. ``cand_bins`` (host) stays LAZY here - populated on demand only for the small subset of names the
-    # Z-fold step actually touches (at most ``top_k`` winners, via ``_host_bins`` below), not eagerly for every
-    # candidate. Falls back to the fully-eager host path (unchanged, byte-identical) on any cupy failure or when
-    # GPU-strict-resident is off - selection-identical either way (fingerprint is a dedup key, not a scored
-    # quantity; a 64-bit reduction hash is the same collision-domain acceptance the resident cache
+    # RESIDENT candidate codes: when GPU-strict-resident is on, bin every candidate ONCE on-device (``cand_bins_dev``) and fingerprint via a device-side reduction
+    # instead of the host ``_quantile_bin`` + ``.tobytes()`` pair below. This closes the confirmed residency gap (``_fe_gpu_strict.py`` docstring, "KNOWN
+    # NON-PRODUCTION RESIDENCY GAP"): the host path forces one bulk (n,) D2H PER CANDIDATE just to hash its bytes. ``cand_bins`` (host) stays LAZY here - populated on
+    # demand only for the small subset of names the Z-fold step actually touches (at most ``top_k`` winners, via ``_host_bins`` below), not eagerly for every
+    # candidate. Falls back to the fully-eager host path (unchanged, byte-identical) on any cupy failure or when GPU-strict-resident is off - selection-identical
+    # either way (fingerprint is a dedup key, not a scored quantity; a 64-bit reduction hash is the same collision-domain acceptance the resident cache
     # (``_content_hash``) already uses elsewhere in this codebase).
     cand_bins_dev: dict = {}
     st.cand_fp = {}
@@ -823,12 +776,10 @@ def _greedy_cmi_fe_construct_part1(
     if not st.candidates_pool:
         return True, (X, st.empty_scores)
 
-    # This used to `.astype(np.int64)` (TRUNCATE) any
-    # non-integer y here, BEFORE both the raw_mi scoring below AND the np.unique densify further down -
-    # for a continuous y confined to one integer bucket, truncation collapses every distinct value to the
-    # SAME integer first, so densification downstream can no longer recover the distinctness (the B-18 bug
-    # class). Densify via np.unique ONCE, up front, and reuse the dense y_bin everywhere below - safe for
-    # an already-integer/already-dense y too (pure renumber, no-op if already 0..K-1).
+    # This used to `.astype(np.int64)` (TRUNCATE) any non-integer y here, BEFORE both the raw_mi scoring below AND the np.unique densify further down - for a
+    # continuous y confined to one integer bucket, truncation collapses every distinct value to the SAME integer first, so densification downstream can no longer
+    # recover the distinctness (the B-18 bug class). Densify via np.unique ONCE, up front, and reuse the dense y_bin everywhere below - safe for an
+    # already-integer/already-dense y too (pure renumber, no-op if already 0..K-1).
     st.y_arr = np.asarray(y)
     if st.y_arr.size != len(X):
         raise ValueError(f"greedy_cmi_fe_construct: y has {st.y_arr.size} rows, X has {len(X)}")
@@ -843,9 +794,8 @@ def _greedy_cmi_fe_construct_part1(
     st.order = np.argsort(-st.raw_mi, kind="stable")  # plug-in MI is quantised, so ties are real: break them by position, reproducibly
     st.binary_seed_cols = [st.candidates_pool[i] for i in st.order[: int(seed_cols_count)]] if int(seed_cols_count) > 0 else list(st.candidates_pool)
 
-    # 2. Enumerate candidates. UNARY over the full pool (so transforms on
-    #    symmetric / interaction-only cols are never silently dropped),
-    #    BINARY only over the seeded subset (pair explosion control).
+    # 2. Enumerate candidates. UNARY over the full pool (so transforms on symmetric / interaction-only cols are never silently dropped), BINARY only over the seeded
+    #    subset (pair explosion control).
     st.cands = []
     if include_unary:
         st.cands.extend(
@@ -871,18 +821,15 @@ def _greedy_cmi_fe_construct_part1(
     if engineered.empty:
         return True, (X, st.empty_scores)
 
-    # 3. y_bin was already densified up front (reuses it here, no re-densify
-    #    needed). Start Z EMPTY. Z grows step-by-step from greedy picks (under the fragmentation cap
-    #    below). Starting with several raw cols in Z up front pushes joint Z cardinality past the
-    #    chi-squared contingency budget and collapses every candidate's CMI toward noise - defeats the
-    #    purpose of CMI ranking.
+    # 3. y_bin was already densified up front (reuses it here, no re-densify needed). Start Z EMPTY. Z grows step-by-step from greedy picks (under the fragmentation
+    #    cap below). Starting with several raw cols in Z up front pushes joint Z cardinality past the chi-squared contingency budget and collapses every candidate's CMI
+    #    toward noise - defeats the purpose of CMI ranking.
     st.n_samples = int(y_bin.size)
     st.frag_cap = max(2, st.n_samples // 5)
-    # RESIDENT fit-constant y for the GPU-strict greedy hot path: upload y_bin to the device ONCE here and hand
-    # the SAME cupy array to every per-round ``batched_cmi_gpu`` call (it uses an already-resident y as-is, no
-    # re-upload). Routed through ``resident_operand`` only to upload (and to be cleared at FE teardown); kept on a
-    # DISTINCT role from the per-permutation shuffled y so the transient null-draw y can never evict it. None when
-    # GPU is off (host path uses y_bin directly, byte-identical).
+    # RESIDENT fit-constant y for the GPU-strict greedy hot path: upload y_bin to the device ONCE here and hand the SAME cupy array to every per-round
+    # ``batched_cmi_gpu`` call (it uses an already-resident y as-is, no re-upload). Routed through ``resident_operand`` only to upload (and to be cleared at FE
+    # teardown); kept on a DISTINCT role from the per-permutation shuffled y so the transient null-draw y can never evict it. None when GPU is off (host path uses
+    # y_bin directly, byte-identical).
     st.y_bin_dev = None
     if _cmi_gpu_enabled(n=st.n_samples):
         try:
@@ -896,12 +843,9 @@ def _greedy_cmi_fe_construct_part1(
     z_joint_dev = None  # resident twin of z_joint, maintained alongside it once cand_bins_dev is available
     st.z_card = 1
 
-    # 4. Bin every engineered candidate up front. Compute a sortable
-    #    bin fingerprint (tuple of the sorted unique bin counts) used
-    #    below for monotone-equivalence dedup against already-picked
-    #    winners - when Z hits the fragmentation cap (frozen Z),
-    #    monotone-equivalent candidates would otherwise tie at the same
-    #    plug-in CMI and all get picked.
+    # 4. Bin every engineered candidate up front. Compute a sortable bin fingerprint (tuple of the sorted unique bin counts) used below for monotone-equivalence dedup
+    #    against already-picked winners - when Z hits the fragmentation cap (frozen Z), monotone-equivalent candidates would otherwise tie at the same plug-in CMI and
+    #    all get picked.
     cand_names = list(engineered.columns)
     st.name_to_parsed = dict(zip(cand_names, st.parsed))
 
@@ -927,13 +871,10 @@ def greedy_cmi_fe_construct_with_recipes(
     nbins: int = 10,
     seed: int = 0xC011,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`greedy_cmi_fe_construct` but additionally returns a list
-    of ``EngineeredRecipe`` objects (one per appended column) so MRMR.transform
-    can replay each column on test data without re-running CMI scoring AND
-    without referencing y.
+    """Same as :func:`greedy_cmi_fe_construct` but additionally returns a list of ``EngineeredRecipe`` objects (one per appended column) so MRMR.transform can replay
+    each column on test data without re-running CMI scoring AND without referencing y.
 
-    Recipes reuse kind ``"mi_greedy_transform"`` (same as Layer 26) so the
-    replay code path is shared infrastructure.
+    Recipes reuse kind ``"mi_greedy_transform"`` (same as Layer 26) so the replay code path is shared infrastructure.
 
     ``seed``: see :func:`greedy_cmi_fe_construct`'s matching parameter.
     """

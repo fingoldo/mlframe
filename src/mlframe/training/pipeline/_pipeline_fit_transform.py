@@ -1,8 +1,6 @@
 """Carved out of ``mlframe.training.pipeline``.
 
-Re-imported at the parent's module bottom so historical
-``from mlframe.training.pipeline import apply_preprocessing_extensions``
-resolves transparently.
+Re-imported at the parent's module bottom so historical ``from mlframe.training.pipeline import apply_preprocessing_extensions`` resolves transparently.
 """
 from __future__ import annotations
 
@@ -36,12 +34,9 @@ logger = logging.getLogger("mlframe.training.pipeline")
 # ``_apply_pysr_fe`` call so importers who never touch PySR don't get their env mutated.
 
 
-# Identify categorical features (exclude text/embedding columns).
-# Embedding columns can sneak past the dtype filter when stored as
-# pandas object-of-ndarray (an embedding vector per row). They look
-# categorical via dtype.name=='object' but their cells are ndarrays
-# that hash() raises on, crashing category_encoders.OrdinalEncoder's
-# internal .unique() call. Detect and exclude via first-cell shape.
+# Identify categorical features (exclude text/embedding columns). Embedding columns can sneak past the dtype filter when stored as pandas object-of-ndarray (an
+# embedding vector per row). They look categorical via dtype.name=='object' but their cells are ndarrays that hash() raises on, crashing
+# category_encoders.OrdinalEncoder's internal .unique() call. Detect and exclude via first-cell shape.
 def _looks_embedding(_series: pd.Series) -> bool:
     """True iff an object-dtype column's cells look like embedding vectors (ndarray-like, non-str/bytes) rather than scalar categoricals, sampled from the first up-to-8 non-null values."""
     if _series.dtype != object:
@@ -55,31 +50,23 @@ def _looks_embedding(_series: pd.Series) -> bool:
         return False
     return hasattr(_first, "shape") or (hasattr(_first, "__len__") and not isinstance(_first, (str, bytes)))
 
-# High-cardinality object/string columns are free-text, not categoricals.
-# The downstream auto-detect (_phase_auto_detect_feature_types) will
-# promote them to text_features, but it runs AFTER this pipeline-fit
-# phase. Without this guard, the elif branch below converts text_col
-# to pandas Categorical in-place; CB Pool then rejects it ("dtype
-# 'category' but not in cat_features list") because by the time the
-# CB Pool is built, text_col is correctly listed in text_features.
-# Threshold mirrors FeatureTypesConfig.cat_text_cardinality_threshold
-# default (300) and uses a SAMPLE-based unique count for cheap detection
-# on million-row frames. Surfaced by fuzz iter#49 (object+text_col+cb).
+# High-cardinality object/string columns are free-text, not categoricals. The downstream auto-detect (_phase_auto_detect_feature_types) will promote them to
+# text_features, but it runs AFTER this pipeline-fit phase. Without this guard, the elif branch below converts text_col to pandas Categorical in-place; CB Pool
+# then rejects it ("dtype 'category' but not in cat_features list") because by the time the CB Pool is built, text_col is correctly listed in text_features.
+# Threshold mirrors FeatureTypesConfig.cat_text_cardinality_threshold default (300) and uses a SAMPLE-based unique count for cheap detection on million-row
+# frames. Surfaced by fuzz iter#49 (object+text_col+cb).
 _CAT_CARDINALITY_LIMIT = 300
 _SAMPLE_SIZE = 5000
-# The absolute limit above can NEVER fire on a frame with <= 300 rows -- n_unique_sample is capped
-# by len(sample), so a genuine free-text column (near-100% row-unique) on e.g. a 200-row frame was
-# silently ordinal-encoded to int here, then crashed downstream once _phase_auto_detect_feature_types
-# (which runs AFTER this pipeline-fit phase) still listed the now-int column in text_features --
-# CatBoost's Pool build then rejects it: "text_features must have string type" (caught live via a
-# fuzz combo: a text column on a rows_target=200 frame). A relative floor (more than half the sampled
-# rows are distinct) catches free text on small frames without this absolute check ever needing to fire.
+# The absolute limit above can NEVER fire on a frame with <= 300 rows -- n_unique_sample is capped by len(sample), so a genuine free-text column (near-100%
+# row-unique) on e.g. a 200-row frame was silently ordinal-encoded to int here, then crashed downstream once _phase_auto_detect_feature_types (which runs AFTER
+# this pipeline-fit phase) still listed the now-int column in text_features -- CatBoost's Pool build then rejects it: "text_features must have string type"
+# (caught live via a fuzz combo: a text column on a rows_target=200 frame). A relative floor (more than half the sampled rows are distinct) catches free text on
+# small frames without this absolute check ever needing to fire.
 _CAT_CARDINALITY_FRACTION = 0.5
 
 def _looks_text(_series: pd.Series) -> bool:
-    """True iff a string-like column looks like free text rather than a categorical: cardinality above
-    ``_CAT_CARDINALITY_LIMIT`` OR above ``_CAT_CARDINALITY_FRACTION`` of the sampled rows (so a small
-    frame's genuinely-free-text column isn't missed just because its absolute unique count can't reach
+    """True iff a string-like column looks like free text rather than a categorical: cardinality above ``_CAT_CARDINALITY_LIMIT`` OR above
+    ``_CAT_CARDINALITY_FRACTION`` of the sampled rows (so a small frame's genuinely-free-text column isn't missed just because its absolute unique count can't reach
     the large-frame threshold), measured on a cheap ``_SAMPLE_SIZE``-row sample."""
     dtype_name = _series.dtype.name
     # Include "str" for pandas-3.0 future.infer_string dtype.
@@ -123,20 +110,16 @@ def fit_and_transform_pipeline(
     Returns:
         Tuple of (train_df, val_df, test_df, pipeline, cat_features)
     """
-    # Lazy import of parent-resident helpers: ``.predict`` re-imports
-    # this sibling at its bottom, so a top-level ``from .predict
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.predict`` re-imports this sibling at its bottom, so a top-level ``from .predict import ...`` would create a hard
+    # cycle the meta-test flags.
     from . import prepare_dfs_for_catboost_joint
     # Columns that must be excluded from encoding (they're not categoricals)
     _exclude_from_encoding = set(text_features or []) | set(embedding_features or [])
     pipeline = None
     cat_features: list[Any] = []
 
-    # Datetime column decomposition is performed in
-    # ``train_mlframe_models_suite`` (core.py) BEFORE the pre-pipeline
-    # polars-clone point so the clone inherits the numeric decomposition.
-    # Calling it here too would be a no-op -- the caller has already
-    # decomposed any datetime columns by the time we run.
+    # Datetime column decomposition is performed in ``train_mlframe_models_suite`` (core.py) BEFORE the pre-pipeline polars-clone point so the clone inherits the
+    # numeric decomposition. Calling it here too would be a no-op -- the caller has already decomposed any datetime columns by the time we run.
 
     # Handle Polars DataFrames with polars-ds
     _polarsds_fell_back_to_sklearn = False
@@ -153,11 +136,10 @@ def fit_and_transform_pipeline(
         ]
 
         # Apply categorical encoding if specified (for models that don't support categorical natively).
-        # EXCEPTION: when we fell back here from an UNAVAILABLE polars-ds pipeline, mirror the polars-ds path's
-        # contract and leave categoricals RAW (preserving ``cat_features`` for the downstream model strategy, e.g.
-        # CatBoost's native handling). Ordinal-encoding them here would clear cat_features to [] and silently strip
-        # CatBoost's native categorical support purely because polars-ds was missing -- a behaviour divergence the
-        # polars-ds path never has (it returns the original cat columns untouched).
+        # EXCEPTION: when we fell back here from an UNAVAILABLE polars-ds pipeline, mirror the polars-ds path's contract and leave categoricals RAW (preserving
+        # ``cat_features`` for the downstream model strategy, e.g. CatBoost's native handling). Ordinal-encoding them here would clear cat_features to [] and silently
+        # strip CatBoost's native categorical support purely because polars-ds was missing -- a behaviour divergence the polars-ds path never has (it returns the original
+        # cat columns untouched).
         if (
             cat_features
             and config.categorical_encoding in ["ordinal", "onehot"]
@@ -213,11 +195,9 @@ def fit_and_transform_pipeline(
     if test_df is not None and len(test_df) == 0:
         test_df = None
 
-    # gc.collect on a 20-30GB heap with Arrow buffers can take a full minute
-    # after a just-freed raw DataFrame. Previously this was the mystery "PHASE 3
-    # black box" -- a minute passed between "Detected N categorical features"
-    # and "Done. RAM usage:" with no log. Now wrapped so we can see it and
-    # reason about disabling for polars-fastpath runs.
+    # gc.collect on a 20-30GB heap with Arrow buffers can take a full minute after a just-freed raw DataFrame. Previously this was the mystery "PHASE 3 black box" --
+    # a minute passed between "Detected N categorical features" and "Done. RAM usage:" with no log. Now wrapped so we can see it and reason about disabling for
+    # polars-fastpath runs.
     t0_gc = timer()
     maybe_clean_ram_adaptive()
     gc_elapsed = timer() - t0_gc
@@ -234,17 +214,15 @@ def _fit_polarsds_branch(train_df, config, _exclude_from_encoding, verbose, val_
     from mlframe.training.pipeline import create_polarsds_pipeline
 
     if isinstance(train_df, pl.DataFrame) and config.prefer_polarsds:
-        # Detect cat_features from the ORIGINAL schema before the pipeline possibly
-        # ordinal/one-hot-encodes them to numeric (which would erase their categorical dtype).
+        # Detect cat_features from the ORIGINAL schema before the pipeline possibly ordinal/one-hot-encodes them to numeric (which would erase their categorical dtype).
         _orig_cat_features = [c for c in get_polars_cat_columns(train_df) if c not in _exclude_from_encoding]
         pipeline = create_polarsds_pipeline(
             train_df, config, verbose=verbose,
             exclude_from_encoding=_exclude_from_encoding,
         )
 
-        # ``fallback_to_sklearn``: polars-ds returned no pipeline (unavailable / build failed).
-        # When enabled, convert the splits to pandas and route through the sklearn pandas branch
-        # below so scaling/encoding still happen instead of silently passing the frame through raw.
+        # ``fallback_to_sklearn``: polars-ds returned no pipeline (unavailable / build failed). When enabled, convert the splits to pandas and route through the sklearn
+        # pandas branch below so scaling/encoding still happen instead of silently passing the frame through raw.
         if pipeline is None and config.fallback_to_sklearn:
             logger.warning("polars-ds pipeline unavailable; falling back to sklearn pandas backend (fallback_to_sklearn=True)")
             train_df = train_df.to_pandas()
@@ -256,10 +234,8 @@ def _fit_polarsds_branch(train_df, config, _exclude_from_encoding, verbose, val_
 
         test_df, train_df, val_df = _fit_transform_branch(_polarsds_fell_back_to_sklearn, pipeline, verbose, train_df, ensure_float32, val_df, test_df)
 
-        # Detect categorical features from schema (works whether pipeline succeeded or not)
-        # This ensures cat_features is populated even if polars-ds is not available.
-        # Prefer the ORIGINAL cat columns (captured before transform) -- after ordinal/onehot
-        # encoding they're no longer Categorical/Utf8 in the transformed frame.
+        # Detect categorical features from schema (works whether pipeline succeeded or not) This ensures cat_features is populated even if polars-ds is not available.
+        # Prefer the ORIGINAL cat columns (captured before transform) -- after ordinal/onehot encoding they're no longer Categorical/Utf8 in the transformed frame.
         # Skipped when we fell back to sklearn: ``train_df`` is now pandas and handled by the pandas branch below.
         if not _polarsds_fell_back_to_sklearn:
             post_cat = [c for c in get_polars_cat_columns(train_df) if c not in _exclude_from_encoding]
@@ -284,12 +260,8 @@ def _fit_transform_branch(_polarsds_fell_back_to_sklearn, pipeline, verbose, tra
         if verbose:
             logger.info("Applying Polars-ds pipeline...")
 
-        # Capture train schema BEFORE the fit-time transform so we
-        # can compare val/test schemas against it below. Without
-        # this snapshot, pipeline.transform(val_df) was called
-        # without any schema validation; missing/extra cols or dtype
-        # mismatches silently propagated either to a downstream
-        # sklearn shape-error or garbage output.
+        # Capture train schema BEFORE the fit-time transform so we can compare val/test schemas against it below. Without this snapshot, pipeline.transform(val_df) was
+        # called without any schema validation; missing/extra cols or dtype mismatches silently propagated either to a downstream sklearn shape-error or garbage output.
         _train_schema_snapshot = dict(train_df.schema)
 
         t0_transform = timer()

@@ -1,9 +1,8 @@
 """OOF splitter is temporally honest under ``has_time`` and seed-controllable (A7-02, A7-03).
 
-``_compute_oof_preds`` drives ensemble winner selection. On a temporal suite a shuffled ``KFold`` leaks future rows
-into the fold that predicts a past row, producing optimistic, selection-biased OOF. With ``has_time=True`` the OOF pass
-must use ``TimeSeriesSplit`` (every fold predicts only rows strictly after its training rows). The seed must flow from
-the suite master seed, not a hardcoded 42.
+``_compute_oof_preds`` drives ensemble winner selection. On a temporal suite a shuffled ``KFold`` leaks future rows into the fold that predicts a past row,
+producing optimistic, selection-biased OOF. With ``has_time=True`` the OOF pass must use ``TimeSeriesSplit`` (every fold predicts only rows strictly after its
+training rows). The seed must flow from the suite master seed, not a hardcoded 42.
 """
 
 from __future__ import annotations

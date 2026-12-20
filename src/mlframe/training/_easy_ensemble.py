@@ -1,10 +1,9 @@
 """EasyEnsemble-style bagging over independently-undersampled negative subsets, for extreme class imbalance.
 
-Class-weighting reweights the loss but a single model still sees every negative row once. Under EXTREME
-imbalance (link prediction, click prediction, fraud) with cheap/plentiful negatives, an alternative that wins
-in practice is EasyEnsemble: train N independent classifiers, each on the FULL positive set plus a distinct
-random negative subsample at a fixed ratio, then average their predictions -- every negative gets a chance to
-be seen across the bag while each individual fit trains on a balanced, cheap-to-fit subset.
+Class-weighting reweights the loss but a single model still sees every negative row once. Under EXTREME imbalance (link prediction, click prediction, fraud)
+with cheap/plentiful negatives, an alternative that wins in practice is EasyEnsemble: train N independent classifiers, each on the FULL positive set plus a
+distinct random negative subsample at a fixed ratio, then average their predictions -- every negative gets a chance to be seen across the bag while each
+individual fit trains on a balanced, cheap-to-fit subset.
 """
 from __future__ import annotations
 
@@ -32,8 +31,7 @@ def easy_ensemble_fit_predict(
     X_test
         Rows to predict on.
     model_factory
-        Zero-arg factory returning a fresh sklearn-compatible classifier (``.fit(X, y)`` /
-        ``.predict_proba(X)``).
+        Zero-arg factory returning a fresh sklearn-compatible classifier (``.fit(X, y)`` / ``.predict_proba(X)``).
     n_bags
         Number of independently-undersampled models to train.
     negative_ratio
@@ -42,19 +40,15 @@ def easy_ensemble_fit_predict(
         Controls the per-bag negative subsample draws (and, when ``bag_feature_subsample`` is set,
         the per-bag column draws too -- same rng, so results change if this feature is toggled).
     bag_feature_subsample
-        Opt-in second bagging axis. ``None`` (default) trains every bag on the full column set,
-        matching prior behaviour bit-for-bit. A float in ``(0, 1]`` draws that fraction of columns
-        (at least 1, without replacement, resampled per bag) in addition to the row undersample --
-        useful when extreme-imbalance data also carries many weak/noisy features, since decorrelating
-        bags on both rows and columns lowers ensemble variance further than row-only bagging.
+        Opt-in second bagging axis. ``None`` (default) trains every bag on the full column set, matching prior behaviour bit-for-bit. A float in ``(0, 1]`` draws that
+        fraction of columns (at least 1, without replacement, resampled per bag) in addition to the row undersample -- useful when extreme-imbalance data also carries
+        many weak/noisy features, since decorrelating bags on both rows and columns lowers ensemble variance further than row-only bagging.
 
     Returns
     -------
     dict
-        ``test_pred`` (mean predicted positive-class probability across bags, ``(n_test,)``),
-        ``bag_preds`` (list of per-bag ``(n_test,)`` prediction arrays), ``models`` (list of fitted models),
-        ``bag_feature_idx`` (list of per-bag column-index arrays used, or ``None`` when
-        ``bag_feature_subsample`` is not set).
+        ``test_pred`` (mean predicted positive-class probability across bags, ``(n_test,)``), ``bag_preds`` (list of per-bag ``(n_test,)`` prediction arrays),
+        ``models`` (list of fitted models), ``bag_feature_idx`` (list of per-bag column-index arrays used, or ``None`` when ``bag_feature_subsample`` is not set).
     """
     if n_bags <= 0:
         raise ValueError(f"easy_ensemble_fit_predict: n_bags must be >= 1, got {n_bags}")

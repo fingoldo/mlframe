@@ -1,10 +1,9 @@
 """Regression: linear_stack predict on component dropout is a deterministic no-refit combine that keeps the prediction's level.
 
-When a component returns None / raises at predict time, predict rebuilds the full design with that component's own OOF column
-mean and applies the ORIGINAL Ridge coefficients plus the original intercept -- no solver refit. Keeping only the surviving
-columns instead dropped that component's whole contribution, so a stack whose weights sum to ~1 served a fraction of the
-forecast. Filling the column keeps predict a pure deterministic function of the inputs (no batch-order dependence) and lets the
-multi-GB train-matrix stash stay out of every pickle.
+When a component returns None / raises at predict time, predict rebuilds the full design with that component's own OOF column mean and applies the ORIGINAL
+Ridge coefficients plus the original intercept -- no solver refit. Keeping only the surviving columns instead dropped that component's whole contribution, so a
+stack whose weights sum to ~1 served a fraction of the forecast. Filling the column keeps predict a pure deterministic function of the inputs (no batch-order
+dependence) and lets the multi-GB train-matrix stash stay out of every pickle.
 """
 
 from __future__ import annotations
@@ -23,8 +22,7 @@ def _build_stack_with_three_components(seed: int = 0):
     n = 500
     # Three "components" producing predictions correlated with a target.
     y_train = rng.normal(loc=10.0, scale=2.0, size=n)
-    # Each component's predictions are y_train + bias + small noise so
-    # Ridge picks a non-trivial intercept.
+    # Each component's predictions are y_train + bias + small noise so Ridge picks a non-trivial intercept.
     p1 = y_train + 1.0 + rng.normal(scale=0.5, size=n)
     p2 = y_train - 0.5 + rng.normal(scale=0.5, size=n)
     p3 = y_train + 2.0 + rng.normal(scale=0.5, size=n)
@@ -93,10 +91,9 @@ def test_linear_stack_one_component_dropped_no_refit_warns(caplog):
 def test_linear_stack_dropout_is_deterministic_combine():
     """No-refit dropout is a deterministic combine over the mean-filled design.
 
-    The deployed policy keeps the original Ridge coefficients and the original intercept, standing the dropped component's
-    OOF mean in for its column. It is NOT a fresh refit, so it does not perfectly reconstruct y when a load-bearing component
-    drops -- but it is a pure deterministic function of the inputs (the property that matters for batched serving) and it
-    does not shrink the prediction by the dropped component's weight.
+    The deployed policy keeps the original Ridge coefficients and the original intercept, standing the dropped component's OOF mean in for its column. It is NOT a
+    fresh refit, so it does not perfectly reconstruct y when a load-bearing component drops -- but it is a pure deterministic function of the inputs (the property
+    that matters for batched serving) and it does not shrink the prediction by the dropped component's weight.
     """
     rng = np.random.default_rng(42)
     n = 600

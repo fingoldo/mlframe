@@ -1,9 +1,8 @@
 """A pair of members correlated above 0.99 carries no independent information -- drop one by default.
 
-A production run warned that two CatBoost members correlated at 0.9960 and then built five aggregations of
-them anyway. All four numeric flavours returned identical test AUC 0.71 and Brier 20.75%: minutes spent
-confirming that the mean of two equal numbers is that number. The auto-drop mechanism already existed; only its
-floor was unset, so the warning fired and nothing happened.
+A production run warned that two CatBoost members correlated at 0.9960 and then built five aggregations of them anyway. All four numeric flavours returned
+identical test AUC 0.71 and Brier 20.75%: minutes spent confirming that the mean of two equal numbers is that number. The auto-drop mechanism already existed;
+only its floor was unset, so the warning fired and nothing happened.
 
 0.99 is deliberately high. A 0.95-0.98 pair still contributes, and dropping it would cost real ensemble value.
 """

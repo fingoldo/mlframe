@@ -75,10 +75,9 @@ def _require_ampere_gpu():
         pytest.skip("needs an Ampere+ (cc >= 8.0) GPU")
     if mtk.get_triton_ns_fn() is None:
         pytest.skip("Triton kernel did not compile on this host")
-    # Compilation != execution: low-end Ampere+/Ada laptop GPUs (cc >= 8.0) compile the kernel but its
-    # bf16 cublasGemmEx path raises CUBLAS_STATUS_INVALID_VALUE at runtime, so the gate correctly keeps
-    # them on eager and maybe_newton_schulz_triton returns None. The "Triton wins -> produces output"
-    # assertion is only meaningful on a card that can run the kernel; skip where it physically cannot.
+    # Compilation != execution: low-end Ampere+/Ada laptop GPUs (cc >= 8.0) compile the kernel but its bf16 cublasGemmEx path raises CUBLAS_STATUS_INVALID_VALUE at
+    # runtime, so the gate correctly keeps them on eager and maybe_newton_schulz_triton returns None. The "Triton wins -> produces output" assertion is only
+    # meaningful on a card that can run the kernel; skip where it physically cannot.
     ok, why = _triton_can_execute()
     if not ok:
         pytest.skip(f"Triton kernel compiles but cannot execute on this GPU ({why})")
@@ -90,9 +89,8 @@ def test_gate_picks_eager_when_calibration_shows_loss(monkeypatch):
     _require_ampere_gpu()
     mtk._TRITON_VERDICT.clear()
     monkeypatch.delenv(mtk._TRITON_ENV_VAR, raising=False)
-    # Pretend Triton is 2x slower on this device: gate must choose eager
-    # even though compute capability passes the cheap pre-filter.
-    # A verdict persisted by an earlier real calibration would shadow the patched one, so bypass the on-disk cache.
+    # Pretend Triton is 2x slower on this device: gate must choose eager even though compute capability passes the cheap pre-filter. A verdict persisted by an earlier
+    # real calibration would shadow the patched one, so bypass the on-disk cache.
     monkeypatch.setattr(mtk, "_get_kernel_tuning_cache", lambda: None)
     monkeypatch.setattr(mtk, "_calibrate_triton_vs_eager", lambda *a, **k: 0.5)
     G = torch.randn(512, 512, device="cuda")

@@ -1,14 +1,10 @@
 """Calibration-report chart spec builder.
 
 Produces a 2-row FigureSpec:
-- top: ScatterPanelSpec (reliability scatter + perfect-fit diagonal +
-  per-bin colormap-driven population colors + inline population labels)
-- bottom (optional): HistogramPanelSpec (bin populations as colored bars
-  matching the scatter colormap)
+- top: ScatterPanelSpec (reliability scatter + perfect-fit diagonal + per-bin colormap-driven population colors + inline population labels)
+- bottom (optional): HistogramPanelSpec (bin populations as colored bars matching the scatter colormap)
 
-Reusable by both backends; replaces the matplotlib-only renderer in
-``mlframe.metrics.core::show_calibration_plot`` (which stays as a back-compat
-wrapper).
+Reusable by both backends; replaces the matplotlib-only renderer in ``mlframe.metrics.core::show_calibration_plot`` (which stays as a back-compat wrapper).
 """
 
 from __future__ import annotations
@@ -31,9 +27,8 @@ logger = logging.getLogger(__name__)
 # offset; below that the text lands on the panel background and plain black is the readable choice.
 _LABEL_OVER_MARKER_RADIUS_PT = 6.0
 
-# The opening sentence this replaces ("points on the diagonal mean a predicted probability of p is right about p
-# of the time") restated the two axis labels, and the closing one sent the reader to a panel that is off by
-# default. What is left is what the axes do NOT say.
+# The opening sentence this replaces ("points on the diagonal mean a predicted probability of p is right about p of the time") restated the two axis labels, and
+# the closing one sent the reader to a panel that is off by default. What is left is what the axes do NOT say.
 _HOW_TO_READ_COMMON = (
     "Below the diagonal is OVER-confidence, above it under-confidence. Bubble area is the bin's row count: a bin "
     "holding a handful of rows swings on noise, and most of the visual span of a calibration curve is usually "
@@ -45,19 +40,16 @@ _HOW_TO_READ_BY_GAP = " Bubble colour states that same gap directly: red over-co
 def _how_to_read(color_by: str) -> str:
     """The footnote, minus any claim the current colouring does not support.
 
-    It used to be one fixed string asserting that the bubble colour shows the calibration gap, which stops being
-    true the moment a caller colours by population instead -- a caption that describes a different chart is worse
-    than none.
+    It used to be one fixed string asserting that the bubble colour shows the calibration gap, which stops being true the moment a caller colours by population
+    instead -- a caption that describes a different chart is worse than none.
     """
     return _HOW_TO_READ_COMMON + ("" if color_by == "population" else _HOW_TO_READ_BY_GAP)
 
 
-# Cap on per-point bubble area so a single dominant bin can't occlude its
-# neighbours; populations above the cap are sqrt-compressed instead of clipped
-# flat so relative ordering is still visible.
+# Cap on per-point bubble area so a single dominant bin can't occlude its neighbours; populations above the cap are sqrt-compressed instead of clipped flat so
+# relative ordering is still visible.
 MAX_BUBBLE_AREA: float = 800.0
-# Inline per-bin population labels turn into unreadable soup past this many
-# bins (nbins=100 is a supported value); auto-disable above it.
+# Inline per-bin population labels turn into unreadable soup past this many bins (nbins=100 is a supported value); auto-disable above it.
 INLINE_LABEL_MAX_BINS: int = 25
 # z for a two-sided 95% Wilson binomial interval.
 _WILSON_Z_95: float = 1.959963984540054
@@ -80,15 +72,13 @@ _PROB_AXIS_RANGE: Tuple[float, float] = (-0.02, 1.02)
 def _tiling_bars(centres: np.ndarray, fallback: float) -> Tuple[np.ndarray, np.ndarray]:
     """``(bar_centres, bar_widths)`` for bars that TILE the probability axis with no gaps.
 
-    Equal-mass binning puts the bin centres at uneven spacing, and the renderers centre each bar on the position
-    they are given -- so one constant width leaves white gaps of varying size, which reads as missing data rather
-    than as an artefact of the constant. Widening the bars is not enough either: a bar centred on the bin's MEAN
-    predicted probability cannot tile, because the mean does not sit halfway between the bin's boundaries.
+    Equal-mass binning puts the bin centres at uneven spacing, and the renderers centre each bar on the position they are given -- so one constant width leaves
+    white gaps of varying size, which reads as missing data rather than as an artefact of the constant. Widening the bars is not enough either: a bar centred on the
+    bin's MEAN predicted probability cannot tile, because the mean does not sit halfway between the bin's boundaries.
 
-    So the bar is drawn over the bin's actual interval instead -- boundaries taken as the midpoints between
-    adjacent centres, the outermost two mirroring their single inner gap -- and positioned at the centre of THAT
-    interval. The bubbles above still sit at the bin mean, which is the quantity they are about; the bars below
-    cover the range each bin spans, which is the quantity a population histogram is about.
+    So the bar is drawn over the bin's actual interval instead -- boundaries taken as the midpoints between adjacent centres, the outermost two mirroring their
+    single inner gap -- and positioned at the centre of THAT interval. The bubbles above still sit at the bin mean, which is the quantity they are about; the bars
+    below cover the range each bin spans, which is the quantity a population histogram is about.
     """
     c = np.asarray(centres, dtype=np.float64)
     if c.size < 2:
@@ -120,11 +110,10 @@ def smoothed_reliability_curve(
 ) -> Optional[Tuple[np.ndarray, np.ndarray]]:
     """Binning-free calibration map via isotonic regression on raw ``(score, label)`` pairs.
 
-    Returns ``(grid, calibrated)`` over a uniform ``[score_min, score_max]`` grid, or ``None`` when the input is
-    degenerate (single class, all-equal scores, or fewer than ``_SMOOTHED_MIN_ROWS`` finite rows). Isotonic gives a
-    monotone, bandwidth-free calibration curve whose shape does not depend on a bin count -- the property the binned
-    reliability points lack. The fit (PAVA) is O(n log n); rows above ``max_rows`` are subsampled since the curve is
-    only read on ``n_grid`` points, so the result is visually identical while bounding the cost at large n.
+    Returns ``(grid, calibrated)`` over a uniform ``[score_min, score_max]`` grid, or ``None`` when the input is degenerate (single class, all-equal scores, or
+    fewer than ``_SMOOTHED_MIN_ROWS`` finite rows). Isotonic gives a monotone, bandwidth-free calibration curve whose shape does not depend on a bin count -- the
+    property the binned reliability points lack. The fit (PAVA) is O(n log n); rows above ``max_rows`` are subsampled since the curve is only read on ``n_grid``
+    points, so the result is visually identical while bounding the cost at large n.
     """
     s = np.asarray(y_score, dtype=np.float64).ravel()
     t = np.asarray(y_true, dtype=np.float64).ravel()
@@ -132,9 +121,8 @@ def smoothed_reliability_curve(
     s, t = s[finite], t[finite]
     if s.size < _SMOOTHED_MIN_ROWS:
         return None
-    # min==max is the same "<2 distinct values" predicate np.unique(t).size<2 tests, O(n) two-reductions instead of a
-    # full sort -- this runs on the FULL row count (before the max_rows subsample below), so an unsorted-input caller
-    # with a large frame pays an O(n log n) sort just to answer a boolean.
+    # min==max is the same "<2 distinct values" predicate np.unique(t).size<2 tests, O(n) two-reductions instead of a full sort -- this runs on the FULL row count
+    # (before the max_rows subsample below), so an unsorted-input caller with a large frame pays an O(n log n) sort just to answer a boolean.
     if t.min() == t.max():
         return None
     smin, smax = float(s.min()), float(s.max())
@@ -163,19 +151,16 @@ def bootstrap_reliability_band(
 ) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, float]]:
     """Bootstrap 95% confidence band around the smoothed isotonic reliability curve.
 
-    Resamples the ``(score, label)`` rows with replacement ``n_boot`` times, refits isotonic each time, evaluates every
-    refit on the SHARED ``[score_min, score_max]`` grid, then builds a SIMULTANEOUS (sup-t) 95% band from those
-    curves -- the pointwise percentile band it replaced under-covered the whole range, which is what the reported
-    fraction is a claim about. Returns
-    ``(grid, lower, upper, significant_fraction)`` where ``significant_fraction`` is the share of the grid on which the
-    band EXCLUDES the perfect-fit diagonal (``y == score``) -- i.e. where the miscalibration is statistically real
-    rather than sampling noise. The point Wilson CIs answer this per bin; this band answers it for the whole curve.
+    Resamples the ``(score, label)`` rows with replacement ``n_boot`` times, refits isotonic each time, evaluates every refit on the SHARED ``[score_min,
+    score_max]`` grid, then builds a SIMULTANEOUS (sup-t) 95% band from those curves -- the pointwise percentile band it replaced under-covered the whole range,
+    which is what the reported fraction is a claim about. Returns ``(grid, lower, upper, significant_fraction)`` where ``significant_fraction`` is the share of the
+    grid on which the band EXCLUDES the perfect-fit diagonal (``y == score``) -- i.e. where the miscalibration is statistically real rather than sampling noise. The
+    point Wilson CIs answer this per bin; this band answers it for the whole curve.
 
-    Returns ``None`` on the same degenerate inputs the point curve skips (single class / all-equal scores / fewer than
-    ``_SMOOTHED_MIN_ROWS`` finite rows) so the caller omits the band but keeps the curve. The band is n-driven, so the
-    rows are capped at ``max_rows`` first (the cap bounds the B refits' cost; a smaller n only widens the band, which is
-    conservative). One RNG is reused for the subsample AND every resample, so the result is deterministic under
-    ``random_state``. The resample index gather is vectorised; the only python-level loop is the B isotonic fits.
+    Returns ``None`` on the same degenerate inputs the point curve skips (single class / all-equal scores / fewer than ``_SMOOTHED_MIN_ROWS`` finite rows) so the
+    caller omits the band but keeps the curve. The band is n-driven, so the rows are capped at ``max_rows`` first (the cap bounds the B refits' cost; a smaller n
+    only widens the band, which is conservative). One RNG is reused for the subsample AND every resample, so the result is deterministic under ``random_state``. The
+    resample index gather is vectorised; the only python-level loop is the B isotonic fits.
     """
     s = np.asarray(y_score, dtype=np.float64).ravel()
     t = np.asarray(y_true, dtype=np.float64).ravel()
@@ -183,9 +168,8 @@ def bootstrap_reliability_band(
     s, t = s[finite], t[finite]
     if s.size < _SMOOTHED_MIN_ROWS:
         return None
-    # Linear min==max, matching both inner loops: this is the same "< 2 distinct values" predicate, and it runs
-    # on the FULL row count before the subsample below, so np.unique made an unsorted large frame pay an
-    # O(n log n) sort purely to answer a boolean.
+    # Linear min==max, matching both inner loops: this is the same "< 2 distinct values" predicate, and it runs on the FULL row count before the subsample below, so
+    # np.unique made an unsorted large frame pay an O(n log n) sort purely to answer a boolean.
     if t.min() == t.max():
         return None
     smin, smax = float(s.min()), float(s.max())
@@ -207,13 +191,11 @@ def bootstrap_reliability_band(
         for _start in range(0, n_boot, _CHUNK):
             yield from rng.integers(0, n, size=(min(_CHUNK, n_boot - _start), n))
 
-    # Fast path: when the base scores are all DISTINCT, a with-replacement resample is exactly the base with per-row
-    # integer multiplicity, so every one of the B isotonic fits reduces to ``isotonic_regression`` on the base sorted
-    # ONCE by score with ``sample_weight = bootstrap counts`` -- the expensive per-resample O(n log n) lexsort +
-    # _make_unique inside IsotonicRegression.fit is hoisted out of the loop entirely (5x per fit at n=50k, bit-identical
-    # to the estimator on distinct scores: same PAVA, same clip, np.interp == interp1d(kind='linear', clip)). Tied
-    # scores (repeated model probabilities) need the estimator's per-resample duplicate-x averaging, which changes with
-    # each resample's weights, so they keep the exact fallback below.
+    # Fast path: when the base scores are all DISTINCT, a with-replacement resample is exactly the base with per-row integer multiplicity, so every one of the B
+    # isotonic fits reduces to ``isotonic_regression`` on the base sorted ONCE by score with ``sample_weight = bootstrap counts`` -- the expensive per-resample O(n
+    # log n) lexsort + _make_unique inside IsotonicRegression.fit is hoisted out of the loop entirely (5x per fit at n=50k, bit-identical to the estimator on distinct
+    # scores: same PAVA, same clip, np.interp == interp1d(kind='linear', clip)). Tied scores (repeated model probabilities) need the estimator's per-resample
+    # duplicate-x averaging, which changes with each resample's weights, so they keep the exact fallback below.
     _fast = np.unique(s).size == n
     n_valid = 0
     if _fast:
@@ -229,13 +211,11 @@ def bootstrap_reliability_band(
             if mc < 2:
                 continue
             tm = ts[m]  # gathered once and reused: the isotonic fit below needs the same rows
-            # "< 2 distinct values" via min==max: two O(n) reductions rather than np.unique's O(n log n) sort.
-            # This runs once per bootstrap resample (150 per call), where the sort measured ~18% of this
-            # function's self time.
+            # "< 2 distinct values" via min==max: two O(n) reductions rather than np.unique's O(n log n) sort. This runs once per bootstrap resample (150 per call), where the
+            # sort measured ~18% of this function's self time.
             if tm.min() == tm.max():
                 continue
-            # Same degenerate-resample skip as the fallback: a single-class label set has no monotone signal ->
-            # excluded from the band pool.
+            # Same degenerate-resample skip as the fallback: a single-class label set has no monotone signal -> excluded from the band pool.
             fy = isotonic_regression(tm, sample_weight=counts[m], y_min=0.0, y_max=1.0, increasing=True)
             curves[n_valid] = np.interp(grid, xs[m], fy)
             n_valid += 1
@@ -244,10 +224,9 @@ def bootstrap_reliability_band(
         iso = IsotonicRegression(out_of_bounds="clip", y_min=0.0, y_max=1.0)
         for sel in _idx_rows():
             sb, tb = s[sel], t[sel]
-            # An all-one-class or all-equal-score resample has no monotone signal. EXCLUDE such draws from the band
-            # rather than substituting the full-sample fit: substituting injected the (tight, true-curve) full-sample
-            # fit into the percentile pool, which artificially NARROWED the band and made noise-level miscalibration
-            # read as "significant". Dropping degenerate draws keeps the band honest (a refit per surviving resample).
+            # An all-one-class or all-equal-score resample has no monotone signal. EXCLUDE such draws from the band rather than substituting the full-sample fit: substituting
+            # injected the (tight, true-curve) full-sample fit into the percentile pool, which artificially NARROWED the band and made noise-level miscalibration read as
+            # "significant". Dropping degenerate draws keeps the band honest (a refit per surviving resample).
             if tb.min() == tb.max() or sb.max() <= sb.min():
                 continue
             iso.fit(sb, tb)
@@ -258,11 +237,10 @@ def bootstrap_reliability_band(
         # spuriously tight one. (Happens only on tiny / near-degenerate inputs the point curve already strains on.)
         return None
     curves = curves[:n_valid]
-    # SIMULTANEOUS (sup-t) band, not the pointwise 2.5/97.5 percentiles. A pointwise band covers the true curve at
-    # each grid point separately, so across a 100-point grid the chance that the curve leaves it SOMEWHERE is far
-    # above 5% -- and "significant on X% of the range" is exactly a statement about somewhere, so the pointwise band
-    # made noise read as miscalibration. The sup-t construction scales the pointwise width by the smallest constant
-    # that keeps 95% of the bootstrap curves entirely inside, which is a 95% claim about the WHOLE range.
+    # SIMULTANEOUS (sup-t) band, not the pointwise 2.5/97.5 percentiles. A pointwise band covers the true curve at each grid point separately, so across a 100-point
+    # grid the chance that the curve leaves it SOMEWHERE is far above 5% -- and "significant on X% of the range" is exactly a statement about somewhere, so the
+    # pointwise band made noise read as miscalibration. The sup-t construction scales the pointwise width by the smallest constant that keeps 95% of the bootstrap
+    # curves entirely inside, which is a 95% claim about the WHOLE range.
     center = np.median(curves, axis=0)
     scale = 0.5 * (np.percentile(curves, 97.5, axis=0) - np.percentile(curves, 2.5, axis=0))
     scale = np.where(scale > 0, scale, np.nan)  # a grid point with no spread cannot be exceeded; ignore it
@@ -303,10 +281,9 @@ def standard_ece(freqs_predicted: np.ndarray, freqs_true: np.ndarray, hits: np.n
 def debiased_ece(freqs_predicted: np.ndarray, freqs_true: np.ndarray, hits: np.ndarray) -> float:
     """Bin-count-bias-corrected ECE (Kumar et al. 2019, "Verified Uncertainty Calibration", debiased estimator).
 
-    Finite-sample binning inflates ECE: within a bin the empirical positive rate ``acc_k`` is a binomial estimate of
-    the true rate, so even under PERFECT calibration ``E[(acc_k - conf_k)^2] = Var(acc_k) = conf_k(1-conf_k)/n_k > 0``
-    and the plug-in ECE reports a spurious positive value that GROWS with the bin count. The debiased estimator works
-    on the squared (L2) scale where the bias is an additive variance term that can be subtracted in closed form:
+    Finite-sample binning inflates ECE: within a bin the empirical positive rate ``acc_k`` is a binomial estimate of the true rate, so even under PERFECT
+    calibration ``E[(acc_k - conf_k)^2] = Var(acc_k) = conf_k(1-conf_k)/n_k > 0`` and the plug-in ECE reports a spurious positive value that GROWS with the bin
+    count. The debiased estimator works on the squared (L2) scale where the bias is an additive variance term that can be subtracted in closed form:
 
         ece2_plugin   = sum_k (n_k/N) * (conf_k - acc_k)^2
         bias_k        = conf_k*(1-conf_k) / n_k          (expected per-bin variance under perfect calibration)
@@ -317,10 +294,9 @@ def debiased_ece(freqs_predicted: np.ndarray, freqs_true: np.ndarray, hits: np.n
     so the reported value collapses toward 0 and -- unlike the standard ECE -- is roughly stable as the bin count
     grows. On genuine miscalibration the squared gap dwarfs the O(1/n_k) variance term, so the real error survives.
 
-    Computed from the same per-bin ``(freqs_predicted, freqs_true, hits)`` the reliability binning already produces,
-    O(bins) with no extra full-n pass. Returns NaN when no populated finite bin exists (single-class / all-equal /
-    fewer than the requested bins finite) so the caller can omit the annotation. Singleton bins (n_k == 1) carry no
-    usable variance estimate and are dropped from the correction.
+    Computed from the same per-bin ``(freqs_predicted, freqs_true, hits)`` the reliability binning already produces, O(bins) with no extra full-n pass. Returns NaN
+    when no populated finite bin exists (single-class / all-equal / fewer than the requested bins finite) so the caller can omit the annotation. Singleton bins (n_k
+    == 1) carry no usable variance estimate and are dropped from the correction.
     """
     fp = np.asarray(freqs_predicted, dtype=np.float64)
     ft = np.asarray(freqs_true, dtype=np.float64)
@@ -344,11 +320,10 @@ def debiased_ece(freqs_predicted: np.ndarray, freqs_true: np.ndarray, hits: np.n
 def _ece_annotation(freqs_predicted: np.ndarray, freqs_true: np.ndarray, hits: np.ndarray) -> str:
     """One-line ECE annotation computed from the bins this chart actually draws.
 
-    Printed as a PERCENTAGE and named after its basis on purpose. The metrics-layer title already carries its own
-    ``ECE=`` token, computed over that layer's own binning and rendered in percent -- so this line used to sit
-    directly beneath it saying ``ECE=0.013`` against the header's ``ECE=1.2%``: same label, different unit,
-    different number, and no way for a reader to tell whether that was a contradiction or two different estimates.
-    They are two different estimates, and the label now says which one this is.
+    Printed as a PERCENTAGE and named after its basis on purpose. The metrics-layer title already carries its own ``ECE=`` token, computed over that layer's own
+    binning and rendered in percent -- so this line used to sit directly beneath it saying ``ECE=0.013`` against the header's ``ECE=1.2%``: same label, different
+    unit, different number, and no way for a reader to tell whether that was a contradiction or two different estimates. They are two different estimates, and the
+    label now says which one this is.
     """
     std = standard_ece(freqs_predicted, freqs_true, hits)
     if not np.isfinite(std):
@@ -368,20 +343,16 @@ def _resolve_point_coloring(
 ):
     """``(values, colormap, vmin, vmax, colorbar_label)`` for the reliability bubbles.
 
-    Bin population was encoded four ways at once -- bubble area, bubble colour, the inline text label, and the bar
-    height of the panel underneath. Colour is the most expensive channel on a chart and three of those four said the
-    same thing, so it is spent here on the quantity nothing else states outright: the SIGNED calibration gap,
-    ``observed - predicted``. Red is over-confident (the model promised more than it delivered), blue
-    under-confident, pale is calibrated.
+    Bin population was encoded four ways at once -- bubble area, bubble colour, the inline text label, and the bar height of the panel underneath. Colour is the
+    most expensive channel on a chart and three of those four said the same thing, so it is spent here on the quantity nothing else states outright: the SIGNED
+    calibration gap, ``observed - predicted``. Red is over-confident (the model promised more than it delivered), blue under-confident, pale is calibrated.
 
-    The gap is nominally readable from how far a point sits above or below the diagonal, but only if the reader can
-    judge perpendicular distance to a 45-degree line -- and this panel is deliberately not square (the diagonal
-    still spans corner to corner, but a fixed vertical offset looks different at each x). Colour states the same
-    quantity without the geometry.
+    The gap is nominally readable from how far a point sits above or below the diagonal, but only if the reader can judge perpendicular distance to a 45-degree line
+    -- and this panel is deliberately not square (the diagonal still spans corner to corner, but a fixed vertical offset looks different at each x). Colour states
+    the same quantity without the geometry.
 
-    Limits are symmetric about zero because the map is diverging: autoscaled to the data, a set of uniformly
-    negative gaps would put the palette's pale midpoint in the middle of the observed range, painting the least
-    over-confident bin as if it were calibrated.
+    Limits are symmetric about zero because the map is diverging: autoscaled to the data, a set of uniformly negative gaps would put the palette's pale midpoint in
+    the middle of the observed range, painting the least over-confident bin as if it were calibrated.
     """
     if color_by == "population":
         return hits.astype(np.float64), calibration_cmap(), None, None, ("Bin population" if colorbar_label is None else colorbar_label)
@@ -405,10 +376,9 @@ def _inline_label_colors(
 ) -> Optional[Tuple[str, ...]]:
     """Per-label text colour: contrast against the MARKER for a label that lands inside its own bubble, else black.
 
-    The population label is drawn at the bin's own coordinates, so on a bin large enough to dominate the panel the
-    text sits on the marker rather than beside it -- and a fixed dark colour then puts near-black text on the
-    darkest end of the colour scale. Which end that is depends on the value AND the colormap, so it is decided per
-    label by perceived luminance (``auto_text_color``) rather than by a rule of thumb about the palette.
+    The population label is drawn at the bin's own coordinates, so on a bin large enough to dominate the panel the text sits on the marker rather than beside it --
+    and a fixed dark colour then puts near-black text on the darkest end of the colour scale. Which end that is depends on the value AND the colormap, so it is
+    decided per label by perceived luminance (``auto_text_color``) rather than by a rule of thumb about the palette.
 
     A marker's radius in points is ``sqrt(area / pi)``; the label is offset by roughly its own cap height, so a
     radius past a few points means the text is over the fill.
@@ -432,10 +402,9 @@ def _inline_label_colors(
 def _significant_region_note(grid: np.ndarray, lower: np.ndarray, upper: np.ndarray) -> str:
     """Where on the probability axis the simultaneous band excludes the diagonal, and in which direction.
 
-    The bare fraction ("significant on 15% of range") tells a reader that something is wrong but not where to look,
-    which is the one thing a reliability diagram exists to answer. The band's own arrays already carry it: the
-    excluded grid points give the span, and which side of the diagonal the band sits on gives the direction.
-    Over-confident means the band lies BELOW ``y == p`` -- the observed rate is lower than the predicted one.
+    The bare fraction ("significant on 15% of range") tells a reader that something is wrong but not where to look, which is the one thing a reliability diagram
+    exists to answer. The band's own arrays already carry it: the excluded grid points give the span, and which side of the diagonal the band sits on gives the
+    direction. Over-confident means the band lies BELOW ``y == p`` -- the observed rate is lower than the predicted one.
     """
     over = upper < grid
     under = lower > grid
@@ -477,10 +446,8 @@ def _resolve_yscale(yscale: str, hits: np.ndarray) -> str:
 def wilson_ci(p_hat: np.ndarray, n: np.ndarray, z: float = _WILSON_Z_95) -> tuple[np.ndarray, np.ndarray]:
     """Wilson score interval for a binomial proportion.
 
-    Returns ``(lower, upper)`` arrays clipped to ``[0, 1]``. The Wilson interval
-    is preferred over the normal-approximation (Wald) interval for the small / extreme-p
-    per-bin counts a reliability diagram produces -- it never escapes [0, 1] and stays
-    sensible at p_hat in {0, 1}. Bins with n == 0 yield (nan, nan).
+    Returns ``(lower, upper)`` arrays clipped to ``[0, 1]``. The Wilson interval is preferred over the normal-approximation (Wald) interval for the small /
+    extreme-p per-bin counts a reliability diagram produces -- it never escapes [0, 1] and stays sensible at p_hat in {0, 1}. Bins with n == 0 yield (nan, nan).
 
     Center / half-width:
         denom  = 1 + z^2/n
@@ -508,9 +475,8 @@ def wilson_ci(p_hat: np.ndarray, n: np.ndarray, z: float = _WILSON_Z_95) -> tupl
 def _bubble_point_size(hits: np.ndarray) -> np.ndarray:
     """Population -> bubble area with a cap so one dominant bin can't dwarf the rest.
 
-    Below the cap the area is the legacy ``5000*h/sum(h)`` scaling; above it the area
-    is sqrt-compressed toward ``MAX_BUBBLE_AREA`` so high-population bins stay the largest
-    without occluding neighbours.
+    Below the cap the area is the legacy ``5000*h/sum(h)`` scaling; above it the area is sqrt-compressed toward ``MAX_BUBBLE_AREA`` so high-population bins stay the
+    largest without occluding neighbours.
     """
     h = np.asarray(hits, dtype=np.float64)
     total = float(h.sum()) if h.size else 1.0
@@ -547,18 +513,14 @@ def build_calibration_spec(
 ) -> FigureSpec:
     """Build a calibration-report FigureSpec.
 
-    Parameters mirror the legacy ``show_calibration_plot`` signature for
-    back-compat. The histogram bottom panel uses the same colormap as
-    the scatter so the colorbar reads consistently across both subplots.
+    Parameters mirror the legacy ``show_calibration_plot`` signature for back-compat. The histogram bottom panel uses the same colormap as the scatter so the
+    colorbar reads consistently across both subplots.
 
-    ``yscale`` controls the bottom bin-population histogram ("auto"/"log"/"linear");
-    "auto" goes log only when the population max/min skew exceeds 100 so a
+    ``yscale`` controls the bottom bin-population histogram ("auto"/"log"/"linear"); "auto" goes log only when the population max/min skew exceeds 100 so a
     heavy-tailed rare-event distribution does not hide low-population bins.
 
-    ``show_wilson_ci`` (default on) attaches a 95% Wilson binomial CI band on
-    ``freqs_true`` (computed from ``hits``) so each reliability point carries its
-    uncertainty. Bubble area is capped (``MAX_BUBBLE_AREA``) so one dominant bin
-    cannot occlude its neighbours, and inline labels auto-disable past
+    ``show_wilson_ci`` (default on) attaches a 95% Wilson binomial CI band on ``freqs_true`` (computed from ``hits``) so each reliability point carries its
+    uncertainty. Bubble area is capped (``MAX_BUBBLE_AREA``) so one dominant bin cannot occlude its neighbours, and inline labels auto-disable past
     ``INLINE_LABEL_MAX_BINS`` to avoid label soup at large ``nbins``.
 
     ``show_ece_annotation`` (off by default: the standard fixed-bin ECE and its debiased twin both already appear in the metrics block and the log, and printing them again on the chart cost the title the width it needed) annotates the reliability scatter with both the standard fixed-bin ECE and a
@@ -572,11 +534,10 @@ def build_calibration_spec(
     degrades to no overlay when the raw pairs are absent or degenerate (single class / all-equal scores / too few
     rows). The suite caller threads ``raw_probs``/``raw_labels`` through; passing only ``freqs_*`` skips the overlay.
 
-    ``reliability_band`` (off by default, and requires the smoothed overlay) shades a bootstrap 95% confidence band around the
-    smoothed curve (``bootstrap_reliability_band``) so a reader can tell whether the curve's departure from the diagonal
-    is statistically real vs sampling noise. It also annotates the fraction of the score range on which the band
-    EXCLUDES the diagonal ("miscal. significant on X% of range"). Same degenerate-input guard as the curve: a single
-    class / all-equal scores / too few rows omits the band but keeps the curve.
+    ``reliability_band`` (off by default, and requires the smoothed overlay) shades a bootstrap 95% confidence band around the smoothed curve
+    (``bootstrap_reliability_band``) so a reader can tell whether the curve's departure from the diagonal is statistically real vs sampling noise. It also annotates
+    the fraction of the score range on which the band EXCLUDES the diagonal ("miscal. significant on X% of range"). Same degenerate-input guard as the curve: a
+    single class / all-equal scores / too few rows omits the band but keeps the curve.
     """
     freqs_predicted = np.asarray(freqs_predicted, dtype=np.float64)
     freqs_true = np.asarray(freqs_true, dtype=np.float64)
@@ -649,11 +610,9 @@ def build_calibration_spec(
         values=hits,  # heights = bin populations
         bin_centers=_bar_centres,
         bin_width=_bar_widths,
-        # Uniform fill on purpose. These bars used to be shaded by population on the same colormap as the scatter
-        # above so the two panels "read against one colorbar" -- but the scatter's colour now carries the signed
-        # calibration gap, so shading the bars by population against that scale would say a well-populated bin is
-        # under-confident. Bar height already states the population; a second encoding of it in a channel that now
-        # means something else is worse than no encoding at all.
+        # Uniform fill on purpose. These bars used to be shaded by population on the same colormap as the scatter above so the two panels "read against one colorbar" --
+        # but the scatter's colour now carries the signed calibration gap, so shading the bars by population against that scale would say a well-populated bin is
+        # under-confident. Bar height already states the population; a second encoding of it in a channel that now means something else is worse than no encoding at all.
         bar_colors=None,
         title="",
         xlabel=label_prob,
@@ -688,12 +647,10 @@ def _tiling_bar_width(freqs_predicted: np.ndarray) -> float:
 
 def _finite_inline_labels(freqs_predicted: np.ndarray, freqs_true: np.ndarray, hits: np.ndarray) -> Tuple[Tuple[Tuple[float, float, str], ...], np.ndarray]:
     """Inline population labels for the finite bins, plus the kept bin indices."""
-    # Skip non-finite points: a label emitted at NaN coordinates is a ghost -- invisible on matplotlib and
-    # an off-canvas annotation on plotly -- so a NaN bin used to leave a stray, unplaceable label behind.
-    # The kept INDICES are carried, not just the labels: the per-label colour is chosen from the marker the
-    # label sits on, so a dropped empty bin would otherwise shift every later label onto its neighbour's
-    # colour and radius -- and the contrast decision would then be made against the wrong bubble, which is
-    # the one thing that helper exists to get right.
+    # Skip non-finite points: a label emitted at NaN coordinates is a ghost -- invisible on matplotlib and an off-canvas annotation on plotly -- so a NaN bin used to
+    # leave a stray, unplaceable label behind. The kept INDICES are carried, not just the labels: the per-label colour is chosen from the marker the label sits on, so
+    # a dropped empty bin would otherwise shift every later label onto its neighbour's colour and radius -- and the contrast decision would then be made against the
+    # wrong bubble, which is the one thing that helper exists to get right.
     label_keep = np.flatnonzero(np.isfinite(freqs_predicted) & np.isfinite(freqs_true))
     inline_labels = tuple((float(freqs_predicted[i]), float(freqs_true[i]), _format_population(float(hits[i]))) for i in label_keep)
     return inline_labels, label_keep
@@ -709,11 +666,10 @@ def _reliability_overlays(
     """Optional isotonic overlay line and bootstrap band for the reliability scatter; logs the significance verdict."""
     overlay_line: Optional[Tuple[np.ndarray, np.ndarray, str]] = None
     overlay_band: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]] = None
-    # Both overlays are off by default. The isotonic curve is a SECOND estimate of the same relationship the bubbles
-    # already draw, in a second visual language, and its bootstrap band is a confidence interval on that second
-    # estimate rather than on the data -- two more layers over a panel whose subject is the gap between the points
-    # and the diagonal. Where the band's verdict is wanted it goes to the log, not onto the chart: the fraction of
-    # the range on which miscalibration is significant is a number, and a number is not a picture.
+    # Both overlays are off by default. The isotonic curve is a SECOND estimate of the same relationship the bubbles already draw, in a second visual language, and
+    # its bootstrap band is a confidence interval on that second estimate rather than on the data -- two more layers over a panel whose subject is the gap between the
+    # points and the diagonal. Where the band's verdict is wanted it goes to the log, not onto the chart: the fraction of the range on which miscalibration is
+    # significant is a number, and a number is not a picture.
     if reliability_smoothed and raw_probs is not None and raw_labels is not None:
         curve = smoothed_reliability_curve(raw_probs, raw_labels)
         if curve is not None:
@@ -740,10 +696,9 @@ def _wilson_error_bars(freqs_true: np.ndarray, hits: np.ndarray, low_evidence_ci
     lo_dist = np.where(np.isfinite(lower), freqs_true - lower, 0.0)
     hi_dist = np.where(np.isfinite(upper), upper - freqs_true, 0.0)
     y_err = (np.clip(lo_dist, 0.0, None), np.clip(hi_dist, 0.0, None))
-    # Which bins are too thin to read is decided by the WIDTH OF THEIR OWN INTERVAL, not by a row-count
-    # floor. A row count means different things at different base rates -- 30 rows is plenty near p=0.5 and
-    # nothing near p=0.001 -- whereas an interval wider than this covers so much of the axis that the bin
-    # cannot distinguish over- from under-confidence, which is the only question being asked of it.
+    # Which bins are too thin to read is decided by the WIDTH OF THEIR OWN INTERVAL, not by a row-count floor. A row count means different things at different base
+    # rates -- 30 rows is plenty near p=0.5 and nothing near p=0.001 -- whereas an interval wider than this covers so much of the axis that the bin cannot distinguish
+    # over- from under-confidence, which is the only question being asked of it.
     low_evidence: Optional[np.ndarray] = np.flatnonzero((np.asarray(y_err[0]) + np.asarray(y_err[1])) >= low_evidence_ci_width)
     if low_evidence is not None and low_evidence.size == 0:
         low_evidence = None
@@ -802,14 +757,12 @@ def _calibration_scatter_panel(
         low_evidence_indices=low_evidence,
         overlay_line=overlay_line,
         overlay_band=overlay_band,
-        # The reliability diagram's most informative region is the low-probability corner, which is exactly where an
-        # inside legend lands by default -- it sat on top of the curve near the origin. The curve runs from that
-        # corner to the opposite one, so the lower-right corner is reliably empty; park the legend there INSIDE
-        # the panel instead of pushing it outside (which wasted a wide strip of blank margin next to the colorbar).
+        # The reliability diagram's most informative region is the low-probability corner, which is exactly where an inside legend lands by default -- it sat on top of
+        # the curve near the origin. The curve runs from that corner to the opposite one, so the lower-right corner is reliably empty; park the legend there INSIDE the
+        # panel instead of pushing it outside (which wasted a wide strip of blank margin next to the colorbar).
         legend_loc="lower right",
-        # Both axes are probabilities on [0, 1]; pin a tight range so the population-sized bubble markers cannot drive
-        # autoscale past the data. Not squared: the diagonal spans corner-to-corner at any aspect, so the scatter fills
-        # the panel width and aligns with the population histogram below (no empty left gutter).
+        # Both axes are probabilities on [0, 1]; pin a tight range so the population-sized bubble markers cannot drive autoscale past the data. Not squared: the diagonal
+        # spans corner-to-corner at any aspect, so the scatter fills the panel width and aligns with the population histogram below (no empty left gutter).
         xlim=_PROB_AXIS_RANGE,
         ylim=_PROB_AXIS_RANGE,
         equal_aspect=False,
@@ -858,9 +811,8 @@ def build_reliability_overlay_spec(
 ) -> FigureSpec:
     """Overlay reliability curves (perfect diagonal + raw + each calibrated candidate).
 
-    Single source for the multi-curve reliability diagram (calibration-policy OOF plot).
-    All curves share the uniform-bin centre x-grid; each series y is the observed positive
-    rate per bin. Empty bins are NaN (the renderer skips them). Returns a one-panel FigureSpec.
+    Single source for the multi-curve reliability diagram (calibration-policy OOF plot). All curves share the uniform-bin centre x-grid; each series y is the
+    observed positive rate per bin. Empty bins are NaN (the renderer skips them). Returns a one-panel FigureSpec.
     """
     raw_probs = np.asarray(raw_probs, dtype=np.float64).ravel()
     y = np.asarray(y_true, dtype=np.float64).ravel()
@@ -869,9 +821,8 @@ def build_reliability_overlay_spec(
 
     calibrated_probs = calibrated_probs or {}
     series_labels = series_labels or {}
-    # One mask over the target and EVERY series, so the curves are comparable. Masking per curve let a calibrator
-    # that produced a NaN on some rows be judged on a different subset of the data than the raw curve it is drawn
-    # against, which is the one comparison this figure exists to support.
+    # One mask over the target and EVERY series, so the curves are comparable. Masking per curve let a calibrator that produced a NaN on some rows be judged on a
+    # different subset of the data than the raw curve it is drawn against, which is the one comparison this figure exists to support.
     keep = np.isfinite(y) & np.isfinite(raw_probs)
     for cal_p in calibrated_probs.values():
         arr = np.asarray(cal_p, dtype=np.float64).ravel()

@@ -1,10 +1,8 @@
 """Business value: the comparison picks the run that is genuinely better, on real fits.
 
-Every other test in this area feeds the comparison hand-written metric numbers, which proves the
-arithmetic and nothing about whether the verdict is useful. Here two runs are FITTED -- run B gets an
-informative feature the others lack -- and the metrics come from sklearn on held-out rows. The claim being
-tested is the one a user actually relies on: pointing this at two suite runs that differ only in their
-features names the better one.
+Every other test in this area feeds the comparison hand-written metric numbers, which proves the arithmetic and nothing about whether the verdict is useful.
+Here two runs are FITTED -- run B gets an informative feature the others lack -- and the metrics come from sklearn on held-out rows. The claim being tested is
+the one a user actually relies on: pointing this at two suite runs that differ only in their features names the better one.
 
 Thresholds are set below the measured margin so the test pins the value, not the exact numbers.
 """

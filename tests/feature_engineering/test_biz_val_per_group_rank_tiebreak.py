@@ -1,14 +1,10 @@
 """biz_value test for ``feature_engineering.grouped.per_group_rank``'s ``tiebreak_values``.
 
-The win: a leaderboard-style score column is often coarse/discretized (e.g. a 1-3 star
-rating, a bucketed severity level) so ``method="ordinal"`` ranks within a group collapse
-large blocks of rows to an arbitrary, uninformative 1-apart split -- the tie-break order
-comes from wherever the rows happened to land in the input, which carries zero signal about
-the entities' true underlying quality. When a secondary column (e.g. a continuous secondary
-score, more-recent timestamp, larger volume) correlates with that true quality, resolving
-ties by it instead recovers a within-group ordering close to ranking on the true continuous
-signal directly, at a fraction of the granularity cost of storing/using the raw continuous
-value as the primary feature.
+The win: a leaderboard-style score column is often coarse/discretized (e.g. a 1-3 star rating, a bucketed severity level) so ``method="ordinal"`` ranks within a
+group collapse large blocks of rows to an arbitrary, uninformative 1-apart split -- the tie-break order comes from wherever the rows happened to land in the
+input, which carries zero signal about the entities' true underlying quality. When a secondary column (e.g. a continuous secondary score, more-recent timestamp,
+larger volume) correlates with that true quality, resolving ties by it instead recovers a within-group ordering close to ranking on the true continuous signal
+directly, at a fraction of the granularity cost of storing/using the raw continuous value as the primary feature.
 
 Metric: per-group Spearman correlation between the assigned rank and the (unobserved-at-
 scoring-time) true continuous merit, averaged across groups -- the realistic "does this
@@ -60,9 +56,8 @@ def test_biz_val_per_group_rank_tiebreak_recovers_merit_ordering():
     corr_plain = _avg_per_group_spearman(rank_plain, merit, groups)
     corr_tiebreak = _avg_per_group_spearman(rank_tiebreak, merit, groups)
 
-    # Measured: plain ~0.870, tiebreak ~0.979 (best-of-run, seed=42). Thresholds set
-    # 5-15% below the measured values, comparing against the closest real baseline
-    # (the same rank computation, tiebreak_values omitted).
+    # Measured: plain ~0.870, tiebreak ~0.979 (best-of-run, seed=42). Thresholds set 5-15% below the measured values, comparing against the closest real baseline (the
+    # same rank computation, tiebreak_values omitted).
     assert corr_plain < 0.92
     assert corr_tiebreak >= 0.92
     assert corr_tiebreak > corr_plain + 0.05

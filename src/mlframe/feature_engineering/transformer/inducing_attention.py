@@ -8,8 +8,7 @@ Stage A (anchor → train soft pooling):
     Anchor's pooled value: V_m = Σ_i softmax(·) * y_i (and x_i for richer V).
 
 Stage B (query → anchor soft routing):
-    For each query q, compute attention weights softmax(q · anchor_m / sqrt(d)) over M anchors.
-    Query's output: out_q = Σ_m softmax(·) * V_m.
+    For each query q, compute attention weights softmax(q · anchor_m / sqrt(d)) over M anchors. Query's output: out_q = Σ_m softmax(·) * V_m.
 
 Anchors are initialized via K-means (M=16) on standardised X. Per-anchor temperature parameter is fixed at 1/sqrt(d) (transformer convention).
 

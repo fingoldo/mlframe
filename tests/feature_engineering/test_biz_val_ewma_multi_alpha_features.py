@@ -1,11 +1,10 @@
 """biz_value test for ``feature_engineering.ewma_multi_alpha_features.ewma_multi_alpha_features``.
 
 Source: 4th_santander-product-recommendation.md -- "Exponential weighted average of each product's presence
-per client as time goes. I've used two different alphas - 0.5 and 0.1 ... least susceptible to the amount of
-given data points." A fixed-window rolling mean (e.g. last-3) estimates an entity's persistent rate from very
-few samples (high variance); a low-alpha (long-memory) EWMA effectively averages over MORE of the entity's
-history without needing a fixed window size, giving a lower-variance rate estimate -- this should predict a
-persistent hidden per-entity trait better than a small fixed window.
+per client as time goes. I've used two different alphas - 0.5 and 0.1 ... least susceptible to the amount of given data points." A fixed-window rolling mean
+(e.g. last-3) estimates an entity's persistent rate from very few samples (high variance); a low-alpha (long-memory) EWMA effectively averages over MORE of the
+entity's history without needing a fixed window size, giving a lower-variance rate estimate -- this should predict a persistent hidden per-entity trait better
+than a small fixed window.
 """
 
 from __future__ import annotations

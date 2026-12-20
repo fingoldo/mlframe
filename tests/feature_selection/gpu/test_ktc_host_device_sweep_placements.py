@@ -1,5 +1,6 @@
 """``host_device_sweep`` sweeps a host-versus-device kernel in every placement of the data (host/host, device/host, device/device) by itself: the tuner carries the placements for ``kernel_tuner``, the host callable always
-gets host arrays, the device callable gets device arrays in the device scenarios (host copies when it cannot take them) and the results are put on the side the scenario names."""
+gets host arrays, the device callable gets device arrays in the device scenarios (host copies when it cannot take them) and the results are put on the side the scenario names.
+"""
 
 import sys
 import types

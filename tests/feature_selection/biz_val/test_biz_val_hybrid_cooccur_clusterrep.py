@@ -28,10 +28,9 @@ from sklearn.metrics import roc_auc_score
 
 from tests.conftest import fast_n_estimators
 
-# No mlframe import happens at THIS module's own top level (tests.conftest above doesn't import it
-# either) -- every mlframe.feature_selection import in this file is lazy, inside each test function
-# body. So the CUDA-disable protection only needs to be active while this module's own tests are
-# running, which a fixture (not a bare module-level os.environ.setdefault) can provide cleanly:
+# No mlframe import happens at THIS module's own top level (tests.conftest above doesn't import it either) -- every mlframe.feature_selection import in this file
+# is lazy, inside each test function body. So the CUDA-disable protection only needs to be active while this module's own tests are running, which a fixture (not
+# a bare module-level os.environ.setdefault) can provide cleanly:
 # monkeypatch.setenv auto-restores, so it can never leak CUDA_VISIBLE_DEVICES="" into unrelated
 # GPU-availability tests sharing the same pytest-xdist worker the way the old bare setdefault did
 # (observed: 7-13 tests in tests/feature_selection/gpu|discretization|contracts expecting a real/
@@ -172,14 +171,12 @@ def test_gain_mode_ranks_a_true_operand_pair_among_top():
     """The tree member's gain-weighted co-occurrence must surface a real XOR operand pair (one of xa_p/xb_p
     co-occurring) among its proposed pairs -- a structural check the gain aggregation is wired correctly.
 
-    use_shap=False/use_boruta=False: _tree_prod_pairs_ (the only thing this test reads) is fully finalised by
-    HybridSelector._tree_signals + the shared permutation-FI gate, BEFORE the shap/boruta members ever run
-    (verified by reading fit()'s call order) -- their vote never touches it. Profiled: this fit was CI's single
-    slowest test at 717s, almost entirely the SHAP member's exact brute-force coalition search (the 26-candidate
-    frame here sits inside shap_proxied_fs's n<=~26 brute-force routing threshold, C(26, 13)~=10.4M combos at
-    the worst cardinality) plus ~17s more in the Boruta member -- both members whose result this assertion never
-    consults. Disabling them cuts the fit to the tree/MRMR members' own cost with zero change to what is
-    asserted (measured well under a minute locally, no more file-wide-contention timeout risk)."""
+    use_shap=False/use_boruta=False: _tree_prod_pairs_ (the only thing this test reads) is fully finalised by HybridSelector._tree_signals + the shared
+    permutation-FI gate, BEFORE the shap/boruta members ever run (verified by reading fit()'s call order) -- their vote never touches it. Profiled: this fit was
+    CI's single slowest test at 717s, almost entirely the SHAP member's exact brute-force coalition search (the 26-candidate frame here sits inside
+    shap_proxied_fs's n<=~26 brute-force routing threshold, C(26, 13)~=10.4M combos at the worst cardinality) plus ~17s more in the Boruta member -- both members
+    whose result this assertion never consults. Disabling them cuts the fit to the tree/MRMR members' own cost with zero change to what is asserted (measured well
+    under a minute locally, no more file-wide-contention timeout risk)."""
     X, y = _xor_bed(n=2000, seed=0, n_pairs=3, n_noise=20)
     h = _fit(X, y, cooccur_weight="gain", use_shap=False, use_boruta=False)
     pairs = [tuple(sorted(p)) for p in h._tree_prod_pairs_]
@@ -195,20 +192,17 @@ def test_gain_mode_ranks_a_true_operand_pair_among_top():
 def test_biz_val_hybrid_cooccur_gain_beats_count_on_interaction_bed():
     """Floor: gain-weighted honest holdout AUC >= count-weighted - 0.08, averaged over 3 seeds, on XOR beds.
 
-    MARKED SLOW, which means CI deselects it, and that is the point rather than a cost concession. This
-    comparison is noise-dominated at every fixture size that fits a CI shard, and the record of trying to fix
-    that by widening the constant is right here in the file's history: the floor went -0.005 -> -0.07 -> -0.08,
-    and CI then measured -0.1083. A fourth widening would leave a test that cannot fail for a real reason.
+    MARKED SLOW, which means CI deselects it, and that is the point rather than a cost concession. This comparison is noise-dominated at every fixture size that
+    fits a CI shard, and the record of trying to fix that by widening the constant is right here in the file's history: the floor went -0.005 -> -0.07 -> -0.08, and
+    CI then measured -0.1083. A fourth widening would leave a test that cannot fail for a real reason.
 
-    What the earlier sweeps established: both arms select near-chance subsets on this fixture (honest AUC
-    ~0.48-0.51 at n=2000, the tree-cooccurrence signal being real but weak), individual-seed deltas range
-    -0.14..+0.28 for a HEALTHY implementation, averaging 7 seeds instead of 3 moved the mean only to +0.009,
-    and strengthening the XOR coefficient made it worse (mean -0.066) rather than better. n=4000 did produce a
-    clean positive mean (+0.027) but took 1376s for three seeds -- affordable nightly, not in a shard.
+    What the earlier sweeps established: both arms select near-chance subsets on this fixture (honest AUC ~0.48-0.51 at n=2000, the tree-cooccurrence signal being
+    real but weak), individual-seed deltas range -0.14..+0.28 for a HEALTHY implementation, averaging 7 seeds instead of 3 moved the mean only to +0.009, and
+    strengthening the XOR coefficient made it worse (mean -0.066) rather than better. n=4000 did produce a clean positive mean (+0.027) but took 1376s for three
+    seeds -- affordable nightly, not in a shard.
 
-    CI still covers the mechanism: ``test_gain_mode_ranks_a_true_operand_pair_among_top`` in this file asserts
-    the ranking claim directly on a single fit, which is what a shard can afford. A structural non-degeneracy
-    test was written alongside this change and dropped -- it needs two full fits, and two fits do not fit the
+    CI still covers the mechanism: ``test_gain_mode_ranks_a_true_operand_pair_among_top`` in this file asserts the ranking claim directly on a single fit, which is
+    what a shard can afford. A structural non-degeneracy test was written alongside this change and dropped -- it needs two full fits, and two fits do not fit the
     budget either, so it would have bought a second expensive test for a claim the ranking test already makes.
     """
     deltas = []
@@ -223,10 +217,9 @@ def test_biz_val_hybrid_cooccur_gain_beats_count_on_interaction_bed():
 
 
 def test_cluster_rep_sum_fi_is_a_valid_optin_selection():
-    """``cluster_rep='sum_fi'`` is an OPT-IN option, NOT the default: its honest-holdout win over first-column is
-    bed-dependent (it regresses on some correlated-cluster beds), so we do not pin a win. Pin only that the option
-    runs and yields a valid non-empty selection (the default stays 'first'; the win claim was withdrawn after the
-    sum_fi-beats-first floor failed to replicate across seeds on _cluster_bed)."""
+    """``cluster_rep='sum_fi'`` is an OPT-IN option, NOT the default: its honest-holdout win over first-column is bed-dependent (it regresses on some
+    correlated-cluster beds), so we do not pin a win. Pin only that the option runs and yields a valid non-empty selection (the default stays 'first'; the win claim
+    was withdrawn after the sum_fi-beats-first floor failed to replicate across seeds on _cluster_bed)."""
     X, y = _cluster_bed(n=2000, seed=0, n_clusters=4, copies=5, n_noise=16)
     sel = list(_fit(X, y, random_state=0, cluster_rep="sum_fi").raw_selected_)
     assert len(sel) > 0 and len(sel) == len(set(sel))

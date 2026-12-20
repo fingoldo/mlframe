@@ -6,9 +6,8 @@ Contracts:
 - Permuting the INPUT COLUMN ORDER permutes the support indices consistently but selects the SAME underlying
   features by NAME (the greedy criterion is order-invariant on its score; ties break deterministically).
 
-The existing ``tests/feature_selection/test_concurrency_determinism.py`` covers n_jobs (joblib worker count) and
-seed-repeat, but NOT the distinct ``n_workers`` knob, NOT mrmr_gains_ reproducibility, and NOT column-order
-tie-break invariance. Those gaps are filled here.
+The existing ``tests/feature_selection/test_concurrency_determinism.py`` covers n_jobs (joblib worker count) and seed-repeat, but NOT the distinct ``n_workers``
+knob, NOT mrmr_gains_ reproducibility, and NOT column-order tie-break invariance. Those gaps are filled here.
 """
 
 from __future__ import annotations

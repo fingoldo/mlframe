@@ -1,10 +1,9 @@
 """biz_value test for ``preprocessing.select_column_transforms``.
 
-The win: a feature with real signal but a heavy-tailed outlier contamination badly confuses a regularized
-linear probe fit on the RAW scale (outlier rows dominate the gradient, actually flipping/destroying the
-learned decision boundary's rank order below chance), while a rank-based transform (RankGauss) is immune to
-outlier magnitude by construction. ``select_column_transforms`` should detect this and recommend RankGauss
-(or another outlier-robust transform) over identity for such a column.
+The win: a feature with real signal but a heavy-tailed outlier contamination badly confuses a regularized linear probe fit on the RAW scale (outlier rows
+dominate the gradient, actually flipping/destroying the learned decision boundary's rank order below chance), while a rank-based transform (RankGauss) is immune
+to outlier magnitude by construction. ``select_column_transforms`` should detect this and recommend RankGauss (or another outlier-robust transform) over
+identity for such a column.
 """
 
 from __future__ import annotations
@@ -53,12 +52,10 @@ def test_auto_transform_select_clean_column_picks_a_high_scoring_transform():
 
 
 def test_biz_val_select_column_transforms_multivariate_probe_catches_interaction_only_signal():
-    """The win: a column carries signal ONLY as an interaction with a correlated context column
-    (``y`` depends on ``sign(x * context)``), plus ``x`` itself is heavily outlier-contaminated. A plain
-    univariate probe (fit on the transformed column alone) sees no marginal signal for ANY candidate
-    transform -- AUC stays at chance regardless of transform choice, so the column looks worthless and every
-    transform ties. The opt-in multivariate probe (small GBM on transformed column + context + their
-    product) recovers the true interaction signal and correctly recommends a strong transform.
+    """The win: a column carries signal ONLY as an interaction with a correlated context column (``y`` depends on ``sign(x * context)``), plus ``x`` itself is heavily
+    outlier-contaminated. A plain univariate probe (fit on the transformed column alone) sees no marginal signal for ANY candidate transform -- AUC stays at chance
+    regardless of transform choice, so the column looks worthless and every transform ties. The opt-in multivariate probe (small GBM on transformed column +
+    context + their product) recovers the true interaction signal and correctly recommends a strong transform.
     """
     rng = np.random.default_rng(0)
     n = 4000

@@ -88,6 +88,20 @@ def test_the_rollback_switch(monkeypatch):
     assert unary_credit_enabled()
 
 
+def test_the_constructor_switch_turns_the_pass_off_per_estimator():
+    """``fe_unary_credit_enable=False`` on the estimator turns the pass off with the environment untouched, so an isolated FE-family fit (every default-on ``fe_*_enable``
+    flag off) no longer receives ``unary_credit`` columns; the default (and an estimator without the attribute, i.e. an old pickle) keeps it on."""
+    import inspect
+
+    from mlframe.feature_selection.filters.mrmr import MRMR
+
+    X, y = _frame("sin_wide")
+    assert inspect.signature(MRMR.__init__).parameters["fe_unary_credit_enable"].default is True
+    assert credit_unary_forms(SimpleNamespace(_engineered_features_=[], fe_unary_credit_enable=False), X, y.to_numpy(), ["x1", "x2"]) == []
+    on = credit_unary_forms(SimpleNamespace(_engineered_features_=[], fe_unary_credit_enable=True), X, y.to_numpy(), ["x1", "x2"])
+    assert on and on == credit_unary_forms(SimpleNamespace(_engineered_features_=[]), X, y.to_numpy(), ["x1", "x2"])
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("case,expected", [("sin_wide", "sin(x1)"), ("log_lognormal", "log(x1)")])
 def test_mrmr_outputs_the_exact_transform(case, expected):

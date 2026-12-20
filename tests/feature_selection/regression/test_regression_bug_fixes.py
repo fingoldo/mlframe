@@ -153,16 +153,14 @@ def test_regression_hermite_optuna_closure_late_binding():
         optimizer="optuna",
         seed=42,
     )
-    # The previous assertion was `if result is not None: assert hasattr(result, "degree") or
-    # hasattr(result, "best_degree") or isinstance(result, dict)` -- and `HermiteResult` has NEITHER of those
-    # attributes (its fields are `degree_a` / `degree_b`) and is not a dict, so the disjunction is FALSE for a
-    # real result. The test passed only because `optimise_hermite_pair` returned None on this fixture at the
-    # default uplift threshold, skipping the assertion entirely. It could not have passed any other way.
+    # The previous assertion was `if result is not None: assert hasattr(result, "degree") or hasattr(result, "best_degree") or isinstance(result, dict)` -- and
+    # `HermiteResult` has NEITHER of those attributes (its fields are `degree_a` / `degree_b`) and is not a dict, so the disjunction is FALSE for a real result. The
+    # test passed only because `optimise_hermite_pair` returned None on this fixture at the default uplift threshold, skipping the assertion entirely. It could not
+    # have passed any other way.
     #
-    # So: lower the threshold enough that a result IS produced (a test-fixture parameter, not a production
-    # change), then assert the contract the docstring actually names -- the reported degrees are drawn from the
-    # searched grid, which is what a reintroduced late-binding closure breaks by pinning every closure to the
-    # last loop value.
+    # So: lower the threshold enough that a result IS produced (a test-fixture parameter, not a production change), then assert the contract the docstring actually
+    # names -- the reported degrees are drawn from the searched grid, which is what a reintroduced late-binding closure breaks by pinning every closure to the last
+    # loop value.
     assert result is None, "the default threshold now yields a result here; simplify this test accordingly"
 
     result = optimise_hermite_pair(
@@ -238,23 +236,19 @@ def test_regression_cat_interactions_short_pair_mm():
 
 
 # ---------------------------------------------------------------------------
-# Bug: evaluate_gain called pyutilz's plain-Python validating wrapper
-# (generate_combinations_recursive_njit) from inside its own @njit(cache=True) body instead of the
-# actual numba-dispatched core (_generate_combinations_recursive_njit_core). A bare Python function
-# with a `raise` cannot be called from nopython mode -- numba reports "Untyped global name" on any
-# cold compile. A warm on-disk numba cache from before pyutilz's wrapper regressed to plain Python
-# can mask this, so the bug is latent rather than immediately visible on a machine with stale cache.
+# Bug: evaluate_gain called pyutilz's plain-Python validating wrapper (generate_combinations_recursive_njit) from inside its own @njit(cache=True) body instead of
+# the actual numba-dispatched core (_generate_combinations_recursive_njit_core). A bare Python function with a `raise` cannot be called from nopython mode --
+# numba reports "Untyped global name" on any cold compile. A warm on-disk numba cache from before pyutilz's wrapper regressed to plain Python can mask this, so
+# the bug is latent rather than immediately visible on a machine with stale cache.
 # ---------------------------------------------------------------------------
 
 
 @skip_under_numba_disabled_jit
 def test_regression_evaluate_gain_combinations_core_is_numba_dispatched():
-    """``evaluation.py`` must import the numba-dispatched core directly, not pyutilz's plain-Python
-    validating wrapper (``generate_combinations_recursive_njit``) -- the wrapper contains a bare
-    ``raise`` and cannot be called from ``evaluate_gain``'s own ``@njit`` context; a cold numba compile
-    hits ``numba.core.errors.TypingError: Untyped global name 'generate_combinations_recursive_njit'``.
-    A warm on-disk numba cache from before pyutilz's wrapper regressed to plain Python can mask this,
-    so the bug is latent rather than immediately visible on a machine with stale cache."""
+    """``evaluation.py`` must import the numba-dispatched core directly, not pyutilz's plain-Python validating wrapper (``generate_combinations_recursive_njit``) --
+    the wrapper contains a bare ``raise`` and cannot be called from ``evaluate_gain``'s own ``@njit`` context; a cold numba compile hits
+    ``numba.core.errors.TypingError: Untyped global name 'generate_combinations_recursive_njit'``. A warm on-disk numba cache from before pyutilz's wrapper
+    regressed to plain Python can mask this, so the bug is latent rather than immediately visible on a machine with stale cache."""
     import numba
     from mlframe.feature_selection.filters import evaluation as _evaluation_module
 

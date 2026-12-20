@@ -1,9 +1,8 @@
 """F-35 + F-36: PyTorch optimization safety guards + profiler env-knob.
 
 Covers:
-  * LSTM/GRU/RNN: torch.compile is skipped with WARN (Agent A finding —
-    TorchDynamo intentionally graph-breaks recurrent ops, compiled is
-    slower than eager per pytorch/pytorch#167275, #140845).
+  * LSTM/GRU/RNN: torch.compile is skipped with WARN (Agent A finding — TorchDynamo intentionally graph-breaks recurrent ops, compiled is slower than eager per
+    pytorch/pytorch#167275, #140845).
   * MLFRAME_TORCH_COMPILE_DEBUG=1: torch._logging.set_logs is invoked.
   * MLFRAME_TORCH_PROFILE=1: trainer_params gains a PyTorchProfiler.
 """
@@ -58,8 +57,7 @@ def _make_module(compile_network: Optional[str] = None) -> MLPTorchModel:
 
 
 def test_compile_skipped_on_lstm_with_warning(caplog):
-    """A network containing nn.LSTM must NOT get torch.compile applied
-    (TorchDynamo intentionally graph-breaks → compiled slower than eager)."""
+    """A network containing nn.LSTM must NOT get torch.compile applied (TorchDynamo intentionally graph-breaks → compiled slower than eager)."""
     network = nn.Sequential(
         nn.Linear(4, 8),
         nn.LSTM(8, 16, batch_first=True),
@@ -94,11 +92,8 @@ def test_compile_skipped_on_gru_with_warning(caplog):
 
 
 def test_compile_proceeds_on_plain_mlp():
-    """Plain feedforward MLP (no LSTM/GRU/RNN): compile path proceeds
-    without the safety bypass."""
-    # We don't actually verify the compile succeeded (slow + flaky on
-    # CI); just verify the safety guard didn't fire (no WARN about
-    # recurrent skipping).
+    """Plain feedforward MLP (no LSTM/GRU/RNN): compile path proceeds without the safety bypass."""
+    # We don't actually verify the compile succeeded (slow + flaky on CI); just verify the safety guard didn't fire (no WARN about recurrent skipping).
     import io as _io
     import logging as _log
 
@@ -107,9 +102,8 @@ def test_compile_proceeds_on_plain_mlp():
     flat_logger = _log.getLogger("mlframe.training.neural.flat")
     flat_logger.addHandler(handler)
     try:
-        # compile_network=None should not invoke the compile path at all
-        # (the function early-returns); use that to verify the safety
-        # guard is gated correctly without paying the compile cost.
+        # compile_network=None should not invoke the compile path at all (the function early-returns); use that to verify the safety guard is gated correctly without
+        # paying the compile cost.
         module = _make_module(compile_network=None)
         assert not hasattr(module.network, "_orig_mod")
     finally:
@@ -121,9 +115,8 @@ def test_compile_proceeds_on_plain_mlp():
 
 def test_predict_step_uses_inference_mode(monkeypatch):
     """Behavioural: predict_step must enter torch.inference_mode() (not
-    torch.no_grad()). no_grad graph-breaks under TorchDynamo in some PyTorch
-    2.x versions; inference_mode is the modern form. Patch both context
-    managers to counters and assert inference_mode fires + no_grad does not.
+    torch.no_grad()). no_grad graph-breaks under TorchDynamo in some PyTorch 2.x versions; inference_mode is the modern form. Patch both context managers to
+    counters and assert inference_mode fires + no_grad does not.
     """
     module = _make_module()
     inf_calls = {"n": 0}
@@ -226,9 +219,7 @@ def test_profile_env_off_does_not_attach_profiler(reg_data, monkeypatch, tmp_pat
 
 
 def test_profile_env_on_attaches_profiler(reg_data, monkeypatch, tmp_path):
-    """MLFRAME_TORCH_PROFILE=1 + MLFRAME_TORCH_PROFILE_DIR -> Lightning
-    PyTorchProfiler is wired into trainer_params; traces emitted to
-    the specified directory."""
+    """MLFRAME_TORCH_PROFILE=1 + MLFRAME_TORCH_PROFILE_DIR -> Lightning PyTorchProfiler is wired into trainer_params; traces emitted to the specified directory."""
     monkeypatch.setenv("MLFRAME_TORCH_PROFILE", "1")
     monkeypatch.setenv("MLFRAME_TORCH_PROFILE_DIR", str(tmp_path))
     X_tr, y_tr = reg_data
@@ -262,7 +253,6 @@ def test_profile_env_on_attaches_profiler(reg_data, monkeypatch, tmp_path):
         random_state=0,
     )
     reg.fit(X_tr, y_tr)
-    # PyTorchProfiler emits files into the dir; just verify the dir
-    # exists (the profiler may or may not have flushed any traces
-    # depending on the schedule + max_epochs, but the dir is created).
+    # PyTorchProfiler emits files into the dir; just verify the dir exists (the profiler may or may not have flushed any traces depending on the schedule +
+    # max_epochs, but the dir is created).
     assert tmp_path.exists()

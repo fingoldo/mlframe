@@ -4,20 +4,16 @@ Run:
     D:/ProgramData/anaconda3/python.exe -m mlframe.feature_selection._benchmarks.bench_rfecv_vs_sklearn
 
 What it does:
-    - Builds 5-7 synthetic problems (varied informative/redundant/noise mix,
-      classification + regression).
-    - Runs both selectors with 3 estimators (LogisticRegression, RandomForest,
-      CatBoost - if installed).
+    - Builds 5-7 synthetic problems (varied informative/redundant/noise mix, classification + regression).
+    - Runs both selectors with 3 estimators (LogisticRegression, RandomForest, CatBoost - if installed).
     - For each (problem, estimator), records:
         * CV score on the selected subset (under a held-out CV)
         * Recall of true informative features (synthetic only)
         * Wall-clock time per fit
         * Selection stability (Jaccard) across 3 random seeds
-    - Aggregates into JSON written to ``_benchmarks/_results/h2h_<timestamp>.json``
-      and PNG comparison plots per metric.
+    - Aggregates into JSON written to ``_benchmarks/_results/h2h_<timestamp>.json`` and PNG comparison plots per metric.
 
-This script is reproducible (fixed random seeds) but NOT part of CI - the CI
-guard-rail at ``mlframe/tests/feature_selection/test_wrappers_h2h_sklearn.py``
+This script is reproducible (fixed random seeds) but NOT part of CI - the CI guard-rail at ``mlframe/tests/feature_selection/test_wrappers_h2h_sklearn.py``
 catches regressions; this script produces the human-readable report.
 """
 from __future__ import annotations
@@ -201,8 +197,7 @@ def run_one(problem: Problem, estimator_name: str, estimator_factory: Callable, 
             sk_score = float(np.mean(cross_val_score(estimator_factory(), X[cols_sk], y, cv=cv_scoring))) if cols_sk else float("nan")
         sk_recall = len(set(sk_idx) & informative) / max(1, len(informative))
     except Exception as exc:
-        # Some estimators (e.g. CatBoost) don't expose coef_/feature_importances_
-        # in the way sklearn's RFECV expects. Record as NaN.
+        # Some estimators (e.g. CatBoost) don't expose coef_/feature_importances_ in the way sklearn's RFECV expects. Record as NaN.
         sk_t = time.perf_counter() - sk_t0
         sk_idx, sk_score, sk_recall = [], float("nan"), float("nan")
         logger.debug("sklearn h2h skipped: %s: %s", type(exc).__name__, exc)

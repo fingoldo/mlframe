@@ -1,20 +1,17 @@
 """``ewma_multi_alpha_features``: per-entity grouped EWMA at multiple alphas, as plain raw features.
 
 Source: 4th_santander-product-recommendation.md -- "Exponential weighted average of each product's presence
-per client as time goes. I've used two different alphas - 0.5 and 0.1... I wanted features that could hold
-some temporal meaning but that would at the same time portray long lasting effect... least susceptible to the
-amount of given data points." Distinct from mlframe's existing `ewma_residual` composite-target transform
-(paired with a residual computation for a SINGLE alpha, k-parameterized) and from `mlframe.core.ewma.ewma`
-(a plain flat-array function with no per-entity grouping): this emits one raw EWMA feature column PER alpha,
-reset at each entity's group boundary -- directly usable as a feature block on its own, not tied to any
-composite-target machinery. EWMA needs no fixed window (unlike simple rolling means), so it degrades
-gracefully for short per-entity histories, which is exactly why the source picked it over rolling windows.
+per client as time goes. I've used two different alphas - 0.5 and 0.1... I wanted features that could hold some temporal meaning but that would at the same time
+portray long lasting effect... least susceptible to the amount of given data points." Distinct from mlframe's existing `ewma_residual` composite-target
+transform (paired with a residual computation for a SINGLE alpha, k-parameterized) and from `mlframe.core.ewma.ewma` (a plain flat-array function with no
+per-entity grouping): this emits one raw EWMA feature column PER alpha, reset at each entity's group boundary -- directly usable as a feature block on its own,
+not tied to any composite-target machinery. EWMA needs no fixed window (unlike simple rolling means), so it degrades gracefully for short per-entity histories,
+which is exactly why the source picked it over rolling windows.
 
-Optional extension: the source's fixed alphas (0.5/0.1) implicitly assume every entity decays at a similar
-rate. Real entities differ in volatility (a bursty client vs a stable one genuinely need different alpha to
-be tracked well), so ``adaptive_alpha_grid`` (opt-in, default off -- fixed-alpha output is bit-identical when
-omitted) walk-forward-validates a small alpha grid PER ENTITY on that entity's own history and emits one
-extra ``ewma_adaptive`` column built from each entity's own best-fit alpha.
+Optional extension: the source's fixed alphas (0.5/0.1) implicitly assume every entity decays at a similar rate. Real entities differ in volatility (a bursty
+client vs a stable one genuinely need different alpha to be tracked well), so ``adaptive_alpha_grid`` (opt-in, default off -- fixed-alpha output is
+bit-identical when omitted) walk-forward-validates a small alpha grid PER ENTITY on that entity's own history and emits one extra ``ewma_adaptive`` column built
+from each entity's own best-fit alpha.
 """
 from __future__ import annotations
 
@@ -114,9 +111,8 @@ def _grouped_ewma_adaptive_njit(
             continue
         best_alpha = alphas_grid[0]
         if length >= min_val_points + 2:
-            # walk-forward validation: for each alpha, fit online over the whole entity history but
-            # only score one-step-ahead prediction error (yesterday's smoothed value predicting today)
-            # on the held-out tail -- the training prefix never sees its own future.
+            # walk-forward validation: for each alpha, fit online over the whole entity history but only score one-step-ahead prediction error (yesterday's smoothed value
+            # predicting today) on the held-out tail -- the training prefix never sees its own future.
             val_len = min_val_points if int(length * val_frac) < min_val_points else int(length * val_frac)
             if val_len > length - 2:
                 val_len = length - 2
@@ -161,35 +157,28 @@ def ewma_multi_alpha_features(
     Parameters
     ----------
     values
-        ``(n,)`` value column (e.g. a binary product-presence indicator), in the row order reflecting each
-        entity's true chronological sequence. A NaN/inf observation skips the update and the previous EWMA is
-        carried forward (audit 05-F8: zero-filling treated a missing value as a real zero and dragged the EWMA
-        toward 0); rows before an entity's first finite value are NaN.
+        ``(n,)`` value column (e.g. a binary product-presence indicator), in the row order reflecting each entity's true chronological sequence. A NaN/inf observation
+        skips the update and the previous EWMA is carried forward (audit 05-F8: zero-filling treated a missing value as a real zero and dragged the EWMA toward 0); rows
+        before an entity's first finite value are NaN.
     group_ids
         ``(n,)`` entity/group key aligned to ``values``.
     alphas
         Smoothing factors to compute, each in ``(0, 1]``. Larger alpha weights recent observations more
         heavily (short memory); smaller alpha gives a longer-lasting, slower-decaying effect.
     adaptive_alpha_grid
-        Opt-in. When given (non-empty), each entity independently walk-forward-validates every alpha in
-        this grid on its OWN history (fit online, score one-step-ahead error on a held-out tail) and picks
-        its own best-fitting alpha, instead of every entity sharing the same fixed alphas from ``alphas``.
-        Useful when entities have genuinely different volatility/decay characteristics that no single
-        shared alpha (or small fixed set) fits well. Adds two extra columns to the result, on top of the
-        usual per-fixed-alpha ones; leaving this ``None`` (the default) reproduces the pre-existing
-        fixed-alpha-only output bit-for-bit.
+        Opt-in. When given (non-empty), each entity independently walk-forward-validates every alpha in this grid on its OWN history (fit online, score one-step-ahead
+        error on a held-out tail) and picks its own best-fitting alpha, instead of every entity sharing the same fixed alphas from ``alphas``. Useful when entities have
+        genuinely different volatility/decay characteristics that no single shared alpha (or small fixed set) fits well. Adds two extra columns to the result, on top of
+        the usual per-fixed-alpha ones; leaving this ``None`` (the default) reproduces the pre-existing fixed-alpha-only output bit-for-bit.
     adaptive_val_frac
-        Fraction of each entity's history (tail) held out for walk-forward alpha scoring. Only used when
-        ``adaptive_alpha_grid`` is given and ``adaptive_causal=False``.
+        Fraction of each entity's history (tail) held out for walk-forward alpha scoring. Only used when ``adaptive_alpha_grid`` is given and ``adaptive_causal=False``.
     adaptive_causal
-        ``True`` (default): each row picks the grid alpha with the lowest one-step-ahead error over the rows up to
-        itself, so no feature depends on later rows (``ewma_adaptive_alpha`` then varies within an entity). ``False``
-        restores the legacy per-entity alpha chosen on the entity's full-history tail; that LEAKS future rows into
-        early rows (backtests are flattered and values change when rows arrive) and is only for reproducing old runs.
+        ``True`` (default): each row picks the grid alpha with the lowest one-step-ahead error over the rows up to itself, so no feature depends on later rows
+        (``ewma_adaptive_alpha`` then varies within an entity). ``False`` restores the legacy per-entity alpha chosen on the entity's full-history tail; that LEAKS
+        future rows into early rows (backtests are flattered and values change when rows arrive) and is only for reproducing old runs.
     adaptive_min_val_points
-        Minimum number of held-out points required to run validation for an entity; entities shorter than
-        ``adaptive_min_val_points + 2`` fall back to the grid's first alpha (too little history to validate
-        reliably). Only used when ``adaptive_alpha_grid`` is given.
+        Minimum number of held-out points required to run validation for an entity; entities shorter than ``adaptive_min_val_points + 2`` fall back to the grid's first
+        alpha (too little history to validate reliably). Only used when ``adaptive_alpha_grid`` is given.
 
     Returns
     -------

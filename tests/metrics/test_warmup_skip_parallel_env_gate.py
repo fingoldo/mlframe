@@ -1,19 +1,15 @@
 """Regression test for ``MLFRAME_NUMBA_WARMUP_SKIP_PARALLEL`` (2026-07-10 perf fix).
 
-``_prewarm_numba_cache_body`` eagerly JIT-compiles both the serial and parallel (`_par`) numba
-variant of every metric it covers, but the size-gated dispatchers (``mlframe.metrics._numba_params``'s
-``_PARALLEL_REDUCTION_THRESHOLD``) only ever call the `_par` variant once a fold reaches 100,000 rows.
-For a run whose data is known to stay below that threshold, warming the `_par` variants is pure
-overhead with zero runtime payoff -- measured ~6-10s of a ~50-60s total metric-kernel prewarm on a
-100k-row production run, disk caching confirmed NOT to help across fresh processes for these kernels.
+``_prewarm_numba_cache_body`` eagerly JIT-compiles both the serial and parallel (`_par`) numba variant of every metric it covers, but the size-gated dispatchers
+(``mlframe.metrics._numba_params``'s ``_PARALLEL_REDUCTION_THRESHOLD``) only ever call the `_par` variant once a fold reaches 100,000 rows. For a run whose data
+is known to stay below that threshold, warming the `_par` variants is pure overhead with zero runtime payoff -- measured ~6-10s of a ~50-60s total metric-kernel
+prewarm on a 100k-row production run, disk caching confirmed NOT to help across fresh processes for these kernels.
 
-``MLFRAME_NUMBA_WARMUP_SKIP_PARALLEL=1`` skips ONLY the individual `_par` calls (interleaved with
-`_seq` calls in the same try blocks) -- opt-in, default OFF, so any caller that doesn't set it keeps
-the existing behavior unchanged. These tests pin: (1) the env var actually reduces which kernels get
-touched during warmup, (2) the `_seq` variants are ALWAYS warmed regardless of the flag (never
-skipped), (3) a `_par` kernel skipped at warmup still works correctly via ordinary lazy compilation
-on first real call (the flag only changes WHEN compilation happens, never WHETHER), (4) default
-behavior (env var unset) is unchanged from before this fix.
+``MLFRAME_NUMBA_WARMUP_SKIP_PARALLEL=1`` skips ONLY the individual `_par` calls (interleaved with `_seq` calls in the same try blocks) -- opt-in, default OFF,
+so any caller that doesn't set it keeps the existing behavior unchanged. These tests pin: (1) the env var actually reduces which kernels get touched during
+warmup, (2) the `_seq` variants are ALWAYS warmed regardless of the flag (never skipped), (3) a `_par` kernel skipped at warmup still works correctly via
+ordinary lazy compilation on first real call (the flag only changes WHEN compilation happens, never WHETHER), (4) default behavior (env var unset) is unchanged
+from before this fix.
 """
 
 from __future__ import annotations
@@ -23,8 +19,7 @@ import pytest
 
 
 def _run_warmup_and_track_par_calls(monkeypatch, skip: bool):
-    """Runs `_prewarm_numba_cache_body` with a subset of `_par` kernels spied on, returns which
-    of them were actually invoked."""
+    """Runs `_prewarm_numba_cache_body` with a subset of `_par` kernels spied on, returns which of them were actually invoked."""
     import mlframe.metrics.core as core
     from mlframe.metrics import _core_numba_warmup as warmup
 
@@ -65,11 +60,9 @@ def _run_warmup_and_track_par_calls(monkeypatch, skip: bool):
     _orig_mae_seq = core._fast_mae_seq
     monkeypatch.setattr(core, "_fast_mae_seq", _make_seq_spy("_fast_mae_seq", _orig_mae_seq))
 
-    # Guarded wrapper, not the raw _prewarm_numba_cache_body() (2026-08-21): the body's own
-    # "Warm dummy_baselines kernels" block calls back into prewarm_numba_cache() (mutual
-    # forward/reverse recursion, see that function's docstring) -- calling the unguarded body
-    # directly means the re-entrancy guard's flag was never set, so that reentry re-runs the
-    # WHOLE body a second time, confirmed on CI via _core_numba_warmup.py's own diagnostic.
+    # Guarded wrapper, not the raw _prewarm_numba_cache_body() (2026-08-21): the body's own "Warm dummy_baselines kernels" block calls back into prewarm_numba_cache()
+    # (mutual forward/reverse recursion, see that function's docstring) -- calling the unguarded body directly means the re-entrancy guard's flag was never set, so
+    # that reentry re-runs the WHOLE body a second time, confirmed on CI via _core_numba_warmup.py's own diagnostic.
     warmup.prewarm_numba_cache()
     return called, seq_called
 
@@ -83,12 +76,10 @@ _PAR_KERNELS = (
     "_fast_jaccard_score_par",
 )
 
-# The two tests below used to be `@pytest.mark.skip`, so the env var's core contract -- which kernels actually
-# get warmed -- had NO coverage at all: a refactor that stopped honouring the flag, or honoured it for the `_seq`
-# kernels too, would have passed CI unchanged. The recorded blocker was real (monkeypatching an njit dispatcher
-# is not observed by the warmup body, and `nopython_signatures` cannot distinguish "skipped here" from "already
-# warm from another test in this worker"), but a FRESH SUBPROCESS has no prior compilation state at all, which is
-# exactly the reset mechanism the skip reason said was missing.
+# The two tests below used to be `@pytest.mark.skip`, so the env var's core contract -- which kernels actually get warmed -- had NO coverage at all: a refactor
+# that stopped honouring the flag, or honoured it for the `_seq` kernels too, would have passed CI unchanged. The recorded blocker was real (monkeypatching an
+# njit dispatcher is not observed by the warmup body, and `nopython_signatures` cannot distinguish "skipped here" from "already warm from another test in this
+# worker"), but a FRESH SUBPROCESS has no prior compilation state at all, which is exactly the reset mechanism the skip reason said was missing.
 _PROBE = """
 import orjson
 import mlframe.metrics._core_numba_warmup as warmup
@@ -159,9 +150,8 @@ def test_skipped_par_kernel_still_works_correctly_via_lazy_compile(monkeypatch):
 
 
 def test_wellbore_threshold_gate_matches_mlframe_constant():
-    """wellbore_train.py derives its skip decision from mlframe's OWN _PARALLEL_REDUCTION_THRESHOLD
-    rather than a hardcoded duplicate -- pin that the constant is importable and sane, so a future
-    mlframe change to the threshold can't silently desync wellbore_train.py's assumption."""
+    """wellbore_train.py derives its skip decision from mlframe's OWN _PARALLEL_REDUCTION_THRESHOLD rather than a hardcoded duplicate -- pin that the constant is
+    importable and sane, so a future mlframe change to the threshold can't silently desync wellbore_train.py's assumption."""
     from mlframe.metrics._numba_params import _PARALLEL_REDUCTION_THRESHOLD
 
     assert isinstance(_PARALLEL_REDUCTION_THRESHOLD, int)

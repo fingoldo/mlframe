@@ -1,9 +1,8 @@
 """``train_mlframe_models_suite`` wiring of standalone ``mlframe.evaluation`` diagnostics.
 
-``output_config.run_diagnostics`` (default: the 5 cheap registered diagnostics; ``adversarial_fold_selection`` is opt-in) reaches the
-previously-isolated evaluation functions through the public suite entry point via
-``mlframe.training.core._diagnostics_registry``. This is the wiring test, not a re-test of the underlying
-evaluation functions' math.
+``output_config.run_diagnostics`` (default: the 5 cheap registered diagnostics; ``adversarial_fold_selection`` is opt-in) reaches the previously-isolated
+evaluation functions through the public suite entry point via ``mlframe.training.core._diagnostics_registry``. This is the wiring test, not a re-test of the
+underlying evaluation functions' math.
 """
 
 from __future__ import annotations

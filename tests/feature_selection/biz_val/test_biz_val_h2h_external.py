@@ -1,44 +1,33 @@
-"""Head-to-head business-value proofs for the flagship MRMR selector against the
-EXTERNAL baselines a practitioner reaches for first -- ``SelectKBest(mutual_info)``,
-sklearn ``RFE``, random-K, all-features, and (when pip-installed) ``mrmr_classif``.
+"""Head-to-head business-value proofs for the flagship MRMR selector against the EXTERNAL baselines a practitioner reaches for first --
+``SelectKBest(mutual_info)``, sklearn ``RFE``, random-K, all-features, and (when pip-installed) ``mrmr_classif``.
 
 Pins two findings from the fs-tests audit (2026-06-10):
 
 * bizvalue_value_proofs-01 -- there was no CI assertion anywhere that any mlframe
   selector beats, or even ties at lower cost, an external baseline a user reaches
   for first. Implemented honestly:
-    - a HARD, structural property on the canonical mRMR terrain (a dominant
-      correlated cluster): ``SelectKBest(mutual_info)`` is provably redundancy-
-      trapped -- its whole top-K budget goes to near-duplicate copies of one latent
-      factor -- and MRMR ties-or-beats it at a MATCHED feature budget;
+    - a HARD, structural property on the canonical mRMR terrain (a dominant correlated cluster): ``SelectKBest(mutual_info)`` is provably redundancy-trapped -- its
+      whole top-K budget goes to near-duplicate copies of one latent factor -- and MRMR ties-or-beats it at a MATCHED feature budget;
     - a documented within-epsilon tie where MRMR has no structural edge.
-* bizvalue_value_proofs-03 -- the quality-vs-K frontier. The MI-descending ranking's
-  downstream quality PLATEAUS while it spends K on redundant copies of the loudest
-  cluster, then only improves once K is large enough to escape the cluster. The
-  ASCII frontier table is the showcase artifact.
+* bizvalue_value_proofs-03 -- the quality-vs-K frontier. The MI-descending ranking's downstream quality PLATEAUS while it spends K on redundant copies of the
+  loudest cluster, then only improves once K is large enough to escape the cluster. The ASCII frontier table is the showcase artifact.
 
-Downstream metric: 5-fold LogisticRegression roc_auc. Every comparative claim is
-asserted on a MAJORITY of seeds (selectors are high-variance -- a single-seed win
-does not count, per the project rule).
+Downstream metric: 5-fold LogisticRegression roc_auc. Every comparative claim is asserted on a MAJORITY of seeds (selectors are high-variance -- a single-seed
+win does not count, per the project rule).
 
 Calibration (dev runs, ``audit/fs_tests_audit_2026_06_10/_calib*.py``, seeds 0-5):
   - SelectKBest(MI, k=4) top-4 was 4/4 from the dominant cluster on 6/6 seeds.
-  - MI downstream AUC plateaued ~0.805 for K=1..6 then jumped +0.057..+0.106 at K=8
-    on 6/6 seeds.
+  - MI downstream AUC plateaued ~0.805 for K=1..6 then jumped +0.057..+0.106 at K=8 on 6/6 seeds.
   - MRMR full-support AUC at its own (matched) K met-or-beat SelectKBest on 6/6 seeds
     (often by +0.04..+0.13); margins below are set well under the measured median.
   - MRMR top-4 beat the random-K floor by >= 0.03 on 5/6 seeds.
 
-The MRMR config is the deliberately-patient diversifying one: DCD OFF (DCD collapses
-the dominant cluster to nothing on this fixture), no relevance-gain floor, generous
-``max_consec_unconfirmed`` so the greedy search explores past the dominant cluster's
-redundant copies into the weaker clusters + independent signals; FE off
-(``fe_max_steps=0``) so ``support_`` is a clean raw-column ranking.
-``run_additional_rfecv_minutes=False`` keeps it a pure filter.
+The MRMR config is the deliberately-patient diversifying one: DCD OFF (DCD collapses the dominant cluster to nothing on this fixture), no relevance-gain floor,
+generous ``max_consec_unconfirmed`` so the greedy search explores past the dominant cluster's redundant copies into the weaker clusters + independent signals;
+FE off (``fe_max_steps=0``) so ``support_`` is a clean raw-column ranking. ``run_additional_rfecv_minutes=False`` keeps it a pure filter.
 
-PROD BUG surfaced (see ``test_xfail_...`` below): on ``make_signal_plus_noise`` MRMR
-returns an EMPTY ``support_`` (0-width ``transform``) on a majority of seeds despite
-``min_features_fallback=1``, whose docstring guarantees ``support_`` is never empty.
+PROD BUG surfaced (see ``test_xfail_...`` below): on ``make_signal_plus_noise`` MRMR returns an EMPTY ``support_`` (0-width ``transform``) on a majority of
+seeds despite ``min_features_fallback=1``, whose docstring guarantees ``support_`` is never empty.
 """
 
 from __future__ import annotations
@@ -127,9 +116,8 @@ def _fit_mrmr(X: pd.DataFrame, y: pd.Series, seed: int, fe: bool = False):
 def _mrmr_selection_order(X: pd.DataFrame, y: pd.Series, seed: int) -> list[str]:
     """MRMR support as RAW column names IN SELECTION ORDER.
 
-    ``MRMR.support_`` is the greedy selection-order integer index array
-    (``_mrmr_fit_impl`` appends each pick), so a length-K prefix is exactly
-    "MRMR's first K choices".
+    ``MRMR.support_`` is the greedy selection-order integer index array (``_mrmr_fit_impl`` appends each pick), so a length-K prefix is exactly "MRMR's first K
+    choices".
     """
     sel = _fit_mrmr(X, y, seed, fe=False)
     names = list(X.columns)
@@ -171,17 +159,12 @@ def _clusters_in(cols) -> set:
 
 
 def make_dominant_cluster_fixture(n: int = 2000, seed: int = 0):
-    """One DOMINANT correlated cluster (6 very-tight copies, largest y-weight) +
-    two weaker clusters (3 copies each) + 2 independent signals + 20 pure noise.
+    """One DOMINANT correlated cluster (6 very-tight copies, largest y-weight) + two weaker clusters (3 copies each) + 2 independent signals + 20 pure noise.
 
-    ``make_correlated_redundant`` builds only a SINGLE correlated cluster, so this
-    multi-cluster fixture is constructed inline (mirrors the TestClusterRecall
-    pattern in test_biz_value_mrmr_quality_metrics.py). The point: a marginal-MI
-    top-K selector ranks all 6 dominant-cluster copies above everything else and
-    spends its whole budget on near-duplicates of one latent factor, leaving the
-    weaker clusters + the independent signals (complementary predictive info)
-    unrepresented -- capping its downstream AUC. MRMR's redundancy gate rejects the
-    copies and diversifies.
+    ``make_correlated_redundant`` builds only a SINGLE correlated cluster, so this multi-cluster fixture is constructed inline (mirrors the TestClusterRecall
+    pattern in test_biz_value_mrmr_quality_metrics.py). The point: a marginal-MI top-K selector ranks all 6 dominant-cluster copies above everything else and spends
+    its whole budget on near-duplicates of one latent factor, leaving the weaker clusters + the independent signals (complementary predictive info) unrepresented --
+    capping its downstream AUC. MRMR's redundancy gate rejects the copies and diversifies.
     """
     rng = np.random.default_rng(seed)
     latents = [rng.standard_normal(n) for _ in range(3)]
@@ -209,11 +192,9 @@ def make_dominant_cluster_fixture(n: int = 2000, seed: int = 0):
 
 @pytest.mark.slow
 def test_biz_val_selectkbest_mi_is_redundancy_trapped():
-    """The external baseline's structural weakness, asserted directly: on the
-    dominant-cluster fixture, ``SelectKBest(mutual_info, k=4)`` spends >= 3 of its 4
-    picks on copies of the SAME dominant cluster (clu0), leaving the other two
-    clusters + both independent signals out of budget. Measured: 4/4 from clu0 on
-    6/6 dev seeds. This is exactly the redundancy that motivates mRMR.
+    """The external baseline's structural weakness, asserted directly: on the dominant-cluster fixture, ``SelectKBest(mutual_info, k=4)`` spends >= 3 of its 4 picks on
+    copies of the SAME dominant cluster (clu0), leaving the other two clusters + both independent signals out of budget. Measured: 4/4 from clu0 on 6/6 dev seeds.
+    This is exactly the redundancy that motivates mRMR.
     """
     n = _n()
     trapped = 0
@@ -239,12 +220,9 @@ def test_biz_val_selectkbest_mi_is_redundancy_trapped():
 
 @pytest.mark.slow
 def test_biz_val_mrmr_ties_or_beats_selectkbest_at_matched_k():
-    """At a MATCHED feature budget (SelectKBest given exactly MRMR's support size),
-    MRMR's diversified raw selection ties-or-beats ``SelectKBest(mutual_info)`` on a
-    majority of seeds -- it does not waste its budget on the dominant cluster's
-    copies. Measured: MRMR met-or-beat SelectKBest on 6/6 dev seeds (deltas up to
-    +0.13); floor set at -0.03 (a documented within-epsilon win/tie, never a
-    fabricated margin).
+    """At a MATCHED feature budget (SelectKBest given exactly MRMR's support size), MRMR's diversified raw selection ties-or-beats ``SelectKBest(mutual_info)`` on a
+    majority of seeds -- it does not waste its budget on the dominant cluster's copies. Measured: MRMR met-or-beat SelectKBest on 6/6 dev seeds (deltas up to
+    +0.13); floor set at -0.03 (a documented within-epsilon win/tie, never a fabricated margin).
     """
     n = _n()
     margin = 0.03
@@ -282,10 +260,8 @@ def test_biz_val_mrmr_ties_or_beats_selectkbest_at_matched_k():
 def test_biz_val_mrmr_top4_beats_random_and_undercuts_allfeatures():
     """Sanity-floor roster at K=4 on the dominant-cluster fixture: MRMR's top-4 must
     (i) clear the random-K floor (mean of 5 random 4-subsets) by >= 0.03 on a
-    majority of seeds, and (ii) stay AT-OR-BELOW the all-features oracle (a 4-feature
-    subset cannot beat the full ~0.99 model -- a guard that the AUC helper isn't
-    leaking). RFE(LogReg) is recorded for the showcase table only: it is a wrapper,
-    not a marginal-MI filter, so it is NOT cluster-trapped and we make no claim
+    majority of seeds, and (ii) stay AT-OR-BELOW the all-features oracle (a 4-feature subset cannot beat the full ~0.99 model -- a guard that the AUC helper isn't
+    leaking). RFE(LogReg) is recorded for the showcase table only: it is a wrapper, not a marginal-MI filter, so it is NOT cluster-trapped and we make no claim
     against it (honest: RFE wins this particular terrain).
 
     Measured: random-K mean AUC ~0.65-0.81, MRMR top-4 ~0.80-0.96, all-features
@@ -330,21 +306,17 @@ def test_biz_val_mrmr_top4_beats_random_and_undercuts_allfeatures():
 
 @pytest.mark.slow
 def test_biz_val_quality_vs_k_frontier():
-    """The quality-vs-K frontier. For each K in the grid, downstream 5-fold LogReg
-    AUC of the ``mutual_info_classif``-descending top-K prefix on the
-    dominant-cluster fixture. The MI frontier PLATEAUS for small K (every added
-    feature is a copy of the dominant cluster, no new signal) and only JUMPS once K
-    is large enough to escape the cluster into another latent factor.
+    """The quality-vs-K frontier. For each K in the grid, downstream 5-fold LogReg AUC of the ``mutual_info_classif``-descending top-K prefix on the dominant-cluster
+    fixture. The MI frontier PLATEAUS for small K (every added feature is a copy of the dominant cluster, no new signal) and only JUMPS once K is large enough to
+    escape the cluster into another latent factor.
 
     Pinned on a MAJORITY of seeds:
       (i)  plateau: ``auc_mi[6] - auc_mi[1] <= 0.02`` (no real gain inside the trap);
-      (ii) escape jump: ``auc_mi[8] - auc_mi[6] >= 0.03`` (the gain only arrives once
-           the budget finally reaches a second factor) -- the K-budget inefficiency
-           of a redundancy-blind filter, which is precisely the mRMR pitch.
+      (ii) escape jump: ``auc_mi[8] - auc_mi[6] >= 0.03`` (the gain only arrives once the budget finally reaches a second factor) -- the K-budget inefficiency of a
+           redundancy-blind filter, which is precisely the mRMR pitch.
 
-    Also asserts MRMR's K=4 prefix reaches the MI frontier's eventual K=8 level
-    (within 0.05) on a majority of seeds -- half the budget, same quality -- where
-    MRMR produced >= 4 features. Prints the full ASCII frontier table (showcase).
+    Also asserts MRMR's K=4 prefix reaches the MI frontier's eventual K=8 level (within 0.05) on a majority of seeds -- half the budget, same quality -- where MRMR
+    produced >= 4 features. Prints the full ASCII frontier table (showcase).
 
     Measured: MI ~0.805 flat for K=1..6 then ~0.866-0.92 at K=8 on 6/6 seeds.
     """
@@ -415,17 +387,13 @@ def test_biz_val_quality_vs_k_frontier():
 
 @pytest.mark.slow
 def test_biz_val_h2h_honest_tie_on_linear_no_redundancy():
-    """CONTROL leg: on ``make_signal_plus_noise`` (linear additive signal, zero
-    redundancy) MRMR has no structural edge over a plain MI filter, so the CORRECT
-    expected behaviour is a documented within-epsilon TIE -- MRMR's selected set
-    (raw + engineered, via ``transform``) should reach within 0.02 AUC of
-    ``SelectKBest`` on a majority of seeds.
+    """CONTROL leg: on ``make_signal_plus_noise`` (linear additive signal, zero redundancy) MRMR has no structural edge over a plain MI filter, so the CORRECT expected
+    behaviour is a documented within-epsilon TIE -- MRMR's selected set (raw + engineered, via ``transform``) should reach within 0.02 AUC of ``SelectKBest`` on a
+    majority of seeds.
 
-    This previously xfailed because MRMR returned an EMPTY ``support_`` (0-width
-    transform) on a majority of seeds, violating the ``min_features_fallback>=1``
-    non-empty guarantee. That defect was fixed (raw-redundancy drop no longer empties
-    the selection via an un-replayable nested subsumer -- verified 0/6 empties), so
-    the within-epsilon tie now holds and this is a passing value proof."""
+    This previously xfailed because MRMR returned an EMPTY ``support_`` (0-width transform) on a majority of seeds, violating the ``min_features_fallback>=1``
+    non-empty guarantee. That defect was fixed (raw-redundancy drop no longer empties the selection via an un-replayable nested subsumer -- verified 0/6 empties),
+    so the within-epsilon tie now holds and this is a passing value proof."""
     n = 1200 if is_fast_mode() else 1500
     margin = 0.02
     ties = 0
@@ -467,10 +435,8 @@ def test_biz_val_h2h_honest_tie_on_linear_no_redundancy():
 
 @pytest.mark.slow
 def test_biz_val_h2h_vs_pip_mrmr_when_installed():
-    """When the pip ``mrmr`` (mrmr_selection) package is installed, our MRMR's top-4
-    must stay within 0.05 AUC of ``mrmr_classif(X, y, K=4)`` on the dominant-cluster
-    fixture (both are mRMR-family -- a documented near-tie, not a win claim).
-    Skipped today: ``mrmr`` is not installed on this box (verified in the audit).
+    """When the pip ``mrmr`` (mrmr_selection) package is installed, our MRMR's top-4 must stay within 0.05 AUC of ``mrmr_classif(X, y, K=4)`` on the dominant-cluster
+    fixture (both are mRMR-family -- a documented near-tie, not a win claim). Skipped today: ``mrmr`` is not installed on this box (verified in the audit).
     """
     mrmr_pkg = pytest.importorskip("mrmr")
     n = _n()

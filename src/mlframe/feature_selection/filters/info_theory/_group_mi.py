@@ -1,17 +1,15 @@
 """Group-blocked mutual information: the estimator of ``I(X;Y|G) = Σ_g p(g)·I_g(X;Y)`` over pre-binned integer codes.
 
-MRMR ranks features by GLOBAL ``MI(X;Y)``. On group-aware panel data (e.g. wellbore logs split whole by well) a
-feature that is predictive only through BETWEEN-group level differences gets a high global MI yet ~zero WITHIN-group
-association, so it does not generalise to unseen groups (leakage). This module computes MI WITHIN each group and
-aggregates, so a between-group-level feature is correctly demoted while a genuine within-group signal is retained -
-including the case a global-then-demean approach cannot handle (a within-group relationship whose sign FLIPS across
-groups still has high per-group MI in every group, so it survives here).
+MRMR ranks features by GLOBAL ``MI(X;Y)``. On group-aware panel data (e.g. wellbore logs split whole by well) a feature that is predictive only through
+BETWEEN-group level differences gets a high global MI yet ~zero WITHIN-group association, so it does not generalise to unseen groups (leakage). This module
+computes MI WITHIN each group and aggregates, so a between-group-level feature is correctly demoted while a genuine within-group signal is retained - including
+the case a global-then-demean approach cannot handle (a within-group relationship whose sign FLIPS across groups still has high per-group MI in every group, so
+it survives here).
 
-It tabulates the joint counts per group from the SAME global bin codes MRMR already produced (no per-group rebinning,
-so bin edges stay comparable across groups), applies the per-group Miller-Madow debias ``(k_x-1)(k_y-1)/(2 n_g)`` -
-essential because per-group ``n_g`` is small and the plug-in MI bias ``∝ 1/n_g`` would otherwise inflate high-
-cardinality columns - and skips groups below ``min_rows``. Negative codes (the ``-1`` NaN/missing sentinel MRMR uses)
-are dropped per group, mirroring the finite-masking of the base kernels.
+It tabulates the joint counts per group from the SAME global bin codes MRMR already produced (no per-group rebinning, so bin edges stay comparable across
+groups), applies the per-group Miller-Madow debias ``(k_x-1)(k_y-1)/(2 n_g)`` - essential because per-group ``n_g`` is small and the plug-in MI bias ``∝ 1/n_g``
+would otherwise inflate high-cardinality columns - and skips groups below ``min_rows``. Negative codes (the ``-1`` NaN/missing sentinel MRMR uses) are dropped
+per group, mirroring the finite-masking of the base kernels.
 """
 from __future__ import annotations
 
@@ -28,9 +26,8 @@ from numba import njit
 def prepare_group_segments(groups: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Return ``(sort_idx, group_offsets)`` for a stable segment-sort of rows by group.
 
-    ``sort_idx`` orders rows so each group is a contiguous block (stable → within-group row order preserved);
-    ``group_offsets[g]:group_offsets[g+1]`` are that block's positions in ``sort_idx``. Computed ONCE per fit
-    (groups are fixed) and reused across every candidate column.
+    ``sort_idx`` orders rows so each group is a contiguous block (stable → within-group row order preserved); ``group_offsets[g]:group_offsets[g+1]`` are that
+    block's positions in ``sort_idx``. Computed ONCE per fit (groups are fixed) and reused across every candidate column.
     """
     g = np.asarray(groups)
     _uniq, inv = np.unique(g, return_inverse=True)
@@ -118,24 +115,20 @@ def _group_blocked_mi(
         total_mi += w * mi
         total_w += w
     if total_w <= 0.0:
-        # No group cleared min_rows: "cannot decide", NOT a genuine zero within-group signal. Return nan
-        # (the same "cannot decide" sentinel as row-misalignment) so leak-exempt callers do not confuse a
-        # small-groups panel with a real between-group-only leak and wrongly exempt/demote a good feature.
+        # No group cleared min_rows: "cannot decide", NOT a genuine zero within-group signal. Return nan (the same "cannot decide" sentinel as row-misalignment) so
+        # leak-exempt callers do not confuse a small-groups panel with a real between-group-only leak and wrongly exempt/demote a good feature.
         return math.nan
     return total_mi / total_w
 
 
 def _group_mi_bin_cap(group_offsets: np.ndarray, min_rows: int) -> int:
-    """Bin-count cap for group-blocked MI codes, derived from the SMALLEST group that will actually be counted
-    (the smallest ``n_g >= min_rows`` among ``group_offsets`` segment sizes - falling back to ``min_rows`` itself
-    when no group clears the floor, since the kernel returns ``nan`` in that case anyway and the exact cap is
-    moot) so that ``(cap-1)**2 <= n_g_min``: the Miller-Madow debias term is ``(kx-1)(ky-1)/(2*n_g)``, which this
-    keeps bounded by roughly half a nat even when BOTH axes saturate the cap simultaneously on the SMALLEST
-    counted group - comfortably below the ``log(cap)`` a real signal needs to clear. Deriving the cap from
-    ``min_rows`` alone (rather than the actual group sizes) over-coarsens whenever groups are much larger than
-    the floor - e.g. a single 4000-row group with ``min_rows=10`` would wrongly cap an 8-bin column down to 4
-    bins, breaking the "1-group blocked MI equals global MI" identity. Never below 2 (binary split is still
-    informative).
+    """Bin-count cap for group-blocked MI codes, derived from the SMALLEST group that will actually be counted (the smallest ``n_g >= min_rows`` among
+    ``group_offsets`` segment sizes - falling back to ``min_rows`` itself when no group clears the floor, since the kernel returns ``nan`` in that case anyway and
+    the exact cap is moot) so that ``(cap-1)**2 <= n_g_min``: the Miller-Madow debias term is ``(kx-1)(ky-1)/(2*n_g)``, which this keeps bounded by roughly half a
+    nat even when BOTH axes saturate the cap simultaneously on the SMALLEST counted group - comfortably below the ``log(cap)`` a real signal needs to clear.
+    Deriving the cap from ``min_rows`` alone (rather than the actual group sizes) over-coarsens whenever groups are much larger than the floor - e.g. a single
+    4000-row group with ``min_rows=10`` would wrongly cap an 8-bin column down to 4 bins, breaking the "1-group blocked MI equals global MI" identity. Never below 2
+    (binary split is still informative).
     """
     sizes = np.diff(np.asarray(group_offsets))
     qualifying = sizes[sizes >= int(min_rows)]
@@ -144,10 +137,9 @@ def _group_mi_bin_cap(group_offsets: np.ndarray, min_rows: int) -> int:
 
 
 def _coarsen_codes(codes: np.ndarray, n_bins: int, cap: int) -> tuple[np.ndarray, int]:
-    """Merge ``codes`` (values in ``[0, n_bins)`` or the ``-1`` sentinel) down to at most ``cap`` ordinal buckets
-    via ``code * cap // n_bins`` - a monotonic many-to-one remap, so any monotonic (or sign-flipping-but-per-
-    group-monotonic) X-Y relationship the fine codes captured survives coarsening. No-op (identity, same array)
-    when ``n_bins <= cap`` - the common case for MRMR's default global quantization, so byte-identical there.
+    """Merge ``codes`` (values in ``[0, n_bins)`` or the ``-1`` sentinel) down to at most ``cap`` ordinal buckets via ``code * cap // n_bins`` - a monotonic
+    many-to-one remap, so any monotonic (or sign-flipping-but-per-group-monotonic) X-Y relationship the fine codes captured survives coarsening. No-op (identity,
+    same array) when ``n_bins <= cap`` - the common case for MRMR's default global quantization, so byte-identical there.
     """
     if n_bins <= cap:
         return codes, n_bins
@@ -176,23 +168,19 @@ def group_blocked_mi(
     """Aggregate within-group MI over pre-binned integer ``codes_x`` / ``codes_y`` (values in ``[0, n_bins)`` or ``-1``).
 
     ``size_weighted=True`` → ``Σ n_g·MI_g / Σ n_g`` (the plug-in ``I(X;Y|G)``); ``False`` → equal-weight mean over
-    groups that clear ``min_rows`` (so one huge group does not dominate). ``use_mm`` applies the per-group Miller-Madow
-    debias. Returns ``nan`` ("cannot decide") both when no group clears ``min_rows`` AND when the segments do not
-    row-align to the codes (``group_offsets[-1] != len(codes_x)`` - e.g. the greedy screen subsampled rows but groups
-    did not), so a caller cannot confuse either case with a genuine 0.0 within-group signal (a real between-group-only
-    leak); it falls back to the global-MI path / skips the leak-exempt demotion instead.
+    groups that clear ``min_rows`` (so one huge group does not dominate). ``use_mm`` applies the per-group Miller-Madow debias. Returns ``nan`` ("cannot decide")
+    both when no group clears ``min_rows`` AND when the segments do not row-align to the codes (``group_offsets[-1] != len(codes_x)`` - e.g. the greedy screen
+    subsampled rows but groups did not), so a caller cannot confuse either case with a genuine 0.0 within-group signal (a real between-group-only leak); it falls
+    back to the global-MI path / skips the leak-exempt demotion instead.
 
-    ``codes_x``/``codes_y`` are the caller's GLOBAL bin codes (MRMR's own adaptive/supervised discretization,
-    tuned to maximise cross-group information - e.g. MDLP can pick 50+ bins for a column whose relationship to
-    y only exists WITHIN each group and looks like noise globally). Fed straight into the per-group joint
-    histogram, that fine a code space makes ``kx`` (distinct codes actually present in one ``n_g``-row group)
-    approach ``n_g`` itself, so the Miller-Madow debias term ``(kx-1)(ky-1)/(2*n_g)`` swamps the raw plug-in MI
-    and every group's contribution gets floored to 0 - a real within-group signal reads as exactly zero even
-    though a handful of coarser bins would resolve it fine (verified: a sign-flipping-within-group feature
-    computed group MI 0.0 at the global adaptive 69-bin code, 1.17 nats after this coarsening, both against the
-    SAME per-group data). Coarsen BOTH axes to ``_group_mi_bin_cap(group_offsets, min_rows)`` bins first - a monotonic remap of
-    the existing global codes, not a per-group rebin, so bin edges stay comparable across groups exactly as the
-    module docstring requires; a no-op when the caller's codes are already coarse enough.
+    ``codes_x``/``codes_y`` are the caller's GLOBAL bin codes (MRMR's own adaptive/supervised discretization, tuned to maximise cross-group information - e.g. MDLP
+    can pick 50+ bins for a column whose relationship to y only exists WITHIN each group and looks like noise globally). Fed straight into the per-group joint
+    histogram, that fine a code space makes ``kx`` (distinct codes actually present in one ``n_g``-row group) approach ``n_g`` itself, so the Miller-Madow debias
+    term ``(kx-1)(ky-1)/(2*n_g)`` swamps the raw plug-in MI and every group's contribution gets floored to 0 - a real within-group signal reads as exactly zero even
+    though a handful of coarser bins would resolve it fine (verified: a sign-flipping-within-group feature computed group MI 0.0 at the global adaptive 69-bin code,
+    1.17 nats after this coarsening, both against the SAME per-group data). Coarsen BOTH axes to ``_group_mi_bin_cap(group_offsets, min_rows)`` bins first - a
+    monotonic remap of the existing global codes, not a per-group rebin, so bin edges stay comparable across groups exactly as the module docstring requires; a
+    no-op when the caller's codes are already coarse enough.
     """
     cx = np.ascontiguousarray(codes_x)
     cy = np.ascontiguousarray(codes_y)
@@ -257,11 +245,10 @@ def group_leak_verdict(
 ) -> "tuple[float, bool]":
     """``(observed group-blocked MI, is_leak)`` for a candidate column.
 
-    A between-group-level leak carries no within-group signal, so its group-blocked MI is indistinguishable from the
-    value a within-group permutation of ``y`` produces. The null permutes ``codes_y`` inside each group (the group
-    structure is kept), and the candidate is a leak when its add-one permutation p-value exceeds ``alpha``. A genuine within-group
-    signal beats almost all permuted values. ``is_leak`` is False when the
-    observed value is nan ("cannot decide"), so an undecidable column is never demoted.
+    A between-group-level leak carries no within-group signal, so its group-blocked MI is indistinguishable from the value a within-group permutation of ``y``
+    produces. The null permutes ``codes_y`` inside each group (the group structure is kept), and the candidate is a leak when its add-one permutation p-value
+    exceeds ``alpha``. A genuine within-group signal beats almost all permuted values. ``is_leak`` is False when the observed value is nan ("cannot decide"), so an
+    undecidable column is never demoted.
     """
     observed = group_blocked_mi(codes_x, codes_y, sort_idx, group_offsets, n_bins_x, n_bins_y, min_rows=min_rows, size_weighted=size_weighted, use_mm=True)
     if observed != observed:

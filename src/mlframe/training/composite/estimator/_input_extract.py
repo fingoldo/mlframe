@@ -44,11 +44,8 @@ def _y_train_clip_bounds(y_train: np.ndarray) -> tuple[float, float]:
 def _extract_base(X: Any, base_column: str) -> np.ndarray:
     """Pull base values from X (pandas / polars DataFrame).
 
-    Raises ``KeyError`` with a helpful message if the column is missing
-    -- this most commonly bites callers who configured MRMR / RFECV
-    that dropped the base column before reaching the wrapper. The
-    message points at the fix (``forced_keep_columns`` in the feature
-    selection config).
+    Raises ``KeyError`` with a helpful message if the column is missing -- this most commonly bites callers who configured MRMR / RFECV that dropped the base column
+    before reaching the wrapper. The message points at the fix (``forced_keep_columns`` in the feature selection config).
     """
     if base_column not in getattr(X, "columns", ()):
         # A synthetic interaction base is recomputed from its parents, so a fresh frame needs no extra column.
@@ -65,9 +62,8 @@ def _extract_base(X: Any, base_column: str) -> np.ndarray:
                 "If feature selection (MRMR/RFECV) is dropping it, add base_column "
                 "to forced_keep_columns in the feature selection config."
             )
-        # Polars Series.to_numpy() already returns an ndarray; the prior
-        # np.asarray wrapper allocated a redundant view. astype(copy=False)
-        # avoids a second copy when the dtype already matches.
+        # Polars Series.to_numpy() already returns an ndarray; the prior np.asarray wrapper allocated a redundant view. astype(copy=False) avoids a second copy when the
+        # dtype already matches.
         return np.asarray(X.get_column(base_column).to_numpy().astype(np.float64, copy=False))
     if isinstance(X, pd.DataFrame):
         if base_column not in X.columns:
@@ -82,15 +78,13 @@ def _extract_base(X: Any, base_column: str) -> np.ndarray:
 def _extract_groups(X: Any, group_column: str) -> np.ndarray:
     """Pull group labels from X without numeric casting.
 
-    Unlike :func:`_extract_base`, this preserves the dtype (string /
-    integer / categorical) so per-row group lookups work in the
-    grouped transform. Returns a 1-D ndarray.
+    Unlike :func:`_extract_base`, this preserves the dtype (string / integer / categorical) so per-row group lookups work in the grouped transform. Returns a 1-D
+    ndarray.
     """
     if _is_polars_df(X):
         if group_column not in X.columns:
             raise KeyError(f"CompositeTargetEstimator: group column '{group_column}' " f"missing from X.")
-        # Polars Series.to_numpy() already returns an ndarray; the prior
-        # np.asarray wrapper allocated a redundant view.
+        # Polars Series.to_numpy() already returns an ndarray; the prior np.asarray wrapper allocated a redundant view.
         return np.asarray(X.get_column(group_column).to_numpy())
     if isinstance(X, pd.DataFrame):
         if group_column not in X.columns:
@@ -102,10 +96,8 @@ def _extract_groups(X: Any, group_column: str) -> np.ndarray:
 def _extract_base_matrix(X: Any, base_columns: Sequence[str]) -> np.ndarray:
     """Multi-column variant of :func:`_extract_base`.
 
-    Returns a 2-D ``(n, K)`` ndarray where K = ``len(base_columns)``.
-    For K=1 this is identical to ``_extract_base(...).reshape(-1, 1)``.
-    The K-column case is used by ``linear_residual_multi`` and any
-    future multi-base transform.
+    Returns a 2-D ``(n, K)`` ndarray where K = ``len(base_columns)``. For K=1 this is identical to ``_extract_base(...).reshape(-1, 1)``. The K-column case is used
+    by ``linear_residual_multi`` and any future multi-base transform.
 
     Same missing-column / unsupported-type semantics as
     :func:`_extract_base`. Errors include the offending column name so
@@ -113,10 +105,9 @@ def _extract_base_matrix(X: Any, base_columns: Sequence[str]) -> np.ndarray:
     """
     if len(base_columns) == 0:
         raise ValueError("CompositeTargetEstimator: base_columns is empty; multi-base " "transforms require at least one base column.")
-    # Single-select fast path: a polars ``.select(cols).to_numpy()`` materialises all K cols in one Arrow
-    # buffer (~3-5x faster than the per-column-then-column_stack loop on K>=4 cols, validated on a
-    # 1M-row x 8-col synthetic in bench_extract_base_matrix.py). Same for pandas: ``loc[:, cols].to_numpy()``
-    # avoids per-column dispatch.
+    # Single-select fast path: a polars ``.select(cols).to_numpy()`` materialises all K cols in one Arrow buffer (~3-5x faster than the per-column-then-column_stack
+    # loop on K>=4 cols, validated on a 1M-row x 8-col synthetic in bench_extract_base_matrix.py). Same for pandas: ``loc[:, cols].to_numpy()`` avoids per-column
+    # dispatch.
     cols_list = list(base_columns)
     if any(c not in getattr(X, "columns", ()) for c in cols_list):
         # One or more synthetic interaction bases: resolve column by column (each missing one from its parents).

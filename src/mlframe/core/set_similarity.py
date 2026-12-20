@@ -1,14 +1,12 @@
 """Set-similarity coefficients on two sets / boolean masks (PZAD err_multirankcluster).
 
-The multiclass/ranking/clustering lecture (Дьяконов 2020, slides 34-35) surveys the family of
-set-similarity coefficients used when the target is a SET (interval-as-set, recommended-item set,
-cluster membership, overlapping-span prediction): Jaccard, Dice/Sørensen, Szymkiewicz-Simpson (overlap),
-Braun-Blanquet, Ochiai (set cosine), Kulczynski, plus the asymmetric Tversky index. mlframe has a
-multilabel Jaccard over label matrices, but no general two-set coefficient family.
+The multiclass/ranking/clustering lecture (Дьяконов 2020, slides 34-35) surveys the family of set-similarity coefficients used when the target is a SET
+(interval-as-set, recommended-item set, cluster membership, overlapping-span prediction): Jaccard, Dice/Sørensen, Szymkiewicz-Simpson (overlap), Braun-Blanquet,
+Ochiai (set cosine), Kulczynski, plus the asymmetric Tversky index. mlframe has a multilabel Jaccard over label matrices, but no general two-set coefficient
+family.
 
-All take either two 1-D boolean masks of equal length OR two Python sets/iterables of hashable items.
-Integer 0/1 arrays are SETS of their values unless ``as_mask=True`` is passed; boolean arrays are always masks.
-Each returns a similarity in ``[0, 1]`` (Tversky in ``[0, 1]`` for the standard alpha, beta >= 0).
+All take either two 1-D boolean masks of equal length OR two Python sets/iterables of hashable items. Integer 0/1 arrays are SETS of their values unless
+``as_mask=True`` is passed; boolean arrays are always masks. Each returns a similarity in ``[0, 1]`` (Tversky in ``[0, 1]`` for the standard alpha, beta >= 0).
 """
 
 from __future__ import annotations
@@ -45,10 +43,9 @@ def _counts(a, b, as_mask: bool = False):
             if arr.dtype != bool and not (arr.dtype.kind in "iu" and np.isin(arr, (0, 1)).all()):
                 raise ValueError("set_similarity: as_mask=True needs boolean or integer 0/1 arrays.")
         a_arr, b_arr = a_arr.astype(bool), b_arr.astype(bool)
-    # BOTH arrays must be boolean-dtype to take the mask branch. Pre-fix, the OR-based check fired
-    # whenever EITHER side was bool-dtype (as long as the other wasn't object-dtype), so a genuine boolean
-    # mask paired with a same-length non-boolean array (e.g. an int array of item ids, not a mask) had the
-    # latter silently reinterpreted as a mask via astype(bool) instead of falling through to set semantics.
+    # BOTH arrays must be boolean-dtype to take the mask branch. Pre-fix, the OR-based check fired whenever EITHER side was bool-dtype (as long as the other wasn't
+    # object-dtype), so a genuine boolean mask paired with a same-length non-boolean array (e.g. an int array of item ids, not a mask) had the latter silently
+    # reinterpreted as a mask via astype(bool) instead of falling through to set semantics.
     if a_arr.dtype == bool and b_arr.dtype == bool:
         if a_arr.shape != b_arr.shape:
             raise ValueError("set_similarity: boolean masks must have the same shape.")
@@ -127,14 +124,12 @@ def kuncheva(a: Union[np.ndarray, Iterable[Any]], b: Union[np.ndarray, Iterable[
     (Kuncheva 2007). Subtracting the expected overlap of two random k-subsets, ``k^2/N``, makes the index
     comparable across different ``k`` -- plain Jaccard/Dice inflate as ``k`` approaches ``N``.
 
-    The natural range is ``(-1, 1]``: ``1`` = identical, ``0`` = chance, negative = systematically LESS
-    overlap than chance. ``clamp=True`` (the default, matching the RFECV ``selection_stability_`` accessor
-    that this kernel was extracted from) folds the whole negative half onto ``0.0``, so a below-chance
-    result is indistinguishable from an exactly-at-chance one; pass ``clamp=False`` to keep the signed value.
+    The natural range is ``(-1, 1]``: ``1`` = identical, ``0`` = chance, negative = systematically LESS overlap than chance. ``clamp=True`` (the default, matching
+    the RFECV ``selection_stability_`` accessor that this kernel was extracted from) folds the whole negative half onto ``0.0``, so a below-chance result is
+    indistinguishable from an exactly-at-chance one; pass ``clamp=False`` to keep the signed value.
 
-    Degenerate cases: ``k == 0`` or ``N == 0`` or ``k == N`` leave the denominator undefined (the only
-    possible k-subset is forced), so the index is reported as ``1.0`` when the two sets are equal and
-    ``0.0`` otherwise.
+    Degenerate cases: ``k == 0`` or ``N == 0`` or ``k == N`` leave the denominator undefined (the only possible k-subset is forced), so the index is reported as
+    ``1.0`` when the two sets are equal and ``0.0`` otherwise.
 
     Args:
         a: First set -- a 1-D boolean mask or any iterable of hashable items.

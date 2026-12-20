@@ -1,8 +1,7 @@
 """Regression: the njit plug-in-MI kernels must return 0.0 (not crash) on an empty column.
 
-Found by the edge-case critique agent (C1, 2026-06-22): a fully-filtered subsample / empty finite mask can
-hand a 0-row column to the batch/scalar MI kernels, whose ``y_min = y[0]`` (or ``log(n)``) hit a numba
-native access violation. The cuda twins already guarded n==0; the njit ones did not.
+Found by the edge-case critique agent (C1, 2026-06-22): a fully-filtered subsample / empty finite mask can hand a 0-row column to the batch/scalar MI kernels,
+whose ``y_min = y[0]`` (or ``log(n)``) hit a numba native access violation. The cuda twins already guarded n==0; the njit ones did not.
 """
 
 from __future__ import annotations

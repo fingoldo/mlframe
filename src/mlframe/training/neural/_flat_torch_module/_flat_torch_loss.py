@@ -35,12 +35,12 @@ else:
 class _LossMixin(_LossBase):
     """Batch unpacking, sample-weighted loss, and metric computation for ``MLPTorchModel``."""
 
-    # Provided by the composed class (MLPTorchModel) / sibling mixins in the MRO; declared here
-    # so mypy can type-check this mixin's reads of them.
+    # Provided by the composed class (MLPTorchModel) / sibling mixins in the MRO; declared here so mypy can type-check this mixin's reads of them.
     loss_fn: Any
     metrics: Any
-    # Index of the batch currently inside training_step (set there); -1 before the first step.
-    _current_batch_idx: int = -1
+    # Index of the batch currently inside training_step (set there). Defaults to 0 so a loss computed outside training_step is checked on its first call (the check
+    # runs on batch indices divisible by _ZERO_WEIGHT_CHECK_EVERY; -1 % N != 0 silently skipped the first direct call).
+    _current_batch_idx: int = 0
     task_type: Any
     log: Any
 
@@ -58,9 +58,8 @@ class _LossMixin(_LossBase):
     def _loss_unreduced(self, predictions: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
         """Per-sample loss via self.loss_fn with reduction='none' when available.
 
-        Most torch.nn loss modules expose a ``reduction`` attribute; toggling it
-        round-trip preserves the loss type (BCE stays BCE, MSE stays MSE) so
-        sample weighting doesn't silently swap loss semantics.
+        Most torch.nn loss modules expose a ``reduction`` attribute; toggling it round-trip preserves the loss type (BCE stays BCE, MSE stays MSE) so sample weighting
+        doesn't silently swap loss semantics.
         """
         # Module loss (CrossEntropyLoss / BCEWithLogitsLoss / MSELoss / ...):
         # set reduction='none', call, restore.
@@ -90,15 +89,10 @@ class _LossMixin(_LossBase):
         Returns:
             Scalar loss tensor
         """
-        # Defensive shape alignment: torch's MSELoss / L1Loss / SmoothL1Loss
-        # emit a UserWarning ("Using a target size (torch.Size([N])) that is
-        # different to the input size (torch.Size([N, 1]))") AND apply
-        # incorrect broadcasting when predictions and labels disagree on a
-        # singleton trailing dim. training_step + validation_step squeeze
-        # raw_predictions in the common (N, 1) case, but other call paths
-        # (test fixtures, ranker, custom loss_fn) can still enter here
-        # mismatched. Squeeze the singleton dim on either side so the loss
-        # function never sees a broadcasting collision.
+        # Defensive shape alignment: torch's MSELoss / L1Loss / SmoothL1Loss emit a UserWarning ("Using a target size (torch.Size([N])) that is different to the input
+        # size (torch.Size([N, 1]))") AND apply incorrect broadcasting when predictions and labels disagree on a singleton trailing dim. training_step + validation_step
+        # squeeze raw_predictions in the common (N, 1) case, but other call paths (test fixtures, ranker, custom loss_fn) can still enter here mismatched. Squeeze the
+        # singleton dim on either side so the loss function never sees a broadcasting collision.
         if predictions.dim() == 2 and predictions.shape[-1] == 1 and labels.dim() == 1:
             predictions = predictions.squeeze(-1)
         elif labels.dim() == 2 and labels.shape[-1] == 1 and predictions.dim() == 1:
@@ -107,27 +101,19 @@ class _LossMixin(_LossBase):
         if sample_weight is None:
             return cast(torch.Tensor, self.loss_fn(predictions, labels))
 
-        # Honour self.loss_fn if it supports reduction='none' (every
-        # torch.nn.*Loss does); the previous hard-coded CE/MSE branch silently
-        # switched a BCE binary classifier (with sample_weight) to MSE,
-        # producing a degenerate gradient.
+        # Honour self.loss_fn if it supports reduction='none' (every torch.nn.*Loss does); the previous hard-coded CE/MSE branch silently switched a BCE binary classifier
+        # (with sample_weight) to MSE, producing a degenerate gradient.
         loss_unreduced = self._loss_unreduced(predictions, labels)
 
-        # torch.dot fuses mul+sum into one kernel; ~1.7-2.2x faster than
-        # (a*b).sum() across N=256-16384 on CPU. 1-D fast path covers the
-        # common case (per-sample weights, scalar-per-sample loss); fall
-        # back to broadcast-mul for any unexpected shape.
+        # torch.dot fuses mul+sum into one kernel; ~1.7-2.2x faster than (a*b).sum() across N=256-16384 on CPU. 1-D fast path covers the common case (per-sample weights,
+        # scalar-per-sample loss); fall back to broadcast-mul for any unexpected shape.
         weight_sum = sample_weight.sum()
         if loss_unreduced.dim() == 1 and sample_weight.dim() == 1 and loss_unreduced.shape == sample_weight.shape:
             raw = torch.dot(loss_unreduced, sample_weight)
         else:
-            # Multilabel BCE / multiclass per-sample losses produce a 2-D
-            # (B, K) loss tensor while sample_weight is 1-D (B,); torch
-            # broadcasts (B,) as (1, B) which collides with the (B, K)
-            # right-aligned shape (B vs K mismatch). Reshape 1-D weights to
-            # (B, 1) so they broadcast across labels / classes uniformly.
-            # Fuzz c0052 (multilabel + MLP + uniform weights) crashed here
-            # before the unsqueeze: "tensor a (3) must match tensor b (30928)".
+            # Multilabel BCE / multiclass per-sample losses produce a 2-D (B, K) loss tensor while sample_weight is 1-D (B,); torch broadcasts (B,) as (1, B) which collides
+            # with the (B, K) right-aligned shape (B vs K mismatch). Reshape 1-D weights to (B, 1) so they broadcast across labels / classes uniformly. Fuzz c0052
+            # (multilabel + MLP + uniform weights) crashed here before the unsqueeze: "tensor a (3) must match tensor b (30928)".
             if loss_unreduced.dim() == 2 and sample_weight.dim() == 1 and sample_weight.shape[0] == loss_unreduced.shape[0]:
                 sample_weight_b = sample_weight.unsqueeze(1)
             else:
@@ -135,22 +121,17 @@ class _LossMixin(_LossBase):
             raw = (loss_unreduced * sample_weight_b).sum()
             if loss_unreduced.dim() == 2:  # per-label losses: the weighted mean averages over the K labels as the unweighted reduction does
                 raw = raw / loss_unreduced.shape[1]
-        # Safe divide avoids the prior ``if weight_sum > 0`` Python branch (a
-        # forced GPU->CPU sync ~30 us per call) without losing the all-zero-
-        # weight semantic: when weight_sum is 0, raw is also 0 (sum(loss * 0)),
-        # so 0 / clamp(0, 1e-12) = 0 -- the same zero loss the legacy branch
-        # returned. Bench at n=50k (CUDA): 299 us -> 267 us per call (~10%),
-        # bit-identical for both non-degenerate and all-zero-weight cases.
+        # Safe divide avoids the prior ``if weight_sum > 0`` Python branch (a forced GPU->CPU sync ~30 us per call) without losing the all-zero-weight semantic: when
+        # weight_sum is 0, raw is also 0 (sum(loss * 0)), so 0 / clamp(0, 1e-12) = 0 -- the same zero loss the legacy branch returned. Bench at n=50k (CUDA): 299 us ->
+        # 267 us per call (~10%), bit-identical for both non-degenerate and all-zero-weight cases.
         weighted_loss = raw / torch.clamp(weight_sum, min=1e-12)
-        # Emit a ONCE-per-LightningModule WARN on the first all-zero-weight
-        # batch. Pre-fix the safe-divide path silently returned 0 loss + 0
-        # gradient with no log message -- the model trained on nothing and the
-        # operator saw a flat val curve with no clue why. The check costs one
-        # GPU->CPU sync (weight_sum.item()) per training_step UNTIL the warning
-        # fires, after which the flag short-circuits everything. The sync is
-        # only paid when sample_weight is not None (opt-in path).
-        # Sampled every _ZERO_WEIGHT_CHECK_EVERY batches to cut the per-step sync (audit 39-F68).
-        if not getattr(self, "_warned_zero_weight_batch", False) and _zero_weight_check_due(self._current_batch_idx):
+        # Emit a ONCE-per-LightningModule WARN on the first all-zero-weight batch. Pre-fix the safe-divide path silently returned 0 loss + 0 gradient with no log message
+        # -- the model trained on nothing and the operator saw a flat val curve with no clue why. The check costs one GPU->CPU sync (weight_sum.item()) per training_step
+        # UNTIL the warning fires, after which the flag short-circuits everything. The sync is only paid when sample_weight is not None (opt-in path). Sampled every
+        # _ZERO_WEIGHT_CHECK_EVERY batches to cut the per-step sync (audit 39-F68). getattr: stand-in objects that reuse this method without the LightningModule base have
+        # no batch index.
+        batch_idx = getattr(self, "_current_batch_idx", 0)
+        if not getattr(self, "_warned_zero_weight_batch", False) and _zero_weight_check_due(batch_idx):
             if float(weight_sum.detach().item()) < 1e-12:
                 logger.warning(
                     "All-zero sample_weight batch in MLP training_step "
@@ -159,7 +140,7 @@ class _LossMixin(_LossBase):
                     "subsequent warnings for this LightningModule. If "
                     "the entire fit has zero-weight batches the model "
                     "will not learn -- check the sample_weight pipeline.",
-                    self._current_batch_idx,
+                    batch_idx,
                 )
                 self._warned_zero_weight_batch = True
         return weighted_loss
@@ -185,9 +166,8 @@ class _LossMixin(_LossBase):
             elif self.task_type == "multilabel":
                 preds_dict["softmax"] = torch.sigmoid(raw_predictions)
             elif self.task_type == "binary":
-                # Binary single-output: convert (N, 1) sigmoid -> (N, 2)
-                # column-stacked [P(y=0), P(y=1)] so the same probabilistic
-                # metric (ICE, etc.) the multiclass path uses keeps working.
+                # Binary single-output: convert (N, 1) sigmoid -> (N, 2) column-stacked [P(y=0), P(y=1)] so the same probabilistic metric (ICE, etc.) the multiclass path uses
+                # keeps working.
                 p1 = torch.sigmoid(raw_predictions).reshape(-1)
                 p0 = 1.0 - p1
                 preds_dict["softmax"] = torch.stack([p0, p1], dim=1)
@@ -228,9 +208,8 @@ class _LossMixin(_LossBase):
         need_softmax = any(m.requires_probs for m in self.metrics)
         need_cpu = any(m.requires_cpu for m in self.metrics)
 
-        # argmax along the class dim only makes sense for multi-class K>1 logits (shape (N, K)).
-        # Regression (dim==1) or multilabel BCE (each label independent) would silently emit
-        # garbage from raw_predictions.argmax(dim=1); guard explicitly.
+        # argmax along the class dim only makes sense for multi-class K>1 logits (shape (N, K)). Regression (dim==1) or multilabel BCE (each label independent) would
+        # silently emit garbage from raw_predictions.argmax(dim=1); guard explicitly.
         _is_multiclass = raw_predictions.dim() == 2 and raw_predictions.shape[1] > 1 and self.task_type != "multilabel"
 
         preds_dict = self._predictions_by_tag(raw_predictions, _is_multiclass, need_argmax, need_softmax)
@@ -240,9 +219,8 @@ class _LossMixin(_LossBase):
             # cpu=False: tensors are already on CPU thanks to the per-step .cpu() in *_step.
             labels_cpu = to_numpy_safe(labels, cpu=False)
 
-        # CPU-numpy memoisation keyed by tagged source (argmax / softmax / raw) NOT id(preds).
-        # id() values can be reused after garbage collection across loop iterations and silently
-        # return the wrong tensor's cached numpy view.
+        # CPU-numpy memoisation keyed by tagged source (argmax / softmax / raw) NOT id(preds). id() values can be reused after garbage collection across loop iterations
+        # and silently return the wrong tensor's cached numpy view.
         cpu_cache: dict[str, np.ndarray] = {}
 
         for metric in self.metrics:

@@ -12,12 +12,10 @@ from mlframe.feature_selection.filters._usability_pool_resident import _write_co
 def _score_one_pair_combos(operands, p, resident_operand, f32, n, cp, nu, _gpu_apply_unary, ua_codes_l, ub_codes_l, nc, combo_chunk, col_major, cp_dt, fused_gen, threads, ua_idx_d, ub_idx_d, bop_d, nbins, ky_w, h_y, k_y, d_y, d_qs, mi_table_d, unary_cache=None, ua_codes_d=None, ub_codes_d=None):
     """Stage of ``score_pair_combos_table_resident``."""
     x1, x2 = operands[p]
-    # Content-hash-keyed resident cache (cProfile-driven): a raw operand column
-    # commonly recurs across MANY pairs (var A paired with B, C, D, ... all share A) - was
-    # re-uploaded from host on every occurrence despite unchanged content. resident_operand
-    # (already used pervasively elsewhere in the FE-resident stack) uploads each DISTINCT
-    # content ONCE per fit and returns the cached device buffer on every repeat. Read-only
-    # inputs -> sharing the buffer across pairs is safe; values are byte-identical either way.
+    # Content-hash-keyed resident cache (cProfile-driven): a raw operand column commonly recurs across MANY pairs (var A paired with B, C, D, ... all share A) - was
+    # re-uploaded from host on every occurrence despite unchanged content. resident_operand (already used pervasively elsewhere in the FE-resident stack) uploads each
+    # DISTINCT content ONCE per fit and returns the cached device buffer on every repeat. Read-only inputs -> sharing the buffer across pairs is safe; values are
+    # byte-identical either way.
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
     d_x1 = resident_operand(x1, "usability_pool_operand_f32" if f32 else "usability_pool_operand", dtype=np.float32 if f32 else np.float64)
     # Intentional float64: njit/CUDA kernel dtype contract (signatures and device buffers are float64 by design); kernel refactor deferred.
@@ -25,9 +23,8 @@ def _score_one_pair_combos(operands, p, resident_operand, f32, n, cp, nu, _gpu_a
     # The operands are host arrays that were just uploaded: their nanmin shifts are a numpy reduction of a column already in memory, instead of two
     # device nanmin kernels plus a blocking read per pair (cupy's nanmin was ~15 ms a call here, almost all of it waiting on the queued work).
     xmin_a, xmin_b = (float(np.nanmin(x1)), float(np.nanmin(x2))) if n else (0.0, 0.0)
-    # (nu, n) column-major stacks: each operand's nu unaries applied ONCE (reused across all combos).
-    # One elementwise launch builds the whole (nu, n) stack and an operand that recurs across pairs is transformed once (``unary_cache``); the per-unary cupy
-    # build below is the fallback when the kernel is unavailable.
+    # (nu, n) column-major stacks: each operand's nu unaries applied ONCE (reused across all combos). One elementwise launch builds the whole (nu, n) stack and an
+    # operand that recurs across pairs is transformed once (``unary_cache``); the per-unary cupy build below is the fallback when the kernel is unavailable.
     ua_stack = unary_cache.get(d_x1, ua_codes_d, xmin_a) if unary_cache is not None else None
     ub_stack = unary_cache.get(d_x2, ub_codes_d, xmin_b) if unary_cache is not None else None
     if ua_stack is None:

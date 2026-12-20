@@ -1,48 +1,34 @@
 """Measurement-backed backend lookup for the composite-target corr + collinear dispatchers.
 
-Both ``_corr_numba.safe_abs_corr_all_dispatch`` and
-``_collinear_numba.near_collinear_keep_mask_fast`` choose between a pure-numpy
+Both ``_corr_numba.safe_abs_corr_all_dispatch`` and ``_collinear_numba.near_collinear_keep_mask_fast`` choose between a pure-numpy
 reference and a ``numba`` kernel by a size gate.  The raw gates (corr: ``n >= 20k``
 AND ``F >= 64``; collinear: ``B >= 10`` AND ``n >= 256``) were hardcoded dev-box
 guesses.  Per the project's "integrate with kernel_tuning_cache, do NOT hardcode"
-rule this module routes the choice through the same
-``pyutilz.performance.kernel_tuning.cache.KernelTuningCache`` infrastructure that
-already powers ``joint_hist_batched`` / ``plugin_mi_classif_dispatch`` -- consulting
-the per-host cache for the measured (n, F/B) crossover and falling back to the
-hardcoded threshold whenever pyutilz / the cache is unavailable or the kernel has
-not been tuned on this host yet.
+rule this module routes the choice through the same ``pyutilz.performance.kernel_tuning.cache.KernelTuningCache`` infrastructure that already powers
+``joint_hist_batched`` / ``plugin_mi_classif_dispatch`` -- consulting the per-host cache for the measured (n, F/B) crossover and falling back to the hardcoded
+threshold whenever pyutilz / the cache is unavailable or the kernel has not been tuned on this host yet.
 
-Both backends are bit-identical by construction (the dispatchers re-decide every
-borderline column/pair with the exact numpy primitives), so the lookup only ever
-trades runtime, never the returned result -- which is why this consult-or-fallback
-design is safe regardless of which backend fires.
+Both backends are bit-identical by construction (the dispatchers re-decide every borderline column/pair with the exact numpy primitives), so the lookup only
+ever trades runtime, never the returned result -- which is why this consult-or-fallback design is safe regardless of which backend fires.
 
 Env-var force-overrides (escape hatch + A/B + tests):
   * ``MLFRAME_COMPOSITE_CORR_BACKEND=numba|numpy``
   * ``MLFRAME_COMPOSITE_COLLINEAR_BACKEND=numba|numpy``
 
-KTC sweep status: ``_run_sweep_composite_corr`` / ``_run_sweep_composite_collinear``
-below measure both backends across an (n_rows, n_cols) grid on THIS host and persist
-the crossover via ``ensure_composite_corr_tuning`` / ``ensure_composite_collinear_tuning``.
-Unlike the njit-vs-cuda sweeps in ``kernel_tuning_cache/_auto_tune_sweeps_a.py``, these
-are pure-CPU numpy-vs-numba crossovers (no GPU context) -- cheap and safe to run inline,
-so ``run_auto_tune=True`` triggers a real (not placeholder) sweep on a cache miss.
+KTC sweep status: ``_run_sweep_composite_corr`` / ``_run_sweep_composite_collinear`` below measure both backends across an (n_rows, n_cols) grid on THIS host
+and persist the crossover via ``ensure_composite_corr_tuning`` / ``ensure_composite_collinear_tuning``. Unlike the njit-vs-cuda sweeps in
+``kernel_tuning_cache/_auto_tune_sweeps_a.py``, these are pure-CPU numpy-vs-numba crossovers (no GPU context) -- cheap and safe to run inline, so
+``run_auto_tune=True`` triggers a real (not placeholder) sweep on a cache miss.
 
 Measured on this dev box (multi-session shared machine, real contention present):
-``composite_collinear_dispatch`` shows numba winning at EVERY measured cell down to
-n=500/cols=10 (74.9ms numpy vs 1.1ms numba) -- expected, since the numpy reference
-walks columns in a Python loop (not vectorised), unlike the corr reference. This
-matches the existing hardcoded gate's much lower ``_MIN_ROWS=256``/``_MIN_COLS=10``.
-``composite_corr_dispatch`` (numpy reference IS vectorised: matmul/einsum) shows a
-NOISY, non-monotonic crossover under this host's real contention -- e.g. numpy still
-edges out numba at n=50,000/cols=64 (12.3ms vs 16.9ms) and n=100,000/cols=128 (59.5ms
-vs 60.5ms), both well inside the hardcoded gate's "numba" region -- rather than the
-clean single-threshold crossover the hardcoded gate assumes. Per the project's A/B
-policy (median-of-N, quiet host), this sweep should be RE-RUN on an idle host before
-its regions are trusted as the production default; no dispatcher call site has been
-flipped to ``run_auto_tune=True`` here, so the hardcoded gate stays authoritative
-until a clean re-sweep lands. The plumbing (sweep + persist + consult) is complete
-and tested; only the "trust this host's numbers" decision is deliberately deferred.
+``composite_collinear_dispatch`` shows numba winning at EVERY measured cell down to n=500/cols=10 (74.9ms numpy vs 1.1ms numba) -- expected, since the numpy
+reference walks columns in a Python loop (not vectorised), unlike the corr reference. This matches the existing hardcoded gate's much lower
+``_MIN_ROWS=256``/``_MIN_COLS=10``. ``composite_corr_dispatch`` (numpy reference IS vectorised: matmul/einsum) shows a NOISY, non-monotonic crossover under this
+host's real contention -- e.g. numpy still edges out numba at n=50,000/cols=64 (12.3ms vs 16.9ms) and n=100,000/cols=128 (59.5ms vs 60.5ms), both well inside
+the hardcoded gate's "numba" region -- rather than the clean single-threshold crossover the hardcoded gate assumes. Per the project's A/B policy (median-of-N,
+quiet host), this sweep should be RE-RUN on an idle host before its regions are trusted as the production default; no dispatcher call site has been flipped to
+``run_auto_tune=True`` here, so the hardcoded gate stays authoritative until a clean re-sweep lands. The plumbing (sweep + persist + consult) is complete and
+tested; only the "trust this host's numbers" decision is deliberately deferred.
 """
 from __future__ import annotations
 
@@ -65,8 +51,7 @@ _VALID_BACKENDS = ("numba", "numpy")
 def _forced_backend(env_key: str) -> str | None:
     """Return a validated forced backend from ``env_key`` or ``None``.
 
-    A bare / unset / unrecognised value is treated as "no override" (the lookup
-    then proceeds normally) so a typo can never silently pin the slow path.
+    A bare / unset / unrecognised value is treated as "no override" (the lookup then proceeds normally) so a typo can never silently pin the slow path.
     """
     val = os.environ.get(env_key, "").strip().lower()
     return val if val in _VALID_BACKENDS else None
@@ -88,9 +73,8 @@ def _median_call_ms(callable_no_args, n_iters: int) -> float:
 def _run_sweep_composite_corr(n_iters: int = 3) -> list[dict]:
     """Sweep ``(n_rows, n_cols)`` for ``safe_abs_corr_all_dispatch``'s numpy-vs-numba crossover.
 
-    Pure CPU numpy-vs-numba (no GPU context), so a real sweep is cheap and safe to run inline on a
-    cache miss -- unlike the njit-vs-cuda sweeps in ``kernel_tuning_cache/_auto_tune_sweeps_a.py``,
-    no contention modelling is needed here.
+    Pure CPU numpy-vs-numba (no GPU context), so a real sweep is cheap and safe to run inline on a cache miss -- unlike the njit-vs-cuda sweeps in
+    ``kernel_tuning_cache/_auto_tune_sweeps_a.py``, no contention modelling is needed here.
     """
     from ._corr_numba import _abs_corr_all_kernel, _HAS_NUMBA
     from .screening import _safe_abs_corr_all
@@ -203,10 +187,8 @@ def _lookup_backend(
 ) -> str:
     """Consult the KTC for ``kernel_name`` at ``dims``; return ``numba``/``numpy``.
 
-    Returns ``fallback`` when pyutilz / the cache is unavailable, the kernel is not
-    tuned on this host, or anything goes wrong -- so the dispatch degrades cleanly to
-    the hardcoded size gate. ``run_auto_tune=True`` triggers a REAL sweep
-    (``_run_sweep_composite_corr`` / ``_collinear``, pure CPU, cheap) on a cache miss
+    Returns ``fallback`` when pyutilz / the cache is unavailable, the kernel is not tuned on this host, or anything goes wrong -- so the dispatch degrades cleanly
+    to the hardcoded size gate. ``run_auto_tune=True`` triggers a REAL sweep (``_run_sweep_composite_corr`` / ``_collinear``, pure CPU, cheap) on a cache miss
     instead of just falling through, and persists the result for subsequent calls.
     """
     cache = get_ktc_cache()
@@ -223,11 +205,9 @@ def _lookup_backend(
                 fallback={"backend_choice": fallback},
             )
         else:
-            # Sweep is DEFERRED -- use a pure cache LOOKUP, never ``get_or_tune``. get_or_tune logs a
-            # "sweep starting" banner and runs the (no-op) tuner on every miss, which is misleading
-            # (no tuning happens) and pointless (the result is always the fallback until a sweep is
-            # persisted). ``lookup`` consults a persisted region if one exists and otherwise returns
-            # None -> fallback, silently.
+            # Sweep is DEFERRED -- use a pure cache LOOKUP, never ``get_or_tune``. get_or_tune logs a "sweep starting" banner and runs the (no-op) tuner on every miss, which
+            # is misleading (no tuning happens) and pointless (the result is always the fallback until a sweep is persisted). ``lookup`` consults a persisted region if one
+            # exists and otherwise returns None -> fallback, silently.
             result = cache.lookup(kernel_name, **dims)
             if result is None:
                 return fallback
@@ -294,8 +274,7 @@ def choose_collinear_backend(
 def ensure_composite_corr_tuning(force: bool = False) -> list[dict] | None:
     """Run (or reuse the cached) ``composite_corr_dispatch`` sweep and persist it.
 
-    ``force=True`` re-sweeps even if a cached entry exists. Returns the persisted
-    regions, or ``None`` if pyutilz/the cache is unavailable.
+    ``force=True`` re-sweeps even if a cached entry exists. Returns the persisted regions, or ``None`` if pyutilz/the cache is unavailable.
     """
     cache = get_ktc_cache()
     if cache is None or cache is False:
@@ -311,8 +290,7 @@ def ensure_composite_corr_tuning(force: bool = False) -> list[dict] | None:
 def ensure_composite_collinear_tuning(force: bool = False) -> list[dict] | None:
     """Run (or reuse the cached) ``composite_collinear_dispatch`` sweep and persist it.
 
-    ``force=True`` re-sweeps even if a cached entry exists. Returns the persisted
-    regions, or ``None`` if pyutilz/the cache is unavailable.
+    ``force=True`` re-sweeps even if a cached entry exists. Returns the persisted regions, or ``None`` if pyutilz/the cache is unavailable.
     """
     cache = get_ktc_cache()
     if cache is None or cache is False:

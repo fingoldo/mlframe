@@ -1,10 +1,8 @@
-"""RESIDENT UPLOAD (wave 10): ``_pc_corr_cupy`` must upload ``Q``/``R`` (the partial-NaN candidate block and
-its dense/partial comparison block from ``_dedup_collinear_source_cols``) via ``resident_operand`` instead
-of a raw ``cp.asarray`` every call, so identical content recurring across the <=6 dedup calls/fit (each
-independent FE family -- orth/extra-basis/gpu-resident/wavelet/hinge -- deduping its own candidate columns
-against the SAME underlying source frame) uploads ONCE. LOW-tier, capped, numpy-is-default-backend finding
-(cupy is force-selectable only via ``MLFRAME_FE_DEDUP_CORR_BACKEND=cupy``), so this test targets
-``_pc_corr_cupy`` directly rather than the whole dedup pipeline.
+"""RESIDENT UPLOAD (wave 10): ``_pc_corr_cupy`` must upload ``Q``/``R`` (the partial-NaN candidate block and its dense/partial comparison block from
+``_dedup_collinear_source_cols``) via ``resident_operand`` instead of a raw ``cp.asarray`` every call, so identical content recurring across the <=6 dedup
+calls/fit (each independent FE family -- orth/extra-basis/gpu-resident/wavelet/hinge -- deduping its own candidate columns against the SAME underlying source
+frame) uploads ONCE. LOW-tier, capped, numpy-is-default-backend finding (cupy is force-selectable only via ``MLFRAME_FE_DEDUP_CORR_BACKEND=cupy``), so this test
+targets ``_pc_corr_cupy`` directly rather than the whole dedup pipeline.
 
 Critically: Q/R must keep their CALLER dtype (f32 under ``MLFRAME_CRIT_DTYPE_RELAXED``) -- resident_operand
 must NOT force float64, since that would change matmul precision, not just cache the upload.
@@ -57,9 +55,8 @@ def _blocks(q=5, r=6, n=400, seed=0, dtype=np.float64):
 
 
 def test_pc_corr_cupy_uploads_q_and_r_once_across_calls():
-    """Two calls with the SAME (Q, R) content but as independent host objects (mirrors two FE families'
-    dedup passes over the SAME source-column subset) must upload the Q-shaped and R-shaped arrays via
-    cp.asarray only ONCE each."""
+    """Two calls with the SAME (Q, R) content but as independent host objects (mirrors two FE families' dedup passes over the SAME source-column subset) must upload
+    the Q-shaped and R-shaped arrays via cp.asarray only ONCE each."""
     import cupy as cp
 
     Q, R = _blocks(seed=1)
@@ -191,11 +188,10 @@ def test_resolve_pc_backend_prefers_cupy_under_strict(monkeypatch):
 
 
 def test_pc_corr_cupy_falls_back_below_the_tile_floor(monkeypatch):
-    """GPU11-19: a tight device pool (little free VRAM, or several FE families contending for the same card
-    at a large column count) shrinks ``_pc_corr_cupy``'s room-bound tile below a floor where the tiling loop
-    would launch thousands of tiny cupy calls instead of a handful - far slower than the numpy(BLAS) fallback
-    on the same data. Below that floor the function must raise (the dispatcher's existing cupy-failure path
-    then falls back to numpy) rather than thrash through the tiles."""
+    """GPU11-19: a tight device pool (little free VRAM, or several FE families contending for the same card at a large column count) shrinks ``_pc_corr_cupy``'s
+    room-bound tile below a floor where the tiling loop would launch thousands of tiny cupy calls instead of a handful - far slower than the numpy(BLAS) fallback on
+    the same data. Below that floor the function must raise (the dispatcher's existing cupy-failure path then falls back to numpy) rather than thrash through the
+    tiles."""
     from mlframe.feature_selection.filters._orthogonal_univariate_fe import _orth_dedup as od
     from mlframe.feature_selection.filters import _device_sort_safe
 

@@ -34,6 +34,7 @@ from ._ktc_fallback import host_device_sweep, rows_fallback
 from ._raw_module_cache import RawModuleCache
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -189,7 +190,8 @@ def _sources_per_block(cp, n_rows: int, per_source: int, source_bytes: int = _BY
 def _candidate_blocks(X: pd.DataFrame, cols: Sequence[str], periods: Sequence[float]) -> Any:
     """Blocks of the modular candidate values on the device: yields ``(first row, holder)`` with ``holder`` a one-element list holding the ``(candidates of a block of source columns, n)`` float32 device
     matrix, in the order of ``modular_candidate_block`` (per source column and period: ``mod``, ``sin``, ``cos``). The consumer pops the matrix out of the holder, so the generator does not keep it
-    alive while the consumer works on the codes made from it. The host blocks of source columns are prepared on a second thread while the device handles the current one."""
+    alive while the consumer works on the codes made from it. The host blocks of source columns are prepared on a second thread while the device handles the current one.
+    """
     import cupy as cp
 
     n = len(X)
@@ -244,6 +246,7 @@ def _device_applies(X: pd.DataFrame, cols: Sequence[str], periods: Sequence[floa
     return bool(cols) and bool(periods) and n >= 2 and _use_device(int(family_elements) if family_elements is not None else len(cols) * per_source * n)
 
 
+@oom_resilient
 def modular_family_codes_gpu(
     X: pd.DataFrame, cols: Sequence[str], periods: Sequence[float], n_bins: int, family_elements: Optional[int] = None
 ) -> "Optional[tuple[list[str], np.ndarray, np.ndarray]]":
@@ -262,6 +265,9 @@ def modular_family_codes_gpu(
     try:
         import cupy as cp
 
+        from functools import partial
+
+        from ._oom_retry import retry_after_oom
         from ._quantile_codes_gpu import quantile_codes_resident_f32
 
         codes = np.empty((len(cols) * per_source, n), dtype=np.int16)
@@ -269,9 +275,10 @@ def modular_family_codes_gpu(
         for r0, holder in _candidate_blocks(X, cols, periods):
             out = holder.pop()
             with parallel_kernel_entry():
-                quantile_codes_resident_f32(cp, out, int(n_bins), codes[r0 : r0 + out.shape[0]], nx[r0 : r0 + out.shape[0]])
+                retry_after_oom(cp, partial(quantile_codes_resident_f32, cp, out, int(n_bins), codes[r0 : r0 + out.shape[0]], nx[r0 : r0 + out.shape[0]]))
             del out
     except Exception as exc:
+        reraise_oom(exc)
         logger.warning("device modular candidate codes failed (%s: %s); building the pool on the host", type(exc).__name__, exc)
         return None
     names = [engineered_name_modular(c, p, op) for c in cols for p in periods for op in ("mod", "sin", "cos")]
@@ -280,7 +287,8 @@ def modular_family_codes_gpu(
 
 def modular_family_code_blocks_device(X: pd.DataFrame, cols: Sequence[str], periods: Sequence[float], n_bins: int, family_elements: Optional[int] = None) -> "Optional[Any]":
     """Generator of ``(codes, nx)`` blocks of the modular candidates of ``cols``, the codes left on the device: ``codes`` the ``(candidates, n)`` int8 device matrix, ``nx`` the host level counts. Together
-    the blocks are the rows of :func:`modular_family_codes_gpu`'s ``codes`` in its order. ``None`` when the device pool does not apply (a generator that fails midway raises)."""
+    the blocks are the rows of :func:`modular_family_codes_gpu`'s ``codes`` in its order. ``None`` when the device pool does not apply (a generator that fails midway raises).
+    """
     from ._periodic_fe import _numeric_cols
 
     cols = list(_numeric_cols(X, cols))

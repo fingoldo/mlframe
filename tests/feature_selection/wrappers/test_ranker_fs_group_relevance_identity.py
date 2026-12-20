@@ -1,15 +1,11 @@
 """Regression: ``group_aware_relevance`` was restructured to sort rows by group once
-(contiguous per-query blocks) instead of per-(feature, group) boolean-mask indexing, and
-later (2026-07-31) to run the whole per-group loop as one fused, chunk-parallel njit call
-(``_group_aware_relevance_fused_njit``) with a hand-rolled quantile instead of
-``np.quantile`` -- removes the per-group Python/numpy dispatch that dominated the
-function's self-time at large query counts (measured: 236.7s self-time / 109.5s of it in
-np.quantile alone, at n=2M/162k LTR queries). The hand-rolled quantile is NOT bit-identical
-to ``np.quantile`` (verified empirically: ~4e-16, 1 ULP, on ~23% of random small arrays),
-so the result vs the old mask-based reference (``_binned_mi``, still ``np.quantile``-based)
-is compared to a tight numerical tolerance, not ``==`` -- selection-equivalence is the
-accepted bar for this FE/MRMR path per CLAUDE.md, not bit-identical MI. A feature that is
-constant within every query must still score ~0 (the whole point of query-aware relevance).
+(contiguous per-query blocks) instead of per-(feature, group) boolean-mask indexing, and later (2026-07-31) to run the whole per-group loop as one fused,
+chunk-parallel njit call (``_group_aware_relevance_fused_njit``) with a hand-rolled quantile instead of ``np.quantile`` -- removes the per-group Python/numpy
+dispatch that dominated the function's self-time at large query counts (measured: 236.7s self-time / 109.5s of it in np.quantile alone, at n=2M/162k LTR
+queries). The hand-rolled quantile is NOT bit-identical to ``np.quantile`` (verified empirically: ~4e-16, 1 ULP, on ~23% of random small arrays), so the result
+vs the old mask-based reference (``_binned_mi``, still ``np.quantile``-based) is compared to a tight numerical tolerance, not ``==`` -- selection-equivalence is
+the accepted bar for this FE/MRMR path per CLAUDE.md, not bit-identical MI. A feature that is constant within every query must still score ~0 (the whole point
+of query-aware relevance).
 """
 
 from __future__ import annotations
@@ -120,8 +116,7 @@ def test_constant_within_group_feature_scores_low():
     ngroups = n // avg_g
     groups = np.repeat(np.arange(ngroups), avg_g)[:n]
     y = rng.standard_normal(n)
-    # f_query is constant within each query (encodes the query id) -> zero within-query
-    # ranking power; f_signal correlates with y within groups.
+    # f_query is constant within each query (encodes the query id) -> zero within-query ranking power; f_signal correlates with y within groups.
     f_query = groups.astype(np.float64)
     f_signal = y + rng.standard_normal(n) * 0.1
     arr = np.column_stack([f_query, f_signal])
@@ -160,10 +155,9 @@ def test_group_features_mi_njit_matches_per_column():
 def test_group_aware_mrmr_incremental_redundancy_matches_mean_reference():
     """The shipped greedy loop must select what a mean-based reference greedy selects.
 
-    This used to define a reference greedy, an incremental greedy and a vectorised greedy locally and assert
-    the three against each other, importing none of them. The shipped loop was never called, so changing
-    `scores[best_i] <= 0.0` to `< 0.0`, dropping the below-floor mask, or dividing by `ns + 1` left it green
-    while production selected differently. Only the reference stays local now; the other side is production.
+    This used to define a reference greedy, an incremental greedy and a vectorised greedy locally and assert the three against each other, importing none of them.
+    The shipped loop was never called, so changing `scores[best_i] <= 0.0` to `< 0.0`, dropping the below-floor mask, or dividing by `ns + 1` left it green while
+    production selected differently. Only the reference stays local now; the other side is production.
     """
     import numpy as np
 
@@ -235,9 +229,8 @@ def test_a_zero_cap_selects_nothing():
 def test_a_candidate_scoring_exactly_zero_is_not_selected():
     """The `<= 0.0` boundary, constructed exactly.
 
-    Random fixtures never produce a score of exactly zero, so relaxing the stop to `< 0.0` passed every
-    randomised trial while admitting a candidate whose relevance is entirely explained by its redundancy
-    with what is already selected. The values here make that cancellation exact.
+    Random fixtures never produce a score of exactly zero, so relaxing the stop to `< 0.0` passed every randomised trial while admitting a candidate whose relevance
+    is entirely explained by its redundancy with what is already selected. The values here make that cancellation exact.
     """
     import numpy as np
 

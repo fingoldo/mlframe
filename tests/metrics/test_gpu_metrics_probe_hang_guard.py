@@ -1,11 +1,9 @@
 """Regression: ``is_gpu_metrics_available`` must not block forever on a hung CUDA driver probe.
 
-CI on a GPU-less runner hit ``cp.cuda.runtime.getDeviceCount()`` HANGING (not raising) inside this
-probe -- ``except Exception`` never triggers for a hang. It runs from a session-scoped conftest
-fixture (``_prewarm_numba_once`` -> ``prewarm_numba_cache`` -> here), so the hang consumed the whole
-per-test pytest-timeout budget (300s) on the first test, then cascaded a "Timeout" failure onto every
-later test in that worker for the rest of the session (the session fixture's cached failure is
-reported, unretried). Fixed by running the actual probe on a bounded-join daemon thread.
+CI on a GPU-less runner hit ``cp.cuda.runtime.getDeviceCount()`` HANGING (not raising) inside this probe -- ``except Exception`` never triggers for a hang. It
+runs from a session-scoped conftest fixture (``_prewarm_numba_once`` -> ``prewarm_numba_cache`` -> here), so the hang consumed the whole per-test pytest-timeout
+budget (300s) on the first test, then cascaded a "Timeout" failure onto every later test in that worker for the rest of the session (the session fixture's
+cached failure is reported, unretried). Fixed by running the actual probe on a bounded-join daemon thread.
 """
 
 from __future__ import annotations

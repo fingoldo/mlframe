@@ -1,27 +1,21 @@
 """Error-analysis diagnostic charts: see WHERE a model is weak.
 
-Task-agnostic builders that take explicit data (feature frame, ``y_true``,
-``y_pred`` / score, split labels, feature names) and return ``FigureSpec`` /
-panel specs / small DataFrames. The suite integrator feeds them from its
-context; nothing here imports training internals.
+Task-agnostic builders that take explicit data (feature frame, ``y_true``, ``y_pred`` / score, split labels, feature names) and return ``FigureSpec`` / panel
+specs / small DataFrames. The suite integrator feeds them from its context; nothing here imports training internals.
 
 Diagnostics:
 
-* ``weak_segment_heatmap`` -- own FreaAI / weak-segments reimplementation: a
-  shallow decision tree on per-row error picks the most error-discriminating
+* ``weak_segment_heatmap`` -- own FreaAI / weak-segments reimplementation: a shallow decision tree on per-row error picks the most error-discriminating
   features, then a 1-2-feature grid is coloured by mean error (darker = worse).
-* ``error_bias_per_feature`` -- own Evidently error-bias reimplementation: rows
-  tagged OVER / UNDER / MAJORITY by signed-error quantile; per feature, the three
+* ``error_bias_per_feature`` -- own Evidently error-bias reimplementation: rows tagged OVER / UNDER / MAJORITY by signed-error quantile; per feature, the three
   groups' value distributions overlay plus a group-mean table.
 * ``worst_k_table`` -- top-K rows by |resid| (regression) or loss (classification)
   with id/timestamp/y/yhat/resid + top-FI feature values; the index accessor lets
   the scatter highlight those K points red.
 * ``segments_bar`` -- per-subgroup metric bars with a global-reference hline.
-* ``target_dist_overlay`` -- per-split overlaid density histograms of y AND of
-  predictions (incl. OOF-vs-test), aggregate-first so it is safe at 1M+ rows.
+* ``target_dist_overlay`` -- per-split overlaid density histograms of y AND of predictions (incl. OOF-vs-test), aggregate-first so it is safe at 1M+ rows.
 
-All aggregation is O(n) (bincount / histogram / quantile partition); scatters are
-subsampled with extremes preserved; curves stay under a few thousand vertices.
+All aggregation is O(n) (bincount / histogram / quantile partition); scatters are subsampled with extremes preserved; curves stay under a few thousand vertices.
 """
 
 from __future__ import annotations
@@ -54,8 +48,7 @@ DEFAULT_TREE_DEPTH: int = 3
 # The tree only needs enough rows to RANK split features; fitting it on all of a 1M+ row set is the whole cost (~1.8s).
 # A 50k subsample picks the same top features and drops that to ~80ms; cell stats below still use every row.
 DEFAULT_TREE_FIT_CAP: int = 50_000
-# DEFAULT_OVERLAY_BINS / _DRIFT_Z / _as_float_1d come from ._error_analysis_shared (one definition,
-# imported by this module and by the carved-out siblings).
+# DEFAULT_OVERLAY_BINS / _DRIFT_Z / _as_float_1d come from ._error_analysis_shared (one definition, imported by this module and by the carved-out siblings).
 # Default worst-K rows surfaced; 20 fits a screen and red-highlights without swamping the scatter.
 DEFAULT_WORST_K: int = 20
 
@@ -71,10 +64,9 @@ def _per_row_error(
     Regression: absolute residual. Classification: log-loss when ``y_pred`` is a probability/score in [0,1]
     (richer than 0/1, so the tree sees *how* wrong), else 0/1 incorrectness when ``y_pred`` is a hard label.
 
-    The log-loss branch is BINARY, so it only applies when ``y_true`` is in {0, 1}. It was previously chosen off
-    ``y_pred``'s range alone, so a multiclass label reached it too: for ``y_true=2, p=0.9`` the binary formula
-    returns -2.09, a NEGATIVE "error" that then trained the weak-segment tree and coloured a "darker = worse"
-    heatmap. Multiclass labels now take the 0/1 incorrectness branch, which is well defined for any label set.
+    The log-loss branch is BINARY, so it only applies when ``y_true`` is in {0, 1}. It was previously chosen off ``y_pred``'s range alone, so a multiclass label
+    reached it too: for ``y_true=2, p=0.9`` the binary formula returns -2.09, a NEGATIVE "error" that then trained the weak-segment tree and coloured a "darker =
+    worse" heatmap. Multiclass labels now take the 0/1 incorrectness branch, which is well defined for any label set.
     """
     yt = _as_float_1d(y_true)
     yp = _as_float_1d(y_pred)
@@ -124,13 +116,11 @@ def _resolve_feature_matrix(
 ) -> Tuple[np.ndarray, List[str]]:
     """Coerce ``X`` (pandas / polars / ndarray) to a 2-D float matrix + name list without a full frame copy.
 
-    Columns are pulled one at a time (narrow ndarray views), never via a whole-frame ``to_pandas`` / ``to_numpy``
-    on a 100+ GB carrier, and are written straight into one preallocated plane so the gathered columns and the
-    result never both exist in full. Non-numeric columns are label-encoded to integer codes so the tree can still split on them.
-    Object-dtype columns holding non-scalar elements (e.g. list-valued embedding columns surfaced as pandas
-    object dtype) can't be stringified by ``astype(str)`` -- numpy raises "setting an array element with a
-    sequence" trying to broadcast the list into a fixed-width string array -- so those columns are dropped
-    (a single embedding vector isn't a meaningful scalar split feature anyway).
+    Columns are pulled one at a time (narrow ndarray views), never via a whole-frame ``to_pandas`` / ``to_numpy`` on a 100+ GB carrier, and are written straight
+    into one preallocated plane so the gathered columns and the result never both exist in full. Non-numeric columns are label-encoded to integer codes so the tree
+    can still split on them. Object-dtype columns holding non-scalar elements (e.g. list-valued embedding columns surfaced as pandas object dtype) can't be
+    stringified by ``astype(str)`` -- numpy raises "setting an array element with a sequence" trying to broadcast the list into a fixed-width string array -- so
+    those columns are dropped (a single embedding vector isn't a meaningful scalar split feature anyway).
 
     Not memoised: share the result between callers with :class:`DenseFeatureMatrix`.
     """
@@ -146,17 +136,15 @@ def _resolve_feature_matrix_uncached(
         cols = list(X.columns)
         all_names = list(feature_names) if feature_names is not None else [str(c) for c in cols]
         if len(all_names) != len(cols):
-            # A bare zip() silently truncated to the shorter side, so a short `feature_names` dropped real columns
-            # from every weak-segment and error-bias diagnostic with no signal at all -- the caller saw a plausible
-            # chart built on a subset it never asked for.
+            # A bare zip() silently truncated to the shorter side, so a short `feature_names` dropped real columns from every weak-segment and error-bias diagnostic with no
+            # signal at all -- the caller saw a plausible chart built on a subset it never asked for.
             raise ValueError(
                 f"_resolve_feature_matrix: feature_names has {len(all_names)} entries but X has {len(cols)} columns; "
                 "they must correspond one-to-one, otherwise columns are silently dropped from the diagnostics."
             )
-        # Filled column by column into ONE preallocated plane rather than collected into a list and
-        # ``column_stack``ed: that call materialises a second dense copy of everything already gathered and
-        # holds the list alive beside it, so peak memory was ~2x the result -- against a docstring promising
-        # no full-frame copy. F-order because every consumer of this matrix reads it by column.
+        # Filled column by column into ONE preallocated plane rather than collected into a list and ``column_stack``ed: that call materialises a second dense copy of
+        # everything already gathered and holds the list alive beside it, so peak memory was ~2x the result -- against a docstring promising no full-frame copy. F-order
+        # because every consumer of this matrix reads it by column.
         columns: List[np.ndarray] = []
         names: List[str] = []
         for c, name in zip(cols, all_names):
@@ -191,9 +179,8 @@ def _support_floor(n_rows: int) -> int:
     """Rows a grid cell needs before its mean error may be ranked as the worst segment.
 
     ``nanargmax`` over per-cell means with no floor picks whichever cell happens to hold the most extreme few rows:
-    on near-collinear features the observed count matrices carry off-diagonal cells with 5-14 rows sitting beside
-    650-row cells, and one unlucky outlier in a 5-row cell wins every time. The chosen cell is printed in the title
-    as the actionable finding, so this is a wrong answer, not a cosmetic one.
+    on near-collinear features the observed count matrices carry off-diagonal cells with 5-14 rows sitting beside 650-row cells, and one unlucky outlier in a 5-row
+    cell wins every time. The chosen cell is printed in the title as the actionable finding, so this is a wrong answer, not a cosmetic one.
     """
     return max(20, round(0.005 * max(int(n_rows), 0)))
 
@@ -237,10 +224,9 @@ def _top_split_features(
 ) -> List[int]:
     """Rank features by how sharply a single split on them separates high per-row error from low.
 
-    A column whose split concentrates the error IS a weak-segment boundary; we take the ``n_features`` best.
-    The ranking is capped at ``fit_cap`` rows (subsampled preserving the largest-error points so the weak
-    region is never sampled away) -- ranking does not need all of a 1M+ row set, and the cell statistics
-    downstream still use every row. Falls back to an sklearn tree, then to a median-split surrogate.
+    A column whose split concentrates the error IS a weak-segment boundary; we take the ``n_features`` best. The ranking is capped at ``fit_cap`` rows (subsampled
+    preserving the largest-error points so the weak region is never sampled away) -- ranking does not need all of a 1M+ row set, and the cell statistics downstream
+    still use every row. Falls back to an sklearn tree, then to a median-split surrogate.
     """
     n_cols = mat.shape[1]
     if n_cols == 0:
@@ -252,12 +238,10 @@ def _top_split_features(
         fit_mat, fit_err = mat[idx], err[idx]
     else:
         fit_mat, fit_err = mat, err
-    # A depth-1 split-gain histogram, not an exact tree. The tree was fitted only to RANK the columns, and
-    # sklearn's exact splitter sorts every feature at every node to do it: on the capped input this dispatch
-    # already feeds it (100k x 200) the fit was 8.70 s of a 9.22 s chart. Measured on that shape the binned
-    # ranker is 4.2x, and across 12 seeds with three planted discriminating features it recovers at least as
-    # many of them as the tree does on every seed. sklearn stays as the fallback the except branch below
-    # always contemplated.
+    # A depth-1 split-gain histogram, not an exact tree. The tree was fitted only to RANK the columns, and sklearn's exact splitter sorts every feature at every node
+    # to do it: on the capped input this dispatch already feeds it (100k x 200) the fit was 8.70 s of a 9.22 s chart. Measured on that shape the binned ranker is
+    # 4.2x, and across 12 seeds with three planted discriminating features it recovers at least as many of them as the tree does on every seed. sklearn stays as the
+    # fallback the except branch below always contemplated.
     imp = np.zeros(n_cols, dtype=np.float64)
     try:
         from mlframe.reporting.charts._split_gain_ranking import split_gain_per_feature
@@ -287,10 +271,9 @@ def _top_split_features(
             finite = np.isfinite(col)
             if not finite.any():
                 continue
-            # nanmedian (not median): a column with ANY NaN made plain np.median return NaN, which makes
-            # BOTH comparison masks (> med, <= med) all-False for every row (NaN comparisons are always
-            # False) -- hi/lo came back empty and the column's surrogate importance silently stayed 0.0
-            # regardless of its real discriminating power on the non-missing rows.
+            # nanmedian (not median): a column with ANY NaN made plain np.median return NaN, which makes BOTH comparison masks (> med, <= med) all-False for every row (NaN
+            # comparisons are always False) -- hi/lo came back empty and the column's surrogate importance silently stayed 0.0 regardless of its real discriminating power on
+            # the non-missing rows.
             med = np.nanmedian(col)
             hi = fit_err[finite & (col > med)]
             lo = fit_err[finite & (col <= med)]
@@ -344,10 +327,9 @@ def weak_segment_heatmap(
         err = err[finite]
         mat = mat[finite]
     # Zero usable rows (empty input, or every row dropped by the finite-mask above e.g. all-NaN error):
-    # binning/quantile-edge logic downstream assumes at least one row, and some sklearn versions raise
-    # a ValueError from DecisionTreeRegressor.fit here that the except-fallback below doesn't itself
-    # guard against re-indexing an empty array. Degenerate-out with the same "no usable features" panel
-    # the all-zero-split-importance case already uses, before ever reaching the tree fit.
+    # binning/quantile-edge logic downstream assumes at least one row, and some sklearn versions raise a ValueError from DecisionTreeRegressor.fit here that the
+    # except-fallback below doesn't itself guard against re-indexing an empty array. Degenerate-out with the same "no usable features" panel the
+    # all-zero-split-importance case already uses, before ever reaching the tree fit.
     top = [] if mat.shape[0] == 0 else _top_split_features(mat, err, names, max_depth=max_depth, n_features=2, seed=seed)
     if not top:
         # A one-by-one zero matrix labelled "n/a" renders as a single black CELL -- a picture where a sentence
@@ -365,10 +347,9 @@ def weak_segment_heatmap(
         )
 
     ja = top[0]
-    # np.digitize sorts NaN after every finite edge, so a NaN feature value would silently land in the
-    # HIGHEST bin instead of being excluded -- corrupting the worst-slice localization with rows that
-    # were never actually binned by value. Exclude rows with NaN in the feature(s) being binned here
-    # (a NaN feature value is still tolerated upstream for the tree fit that CHOSE these features).
+    # np.digitize sorts NaN after every finite edge, so a NaN feature value would silently land in the HIGHEST bin instead of being excluded -- corrupting the
+    # worst-slice localization with rows that were never actually binned by value. Exclude rows with NaN in the feature(s) being binned here (a NaN feature value is
+    # still tolerated upstream for the tree fit that CHOSE these features).
     bin_finite = np.isfinite(mat[:, ja])
     if len(top) >= 2:
         bin_finite &= np.isfinite(mat[:, top[1]])
@@ -463,11 +444,10 @@ def segments_bar(
 ) -> FigureSpec:
     """Per-subgroup metric bars with a global-reference hline.
 
-    ``slice_frame`` is the existing fairness / slice DataFrame: one row per subgroup with a group-name column and a
-    metric column (auto-detected when not named). The global reference is drawn as a single ``hline`` across the value
-    axis (perpendicular to the bars), so each subgroup is one honest bar instead of two interleaved series. When
-    ``global_value`` is None it defaults to the count-weighted-or-plain mean of the per-group metric. Subgroups are
-    sorted worst-first so the weakest slice is leftmost.
+    ``slice_frame`` is the existing fairness / slice DataFrame: one row per subgroup with a group-name column and a metric column (auto-detected when not named).
+    The global reference is drawn as a single ``hline`` across the value axis (perpendicular to the bars), so each subgroup is one honest bar instead of two
+    interleaved series. When ``global_value`` is None it defaults to the count-weighted-or-plain mean of the per-group metric. Subgroups are sorted worst-first so
+    the weakest slice is leftmost.
     """
     df = slice_frame
     cols = list(df.columns)
@@ -484,10 +464,9 @@ def segments_bar(
     metric = df[metric_col].to_numpy().astype(np.float64)
     count_col = next((c for c in cols if str(c).lower() in ("count", "n", "size", "support")), None)
 
-    # numpy sorts NaN to the END ascending, so reversing for a higher-is-worse metric put every group with an
-    # unmeasurable metric FIRST -- the worst-first chart led with blank slots that keep their tick label, and
-    # the title read "worst segment <name> is nan x the global". A missing measurement is not the worst
-    # result. Dropped here rather than after the sort so the weighted global reference is finite too.
+    # numpy sorts NaN to the END ascending, so reversing for a higher-is-worse metric put every group with an unmeasurable metric FIRST -- the worst-first chart led
+    # with blank slots that keep their tick label, and the title read "worst segment <name> is nan x the global". A missing measurement is not the worst result.
+    # Dropped here rather than after the sort so the weighted global reference is finite too.
     _finite = np.isfinite(metric)
     _n_dropped = int((~_finite).sum())
     groups, metric = groups[_finite], metric[_finite]
@@ -525,10 +504,9 @@ def segments_bar(
     )
     if _n_dropped:
         caption += f" {_n_dropped} subgroup(s) had no finite {metric_name} and are not shown."
-    # The width used to grow without bound while the height stayed at 5in: at 30 groups that is a 15x5
-    # letterbox whose fixed height has to absorb 45-degree labels of arbitrary length, and a 40-character
-    # group value projects about 2in vertically -- 40% of the figure. Cap the width and grow the height by
-    # what the longest label actually projects at 45 degrees.
+    # The width used to grow without bound while the height stayed at 5in: at 30 groups that is a 15x5 letterbox whose fixed height has to absorb 45-degree labels of
+    # arbitrary length, and a 40-character group value projects about 2in vertically -- 40% of the figure. Cap the width and grow the height by what the longest label
+    # actually projects at 45 degrees.
     _label_in = max((measured_text_width_pt(truncate_bar_label(c), 8) for c in cats), default=0.0) / 72.0
     _height = min(max(5.0, 3.2 + _label_in * math.sin(math.radians(45.0))), 12.0)
     return FigureSpec(suptitle="", panels=((bar,),), figsize=(min(max(8.0, len(cats) * 0.5), 16.0), _height), caption=caption)
@@ -538,9 +516,8 @@ def segments_bar(
 class WorstKResult:
     """Top-K worst-error rows DataFrame + the original-row indices for scatter highlighting.
 
-    ``table`` columns: id / timestamp (when supplied) / y_true / y_pred / resid / loss + the top-FI feature values.
-    ``indices`` are positions into the ORIGINAL (pre-finite-filter) arrays so the integrator can mark those points
-    red on the pred-vs-actual scatter.
+    ``table`` columns: id / timestamp (when supplied) / y_true / y_pred / resid / loss + the top-FI feature values. ``indices`` are positions into the ORIGINAL
+    (pre-finite-filter) arrays so the integrator can mark those points red on the pred-vs-actual scatter.
     """
 
     table: Any  # pandas.DataFrame
@@ -622,9 +599,8 @@ def worst_k_table(
     return WorstKResult(table, sel.astype(np.int64))
 
 
-# The per-split target/prediction overlay family (``target_dist_overlay`` and its helpers) lives in
-# ``._error_analysis_splits`` and is re-exported below. Carved out to keep this file under the house
-# 1000-LOC limit; it is the most self-contained group here, sharing only the small array helpers above.
+# The per-split target/prediction overlay family (``target_dist_overlay`` and its helpers) lives in ``._error_analysis_splits`` and is re-exported below. Carved
+# out to keep this file under the house 1000-LOC limit; it is the most self-contained group here, sharing only the small array helpers above.
 
 # ``from ...error_analysis import target_dist_overlay`` import site keeps resolving after the carve. Only the names
 # with a REAL import site are re-exported: the carve moved five private helpers, and re-exporting the four nobody
@@ -634,10 +610,8 @@ from ._error_analysis_splits import (
     target_dist_overlay,  # in __all__, so no noqa needed
 )
 
-# Re-exported so every existing import keeps working; at the BOTTOM because the sibling imports this
-# module's feature-resolution helpers back.
-# _signed_error and _tag_error_groups are imported from HERE by tests/reporting/test_charts_error_analysis.py,
-# so the carve keeps them reachable at their old home.
+# Re-exported so every existing import keeps working; at the BOTTOM because the sibling imports this module's feature-resolution helpers back. _signed_error and
+# _tag_error_groups are imported from HERE by tests/reporting/test_charts_error_analysis.py, so the carve keeps them reachable at their old home.
 from ._error_bias import (  # noqa: F401
     ErrorBiasResult,
     _signed_error,

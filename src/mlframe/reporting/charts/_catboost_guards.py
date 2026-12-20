@@ -1,15 +1,13 @@
 """Probes for CatBoost models whose feature declarations a rebuilt Pool cannot carry.
 
-CatBoost registers ``cat_features`` / ``text_features`` / ``embedding_features`` AT FIT TIME. Any diagnostic that
-manufactures a new frame and calls ``predict``/``predict_proba`` on it makes CatBoost rebuild a ``Pool`` from that
-frame, and the rebuild forwards only the categorical declaration: a text or embedding column then arrives as a plain
-numeric feature. That is not a clean Python error -- it reads out of bounds inside native code and takes the WHOLE
-PROCESS down with an access violation, before anything catchable is raised (observed in CI as
-"worker 'gw0' crashed", with the traceback ending inside ``catboost/core.py`` ``Pool._init``).
+CatBoost registers ``cat_features`` / ``text_features`` / ``embedding_features`` AT FIT TIME. Any diagnostic that manufactures a new frame and calls
+``predict``/``predict_proba`` on it makes CatBoost rebuild a ``Pool`` from that frame, and the rebuild forwards only the categorical declaration: a text or
+embedding column then arrives as a plain numeric feature. That is not a clean Python error -- it reads out of bounds inside native code and takes the WHOLE
+PROCESS down with an access violation, before anything catchable is raised (observed in CI as "worker 'gw0' crashed", with the traceback ending inside
+``catboost/core.py`` ``Pool._init``).
 
-So the check has to happen BEFORE the call, not around it. Every probe fails open: a non-CatBoost model, an unfitted
-one, or an API change all read as "not the risky case", because refusing to draw a chart on a false positive is a
-worse outcome than drawing it.
+So the check has to happen BEFORE the call, not around it. Every probe fails open: a non-CatBoost model, an unfitted one, or an API change all read as "not the
+risky case", because refusing to draw a chart on a false positive is a worse outcome than drawing it.
 """
 
 from __future__ import annotations

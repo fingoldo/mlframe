@@ -21,42 +21,29 @@ class XGBoostStrategy(TreeModelStrategy):
     """
     Strategy for XGBoost models (>= 3.1).
 
-    Inherits tree model behavior and additionally supports native Polars DataFrames.
-    XGBoost auto-detects pl.Categorical columns when enable_categorical=True,
-    but pl.String columns must be cast to pl.Categorical first.
-    No cardinality limit (unlike HGB).
+    Inherits tree model behavior and additionally supports native Polars DataFrames. XGBoost auto-detects pl.Categorical columns when enable_categorical=True, but
+    pl.String columns must be cast to pl.Categorical first. No cardinality limit (unlike HGB).
     """
 
     supports_polars = True
-    # XGB has native multiclass via objective='multi:softprob'+num_class.
-    # XGB 3.x has experimental multi_strategy='multi_output_tree' for
-    # multilabel -- opt-in via MultilabelDispatchConfig.force_native_xgb_multilabel
-    # (default False, uses MultiOutputClassifier wrapper). Marked WIP by
-    # upstream until v3.1 stable; opting in earlier accepts the upstream
-    # stability risk for vector-output trees (smaller model, integrated
-    # GPU/SHAP support, faster inference).
+    # XGB has native multiclass via objective='multi:softprob'+num_class. XGB 3.x has experimental multi_strategy='multi_output_tree' for multilabel -- opt-in via
+    # MultilabelDispatchConfig.force_native_xgb_multilabel (default False, uses MultiOutputClassifier wrapper). Marked WIP by upstream until v3.1 stable; opting in
+    # earlier accepts the upstream stability risk for vector-output trees (smaller model, integrated GPU/SHAP support, faster inference).
     supports_native_multiclass = True
     supports_native_ranking = True
-    # XGBoost >=2.0 supports single-fit multi-quantile via
-    # ``objective="reg:quantileerror", quantile_alpha=[0.1,0.5,0.9]``;
-    # predict() returns (N, K).
+    # XGBoost >=2.0 supports single-fit multi-quantile via ``objective="reg:quantileerror", quantile_alpha=[0.1,0.5,0.9]``; predict() returns (N, K).
     supports_native_quantile = True
-    # XGBoost >=2.0 supports native multi-target
-    # regression via ``multi_strategy="multi_output_tree"`` paired with
-    # ``tree_method="hist"``. Single ensemble outputs (N, K).
+    # XGBoost >=2.0 supports native multi-target regression via ``multi_strategy="multi_output_tree"`` paired with ``tree_method="hist"``. Single ensemble outputs (N,
+    # K).
     supports_native_multi_target = True
-    # supports_native_multilabel: declared False at class level (matches the
-    # ABC default + tells callers "wrapper by default"). The actual native-
-    # multilabel decision is dynamic -- see wrap_multilabel + get_classif_
-    # objective_kwargs overrides below, which BOTH consult the runtime
-    # MultilabelDispatchConfig.force_native_xgb_multilabel flag.
-    # Inherits cache_key = "tree" from TreeModelStrategy.
+    # supports_native_multilabel: declared False at class level (matches the ABC default + tells callers "wrapper by default"). The actual native-multilabel decision
+    # is dynamic -- see wrap_multilabel + get_classif_ objective_kwargs overrides below, which BOTH consult the runtime
+    # MultilabelDispatchConfig.force_native_xgb_multilabel flag. Inherits cache_key = "tree" from TreeModelStrategy.
 
     def get_multi_target_objective_kwargs(self) -> dict:
         """XGBoost >=2.0 native multi-output trees.
 
-        ``multi_strategy="multi_output_tree"`` trains a single tree that
-        emits (N, K) per leaf; ``tree_method="hist"`` is required.
+        ``multi_strategy="multi_output_tree"`` trains a single tree that emits (N, K) per leaf; ``tree_method="hist"`` is required.
         """
         return {
             "multi_strategy": "multi_output_tree",
@@ -64,8 +51,7 @@ class XGBoostStrategy(TreeModelStrategy):
         }
 
     def get_quantile_objective_kwargs(self, qr_config) -> dict:
-        """XGBoost native multi-quantile via ``reg:quantileerror`` +
-        ``quantile_alpha=[a1, a2, ...]`` (XGBoost >= 2.0).
+        """XGBoost native multi-quantile via ``reg:quantileerror`` + ``quantile_alpha=[a1, a2, ...]`` (XGBoost >= 2.0).
 
         predict() then returns (N, K) -- one column per alpha.
         """
@@ -77,11 +63,8 @@ class XGBoostStrategy(TreeModelStrategy):
     def get_ranker_objective_kwargs(self, ranking_config=None, y_max=None):
         """XGBRanker objective + auto-fallback for graded labels.
 
-        Default ``rank:ndcg`` (works on graded relevance). When user
-        pinned ``rank:map`` but ``y_max > 1`` is detected (graded
-        labels), auto-fall-back to ``rank:ndcg`` with WARN -- XGBoost's
-        C++ ``is_binary`` check would otherwise crash with a cryptic
-        message.
+        Default ``rank:ndcg`` (works on graded relevance). When user pinned ``rank:map`` but ``y_max > 1`` is detected (graded labels), auto-fall-back to ``rank:ndcg``
+        with WARN -- XGBoost's C++ ``is_binary`` check would otherwise crash with a cryptic message.
 
         ``rank:pairwise`` accepted for both binary and graded.
         """
@@ -109,23 +92,18 @@ class XGBoostStrategy(TreeModelStrategy):
 
         return {
             "objective": objective,
-            # XGB's eval_metric for ranker also defaults to ndcg; expose
-            # explicitly so log/early-stop reads the right thing.
+            # XGB's eval_metric for ranker also defaults to ndcg; expose explicitly so log/early-stop reads the right thing.
             "eval_metric": "ndcg",
         }
 
     def get_classif_objective_kwargs(self, target_type, n_classes: int, multilabel_config=None) -> dict:
         """Override base to support opt-in native XGB multilabel.
 
-        When ``target_type == MULTILABEL_CLASSIFICATION`` AND
-        ``multilabel_config.force_native_xgb_multilabel`` is True, return
-        the native vector-output-tree kwargs:
+        When ``target_type == MULTILABEL_CLASSIFICATION`` AND ``multilabel_config.force_native_xgb_multilabel`` is True, return the native vector-output-tree kwargs:
           {'objective': 'binary:logistic',
-           'multi_strategy': 'multi_output_tree',
-           'tree_method': 'hist'}
+           'multi_strategy': 'multi_output_tree', 'tree_method': 'hist'}
 
-        Otherwise falls back to the base dispatcher (which returns ``{}``
-        for multilabel -- wrapper path takes over).
+        Otherwise falls back to the base dispatcher (which returns ``{}`` for multilabel -- wrapper path takes over).
         """
         from ..configs import TargetTypes
 
@@ -134,8 +112,7 @@ class XGBoostStrategy(TreeModelStrategy):
             and multilabel_config is not None
             and getattr(multilabel_config, "force_native_xgb_multilabel", False)
         ):
-            # XGB 3.x experimental native multilabel. tree_method='hist'
-            # is required; binary:logistic per-output objective.
+            # XGB 3.x experimental native multilabel. tree_method='hist' is required; binary:logistic per-output objective.
             return {
                 "objective": "binary:logistic",
                 "multi_strategy": "multi_output_tree",
@@ -146,10 +123,8 @@ class XGBoostStrategy(TreeModelStrategy):
     def wrap_multilabel(self, estimator, target_type, multilabel_config=None, n_labels: Optional[int] = None):
         """Override base to opt into native XGB multilabel when configured.
 
-        When ``force_native_xgb_multilabel=True``, return ``estimator``
-        unchanged (no MultiOutputClassifier wrapper) -- the kwargs from
-        ``get_classif_objective_kwargs`` already configured the native
-        multi-output tree path.
+        When ``force_native_xgb_multilabel=True``, return ``estimator`` unchanged (no MultiOutputClassifier wrapper) -- the kwargs from ``get_classif_objective_kwargs``
+        already configured the native multi-output tree path.
         """
         from ..configs import TargetTypes
 
@@ -175,55 +150,38 @@ class XGBoostStrategy(TreeModelStrategy):
     ) -> "pl.DataFrame":
         """Cast string columns to a categorical dtype for XGBoost auto-detection.
 
-        XGBoost detects polars categorical/Enum dtypes natively when
-        ``enable_categorical=True`` but does not handle raw ``pl.String``.
+        XGBoost detects polars categorical/Enum dtypes natively when ``enable_categorical=True`` but does not handle raw ``pl.String``.
 
         Why ``pl.Enum`` over ``pl.Categorical`` (2026-04-28):
-        Polars 1.x has the global string cache enabled by default and
-        ``pl.disable_string_cache()`` is a no-op. Every ``pl.Categorical``
-        Series in the process therefore shares one monotonically growing
-        dictionary. Across pytest runs this lets categories from earlier
-        tests bleed into a later test's column dtype: train_df might be
-        fitted when the global dict is small, val_df at predict time has
-        the same column with a larger dtype.cats list, and XGBoost's
-        ``cat_container`` raises "Found a category not in the training
-        set" for the ghost levels even when the actual values column is
-        clean. ``pl.Enum`` is per-Series (no shared cache), so the dtype
+        Polars 1.x has the global string cache enabled by default and ``pl.disable_string_cache()`` is a no-op. Every ``pl.Categorical`` Series in the process therefore
+        shares one monotonically growing dictionary. Across pytest runs this lets categories from earlier tests bleed into a later test's column dtype: train_df might
+        be fitted when the global dict is small, val_df at predict time has the same column with a larger dtype.cats list, and XGBoost's ``cat_container`` raises "Found
+        a category not in the training set" for the ghost levels even when the actual values column is clean. ``pl.Enum`` is per-Series (no shared cache), so the dtype
         is fully determined by the levels we pass in.
 
-        ``category_map`` (preferred): a {col -> pl.Enum} dict the caller
-        builds from the union of train+val unique values (test must be
-        excluded to avoid label leakage). When supplied, all string /
-        Categorical / existing-Enum columns named in the map are cast
-        to that exact Enum, giving train/val/test (and predict-time
+        ``category_map`` (preferred): a {col -> pl.Enum} dict the caller builds from the union of train+val unique values (test must be excluded to avoid label
+        leakage). When supplied, all string / Categorical / existing-Enum columns named in the map are cast to that exact Enum, giving train/val/test (and predict-time
         frames) identical, leak-free dtypes.
 
         Fallback (no map): cast each column to a per-DF Enum built from
-        its own unique values. This still avoids the global-cache leak,
-        but train/val/test produced from independent calls will have
-        different Enum dtypes -- fine when the caller only ever passes
-        one frame, but at predict time XGBoost will reject any val/test
-        category not present in the train Enum. Use the explicit
+        its own unique values. This still avoids the global-cache leak, but train/val/test produced from independent calls will have different Enum dtypes -- fine when
+        the caller only ever passes one frame, but at predict time XGBoost will reject any val/test category not present in the train Enum. Use the explicit
         ``category_map`` route for predict-time correctness.
         """
         import polars as pl
 
-        # When a leak-free pl.Enum map is supplied, cast every named
-        # column (cat or already-categorical) to that exact Enum so
-        # train/val/test dtypes match across calls.
+        # When a leak-free pl.Enum map is supplied, cast every named column (cat or already-categorical) to that exact Enum so train/val/test dtypes match across calls.
         if category_map is not None:
             exprs: List[Any] = []
             _logged_cols: List[str] = []
             for c, enum_dtype in category_map.items():
                 if c in df.columns:
-                    # Map is built train+val UNION (test excluded for leak-freeness),
-                    # so test rows may carry OOV values. strict=False nulls them out
-                    # rather than crashing -- consistent with core.py:2992 behaviour.
+                    # Map is built train+val UNION (test excluded for leak-freeness), so test rows may carry OOV values. strict=False nulls them out rather than crashing --
+                    # consistent with core.py:2992 behaviour.
                     exprs.append(pl.col(c).cast(pl.String).cast(enum_dtype, strict=False).alias(c))
                     _logged_cols.append(c)
             if exprs:
-                # quantify OOV-nulling so silent test-cat loss
-                # becomes visible.
+                # quantify OOV-nulling so silent test-cat loss becomes visible.
                 _null_pre = {c: int(df[c].null_count()) for c in _logged_cols}
                 df = df.with_columns(exprs)
                 _null_deltas = {c: int(df[c].null_count()) - _null_pre[c] for c in _logged_cols}
@@ -236,9 +194,8 @@ class XGBoostStrategy(TreeModelStrategy):
                         len(_nonzero),
                         _nonzero,
                     )
-            # String columns absent from the map (e.g. surfacing only in a val/test frame) cannot
-            # get a per-frame Enum: that Enum's codes would differ from training's. Drop them with a
-            # WARNING so train and predict frames stay code-consistent (41-F21).
+            # String columns absent from the map (e.g. surfacing only in a val/test frame) cannot get a per-frame Enum: that Enum's codes would differ from training's. Drop
+            # them with a WARNING so train and predict frames stay code-consistent (41-F21).
             remaining = sorted(name for name, dtype in df.schema.items() if (dtype in (pl.Utf8, pl.String)) and name not in category_map)
             if remaining:
                 logger.warning(
@@ -249,10 +206,8 @@ class XGBoostStrategy(TreeModelStrategy):
                 df = df.drop(remaining)
             return df
 
-        # No map supplied: legacy behaviour, but using pl.Enum (not
-        # pl.Categorical) so the cast doesn't pollute polars 1.x's
-        # default global string cache. ``pl.String`` / ``pl.Utf8``
-        # columns get an Enum built from their own unique values.
+        # No map supplied: legacy behaviour, but using pl.Enum (not pl.Categorical) so the cast doesn't pollute polars 1.x's default global string cache. ``pl.String`` /
+        # ``pl.Utf8`` columns get an Enum built from their own unique values.
         schema_cats = {name for name, dtype in df.schema.items() if dtype in (pl.Utf8, pl.String)}
         cols_to_cast = schema_cats | {c for c in (cat_features or []) if c in df.columns and df[c].dtype in (pl.Utf8, pl.String)}
         if not cols_to_cast:

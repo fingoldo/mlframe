@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import logging
 
-# ``deque`` is re-exported here as the module-level binding the bound ``update()``
-# rolling-buffer method resolves (pinned by test_m1_update_uses_module_level_deque
-# -- it must NOT be a lazy local reimport).
+# ``deque`` is re-exported here as the module-level binding the bound ``update()`` rolling-buffer method resolves (pinned by
+# test_m1_update_uses_module_level_deque -- it must NOT be a lazy local reimport).
 from collections import deque
 from typing import (
     Any,
@@ -44,14 +43,10 @@ from ._input_extract import (  # moved to the leaf module; re-exported here
 
 from ...utils import coerce_to_1d_numpy as _to_1d_numpy
 
-# CompositeTargetEstimator class (~945 lines) moved
-# to sibling file _composite_target_estimator.py to drop this file below
-# the 1k-line monolith threshold. Re-exported below so existing callers
-# (`from mlframe.training.composite.estimator import CompositeTargetEstimator`)
-# keep working. The sibling imports the top-level helpers (defined at the
-# TOP of this file) from the partial-module state -- safe because this
-# re-export at the BOTTOM triggers the sibling load AFTER those helpers
-# have already been bound.
+# CompositeTargetEstimator class (~945 lines) moved to sibling file _composite_target_estimator.py to drop this file below the 1k-line monolith threshold.
+# Re-exported below so existing callers (`from mlframe.training.composite.estimator import CompositeTargetEstimator`) keep working. The sibling imports the
+# top-level helpers (defined at the TOP of this file) from the partial-module state -- safe because this re-export at the BOTTOM triggers the sibling load AFTER
+# those helpers have already been bound.
 from ._estimator import CompositeTargetEstimator
 
 # ----------------------------------------------------------------------
@@ -82,10 +77,8 @@ def _member_quantile_matrix(m, idx, X, quantiles_arr, quantiles_list):
             f"predict_quantile_ensemble: member {idx} ({type(m).__name__!r}) lacks predict_quantile(X, alpha); "
             "wrap each member in CompositeTargetEstimator or another quantile-aware estimator."
         )
-    # Single batched call when the member's ``predict_quantile`` accepts a sequence
-    # (e.g. CatBoost MultiQuantile, CompositeTargetEstimator). We attempt one batched
-    # call and fall back to per-alpha scalar calls only on TypeError / ValueError /
-    # mismatched-shape -- LightGBM and sklearn QuantileRegressor are scalar-only.
+    # Single batched call when the member's ``predict_quantile`` accepts a sequence (e.g. CatBoost MultiQuantile, CompositeTargetEstimator). We attempt one batched
+    # call and fall back to per-alpha scalar calls only on TypeError / ValueError / mismatched-shape -- LightGBM and sklearn QuantileRegressor are scalar-only.
     member_mat: Optional[np.ndarray] = None
     try:
         batched = m.predict_quantile(X, quantiles_list)
@@ -129,32 +122,26 @@ def predict_quantile_ensemble(
 ) -> np.ndarray:
     """Blend multi-quantile predictions from ``members`` PER-QUANTILE COLUMN.
 
-    Each member ``m`` must expose ``predict_quantile(X, alpha)`` returning a scalar-alpha
-    1-D vector OR a multi-alpha 2-D ``(n_samples, n_quantiles)`` matrix. The blend is
-    elementwise (per row x per quantile column) -- it preserves the quantile dimension
-    rather than collapsing to a single ``.predict()``-style scalar per row.
+    Each member ``m`` must expose ``predict_quantile(X, alpha)`` returning a scalar-alpha 1-D vector OR a multi-alpha 2-D ``(n_samples, n_quantiles)`` matrix. The
+    blend is elementwise (per row x per quantile column) -- it preserves the quantile dimension rather than collapsing to a single ``.predict()``-style scalar per
+    row.
 
-    Why this matters: arithmetic-mean of the POINT predictions of K quantile heads
-    discards the predictive interval entirely (each member would have answered a
-    different question if asked for q10 vs q90). The correct blend stacks the q10
-    columns from every member, the q50 columns from every member, the q90 columns
-    from every member, and averages each STACK independently.
+    Why this matters: arithmetic-mean of the POINT predictions of K quantile heads discards the predictive interval entirely (each member would have answered a
+    different question if asked for q10 vs q90). The correct blend stacks the q10 columns from every member, the q50 columns from every member, the q90 columns from
+    every member, and averages each STACK independently.
 
     Parameters
     ----------
     members : sequence of fitted estimators
-        Each must expose ``predict_quantile(X, alpha=float)``. When the member's
-        ``predict_quantile`` natively supports a multi-quantile array (CatBoost
-        MultiQuantile, XGBoost ``quantile_alpha=[...]``), it is called once per
-        ``alpha`` for back-compat with the scalar-alpha contract on
+        Each must expose ``predict_quantile(X, alpha=float)``. When the member's ``predict_quantile`` natively supports a multi-quantile array (CatBoost MultiQuantile,
+        XGBoost ``quantile_alpha=[...]``), it is called once per ``alpha`` for back-compat with the scalar-alpha contract on
         ``CompositeTargetEstimator.predict_quantile``.
     X : feature frame
         Passed through to each member unchanged.
     quantiles : sequence of float
         Quantile levels to blend at. Must be sorted ascending; values in (0, 1).
     weights : sequence of float, optional
-        Per-member non-negative weights. Renormalised to sum to 1. ``None`` means
-        equal weights (arithmetic mean across members per column).
+        Per-member non-negative weights. Renormalised to sum to 1. ``None`` means equal weights (arithmetic mean across members per column).
 
     Returns
     -------
@@ -164,9 +151,8 @@ def predict_quantile_ensemble(
     Raises
     ------
     ValueError
-        On empty member list, mismatched per-member output shapes, mismatched
-        quantile sets across members, weights length mismatch, non-sorted /
-        out-of-range quantiles, or weights summing to zero.
+        On empty member list, mismatched per-member output shapes, mismatched quantile sets across members, weights length mismatch, non-sorted / out-of-range
+        quantiles, or weights summing to zero.
     """
     if not members:
         raise ValueError("predict_quantile_ensemble: members is empty")
@@ -181,9 +167,8 @@ def predict_quantile_ensemble(
 
     w = _normalised_member_weights(weights, len(members))
 
-    # Materialise every member's (n_samples, n_quantiles) matrix. Different quantile sets
-    # MUST raise -- silently truncating the union would hand back a confidence interval
-    # at the wrong nominal coverage.
+    # Materialise every member's (n_samples, n_quantiles) matrix. Different quantile sets MUST raise -- silently truncating the union would hand back a confidence
+    # interval at the wrong nominal coverage.
     per_member: list[np.ndarray] = []
     expected_shape: Optional[Tuple[int, ...]] = None
     quantiles_list = [float(v) for v in quantiles_arr]

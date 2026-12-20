@@ -1,9 +1,8 @@
 """A/B bench + bit-identity verification for the vectorized ``tune_decision_threshold`` rewrite.
 
-Confirms the vectorized searchsorted/suffix-sum sweep selects the EXACT same threshold as the original
-O(n_candidates * n) per-candidate scorer loop (kept here verbatim as ``_reference_tune_decision_threshold``
-for comparison only), across random-valued AND heavily-tied/discrete ``p`` inputs, then measures wall time
-at the sizes the audit flagged as the realistic production scale.
+Confirms the vectorized searchsorted/suffix-sum sweep selects the EXACT same threshold as the original O(n_candidates * n) per-candidate scorer loop (kept here
+verbatim as ``_reference_tune_decision_threshold`` for comparison only), across random-valued AND heavily-tied/discrete ``p`` inputs, then measures wall time at
+the sizes the audit flagged as the realistic production scale.
 """
 
 from __future__ import annotations
@@ -11,6 +10,7 @@ from __future__ import annotations
 import time
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.training.core._setup_helpers import DEFAULT_PROBABILITY_THRESHOLD, tune_decision_threshold
 
@@ -23,7 +23,7 @@ def _reference_tune_decision_threshold(y_true, pos_proba, *, metric="balanced_ac
 
     y = np.asarray(y_true).ravel()
     p = np.asarray(pos_proba, dtype=np.float64).ravel()
-    if y.shape[0] == 0 or y.shape[0] != p.shape[0] or not np.all(np.isfinite(p)):
+    if y.shape[0] == 0 or y.shape[0] != p.shape[0] or not all_finite(p):
         return float(default)
     classes = np.unique(y)
     if classes.shape[0] < 2:

@@ -1,17 +1,15 @@
 """
 Tests for the phase-K multi-criteria text-vs-categorical detector.
 
-Round-3 audits A10 + R2-21: tighten the heuristic so UUID / hash IDs
-don't get TF-IDF'd and natural-language columns don't get treated as
-high-cardinality categoricals.
+Round-3 audits A10 + R2-21: tighten the heuristic so UUID / hash IDs don't get TF-IDF'd and natural-language columns don't get treated as high-cardinality
+categoricals.
 
 Coverage:
   * Each trigger fires for the right column shape (1-4 separately).
   * Anti-UUID guard rejects UUID-v4 strings (entropy ≈ 4.04 < 4.5).
   * Anti-UUID guard rejects no-space hash IDs (mean_tokens < 2).
   * User overrides (explicit_text / explicit_categorical / skip).
-  * pl.Categorical / pl.Enum / pd.Categorical respected when
-    ``respect_explicit_categorical_dtype=True`` (round-3 user-confirmed).
+  * pl.Categorical / pl.Enum / pd.Categorical respected when ``respect_explicit_categorical_dtype=True`` (round-3 user-confirmed).
   * Numeric / boolean columns rejected as non-string-dtype.
   * Decisions list returned per column for ``fhc.describe()``.
   * Round-3 T14 corner cases:
@@ -41,8 +39,7 @@ from mlframe.training.feature_handling import (
 class TestTriggerDefiniteLong:
     """Groups tests covering trigger definite long."""
     def test_long_text_classified_as_text(self):
-        # Each row >100 chars to fire the "definite_long" trigger (vs
-        # the "medium_with_tokens" trigger which catches shorter text).
+        # Each row >100 chars to fire the "definite_long" trigger (vs the "medium_with_tokens" trigger which catches shorter text).
         """Long text classified as text."""
         df = pl.DataFrame(
             {
@@ -123,8 +120,7 @@ class TestAntiUuidGuard:
         assert d.rule_name == "anti_uuid_filter"
 
     def test_no_space_hash_rejected_by_token_guard(self):
-        """64-hex-char hash-style IDs have no spaces -> mean_tokens=1
-        -> rejected even if cardinality is high."""
+        """64-hex-char hash-style IDs have no spaces -> mean_tokens=1 -> rejected even if cardinality is high."""
         rng = np.random.RandomState(0)
         df = pl.DataFrame(
             {
@@ -135,8 +131,7 @@ class TestAntiUuidGuard:
         assert "hash_id" not in text_cols
 
     def test_natural_text_passes_entropy(self):
-        """Real English has entropy ~4.2-4.6 -- above the 4.5 threshold
-        when the corpus is varied enough."""
+        """Real English has entropy ~4.2-4.6 -- above the 4.5 threshold when the corpus is varied enough."""
         df = pl.DataFrame(
             {
                 "review": [
@@ -145,9 +140,7 @@ class TestAntiUuidGuard:
                 * 50,
             }
         )
-        # Single repeated string -> entropy could be lower; this test
-        # just verifies the anti-uuid filter doesn't fire on real
-        # English with at least medium chars + tokens.
+        # Single repeated string -> entropy could be lower; this test just verifies the anti-uuid filter doesn't fire on real English with at least medium chars + tokens.
         _text_cols, decisions = detect_text_columns(df)
         d = next(d for d in decisions if d.column == "review")
         # Either text OR categorical -- but not anti_uuid_filter
@@ -245,8 +238,7 @@ class TestCategoricalDtypeRespect:
         _text_cols, decisions = detect_text_columns(df, config=cfg)
         # Now the heuristic runs; cardinality + tokens should classify it text.
         d = next(d for d in decisions if d.column == "skills")
-        # Either text (if heuristic fires) or anti_uuid_filter (if not).
-        # The test pins that it's NOT classified by the dtype-respect path.
+        # Either text (if heuristic fires) or anti_uuid_filter (if not). The test pins that it's NOT classified by the dtype-respect path.
         assert d.rule_name != "explicit_categorical_dtype"
 
 
@@ -313,8 +305,7 @@ class TestCornerCases:
         """Empty column handled."""
         df = pl.DataFrame({"empty": [None] * 50}, schema={"empty": pl.Utf8})
         text_cols, _decisions = detect_text_columns(df)
-        # Empty column has 0 non-null -> should fall through to anti-uuid
-        # filter (entropy 0 < 4.5) -> categorical (or no_trigger_fired).
+        # Empty column has 0 non-null -> should fall through to anti-uuid filter (entropy 0 < 4.5) -> categorical (or no_trigger_fired).
         assert "empty" not in text_cols
 
 

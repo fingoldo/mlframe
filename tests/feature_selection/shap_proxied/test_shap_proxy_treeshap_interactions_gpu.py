@@ -151,8 +151,7 @@ def test_compute_interaction_tensor_routes_to_gpu_on_large_problem():
     y = ((X["f0"] > 0) ^ (X["f1"] > 0)).astype(int).to_numpy()
     tmpl = make_default_estimator(classification=True, n_estimators=30)
 
-    # Force the tuner's answer to the device so this problem selects the GPU path, and confirm the
-    # GPU helper is the one invoked (not numba / shap).
+    # Force the tuner's answer to the device so this problem selects the GPU path, and confirm the GPU helper is the one invoked (not numba / shap).
     called = {"gpu": 0}
     orig_gpu = mod._interaction_tensor_gpu
 
@@ -176,9 +175,8 @@ def test_compute_interaction_tensor_routes_to_gpu_on_large_problem():
 def test_biz_val_gpu_interaction_faster_than_numba():
     """biz_value: the GPU interaction kernel beats the numba kernel on a wide proxy (P~40, ~3000 rows).
 
-    The interaction tensor is the search hotspot on wide proxies; the per-sample x per-conditioning-
-    feature passes are embarrassingly parallel, so the GPU path should win once the tensor is large. We
-    quantify GPU-vs-numba (and report vs shap) and assert a conservative >=1.15x with parity intact.
+    The interaction tensor is the search hotspot on wide proxies; the per-sample x per-conditioning-feature passes are embarrassingly parallel, so the GPU path
+    should win once the tensor is large. We quantify GPU-vs-numba (and report vs shap) and assert a conservative >=1.15x with parity intact.
     """
     from mlframe.feature_selection._benchmarks._shap_proxy_regime_data import make_regime_dataset
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap import extract_ensemble

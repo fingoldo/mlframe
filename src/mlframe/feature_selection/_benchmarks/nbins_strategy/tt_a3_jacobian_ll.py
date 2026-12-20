@@ -14,6 +14,7 @@ import time
 import warnings
 
 import numpy as np
+from mlframe._finite import all_finite
 from scipy.optimize import minimize_scalar
 from scipy.special import ndtri
 
@@ -116,7 +117,7 @@ def fit_lambda(fwd, jac, X, y, lo, hi):
     """Lambda maximising the in-sample homoscedastic profile log-likelihood (regression-based, not marginal normality)."""
     def neg(l):
         z = fwd(y, l)
-        if not np.all(np.isfinite(z)):
+        if not all_finite(z):
             return 1e18
         return -float(np.mean(ll_rows_homo(X, z, X, z) + jac(y, l)))
     grid = np.linspace(lo, hi, 17)
@@ -209,7 +210,7 @@ def main():
             llh, llt, rows_h = {}, {}, {}
             for name, (f, _inv, jac) in cand.items():
                 z = f(y)
-                if not np.all(np.isfinite(z)):
+                if not all_finite(z):
                     continue
                 j = jac(y)
                 llh[name] = float(np.mean(ll_rows_homo(X[tr], z[tr], X[te], z[te]) + j[te]))

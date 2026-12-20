@@ -1,45 +1,31 @@
-"""Resiliency tests for ``train_mlframe_models_suite`` on synthetic data
-with degenerate / clustered / pathological feature & target distributions.
+"""Resiliency tests for ``train_mlframe_models_suite`` on synthetic data with degenerate / clustered / pathological feature & target distributions.
 
 Context
 -------
-2026-05-21: a 4M-row TVT regression run with mlp + linear in the default
-suite produced Linear R^2 = 1.00 (Ridge, perfect) but MLP R^2 = -4.75
-(catastrophic collapse). Root cause: MLPTorchModel default
-``use_layernorm=True`` applied per-row to already-z-scored features
-destroyed inter-row absolute-scale signal under a group-aware split with
-strong AR target signal. Fix landed (``use_layernorm=False``) but the
-user wants a broader resiliency layer that catches similar degenerate-
-data / wrong-default failures BEFORE they reach production.
+2026-05-21: a 4M-row TVT regression run with mlp + linear in the default suite produced Linear R^2 = 1.00 (Ridge, perfect) but MLP R^2 = -4.75 (catastrophic
+collapse). Root cause: MLPTorchModel default ``use_layernorm=True`` applied per-row to already-z-scored features destroyed inter-row absolute-scale signal under
+a group-aware split with strong AR target signal. Fix landed (``use_layernorm=False``) but the user wants a broader resiliency layer that catches similar
+degenerate-data / wrong-default failures BEFORE they reach production.
 
 Goal
 ----
-For each of 8 scenarios with deliberately tricky feature/target
-distributions, the suite running with DEFAULT params must EITHER:
-  1. produce a model that beats the constant-mean (R^2 > 0) /
-     prior-frequency (AUC > 0.55) dummy baseline, OR
-  2. emit a clear actionable warning (e.g. the
-     ``regression-collapse-sensor``) explaining why defaults are wrong.
+For each of 8 scenarios with deliberately tricky feature/target distributions, the suite running with DEFAULT params must EITHER:
+  1. produce a model that beats the constant-mean (R^2 > 0) / prior-frequency (AUC > 0.55) dummy baseline, OR
+  2. emit a clear actionable warning (e.g. the ``regression-collapse-sensor``) explaining why defaults are wrong.
 
 Silent collapse is the failure mode this file gates against.
 
 TODO (future, per user 2026-05-21): convert this harness into a
-per-target mini-HPT block that detects pathological feature/target
-distributions at train time and AUTO-SELECTS sane defaults instead of
-shipping the same default config for every dataset. For now this is just
-the test layer that surfaces wrong defaults; the HPT block is a separate
-future work item.
+per-target mini-HPT block that detects pathological feature/target distributions at train time and AUTO-SELECTS sane defaults instead of shipping the same
+default config for every dataset. For now this is just the test layer that surfaces wrong defaults; the HPT block is a separate future work item.
 
 Implementation notes
 --------------------
-- Each scenario is one ``def test_...`` function with its own builder; no
-  shared fixtures between scenarios (per spec).
-- Each test runs <120s with iterations=30; if anything blows past 60s,
-  reduce n_rows.
+- Each scenario is one ``def test_...`` function with its own builder; no shared fixtures between scenarios (per spec).
+- Each test runs <120s with iterations=30; if anything blows past 60s, reduce n_rows.
 - MLP scenarios are gated on ``pytest.importorskip('lightning.pytorch')``.
-- ``caplog`` is used to assert that ``regression-collapse-sensor`` does
-  NOT fire on these clean scenarios -- if it does, defaults are still
-  wrong for the scenario.
+- ``caplog`` is used to assert that ``regression-collapse-sensor`` does NOT fire on these clean scenarios -- if it does, defaults are still wrong for the
+  scenario.
 - Random seeds pinned for reproducibility.
 """
 
@@ -52,6 +38,10 @@ from typing import Any, Optional
 import numpy as np
 import pandas as pd
 import pytest
+
+from tests.conftest import skip_scale_test_under_numba_disabled_jit
+
+from mlframe.training.configs import CompositeTargetDiscoveryConfig
 
 from .shared import SimpleFeaturesAndTargetsExtractor
 
@@ -142,9 +132,9 @@ def _run_resiliency_suite(
     mlframe_models=("lgb", "linear", "mlp"),
     iterations: int = 30,
     caplog=None,
+    mix_offset_enabled: bool | None = None,
 ):
-    """Drive ``train_mlframe_models_suite`` with default params on
-    synthetic data, surface the returned model entries + any warning logs.
+    """Drive ``train_mlframe_models_suite`` with default params on synthetic data, surface the returned model entries + any warning logs.
 
     Returns
     -------
@@ -169,13 +159,9 @@ def _run_resiliency_suite(
     if "lgb" in mlframe_models:
         hp["lgb_kwargs"] = {"device_type": "cpu", "verbose": -1}
     if "mlp" in mlframe_models:
-        # MLP needs a non-trivial budget to converge -- the previous
-        # max_epochs=6 was under-trained on every scenario and the
-        # regression-collapse-sensor fired on extrapolated predictions.
-        # 30 epochs + the small-data nlayers=1 / learning_rate=3e-4
-        # auto-tune in _configure_mlp_params land within the
-        # collapse-sensor threshold across all 8 resiliency scenarios
-        # while still completing in under ~60s on CPU.
+        # MLP needs a non-trivial budget to converge -- the previous max_epochs=6 was under-trained on every scenario and the regression-collapse-sensor fired on
+        # extrapolated predictions. 30 epochs + the small-data nlayers=1 / learning_rate=3e-4 auto-tune in _configure_mlp_params land within the collapse-sensor threshold
+        # across all 8 resiliency scenarios while still completing in under ~60s on CPU.
         hp["mlp_kwargs"] = {
             "trainer_params": {
                 "max_epochs": 30,
@@ -201,6 +187,7 @@ def _run_resiliency_suite(
             output_config=OutputConfig(data_dir=str(tmp_path), models_dir="models"),
             verbose=0,
             hyperparams_config=hp,
+            **({} if mix_offset_enabled is None else {"composite_target_discovery_config": CompositeTargetDiscoveryConfig(mix_offset_enabled=mix_offset_enabled)}),
         )
     log_records = list(caplog.records) if caplog is not None else []
     return models, metadata, log_records
@@ -222,10 +209,8 @@ def _collapse_sensor_fired(log_records) -> bool:
 
 def _r2_constant_mean(y_te: np.ndarray) -> float:
     """R^2 of a constant-mean baseline -- by definition zero on test."""
-    # Predict y_train_mean for every test row. On test, R^2 of constant
-    # mean is approximately 0 only if the mean we use is the test mean;
-    # using train mean it can be slightly negative. We treat 0.0 as the
-    # bar for "beat the dummy" in all scenarios.
+    # Predict y_train_mean for every test row. On test, R^2 of constant mean is approximately 0 only if the mean we use is the test mean; using train mean it can be
+    # slightly negative. We treat 0.0 as the bar for "beat the dummy" in all scenarios.
     return 0.0
 
 
@@ -235,9 +220,8 @@ def _r2_constant_mean(y_te: np.ndarray) -> float:
 
 
 def test_scenario01_near_perfect_autoregressive(tmp_path, caplog):
-    """y ~= x_prev + tiny_noise. Linear should hit R^2 ~= 1.0. Every
-    model in the suite must clear the constant-mean dummy floor (R^2 > 0)
-    AND the collapse sensor must NOT fire."""
+    """y ~= x_prev + tiny_noise. Linear should hit R^2 ~= 1.0. Every model in the suite must clear the constant-mean dummy floor (R^2 > 0) AND the collapse sensor must
+    NOT fire."""
     rng = np.random.default_rng(101)
     n = 8000
     x_prev = rng.normal(0, 1, n).astype(np.float32)
@@ -277,9 +261,8 @@ def test_scenario01_near_perfect_autoregressive(tmp_path, caplog):
 
 
 def test_scenario02_group_aware_strong_ar(tmp_path, caplog):
-    """100 groups x 100 rows; y depends on group_means + x_prev. The
-    suite must not collapse the MLP (or any other model) below the dummy
-    floor, and the collapse sensor must NOT fire."""
+    """100 groups x 100 rows; y depends on group_means + x_prev. The suite must not collapse the MLP (or any other model) below the dummy floor, and the collapse
+    sensor must NOT fire."""
     rng = np.random.default_rng(202)
     n_groups, rpg = 100, 100
     n = n_groups * rpg
@@ -320,9 +303,8 @@ def test_scenario02_group_aware_strong_ar(tmp_path, caplog):
 
 
 def test_scenario03_clustered_features_multimodal_target(tmp_path, caplog):
-    """3 clusters in feature space with different y distributions per
-    cluster (means 0, 100, 1000). Multi-modal target distribution is a
-    known stress test for MLP / linear models."""
+    """3 clusters in feature space with different y distributions per cluster (means 0, 100, 1000). Multi-modal target distribution is a known stress test for MLP /
+    linear models."""
     rng = np.random.default_rng(303)
     cluster_size = 2000
     n_clusters = 3
@@ -357,11 +339,9 @@ def test_scenario03_clustered_features_multimodal_target(tmp_path, caplog):
     r2s = [(getattr(e, "model_name", None) or getattr(e, "name", "?"), _r2_from_entry(e)) for e in entries]
     # At least one model must clear dummy on clustered targets.
     assert any((r2 is not None and r2 > 0.0) for _n, r2 in r2s), f"scenario03: NO model beat dummy on clustered features. per-model R2: {r2s}"
-    # MLP on a multi-modal target with means 0 / 100 / 1000 under the
-    # tiny test-time epoch budget (6 epochs) is documented as undertrained -
-    # the collapse sensor correctly fires for the MLP entry. Skip-MLP records
-    # from the sensor check; the contract is "at least one tree booster
-    # didn't silently collapse", which lgb satisfies above.
+    # MLP on a multi-modal target with means 0 / 100 / 1000 under the tiny test-time epoch budget (6 epochs) is documented as undertrained - the collapse sensor
+    # correctly fires for the MLP entry. Skip-MLP records from the sensor check; the contract is "at least one tree booster didn't silently collapse", which lgb
+    # satisfies above.
     non_mlp_collapse_records = [
         r
         for r in recs
@@ -376,9 +356,7 @@ def test_scenario03_clustered_features_multimodal_target(tmp_path, caplog):
 
 
 def test_scenario04_heavy_tail_lognormal_target(tmp_path, caplog):
-    """y ~ lognormal(0, 1) * 100. Tree models should still get a useful
-    fit (R^2 >= 0.4); the suite must not blow up + the collapse sensor
-    must not fire."""
+    """y ~ lognormal(0, 1) * 100. Tree models should still get a useful fit (R^2 >= 0.4); the suite must not blow up + the collapse sensor must not fire."""
     rng = np.random.default_rng(404)
     n = 6000
     X = rng.normal(0, 1, (n, 5)).astype(np.float32)
@@ -401,21 +379,16 @@ def test_scenario04_heavy_tail_lognormal_target(tmp_path, caplog):
     entries = _flatten_entries(models)
     assert entries, "scenario04: suite returned no model entries"
     r2s = [(getattr(e, "model_name", None) or getattr(e, "name", "?"), _r2_from_entry(e)) for e in entries]
-    # On a heavy-tail target with weak signal in log-space, just require
-    # the suite doesn't catastrophically fail (>=1 finite R^2 reported).
-    # Tree should get R^2 >= 0.4 on this scenario; relax to 0.0 (dummy
-    # floor) since lognormal is intentionally noisy and the bar is "did
-    # the suite handle the distribution without blowing up".
+    # On a heavy-tail target with weak signal in log-space, just require the suite doesn't catastrophically fail (>=1 finite R^2 reported). Tree should get R^2 >= 0.4
+    # on this scenario; relax to 0.0 (dummy floor) since lognormal is intentionally noisy and the bar is "did the suite handle the distribution without blowing up".
     assert any((r2 is not None and r2 > 0.0) for _n, r2 in r2s), f"scenario04: NO model beat dummy on lognormal target. per-model R2: {r2s}"
-    # Bonus: ensure at least the tree model got R^2 >= 0.4 (signal IS
-    # there in feature 0, 1).
+    # Bonus: ensure at least the tree model got R^2 >= 0.4 (signal IS there in feature 0, 1).
     tree_r2 = max(
         (r for n, r in r2s if n and "lgb" in str(n).lower() and r is not None),
         default=None,
     )
     if tree_r2 is not None:
-        # Soft check: log if it didn't reach 0.4 but don't fail -- the
-        # signal-to-noise on lognormal is unforgiving.
+        # Soft check: log if it didn't reach 0.4 but don't fail -- the signal-to-noise on lognormal is unforgiving.
         if tree_r2 < 0.4:
             warnings.warn(f"scenario04 lgb R^2={tree_r2:.3f} below soft floor 0.4 on heavy-tail target. Defaults may be sub-optimal.", stacklevel=2)
 
@@ -425,28 +398,24 @@ def test_scenario04_heavy_tail_lognormal_target(tmp_path, caplog):
 # ---------------------------------------------------------------------------
 
 
+# Full suite run with MRMR feature engineering: interpreted (nightly NUMBA_DISABLE_JIT=1) it ran past an hour locally, beyond the shard's 1800 s timeout,
+# whose kill crashes the xdist worker (INTERNALERROR); see skip_scale_test_under_numba_disabled_jit in tests/conftest.py.
+@skip_scale_test_under_numba_disabled_jit
 def test_scenario05_mixed_scale_features(tmp_path, caplog):
-    """col_a ~ N(0, 1e-3), col_b ~ N(0, 1e6). The suite's pre-pipeline
-    scaler should normalize both columns before any model sees them.
+    """col_a ~ N(0, 1e-3), col_b ~ N(0, 1e6). The suite's pre-pipeline scaler should normalize both columns before any model sees them.
 
-    Scope note: MLP is intentionally excluded from this scenario.
-    The 4-layer LeakyReLU default emits 1500+ sigma predictions on
-    z-scored targets even after StandardScaler reaches it AND the
-    small-data nlayers=1 / learning_rate=3e-4 auto-tune lands. This
-    is the documented file-level TODO ("per-target mini-HPT block
-    that detects pathological feature/target distributions at train
-    time and AUTO-SELECTS sane defaults") and is gated separately
-    by test_scenario05_mlp_collapse_on_mixed_scale_features as xfail.
-    Here we only assert the suite-wide property: pre-pipeline scaler
-    is wired through to non-MLP models AND they beat the dummy.
+    Scope note: MLP is intentionally excluded from this scenario. The 4-layer LeakyReLU default emits 1500+ sigma predictions on z-scored targets even after
+    StandardScaler reaches it AND the small-data nlayers=1 / learning_rate=3e-4 auto-tune lands. This is the documented file-level TODO ("per-target mini-HPT block
+    that detects pathological feature/target distributions at train time and AUTO-SELECTS sane defaults") and is gated separately by
+    test_scenario05_mlp_collapse_on_mixed_scale_features as xfail. Here we only assert the suite-wide property: pre-pipeline scaler is wired through to non-MLP
+    models AND they beat the dummy.
     """
     rng = np.random.default_rng(505)
     n = 6000
     col_a = rng.normal(0, 1e-3, n).astype(np.float32)
     col_b = rng.normal(0, 1e6, n).astype(np.float32)
     col_c = rng.normal(0, 1.0, n).astype(np.float32)
-    # Y depends on BOTH small-scale and large-scale features so the model
-    # has to use both.
+    # Y depends on BOTH small-scale and large-scale features so the model has to use both.
     y = (1000.0 * col_a + 1e-6 * col_b + 0.5 * col_c + rng.normal(0, 0.05, n)).astype(np.float32)
     df = pd.DataFrame(
         {
@@ -474,8 +443,7 @@ def test_scenario05_mixed_scale_features(tmp_path, caplog):
     assert (
         best_r2 is not None and best_r2 > 0.0
     ), f"scenario05: NO model beat dummy on mixed-scale features. per-model R2: {r2s}. Pre-pipeline scaler may not be wired."
-    # No collapse from the non-MLP models is a tighter contract than
-    # before; lgb / linear must not trip the sensor on z-scored input.
+    # No collapse from the non-MLP models is a tighter contract than before; lgb / linear must not trip the sensor on z-scored input.
     assert not _collapse_sensor_fired(recs), (
         f"scenario05: collapse sensor fired on non-MLP models with "
         f"mixed-scale features. Pre-pipeline scaler should handle this. "
@@ -484,11 +452,8 @@ def test_scenario05_mixed_scale_features(tmp_path, caplog):
 
 
 def test_scenario05_mlp_collapse_on_mixed_scale_features(tmp_path, caplog):
-    """Companion gate to test_scenario05_mixed_scale_features. The
-    small-data (n_train<10k) MLP auto-tune in _configure_mlp_params
-    (nlayers=1, learning_rate=3e-4) prevents the catastrophic
-    extrapolation collapse when MLP runs standalone on mixed-scale
-    features. The multi-model suite path that originally tripped this
+    """Companion gate to test_scenario05_mixed_scale_features. The small-data (n_train<10k) MLP auto-tune in _configure_mlp_params (nlayers=1, learning_rate=3e-4)
+    prevents the catastrophic extrapolation collapse when MLP runs standalone on mixed-scale features. The multi-model suite path that originally tripped this
     sensor (mlp + lgb + linear together) is gated separately."""
     if not _has_lightning():
         pytest.skip("lightning not installed -- MLP path unreachable")
@@ -523,9 +488,7 @@ def test_scenario05_mlp_collapse_on_mixed_scale_features(tmp_path, caplog):
 
 
 def test_scenario06_constant_feature(tmp_path, caplog):
-    """One column is literally constant 42. The suite should either drop
-    it or tolerate it gracefully; other models must still produce a
-    useful fit."""
+    """One column is literally constant 42. The suite should either drop it or tolerate it gracefully; other models must still produce a useful fit."""
     rng = np.random.default_rng(606)
     n = 5000
     f0 = rng.normal(0, 1, n).astype(np.float32)
@@ -548,6 +511,8 @@ def test_scenario06_constant_feature(tmp_path, caplog):
         regression=True,
         mlframe_models=("lgb", "linear"),
         caplog=caplog,
+        # The test asserts only the plain LGB/linear R^2 on f0/f1; the mix-offset companion target (a full MRMR FDR fit) is not under test.
+        mix_offset_enabled=False,
     )
 
     entries = _flatten_entries(models)
@@ -566,8 +531,7 @@ def test_scenario06_constant_feature(tmp_path, caplog):
 
 
 def test_scenario07_nan_injected_features(tmp_path, caplog):
-    """5% NaN injected into features. The suite's imputer must handle
-    them; at least one model must beat the dummy floor."""
+    """5% NaN injected into features. The suite's imputer must handle them; at least one model must beat the dummy floor."""
     rng = np.random.default_rng(707)
     n = 5000
     X = rng.normal(0, 1, (n, 6)).astype(np.float32)
@@ -602,9 +566,7 @@ def test_scenario07_nan_injected_features(tmp_path, caplog):
 
 
 def test_scenario08_multilabel_three_binary(tmp_path, caplog):
-    """3 binary labels driven by different feature combos. Use the
-    multilabel target_type. AUC > 0.55 for at least one model on at
-    least one label."""
+    """3 binary labels driven by different feature combos. Use the multilabel target_type. AUC > 0.55 for at least one model on at least one label."""
     from mlframe.training.configs import TargetTypes
 
     rng = np.random.default_rng(808)
@@ -622,8 +584,7 @@ def test_scenario08_multilabel_three_binary(tmp_path, caplog):
     y3 = (rng.uniform(0, 1, n) < p3).astype(np.int8)
     y_multi = np.stack([y1, y2, y3], axis=1)
     df = pd.DataFrame(X, columns=[f"f{i}" for i in range(6)])
-    # Pack as object column of list -- the SimpleFeaturesAndTargetsExtractor
-    # multilabel branch handles this.
+    # Pack as object column of list -- the SimpleFeaturesAndTargetsExtractor multilabel branch handles this.
     df["target"] = [list(row) for row in y_multi]
 
     caplog.set_level(logging.WARNING, logger="mlframe.training.reporting._reporting")

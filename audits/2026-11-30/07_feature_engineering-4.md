@@ -76,3 +76,26 @@ Scope: all 40 files of manifest `07_feature_engineering-4.txt` (transformer/ nn_
 - 07-F12: FIXED. rf_proximity._topk_proximity now works in query-row blocks sized by _TOPK_BLOCK_BYTES (256MB) of dense similarity. Top-k results are identical to the single-block path, which the test confirms. Tests: test_f12
 
 - 07-F13: FIXED. stacked_attention skips the train OOF compute_row_attention pass on the last layer when X_query is given. train_concat is only built in Mode A. The test confirms 1 train OOF call instead of 2 for n_layers=2. Tests: test_f13
+
+- 07-F14: FIXED. sign_residual_baseline.py: binary task now returns before the inner KFold mu_train loop; the loop is regression-only. Tests: existing sign_residual tests untouched
+
+- 07-F15: FIXED. tree_path_boolean.py: missing paths are padded with NaN columns; n_matched is summed over real paths only (NaN if there are none). Tests: tests/feature_engineering/transformer/test_transformer_degenerate_inputs.py
+
+- 07-F16: FIXED. quantile_neighbours.py: column names are built from the original float grid (q{q*100:g}, '.' becomes 'p'); default names q10.. unchanged; duplicates raise ValueError up front; docstring updated. Tests: test_transformer_degenerate_inputs.py
+
+- 07-F17: FIXED. stacked_qnn.py: clear ValueError at the top when splitter is None (layer 1 is OOF in both modes); removed the dead 'if X_query is not None'. Tests: test_transformer_degenerate_inputs.py
+
+- 07-F18: FIXED. trust_score_oof.py header rewritten to match the code (nearest_pos_dist, in-sample correctness, log d_neg/d_pos with median-split regression subsets). Tests: text only
+
+
+- 07-F20: FIXED. two_step_target_encode.py: decay_half_life > 0 validated; negative time deltas clipped to 0 in the njit kernel; non-causal groupby uses dropna=False so NaN entities are handled as in causal mode. Tests: tests/feature_engineering/test_fe_edge_inputs.py
+
+- 07-F21: FIXED. target_quantile.py: removed the false 'requires L2-normalised X' claim. Tests: text only
+
+- 07-F22: FIXED. windowed_shape.py: comment corrected (zero is never a crossing and does not carry the previous sign). Tests: text only
+
+- 07-F23: FIXED. windowed_edge_diff.py: argsort(kind='stable') so tied timestamps keep input order. Tests: test_fe_edge_inputs.py
+
+- 07-F24: FIXED. variance_gated_pairwise_diff.py: early empty frame for fewer than 2 columns; cov wrapped in np.atleast_2d. Tests: test_fe_edge_inputs.py
+
+- 07-F19: DOCUMENTED. Docstrings fixed in pure_pos_smote.py (NaN) and smote_distance.py (far sentinel + zero log-gap). The degenerate-fold value is not unified across the family: that changes output for every caller and is an owner decision. Tests: text only Owner decision needed: unify the degenerate-fold value across the SMOTE family (changes output for every caller).

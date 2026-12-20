@@ -1,10 +1,9 @@
 """A group key never seen at fit time gets the global answer, and the global answer is the pooled-best one.
 
-The MoE gate routed every row of an unseen group to ``lag_predict`` (RMSE 8.00 against the deployed ensemble's 0.98 on a
-group-disjoint split), and the grouped recurrent transforms seeded unseen groups with the mean instead of the ungrouped
-continuation. The unseen-group tests that existed asserted only that predictions were finite. Here the fallback is pinned to
-an exact value (the global parameters, the global estimator, the global prior) or, for the gate, to the pooled-best
-expert measured on the same rows.
+The MoE gate routed every row of an unseen group to ``lag_predict`` (RMSE 8.00 against the deployed ensemble's 0.98 on a group-disjoint split), and the grouped
+recurrent transforms seeded unseen groups with the mean instead of the ungrouped continuation. The unseen-group tests that existed asserted only that
+predictions were finite. Here the fallback is pinned to an exact value (the global parameters, the global estimator, the global prior) or, for the gate, to the
+pooled-best expert measured on the same rows.
 """
 
 from __future__ import annotations
@@ -31,8 +30,7 @@ UNSEEN_KEY_ROUTERS = {
     "PerGroupCompositeRouter": "test_the_per_group_router_serves_unseen_groups_the_global_estimator",
     "LeakageSafeEncoder": "test_an_unseen_category_encodes_to_the_global_prior",
 }
-# The OOD and volatility lag routers route on the base's range and on local volatility, not on a fitted key table, so
-# they have no unseen-key case.
+# The OOD and volatility lag routers route on the base's range and on local volatility, not on a fitted key table, so they have no unseen-key case.
 
 _GROUPED = sorted(n for n, t in TRANSFORMS_REGISTRY.items() if t.requires_groups)
 # The unseen-group inverse each parametric grouped transform must reproduce from its global parameters.

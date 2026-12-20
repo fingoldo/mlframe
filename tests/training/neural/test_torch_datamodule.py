@@ -241,8 +241,7 @@ class TestTorchDataModuleDataLoaders:
         dm.setup(stage="fit")
         train_loader = dm.train_dataloader()
 
-        # Batch must be a (features, labels) 2-tuple of tensors with matching first dim
-        # (the batch axis); features dim 1 must match the training schema.
+        # Batch must be a (features, labels) 2-tuple of tensors with matching first dim (the batch axis); features dim 1 must match the training schema.
         batch = next(iter(train_loader))
         assert len(batch) == 2
         feats, labels = batch
@@ -366,17 +365,15 @@ class TestTorchDataModuleCreateDataLoader:
         dm = TorchDataModule(train_features=sample_data["X_train"], train_labels=sample_data["y_train"])
 
         dm.setup(stage="fit")
-        # Note: drop_last may not be compatible when using internal batching
-        # Test without drop_last to avoid batch_size=None conflict
+        # Note: drop_last may not be compatible when using internal batching Test without drop_last to avoid batch_size=None conflict
         loader = dm._create_dataloader(sample_data["X_train"], sample_data["y_train"], shuffle=False, drop_last=False)
 
         batch = next(iter(loader))
         assert len(batch) == 2 and batch[0].shape[0] > 0
 
     def test_user_pin_memory_false_overrides_on_gpu_default(self, sample_data, monkeypatch):
-        """A caller-supplied dataloader_params["pin_memory"]=False must win even when on_gpu()
-        reports True: some driver/CUDA-toolkit combos crash during pinned-memory teardown, so GPU
-        auto-detection alone must never be the only way pin_memory gets decided."""
+        """A caller-supplied dataloader_params["pin_memory"]=False must win even when on_gpu() reports True: some driver/CUDA-toolkit combos crash during pinned-memory
+        teardown, so GPU auto-detection alone must never be the only way pin_memory gets decided."""
         dm = TorchDataModule(
             train_features=sample_data["X_train"],
             train_labels=sample_data["y_train"],
@@ -532,9 +529,8 @@ class TestTorchDataModuleUtilities:
         dm.setup(stage="fit")
         num_classes = dm.get_num_classes()
 
-        # After setup, labels might still be Series which isn't handled by get_num_classes
-        # The method only handles DataFrame, ndarray, and Tensor
-        # So it may return None for Series, which is acceptable
+        # After setup, labels might still be Series which isn't handled by get_num_classes The method only handles DataFrame, ndarray, and Tensor So it may return None
+        # for Series, which is acceptable
         assert num_classes is None or num_classes == 2
 
     def test_get_num_classes_torch(self):

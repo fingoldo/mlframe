@@ -1,9 +1,8 @@
 """biz_value + unit tests for the qual-9 DeLong single-sample AUC SE / CI.
 
-The win: the closed-form DeLong standard error of the AUC is closer to the TRUE sampling SE (the SD of
-the AUC over independent test draws) than the bootstrap-of-AUC SD, and the DeLong logit-Wald 95% CI keeps
-nominal coverage near the AUC=1 ceiling where the bootstrap under-covers. Ground truth is the Monte-Carlo
-SD of the AUC over many fresh draws of a known normal-shift generative model.
+The win: the closed-form DeLong standard error of the AUC is closer to the TRUE sampling SE (the SD of the AUC over independent test draws) than the
+bootstrap-of-AUC SD, and the DeLong logit-Wald 95% CI keeps nominal coverage near the AUC=1 ceiling where the bootstrap under-covers. Ground truth is the
+Monte-Carlo SD of the AUC over many fresh draws of a known normal-shift generative model.
 """
 
 from __future__ import annotations
@@ -129,11 +128,9 @@ def test_biz_val_auc_delong_se_tracks_truth_as_well_as_bootstrap():
 def test_biz_val_auc_delong_ci_coverage_near_nominal_at_ceiling():
     """DeLong logit-Wald 95% CI holds near-nominal coverage at AUC near the 1.0 ceiling.
 
-    The closed-form interval is the win here (instant + deterministic + RNG-free); the bench
-    (`bench_auc_ci_delong_vs_bootstrap.py`) showed it MATCHES the BCa bootstrap on coverage
-    (auc0.97/n150 both 0.943; auc0.97/n400 DeLong gap 0.013 vs bootstrap 0.017). This test pins the
-    DeLong coverage alone (no per-trial bootstrap, so it stays <5s): measured ~0.94 at auc=0.97 n=400,
-    assert it lands in [0.88, 0.99] so a broken SE / non-logit interval (which over-shoots 1.0 and
+    The closed-form interval is the win here (instant + deterministic + RNG-free); the bench (`bench_auc_ci_delong_vs_bootstrap.py`) showed it MATCHES the BCa
+    bootstrap on coverage (auc0.97/n150 both 0.943; auc0.97/n400 DeLong gap 0.013 vs bootstrap 0.017). This test pins the DeLong coverage alone (no per-trial
+    bootstrap, so it stays <5s): measured ~0.94 at auc=0.97 n=400, assert it lands in [0.88, 0.99] so a broken SE / non-logit interval (which over-shoots 1.0 and
     over-covers, or collapses and under-covers) trips it. The logit transform keeps hi < 1.0.
     """
     n, auc_t = 400, 0.97

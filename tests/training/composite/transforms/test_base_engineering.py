@@ -1,10 +1,9 @@
 """Unit + biz_value tests for causal temporal base-column engineering.
 
 Covers: causal lag shift correctness, causal trailing rolling window (current row
-excluded), NaN head handling, no-future-leak (a future-only change cannot perturb an
-earlier engineered value), original-row-order remapping after a time sort, and the
-biz_value claim -- the auto lag-1 base lets discovery's leakage screen pass (NOT flagged
-leaky) on an AR(1) target where a same-time (shift-0) base WOULD be flagged.
+excluded), NaN head handling, no-future-leak (a future-only change cannot perturb an earlier engineered value), original-row-order remapping after a time sort,
+and the biz_value claim -- the auto lag-1 base lets discovery's leakage screen pass (NOT flagged leaky) on an AR(1) target where a same-time (shift-0) base
+WOULD be flagged.
 """
 
 from __future__ import annotations
@@ -166,9 +165,8 @@ def test_add_to_pool_merges_without_clobbering():
 def test_biz_value_engineered_lag1_not_flagged_leaky_but_same_time_is():
     """AR(1): auto lag-1 base passes leakage screen; same-time (shift-0) base is flagged.
 
-    This is the value proposition -- the user need not pre-supply the lag, and the
-    mechanically-engineered base is causal, so detect_base_target_leakage clears it while
-    rejecting a same-time near-identity base on the very same target.
+    This is the value proposition -- the user need not pre-supply the lag, and the mechanically-engineered base is causal, so detect_base_target_leakage clears it
+    while rejecting a same-time near-identity base on the very same target.
     """
     rng = np.random.default_rng(42)
     n = 800

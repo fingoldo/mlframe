@@ -1,18 +1,15 @@
 """Adversarial biz_value coverage for MRMR feature selection at small AND medium n.
 
-These cases stress MRMR on inputs designed to break naive selectors: pure synergy (no marginal signal),
-exact / near duplicates, a spurious confounder, a collinear cluster, a heavy-tail target, and a large-p
-regime. Most cases use a "raw" fit mode (see ``_fit_cached``): the full pipeline with feature-engineering
-disabled + order-1 interactions, which selects exactly the raw input columns while still running the core
-relevance / redundancy / cluster-collapse selection -- this covers raw-column selection, noise exclusion,
-signal recovery, near-duplicate / collinear-cluster collapse. The pure-synergy case uses a "full" mode (FE +
-order-2 interactions enabled) since only the interaction search can surface a no-marginal-signal factor pair.
-Both read selected names from ``get_feature_names_out()``. (The legacy ``use_simple_mode=True`` path is
-unstable under cumulative load on this host; raw mode stands in for it -- same core selection, but stable.)
+These cases stress MRMR on inputs designed to break naive selectors: pure synergy (no marginal signal), exact / near duplicates, a spurious confounder, a
+collinear cluster, a heavy-tail target, and a large-p regime. Most cases use a "raw" fit mode (see ``_fit_cached``): the full pipeline with feature-engineering
+disabled + order-1 interactions, which selects exactly the raw input columns while still running the core relevance / redundancy / cluster-collapse selection --
+this covers raw-column selection, noise exclusion, signal recovery, near-duplicate / collinear-cluster collapse. The pure-synergy case uses a "full" mode (FE +
+order-2 interactions enabled) since only the interaction search can surface a no-marginal-signal factor pair. Both read selected names from
+``get_feature_names_out()``. (The legacy ``use_simple_mode=True`` path is unstable under cumulative load on this host; raw mode stands in for it -- same core
+selection, but stable.)
 
-Fits are memoized by config key (identical fits reuse one result) and kept few + light (single-threaded,
-max_runtime_mins=1, modest n / p) so each test runs well under ~60s. Thresholds are pinned to measured
-behaviour with a 5-15% margin; majority-of-seeds is used for the high-variance recovery assertions.
+Fits are memoized by config key (identical fits reuse one result) and kept few + light (single-threaded, max_runtime_mins=1, modest n / p) so each test runs
+well under ~60s. Thresholds are pinned to measured behaviour with a 5-15% margin; majority-of-seeds is used for the high-variance recovery assertions.
 """
 
 from __future__ import annotations
@@ -118,9 +115,8 @@ def _make_near_dup(seed, n=2000):
 
 
 def _make_confounder(seed, n=2000):
-    """A spurious confounder correlated with y, plus two genuine signals. ``conf`` is a heavily-noised copy
-    of the latent score (``score + 1.5*noise``) -- correlated with y but not a near-perfect predictor, so the
-    genuine signals sig_a/sig_b should still be selected and not crowded out by the spurious column.
+    """A spurious confounder correlated with y, plus two genuine signals. ``conf`` is a heavily-noised copy of the latent score (``score + 1.5*noise``) -- correlated
+    with y but not a near-perfect predictor, so the genuine signals sig_a/sig_b should still be selected and not crowded out by the spurious column.
     """
     rng = np.random.default_rng(seed)
     sig_a = rng.standard_normal(n)
@@ -184,9 +180,8 @@ def _signal_cols(names):
 
 @pytest.mark.parametrize("nbins", [5, 10])
 def test_synergy_recovers_both_factors(nbins):
-    """Pure 2-way synergy (y = sign(x0*x1)): neither factor has marginal MI with y, only the joint predicts.
-    Full-mode MRMR with order-2 interactions must surface BOTH synergy factors x0 and x1 (it also emits the
-    engineered ``div(sign(x0),sign(x1))`` interaction that captures the product).
+    """Pure 2-way synergy (y = sign(x0*x1)): neither factor has marginal MI with y, only the joint predicts. Full-mode MRMR with order-2 interactions must surface BOTH
+    synergy factors x0 and x1 (it also emits the engineered ``div(sign(x0),sign(x1))`` interaction that captures the product).
 
     Measured: both x0 AND x1 recovered on all 3 seeds in full mode. Floor >=2/3 (margin below measured 3/3).
     """
@@ -209,16 +204,14 @@ def test_synergy_recovers_both_factors(nbins):
 @pytest.mark.parametrize("nbins", [5, 10])
 @pytest.mark.parametrize("n", [2000, 20000])
 def test_exact_duplicate_keeps_one(nbins, n):
-    """signal and an EXACT copy. MRMR must keep exactly ONE of the redundant pair (never both), across 3
-    seeds, both nbins in {5,10}, and small (n=2000) + medium (n=20000) sample sizes. The exact-duplicate fit
-    is near-instant (identity shortcut). Measured: exactly one in every cell."""
+    """signal and an EXACT copy. MRMR must keep exactly ONE of the redundant pair (never both), across 3 seeds, both nbins in {5,10}, and small (n=2000) + medium
+    (n=20000) sample sizes. The exact-duplicate fit is near-instant (identity shortcut). Measured: exactly one in every cell."""
     for seed in SEEDS:
         names = _fit_cached(("exact_dup", seed, n), _make_exact_dup(seed, n=n), mode="raw", nbins=nbins, seed=seed)
         sigs = _signal_cols(names)
         assert len(sigs) == 1, f"exact-dup n={n} seed={seed} nbins={nbins}: expected exactly ONE of (signal, signal_dup), got {sigs}; full={names}"
-        # Strengthened: the survivor must be the SIGNAL (or a signal-derived engineered col), and NO pure-noise
-        # column may leak in. Just collapsing the pair is not enough -- a selector that drops both duplicates and
-        # picks noise would pass the count check; this catches that.
+        # Strengthened: the survivor must be the SIGNAL (or a signal-derived engineered col), and NO pure-noise column may leak in. Just collapsing the pair is not enough
+        # -- a selector that drops both duplicates and picks noise would pass the count check; this catches that.
         assert any(
             nm == "signal" or nm.startswith("signal") for nm in names
         ), f"exact-dup n={n} seed={seed} nbins={nbins}: a signal(-derived) column must be selected; got {names}"
@@ -236,8 +229,7 @@ def test_near_duplicate_at_most_one(nbins):
     """x and x + 1e-3 noise. The core redundancy term prunes the near-duplicate: exactly one survives.
 
     Measured: exactly one kept on every seed/nbins in raw mode (FE off). The legacy simple-mode selector can
-    keep both a near-(not-exact) duplicate (~30% of cells); raw mode runs the same core relevance/redundancy
-    selection but is stable on this host.
+    keep both a near-(not-exact) duplicate (~30% of cells); raw mode runs the same core relevance/redundancy selection but is stable on this host.
     """
     for seed in SEEDS:
         names = _fit_cached(("near_dup", seed), _make_near_dup(seed, n=2000), mode="raw", nbins=nbins, seed=seed)
@@ -272,8 +264,7 @@ def test_confounder_keeps_genuine_signal(n):
 
 @pytest.mark.parametrize("nbins", [5, 10])
 def test_collinear_cluster_collapses(nbins):
-    """6 collinear members (driver + 5 clones) from one latent. The redundancy term collapses the cluster to
-    a single retained raw member.
+    """6 collinear members (driver + 5 clones) from one latent. The redundancy term collapses the cluster to a single retained raw member.
 
     Measured: exactly 1 cluster member kept on every seed/nbins in raw mode. Floor <=2 (margin above the
     measured 1) -- a regression that disabled redundancy keeps all 6. The legacy simple-mode selector keeps
@@ -315,8 +306,7 @@ def test_large_p_noise_exclusion(seed, n, p):
     noise-exclusion fraction must be high (the bulk of the 38 noise columns dropped) on every seed.
 
     Measured: excl 0.97-1.00 at both n=300 and n=800 (p=40). Floor >=0.85 (margin below measured). p and n
-    are kept modest so each fit runs in a few seconds; a larger p=80 / n=20000 fit is ~40s+ on this
-    single-threaded host.
+    are kept modest so each fit runs in a few seconds; a larger p=80 / n=20000 fit is ~40s+ on this single-threaded host.
     """
     names = _fit_cached(("large_p", seed, n, p), _make_large_p(seed, n=n, p=p), mode="raw", nbins=10, seed=seed)
     n_noise_total = p - 2
@@ -334,8 +324,7 @@ def test_large_p_noise_exclusion(seed, n, p):
 
 @pytest.mark.parametrize("aggregator", ["jmim", None])
 def test_exact_duplicate_keeps_one_jmim_vs_default(aggregator):
-    """Exact-duplicate keep-one contract must hold under both the jmim redundancy aggregator and the default
-    (None -> fleuret)."""
+    """Exact-duplicate keep-one contract must hold under both the jmim redundancy aggregator and the default (None -> fleuret)."""
     import inspect
 
     assert (
@@ -356,9 +345,9 @@ def test_exact_duplicate_keeps_one_jmim_vs_default(aggregator):
 @pytest.mark.parametrize("quantization_method", ["quantile", "uniform"])
 @pytest.mark.parametrize("binning_case", ["fixed", "mdlp"])
 def test_signal_recovery_robust_across_binning(binning_case, quantization_method):
-    """Across {fixed (equal-frequency quantile with a fixed count), mdlp (supervised)} x {quantile, uniform} cut methods: the
-    exact-duplicate pair collapses to one signal with no noise leak, and on the confounder case at least one
-    genuine signal is kept. Selection must not be an artifact of one binning configuration."""
+    """Across {fixed (equal-frequency quantile with a fixed count), mdlp (supervised)} x {quantile, uniform} cut methods: the exact-duplicate pair collapses to one
+    signal with no noise leak, and on the confounder case at least one genuine signal is kept. Selection must not be an artifact of one binning configuration.
+    """
     dup = _fit_cached(
         ("bin_dup", binning_case, quantization_method),
         _make_exact_dup(0, n=2000),

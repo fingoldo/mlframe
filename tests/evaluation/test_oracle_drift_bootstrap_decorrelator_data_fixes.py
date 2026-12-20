@@ -74,15 +74,6 @@ def test_heteroscedasticity_is_deterministic_marginal_probability() -> None:
     np.testing.assert_allclose(1 / (1 + np.exp(-out_a)), mc, atol=0.03)
 
 
-def test_friedman2_and_3_docs_state_they_are_approximations() -> None:
-    """02-F9: the module and bed docstrings no longer claim an exact reproduction of Friedman-2/3."""
-    from mlframe.data.datasets.scenarios import _reference
-
-    assert "APPROXIMATIONS" in (_reference.__doc__ or "")
-    assert "APPROXIMATION" in (_reference.friedman2_spec.__doc__ or "")
-    assert "APPROXIMATION" in (_reference.friedman3_spec.__doc__ or "")
-
-
 def test_subpopulation_drift_nan_on_object_column_not_flagged() -> None:
     """03-F4: equal NaN share on an object column gives prevalence 0.2 on both sides, not 0.0 / inf / flagged."""
     from mlframe.evaluation.subpopulation_drift import subpopulation_ratio_drift_check

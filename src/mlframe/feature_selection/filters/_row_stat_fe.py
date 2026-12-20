@@ -109,6 +109,16 @@ def _noise_scale(n_even: int, nb: int, ky: int) -> float:
 
 def _pool_columns(X: "pd.DataFrame", cols: Sequence[str], rows: np.ndarray, codes: np.ndarray, ky: int) -> "list[str]":
     """Up to ``MAX_POOL`` numeric columns, ranked by the larger of the MI of the column and the MI of its distance from the median (a spread effect is symmetric and invisible to the first)."""
+    from ._gain_stats_codes_gpu import quantile_codes_on_device
+
+    if len(cols) and quantile_codes_on_device(len(rows)):
+        from ._row_stat_pool_gpu import pool_scores_device
+
+        got = pool_scores_device(X, cols, rows, codes, ky, min_rows=_MIN_ROWS, few_cap=FEW_CLASSES_MAX, n_bins=N_MI_BINS, dtype=_crit_np_dtype())
+        if got is not None:
+            kept_d, mi_v, mi_s = got
+            ranked = sorted(((max(float(mi_v[i]), float(mi_s[i])), kept_d[i]) for i in range(len(kept_d))), key=lambda t: -t[0])
+            return [c for _, c in ranked[:MAX_POOL]]
     kept, xs = [], []
     for c in cols:
         x = np.asarray(X[c].to_numpy(), dtype=_crit_np_dtype())[rows]
@@ -241,7 +251,8 @@ def hybrid_row_stat_fe(
 ) -> "tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]":
     """Search the row statistics, keep at most ``top_k`` finalists whose held-out MI beats the best raw column significantly (see the module docstring).
 
-    Returns ``(X_aug, appended, recipes, enc_df)``; ``y`` only steers the search and the acceptance, recipes carry the standardisation and the statistic, never ``y``."""
+    Returns ``(X_aug, appended, recipes, enc_df)``; ``y`` only steers the search and the acceptance, recipes carry the standardisation and the statistic, never ``y``.
+    """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"hybrid_row_stat_fe: X must be a pandas DataFrame; got {type(X).__name__}")
     empty: tuple[pd.DataFrame, list, list, pd.DataFrame] = (X, [], [], pd.DataFrame())

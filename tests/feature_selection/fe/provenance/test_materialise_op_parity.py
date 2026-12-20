@@ -1,15 +1,12 @@
-"""Op-parity regression for the FE materialise kernels (chunk njit + extval njit) vs the canonical
-numpy binary ops, covering ALL registry op-codes 0-8.
+"""Op-parity regression for the FE materialise kernels (chunk njit + extval njit) vs the canonical numpy binary ops, covering ALL registry op-codes 0-8.
 
 Guards two confirmed 2026-06-22 divergences (found by the CPU/GPU-equivalency + hidden-flaw audits):
 
-1. ``div`` (op 3) used the pre-2026-06-13 perturbed form ``x/(y + sign(y)*eps + eps)`` in the chunk
-   kernels (CPU serial + parallel + the GPU CUDA twin) while the canonical ``_safe_div`` is the exact
-   ``x/where(y==0, eps, y)``. The perturbation reaches ~2*eps/y as y -> 0, shifting re-binned MI ranks.
+1. ``div`` (op 3) used the pre-2026-06-13 perturbed form ``x/(y + sign(y)*eps + eps)`` in the chunk kernels (CPU serial + parallel + the GPU CUDA twin) while
+   the canonical ``_safe_div`` is the exact ``x/where(y==0, eps, y)``. The perturbation reaches ~2*eps/y as y -> 0, shifting re-binned MI ranks.
 
-2. ``_materialise_extval_njit`` implemented only ops 0-5; ops 6/7/8 (abs_diff/signed/ratio_abs) fell into
-   the ``else`` branch and were silently computed as ``min(a, b)`` -- selection-altering on any
-   medium/maximal preset reaching the external-validation MI sweep.
+2. ``_materialise_extval_njit`` implemented only ops 0-5; ops 6/7/8 (abs_diff/signed/ratio_abs) fell into the ``else`` branch and were silently computed as
+   ``min(a, b)`` -- selection-altering on any medium/maximal preset reaching the external-validation MI sweep.
 
 Both assertions below FAIL on the pre-fix kernels and pass after.
 """

@@ -1,18 +1,15 @@
 """Hypothesis-driven fuzz of multi-target panel composers.
 
 Goal: catch composer crashes that show up only on rare subsets of
-panel tokens (e.g. some panel needs ≥ 2 classes; some breaks on
-all-zero predictions; PROB_DIST blows up if any class has n=0
-samples after subsampling).
+panel tokens (e.g. some panel needs ≥ 2 classes; some breaks on all-zero predictions; PROB_DIST blows up if any class has n=0 samples after subsampling).
 
 For each of (multiclass / multilabel / LTR) composers, we generate:
 - a random non-empty subset of ALLOWED_*_PANEL_TOKENS as the template
 - a synthetic dataset that's small but valid for that target type
 - assert the composer returns a non-empty FigureSpec without raising
 
-Hypothesis ``settings(max_examples=...)`` keeps each test under a
-few seconds. ``deadline=None`` because compose work + matplotlib
-import time can spike past the default 200ms cap on cold runs.
+Hypothesis ``settings(max_examples=...)`` keeps each test under a few seconds. ``deadline=None`` because compose work + matplotlib import time can spike past
+the default 200ms cap on cold runs.
 """
 
 from __future__ import annotations
@@ -64,8 +61,7 @@ _HSETTINGS = settings(
 
 
 # ----------------------------------------------------------------------------
-# Fixed inputs (do not regenerate per hypothesis example -- composers
-# care about the templates, the fixture stays valid for any subset).
+# Fixed inputs (do not regenerate per hypothesis example -- composers care about the templates, the fixture stays valid for any subset).
 # ----------------------------------------------------------------------------
 
 

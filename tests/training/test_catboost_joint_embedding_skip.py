@@ -1,14 +1,12 @@
 """Regression test for the iter#42 finding:
 
-prepare_dfs_for_catboost_joint received an embedding column (pandas
-object-dtype Series of ndarrays) listed in cat_features. The
+prepare_dfs_for_catboost_joint received an embedding column (pandas object-dtype Series of ndarrays) listed in cat_features. The
 ``_stringify`` step called .astype("string") on it, which:
 1. spent ~32s per call on 800K rows calling repr() on each ndarray
 2. then crashed with ``TypeError: unhashable type: 'numpy.ndarray'`` inside
    ``set(.unique().tolist())`` since ndarrays aren't hashable.
 
-Post-fix: detect the embedding-shape first cell (hasattr 'shape' or non-
-str iterable) and skip with a WARN instead of crashing.
+Post-fix: detect the embedding-shape first cell (hasattr 'shape' or non-str iterable) and skip with a WARN instead of crashing.
 """
 
 from __future__ import annotations
@@ -33,8 +31,7 @@ def test_skip_embedding_column_in_joint_cat_cast(caplog):
     )
 
     with caplog.at_level(logging.WARNING, logger="mlframe.training.pipeline"):
-        # Both real cat + the mis-classified embedding column passed in. The
-        # function must process cat_low normally and skip emb with a WARN.
+        # Both real cat + the mis-classified embedding column passed in. The function must process cat_low normally and skip emb with a WARN.
         prepare_dfs_for_catboost_joint(
             train_df=df,
             val_df=None,

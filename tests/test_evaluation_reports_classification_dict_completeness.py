@@ -1,16 +1,12 @@
-"""Regression test: classification-report dict assembly in evaluation/reports.py no longer drops
-computed aggregates.
+"""Regression test: classification-report dict assembly in evaluation/reports.py no longer drops computed aggregates.
 
-Pre-fix: two call sites in evaluation/reports.py unpacked balanced_accuracy/macro_avgs/(one also
-weighted_avgs) from fast_classification_report() and then silently discarded them -- the assembled
-output dict only ever contained per-class rows + "accuracy" (+ "weighted avg" at the second site).
-Both aggregates were genuinely computed by the kernel, just never surfaced, mirroring
-sklearn.metrics.classification_report's "macro avg"/"weighted avg" rows plus balanced_accuracy.
+Pre-fix: two call sites in evaluation/reports.py unpacked balanced_accuracy/macro_avgs/(one also weighted_avgs) from fast_classification_report() and then
+silently discarded them -- the assembled output dict only ever contained per-class rows + "accuracy" (+ "weighted avg" at the second site). Both aggregates were
+genuinely computed by the kernel, just never surfaced, mirroring sklearn.metrics.classification_report's "macro avg"/"weighted avg" rows plus balanced_accuracy.
 
-Both call sites are private closures nested inside larger functions (not independently importable),
-so this test exercises the fix at the level that IS testable: the fast_classification_report kernel's
-output values, and that sklearn agrees with the macro/weighted/balanced_accuracy numbers now being
-threaded into the dicts (pinning the values themselves, not the private assembly code).
+Both call sites are private closures nested inside larger functions (not independently importable), so this test exercises the fix at the level that IS
+testable: the fast_classification_report kernel's output values, and that sklearn agrees with the macro/weighted/balanced_accuracy numbers now being threaded
+into the dicts (pinning the values themselves, not the private assembly code).
 """
 
 from __future__ import annotations
@@ -33,9 +29,8 @@ def test_fast_classification_report_macro_and_weighted_avgs_match_sklearn():
         y_true, y_pred, nclasses=k
     )
 
-    # These are exactly the values the fixed evaluate_estimators/_report_dict call sites now write
-    # into their output dicts under "balanced_accuracy"/"macro avg"/"weighted avg" -- pre-fix they
-    # were computed here and then thrown away.
+    # These are exactly the values the fixed evaluate_estimators/_report_dict call sites now write into their output dicts under "balanced_accuracy"/"macro
+    # avg"/"weighted avg" -- pre-fix they were computed here and then thrown away.
     sk_bal_acc = balanced_accuracy_score(y_true, y_pred)
     assert abs(float(balanced_accuracy) - sk_bal_acc) < 1e-9
 

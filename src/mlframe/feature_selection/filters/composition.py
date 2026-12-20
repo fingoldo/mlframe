@@ -12,6 +12,7 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._fe_usability_signal import _crit_np_dtype
 
@@ -35,8 +36,7 @@ def _score_pairs(cur_X, top_idx, y, *, discrete_target, mi_estimator, plugin_n_b
             _mi_1d(xi + xj, y, discrete_target=discrete_target, mi_estimator=mi_estimator, plugin_n_bins=plugin_n_bins),
         )
         pair_scores.append((i, j, mi_pair))
-    # Secondary key on (i, j) for deterministic
-    # pair selection across runs when MIs tie.
+    # Secondary key on (i, j) for deterministic pair selection across runs when MIs tie.
     pair_scores.sort(key=lambda kv: (-kv[2], kv[0], kv[1]))
     return pair_scores
 
@@ -65,15 +65,14 @@ def _engineer_top_pairs(
                 optimizer=optimizer,
             )
         except Exception as e:
-            # Was `if verbose: logger.debug(...)`, so a
-            # genuinely-broken pair silently vanished with zero trace under the default (non-verbose)
-            # config. Always log at warning level (not opt-in), with the traceback only under verbose.
+            # Was `if verbose: logger.debug(...)`, so a genuinely-broken pair silently vanished with zero trace under the default (non-verbose) config. Always log at warning
+            # level (not opt-in), with the traceback only under verbose.
             log_throttle(logger, "compose_pair_fe_failed", logging.WARNING, "compose_pair_fe: pair (%d,%d) FE failed: %s", i, j, e, exc_info=verbose)
             continue
         if res is None:
             continue
         engineered = res.transform(xi, xj)
-        if not np.all(np.isfinite(engineered)):
+        if not all_finite(engineered):
             continue
         name = f"r{r + 1}_pair_{cur_names[i]}_{cur_names[j]}_{res.bin_func_name}"
         new_cols.append(engineered)
@@ -103,9 +102,8 @@ def compose_pair_fe(
     Returns
     -------
     dict with keys:
-        ``X_aug`` - final augmented feature matrix (n, p_orig + n_eng)
-        ``names`` - list of column names (orig + ``round{r}_pair{i,j}``)
-        ``rounds`` - list of per-round dicts with ``selected_pairs`` and ``engineered_features`` provenance.
+        ``X_aug`` - final augmented feature matrix (n, p_orig + n_eng) ``names`` - list of column names (orig + ``round{r}_pair{i,j}``) ``rounds`` - list of per-round
+        dicts with ``selected_pairs`` and ``engineered_features`` provenance.
 
     Caution
     -------
@@ -122,17 +120,15 @@ def compose_pair_fe(
         feature_names = [f"x{i}" for i in range(p_orig)]
     else:
         feature_names = list(feature_names)
-        # single_mi_cache below is keyed only by column NAME; a
-        # duplicate name (a realistic pandas artefact after certain joins/concats) would silently alias the
-        # second column's MI to the first one's cached value with no error or warning.
+        # single_mi_cache below is keyed only by column NAME; a duplicate name (a realistic pandas artefact after certain joins/concats) would silently alias the second
+        # column's MI to the first one's cached value with no error or warning.
         if len(set(feature_names)) != len(feature_names):
             raise ValueError(f"compose_pair_fe: feature_names must be unique; got duplicates in {feature_names!r}")
     rounds_log = []
     cur_X = X  # read only until np.column_stack below allocates the grown matrix, so no up-front full copy
     cur_names = feature_names[:]
-    # Columns carried over unchanged from a prior round (every original column, plus any
-    # engineered column added before round r) have a fixed name + fixed data, so their
-    # single-feature MI never changes across rounds - cache by name instead of recomputing.
+    # Columns carried over unchanged from a prior round (every original column, plus any engineered column added before round r) have a fixed name + fixed data, so
+    # their single-feature MI never changes across rounds - cache by name instead of recomputing.
     single_mi_cache: dict[str, float] = {}
 
     for r in range(n_rounds):
@@ -150,8 +146,7 @@ def compose_pair_fe(
                 mi = _mi_1d(xj, y, discrete_target=discrete_target, mi_estimator=mi_estimator, plugin_n_bins=plugin_n_bins)
                 single_mi_cache[name_j] = mi
             single_mi.append((j, mi))
-        # Plugin MI quantises -> ties realistic; secondary
-        # key on feature index for deterministic top-K across runs.
+        # Plugin MI quantises -> ties realistic; secondary key on feature index for deterministic top-K across runs.
         single_mi.sort(key=lambda kv: (-kv[1], kv[0]))
         top_idx = [j for j, _ in single_mi[: 2 * top_k_per_round]]
         if len(top_idx) < 2:
@@ -202,7 +197,7 @@ def _heldout_trivial_mi(x_a, x_b, y, tr, va, *, discrete_target, mi_estimator, p
     if not chosen:
         return 0.0
     feat_va = trivial_pair_features(x_a[va], x_b[va]).get(chosen[0])
-    if feat_va is None or not np.all(np.isfinite(feat_va)):
+    if feat_va is None or not all_finite(feat_va):
         return 0.0
     return float(_mi_1d(feat_va, y[va], discrete_target=discrete_target, mi_estimator=mi_estimator, plugin_n_bins=plugin_n_bins))
 
@@ -268,10 +263,9 @@ def validate_pair_fe_cv(
                 seed=seed + fold_idx,
             )
         except Exception as _fold_exc:
-            # Was a bare `except Exception: res = None` with
-            # zero logging, silently corrupting the honest OOS-uplift statistic whenever a fold genuinely
-            # broke (vs. the expected non-convergence `res is None` return) - indistinguishable from a
-            # clean "no signal in this fold" result. Always log so a systematically-failing fold is visible.
+            # Was a bare `except Exception: res = None` with zero logging, silently corrupting the honest OOS-uplift statistic whenever a fold genuinely broke (vs. the
+            # expected non-convergence `res is None` return) - indistinguishable from a clean "no signal in this fold" result. Always log so a systematically-failing fold is
+            # visible.
             log_throttle(
                 logger,
                 "validate_pair_fe_cv_fold_failed",
@@ -287,7 +281,7 @@ def validate_pair_fe_cv(
             continue
         # Apply to held-out fold.
         eng_va = res.transform(x_a[va], x_b[va])
-        if not np.all(np.isfinite(eng_va)):
+        if not all_finite(eng_va):
             oos_per_fold.append({
                 "fold": fold_idx, "oos_mi": 0.0,
                 "in_fold_mi": res.mi, "ratio": 0.0,

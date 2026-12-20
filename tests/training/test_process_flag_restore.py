@@ -1,6 +1,5 @@
 """Sensor: setup_configuration flips process-wide flags
-(_set_residual_audit_enabled, set_inline_display_mode) but _phase_finalize must
-restore them. Pre-fix the leading comment promised restore but no restore call
+(_set_residual_audit_enabled, set_inline_display_mode) but _phase_finalize must restore them. Pre-fix the leading comment promised restore but no restore call
 site existed -- two back-to-back suites silently inherited the first's flag.
 """
 
@@ -65,9 +64,8 @@ def test_residual_audit_flag_restored_by_finalize():
     _set_residual_audit_enabled(False)
     try:
         ctx = setup_configuration(**_build_minimal_ctx_kwargs())
-        # setup flipped to default True (behavior_config.report_residual_audit default).
-        # In pre-fix, this would stay True forever; post-fix the restore brings it back to False.
-        # Simulate the restore block directly (full suite call is too heavy for this sensor).
+        # setup flipped to default True (behavior_config.report_residual_audit default). In pre-fix, this would stay True forever; post-fix the restore brings it back to
+        # False. Simulate the restore block directly (full suite call is too heavy for this sensor).
         _artifacts = ctx.artifacts or {}
         _restored = _artifacts.pop("_process_flag_prior_residual_audit", None)
         if _restored is not None:
@@ -100,10 +98,9 @@ def test_inline_display_mode_get_set_roundtrip():
 def test_finalize_restores_every_snapshotted_flag():
     """The restore must actually run on the snapshot ``finalize_suite`` is handed.
 
-    This used to grep ``_phase_finalize.py`` for the two snapshot key names. Those names now live in the shared
-    ``_process_flag_scope`` helper (the restore had to be reachable from a ``finally`` at the suite boundary as
-    well, since a suite that raises never reaches finalize), so the grep failed on a code path that restores
-    strictly more than it used to. Calling the restore and observing the flags is the contract either way.
+    This used to grep ``_phase_finalize.py`` for the two snapshot key names. Those names now live in the shared ``_process_flag_scope`` helper (the restore had to
+    be reachable from a ``finally`` at the suite boundary as well, since a suite that raises never reaches finalize), so the grep failed on a code path that
+    restores strictly more than it used to. Calling the restore and observing the flags is the contract either way.
     """
     from mlframe.reporting.renderers.save import get_inline_display_mode, set_inline_display_mode
     from mlframe.training.core._phase_finalize import restore_process_flags

@@ -1,9 +1,7 @@
 """Edge-case and robustness tests for MRMR and helpers.
 
-Each test asserts either CORRECT handling or that the library raises a SPECIFIC,
-documented exception. Per the project rule against masking bugs with guards, an
-edge case that surfaces an unexpected behaviour is annotated with a
-``# !TODO! verify <observed> is intended`` comment rather than swallowed.
+Each test asserts either CORRECT handling or that the library raises a SPECIFIC, documented exception. Per the project rule against masking bugs with guards, an
+edge case that surfaces an unexpected behaviour is annotated with a ``# !TODO! verify <observed> is intended`` comment rather than swallowed.
 
 The 10 edge cases covered:
 
@@ -96,16 +94,12 @@ def test_mrmr_single_feature_X_returns_that_feature():
         mrmr.fit(X, y)
 
     assert mrmr.n_features_in_ == 1
-    # Exactly one RAW input feature is selected, and it is "only". ``support_``
-    # indexes into ``feature_names_in_`` (the raw input columns), so it is the
-    # authoritative check for "which raw features were kept". ``n_features_`` is
-    # NOT asserted here: hinge change-point FE is default-on (fe_hinge_enable=True
-    # since the 2026-06 campaign), so on a single signal-bearing column MRMR may
-    # additionally emit replayable relu legs (``only__relu_gt`` / ``only__relu_lt``)
-    # that legitimately appear in transform() output. n_features_ counts those
-    # engineered columns by design (= len(selected_vars) + n_engineered_out), so
-    # measured n_features_==3 here (raw "only" + 2 hinge legs) is correct, not a
-    # selection bug. The raw-selection invariant is what this edge case guards.
+    # Exactly one RAW input feature is selected, and it is "only". ``support_`` indexes into ``feature_names_in_`` (the raw input columns), so it is the authoritative
+    # check for "which raw features were kept". ``n_features_`` is
+    # NOT asserted here: hinge change-point FE is default-on (fe_hinge_enable=True since the 2026-06 campaign), so on a single signal-bearing column MRMR may
+    # additionally emit replayable relu legs (``only__relu_gt`` / ``only__relu_lt``) that legitimately appear in transform() output. n_features_ counts those
+    # engineered columns by design (= len(selected_vars) + n_engineered_out), so measured n_features_==3 here (raw "only" + 2 hinge legs) is correct, not a selection
+    # bug. The raw-selection invariant is what this edge case guards.
     names = _support_names(mrmr)
     assert names == ["only"]
 
@@ -137,9 +131,8 @@ def test_mrmr_all_constant_column_dropped():
 # 4. NaN in X
 # ---------------------------------------------------------------------------
 def test_mrmr_nan_in_X_native_tolerance():
-    """Current contract: MRMR is NaN-tolerant natively (sparse NaNs in numeric X
-    no longer raise). The screening discretiser treats NaN as a distinct bin, so
-    fit must complete and produce a non-empty support_ on a realistic frame.
+    """Current contract: MRMR is NaN-tolerant natively (sparse NaNs in numeric X no longer raise). The screening discretiser treats NaN as a distinct bin, so fit must
+    complete and produce a non-empty support_ on a realistic frame.
     Prior contract asserted ValueError("NaN|impute"); that was retired when
     Agent A made the inner kernels NaN-aware."""
     rng = np.random.default_rng(RANDOM_SEED)
@@ -152,8 +145,7 @@ def test_mrmr_nan_in_X_native_tolerance():
         warnings.simplefilter("ignore")
         mrmr.fit(X, y)  # must NOT raise on NaN
     names = _support_names(mrmr)
-    # min_features_fallback=1 guarantees at least one column survives even when
-    # screening can't confirm any predictor at the configured confidence floor.
+    # min_features_fallback=1 guarantees at least one column survives even when screening can't confirm any predictor at the configured confidence floor.
     assert len(names) >= 1
 
 
@@ -176,9 +168,7 @@ def test_mrmr_inf_in_X_raises():
 # 6. n < 10 rows
 # ---------------------------------------------------------------------------
 def test_mrmr_n_lt_10_raises():
-    """screen.py line ~201: ``assert len(factors_data) >= 10``. Anything less
-    must surface as AssertionError (or ValueError if a guard is added later).
-    """
+    """screen.py line ~201: ``assert len(factors_data) >= 10``. Anything less must surface as AssertionError (or ValueError if a guard is added later)."""
     rng = np.random.default_rng(RANDOM_SEED)
     X = pd.DataFrame(rng.standard_normal((5, 3)), columns=list("abc"))
     y = (rng.standard_normal(5) > 0).astype(int)
@@ -199,8 +189,7 @@ def test_mrmr_perfectly_correlated_pair_keeps_one():
     """x_1 = x_0 exactly -- MRMR's redundancy term must keep at most one.
 
     Note: the default ``use_simple_mode=True`` is documented as "works very
-    fast but leaves redundant features" (see MRMR.__init__ docstring), so the
-    redundancy contract is checked with ``use_simple_mode=False``.
+    fast but leaves redundant features" (see MRMR.__init__ docstring), so the redundancy contract is checked with ``use_simple_mode=False``.
     """
     rng = np.random.default_rng(RANDOM_SEED)
     x0 = rng.standard_normal(N_ROWS)
@@ -289,9 +278,7 @@ def test_mrmr_clone_preserves_constructor_params():
 # 10. _FIT_CACHE hit replays state
 # ---------------------------------------------------------------------------
 def test_mrmr_fit_cache_hit_replays_state():
-    """Re-fitting on identical (X, y) with cloned MRMR must hit ``_FIT_CACHE``,
-    return quickly, and produce identical ``support_``.
-    """
+    """Re-fitting on identical (X, y) with cloned MRMR must hit ``_FIT_CACHE``, return quickly, and produce identical ``support_``."""
     rng = np.random.default_rng(RANDOM_SEED)
     signal = rng.standard_normal(N_ROWS)
     X = pd.DataFrame(
@@ -315,8 +302,7 @@ def test_mrmr_fit_cache_hit_replays_state():
     first_dt = time.perf_counter() - t0
     first_support = np.asarray(mrmr1.support_).copy()
 
-    # Fresh, unfitted clone -- forces the content-keyed cache path (signature
-    # short-circuit is disabled above).
+    # Fresh, unfitted clone -- forces the content-keyed cache path (signature short-circuit is disabled above).
     mrmr2 = clone(mrmr1)
     assert not hasattr(mrmr2, "support_")
 
@@ -332,7 +318,6 @@ def test_mrmr_fit_cache_hit_replays_state():
 
     second_support = np.asarray(mrmr2.support_)
     np.testing.assert_array_equal(first_support, second_support)
-    # Cache hit must be at least as fast as the cold fit; allow 2x slack for
-    # noisy CI. The point is to detect a full re-fit (which would be 5-50x).
+    # Cache hit must be at least as fast as the cold fit; allow 2x slack for noisy CI. The point is to detect a full re-fit (which would be 5-50x).
     assert second_dt <= max(first_dt * 2.0, 0.5), f"_FIT_CACHE hit did not short-circuit: cold={first_dt:.3f}s, warm={second_dt:.3f}s"
     MRMR._FIT_CACHE.clear()

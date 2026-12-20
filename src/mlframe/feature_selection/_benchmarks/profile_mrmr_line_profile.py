@@ -1,11 +1,9 @@
 """Line-level profiler for a named MRMR method, on synthetic data shaped like the wellbore-100k
 production regime (99401 rows, ~500 mixed numeric/categorical columns).
 
-Use this when cProfile shows a big ``tottime`` (self-time, excluding sub-calls) on a large
-orchestration function with no single dominant callee -- line_profiler pinpoints the actual hot
-line instead of guessing from a static read. It also disambiguates a genuine inline Python
-hotspot from cProfile's blind spot for ``@njit``/GPU-async-kernel time getting folded into the
-calling frame's tottime (see ``_fit_impl_core.py``'s own profiling notes, and CLAUDE.md's "GPU
+Use this when cProfile shows a big ``tottime`` (self-time, excluding sub-calls) on a large orchestration function with no single dominant callee --
+line_profiler pinpoints the actual hot line instead of guessing from a static read. It also disambiguates a genuine inline Python hotspot from cProfile's blind
+spot for ``@njit``/GPU-async-kernel time getting folded into the calling frame's tottime (see ``_fit_impl_core.py``'s own profiling notes, and CLAUDE.md's "GPU
 profiling traps").
 
 Run: ``python -m mlframe.feature_selection._benchmarks.profile_mrmr_line_profile [dotted.path.to.func]``

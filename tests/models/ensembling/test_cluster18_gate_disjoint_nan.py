@@ -1,8 +1,7 @@
 """Cluster 18 regression: the outlier gate still excludes an outlier when members have disjoint NaN rows (audit 2026-11-20, finding 18-F6).
 
-Member A is NaN on the first rows and member B on the last rows. The gate used to keep only rows where every member was finite, which dropped
-all rows, so the median was NaN and the gate silently excluded nothing. Rows are now kept when any member is finite, and the median and MAE
-use the finite cells.
+Member A is NaN on the first rows and member B on the last rows. The gate used to keep only rows where every member was finite, which dropped all rows, so the
+median was NaN and the gate silently excluded nothing. Rows are now kept when any member is finite, and the median and MAE use the finite cells.
 """
 
 import numpy as np

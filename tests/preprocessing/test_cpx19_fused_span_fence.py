@@ -1,8 +1,7 @@
 """CPX19: the fused span-mask + fence-count njit path in is_variable_truly_continuous
 must produce the SAME values_in_span and n_outliers as the original separate numpy passes.
 
-Pins bit-identity of the optimization against the reference numpy expression on the
-edge cases that matter: with-outliers, with-NaN, all-equal, all-NaN.
+Pins bit-identity of the optimization against the reference numpy expression on the edge cases that matter: with-outliers, with-NaN, all-equal, all-NaN.
 """
 
 import numpy as np

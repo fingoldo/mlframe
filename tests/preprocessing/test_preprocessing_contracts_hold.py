@@ -1,14 +1,12 @@
 """Four preprocessing modules promised something their code did not do.
 
-  * `outlier_cap_or_missing` told callers to "apply the returned bounds' equivalent transform to test data"
-    while returning only a DataFrame. There were no bounds to reuse, so the only options were re-running the
-    whole function on the test frame -- recomputing the thresholds from the test distribution, the exact
-    pattern the advice exists to avoid -- or reimplementing a private helper at the call site.
+  * `outlier_cap_or_missing` told callers to "apply the returned bounds' equivalent transform to test data" while returning only a DataFrame. There were no bounds
+    to reuse, so the only options were re-running the whole function on the test frame -- recomputing the thresholds from the test distribution, the exact pattern
+    the advice exists to avoid -- or reimplementing a private helper at the call site.
   * `train_test_support_screen` validated `target_col` and then never read it, so with the default column
     list the target was screened as a categorical feature and the output recommended an encoding for it.
-  * `impute_with_missing_indicator` promised `group_col` "itself is never imputed by this call", but with the
-    default column list a nullable grouping column landed in it: grouped by itself, the NaN group's own stat
-    is NaN, so the apply step filled those rows from the global fallback and silently altered the key.
+  * `impute_with_missing_indicator` promised `group_col` "itself is never imputed by this call", but with the default column list a nullable grouping column
+    landed in it: grouped by itself, the NaN group's own stat is NaN, so the apply step filled those rows from the global fallback and silently altered the key.
   * `apply_rare_category_collapse` used `Series.where`, which raises on a pandas `category` column -- the
     natural input dtype here, since `cleaning.analyse_and_clean_features` produces it automatically. The fit
     half succeeded, so the crash surfaced only at apply time, potentially on the inference frame.

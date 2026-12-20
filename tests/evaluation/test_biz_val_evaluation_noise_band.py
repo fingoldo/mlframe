@@ -54,13 +54,11 @@ def test_is_within_noise_band_false_for_large_delta():
 
 
 def test_biz_val_noise_band_reduces_false_accepts_vs_naive_greedy_selection():
-    """Simulate a greedy selection loop comparing a "candidate" against a "current best" drawn from the
-    SAME score distribution (a true tie: neither is actually better). A naive rule that accepts any positive
-    delta over-accepts noise as signal; gating on the noise band should cut the false-accept rate sharply.
+    """Simulate a greedy selection loop comparing a "candidate" against a "current best" drawn from the SAME score distribution (a true tie: neither is actually
+    better). A naive rule that accepts any positive delta over-accepts noise as signal; gating on the noise band should cut the false-accept rate sharply.
 
-    Ground truth: both candidate and best are 5-fold CV scores with mean 0.850 and per-fold std 0.01 (a
-    realistic small-n CV noise level). Repeated over many independent trials, "candidate beats best" should
-    happen ~50% of the time by chance under a naive rule (it's a coin flip), while the noise-band-gated rule
+    Ground truth: both candidate and best are 5-fold CV scores with mean 0.850 and per-fold std 0.01 (a realistic small-n CV noise level). Repeated over many
+    independent trials, "candidate beats best" should happen ~50% of the time by chance under a naive rule (it's a coin flip), while the noise-band-gated rule
     should call it a tie almost every time.
     """
     rng = np.random.default_rng(42)
@@ -85,26 +83,22 @@ def test_biz_val_noise_band_reduces_false_accepts_vs_naive_greedy_selection():
     naive_rate = naive_accepts / n_trials
     band_rate = band_accepts / n_trials
 
-    # Naive rule is a coin flip on a true tie (~50%); the noise-band rule should suppress
-    # the overwhelming majority of those false accepts. Floor set well below the measured
-    # value (~0.02-0.05) to absorb seed variance while still catching a regression to ~naive.
+    # Naive rule is a coin flip on a true tie (~50%); the noise-band rule should suppress the overwhelming majority of those false accepts. Floor set well below the
+    # measured value (~0.02-0.05) to absorb seed variance while still catching a regression to ~naive.
     assert naive_rate > 0.35, f"sanity: naive accept rate should be near 50% on a true tie, got {naive_rate}"
     assert band_rate < 0.15, f"noise-band accept rate should be far below naive on a true tie, got {band_rate}"
     assert band_rate < naive_rate / 2.0
 
 
 def test_biz_val_cv_score_equivalence_band_bonferroni_controls_search_wide_false_accept_rate():
-    """A long automated selection loop (RFECV/MRMR) runs the noise-band test once per candidate. Each
-    single test is calibrated at ``alpha`` in isolation, but on a null sequence (every candidate is a true
-    tie with the current best) the FAMILY-WISE false-accept probability across the WHOLE search is
-    ``1 - (1 - alpha)^n_comparisons`` under the uncorrected band -- it climbs toward 1 as the search runs
-    longer, even though nothing is actually improving. The opt-in ``n_comparisons`` Bonferroni correction
-    should keep that whole-search false-accept rate bounded near the nominal ``alpha`` instead.
+    """A long automated selection loop (RFECV/MRMR) runs the noise-band test once per candidate. Each single test is calibrated at ``alpha`` in isolation, but on a
+    null sequence (every candidate is a true tie with the current best) the FAMILY-WISE false-accept probability across the WHOLE search is ``1 - (1 -
+    alpha)^n_comparisons`` under the uncorrected band -- it climbs toward 1 as the search runs longer, even though nothing is actually improving. The opt-in
+    ``n_comparisons`` Bonferroni correction should keep that whole-search false-accept rate bounded near the nominal ``alpha`` instead.
 
-    Ground truth: 60 sequential "candidates" per simulated search, each a 5-fold CV score drawn from the SAME
-    distribution as the running best (true tie, no real improvement anywhere in the sequence). A search
-    "false-accepts" if ANY of its 60 candidates crosses the (uncorrected or corrected) noise band. Repeated
-    over many independent simulated searches to estimate each mode's whole-search false-accept rate.
+    Ground truth: 60 sequential "candidates" per simulated search, each a 5-fold CV score drawn from the SAME distribution as the running best (true tie, no real
+    improvement anywhere in the sequence). A search "false-accepts" if ANY of its 60 candidates crosses the (uncorrected or corrected) noise band. Repeated over
+    many independent simulated searches to estimate each mode's whole-search false-accept rate.
     """
     rng = np.random.default_rng(7)
     n_searches = 300
@@ -139,17 +133,15 @@ def test_biz_val_cv_score_equivalence_band_bonferroni_controls_search_wide_false
     uncorrected_rate = uncorrected_search_false_accepts / n_searches
     corrected_rate = corrected_search_false_accepts / n_searches
 
-    # A single-call band is calibrated per-comparison, not per-search: over 60 sequential null comparisons the
-    # whole-search false-accept probability (search "wins" if ANY of the 60 candidates clears the band) climbs
-    # to roughly 20-28% (measured across seeds 7/11/23/101), far above the nominal per-test alpha=0.05. The
-    # Bonferroni-corrected band (dividing alpha by n_comparisons=60 before computing the band) now brings that
-    # whole-search rate to 0-1%, at or below the nominal alpha.
+    # A single-call band is calibrated per-comparison, not per-search: over 60 sequential null comparisons the whole-search false-accept probability (search "wins" if
+    # ANY of the 60 candidates clears the band) climbs to roughly 20-28% (measured across seeds 7/11/23/101), far above the nominal per-test alpha=0.05. The
+    # Bonferroni-corrected band (dividing alpha by n_comparisons=60 before computing the band) now brings that whole-search rate to 0-1%, at or below the nominal
+    # alpha.
     #
-    # Both numbers were roughly 2-3x higher while the band was under-wide in two independent ways: a normal
-    # quantile applied to a standard error estimated from 5 folds (uncorrected 60-67%, corrected 28-36%), and a
-    # one-mean band applied to a difference of two means. The old thresholds here pinned that, and the note they
-    # carried -- that the correction "does not fully restore it to alpha" -- described those two defects rather
-    # than a limitation of Bonferroni. With an honest band the correction does what it claims.
+    # Both numbers were roughly 2-3x higher while the band was under-wide in two independent ways: a normal quantile applied to a standard error estimated from 5
+    # folds (uncorrected 60-67%, corrected 28-36%), and a one-mean band applied to a difference of two means. The old thresholds here pinned that, and the note they
+    # carried -- that the correction "does not fully restore it to alpha" -- described those two defects rather than a limitation of Bonferroni. With an honest band
+    # the correction does what it claims.
     assert uncorrected_rate > 0.15, f"uncorrected whole-search false-accept rate should be high after 60 null comparisons, got {uncorrected_rate}"
     assert corrected_rate <= alpha, f"Bonferroni-corrected whole-search false-accept rate should be at or below the nominal alpha, got {corrected_rate}"
     assert corrected_rate < uncorrected_rate * 0.20, "Bonferroni correction should cut the whole-search false-accept rate by roughly an order of magnitude"

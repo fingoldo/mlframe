@@ -1,12 +1,10 @@
 """Unit + biz_value tests for the MoE selection gate (``_moe_gate.MoESelectionGate``).
 
-The gate takes validation-split expert predictions (composite / raw-y / lag failsafe) + true y (+ optional
-groups), LEARNS a per-group (fallback: global) choice, and routes at predict time with a hard guarantee: on
-the selection split the deployed prediction is never worse, in expectation, than the lag failsafe where lag
-is available -- and, at ``shrink_rtol == 0``, never worse than ANY single expert. The unit tests pin the
-argmin selection, the tie / shrink / fallback rules, and the degenerate cases; the biz_value test proves the
-gate's HELD-OUT (disjoint-split) RMSE beats every single expert and always-composite on a synthetic where
-composite wins on some groups and lag on others, and is never worse than lag on any lag-defined group.
+The gate takes validation-split expert predictions (composite / raw-y / lag failsafe) + true y (+ optional groups), LEARNS a per-group (fallback: global)
+choice, and routes at predict time with a hard guarantee: on the selection split the deployed prediction is never worse, in expectation, than the lag failsafe
+where lag is available -- and, at ``shrink_rtol == 0``, never worse than ANY single expert. The unit tests pin the argmin selection, the tie / shrink / fallback
+rules, and the degenerate cases; the biz_value test proves the gate's HELD-OUT (disjoint-split) RMSE beats every single expert and always-composite on a
+synthetic where composite wins on some groups and lag on others, and is never worse than lag on any lag-defined group.
 """
 
 from __future__ import annotations

@@ -129,10 +129,9 @@ def test_registered_in_registry():
 
 
 def test_facade_spearman_floor_kwarg_deprecated_and_aliased_to_fidelity_floor():
-    """Iter18 rename sentinel at the FACADE level: ``ShapProxiedFS(spearman_floor=...)`` must still
-    work but emit a DeprecationWarning at fit-time. Setting BOTH ``fidelity_floor`` and
-    ``spearman_floor`` on the facade must raise ``ValueError``. The legacy kwarg flows into the
-    same gate as the new name (verified via the report's ``fidelity_floor`` field)."""
+    """Iter18 rename sentinel at the FACADE level: ``ShapProxiedFS(spearman_floor=...)`` must still work but emit a DeprecationWarning at fit-time. Setting BOTH
+    ``fidelity_floor`` and ``spearman_floor`` on the facade must raise ``ValueError``. The legacy kwarg flows into the same gate as the new name (verified via the
+    report's ``fidelity_floor`` field)."""
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 
     rng = np.random.default_rng(0)
@@ -158,12 +157,9 @@ def test_facade_spearman_floor_kwarg_deprecated_and_aliased_to_fidelity_floor():
         n_jobs=1,
     )
     assert sel.spearman_floor == 0.55
-    # iter18 (commit 63a296fd): ``fidelity_floor`` defaults to the ``None`` unset
-    # sentinel, not the literal 0.5 -- this preserves sklearn ``clone()`` identity
-    # and lets the both-floors-set conflict be detected via ``fidelity_floor is not
-    # None`` (an explicit ``fidelity_floor=0.5`` is no longer mistaken for the
-    # default). The EFFECTIVE default is unchanged at 0.5: ``effective_floor =
-    # self.fidelity_floor if self.fidelity_floor is not None else 0.5`` at fit time.
+    # iter18 (commit 63a296fd): ``fidelity_floor`` defaults to the ``None`` unset sentinel, not the literal 0.5 -- this preserves sklearn ``clone()`` identity and
+    # lets the both-floors-set conflict be detected via ``fidelity_floor is not None`` (an explicit ``fidelity_floor=0.5`` is no longer mistaken for the default). The
+    # EFFECTIVE default is unchanged at 0.5: ``effective_floor = self.fidelity_floor if self.fidelity_floor is not None else 0.5`` at fit time.
     assert sel.fidelity_floor is None
 
     # Fit emits the deprecation warning AND the legacy value reaches the trust report.
@@ -171,8 +167,7 @@ def test_facade_spearman_floor_kwarg_deprecated_and_aliased_to_fidelity_floor():
         sel.fit(X, y)
     assert sel.shap_proxy_report_["trust"]["fidelity_floor"] == 0.55
 
-    # Setting both raises at fit-time (we can't catch it at __init__ without breaking sklearn's
-    # "no validation in __init__" rule).
+    # Setting both raises at fit-time (we can't catch it at __init__ without breaking sklearn's "no validation in __init__" rule).
     sel_both = ShapProxiedFS(
         classification=True,
         metric="brier",

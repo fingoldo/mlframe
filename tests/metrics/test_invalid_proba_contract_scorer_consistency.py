@@ -1,12 +1,10 @@
 """Regression (wave6 P2): invalid-probability handling must be consistent across the standalone metrics, the
 brier_and_precision model-selection scorer, and the fused report block.
 
-- brier_and_precision_score: fast_brier_score_loss returns NaN on out-of-[0,1] probs; `NaN > threshold` is False,
-  so the invalid model slipped through the gate and the scorer returned NaN (or precision - NaN), silently
-  changing which model an sklearn search selects. It must return 0.0 (hard fail) instead.
-- fast_binary_probability_metrics_block: previously CLAMPED out-of-range scores to [1e-15, 1-1e-15] and reported a
-  plausible Brier/log_loss, diverging from the standalone kernels that return NaN. It must now return an all-NaN
-  block on invalid scores.
+- brier_and_precision_score: fast_brier_score_loss returns NaN on out-of-[0,1] probs; `NaN > threshold` is False, so the invalid model slipped through the gate
+  and the scorer returned NaN (or precision - NaN), silently changing which model an sklearn search selects. It must return 0.0 (hard fail) instead.
+- fast_binary_probability_metrics_block: previously CLAMPED out-of-range scores to [1e-15, 1-1e-15] and reported a plausible Brier/log_loss, diverging from the
+  standalone kernels that return NaN. It must now return an all-NaN block on invalid scores.
 """
 
 import numpy as np

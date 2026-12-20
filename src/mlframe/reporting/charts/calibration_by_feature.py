@@ -1,15 +1,13 @@
 """Per-feature calibration: reliability + ECE conditioned on quantile bins of a continuous feature.
 
-A single pooled reliability curve can look fine while the model is calibrated for low feature values yet
-over-confident for high ones -- the miscalibration cancels in the pooled average. This composer slices
-``(y_true, y_score)`` by QUANTILE bins of a continuous feature, builds a reliability curve + ECE per
-feature-bin, and surfaces the MAX-MIN ECE across feature-bins as a "calibration heterogeneity" metric.
-It complements the categorical subgroup-calibration fairness chart by conditioning on a CONTINUOUS feature.
+A single pooled reliability curve can look fine while the model is calibrated for low feature values yet over-confident for high ones -- the miscalibration
+cancels in the pooled average. This composer slices ``(y_true, y_score)`` by QUANTILE bins of a continuous feature, builds a reliability curve + ECE per
+feature-bin, and surfaces the MAX-MIN ECE across feature-bins as a "calibration heterogeneity" metric. It complements the categorical subgroup-calibration
+fairness chart by conditioning on a CONTINUOUS feature.
 
 Layout: a small-multiples row of mini reliability curves (one per feature-bin, shared axes) over the shared
-diagonal, plus an ECE-vs-feature-bin line showing whether calibration degrades across the feature's range.
-Degenerate bins (single-class / too few rows / no populated prob-bin) are annotated and skipped. NaN feature
-values are dropped.
+diagonal, plus an ECE-vs-feature-bin line showing whether calibration degrades across the feature's range. Degenerate bins (single-class / too few rows / no
+populated prob-bin) are annotated and skipped. NaN feature values are dropped.
 
 Efficiency: O(n) total. Feature-bin assignment is a single ``np.quantile`` + ``np.searchsorted``; each kept bin
 is binned by the shared ``fast_calibration_binning`` njit path on its contiguous slice. Huge bins are subsampled
@@ -42,16 +40,14 @@ _BIN_SUBSAMPLE_CAP: int = 200_000
 # the shared palette never reaches this chart. See the same note in fairness_calibration.
 
 
-# The two private aliases that used to sit here added no behaviour -- dead indirection left by an earlier
-# consolidation. Call sites use the public names directly.
+# The two private aliases that used to sit here added no behaviour -- dead indirection left by an earlier consolidation. Call sites use the public names directly.
 
 
 def _het_traffic_light(gap: float, noise_floor: float = 0.0) -> str:
     """green/amber/red on the MAX-MIN ECE spread across feature bins, graded against this data's own noise floor.
 
-    Feature bins are equal-population by construction, but a caller can supply their own edges and the last bin of
-    a skewed feature is routinely far thinner than the rest. A gap inside the floor that the thinnest bin imposes
-    says nothing about whether calibration actually varies with the feature.
+    Feature bins are equal-population by construction, but a caller can supply their own edges and the last bin of a skewed feature is routinely far thinner than
+    the rest. A gap inside the floor that the thinnest bin imposes says nothing about whether calibration actually varies with the feature.
     """
     if not np.isfinite(gap):
         return "n/a"
@@ -92,10 +88,9 @@ def _per_bin_ece(
 ):
     """Core: drop non-finite rows, quantile-bin by feature, compute a reliability curve + ECE per kept bin.
 
-    Returns ``(records, skipped)`` where ``records`` is a list of dicts
-    ``{label, center, n, fp, ft, ece, color}`` (one per non-degenerate bin, in feature order) and ``skipped``
-    a list of human-readable degenerate-bin notes. O(n): one quantile + searchsorted, each kept bin binned by
-    the shared njit path on its contiguous slice (subsampled above the cap).
+    Returns ``(records, skipped)`` where ``records`` is a list of dicts ``{label, center, n, fp, ft, ece, color}`` (one per non-degenerate bin, in feature order)
+    and ``skipped`` a list of human-readable degenerate-bin notes. O(n): one quantile + searchsorted, each kept bin binned by the shared njit path on its contiguous
+    slice (subsampled above the cap).
     """
     yt = np.asarray(y_true, dtype=np.float64).ravel()
     ys = np.asarray(y_score, dtype=np.float64).ravel()
@@ -137,9 +132,8 @@ def _per_bin_ece(
         fp, ft, _plugin_ece = pts
         # The plug-in binned ECE is POSITIVELY biased: acc_b is a noisy Bernoulli rate, and Jensen on the absolute
         # value inflates E|conf_b - acc_b| by the per-bin sampling noise. Feature bins differ in size, so that bias
-        # differs per bin and the heterogeneity headline below ends up reading sample size rather than calibration.
-        # The sibling calibration_drift module already switched to the debiased estimator; this was the call site
-        # it missed.
+        # differs per bin and the heterogeneity headline below ends up reading sample size rather than calibration. The sibling calibration_drift module already switched
+        # to the debiased estimator; this was the call site it missed.
         ece = float(compute_ece_debiased(by.astype(np.float64), bs, n_prob_bins))
         records.append({
             "label": label, "center": center, "n": bn,
@@ -159,9 +153,8 @@ def compute_calibration_by_feature_heterogeneity(
 ) -> Mapping[str, object]:
     """Per-feature-bin ECE dict + MAX-MIN heterogeneity gap + traffic-light, without building a figure.
 
-    Returns ``{"per_bin_ece": {label: ece}, "bin_centers": {label: center}, "heterogeneity": float,
-    "traffic_light": str, "skipped": [...]}``. The figure composer is the visual surface; this is the headless
-    metric the biz_value test + the suite metrics dict consume. ``heterogeneity`` is NaN with <2 usable bins.
+    Returns ``{"per_bin_ece": {label: ece}, "bin_centers": {label: center}, "heterogeneity": float, "traffic_light": str, "skipped": [...]}``. The figure composer
+    is the visual surface; this is the headless metric the biz_value test + the suite metrics dict consume. ``heterogeneity`` is NaN with <2 usable bins.
     """
     records, skipped = _per_bin_ece(
         y_true, y_score, np.asarray(feature_values),
@@ -203,13 +196,12 @@ def compose_calibration_by_feature_figure(
 ) -> FigureSpec:
     """Small-multiples reliability per feature-bin + an ECE-vs-feature-bin line, with the calibration-heterogeneity metric.
 
-    Rows are quantile-binned on ``feature_values`` (a continuous feature). For each bin a reliability curve + standard
-    ECE are computed over that bin's rows; the top row shows one mini reliability curve per feature-bin over the shared
-    perfect-calibration diagonal (shared axes), and the bottom panel plots per-bin ECE against the feature-bin so the
-    operator sees whether calibration DEGRADES across the feature's range. The MAX-MIN ECE across bins is the
-    "calibration heterogeneity" metric (annotated with a traffic-light: < {green} green, < {red} amber, else red). A
-    large value means the model is calibrated UNEVENLY across the feature -- a failure a single pooled reliability curve
-    hides. Degenerate bins (single-class / too few rows / constant feature) are listed in the title and excluded.
+    Rows are quantile-binned on ``feature_values`` (a continuous feature). For each bin a reliability curve + standard ECE are computed over that bin's rows; the
+    top row shows one mini reliability curve per feature-bin over the shared perfect-calibration diagonal (shared axes), and the bottom panel plots per-bin ECE
+    against the feature-bin so the operator sees whether calibration DEGRADES across the feature's range. The MAX-MIN ECE across bins is the "calibration
+    heterogeneity" metric (annotated with a traffic-light: < {green} green, < {red} amber, else red). A large value means the model is calibrated UNEVENLY across
+    the feature -- a failure a single pooled reliability curve hides. Degenerate bins (single-class / too few rows / constant feature) are listed in the title and
+    excluded.
 
     O(n): one ``np.quantile`` + ``np.searchsorted`` for bin assignment, each kept bin binned by the shared njit path.
     """
@@ -258,10 +250,9 @@ def compose_calibration_by_feature_figure(
         ylabel="ECE (lower = better calibrated)",
     )
 
-    # Deliberately RAGGED, not packed: row 0 is a strip of per-bin reliability minis and row 1 is one summary line
-    # spanning the width. ``pack_panels`` only makes RECTANGULAR grids, so routing this through it would pad row 1
-    # with empty cells and shrink the summary to 1/N of the width. Both renderers iterate rows independently
-    # (verified on both backends), so a short row is legal -- it is a wide panel, not a missing one.
+    # Deliberately RAGGED, not packed: row 0 is a strip of per-bin reliability minis and row 1 is one summary line spanning the width. ``pack_panels`` only makes
+    # RECTANGULAR grids, so routing this through it would pad row 1 with empty cells and shrink the summary to 1/N of the width. Both renderers iterate rows
+    # independently (verified on both backends), so a short row is legal -- it is a wide panel, not a missing one.
     panels: Tuple[Tuple[PanelSpec, ...], ...] = (
         tuple(mini_panels),
         (ece_line,),

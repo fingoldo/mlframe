@@ -1,14 +1,12 @@
 """Tests for Fix 2: post_calibrate_model never fits on test rows.
 
-The pre-fix code sliced ``test_probs[:calib_set_size]`` and fit the meta-calibrator on it -- the calibrator
-ingested test-set rows, tuned to them, and the residual test report was no longer an honest holdout (selection bias
-via tuning surface). The fix:
+The pre-fix code sliced ``test_probs[:calib_set_size]`` and fit the meta-calibrator on it -- the calibrator ingested test-set rows, tuned to them, and the
+residual test report was no longer an honest holdout (selection bias via tuning surface). The fix:
 
 1. Drops the test-slice fit path entirely; binary path now requires either ``calib_probs+calib_target`` (OOF-train
    probs preferred) OR ``model.oof_probs`` stamped by the trainer.
-2. Adds an explicit guard: if ``calib_idx`` is passed AND any row in it overlaps with ``test_idx``, raise
-   ``ValueError("calibration must not touch test_idx rows; got <N> test rows in calibrator input")`` before any
-   ``.fit(...)`` call.
+2. Adds an explicit guard: if ``calib_idx`` is passed AND any row in it overlaps with ``test_idx``, raise ``ValueError("calibration must not touch test_idx
+   rows; got <N> test rows in calibrator input")`` before any ``.fit(...)`` call.
 
 These tests cover both branches of the guard plus the clean-OOF happy path.
 """
@@ -23,8 +21,7 @@ import pytest
 
 
 class _StubMetaModel:
-    """Minimal stand-in for the CatBoost meta-calibrator: records the (X, y) it was fit on so the test can assert
-    the fit input never includes test rows."""
+    """Minimal stand-in for the CatBoost meta-calibrator: records the (X, y) it was fit on so the test can assert the fit input never includes test rows."""
 
     def __init__(self):
         self.fit_X = None
@@ -160,11 +157,9 @@ def test_clean_oof_calib_fits_without_assertion():
 
 
 def test_oof_fallback_uses_stamped_oof_target_not_positional_slice():
-    """OOF-fallback calibration must pair OOF probs with the train-aligned
-    ``model.oof_target`` (cross_val_predict row order), NOT the leading-N rows
-    of ``target_series``. The positional slice is correct only when train is the
-    leading contiguous block; under a shuffled / group-aware split it fits the
-    calibrator on mismatched (prob, label) pairs."""
+    """OOF-fallback calibration must pair OOF probs with the train-aligned ``model.oof_target`` (cross_val_predict row order), NOT the leading-N rows of
+    ``target_series``. The positional slice is correct only when train is the leading contiguous block; under a shuffled / group-aware split it fits the calibrator
+    on mismatched (prob, label) pairs."""
     from mlframe.training.evaluation import post_calibrate_model
 
     rng = np.random.default_rng(7)
@@ -181,8 +176,7 @@ def test_oof_fallback_uses_stamped_oof_target_not_positional_slice():
     oof_probs = rng.uniform(size=(M, 2))
     oof_target = np.arange(M) % 2  # train-aligned labels: mixed 0/1
 
-    # target_series leading M rows are DELIBERATELY all 0: if the buggy
-    # positional slice target_series.iloc[:M] were used, fit_y would be all-0.
+    # target_series leading M rows are DELIBERATELY all 0: if the buggy positional slice target_series.iloc[:M] were used, fit_y would be all-0.
     full = np.ones(n_total, dtype=int)
     full[:M] = 0
     target_series = pd.Series(full)

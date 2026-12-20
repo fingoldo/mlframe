@@ -36,11 +36,9 @@ class Leaderboard:
 
     Store the score table and per-task weights (default 1.0), then build ranks.
 
-    ``allow_partial``: bypass ``_partial_table_guard`` for methods with no NaN-fill strategy
-    of their own (see its docstring) -- for deliberate back-compat callers ONLY (e.g. an
-    explicit "skip" imputation policy reproducing the pre-fix pandas skipna=True bias for
-    A/B comparison). Everyone else should go through ``elect_all``/``rank_all``'s
-    ``PARTIAL_METHODS`` filter instead of setting this.
+    ``allow_partial``: bypass ``_partial_table_guard`` for methods with no NaN-fill strategy of their own (see its docstring) -- for deliberate back-compat callers
+    ONLY (e.g. an explicit "skip" imputation policy reproducing the pre-fix pandas skipna=True bias for A/B comparison). Everyone else should go through
+    ``elect_all``/``rank_all``'s ``PARTIAL_METHODS`` filter instead of setting this.
     """
 
     from ._rules import (  # type: ignore[misc]  # class-scoped import binds these functions as unbound methods; mypy doesn't model this pattern
@@ -70,10 +68,9 @@ class Leaderboard:
         partial_fill: str = "min",
     ):
         self.allow_partial = allow_partial
-        # How the score-based rules (mean / optimality-gap) fill a model's missing task. "min" (default) gives it the
-        # task's WORST observed score; "median" is the historical behaviour, which credited a model that crashed or
-        # timed out on a task with a median result there - so a model missing the two hardest tasks could beat one
-        # that ran everywhere and scored below median on them. The filled cells are listed in ``imputed_cells_``.
+        # How the score-based rules (mean / optimality-gap) fill a model's missing task. "min" (default) gives it the task's WORST observed score; "median" is the
+        # historical behaviour, which credited a model that crashed or timed out on a task with a median result there - so a model missing the two hardest tasks could
+        # beat one that ran everywhere and scored below median on them. The filled cells are listed in ``imputed_cells_``.
         if partial_fill not in ("min", "median"):
             raise ValueError(f"Leaderboard: partial_fill must be 'min' or 'median', got {partial_fill!r}")
         self.partial_fill = partial_fill
@@ -88,26 +85,23 @@ class Leaderboard:
 
         self.weights = pd.Series(index=self.tasks, data=1.0)
         weight_dict = weights or {}
-        # A typo'd/nonexistent task key would otherwise silently enlarge self.weights via pandas
-        # .loc, inflating weights.sum() (the mean_ranking/optimality_gap_ranking denominator) with a
-        # bogus entry that never multiplies anything in the numerator -- a silent score-magnitude bug.
+        # A typo'd/nonexistent task key would otherwise silently enlarge self.weights via pandas .loc, inflating weights.sum() (the mean_ranking/optimality_gap_ranking
+        # denominator) with a bogus entry that never multiplies anything in the numerator -- a silent score-magnitude bug.
         unknown_tasks = set(weight_dict) - set(self.tasks)
         if unknown_tasks:
             raise ValueError(f"Leaderboard: weights key(s) {sorted(unknown_tasks)} do not match any table column (tasks: {self.tasks}).")
         for task, weight in weight_dict.items():
             self.weights.loc[task] = weight
-        # mean_ranking(mean_type="arithmetic") / optimality_gap_ranking both divide by
-        # self.weights.sum() -- an all-zero-weights Leaderboard (a legal Dict[str, float]) would
-        # otherwise silently produce inf/NaN scores for every model instead of raising.
+        # mean_ranking(mean_type="arithmetic") / optimality_gap_ranking both divide by self.weights.sum() -- an all-zero-weights Leaderboard (a legal Dict[str, float])
+        # would otherwise silently produce inf/NaN scores for every model instead of raising.
         if self.weights.sum() <= 0:
             raise ValueError(f"Leaderboard: weights must sum to a positive value; got {self.weights.sum()!r} from {weight_dict!r}.")
 
         self.models = self.table.index.tolist()
         self.n_models = len(self.models)
-        # Every _rules.py/_cw.py method does self.ranks.loc[model] expecting a 1-D Series; a
-        # duplicated model name returns a 2-D DataFrame instead and silently corrupts every pairwise
-        # comparison. data_processing.py's preprocess_glue/preprocess_sglue already dedupe for exactly
-        # this reason -- a caller who skips that step (or merges two tables) hits this directly.
+        # Every _rules.py/_cw.py method does self.ranks.loc[model] expecting a 1-D Series; a duplicated model name returns a 2-D DataFrame instead and silently corrupts
+        # every pairwise comparison. data_processing.py's preprocess_glue/preprocess_sglue already dedupe for exactly this reason -- a caller who skips that step (or
+        # merges two tables) hits this directly.
         if not self.table.index.is_unique:
             dupes = self.table.index[self.table.index.duplicated()].unique().tolist()
             raise ValueError(
@@ -123,15 +117,10 @@ class Leaderboard:
 
     def build_ranks(self):
         """(Re)compute ``self.ranks``/``self.max_ranks`` from ``self.table`` and invalidate any cached majority graph."""
-        # Perf split: the prior single-step build_ranks ALWAYS
-        # materialised the n_models x n_models majority_graph, which is the
-        # dominant cost on wide tables (10k features = 100M entries / ~800MB
-        # at float64, recomputed per Leaderboard rebuild). The majority_graph
-        # is only consumed by copeland_ranking() / minimax_ranking() / their
-        # election variants. The default RFECV path uses borda_ranking() /
-        # mean_ranking() / dowdall_ranking() which need only self.ranks.
-        # Lazy-build the graph in _ensure_majority_graph() called from the
-        # graph-using methods.
+        # Perf split: the prior single-step build_ranks ALWAYS materialised the n_models x n_models majority_graph, which is the dominant cost on wide tables (10k
+        # features = 100M entries / ~800MB at float64, recomputed per Leaderboard rebuild). The majority_graph is only consumed by copeland_ranking() / minimax_ranking()
+        # / their election variants. The default RFECV path uses borda_ranking() / mean_ranking() / dowdall_ranking() which need only self.ranks. Lazy-build the graph in
+        # _ensure_majority_graph() called from the graph-using methods.
 
         self.ranks = self.table.rank(method="min", ascending=False)
         self.max_ranks = self.table.rank(method="max", ascending=False)
@@ -147,9 +136,8 @@ class Leaderboard:
         self.majority_graph = None
 
     def _ensure_majority_graph(self):
-        """Lazy-construct the n_models x n_models majority graph. Idempotent
-        once self.majority_graph is non-None for the current ranks state.
-        Reset by build_ranks() (which sets self.majority_graph = None)."""
+        """Lazy-construct the n_models x n_models majority graph. Idempotent once self.majority_graph is non-None for the current ranks state. Reset by build_ranks()
+        (which sets self.majority_graph = None)."""
         if self.majority_graph is not None:
             return
         # One pass per model: the weighted-below and weighted-above sums are computed once and reused for the win and tie tests (42-F9).
@@ -275,8 +263,7 @@ class Leaderboard:
         """Rank models within each ``task_groups`` group (a partition of ``self.tasks``) via ``ranking_method``, then wrap the per-group scores as a new :class:`Leaderboard`."""
         group_merged: list = list(itertools.chain.from_iterable(task_groups.values()))
         group_set, group_counts = np.unique(group_merged, return_counts=True)
-        # assert -> ValueError: an assert-based check silently disappears under -O, letting
-        # partition violations produce wrong meta-tables with no error at all.
+        # assert -> ValueError: an assert-based check silently disappears under -O, letting partition violations produce wrong meta-tables with no error at all.
         if set(group_set) != set(self.tasks):
             raise ValueError(f"get_meta_leaderboard: group partition tasks {set(group_set)} " f"do not match self.tasks {set(self.tasks)}.")
         if group_counts.max() != 1:

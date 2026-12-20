@@ -1,8 +1,7 @@
 """Audit 2026-11-20 finding 06-F5: the decorrelator's dropped set on constant and all-NaN columns matches the loop.
 
-A constant column and a column with NaNs both have NaN correlation with everything, so neither can be dropped by the
-threshold rule. The vectorised production fit must agree with the double-loop reference on exactly those inputs, and must
-not drop a column because its correlation is undefined.
+A constant column and a column with NaNs both have NaN correlation with everything, so neither can be dropped by the threshold rule. The vectorised production
+fit must agree with the double-loop reference on exactly those inputs, and must not drop a column because its correlation is undefined.
 """
 
 import numpy as np

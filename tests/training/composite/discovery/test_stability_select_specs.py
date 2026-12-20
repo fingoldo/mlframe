@@ -18,9 +18,8 @@ class _Spec:
 
 
 class _FakeDiscovery:
-    """Deterministic fake: ``genuine`` always selected; noise specs selected
-    only when the subsample's first row index is even (~half the replicates) so
-    their selection frequency lands well below the threshold."""
+    """Deterministic fake: ``genuine`` always selected; noise specs selected only when the subsample's first row index is even (~half the replicates) so their
+    selection frequency lands well below the threshold."""
 
     def __init__(self) -> None:
         self.specs_ = []
@@ -28,10 +27,8 @@ class _FakeDiscovery:
     def fit(self, df, target, feature_cols, train_idx):
         """Fit."""
         names = ["genuine"]
-        # Noise inclusion keyed on a property of the subsample -> varies across
-        # replicates but is deterministic given the subsample. The subsample
-        # sum's parity / mod is effectively a coin flip across random draws, so
-        # each noise spec lands near ~50% selection -- below the 0.6 threshold.
+        # Noise inclusion keyed on a property of the subsample -> varies across replicates but is deterministic given the subsample. The subsample sum's parity / mod is
+        # effectively a coin flip across random draws, so each noise spec lands near ~50% selection -- below the 0.6 threshold.
         s = int(np.asarray(train_idx).sum()) % (2**32)
         coin = np.random.default_rng(s)
         if coin.random() < 0.4:
@@ -198,14 +195,10 @@ def test_subsample_is_index_subset_no_frame_copy():
 
 
 def test_biz_val_stability_keeps_genuine_drops_noise():
-    """On data with ONE genuine composite base (a near-copy of y whose residual
-    ``y - base`` still carries LEARNABLE signal from another feature) plus pure-
-    noise features, the genuine composite spec attains a high selection frequency
-    across subsample replicates while specs built on noise features fall below the
-    threshold and are dropped. Because the residual is genuinely learnable the
-    near-copy increment-learnability precheck EXEMPTS the base from the near-copy-
-    of-y drop, so the genuine composite legitimately survives. Floor 0.8 on the
-    genuine frequency; measured ~1.0."""
+    """On data with ONE genuine composite base (a near-copy of y whose residual ``y - base`` still carries LEARNABLE signal from another feature) plus pure-noise
+    features, the genuine composite spec attains a high selection frequency across subsample replicates while specs built on noise features fall below the threshold
+    and are dropped. Because the residual is genuinely learnable the near-copy increment-learnability precheck EXEMPTS the base from the near-copy-of-y drop, so the
+    genuine composite legitimately survives. Floor 0.8 on the genuine frequency; measured ~1.0."""
     pd = pytest.importorskip("pandas")
     from mlframe.training.composite import CompositeTargetDiscovery
     from mlframe.training.configs import CompositeTargetDiscoveryConfig

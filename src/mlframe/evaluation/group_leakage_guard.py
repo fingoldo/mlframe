@@ -1,11 +1,9 @@
 """Runtime assertion that a CV split never places the same group's rows on both sides of a fold.
 
-A classic silent leakage bug: a plain (non-grouped) KFold over a child/nested table where multiple rows share
-a parent entity key lets the model learn per-entity artifacts (a Home-Credit writeup's example: repeated
-``AMT_INSTALMENT`` values within a loan let the model memorize "this exact value -> this target" across the
-fold boundary) -- CV looks great, LB doesn't move, because the "signal" never generalizes past the leaked
-entity identity. This is a mandatory, cheap runtime check for any nested/child-table OOF featurizer: assert
-that no group id appears in both the train and test index sets of any fold.
+A classic silent leakage bug: a plain (non-grouped) KFold over a child/nested table where multiple rows share a parent entity key lets the model learn
+per-entity artifacts (a Home-Credit writeup's example: repeated ``AMT_INSTALMENT`` values within a loan let the model memorize "this exact value -> this target"
+across the fold boundary) -- CV looks great, LB doesn't move, because the "signal" never generalizes past the leaked entity identity. This is a mandatory, cheap
+runtime check for any nested/child-table OOF featurizer: assert that no group id appears in both the train and test index sets of any fold.
 """
 from __future__ import annotations
 
@@ -38,19 +36,16 @@ def assert_no_group_leakage(
     groups
         ``(n_samples,)`` group/entity id per row, aligned to the indices used in ``cv_splits``.
     near_duplicate_features
-        Opt-in extension. ``(n_samples, n_features)`` numeric feature matrix, aligned to ``groups``/the indices
-        used in ``cv_splits``. When given, an additional check flags folds where a test row has a near-identical
-        neighbor (by ``near_duplicate_metric``) in the train split -- the case where no explicit group id column
-        exists but rows still share a parent entity implicitly (e.g. duplicated/near-duplicated records, or
-        multiple snapshots of the same underlying entity re-scaled/re-encoded differently). Left ``None``
-        (default), this whole code path is skipped and behavior is bit-identical to the pre-extension function.
+        Opt-in extension. ``(n_samples, n_features)`` numeric feature matrix, aligned to ``groups``/the indices used in ``cv_splits``. When given, an additional check
+        flags folds where a test row has a near-identical neighbor (by ``near_duplicate_metric``) in the train split -- the case where no explicit group id column
+        exists but rows still share a parent entity implicitly (e.g. duplicated/near-duplicated records, or multiple snapshots of the same underlying entity
+        re-scaled/re-encoded differently). Left ``None`` (default), this whole code path is skipped and behavior is bit-identical to the pre-extension function.
     near_duplicate_metric
         Distance metric passed to ``sklearn.neighbors.NearestNeighbors`` -- ``"euclidean"`` (default) or
         ``"cosine"``. Only used when ``near_duplicate_features`` is given.
     near_duplicate_threshold
-        Cosine-similarity threshold at or above which a test row is flagged (only used when
-        ``near_duplicate_metric="cosine"``). Required (no default) when using the cosine metric, so callers must
-        make a deliberate choice rather than inherit a silently-wrong cutoff.
+        Cosine-similarity threshold at or above which a test row is flagged (only used when ``near_duplicate_metric="cosine"``). Required (no default) when using the
+        cosine metric, so callers must make a deliberate choice rather than inherit a silently-wrong cutoff.
     near_duplicate_max_neighbor_distance
         Euclidean-distance threshold at or below which a test row is flagged (only used when
         ``near_duplicate_metric="euclidean"``). Required (no default) for the same reason as above.
@@ -58,11 +53,10 @@ def assert_no_group_leakage(
     Raises
     ------
     ValueError
-        On the first fold (by iteration order) where a group id appears in both ``train_idx`` and
-        ``test_idx`` (all folds are checked for this first), naming the fold index, the offending group id(s) (up to 5), and the leaked row count.
-        If ``near_duplicate_features`` is given and no exact group overlap is found, raised instead on the
-        first fold where a test row has a near-duplicate neighbor in the train split, naming the fold index,
-        the count of flagged test rows, and the closest observed distance/similarity.
+        On the first fold (by iteration order) where a group id appears in both ``train_idx`` and ``test_idx`` (all folds are checked for this first), naming the fold
+        index, the offending group id(s) (up to 5), and the leaked row count. If ``near_duplicate_features`` is given and no exact group overlap is found, raised
+        instead on the first fold where a test row has a near-duplicate neighbor in the train split, naming the fold index, the count of flagged test rows, and the
+        closest observed distance/similarity.
     """
     groups = np.asarray(groups)
     # NaN != NaN, so missing group ids never matched in the sets and a leak through them passed silently. All missing ids are one group.
@@ -109,9 +103,8 @@ def _assert_no_near_duplicate_leakage(
 ) -> None:
     """Flag test rows whose nearest train-split neighbor is a near-duplicate (implicit, un-labeled group leak).
 
-    Uses ``sklearn.neighbors.NearestNeighbors`` (a ball-tree/kd-tree under the hood for euclidean, brute-force
-    for cosine) rather than a naive O(n_train * n_test) pairwise matrix -- keeps the check tractable at the row
-    counts a real nested-table featurizer runs over.
+    Uses ``sklearn.neighbors.NearestNeighbors`` (a ball-tree/kd-tree under the hood for euclidean, brute-force for cosine) rather than a naive O(n_train * n_test)
+    pairwise matrix -- keeps the check tractable at the row counts a real nested-table featurizer runs over.
     """
     from sklearn.neighbors import NearestNeighbors
 

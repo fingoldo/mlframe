@@ -1,16 +1,13 @@
 """Regression (2026-06-23): the FE candidate BINNING gate is DECOUPLED from the full ``fe_gpu_pairs_mi``
 analytic-path crossover.
 
-WHY THIS EXISTS. A full-fit cProfile of a GPU-mode F2 100k fit (GPU 0% idle) showed the CPU njit
-binning ``discretize_2d_quantile_batch`` (``_quantile_edges_2d_njit`` + ``_searchsorted_2d_right_njit_parallel``)
-as the #1 WALL hotspot: 116.5s cumtime of a 228s wall. The bit-identical GPU binning
-``gpu_discretize_codes_host`` is 17-24x faster at n=100k (verified maxdiff 0) yet was running on the CPU,
-because the binning was gated by ``_fe_gpu_discretize_enabled`` -> the FULL ``fe_gpu_pairs_mi`` KTC sweep,
-which times binning + GPU-MI + chi2 and had cached "cpu" for the n_rows<=100000 region. That verdict on
-the heavier MI path wrongly disabled the cheap, strictly-simpler binning. The binning now has its own
-``_fe_gpu_binning_enabled`` gate + dedicated ``fe_gpu_binning`` KTC kernel. Routing the binning to the GPU
-cut the full-fit WALL 228.0s -> 89.5s (binning op cumtime 116.5s -> 4.9s) with BIT-IDENTICAL selection
-(same recovered compound + recipes, CPU vs GPU binning).
+WHY THIS EXISTS. A full-fit cProfile of a GPU-mode F2 100k fit (GPU 0% idle) showed the CPU njit binning ``discretize_2d_quantile_batch``
+(``_quantile_edges_2d_njit`` + ``_searchsorted_2d_right_njit_parallel``) as the #1 WALL hotspot: 116.5s cumtime of a 228s wall. The bit-identical GPU binning
+``gpu_discretize_codes_host`` is 17-24x faster at n=100k (verified maxdiff 0) yet was running on the CPU, because the binning was gated by
+``_fe_gpu_discretize_enabled`` -> the FULL ``fe_gpu_pairs_mi`` KTC sweep, which times binning + GPU-MI + chi2 and had cached "cpu" for the n_rows<=100000
+region. That verdict on the heavier MI path wrongly disabled the cheap, strictly-simpler binning. The binning now has its own ``_fe_gpu_binning_enabled`` gate +
+dedicated ``fe_gpu_binning`` KTC kernel. Routing the binning to the GPU cut the full-fit WALL 228.0s -> 89.5s (binning op cumtime 116.5s -> 4.9s) with
+BIT-IDENTICAL selection (same recovered compound + recipes, CPU vs GPU binning).
 
 These tests pin:
 * the binning gate is independent of the pair-MI gate (env tri-state, separate KTC kernel registered);
@@ -50,8 +47,7 @@ def test_binning_gate_env_tristate(monkeypatch):
 
 
 def test_global_kill_switch_disables_binning(monkeypatch):
-    """``MLFRAME_FE_GPU_DISCRETIZE=0`` is a global FE-GPU kill switch that also disables the binning,
-    so existing CPU-only configs are byte-for-byte unchanged."""
+    """``MLFRAME_FE_GPU_DISCRETIZE=0`` is a global FE-GPU kill switch that also disables the binning, so existing CPU-only configs are byte-for-byte unchanged."""
     monkeypatch.setenv("MLFRAME_FE_GPU_DISCRETIZE", "0")
     monkeypatch.delenv("MLFRAME_FE_GPU_BINNING", raising=False)  # auto, but the kill switch wins
     assert core._fe_gpu_binning_enabled(100_000, 3888) is False
@@ -70,8 +66,7 @@ def test_binning_ktc_kernel_registered():
 
 
 def test_binning_fallback_crossover_math(monkeypatch):
-    """The pre-sweep fallback routes large work to GPU, tiny work to CPU (lower crossover than the
-    full MI path: binning is a cheaper op)."""
+    """The pre-sweep fallback routes large work to GPU, tiny work to CPU (lower crossover than the full MI path: binning is a cheaper op)."""
     from mlframe.feature_selection.filters import _gpu_resident_fe as b
 
     monkeypatch.delenv("MLFRAME_FE_GPU_BINNING_MIN_NK", raising=False)
@@ -97,9 +92,8 @@ def test_gpu_binning_bit_identical_to_cpu(seed):
 
 @pytest.mark.skipif(not _has_cuda(), reason="CUDA required")
 def test_f2_selection_identical_cpu_vs_gpu_binning(monkeypatch):
-    """A full F2 fit recovers the SAME feature set whether the binning runs on CPU or GPU -- the binning
-    GPU routing is a backend choice with no selection effect (bit-identical codes). Uses a smaller n than
-    the 100k profiling fit so the test runs in CI time while still crossing the GPU binning threshold."""
+    """A full F2 fit recovers the SAME feature set whether the binning runs on CPU or GPU -- the binning GPU routing is a backend choice with no selection effect
+    (bit-identical codes). Uses a smaller n than the 100k profiling fit so the test runs in CI time while still crossing the GPU binning threshold."""
     from mlframe.feature_selection.filters import MRMR
 
     def mk(n, seed):

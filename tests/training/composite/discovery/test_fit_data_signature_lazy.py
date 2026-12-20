@@ -1,9 +1,8 @@
 """The fit's data signature must be computed only when something asks for it, and must survive pickling.
 
-``discover_incremental`` is the only reader of the signature, yet every ``fit`` - and every stability replicate and
-per-group fit - computed it: 84 ms on pandas and 308 ms on polars at 200k x 50, seconds on wide polars frames. It is now
-computed on first request, and pickling computes it before the frame reference is dropped, so a persisted result keeps
-the byte-identical warm-start fast path.
+``discover_incremental`` is the only reader of the signature, yet every ``fit`` - and every stability replicate and per-group fit - computed it: 84 ms on pandas
+and 308 ms on polars at 200k x 50, seconds on wide polars frames. It is now computed on first request, and pickling computes it before the frame reference is
+dropped, so a persisted result keeps the byte-identical warm-start fast path.
 """
 
 from __future__ import annotations

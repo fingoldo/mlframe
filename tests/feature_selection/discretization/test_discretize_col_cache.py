@@ -1,11 +1,9 @@
 """Cross-instance per-column code cache for the unsupervised numeric discretization path.
 
-Unsupervised binning (``nbins_rule='fixed'``) bins each numeric column independently of the others and of
-the target, so per-column ordinal codes are a pure function of (column values, n_bins, method, dtype). The
-process-wide cache (``_discretize_2d_array_col_cached``) lets a suite training many targets on the SAME
-feature frame reuse feature-column codes and rebin only the new target column -- bit-identical by construction.
-The cache is correctly NOT consulted on the supervised ``binning_scheme`` path (mdlp/...), where bins depend
-on the target.
+Unsupervised binning (``nbins_rule='fixed'``) bins each numeric column independently of the others and of the target, so per-column ordinal codes are a pure
+function of (column values, n_bins, method, dtype). The process-wide cache (``_discretize_2d_array_col_cached``) lets a suite training many targets on the SAME
+feature frame reuse feature-column codes and rebin only the new target column -- bit-identical by construction. The cache is correctly NOT consulted on the
+supervised ``binning_scheme`` path (mdlp/...), where bins depend on the target.
 """
 
 from __future__ import annotations
@@ -89,12 +87,10 @@ def test_cache_not_consulted_on_supervised_strategy():
 
 
 def test_regression_xxh3_cache_key_matches_blake2b_fallback():
-    """2026-07-17: the per-column cache key switched from ``hashlib.blake2b`` (cryptographic, ~2.6x
-    slower -- measured on a 99401x500 wellbore-shaped frame) to ``xxhash.xxh3_128_digest`` over a
-    ONE-TIME bulk-transposed buffer (was ``n_cols`` separate ``np.ascontiguousarray(arr[:, j])`` strided
-    copies -- fixed alongside). Both are content-only fingerprints (no cryptographic-strength requirement
-    for a process-local cache key), so this pins that they discriminate columns IDENTICALLY: same content
-    -> same key (dedup), different content -> different key -- with either hash backend available."""
+    """2026-07-17: the per-column cache key switched from ``hashlib.blake2b`` (cryptographic, ~2.6x slower -- measured on a 99401x500 wellbore-shaped frame) to
+    ``xxhash.xxh3_128_digest`` over a ONE-TIME bulk-transposed buffer (was ``n_cols`` separate ``np.ascontiguousarray(arr[:, j])`` strided copies -- fixed
+    alongside). Both are content-only fingerprints (no cryptographic-strength requirement for a process-local cache key), so this pins that they discriminate
+    columns IDENTICALLY: same content -> same key (dedup), different content -> different key -- with either hash backend available."""
     from mlframe.feature_selection.filters.discretization import _discretization_dataset as _dd
     from mlframe.feature_selection.filters.discretization import discretize_2d_array as _disc2d
 

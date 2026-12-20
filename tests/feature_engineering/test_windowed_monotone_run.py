@@ -1,10 +1,7 @@
 """Regression for rolling_longest_monotone_run after njit vectorization.
 
-The per-window-row longest-sign-run scan moved from a pure-Python double loop
-to an @njit(parallel) kernel (~150x at 200k windows). These tests pin the
-kernel against (a) hand-computed values on monotone signals and (b) an
-independent reimplementation of the prior Python loop across all directions
-and multiple groups.
+The per-window-row longest-sign-run scan moved from a pure-Python double loop to an @njit(parallel) kernel (~150x at 200k windows). These tests pin the kernel
+against (a) hand-computed values on monotone signals and (b) an independent reimplementation of the prior Python loop across all directions and multiple groups.
 """
 
 from __future__ import annotations

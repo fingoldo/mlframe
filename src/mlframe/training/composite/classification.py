@@ -1,28 +1,20 @@
 """Composite-target modelling for CLASSIFICATION via base-margin residuals.
 
-The regression ``CompositeTargetEstimator`` learns ``T = f(y, base)`` and inverts
-it. The classification analogue does not transform a continuous y -- instead it
-gives the inner classifier a BASE MARGIN (init_score / base_margin, i.e. a
-log-odds offset) from a cheap base model, so the inner only has to learn the
+The regression ``CompositeTargetEstimator`` learns ``T = f(y, base)`` and inverts it. The classification analogue does not transform a continuous y -- instead
+it gives the inner classifier a BASE MARGIN (init_score / base_margin, i.e. a log-odds offset) from a cheap base model, so the inner only has to learn the
 RESIDUAL log-odds on top:
 
     logit(P(y=1 | x)) = base_margin(x) + inner_raw_margin(x)
 
-When one feature (or a calibrated external score) already explains most of the
-signal, anchoring the inner on that base lets it focus its capacity on the
-correction regions instead of re-deriving the dominant effect -- the
-classification twin of forcing the regression model to explain the residual
-after the lag. Boosters expose the hook natively: LightGBM ``init_score=``,
-XGBoost ``base_margin=``, CatBoost ``baseline=``. An inner without a raw-margin
-path is rejected with a clear error (the residual contract is undefined without
-one).
+When one feature (or a calibrated external score) already explains most of the signal, anchoring the inner on that base lets it focus its capacity on the
+correction regions instead of re-deriving the dominant effect -- the classification twin of forcing the regression model to explain the residual after the lag.
+Boosters expose the hook natively: LightGBM ``init_score=``, XGBoost ``base_margin=``, CatBoost ``baseline=``. An inner without a raw-margin path is rejected
+with a clear error (the residual contract is undefined without one).
 
 Design choices mirroring the regression wrapper:
-- sklearn-compatible (fit / predict_proba / predict / get_params); the base
-  model + the inner are looked up by config, never captured as closures, so
-  clone / pickle stay clean.
-- Binary only here (one base margin column); multiclass base-margin is a future
-  extension (it needs a (n, K) margin and per-class offsets).
+- sklearn-compatible (fit / predict_proba / predict / get_params); the base model + the inner are looked up by config, never captured as closures, so clone /
+  pickle stay clean.
+- Binary only here (one base margin column); multiclass base-margin is a future extension (it needs a (n, K) margin and per-class offsets).
 """
 from __future__ import annotations
 
@@ -60,8 +52,7 @@ def _softmax(z: np.ndarray) -> np.ndarray:
 def _inner_raw_margin(model: Any, X: Any) -> np.ndarray:
     """Raw (logit) margin from a fitted booster, family-dispatched.
 
-    Returns ``(n,)`` for binary and ``(n, K)`` for multiclass -- shape preserved
-    so the softmax/sigmoid caller can add the matching base margin.
+    Returns ``(n,)`` for binary and ``(n, K)`` for multiclass -- shape preserved so the softmax/sigmoid caller can add the matching base margin.
     """
     return inner_raw_margin(
         model, X,
@@ -73,9 +64,8 @@ def _inner_raw_margin(model: Any, X: Any) -> np.ndarray:
 def _fit_inner_with_init_score(model: Any, X: Any, y: np.ndarray, init_score: np.ndarray, n_classes: int, sample_weight=None) -> None:
     """Fit a booster with a per-row base margin, family-dispatched.
 
-    For multiclass ``init_score`` is ``(n, K)``. LightGBM wants it flattened
-    class-major ``(n*K,)`` (``ravel(order="F")``); XGBoost and CatBoost accept
-    the ``(n, K)`` matrix directly.
+    For multiclass ``init_score`` is ``(n, K)``. LightGBM wants it flattened class-major ``(n*K,)`` (``ravel(order="F")``); XGBoost and CatBoost accept the ``(n,
+    K)`` matrix directly.
     """
     kw: dict[str, Any] = {}
     if sample_weight is not None:
@@ -131,17 +121,13 @@ class CompositeClassificationEstimator(ClassifierMixin, BaseEstimator):
     Parameters
     ----------
     base_estimator
-        The inner gradient-boosting classifier (LightGBM / XGBoost / CatBoost)
-        trained on the residual. Cloned at fit.
+        The inner gradient-boosting classifier (LightGBM / XGBoost / CatBoost) trained on the residual. Cloned at fit.
     base_margin_estimator
-        A cheap model producing the BASE log-odds. Anything exposing
-        ``decision_function`` (e.g. sklearn ``LogisticRegression``) or
-        ``predict_proba``; cloned at fit. Default: ``LogisticRegression``.
+        A cheap model producing the BASE log-odds. Anything exposing ``decision_function`` (e.g. sklearn ``LogisticRegression``) or ``predict_proba``; cloned at fit.
+        Default: ``LogisticRegression``.
     base_margin_column
-        Alternatively, the name of a column in X holding a PRECOMPUTED base
-        margin (a calibrated external score's logit). When set,
-        ``base_margin_estimator`` is ignored and the column is stripped from X
-        before fitting the inner.
+        Alternatively, the name of a column in X holding a PRECOMPUTED base margin (a calibrated external score's logit). When set, ``base_margin_estimator`` is ignored
+        and the column is stripped from X before fitting the inner.
     """
 
     def __init__(
@@ -158,8 +144,7 @@ class CompositeClassificationEstimator(ClassifierMixin, BaseEstimator):
     def _margin_from_estimator(self, est: Any, X: Any) -> np.ndarray:
         """Base log-odds margin: ``(n,)`` for binary, ``(n, K)`` for multiclass.
 
-        Softmax is shift-invariant so ``log(proba)`` is a valid multiclass margin
-        when ``decision_function`` is absent.
+        Softmax is shift-invariant so ``log(proba)`` is a valid multiclass margin when ``decision_function`` is absent.
         """
         n_classes = int(getattr(self, "n_classes_", 2))
         if n_classes <= 2:
@@ -270,12 +255,10 @@ class CompositeClassificationEstimator(ClassifierMixin, BaseEstimator):
     def calibration_report(self, X: Any, y: Any, n_bins: int = 10) -> dict:
         """Top-label reliability diagram + Expected Calibration Error (ECE).
 
-        Bins the predicted CONFIDENCE (max class probability) into ``n_bins``
-        equal-width bins and compares mean confidence vs observed accuracy in
-        each -- the standard reliability curve, valid for binary and multiclass.
+        Bins the predicted CONFIDENCE (max class probability) into ``n_bins`` equal-width bins and compares mean confidence vs observed accuracy in each -- the standard
+        reliability curve, valid for binary and multiclass.
         ECE is the count-weighted mean ``|confidence - accuracy|``; lower is
-        better-calibrated. Returns the per-bin arrays + the scalar ECE so the
-        caller can plot or gate on it.
+        better-calibrated. Returns the per-bin arrays + the scalar ECE so the caller can plot or gate on it.
         """
         from ._calibration_binning import top_label_calibration_bins
 
@@ -283,10 +266,9 @@ class CompositeClassificationEstimator(ClassifierMixin, BaseEstimator):
         return top_label_calibration_bins(y, proba, self.classes_, n_bins=n_bins)
 
 
-# Split-conformal prediction SETS. Bound from ``composite/conformal_classification.py``
-# (which imports nothing from this module, so no cycle). calibrate_conformal_set(
-# X_cal, y_cal, alpha, score) fits the threshold from a held-out set; predict_set(
-# X, alpha, score) returns per-row coverage-guaranteed label sets.
+# Split-conformal prediction SETS. Bound from ``composite/conformal_classification.py`` (which imports nothing from this module, so no cycle).
+# calibrate_conformal_set( X_cal, y_cal, alpha, score) fits the threshold from a held-out set; predict_set( X, alpha, score) returns per-row coverage-guaranteed
+# label sets.
 from .conformal_classification import (
     calibrate_conformal_set as _calibrate_conformal_set,
     predict_set as _predict_set,
@@ -295,11 +277,9 @@ from .conformal_classification import (
 CompositeClassificationEstimator.calibrate_conformal_set = _calibrate_conformal_set
 CompositeClassificationEstimator.predict_set = _predict_set
 
-# Inductive Venn-Abers probability calibration (binary). Bound from
-# ``composite/venn_abers.py`` (no import cycle). calibrate_venn_abers(X_cal, y_cal)
-# fits the two isotonic envelopes on a held-out set; predict_proba_interval(X)
-# returns the calibrated [p_low, p_high] multiprobability; predict_proba_venn_abers(X)
-# returns the regularised calibrated (n, 2) predict_proba.
+# Inductive Venn-Abers probability calibration (binary). Bound from ``composite/venn_abers.py`` (no import cycle). calibrate_venn_abers(X_cal, y_cal) fits the two
+# isotonic envelopes on a held-out set; predict_proba_interval(X) returns the calibrated [p_low, p_high] multiprobability; predict_proba_venn_abers(X) returns the
+# regularised calibrated (n, 2) predict_proba.
 from .venn_abers import (
     calibrate_venn_abers as _calibrate_venn_abers,
     predict_proba_interval as _predict_proba_interval,

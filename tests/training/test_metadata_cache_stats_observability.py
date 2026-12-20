@@ -4,15 +4,11 @@ Contract under test:
 
   * ``finalize_suite`` stamps ``metadata["cache_stats"]`` with one block per backend:
     ``pipeline_cache`` / ``discovery_cache`` / ``fingerprint_cache`` / ``pandas_view_cache``.
-  * Each block has ``hits`` / ``misses`` (ints) and ``hit_rate`` (float in [0, 1] or None when no
-    accesses observed).
-  * Discovery-cache stats are aggregated from the per-target ``metadata["composite_target_cache"]``
-    map (DiscoveryCache itself is a locked module with no hit/miss counter; the read sites in
-    ``_phase_composite_discovery.py`` stamp ``{hit: bool}`` per target which we tally).
-  * Pipeline / fingerprint / pandas-view counters are sourced from ``ctx._cache_stats``
-    (populated by ``_phase_train_one_target.py`` at each cache access).
-  * Re-running an identical-input suite should monotonically increase the discovery hit_rate
-    (second run reads disk-backed cache from first run).
+  * Each block has ``hits`` / ``misses`` (ints) and ``hit_rate`` (float in [0, 1] or None when no accesses observed).
+  * Discovery-cache stats are aggregated from the per-target ``metadata["composite_target_cache"]`` map (DiscoveryCache itself is a locked module with no hit/miss
+    counter; the read sites in ``_phase_composite_discovery.py`` stamp ``{hit: bool}`` per target which we tally).
+  * Pipeline / fingerprint / pandas-view counters are sourced from ``ctx._cache_stats`` (populated by ``_phase_train_one_target.py`` at each cache access).
+  * Re-running an identical-input suite should monotonically increase the discovery hit_rate (second run reads disk-backed cache from first run).
 """
 
 from __future__ import annotations
@@ -157,9 +153,8 @@ def test_finalize_suite_stamps_cache_stats_on_metadata():
         ctx.metadata = {}
     ctx.metadata["composite_target_cache"] = {"regression": {"y1": {"hit": True}, "y2": {"hit": False}}}
 
-    # finalize_suite walks ctx.models for fairness reports + selected features and then writes metadata
-    # to disk. We don't want a real disk write -- ctx.data_dir defaults to None which short-circuits the
-    # save (see _finalize_and_save_metadata). Just call finalize_suite and assert the stamp lands.
+    # finalize_suite walks ctx.models for fairness reports + selected features and then writes metadata to disk. We don't want a real disk write -- ctx.data_dir
+    # defaults to None which short-circuits the save (see _finalize_and_save_metadata). Just call finalize_suite and assert the stamp lands.
     metadata = finalize_suite(ctx)
 
     assert "cache_stats" in metadata
@@ -177,10 +172,9 @@ def test_finalize_suite_stamps_cache_stats_on_metadata():
 def test_second_run_higher_hit_rate_than_first():
     """Simulate two runs on identical inputs: first run is all misses, second is all hits.
 
-    This is the Wave-8 spec's monotonicity assertion. The test models the contract: a fresh ctx
-    starts empty (all misses), and once the cache is populated a re-run sees only hits, so the
-    aggregate hit_rate strictly increases. Real disk-backed runs would exercise both sides;
-    unit-level we just feed the proxy counters the suite would have updated.
+    This is the Wave-8 spec's monotonicity assertion. The test models the contract: a fresh ctx starts empty (all misses), and once the cache is populated a re-run
+    sees only hits, so the aggregate hit_rate strictly increases. Real disk-backed runs would exercise both sides; unit-level we just feed the proxy counters the
+    suite would have updated.
     """
     from mlframe.training.core._phase_finalize import _build_cache_stats
 

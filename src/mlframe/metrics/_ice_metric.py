@@ -1,18 +1,12 @@
 """ICE (Integral Calibration Error) metric for ``mlframe.metrics.core``.
 
-Split out from ``core.py`` to keep that file below the 1k-line monolith
-threshold. Behaviour preserved bit-for-bit; every moved symbol is
-re-exported from ``core`` so existing
-``from mlframe.metrics.core import ICE, compute_probabilistic_multiclass_error``
-imports continue to work.
+Split out from ``core.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; every moved symbol is re-exported from
+``core`` so existing ``from mlframe.metrics.core import ICE, compute_probabilistic_multiclass_error`` imports continue to work.
 
 What lives here:
-  - ``compute_probabilistic_multiclass_error`` (multi-class fastpath +
-    legacy per-class loop)
-  - ``ICE`` class (CatBoost ``eval_metric`` adapter with optional
-    calibration-plot side effect)
-  - ``_install_catboost_sklearn_clone_patch`` and the install call so
-    CatBoost+ICE survives ``sklearn.base.clone()``
+  - ``compute_probabilistic_multiclass_error`` (multi-class fastpath + legacy per-class loop)
+  - ``ICE`` class (CatBoost ``eval_metric`` adapter with optional calibration-plot side effect)
+  - ``_install_catboost_sklearn_clone_patch`` and the install call so CatBoost+ICE survives ``sklearn.base.clone()``
 """
 from __future__ import annotations
 
@@ -20,6 +14,7 @@ import logging
 from typing import Any, Callable, Optional, Sequence, Tuple, Union, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from .calibration import ICE_UNCOMPUTABLE
 import pandas as pd
@@ -27,12 +22,9 @@ import polars as pl
 
 from pyutilz.pythonlib import store_params_in_object, get_parent_func_args
 
-# Helpers used inside the metric body live in core.py / sibling modules.
-# ``fast_brier_score_loss`` / ``fast_precision`` / CB logits-to-probs all live
-# in ``core.py``; we import them lazily inside the function/method bodies
-# (rather than at module top) to dodge the ``metrics -> core -> _ice_metric
-# -> core`` import cycle that an eager ``from . import core`` would trigger
-# (and that ``tests/test_meta/test_no_import_cycles.py`` flags as a hard fail).
+# Helpers used inside the metric body live in core.py / sibling modules. ``fast_brier_score_loss`` / ``fast_precision`` / CB logits-to-probs all live in
+# ``core.py``; we import them lazily inside the function/method bodies (rather than at module top) to dodge the ``metrics -> core -> _ice_metric -> core`` import
+# cycle that an eager ``from . import core`` would trigger (and that ``tests/test_meta/test_no_import_cycles.py`` flags as a hard fail).
 from mlframe.metrics.classification.shared import fast_calibration_report, ice_kernel_dispatch as _ice_kernel_dispatch, fast_ice_only
 
 from mlframe.utils.log_throttle import log_throttle
@@ -54,9 +46,8 @@ def _class_indicator_raw(y_true, class_id, labels, multilabel: bool):
 def _every_class_bins_uniform(probs, y_true, labels, multilabel: bool) -> bool:
     """Whether the shared binning resolver picks UNIFORM bins for every class the metric scores.
 
-    The batched ICE kernel only bins uniformly. When the resolver asks for equal-population bins for any class (a rare
-    positive class), the caller takes the per-class loop instead, where ``fast_ice_only`` honours the strategy - so the
-    metric and the calibration report that prints it stay on one partition.
+    The batched ICE kernel only bins uniformly. When the resolver asks for equal-population bins for any class (a rare positive class), the caller takes the
+    per-class loop instead, where ``fast_ice_only`` honours the strategy - so the metric and the calibration report that prints it stay on one partition.
     """
     from .calibration import resolve_binning_strategy
 
@@ -79,7 +70,7 @@ def _nonuniform_weights(sample_weight) -> Optional[np.ndarray]:
     w = np.ascontiguousarray(np.asarray(sample_weight, dtype=np.float64).reshape(-1))
     if w.size == 0 or np.all(w == w[0]):
         return None
-    if not np.all(np.isfinite(w)) or np.any(w < 0):
+    if not all_finite(w) or np.any(w < 0):
         raise ValueError("sample_weight must be finite and non-negative")
     return w
 
@@ -112,11 +103,8 @@ def _weighted_multiclass_error(probs, y_true, labels, multilabel, w, *, method, 
 
 def _stack_class_columns(probs, y_true, labels, multilabel: bool, _class_ids):
     """``(y_pred_NK float64, y_true_NK int8)`` for the scored classes, as the batched kernels take them."""
-    # Stack y_pred_NK. column_stack on a single-element list still
-    # allocates a fresh (N, 1) array; cheaper to ``.reshape(-1, 1)``
-    # on the already-contiguous column. Binary classification
-    # (the iter#5 hot path) hits this K=1 case on every LGB eval
-    # callback, so the saving is real (~5s on 400K-row 200-iter LGB).
+    # Stack y_pred_NK. column_stack on a single-element list still allocates a fresh (N, 1) array; cheaper to ``.reshape(-1, 1)`` on the already-contiguous column.
+    # Binary classification (the iter#5 hot path) hits this K=1 case on every LGB eval callback, so the saving is real (~5s on 400K-row 200-iter LGB).
     _y_pred_cols = []
     for _c in _class_ids:
         _yp = probs[_c]
@@ -204,35 +192,25 @@ def compute_probabilistic_multiclass_error(
     sample_weight: Optional[np.ndarray] = None,
     **kwargs,  # scorer can pass kwargs like {'needs_proba': True, 'needs_threshold': False}
 ) -> float | tuple[float, dict]:
-    """Given a sequence of per-class probabilities (predicted by some model), and ground truth targets,
-    computes weighted sum of per-class errors.
-    Supports several error estimation methods: "multicrit", "brier_score", "precision".
-    If number of classes is only 2, skips class 0 as it's fully complementary to class 1.
+    """Given a sequence of per-class probabilities (predicted by some model), and ground truth targets, computes weighted sum of per-class errors. Supports several
+    error estimation methods: "multicrit", "brier_score", "precision". If number of classes is only 2, skips class 0 as it's fully complementary to class 1.
 
-    ``multilabel=True``: y_true is a 2D (n_samples, n_classes) indicator matrix, each column
-    treated as an independent binary target. Single-label (``y_true == class_id``) comparison
-    is wrong for multilabel data because a sample can carry multiple positives simultaneously.
+    ``multilabel=True``: y_true is a 2D (n_samples, n_classes) indicator matrix, each column treated as an independent binary target. Single-label (``y_true ==
+    class_id``) comparison is wrong for multilabel data because a sample can carry multiple positives simultaneously.
 
-    ``return_per_class=True``: return ``(total_error, ice_per_class)`` where ``ice_per_class``
-    is a dict mapping evaluated class_id -> its ICE. The batched kernel already computes this
-    (K,) vector during the full (N, K) call; exposing it lets the report avoid a per-class
-    recompute on each 1-D column (bit-identical: same kernel inputs per class). Only the
-    "multicrit" non-verbose fastpath populates per-class values; other methods/verbose return
-    an empty dict (caller falls back to its own per-class path).
+    ``return_per_class=True``: return ``(total_error, ice_per_class)`` where ``ice_per_class`` is a dict mapping evaluated class_id -> its ICE. The batched kernel
+    already computes this (K,) vector during the full (N, K) call; exposing it lets the report avoid a per-class recompute on each 1-D column (bit-identical: same
+    kernel inputs per class). Only the "multicrit" non-verbose fastpath populates per-class values; other methods/verbose return an empty dict (caller falls back to
+    its own per-class path).
 
-    NOT threaded across classes. Benched against a ``ThreadPoolExecutor.map``
-    variant fanning each class to its own thread: ``par/seq`` ratio
+    NOT threaded across classes. Benched against a ``ThreadPoolExecutor.map`` variant fanning each class to its own thread: ``par/seq`` ratio
     2.65-10.65x SLOWER across (N, K) shapes from (10k, 3) to (1M, 5). Reason:
-    per-class work is small (each inner kernel already releases GIL, but
-    Python-level fanout overhead dominates) AND the inner kernels
-    (fast_brier_score_loss, fast_ice_only) already auto-dispatch to par at
-    N>=100k, so threading over classes layers concurrency on top of per-
-    kernel concurrency and produces oversubscription. Bench preserved at
-    ``profiling/bench_multiclass_error_parallel.py``.
+    per-class work is small (each inner kernel already releases GIL, but Python-level fanout overhead dominates) AND the inner kernels (fast_brier_score_loss,
+    fast_ice_only) already auto-dispatch to par at N>=100k, so threading over classes layers concurrency on top of per-kernel concurrency and produces
+    oversubscription. Bench preserved at ``src/mlframe/metrics/_benchmarks/bench_multiclass_error_parallel.py``.
     """
 
-    # Bad method slipped past under -O when this was an ``assert``; the elif
-    # chain then returned a default value for the wrong metric definition.
+    # Bad method slipped past under -O when this was an ``assert``; the elif chain then returned a default value for the wrong metric definition.
     if method not in ("multicrit", "brier_score", "precision"):
         raise ValueError(f"method must be 'multicrit', 'brier_score', or 'precision'; " f"got {method!r}.")
 
@@ -245,23 +223,18 @@ def compute_probabilistic_multiclass_error(
 
     probs = _probs_from_score(y_score)
 
-    # Auto-detect multilabel from shape: a 2D y_true with width matching probs count is
-    # an indicator matrix; caller can also set ``multilabel=True`` explicitly.
-    # Object-dtype-of-arrays (``pl.List`` -> pandas roundtrip) presents as 1-D
-    # but each cell is a per-row label vector - stack to 2-D so the shape
-    # check below activates the multilabel branch correctly. Surfaced 3-way
-    # fuzz c0000 / c0008 (cb / multilabel target) - without the stack, the
-    # ``y_true == class_id`` fall-through raised ``truth value of array
-    # ambiguous`` on the cell-array comparison.
+    # Auto-detect multilabel from shape: a 2D y_true with width matching probs count is an indicator matrix; caller can also set ``multilabel=True`` explicitly.
+    # Object-dtype-of-arrays (``pl.List`` -> pandas roundtrip) presents as 1-D but each cell is a per-row label vector - stack to 2-D so the shape check below
+    # activates the multilabel branch correctly. Surfaced 3-way fuzz c0000 / c0008 (cb / multilabel target) - without the stack, the ``y_true == class_id``
+    # fall-through raised ``truth value of array ambiguous`` on the cell-array comparison.
     y_true = _unwrap_object_array_y_true(y_true)
     if not multilabel and isinstance(y_true, np.ndarray) and y_true.ndim == 2 and y_true.shape[1] == len(probs):
         multilabel = True
         logger.debug("compute_probabilistic_multiclass_error: detected multilabel y_true shape, enabling multilabel mode.")
 
-    # Auto-derive a label map for non-0-indexed integer multiclass targets. Without it every per-class indicator is built
-    # as ``y_true == column_index``, which silently mismatches when the labels are not exactly 0..K-1 (e.g. [1,2,3] or
-    # [10,20,30]): column 0 compares against 0, finds nothing, and the ICE collapses to a no-skill value. Identity for
-    # already-0..K-1 targets, so the common path stays bit-identical; only the shifted/non-contiguous case is corrected.
+    # Auto-derive a label map for non-0-indexed integer multiclass targets. Without it every per-class indicator is built as ``y_true == column_index``, which
+    # silently mismatches when the labels are not exactly 0..K-1 (e.g. [1,2,3] or [10,20,30]): column 0 compares against 0, finds nothing, and the ICE collapses to a
+    # no-skill value. Identity for already-0..K-1 targets, so the common path stays bit-identical; only the shifted/non-contiguous case is corrected.
     labels = _infer_multilabel_from_labels(labels, multilabel, probs, y_true)
 
     _w = _nonuniform_weights(sample_weight)
@@ -273,15 +246,10 @@ def compute_probabilistic_multiclass_error(
             weight_by_class_npositives=weight_by_class_npositives, return_per_class=return_per_class,
         )
 
-    # Batched-numba fastpath. When the hot path applies (method='multicrit'
-    # AND not verbose AND probs convert to a clean (N, K) float64 stack),
-    # process all K classes in one numba dispatch via
-    # ``_batch_per_class_ice_kernel``. Eliminates the per-class
-    # Python->numba transition overhead that dominated the K-class
-    # Python loop (cProfile attributed ~60 ms / call avg, of which
-    # ~30 ms was Python glue for K=3 classes). Bit-exact equivalent
-    # of the legacy fast_ice_only K-loop -- verified in
-    # ``profiling/bench_compute_multiclass_error.py``.
+    # Batched-numba fastpath. When the hot path applies (method='multicrit' AND not verbose AND probs convert to a clean (N, K) float64 stack), process all K classes
+    # in one numba dispatch via ``_batch_per_class_ice_kernel``. Eliminates the per-class Python->numba transition overhead that dominated the K-class Python loop
+    # (cProfile attributed ~60 ms / call avg, of which ~30 ms was Python glue for K=3 classes). Bit-exact equivalent of the legacy fast_ice_only K-loop -- verified in
+    # ``src/mlframe/_benchmarks/profiling/bench_compute_multiclass_error.py``.
     if method == "multicrit" and not verbose and _every_class_bins_uniform(probs, y_true, labels, multilabel):
         _fast_result: float | tuple[float, dict[Any, Any]] | None = _try_batched_ice_fastpath(
             probs, y_true, labels, multilabel, nbins, use_weighted_calibration, mae_weight, std_weight, brier_loss_weight, roc_auc_weight, pr_auc_weight,
@@ -295,9 +263,8 @@ def compute_probabilistic_multiclass_error(
         roc_auc_weight, pr_auc_weight, min_roc_auc, roc_auc_penalty, coverage_weight, weight_by_class_npositives,
     )
 
-    # Guard against div-by-zero when every per-class weight was 0 (e.g.
-    # weight_by_class_npositives with all-negative y_true, or empty probs).
-    # Previously propagated 0/0 -> NaN silently.
+    # Guard against div-by-zero when every per-class weight was 0 (e.g. weight_by_class_npositives with all-negative y_true, or empty probs). Previously propagated
+    # 0/0 -> NaN silently.
     if weights_sum > 0:
         total_error /= weights_sum
     else:
@@ -308,9 +275,8 @@ def compute_probabilistic_multiclass_error(
         logger.info("method=%s, data size=%s mean_class_error=%s", method, f"{_n_last:_}", f"{total_error:.{ndigits}f}")
 
     if return_per_class:
-        # Legacy/verbose/non-multicrit path does not surface the per-class
-        # vector; return empty dict so the caller falls back to its own
-        # per-class recompute rather than indexing a missing entry.
+        # Legacy/verbose/non-multicrit path does not surface the per-class vector; return empty dict so the caller falls back to its own per-class recompute rather than
+        # indexing a missing entry.
         return total_error, {}
     return total_error
 
@@ -321,9 +287,8 @@ def _try_batched_ice_fastpath(probs: Any, y_true: Any, labels: Any, multilabel: 
     _class_ids = [c for c in range(len(probs)) if not (len(probs) == 2 and c == 0 and not multilabel)]
     try:
         _y_pred_NK, _y_true_NK = _stack_class_columns(probs, y_true, labels, multilabel, _class_ids)
-        # Descending per-class score order via numpy's C argsort (vectorised over K); hoisted out of the njit
-        # kernel because numba's own argsort is ~3.6x slower. The AUC/PR walk is tie-order invariant, so this is
-        # bit-identical.
+        # Descending per-class score order via numpy's C argsort (vectorised over K); hoisted out of the njit kernel because numba's own argsort is ~3.6x slower. The
+        # AUC/PR walk is tie-order invariant, so this is bit-identical.
         _desc_idx_NK = np.ascontiguousarray(np.argsort(-_y_pred_NK, axis=0).astype(np.int64))
         # Single-dispatch batched kernel
         ice_per_class = _ice_kernel_dispatch(
@@ -336,9 +301,8 @@ def _try_batched_ice_fastpath(probs: Any, y_true: Any, labels: Any, multilabel: 
         )
         return _reduce_per_class(ice_per_class, _class_ids, _y_true_NK, weight_by_class_npositives, return_per_class)
     except (ValueError, TypeError) as _exc:
-        # Only shape/dtype mismatches fall back to the legacy per-class loop; a genuine numeric/logic bug
-        # (any other exception type) must propagate rather than be silently masked. Log at WARNING so the
-        # fallback is visible in prod, not buried at DEBUG.
+        # Only shape/dtype mismatches fall back to the legacy per-class loop; a genuine numeric/logic bug (any other exception type) must propagate rather than be
+        # silently masked. Log at WARNING so the fallback is visible in prod, not buried at DEBUG.
         logger.warning(
             "_batch_per_class_ice_kernel fastpath failed (%s); falling back to per-class loop.",
             _exc,
@@ -367,11 +331,8 @@ def _legacy_per_class_loop(probs: Any, y_true: Any, labels: Any, multilabel: boo
         elif isinstance(correct_class, pl.Series):
             correct_class = correct_class.cast(pl.Int8).to_numpy()
 
-        # Compute class error. When verbose=False (the fairness fan-out
-        # hot path), take the ICE-only / brier-only fastpath and skip the
-        # log_loss + precision/recall/f1 + title work that
-        # ``fast_calibration_report`` does for its reporting callers.
-        # Bit-exact equivalent -- see ``bench_ice_only.py``.
+        # Compute class error. When verbose=False (the fairness fan-out hot path), take the ICE-only / brier-only fastpath and skip the log_loss + precision/recall/f1 +
+        # title work that ``fast_calibration_report`` does for its reporting callers. Bit-exact equivalent -- see ``bench_ice_only.py``.
 
         if method == "multicrit":
             if verbose:
@@ -429,10 +390,9 @@ def _infer_multilabel_from_labels(labels, multilabel, probs, y_true):
         and isinstance(y_true, np.ndarray)
         and y_true.ndim == 1
         and y_true.dtype.kind in ("i", "u")
-        # Cheap min/max pre-gate so the full O(n log n) ``np.unique`` is skipped on the common already-0..K-1 path. When
-        # ``min==0 and max==K-1`` the remap branch below provably cannot fire: any sorted-unique that spans [0, K-1] either
-        # has size==K (then it equals ``arange(K)`` so the ``!= arange`` test is False) or size<K (then the ``size==K`` test
-        # is False). Either way no remap -- skipping ``unique`` is bit-identical. Only out-of-range integer labels need the unique scan.
+        # Cheap min/max pre-gate so the full O(n log n) ``np.unique`` is skipped on the common already-0..K-1 path. When ``min==0 and max==K-1`` the remap branch below
+        # provably cannot fire: any sorted-unique that spans [0, K-1] either has size==K (then it equals ``arange(K)`` so the ``!= arange`` test is False) or size<K (then
+        # the ``size==K`` test is False). Either way no remap -- skipping ``unique`` is bit-identical. Only out-of-range integer labels need the unique scan.
         and not (y_true.size > 0 and y_true.min() == 0 and y_true.max() == len(probs) - 1)
     ):
         _uniq = np.unique(y_true)
@@ -469,12 +429,8 @@ def _unwrap_object_array_y_true(y_true):
             try:
                 y_true = np.stack([np.asarray(c) for c in y_true], axis=0)
             except Exception as _e_stack:
-                # Silent pass was the prior behaviour: stack failure left
-                # y_true as object-of-arrays, then the multilabel auto-detect
-                # branch below couldn't pick it up and the metric routed
-                # through the wrong code path silently. DEBUG-log (not WARN,
-                # the multilabel detection is best-effort) so the trail
-                # exists for triage.
+                # Silent pass was the prior behaviour: stack failure left y_true as object-of-arrays, then the multilabel auto-detect branch below couldn't pick it up and the
+                # metric routed through the wrong code path silently. DEBUG-log (not WARN, the multilabel detection is best-effort) so the trail exists for triage.
                 logger.debug(
                     "compute_probabilistic_multiclass_error: y_true stack " "failed (%s); multilabel auto-detect may misroute.",
                     _e_stack,
@@ -501,12 +457,9 @@ def _accepts_sample_weight(metric: Callable) -> bool:
 
 
 class ICE:
-    """Custom probabilistic prediction error metric balancing predictive power with calibration.
-    Can regularly create a calibration plot.
-    """
+    """Custom probabilistic prediction error metric balancing predictive power with calibration. Can regularly create a calibration plot."""
 
-    # __init__ params are set on self dynamically via store_params_in_object(); declared here so
-    # mypy can type-check the reads in is_max_optimal() / evaluate().
+    # __init__ params are set on self dynamically via store_params_in_object(); declared here so mypy can type-check the reads in is_max_optimal() / evaluate().
     metric: Callable
     higher_is_better: bool
     calibration_plot_period: int
@@ -532,16 +485,13 @@ class ICE:
         store_params_in_object(obj=self, params=get_parent_func_args(), postfix="")
 
         self.nruns = 0
-        # Row counts this instance has been called with. CatBoost evaluates a custom eval_metric on the LEARN set as well
-        # as on the eval set; the learn value is only printed (early stopping and model selection read the eval set), and
-        # on a 498k-row learn set one call cost 107.8 ms. ``skip_largest_set`` identifies the learn set as the first size seen
-        # (CatBoost deep-copies the metric per fit and scores the learn set before the eval sets on every iteration, so this holds
-        # even when an eval set is the larger one) and, once more than one size has appeared (i.e. only when an eval set exists,
-        # so a run without one keeps computing its only metric), scores it on a fixed ``learn_sample_size``-row subsample.
-        # Returning the skip sentinel there instead drew a flat 1e6 train line in CatBoost's own plot and in the training-curve
-        # chart; ``subsample_skipped_sets=False`` restores it.
-        # ``max_arr_size`` likewise subsamples any larger set rather than returning the sentinel, which would freeze early stopping
-        # when it hit the eval set.
+        # Row counts this instance has been called with. CatBoost evaluates a custom eval_metric on the LEARN set as well as on the eval set; the learn value is only
+        # printed (early stopping and model selection read the eval set), and on a 498k-row learn set one call cost 107.8 ms. ``skip_largest_set`` identifies the learn
+        # set as the first size seen (CatBoost deep-copies the metric per fit and scores the learn set before the eval sets on every iteration, so this holds even when an
+        # eval set is the larger one) and, once more than one size has appeared (i.e. only when an eval set exists, so a run without one keeps computing its only metric),
+        # scores it on a fixed ``learn_sample_size``-row subsample. Returning the skip sentinel there instead drew a flat 1e6 train line in CatBoost's own plot and in the
+        # training-curve chart; ``subsample_skipped_sets=False`` restores it. ``max_arr_size`` likewise subsamples any larger set rather than returning the sentinel,
+        # which would freeze early stopping when it hit the eval set.
         self._seen_sizes: set = set()
         self._learn_size: Optional[int] = None
         self._sample_idx: dict[tuple[int, int], np.ndarray] = {}
@@ -572,16 +522,10 @@ class ICE:
     def __sklearn_clone__(self):
         """Identity clone for sklearn's ``clone()`` (sklearn >= 1.3).
 
-        ICE has no fit-state worth re-initialising on clone; sharing the
-        same instance is harmless. Returning ``self`` here is necessary
-        but not sufficient for the CB+ICE clone bind: ``CatBoost``'s
-        ``__init__`` always deep-copies ``eval_metric`` internally, so
-        the sklearn clone assertion (``new_obj.get_params()[name] is
-        param``) still trips. The ``__sklearn_clone__`` patch installed
-        below on ``CatBoostClassifier`` / ``CatBoostRegressor`` closes
-        that gap by returning a CB instance with explicit identity-shared
-        ``eval_metric`` instead of going through the parametric-check
-        path.
+        ICE has no fit-state worth re-initialising on clone; sharing the same instance is harmless. Returning ``self`` here is necessary but not sufficient for the
+        CB+ICE clone bind: ``CatBoost``'s ``__init__`` always deep-copies ``eval_metric`` internally, so the sklearn clone assertion (``new_obj.get_params()[name] is
+        param``) still trips. The ``__sklearn_clone__`` patch installed below on ``CatBoostClassifier`` / ``CatBoostRegressor`` closes that gap by returning a CB
+        instance with explicit identity-shared ``eval_metric`` instead of going through the parametric-check path.
         """
         return self
 
@@ -590,10 +534,9 @@ class ICE:
         output_weight = 1  # the returned value is already a weighted aggregate; CatBoost must not re-weight it
 
         n_rows = len(approxes[0])
-        # Sentinel for a set this metric deliberately does not score (only with ``subsample_skipped_sets=False``). It must be the
-        # WORST value in the metric's own direction, never 0: 0 is the best possible ICE (lower-is-better), so a skipped EVAL set
-        # used to score perfectly on every iteration and freeze early stopping at iteration 1. CatBoost rejects a non-finite
-        # custom metric value, hence a large finite one.
+        # Sentinel for a set this metric deliberately does not score (only with ``subsample_skipped_sets=False``). It must be the WORST value in the metric's own
+        # direction, never 0: 0 is the best possible ICE (lower-is-better), so a skipped EVAL set used to score perfectly on every iteration and freeze early stopping at
+        # iteration 1. CatBoost rejects a non-finite custom metric value, hence a large finite one.
         _skip_value = -ICE_UNCOMPUTABLE if self.higher_is_better else ICE_UNCOMPUTABLE
         approxes, target, weight, skipped = self._subsample_eval_set(approxes, target, weight, n_rows)
         if skipped:
@@ -631,11 +574,9 @@ class ICE:
     def _log_calibration_report(self, approxes, target, y_pred, class_id, total_error) -> None:
         """Log the calibration report for ``class_id`` and close the figure it returns."""
         y_true = (target == class_id).astype(np.int8)
-        # fast_calibration_report shows/saves the plot itself (show_plots defaults True, plot_file
-        # opts into a disk copy); ``fig`` here is only the resulting Figure handle. Pre-fix it was
-        # silently discarded -- harmless for the show/save side effect (already done internally) but
-        # the unclosed Figure object leaked memory every ``calibration_plot_period`` training
-        # iterations over a long run. Always close it once logged.
+        # fast_calibration_report shows/saves the plot itself (show_plots defaults True, plot_file opts into a disk copy); ``fig`` here is only the resulting Figure
+        # handle. Pre-fix it was silently discarded -- harmless for the show/save side effect (already done internally) but the unclosed Figure object leaked memory every
+        # ``calibration_plot_period`` training iterations over a long run. Always close it once logged.
         _, _, _, _, _, _, _, _, *_, metrics_string, fig = fast_calibration_report(
             y_true=y_true,
             y_pred=y_pred,
@@ -652,8 +593,7 @@ class ICE:
     def _subsample_eval_set(self, approxes, target, weight, n_rows: int):
         """Apply the size-based subsampling policy to one eval set.
 
-        Returns ``(approxes, target, weight, skipped)``; ``skipped`` is True when this set is deliberately left unscored
-        (``subsample_skipped_sets=False``).
+        Returns ``(approxes, target, weight, skipped)``; ``skipped`` is True when this set is deliberately left unscored (``subsample_skipped_sets=False``).
         """
         sample_n = 0
         if self.max_arr_size and n_rows > self.max_arr_size:
@@ -706,40 +646,25 @@ class ICE:
 # -----------------------------------------------------------------------------
 # CatBoost compat: ``__sklearn_clone__`` patch for CB+ICE eval_metric clone bug
 # -----------------------------------------------------------------------------
-# CatBoost's ``__init__`` deep-copies its ``eval_metric`` argument
-# internally, then ``get_params(deep=False)`` returns the deep-copied
-# instance. ``sklearn.base.clone()``'s parametric path verifies that
-# ``new_object.get_params()[name] is param`` for every parameter -- and
-# this fails for CB+ICE because ``param`` (post-clone-of-ICE) is the
-# original ICE while ``new_object.get_params()['eval_metric']`` is a CB-
-# internal deep copy. Identity is destroyed by CB, not by ICE.
+# CatBoost's ``__init__`` deep-copies its ``eval_metric`` argument internally, then ``get_params(deep=False)`` returns the deep-copied instance.
+# ``sklearn.base.clone()``'s parametric path verifies that ``new_object.get_params()[name] is param`` for every parameter -- and this fails for CB+ICE because
+# ``param`` (post-clone-of-ICE) is the original ICE while ``new_object.get_params()['eval_metric']`` is a CB-internal deep copy. Identity is destroyed by CB, not
+# by ICE.
 #
-# Touching ICE.__deepcopy__ to return self DID restore identity for CB's
-# internal copy but BROKE pickle: sharing ICE across the pre-pickle
-# ``copy.deepcopy(model)`` retains a CatBoost-internal numba JIT
-# cyfunction reference (``_cpu_jit_method_wrap.<locals>.new_method``)
-# that dill cannot serialize.
+# Touching ICE.__deepcopy__ to return self DID restore identity for CB's internal copy but BROKE pickle: sharing ICE across the pre-pickle
+# ``copy.deepcopy(model)`` retains a CatBoost-internal numba JIT cyfunction reference (``_cpu_jit_method_wrap.<locals>.new_method``) that dill cannot serialize.
 #
-# The clean fix lives at the CB level: install ``__sklearn_clone__`` on
-# ``CatBoostClassifier`` / ``CatBoostRegressor`` that reuses the same
-# ``eval_metric`` instance for the cloned estimator, bypassing
-# ``_clone_parametrized``'s identity check entirely. ICE retains its
-# default deepcopy/pickle behaviour, so save/load is unaffected.
+# The clean fix lives at the CB level: install ``__sklearn_clone__`` on ``CatBoostClassifier`` / ``CatBoostRegressor`` that reuses the same ``eval_metric``
+# instance for the cloned estimator, bypassing ``_clone_parametrized``'s identity check entirely. ICE retains its default deepcopy/pickle behaviour, so save/load
+# is unaffected.
 #
-# ``custom_metric`` has the SAME identity-check failure mode for a different
-# reason: CatBoost's own ``get_params()`` returns a FRESH ``list`` object for
-# this param on every single call (verified empirically --
-# ``m.get_params()['custom_metric'] is m.get_params()['custom_metric']`` is
-# ``False`` even with zero state change between the two calls), so
-# ``sklearn.base._clone_parametrized``'s per-param ``is`` check fails
-# regardless of value (list vs tuple, populated vs empty) -- upstream
-# CatBoost behaviour, no tracking issue filed. ``__sklearn_clone__`` bypasses
-# that check entirely (it is consulted by ``sklearn.base.clone()`` BEFORE the
-# broken identity-based fallback), so the same strip-then-reattach-after-
-# construction trick as ``eval_metric`` fixes it: the cloned estimator gets a
-# ``custom_metric`` with the right VALUES (CatBoost will still normalize it to
-# its own internal representation), just never round-tripped through the
-# broken per-call identity check.
+# ``custom_metric`` has the SAME identity-check failure mode for a different reason: CatBoost's own ``get_params()`` returns a FRESH ``list`` object for this
+# param on every single call (verified empirically -- ``m.get_params()['custom_metric'] is m.get_params()['custom_metric']`` is ``False`` even with zero state
+# change between the two calls), so ``sklearn.base._clone_parametrized``'s per-param ``is`` check fails regardless of value (list vs tuple, populated vs empty) --
+# upstream CatBoost behaviour, no tracking issue filed. ``__sklearn_clone__`` bypasses that check entirely (it is consulted by ``sklearn.base.clone()`` BEFORE the
+# broken identity-based fallback), so the same strip-then-reattach-after-construction trick as ``eval_metric`` fixes it: the cloned estimator gets a
+# ``custom_metric`` with the right VALUES (CatBoost will still normalize it to its own internal representation), just never round-tripped through the broken
+# per-call identity check.
 _CB_CLONE_IDENTITY_UNSAFE_PARAMS = ("eval_metric", "custom_metric")
 
 
@@ -763,9 +688,8 @@ def _install_catboost_sklearn_clone_patch() -> None:
             if value is not None:
                 unsafe_values[name] = value
         cls = type(self)
-        # Strip the identity-unsafe params from the constructor kwargs so we can attach the
-        # original values AFTER construction (CB's __init__ would otherwise deep-copy/renormalize
-        # them again, right back into an identity-broken state).
+        # Strip the identity-unsafe params from the constructor kwargs so we can attach the original values AFTER construction (CB's __init__ would otherwise
+        # deep-copy/renormalize them again, right back into an identity-broken state).
         params_safe = {k: v for k, v in params.items() if k not in unsafe_values}
         new = cls(**params_safe)
         for name, value in unsafe_values.items():

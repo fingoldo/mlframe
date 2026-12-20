@@ -1,5 +1,6 @@
 """Kernel-tuning entry of the duplicate-operand check of the FE auto-escalation (|Spearman| of each operand pair over its jointly finite rows): the host loop of stable double argsorts
-against the batched device twin, swept in every placement. The key is the row count of a pair; ``duplicate_operand_rank_corr_auto`` takes every pair of the call at once."""
+against the batched device twin, swept in every placement. The key is the row count of a pair; ``duplicate_operand_rank_corr_auto`` takes every pair of the call at once.
+"""
 
 from __future__ import annotations
 

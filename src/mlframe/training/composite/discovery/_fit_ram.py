@@ -1,9 +1,7 @@
 """Per-fit RAM telemetry helpers for ``CompositeTargetDiscovery.fit``.
 
-Carved out of ``_fit.py`` to keep that module under the 1k-line monolith
-threshold. ``fit`` imports ``_phase_ram_report`` and threads a small ``state``
-dict through it at each sub-phase boundary. Pure diagnostics -- no effect on the
-discovered specs; opt out via ``MLFRAME_DISCOVERY_RAM_PROFILER=0``.
+Carved out of ``_fit.py`` to keep that module under the 1k-line monolith threshold. ``fit`` imports ``_phase_ram_report`` and threads a small ``state`` dict
+through it at each sub-phase boundary. Pure diagnostics -- no effect on the discovered specs; opt out via ``MLFRAME_DISCOVERY_RAM_PROFILER=0``.
 """
 from __future__ import annotations
 
@@ -26,8 +24,7 @@ def _process_mem_mb() -> tuple[float, float, float]:
         import psutil as _psutil
         full = _psutil.Process().memory_full_info()
         uss = float(getattr(full, "uss", rss * 1024**2)) / 1024**2
-        # ``private`` exists on Windows (psutil's MEMORY_PRIVATE_USAGE counter --
-        # the actual CommitCharge); on Linux fall back to VMS minus shared.
+        # ``private`` exists on Windows (psutil's MEMORY_PRIVATE_USAGE counter -- the actual CommitCharge); on Linux fall back to VMS minus shared.
         priv = getattr(full, "private", None)
         if priv is not None:
             commit = float(priv) / 1024**2
@@ -70,12 +67,9 @@ def _phase_ram_report(state: dict, phase_name: str) -> None:
     prev_uss = state["prev_uss_mb"]
     baseline_uss = state["baseline_uss_mb"]
     prev_commit = state.get("prev_commit_mb", commit_mb)
-    # When RSS << USS by a non-trivial margin the process is page-thrashing
-    # (working-set evicted by EmptyWorkingSet or external memory pressure).
-    # When commit >> USS the process holds committed but rarely-touched
-    # memory -- on Windows this consumes the system-wide commit limit and
-    # is the proximate cause of OOM-kernel-kill even when USS itself is
-    # well under physical RAM. Surface both hints inline.
+    # When RSS << USS by a non-trivial margin the process is page-thrashing (working-set evicted by EmptyWorkingSet or external memory pressure). When commit >> USS
+    # the process holds committed but rarely-touched memory -- on Windows this consumes the system-wide commit limit and is the proximate cause of OOM-kernel-kill
+    # even when USS itself is well under physical RAM. Surface both hints inline.
     _hints = []
     if uss_mb > rss_mb * 2 and uss_mb > 1024:
         _hints.append(f"PAGE_THRASHING(uss/rss={uss_mb/max(rss_mb, 1):.1f}x)")

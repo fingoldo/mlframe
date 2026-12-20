@@ -1,29 +1,19 @@
 """Layer 71 biz_value: HSIC kernel-based ranking for hybrid orth-poly FE.
 
-Validates ``hsic`` / ``score_features_by_hsic_uplift`` /
-``hybrid_orth_mi_hsic_fe`` (sibling module ``_orthogonal_hsic_fe``)
-introduced 2026-06-01. Layers 21 / 65 / 66 are MI estimators; Layer 67 is
-the dCor distance-based dependence; Layer 71 is the Gretton HSIC --
-kernel-based dependence with the same universal HSIC == 0 iff
-independence guarantee under a characteristic (Gaussian RBF) kernel.
+Validates ``hsic`` / ``score_features_by_hsic_uplift`` / ``hybrid_orth_mi_hsic_fe`` (sibling module ``_orthogonal_hsic_fe``) introduced 2026-06-01. Layers 21 /
+65 / 66 are MI estimators; Layer 67 is the dCor distance-based dependence; Layer 71 is the Gretton HSIC -- kernel-based dependence with the same universal HSIC
+== 0 iff independence guarantee under a characteristic (Gaussian RBF) kernel.
 
 Contracts pinned
 ----------------
 
-* ``TestHsicZeroOnIndependence``: independent noise pairs give HSIC
-  near zero at n=500.
-* ``TestHsicPositiveOnNonMonotone``: ``y = cos(2*pi*x)`` -- HSIC is
-  materially positive on a Pearson-blind non-monotone fixture.
-* ``TestMedianHeuristicBandwidth``: median heuristic returns sensible
-  values for typical 1-D arrays.
-* ``TestAucLiftOnNonMonotone``: end-to-end -- HSIC-augmented LogReg
-  AUC beats raw LogReg AUC on a non-monotone fixture.
-* ``TestAutoPoolIncludesHsic``: Layer 68 SCORER_NAMES contains ``hsic``
-  and the auto-selector CAN pick it as a winner on the right fixture.
-* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves
-  ``hybrid_orth_features_`` empty.
-* ``TestPickleAndClone``: ``clone`` preserves ctor params; ``pickle``
-  preserves appended features and recipe round-trip.
+* ``TestHsicZeroOnIndependence``: independent noise pairs give HSIC near zero at n=500.
+* ``TestHsicPositiveOnNonMonotone``: ``y = cos(2*pi*x)`` -- HSIC is materially positive on a Pearson-blind non-monotone fixture.
+* ``TestMedianHeuristicBandwidth``: median heuristic returns sensible values for typical 1-D arrays.
+* ``TestAucLiftOnNonMonotone``: end-to-end -- HSIC-augmented LogReg AUC beats raw LogReg AUC on a non-monotone fixture.
+* ``TestAutoPoolIncludesHsic``: Layer 68 SCORER_NAMES contains ``hsic`` and the auto-selector CAN pick it as a winner on the right fixture.
+* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves ``hybrid_orth_features_`` empty.
+* ``TestPickleAndClone``: ``clone`` preserves ctor params; ``pickle`` preserves appended features and recipe round-trip.
 
 NEVER xfail.
 
@@ -87,9 +77,8 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 def _build_cos_signal(seed: int, n: int = 500):
     """``y = cos(2*pi*x)`` on ``x ~ Uniform(-1, 1)`` plus small noise.
 
-    Standard non-monotone Pearson-blind / HSIC-positive fixture. cos is
-    an EVEN function so population Pearson(x, cos(2*pi*x)) = 0 by
-    symmetry; HSIC materialises the periodic dependence regardless.
+    Standard non-monotone Pearson-blind / HSIC-positive fixture. cos is an EVEN function so population Pearson(x, cos(2*pi*x)) = 0 by symmetry; HSIC materialises
+    the periodic dependence regardless.
     """
     rng = np.random.default_rng(int(seed))
     x = rng.uniform(low=-1.0, high=1.0, size=n)
@@ -123,10 +112,8 @@ _REPLAY_RTOL = max(1e-9, 8 * float(np.finfo(_crit_np_dtype()).eps))
 
 
 class TestHsicZeroOnIndependence:
-    """HSIC(X, Y) -> 0 as n -> infty iff X is independent of Y under a
-    characteristic kernel. At n=500 the small-sample tail is small;
-    the biased estimator with median-heuristic bandwidth is well under
-    0.001 on independent Gaussian pairs by construction.
+    """HSIC(X, Y) -> 0 as n -> infty iff X is independent of Y under a characteristic kernel. At n=500 the small-sample tail is small; the biased estimator with
+    median-heuristic bandwidth is well under 0.001 on independent Gaussian pairs by construction.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -146,14 +133,11 @@ class TestHsicZeroOnIndependence:
                 random_state=seed,
             )
         )
-        # HSIC_b on independent Gaussian pairs at n=500 with median-
-        # heuristic bandwidth: empirically well under 0.001 across seeds.
+        # HSIC_b on independent Gaussian pairs at n=500 with median-heuristic bandwidth: empirically well under 0.001 across seeds.
         assert val < 0.001, f"seed={seed}: HSIC on independent Gaussian pair = {val:.6f}; expected < 0.001 (independence sanity at n=500)."
 
     def test_hsic_signal_above_noise(self):
-        """Aggregate witness: HSIC on cos signal beats HSIC on paired
-        independent-noise fixture by >= 5x across 5 seeds.
-        """
+        """Aggregate witness: HSIC on cos signal beats HSIC on paired independent-noise fixture by >= 5x across 5 seeds."""
         hsic, _, _, _, _ = _import_hsic_fe()
         signals, noises = [], []
         for s in SEEDS:
@@ -194,9 +178,8 @@ class TestHsicZeroOnIndependence:
 
 
 class TestHsicPositiveOnNonMonotone:
-    """The headline kernel-method property: HSIC != 0 on a Pearson-blind
-    non-monotone signal because the RBF kernel sees dependence at the
-    bandwidth scale regardless of monotonicity.
+    """The headline kernel-method property: HSIC != 0 on a Pearson-blind non-monotone signal because the RBF kernel sees dependence at the bandwidth scale regardless
+    of monotonicity.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -214,16 +197,11 @@ class TestHsicPositiveOnNonMonotone:
             )
         )
         pearson = float(np.corrcoef(x, y)[0, 1])
-        # HSIC must clear a 0.001 floor on the periodic dependence at
-        # n=500. The biased estimator HSIC_b = trace(KHKH)/(n-1)^2 with
-        # median-heuristic bandwidth on uniform[-1,1] x naturally sits in
-        # the 0.0015 - 0.0025 band - empirically calibrated (was 0.01
-        # which was overcalibrated from a docstring claim). Signal-to-
-        # noise discrimination is verified separately in
-        # test_hsic_signal_above_independence_floor (3-7x ratio).
+        # HSIC must clear a 0.001 floor on the periodic dependence at n=500. The biased estimator HSIC_b = trace(KHKH)/(n-1)^2 with median-heuristic bandwidth on
+        # uniform[-1,1] x naturally sits in the 0.0015 - 0.0025 band - empirically calibrated (was 0.01 which was overcalibrated from a docstring claim). Signal-to-noise
+        # discrimination is verified separately in test_hsic_signal_above_independence_floor (3-7x ratio).
         assert val > 0.001, f"seed={seed}: HSIC on y = cos(2*pi*x) = {val:.6f}; expected > 0.001 (universal-detection contract)."
-        # Pearson exactly zero in the limit (cos is even on symmetric
-        # uniform); small-sample tail at n=500 comfortably below 0.20.
+        # Pearson exactly zero in the limit (cos is even on symmetric uniform); small-sample tail at n=500 comfortably below 0.20.
         assert abs(pearson) < 0.20, f"seed={seed}: Pearson on y = cos(2*pi*x) = {pearson:.4f}; expected near zero (Pearson blind spot)."
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -253,9 +231,8 @@ class TestHsicPositiveOnNonMonotone:
 
 
 class TestMedianHeuristicBandwidth:
-    """The median heuristic should return a positive finite value
-    bounded above by the data range; ``1.0`` is the neutral fallback
-    when n < 2 or every pairwise distance is zero.
+    """The median heuristic should return a positive finite value bounded above by the data range; ``1.0`` is the neutral fallback when n < 2 or every pairwise
+    distance is zero.
     """
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -300,10 +277,7 @@ class TestMedianHeuristicBandwidth:
 
 
 class TestAucLiftOnNonMonotone:
-    """End-to-end biz_value: appending HSIC-selected orth-poly columns
-    lifts downstream LogReg AUC over the raw baseline on a non-monotone
-    classification fixture.
-    """
+    """End-to-end biz_value: appending HSIC-selected orth-poly columns lifts downstream LogReg AUC over the raw baseline on a non-monotone classification fixture."""
 
     def test_hsic_augmented_logreg_auc_beats_raw(self):
         """HSIC-augmented LogReg AUC beats raw by >= 0.05 mean lift on a non-monotone classification fixture."""
@@ -371,11 +345,8 @@ class TestAucLiftOnNonMonotone:
 
 
 class TestAutoPoolIncludesHsic:
-    """Layer 68 SCORER_NAMES must contain ``hsic`` and the auto-selector
-    must be ABLE to pick HSIC as a per-column winner on the right
-    fixture. We do not pin which exact column gets HSIC (the LCB
-    tournament rotates per seed); we pin that HSIC is at least
-    consulted and CAN win at least once across seeds.
+    """Layer 68 SCORER_NAMES must contain ``hsic`` and the auto-selector must be ABLE to pick HSIC as a per-column winner on the right fixture. We do not pin which
+    exact column gets HSIC (the LCB tournament rotates per seed); we pin that HSIC is at least consulted and CAN win at least once across seeds.
     """
 
     def test_scorer_names_contains_hsic(self):
@@ -407,9 +378,8 @@ class TestAutoPoolIncludesHsic:
             )
             if not table.empty:
                 chosen.extend(table["best_scorer"].tolist())
-        # HSIC need only be picked at least once across the seed sweep --
-        # the auto pool is competitive with KSG / copula / dCor; this
-        # contract pins that HSIC is reachable, not that it dominates.
+        # HSIC need only be picked at least once across the seed sweep -- the auto pool is competitive with KSG / copula / dCor; this contract pins that HSIC is
+        # reachable, not that it dominates.
         assert "hsic" in set(chosen), f"HSIC never selected as best_scorer across {len(SEEDS)} seeds; auto-pool integration broken.\nchosen_set={set(chosen)}"
 
 

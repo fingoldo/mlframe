@@ -9,9 +9,9 @@ from mlframe.feature_selection.filters._fe_mi_contract_twin_gpu import _cuda_ava
 pytestmark = pytest.mark.skipif(not _cuda_available(), reason="no CUDA device")
 
 
-@pytest.mark.parametrize("real,tol_rel", [("double", 1e-12), ("float", 1e-5)])
+@pytest.mark.parametrize("real,_tol_rel", [("double", 1e-12), ("float", 1e-5)])
 @pytest.mark.parametrize("seed", [0, 1])
-def test_device_matches_host(seed, real, tol_rel):
+def test_device_matches_host(seed, real, _tol_rel):
     """Device MI tiebreak quantization matches the host quantize_mi_tiebreak element-wise on random MI values with NaN and inf injected."""
     rng = np.random.default_rng(seed)
     quantum = 1e-4

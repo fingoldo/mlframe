@@ -1,9 +1,8 @@
 """The tiny screening CV must refit the transform on each fold's train rows.
 
-``_tiny_cv_rmse_y_scale`` is handed the params fit once on every screening row, so those params have already seen the
-rows each fold holds out. A flexible residual absorbs part of the held-out noise into its own coefficients, and the CV
-score it reports is optimistic -- which is the score the rerank order, the raw-baseline gate, the per-bin gate and the
-WAIC band all read. ``refit_transform_on_fold`` existed and was tested but had no production caller.
+``_tiny_cv_rmse_y_scale`` is handed the params fit once on every screening row, so those params have already seen the rows each fold holds out. A flexible
+residual absorbs part of the held-out noise into its own coefficients, and the CV score it reports is optimistic -- which is the score the rerank order, the
+raw-baseline gate, the per-bin gate and the WAIC band all read. ``refit_transform_on_fold`` existed and was tested but had no production caller.
 """
 
 from __future__ import annotations

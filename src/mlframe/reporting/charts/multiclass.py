@@ -1,9 +1,7 @@
 """Multiclass quality-visualisation panels.
 
-Each panel builder takes ``(y_true, y_pred_proba, classes)`` and returns
-a single ``PanelSpec`` instance. ``compose_multiclass_figure`` parses
-the panel template (DSL from ``ReportingConfig.multiclass_panels``) and
-packs the selected panels into a row-major grid.
+Each panel builder takes ``(y_true, y_pred_proba, classes)`` and returns a single ``PanelSpec`` instance. ``compose_multiclass_figure`` parses the panel
+template (DSL from ``ReportingConfig.multiclass_panels``) and packs the selected panels into a row-major grid.
 
 Token catalogue (all 9):
 - ``CONFUSION``  — row-normalised confusion matrix heatmap
@@ -39,8 +37,7 @@ from mlframe.reporting.spec import (
     LinePanelSpec, PanelSpec, ViolinPanelSpec,
 )
 
-# Curves drawn on a 200-pt display grid cannot resolve more than this many
-# raw points; sklearn roc_curve / precision_recall_curve cost is what we cap.
+# Curves drawn on a 200-pt display grid cannot resolve more than this many raw points; sklearn roc_curve / precision_recall_curve cost is what we cap.
 _CURVE_SUBSAMPLE_CAP: int = 200_000
 
 from ._multiclass_confusion import (
@@ -66,10 +63,9 @@ _OVERLAY_TOP_N: int = 8
 def _ova_auc_all_classes(yt_pos: np.ndarray, proba: np.ndarray) -> np.ndarray:
     """One-vs-rest AUC for every class at once via the rank (Mann-Whitney) identity -- one argsort per column.
 
-    Selecting the worst-N classes needs an AUC for all K, but K separate sklearn ``roc_auc_score`` calls are the very
-    cost the top-N switch exists to avoid. The rank-sum AUC over the shared subsample is a single vectorised pass
-    that matches sklearn within display precision; classes with no positives/negatives return NaN (sorted last as
-    "best").
+    Selecting the worst-N classes needs an AUC for all K, but K separate sklearn ``roc_auc_score`` calls are the very cost the top-N switch exists to avoid. The
+    rank-sum AUC over the shared subsample is a single vectorised pass that matches sklearn within display precision; classes with no positives/negatives return NaN
+    (sorted last as "best").
     """
     return ovr_rank_auc(np.asarray(yt_pos), proba, int(proba.shape[1]))
 
@@ -102,9 +98,8 @@ def _narrowed(values: np.ndarray) -> np.ndarray:
 def _stratified_subsample(y_pos: np.ndarray, cap: int, seed: int = 0) -> np.ndarray:
     """Indices of a class-stratified subsample of size ~``cap`` (all rows if n <= cap).
 
-    Proportional allocation per class keeps each one-vs-rest curve's positive/negative
-    ratio intact, so a subsampled roc_curve / precision_recall_curve matches the full-n
-    shape that a 200-pt display grid can resolve. Deterministic via a fixed-seed RNG.
+    Proportional allocation per class keeps each one-vs-rest curve's positive/negative ratio intact, so a subsampled roc_curve / precision_recall_curve matches the
+    full-n shape that a 200-pt display grid can resolve. Deterministic via a fixed-seed RNG.
     """
     n = y_pos.shape[0]
     if n <= cap:
@@ -112,16 +107,13 @@ def _stratified_subsample(y_pos: np.ndarray, cap: int, seed: int = 0) -> np.ndar
     rng = np.random.default_rng(seed)
     frac = cap / n
     out: List[np.ndarray] = []
-    # One stable argsort gives every class its own CONTIGUOUS block of row indices, in ascending class order
-    # and ascending index order within a class -- which is exactly what ``flatnonzero(y_pos == c)`` returned
-    # per class, so the RNG sees identical inputs in identical order and draws the identical sample. The old
-    # form made one full-length pass per class: 0.13 s at K=10 and 1.44 s at K=200, on 2M rows.
+    # One stable argsort gives every class its own CONTIGUOUS block of row indices, in ascending class order and ascending index order within a class -- which is
+    # exactly what ``flatnonzero(y_pos == c)`` returned per class, so the RNG sees identical inputs in identical order and draws the identical sample. The old form
+    # made one full-length pass per class: 0.13 s at K=10 and 1.44 s at K=200, on 2M rows.
     #
-    # The NARROWED dtype is what makes this a win rather than a wash. Class labels are small non-negative
-    # codes, and numpy radix-sorts narrow integers: at 2M rows a stable argsort costs 1.36 s on int64 and
-    # 0.038 s on int16, so sorting the int64 labels directly was SLOWER than the per-class loop it replaces
-    # at every K measured. The cast is exact -- it only happens when the value range fits -- so the ordering,
-    # and therefore the drawn sample, is unchanged.
+    # The NARROWED dtype is what makes this a win rather than a wash. Class labels are small non-negative codes, and numpy radix-sorts narrow integers: at 2M rows a
+    # stable argsort costs 1.36 s on int64 and 0.038 s on int16, so sorting the int64 labels directly was SLOWER than the per-class loop it replaces at every K
+    # measured. The cast is exact -- it only happens when the value range fits -- so the ordering, and therefore the drawn sample, is unchanged.
     order = np.argsort(_narrowed(y_pos), kind="stable")
     # The labels are already sorted by the argsort above: the class starts are the change points, no second sort (20-F39).
     _sorted_labels = y_pos[order]
@@ -161,14 +153,12 @@ def _pr_f1_panel(y_true, y_proba, classes, *, y_pred=None) -> BarPanelSpec:
     )
 
 
-# A per-class overlay legend is one row per class plus the reference series, each carrying the class name AND
-# its metric with a CI -- at 12 real class names that is 14 rows of ~45 characters, a box wide enough to
-# cover the region where the curves separate.
+# A per-class overlay legend is one row per class plus the reference series, each carrying the class name AND its metric with a CI -- at 12 real class names that
+# is 14 rows of ~45 characters, a box wide enough to cover the region where the curves separate.
 #
-# The width is attacked at the source, by shortening the class name, rather than by pushing the legend out of
-# the axes: measured on a 12-class figure, moving these three legends outside shrank every panel to about a
-# third of its row and made the curves themselves small. The renderer still promotes a legend it measures as
-# genuinely unfittable (see ``_place_legend``); this just stops the entries being needlessly long.
+# The width is attacked at the source, by shortening the class name, rather than by pushing the legend out of the axes: measured on a 12-class figure, moving
+# these three legends outside shrank every panel to about a third of its row and made the curves themselves small. The renderer still promotes a legend it
+# measures as genuinely unfittable (see ``_place_legend``); this just stops the entries being needlessly long.
 _LEGEND_CLASS_NAME_MAXLEN = 16
 
 
@@ -187,21 +177,16 @@ def _overlay_legend_kwargs(n_series: int) -> dict:
 def _roc_panel(y_true, y_proba, classes, *, y_pred=None, sub=None, show_auc_ci: bool = True, class_subset=None) -> LinePanelSpec:
     """Per-class ROC curves overlaid (one-vs-rest).
 
-    Curve vertices AND the legend AUC come from one class-stratified subsample (cap
-    ``_CURVE_SUBSAMPLE_CAP``). A full-n ``roc_auc_score`` argsorts the whole column per
-    class (~5s @2M/K=10) for a number the 200-pt display can't distinguish from the
-    stratified estimate, so AUC is taken via ``auc(fpr, tpr)`` on the same subsample.
-    ``sub`` may be a precomputed shared subsample index (composer passes one for all panels).
+    Curve vertices AND the legend AUC come from one class-stratified subsample (cap ``_CURVE_SUBSAMPLE_CAP``). A full-n ``roc_auc_score`` argsorts the whole column
+    per class (~5s @2M/K=10) for a number the 200-pt display can't distinguish from the stratified estimate, so AUC is taken via ``auc(fpr, tpr)`` on the same
+    subsample. ``sub`` may be a precomputed shared subsample index (composer passes one for all panels).
 
-    ``class_subset`` (composer passes one past the large-K threshold) restricts the drawn curves to those class
-    indices and appends a macro-average curve over the SAME subset, so K=100 shows ~8 readable curves + macro instead
-    of 100 overlapping ones -- a speed win (8 sklearn fits, not 100) and a readability win.
+    ``class_subset`` (composer passes one past the large-K threshold) restricts the drawn curves to those class indices and appends a macro-average curve over the
+    SAME subset, so K=100 shows ~8 readable curves + macro instead of 100 overlapping ones -- a speed win (8 sklearn fits, not 100) and a readability win.
 
-    ``show_auc_ci`` (default on) appends a 95% DeLong confidence interval to each class's
-    AUC legend label. DeLong is the closed-form O(n log n) AUC-variance estimator -- no
-    bootstrap -- so the CI is essentially free on top of the AUC the panel already computes
-    (it reads the same stratified subsample). A wide bracket on a rare class flags that its
-    AUC is not yet pinned down by the data, which a single point estimate hides.
+    ``show_auc_ci`` (default on) appends a 95% DeLong confidence interval to each class's AUC legend label. DeLong is the closed-form O(n log n) AUC-variance
+    estimator -- no bootstrap -- so the CI is essentially free on top of the AUC the panel already computes (it reads the same stratified subsample). A wide bracket
+    on a rare class flags that its AUC is not yet pinned down by the data, which a single point estimate hides.
     """
     from sklearn.metrics import auc
     from mlframe.metrics.core import fast_roc_curve
@@ -214,9 +199,8 @@ def _roc_panel(y_true, y_proba, classes, *, y_pred=None, sub=None, show_auc_ci: 
     interpolated: List[np.ndarray] = []
     colors: List[str] = []
     yt = np.asarray(y_true)
-    # One shared class-stratified subsample for all curves -- recomputing it per class
-    # (full-n unique/flatnonzero x K) dominated the panel; stratifying on the true class
-    # keeps every one-vs-rest ratio intact.
+    # One shared class-stratified subsample for all curves -- recomputing it per class (full-n unique/flatnonzero x K) dominated the panel; stratifying on the true
+    # class keeps every one-vs-rest ratio intact.
     if sub is None:
         sub = _stratified_subsample(yt, _CURVE_SUBSAMPLE_CAP, seed=0)
     yt_s = yt[sub]
@@ -285,11 +269,9 @@ def _roc_panel(y_true, y_proba, classes, *, y_pred=None, sub=None, show_auc_ci: 
 def _pr_curves_panel(y_true, y_proba, classes, *, y_pred=None, sub=None, class_subset=None) -> LinePanelSpec:
     """Per-class precision-recall curves overlaid (one-vs-rest).
 
-    Curve vertices AND the legend AP come from one class-stratified subsample (the full-n
-    average_precision_score argsorts every column per class for a number the 200-pt grid
-    can't resolve). Each class gets a dotted no-skill (prevalence) baseline at P =
-    positive-rate, so a curve hugging its own prevalence line reads as no better than
-    always-positive.
+    Curve vertices AND the legend AP come from one class-stratified subsample (the full-n average_precision_score argsorts every column per class for a number the
+    200-pt grid can't resolve). Each class gets a dotted no-skill (prevalence) baseline at P = positive-rate, so a curve hugging its own prevalence line reads as no
+    better than always-positive.
 
     ``class_subset`` (composer passes one past the large-K threshold) restricts the drawn curves to those class
     indices and appends a macro-average PR curve, so large K shows ~8 readable curves + macro instead of K.
@@ -391,8 +373,7 @@ def _calib_grid_panel(y_true, y_proba, classes, *, y_pred=None, sub=None, class_
     labels: List[str] = []
     colors: List[str] = []
     yt = np.asarray(y_true)
-    # Reliability curves are per-bin means, so a shared class-stratified subsample
-    # estimates each bin within display precision and bounds the per-class O(N) digitize.
+    # Reliability curves are per-bin means, so a shared class-stratified subsample estimates each bin within display precision and bounds the per-class O(N) digitize.
     if sub is None:
         sub = _stratified_subsample(yt, _CURVE_SUBSAMPLE_CAP, seed=0)
     yt_s = yt[sub]
@@ -410,8 +391,7 @@ def _calib_grid_panel(y_true, y_proba, classes, *, y_pred=None, sub=None, class_
             proba_k = proba_k[finite_k]
             true_k = true_k[finite_k]
         bin_idx = np.clip(np.digitize(proba_k, edges[1:-1]), 0, n_bins - 1)
-        # Per-bin observed mean via two bincounts (sum / count) instead of an
-        # inner n_bins x O(N) mask loop.
+        # Per-bin observed mean via two bincounts (sum / count) instead of an inner n_bins x O(N) mask loop.
         counts = np.bincount(bin_idx, minlength=n_bins)
         sums = np.bincount(bin_idx, weights=true_k, minlength=n_bins)
         pred_sums = np.bincount(bin_idx, weights=proba_k, minlength=n_bins)
@@ -464,20 +444,14 @@ def _calib_grid_panel(y_true, y_proba, classes, *, y_pred=None, sub=None, class_
 def _prob_dist_panel(y_true, y_proba, classes, *, y_pred=None, sub=None) -> PanelSpec:
     """Per-true-class violin: distribution of P(y=true_class | x).
 
-    Concentration near 1 = high confidence; spread across [0,1] = calibrated
-    uncertainty. Always-near-0 violin = model collapse on that class.
+    Concentration near 1 = high confidence; spread across [0,1] = calibrated uncertainty. Always-near-0 violin = model collapse on that class.
 
-    Empty classes are dropped (no fake ``[0.0]`` violin); if no class has any
-    sample the panel becomes an honest annotation placeholder.
+    Empty classes are dropped (no fake ``[0.0]`` violin); if no class has any sample the panel becomes an honest annotation placeholder.
 
     Sampling: on a 1M-row multiclass run the un-sampled per-class slice is
-    ~N/K points (e.g. 333k for K=3). Matplotlib's ``violinplot`` runs
-    ``gaussian_kde`` per group, which is O(N) in the data and at 333k
-    points spends seconds on a single chart — measured at ~10-15s for the
-    full PROB_DIST panel on K=3 / N=1M / 28 reports. We cap each group
-    at ``DEFAULT_VIOLIN_SAMPLE_CAP`` (5000) which keeps KDE bandwidth
-    within Scott's-rule plateau and renders visually-identical violins.
-    Per-class population in the label still reflects the FULL group size.
+    ~N/K points (e.g. 333k for K=3). Matplotlib's ``violinplot`` runs ``gaussian_kde`` per group, which is O(N) in the data and at 333k points spends seconds on a
+    single chart — measured at ~10-15s for the full PROB_DIST panel on K=3 / N=1M / 28 reports. We cap each group at ``DEFAULT_VIOLIN_SAMPLE_CAP`` (5000) which
+    keeps KDE bandwidth within Scott's-rule plateau and renders visually-identical violins. Per-class population in the label still reflects the FULL group size.
     """
     from ._sampling import subsample_for_density
 
@@ -485,9 +459,8 @@ def _prob_dist_panel(y_true, y_proba, classes, *, y_pred=None, sub=None) -> Pane
     groups: List[np.ndarray] = []
     labels: List[str] = []
     yt = np.asarray(y_true)
-    # Per-class full-n counts (for the label) via one bincount; the violin data is
-    # then drawn from a shared stratified subsample so the per-class mask is over
-    # ~200k rows instead of full n (the violins KDE-cap at 5000 anyway).
+    # Per-class full-n counts (for the label) via one bincount; the violin data is then drawn from a shared stratified subsample so the per-class mask is over ~200k
+    # rows instead of full n (the violins KDE-cap at 5000 anyway).
     valid = yt >= 0
     full_counts = np.bincount(yt[valid], minlength=K)[:K] if valid.any() else np.zeros(K, dtype=np.int64)
     if sub is None:
@@ -515,12 +488,10 @@ def _prob_dist_panel(y_true, y_proba, classes, *, y_pred=None, sub=None) -> Pane
 
 
 def _top_k_acc_panel(y_true, y_proba, classes, *, y_pred=None) -> PanelSpec:
-    """Top-k accuracy curve: probability that the true class is in
-    the top-k predicted classes (by score), for k=1..K.
+    """Top-k accuracy curve: probability that the true class is in the top-k predicted classes (by score), for k=1..K.
 
-    The per-row argsort over the full (N, K) proba dominates at large N; top-k accuracy
-    is a row-mean so a uniform subsample of ~``_CURVE_SUBSAMPLE_CAP`` rows estimates each
-    point within display precision. Rows with no matched true class (-1) are dropped.
+    The per-row argsort over the full (N, K) proba dominates at large N; top-k accuracy is a row-mean so a uniform subsample of ~``_CURVE_SUBSAMPLE_CAP`` rows
+    estimates each point within display precision. Rows with no matched true class (-1) are dropped.
     """
     K = len(classes)
     y_arr = np.asarray(y_true)
@@ -543,12 +514,10 @@ def _top_k_acc_panel(y_true, y_proba, classes, *, y_pred=None) -> PanelSpec:
         sub = rng.choice(n, size=_CURVE_SUBSAMPLE_CAP, replace=False)
         y_arr = y_arr[sub]
         proba = proba[sub]
-    # Rank the true class by how many classes STRICTLY outscore it, and split the tied block fairly instead of
-    # letting argsort break ties by class index. A collapsed model emitting a uniform row is pure chance, but under
-    # index tie-breaking it scored the lowest-indexed class every time: at prevalences [0.8, 0.1, 0.1] that reported
-    # top-1 accuracy 0.798, and reordering the same classes to [0.1, 0.1, 0.8] reported 0.100 -- both should be 1/K.
-    # Averaging over tie permutations (the closed form below) is exact and needs no RNG, and the whole loop is now
-    # O(n*K) rather than the O(n*K^2) the per-k membership scan cost.
+    # Rank the true class by how many classes STRICTLY outscore it, and split the tied block fairly instead of letting argsort break ties by class index. A collapsed
+    # model emitting a uniform row is pure chance, but under index tie-breaking it scored the lowest-indexed class every time: at prevalences [0.8, 0.1, 0.1] that
+    # reported top-1 accuracy 0.798, and reordering the same classes to [0.1, 0.1, 0.8] reported 0.100 -- both should be 1/K. Averaging over tie permutations (the
+    # closed form below) is exact and needs no RNG, and the whole loop is now O(n*K) rather than the O(n*K^2) the per-k membership scan cost.
     p_true = np.take_along_axis(proba, y_arr[:, None], axis=1)
     strictly_greater = (proba > p_true).sum(axis=1).astype(np.float64)
     n_tied = np.maximum((proba == p_true).sum(axis=1), 1).astype(np.float64)
@@ -585,9 +554,8 @@ _TOKEN_BUILDERS: Dict[str, Callable] = {
 
 ALLOWED_MULTICLASS_PANEL_TOKENS = frozenset(_TOKEN_BUILDERS)
 
-# One sentence per token, joined for the tokens ACTUALLY rendered (see ``_captions.caption_for_tokens``). The
-# figure-level caption used to describe the DEFAULT template, so a caller asking for a narrower mix read about
-# panels that were not on their figure.
+# One sentence per token, joined for the tokens ACTUALLY rendered (see ``_captions.caption_for_tokens``). The figure-level caption used to describe the DEFAULT
+# template, so a caller asking for a narrower mix read about panels that were not on their figure.
 _TOKEN_CAPTIONS: Dict[str, str] = {
     "CONFUSION": ("The confusion matrix reads row-wise: each row is a true class and shows where its rows actually landed."),
     "CONFUSION_MARGINS": (
@@ -636,9 +604,8 @@ def compose_multiclass_figure(
     suptitle : figure suptitle (model identity).
     max_cols : grid width (default 2).
     overlay_max_classes : above this K the per-class ROC / PR / reliability OVERLAY panels render only the
-        ``overlay_top_n`` worst-by-AUC classes plus a macro-average curve instead of all K (both a speed win --
-        fewer sklearn fits / artists -- and a readability win, since K=50/100 curves are unreadable spaghetti). At
-        K <= this threshold every class still renders (no behaviour change for typical K).
+        ``overlay_top_n`` worst-by-AUC classes plus a macro-average curve instead of all K (both a speed win -- fewer sklearn fits / artists -- and a readability win,
+        since K=50/100 curves are unreadable spaghetti). At K <= this threshold every class still renders (no behaviour change for typical K).
     overlay_top_n : number of worst-by-AUC classes drawn on the overlay panels when K exceeds the threshold.
     """
     if shape_of(y_true)[0] == 0:
@@ -659,25 +626,17 @@ def compose_multiclass_figure(
     if unknown:
         from mlframe.reporting.catalog import unknown_panel_tokens_message
         raise ValueError(unknown_panel_tokens_message("multiclass_classification", "multiclass", unknown))
-    # ``y_true`` carries the RAW class labels (commonly ``model.classes_``
-    # values), which are NOT guaranteed to be the positions 0..K-1 -- the
-    # target is never label-encoded upstream. Every panel builder indexes a
-    # K-sized structure positionally (``matrix[int(t)]``, ``y_true == k``,
-    # ``labels=range(K)``), so a raw label like 5 or "low" would IndexError
-    # (the figure is then silently dropped by the dispatcher) or land in the
-    # wrong cell. Remap the true labels to their position in ``classes`` once,
-    # up front, so every panel is correct; ``classes`` still supplies the
-    # display labels. Unseen labels map to -1 (matched by no class -> excluded).
+    # ``y_true`` carries the RAW class labels (commonly ``model.classes_`` values), which are NOT guaranteed to be the positions 0..K-1 -- the target is never
+    # label-encoded upstream. Every panel builder indexes a K-sized structure positionally (``matrix[int(t)]``, ``y_true == k``, ``labels=range(K)``), so a raw label
+    # like 5 or "low" would IndexError (the figure is then silently dropped by the dispatcher) or land in the wrong cell. Remap the true labels to their position in
+    # ``classes`` once, up front, so every panel is correct; ``classes`` still supplies the display labels. Unseen labels map to -1 (matched by no class -> excluded).
     y_true_arr = np.asarray(y_true)
     if len(classes):
         try:
-            # Vectorised label->position remap: 2-4x faster than the per-element
-            # dict.get listcomp at n=100k (cost scales with len(y_true), so it
-            # surfaces only at large n). argsort + searchsorted maps each raw label
-            # to its index in ``classes`` (-1 for unseen), bit-identical to the dict
-            # lookup for the homogeneous, orderable, unique class arrays sklearn
-            # produces (verified). Falls back to the dict listcomp for pathological
-            # unorderable / mixed-dtype ``classes`` (TypeError) so robustness is kept.
+            # Vectorised label->position remap: 2-4x faster than the per-element dict.get listcomp at n=100k (cost scales with len(y_true), so it surfaces only at large n).
+            # argsort + searchsorted maps each raw label to its index in ``classes`` (-1 for unseen), bit-identical to the dict lookup for the homogeneous, orderable, unique
+            # class arrays sklearn produces (verified). Falls back to the dict listcomp for pathological unorderable / mixed-dtype ``classes`` (TypeError) so robustness is
+            # kept.
             _classes_arr = np.asarray(classes)
             _sorter = np.argsort(_classes_arr, kind="stable")
             _sorted_c = _classes_arr[_sorter]
@@ -685,10 +644,8 @@ def compose_multiclass_figure(
             _matched = _sorted_c[_pos] == y_true_arr
             y_true_pos = np.where(_matched, _sorter[_pos], -1).astype(np.int64)
         except (TypeError, ValueError):
-            # Unorderable / mixed-dtype ``classes``: resolve each DISTINCT label once
-            # (pd.factorize collapses to ~K uniques + a hash-based inverse index, no sort)
-            # instead of a per-row dict.get listcomp over the full n. pd.factorize is the
-            # right tool here because np.unique would re-trip the same unorderable comparison.
+            # Unorderable / mixed-dtype ``classes``: resolve each DISTINCT label once (pd.factorize collapses to ~K uniques + a hash-based inverse index, no sort) instead of
+            # a per-row dict.get listcomp over the full n. pd.factorize is the right tool here because np.unique would re-trip the same unorderable comparison.
             import pandas as pd
             _label_to_pos = {lbl: i for i, lbl in enumerate(classes)}
             _codes, _uniq = pd.factorize(np.asarray(y_true_arr).ravel(), sort=False)
@@ -697,9 +654,8 @@ def compose_multiclass_figure(
             y_true_pos = np.where(_codes >= 0, _uniq_pos[_codes], -1).reshape(y_true_arr.shape)
     else:
         y_true_pos = np.full(y_true_arr.shape, -1, dtype=np.int64)
-    # A total mismatch (every label unseen) silently empties every one-vs-rest
-    # panel -- the usual cause is y_true holding positional indices 0..K-1 while
-    # classes are display strings. Surface it loudly instead of rendering blanks.
+    # A total mismatch (every label unseen) silently empties every one-vs-rest panel -- the usual cause is y_true holding positional indices 0..K-1 while classes are
+    # display strings. Surface it loudly instead of rendering blanks.
     if y_true_pos.size and not (y_true_pos >= 0).any():
         warnings.warn(
             f"compose_multiclass_figure: none of the {y_true_pos.size} y_true "

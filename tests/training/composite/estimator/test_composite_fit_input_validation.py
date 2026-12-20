@@ -1,11 +1,9 @@
 """`CompositeTargetEstimator.fit` must reject inputs it cannot fit honestly, rather than fitting something else.
 
-Both contracts here are pinned by sklearn's own estimator suite (`check_regressors_train`,
-`check_supervised_y_no_nan`, `check_requires_y_none`) and both were unenforced: the existing length check ran
-only on the `requires_base` path and compared y against the extracted base column, so a unary y-transform
-accepted a mismatched y outright, and a non-finite y was never checked at all -- it flowed into the composite
-transform, and the inner estimator trained on the result. Nothing raised; the failure surfaced as a nonsense
-model much later, if at all.
+Both contracts here are pinned by sklearn's own estimator suite (`check_regressors_train`, `check_supervised_y_no_nan`, `check_requires_y_none`) and both were
+unenforced: the existing length check ran only on the `requires_base` path and compared y against the extracted base column, so a unary y-transform accepted a
+mismatched y outright, and a non-finite y was never checked at all -- it flowed into the composite transform, and the inner estimator trained on the result.
+Nothing raised; the failure surfaced as a nonsense model much later, if at all.
 """
 
 from __future__ import annotations
@@ -48,10 +46,9 @@ def test_mismatched_lengths_are_refused_for_a_unary_transform_too():
 def test_a_nan_in_y_is_accepted_because_recurrent_transforms_produce_them():
     """A NaN target row must NOT be refused: it is how the recurrent transforms start.
 
-    An earlier version of this validation rejected any non-finite y, to satisfy sklearn's
-    `check_supervised_y_no_nan`. That was wrong -- EWMA-residual, frac-diff and seasonal-residual targets carry
-    NaN warm-up rows by construction, and fit carry-forward-fills them. The sklearn check is pinned as an
-    expected failure with that reason instead of the capability being broken to satisfy it.
+    An earlier version of this validation rejected any non-finite y, to satisfy sklearn's `check_supervised_y_no_nan`. That was wrong -- EWMA-residual, frac-diff
+    and seasonal-residual targets carry NaN warm-up rows by construction, and fit carry-forward-fills them. The sklearn check is pinned as an expected failure with
+    that reason instead of the capability being broken to satisfy it.
     """
     X = _frame(40)
     y = X["__base__"].to_numpy() + np.linspace(0.0, 1.0, 40)

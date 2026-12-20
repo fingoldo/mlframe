@@ -1,5 +1,4 @@
-"""Shared module-scope state for the FE pair-search submodules: the module logger
-and the cross-thread ``times_spent`` accumulator lock."""
+"""Shared module-scope state for the FE pair-search submodules: the module logger and the cross-thread ``times_spent`` accumulator lock."""
 from __future__ import annotations
 
 import logging
@@ -16,14 +15,8 @@ _DEGENERATE_REL_TOL = 32.0 * np.finfo(np.float64).eps
 _module_logger = logging.getLogger("mlframe.feature_selection.filters._feature_engineering_pairs")
 
 
-# ``check_prospective_fe_pairs`` is dispatched via
-# ``parallel_run`` from mrmr.py with backend='threading'. The function
-# accumulates per-binary-transform timings into a shared ``times_spent``
-# defaultdict via ``+=``. Python's ``+=`` on a float is load-add-store and
-# NOT atomic even under the GIL between threads; concurrent workers can
-# drop updates silently, under-reporting the diagnostic at mrmr.py:1691.
-# This module-level lock serialises the increment; threading workers
-# synchronise correctly. Under loky/spawn each worker gets its own
-# defaultdict copy (no shared state); the lock has no effect there but
-# also doesn't break.
+# ``check_prospective_fe_pairs`` is dispatched via ``parallel_run`` from mrmr.py with backend='threading'. The function accumulates per-binary-transform timings
+# into a shared ``times_spent`` defaultdict via ``+=``. Python's ``+=`` on a float is load-add-store and NOT atomic even under the GIL between threads; concurrent
+# workers can drop updates silently, under-reporting the diagnostic at mrmr.py:1691. This module-level lock serialises the increment; threading workers
+# synchronise correctly. Under loky/spawn each worker gets its own defaultdict copy (no shared state); the lock has no effect there but also doesn't break.
 _TIMES_SPENT_LOCK = threading.Lock()

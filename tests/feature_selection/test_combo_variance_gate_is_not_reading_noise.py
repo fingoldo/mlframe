@@ -7,13 +7,11 @@ gate passed and a column with literally one distinct value went on to be quantil
 
 Five copies carried it: the serial njit kernel, the parallel one, both unary-table twins, and the cupy GPU twin.
 
-The audit that found this also predicted the converse -- an informative combo whose true variance sits under the
-noise floor being silently rejected as the `-1.0` sentinel. That half does NOT reproduce here, and the reason is
-worth recording: `_apply_binary` scrubs every value through `np.float32` before the variance is computed. The
-float32 ulp at scale `m` is about `1.2e-7 * m`, while the float64 cancellation floor is `2.2e-16 * m^2 / m^2`
-relative -- so any combo that survives the scrub as non-constant differs by at least one ulp and therefore has a
-variance roughly 16x above the floor. Measured across scales 1.7e9 / 1e12 / 1e15 at 1, 2, 8 and 64 ulps of
-spread, the old formula agreed with the true variance to within 8% every time and never once landed negative.
+The audit that found this also predicted the converse -- an informative combo whose true variance sits under the noise floor being silently rejected as the
+`-1.0` sentinel. That half does NOT reproduce here, and the reason is worth recording: `_apply_binary` scrubs every value through `np.float32` before the
+variance is computed. The float32 ulp at scale `m` is about `1.2e-7 * m`, while the float64 cancellation floor is `2.2e-16 * m^2 / m^2` relative -- so any combo
+that survives the scrub as non-constant differs by at least one ulp and therefore has a variance roughly 16x above the floor. Measured across scales 1.7e9 /
+1e12 / 1e15 at 1, 2, 8 and 64 ulps of spread, the old formula agreed with the true variance to within 8% every time and never once landed negative.
 """
 
 from __future__ import annotations

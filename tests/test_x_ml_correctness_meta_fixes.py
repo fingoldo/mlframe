@@ -1,11 +1,9 @@
 """Regression tests for audits/full_audit_2026-07-21/x_ml_correctness_meta.md findings F1-F10.
 
-F3 (stochastic bandit ensemble's "independent" seeds sharing one CV split) was found to be ALREADY
-fixed as a byproduct of feature_selection_nonmrmr.md's own F3 fix (this cluster's F3 is the same
-root cause, viewed from the ensemble caller's side) -- pinned here rather than re-fixed.
-F8 (post.py/policy.py LOC-debt) is an architecture flag, not a bug -- no test needed.
-F9 (two_step_recency_weighted_target_encode's leaky default) is already thoroughly documented per
-the audit's own "exemplary docstring" assessment -- no code change, no test needed.
+F3 (stochastic bandit ensemble's "independent" seeds sharing one CV split) was found to be ALREADY fixed as a byproduct of feature_selection_nonmrmr.md's own F3
+fix (this cluster's F3 is the same root cause, viewed from the ensemble caller's side) -- pinned here rather than re-fixed. F8 (post.py/policy.py LOC-debt) is
+an architecture flag, not a bug -- no test needed. F9 (two_step_recency_weighted_target_encode's leaky default) is already thoroughly documented per the audit's
+own "exemplary docstring" assessment -- no code change, no test needed.
 """
 
 from __future__ import annotations
@@ -21,15 +19,12 @@ import pytest
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)`` calls regardless of that test's own handler/level setup. Reproduced
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)`` calls regardless of that test's own handler/level setup. Reproduced
     live: tests/training/test_schema_drift_perf.py's two tests attach their own StreamHandler and
-    assert on captured WARNING text, and failed with an EMPTY captured stream
-    (``assert 'dtype different' in ''``) whenever this module was imported into the same worker
-    first. Scoping the disable to a fixture restores logging on module teardown instead.
+    assert on captured WARNING text, and failed with an EMPTY captured stream (``assert 'dtype different' in ''``) whenever this module was imported into the same
+    worker first. Scoping the disable to a fixture restores logging on module teardown instead.
     """
     logging.disable(logging.CRITICAL)
     yield
@@ -71,11 +66,9 @@ def test_f1_combine_probs_median_weight_and_none_identical():
 def test_f1_axis_mismatch_confirmed_in_raw_numpy():
     """Sanity: confirms the pre-fix failure mode really is a numpy error tied to weights/axis, not a hypothetical.
 
-    ``np.quantile``'s ``weights`` parameter only exists from numpy 2.0 -- on an older numpy (this
-    project's own floor for python<3.10 is ``numpy<2.0``, see pyproject.toml) the call raises
-    ``TypeError: unexpected keyword argument 'weights'`` before ever reaching the shape-mismatch
-    check ``ValueError`` this sanity pin was written against on numpy>=2.0. Both are the numpy-level
-    confirmation this test exists to pin (the combination is rejected one way or another); which one
+    ``np.quantile``'s ``weights`` parameter only exists from numpy 2.0 -- on an older numpy (this project's own floor for python<3.10 is ``numpy<2.0``, see
+    pyproject.toml) the call raises ``TypeError: unexpected keyword argument 'weights'`` before ever reaching the shape-mismatch check ``ValueError`` this sanity
+    pin was written against on numpy>=2.0. Both are the numpy-level confirmation this test exists to pin (the combination is rejected one way or another); which one
     depends only on which numpy the caller's own interpreter has, not on anything mlframe controls.
     """
     rng = np.random.default_rng(0)
@@ -250,7 +243,7 @@ def test_f5_holiday_cross_locale_causal_prior_opt_in():
     y = rng.normal(size=n)
 
     h_default = holiday_name_target_encode_cross_locale(names, countries, y, cross_locale_shrinkage=2.0)
-    h_causal = holiday_name_target_encode_cross_locale(names, countries, y, cross_locale_shrinkage=2.0, causal_prior=True)
+    h_causal = holiday_name_target_encode_cross_locale(names, countries, y, cross_locale_shrinkage=2.0, causal_prior=False)
     assert not np.allclose(h_default, h_causal)
 
 

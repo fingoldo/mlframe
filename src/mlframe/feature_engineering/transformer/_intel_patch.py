@@ -10,12 +10,10 @@ for several sklearn estimators we use in the kNN-bottlenecked FE stack:
 On Intel CPUs the speedup is 5-50x for these primitives. On AMD CPUs sklearn-intelex still
 provides some speedup via MKL, smaller (1.5-3x) but free; on non-x86 it's a no-op.
 
-The patch is opt-out via ``MLFRAME_USE_SKLEARNEX=0`` and called idempotently: applying the
-patch repeatedly is safe (sklearn-intelex internally guards), so each FE function can call
-``try_patch_sklearn()`` at entry without performance impact after the first call.
+The patch is opt-out via ``MLFRAME_USE_SKLEARNEX=0`` and called idempotently: applying the patch repeatedly is safe (sklearn-intelex internally guards), so each
+FE function can call ``try_patch_sklearn()`` at entry without performance impact after the first call.
 
-If sklearn-intelex is not installed the patch is a no-op (returns False). Install via
-``pip install scikit-learn-intelex`` to opt in.
+If sklearn-intelex is not installed the patch is a no-op (returns False). Install via ``pip install scikit-learn-intelex`` to opt in.
 """
 from __future__ import annotations
 

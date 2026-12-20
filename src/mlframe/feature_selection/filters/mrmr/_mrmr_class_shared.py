@@ -1,8 +1,6 @@
-"""Tiny leaf module for MRMR helpers shared between ``_mrmr_class.py`` and its
-``_mrmr_class_fit_helpers.py`` mixin. Both modules need ``_mrmr_y_columns``; putting it here
-(rather than in either of the two) breaks the mutual import cycle between them (mixin classes
-import each other for composition, and _mrmr_class_fit_helpers previously imported this function
-straight from _mrmr_class, which itself imports the mixin).
+"""Tiny leaf module for MRMR helpers shared between ``_mrmr_class.py`` and its ``_mrmr_class_fit_helpers.py`` mixin. Both modules need ``_mrmr_y_columns``; putting
+it here (rather than in either of the two) breaks the mutual import cycle between them (mixin classes import each other for composition, and
+_mrmr_class_fit_helpers previously imported this function straight from _mrmr_class, which itself imports the mixin).
 """
 from __future__ import annotations
 

@@ -1,9 +1,8 @@
 """Wave-2 predict-path parity Fix 1: polars fastpath at predict entry.
 
-When every loaded model is CB / XGB sklearn-API (polars-native) the predict entry must NOT eagerly call
-``to_pandas`` / ``get_pandas_view_of_polars_df`` on the input. Pre-fix ``predict_mlframe_models_suite`` and
-``predict_from_models`` always converted polars -> pandas before pipeline.transform, which paid the conversion
-even when the saved models could consume polars directly.
+When every loaded model is CB / XGB sklearn-API (polars-native) the predict entry must NOT eagerly call ``to_pandas`` / ``get_pandas_view_of_polars_df`` on the
+input. Pre-fix ``predict_mlframe_models_suite`` and ``predict_from_models`` always converted polars -> pandas before pipeline.transform, which paid the
+conversion even when the saved models could consume polars directly.
 """
 
 from __future__ import annotations
@@ -58,10 +57,9 @@ def _run_suite(df: pl.DataFrame, models_list: list[str]):
 
 
 def test_predict_from_models_polars_fastpath_cb_keeps_polars():
-    """All-CB suite + polars input: predict_from_models must NOT materialise the input via
-    ``get_pandas_view_of_polars_df`` at entry. Mock the helper and assert call count == 0 on the predict path.
-    Pre-fix the helper was called unconditionally before pipeline.transform; the fastpath now keeps polars when
-    every in-memory model is CB / XGB sklearn-API."""
+    """All-CB suite + polars input: predict_from_models must NOT materialise the input via ``get_pandas_view_of_polars_df`` at entry. Mock the helper and assert call
+    count == 0 on the predict path. Pre-fix the helper was called unconditionally before pipeline.transform; the fastpath now keeps polars when every in-memory
+    model is CB / XGB sklearn-API."""
     pytest.importorskip("catboost")
     df = _build_polars_frame()
     models, metadata = _run_suite(df, ["cb"])
@@ -96,14 +94,10 @@ def test_predict_from_models_polars_fastpath_cb_keeps_polars():
 def test_predict_from_models_polars_fastpath_xgb_keeps_polars():
     """Same as the CB test but with XGBoost (also polars-native via the sklearn wrapper)."""
     xgb = pytest.importorskip("xgboost")
-    # XGBoost's QuantileDMatrix data-iterator on the 2.1.x line still
-    # rejects ``polars.dataframe.frame.DataFrame`` with ``TypeError:
-    # Value type is not supported for data iterator`` (verified xgb
-    # 2.1.4 on Python 3.9 CI 2026-05-24). The polars-iterator path
-    # only became reliable on the 3.0+ line. The fastpath sensor
-    # only makes sense when XGB itself can consume polars natively;
-    # skip on older XGB so the assertion target reflects production
-    # rather than the version constraint.
+    # XGBoost's QuantileDMatrix data-iterator on the 2.1.x line still rejects ``polars.dataframe.frame.DataFrame`` with ``TypeError:
+    # Value type is not supported for data iterator`` (verified xgb 2.1.4 on Python 3.9 CI 2026-05-24). The polars-iterator path only became reliable on the 3.0+
+    # line. The fastpath sensor only makes sense when XGB itself can consume polars natively; skip on older XGB so the assertion target reflects production rather
+    # than the version constraint.
     xgb_version = tuple(int(x) for x in xgb.__version__.split(".")[:2])
     if xgb_version < (3, 0):
         pytest.skip(

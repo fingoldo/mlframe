@@ -1,15 +1,11 @@
 """Unit tests for SU-pairwise clustering in ShapProxiedFS (iter67).
 
 Locks:
-* SU-pairwise clustering reproduces the Pearson partition on purely linear
-  redundancy (sanity that the SU primitive on quantile bins is sensitive
-  enough to pick up strong linear correlations at threshold=0.5).
-* SU-pairwise CATCHES non-linear redundancy (sinusoidal X[:, k] = f(X[:, 0]))
-  that Pearson clustering misses.
-* Pipeline integration: ``MRMR -> ShapProxiedFS(precomputed=...)`` selects the
-  SU backend by default and surfaces it under
-  ``report['clustering']['backend'] == 'su'``; without ``precomputed`` the
-  Pearson backend is selected (no regression on legacy path).
+* SU-pairwise clustering reproduces the Pearson partition on purely linear redundancy (sanity that the SU primitive on quantile bins is sensitive enough to pick
+  up strong linear correlations at threshold=0.5).
+* SU-pairwise CATCHES non-linear redundancy (sinusoidal X[:, k] = f(X[:, 0])) that Pearson clustering misses.
+* Pipeline integration: ``MRMR -> ShapProxiedFS(precomputed=...)`` selects the SU backend by default and surfaces it under ``report['clustering']['backend'] ==
+  'su'``; without ``precomputed`` the Pearson backend is selected (no regression on legacy path).
 * Constant and unrelated columns become singleton clusters.
 """
 
@@ -32,8 +28,7 @@ def _partition(labels):
 
 
 def _quantile_bin(col: np.ndarray, n_bins: int = 10) -> np.ndarray:
-    """Quantile bin a column into ``[0, n_bins)`` int labels (mirrors MRMR's
-    categorize_dataset for a continuous column)."""
+    """Quantile bin a column into ``[0, n_bins)`` int labels (mirrors MRMR's categorize_dataset for a continuous column)."""
     col = np.asarray(col, dtype=np.float64)
     if np.unique(col).size <= 1:
         return np.zeros_like(col, dtype=np.int32)
@@ -53,9 +48,8 @@ def _build_bins(X: np.ndarray, names: list[str], n_bins: int = 10) -> dict[str, 
 
 def test_su_clustering_linear_redundancy_matches_pearson_partition():
     """Linear-redundancy regime: Pearson catches it at |corr|>=0.7, SU at the
-    binned-MI scale catches it at SU>=0.3 (calibrated for the n_bins=10
-    quantile binner; SU on 10x10 contingency is bounded by log(10)/log(10)=1
-    but realises much smaller for noisy linear relationships)."""
+    binned-MI scale catches it at SU>=0.3 (calibrated for the n_bins=10 quantile binner; SU on 10x10 contingency is bounded by log(10)/log(10)=1 but realises much
+    smaller for noisy linear relationships)."""
     rng = np.random.default_rng(0)
     n = 2000
     z = rng.standard_normal((n, 3))
@@ -79,8 +73,7 @@ def test_su_clustering_linear_redundancy_matches_pearson_partition():
 def test_su_clustering_catches_nonlinear_redundancy_pearson_misses():
     """Inserted non-linear redundancy: X[:, 4] = sin(2*pi*X[:, 0]).
     Pearson misses this (|corr| ~ 0 by symmetry) and X4 ends up a singleton;
-    SU clustering links X0 and X4 because the binned mutual information is
-    high (sin is deterministic in X0 once binned)."""
+    SU clustering links X0 and X4 because the binned mutual information is high (sin is deterministic in X0 once binned)."""
     rng = np.random.default_rng(7)
     n = 4000
     # X[:, 0]: U(-1, 1) so the period of sin(2*pi*x) lands inside the support.
@@ -128,8 +121,7 @@ def test_su_clustering_empty_bins_returns_empty():
 
 
 def test_su_clustering_respects_feature_names_ordering():
-    """When feature_names re-orders the bins dict, the returned labels axis
-    matches that ordering rather than the dict insertion order."""
+    """When feature_names re-orders the bins dict, the returned labels axis matches that ordering rather than the dict insertion order."""
     rng = np.random.default_rng(3)
     n = 1200
     z = rng.standard_normal(n)
@@ -138,16 +130,14 @@ def test_su_clustering_respects_feature_names_ordering():
         "noise": _quantile_bin(rng.standard_normal(n)),
         "beta": _quantile_bin(z + 0.1 * rng.standard_normal(n)),
     }
-    # Permuted order: alpha/beta should still cluster as the first/third
-    # positions because both encode z.
+    # Permuted order: alpha/beta should still cluster as the first/third positions because both encode z.
     labels = cluster_correlated_features_su(bins, threshold=0.3, feature_names=["alpha", "noise", "beta"])
     assert labels[0] == labels[2], f"alpha/beta not grouped under permuted order: {labels}"
     assert labels[1] != labels[0], f"noise was grouped with z-encoders: {labels}"
 
 
 def test_pipeline_mrmr_then_shap_proxied_fs_selects_su_backend():
-    """ShapProxiedFS(precomputed=mrmr.export_artifacts()) -> clustering uses
-    SU backend by default, surfaces backend='su' in report."""
+    """ShapProxiedFS(precomputed=mrmr.export_artifacts()) -> clustering uses SU backend by default, surfaces backend='su' in report."""
     from mlframe.feature_selection.filters.mrmr import MRMR
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
     from mlframe.feature_selection._benchmarks._shap_proxy_regime_data import make_regime_dataset
@@ -187,11 +177,9 @@ def test_pipeline_mrmr_then_shap_proxied_fs_selects_su_backend():
         cluster_auto_threshold=10,  # tiny so 'auto' fires too
         brute_force_max_features=12,
         shap_prefilter_enabled=False,
-        # Every assertion below checks shap_proxy_report_["clustering"]["backend"/"bins_source"] --
-        # structural, never accuracy/selection-quality -- so cutting the internal XGBoost fit cost
-        # (revalidate/trust_guard/run_importance_ablation are already off, leaving prefilter/oof_shap/
-        # refine at the library default 100 each) cannot change what this test checks. Measured
-        # 1.75x (247.3s -> 141.1s) on an isolated repro of this exact fixture + all 3 assertions.
+        # Every assertion below checks shap_proxy_report_["clustering"]["backend"/"bins_source"] -- structural, never accuracy/selection-quality -- so cutting the
+        # internal XGBoost fit cost (revalidate/trust_guard/run_importance_ablation are already off, leaving prefilter/oof_shap/ refine at the library default 100 each)
+        # cannot change what this test checks. Measured 1.75x (247.3s -> 141.1s) on an isolated repro of this exact fixture + all 3 assertions.
         oof_shap_n_estimators=20,
         refine_n_estimators=20,
         prefilter_n_estimators=20,
@@ -218,8 +206,7 @@ def test_pipeline_mrmr_then_shap_proxied_fs_selects_su_backend():
 
 
 def test_pipeline_su_backend_opt_out():
-    """``cluster_use_precomputed_bins=False`` falls back to Pearson even when
-    precomputed bins are available -- gives users a deterministic opt-out."""
+    """``cluster_use_precomputed_bins=False`` falls back to Pearson even when precomputed bins are available -- gives users a deterministic opt-out."""
     from mlframe.feature_selection.filters.mrmr import MRMR
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
     from mlframe.feature_selection._benchmarks._shap_proxy_regime_data import make_regime_dataset

@@ -1,10 +1,8 @@
 """CPX20: pin bit-identity of the O(n*K log K) presort label-ranking-loss
 kernel against the O(n*K^2) pair-loop reference, incl. ties + edges.
 
-The presort kernel (`_ranking_loss_kernel_sorted`) is dispatched for
-K >= _RANKING_LOSS_SORT_K_THRESHOLD by `_ranking_loss_kernel`. These tests
-exercise the sorted kernel DIRECTLY (any K) so the gate threshold cannot hide
-a divergence, and also verify the public dispatcher matches the pair kernel.
+The presort kernel (`_ranking_loss_kernel_sorted`) is dispatched for K >= _RANKING_LOSS_SORT_K_THRESHOLD by `_ranking_loss_kernel`. These tests exercise the
+sorted kernel DIRECTLY (any K) so the gate threshold cannot hide a divergence, and also verify the public dispatcher matches the pair kernel.
 """
 
 import numpy as np

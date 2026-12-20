@@ -5,10 +5,9 @@ the glue that the training suite calls from its per-split / per-target hot path.
 data on hand, renders them through the active backend(s), and records every rendered grid in a ``charts`` accounting
 dict (``{"saved": [...], "failed": [...]}``) so a run can assert chart presence while keeping the no-crash contract.
 
-RAM safety is the governing constraint: the suite runs on 100GB+ frames. Every entry point pulls column views (never a
-whole-frame copy), and the feature-frame-consuming builders (weak-segment tree, error-bias tagging, worst-K) are fed a
-bounded row subsample that preserves the largest-error rows so the weak region is never sampled away. The drift /
-adversarial builders already cap their own work (per-feature O(n) histograms, 200k/side adversarial fit).
+RAM safety is the governing constraint: the suite runs on 100GB+ frames. Every entry point pulls column views (never a whole-frame copy), and the
+feature-frame-consuming builders (weak-segment tree, error-bias tagging, worst-K) are fed a bounded row subsample that preserves the largest-error rows so the
+weak region is never sampled away. The drift / adversarial builders already cap their own work (per-feature O(n) histograms, 200k/side adversarial fit).
 
 cProfile (n=1.5M, matplotlib backend): split-error path ~2.9s render + ~2.7s weak-segment (tree fit already capped at
 50k by the builder); drift path's compute floors live in the builders (adversarial 200k/side LightGBM fit is the lever,
@@ -28,10 +27,9 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# Row cap for the feature-frame-consuming error-analysis builders. ``_resolve_feature_matrix`` densifies the pulled
-# columns into one float64 matrix, so an unbounded frame would materialise a full dense copy; the tree only needs
-# enough rows to RANK split features and the error-bias quantiles converge well below this. Worst-error rows are
-# preserved in the subsample so the localisation verdict is unchanged.
+# Row cap for the feature-frame-consuming error-analysis builders. ``_resolve_feature_matrix`` densifies the pulled columns into one float64 matrix, so an
+# unbounded frame would materialise a full dense copy; the tree only needs enough rows to RANK split features and the error-bias quantiles converge well below
+# this. Worst-error rows are preserved in the subsample so the localisation verdict is unchanged.
 DIAG_ROW_CAP: int = 100_000
 # Hard ceiling on feature columns handed to the dense-matrix builders; a several-hundred-column frame at the row cap is
 # still bounded, but a pathological thousands-of-columns engineered frame would blow the dense matrix up.
@@ -44,10 +42,9 @@ def _record_skipped(charts: Optional[dict], name: str, reason: str) -> None:
     Without it a budget-capped or out-of-scope diagnostic appeared in neither ``saved`` nor ``failed``, so a consumer
     reading ``charts`` could not tell a shortened report from a complete one, or from a knob that was simply off.
 
-    Every writer of ``charts["skipped"]`` goes through here, so the key has one shape. It used to have two: the panel
-    grid appended names to a LIST while the diagnostics assigned name -> reason into a DICT, and whichever wrote second
-    raised ``TypeError: list indices must be integers or slices, not str`` -- which ended a production suite run after
-    2 h 33 min, at the report of one of its last models.
+    Every writer of ``charts["skipped"]`` goes through here, so the key has one shape. It used to have two: the panel grid appended names to a LIST while the
+    diagnostics assigned name -> reason into a DICT, and whichever wrote second raised ``TypeError: list indices must be integers or slices, not str`` -- which
+    ended a production suite run after 2 h 33 min, at the report of one of its last models.
     """
     if not isinstance(charts, dict):
         return
@@ -82,15 +79,31 @@ def _png_path(base: str) -> str:
     return resolve_output_path(base, "matplotlib", "png")
 
 
+def _matplotlib_base(base: str) -> str:
+    """``base`` under the active layout WITHOUT an extension, so the shap savers pick the formats the DSL asks for."""
+    return os.path.splitext(_png_path(base))[0]
+
+
+def _wants_matplotlib(plot_outputs: Optional[str]) -> bool:
+    """True when the plot-output DSL has a matplotlib clause (the shap panels are matplotlib-native; plotly-only runs skip them)."""
+    from mlframe.reporting.output import parse_plot_output_dsl
+
+    try:
+        spec = parse_plot_output_dsl(plot_outputs or "")
+    except ValueError as exc:
+        logger.warning("plot_outputs %r is not a valid plot-output DSL (%s); matplotlib shap panels are skipped", plot_outputs, exc)
+        return False
+    return any(str(backend).lower() == "matplotlib" for backend, _ in spec.backends)
+
+
 def _save_figure(fig, plot_outputs: str, base_path: str) -> Optional[bool]:
     """Save a raw matplotlib Figure (builders that emit a Figure, not a FigureSpec) to ``base_path.png`` when png is requested.
 
     Mirrors the matplotlib renderer's on-disk name so ``build_combined_html_report`` can stitch it.
 
-    Tri-state on purpose: ``True`` saved, ``False`` genuinely FAILED to save, ``None`` png was never requested
-    so there was nothing to do. It used to return ``False`` for that last case, and callers fed the result
-    straight into ``_record``, so a ``plotly[html]``-only run reported these charts as FAILED -- an alarming
-    and wrong signal for a backend that simply does not write PNGs.
+    Tri-state on purpose: ``True`` saved, ``False`` genuinely FAILED to save, ``None`` png was never requested so there was nothing to do. It used to return
+    ``False`` for that last case, and callers fed the result straight into ``_record``, so a ``plotly[html]``-only run reported these charts as FAILED -- an
+    alarming and wrong signal for a backend that simply does not write PNGs.
     """
     # ``plt.close`` MUST run on every exit (early non-png return, savefig failure, success); otherwise a builder that
     # hands us a Figure on a non-png run -- or whose savefig raises -- leaks it into matplotlib's global registry,
@@ -100,10 +113,9 @@ def _save_figure(fig, plot_outputs: str, base_path: str) -> Optional[bool]:
         if "png" not in (plot_outputs or "").lower():
             return None  # not requested, not a failure
         try:
-            # Through ``resolve_output_path``, not ``base_path + ".png"``: these builders emit a raw Figure and
-            # wrote straight to the flat name, so with the per-format subfolder layout on they landed BESIDE the
-            # png/ and html/ directories every render_and_save chart went into -- visible in a production output
-            # dir as a handful of loose decile_table / fiplot / shap / report files.
+            # Through ``resolve_output_path``, not ``base_path + ".png"``: these builders emit a raw Figure and wrote straight to the flat name, so with the per-format
+            # subfolder layout on they landed BESIDE the png/ and html/ directories every render_and_save chart went into -- visible in a production output dir as a handful
+            # of loose decile_table / fiplot / shap / report files.
             from mlframe.reporting.async_render_hooks import active_render_queue, submit_figure_save
             from mlframe.reporting.renderers.save import resolve_output_path
 
@@ -170,11 +182,10 @@ def _select_feature_columns(frame: Any, feature_names: Optional[Sequence[str]], 
     if len(names) <= cap:
         return frame, names
     keep = names[:cap]
-    # Probe the CAPABILITY (can this object select a list of columns?), not a pandas-only attribute. The
-    # previous ``hasattr(frame, "loc")`` gate is False for polars -- which has neither ``.loc`` nor ``.iloc``
-    # -- so the cap silently no-opped on every polars frame and the dense-matrix builders downstream
-    # received ALL columns, exactly the "thousands-of-columns engineered frame blows the matrix up" case
-    # this cap exists to prevent. ndarray is excluded because ``arr[list]`` selects ROWS there, not columns.
+    # Probe the CAPABILITY (can this object select a list of columns?), not a pandas-only attribute. The previous ``hasattr(frame, "loc")`` gate is False for polars
+    # -- which has neither ``.loc`` nor ``.iloc`` -- so the cap silently no-opped on every polars frame and the dense-matrix builders downstream received ALL columns,
+    # exactly the "thousands-of-columns engineered frame blows the matrix up" case this cap exists to prevent. ndarray is excluded because ``arr[list]`` selects ROWS
+    # there, not columns.
     if not isinstance(frame, np.ndarray) and hasattr(frame, "columns"):
         try:
             return frame[keep], keep
@@ -204,8 +215,7 @@ def _prepared_error_inputs(
 
     Both entry points draw the same bounded worst-error-preserving sample from the same per-row error, cap
     the same columns and gather the same rows. ``dense`` is a :class:`DenseFeatureMatrix` over the sub-frame:
-    returning the SAME holder to both is what lets the second builder reuse the first one's densify, without a
-    global cache keyed on the frame's identity (20-F15).
+    returning the SAME holder to both is what lets the second builder reuse the first one's densify, without a global cache keyed on the frame's identity (20-F15).
     """
     from ._diagnostics_prep import shared_error_prep
 
@@ -218,17 +228,15 @@ def _prepared_error_inputs(
         # Non-finite-error rows score 0 (not -inf): the sampler ranks by |value|, so -inf would become the LARGEST extreme (audit 38-F1).
         loss_finite = np.where(np.isfinite(loss), loss, 0.0)
         sample_idx = _bounded_sample_idx(n, loss_finite, seed=seed)
-        # Cap COLUMNS first, then subset rows. Doing it the other way materialised DIAG_ROW_CAP rows x ALL
-        # columns before throwing most of them away -- on a 5,000-row cap against a 500-column frame that is
-        # a ~25x wider intermediate than the diagnostic ever reads. Column selection is a view/projection,
-        # so narrowing first makes the row gather proportional to what is actually used.
+        # Cap COLUMNS first, then subset rows. Doing it the other way materialised DIAG_ROW_CAP rows x ALL columns before throwing most of them away -- on a 5,000-row cap
+        # against a 500-column frame that is a ~25x wider intermediate than the diagnostic ever reads. Column selection is a view/projection, so narrowing first makes the
+        # row gather proportional to what is actually used.
         _capped_df, names = _select_feature_columns(df, feature_names, DIAG_MAX_FEATURES)
         _sub = _subset_rows(_capped_df, sample_idx)
         return loss, sample_idx, _sub, names, DenseFeatureMatrix(_sub, names)
 
-    # Key on the arrays the CALLER passed in, not on the sliced views built here: ``np.asarray(...).ravel()[:n]``
-    # produces a new object on every call, so an id()-keyed entry could never be hit and the second diagnostic paid
-    # the full densify again - the saving this cache documents was never realised.
+    # Key on the arrays the CALLER passed in, not on the sliced views built here: ``np.asarray(...).ravel()[:n]`` produces a new object on every call, so an
+    # id()-keyed entry could never be hit and the second diagnostic paid the full densify again - the saving this cache documents was never realised.
     _key_yt, _key_yp = cache_key_arrays if cache_key_arrays is not None else (yt, yp)
     return shared_error_prep(df, _key_yt, _key_yp, task, seed, _build, extra=int(n))
 
@@ -276,7 +284,7 @@ def _render_split_error_diagnostics(
 
     yt = np.asarray(y_true).ravel()
     yp = np.asarray(y_pred).ravel()
-    n = min(len(yt), _row_count(df))
+    n = min(len(yt), len(yp), _row_count(df))
     if n == 0:
         return out
     yt, yp = yt[:n], yp[:n]
@@ -288,10 +296,14 @@ def _render_split_error_diagnostics(
         worst_k_table,
     )
 
-    # Shared with the slice-finder diagnostic, which a report runs on the same frame, targets and seed
-    # immediately afterwards and which prepared all of this a second time -- including the densify inside
-    # its builder, 0.29 s on 100k x 200 all-numeric and 2.55 s with twenty object columns.
-    loss, sample_idx, sub_df, names, dense = _prepared_error_inputs(df, yt, yp, task, seed, n, feature_names, cache_key_arrays=(y_true, y_pred))
+    # Shared with the slice-finder diagnostic, which a report runs on the same frame, targets and seed immediately afterwards and which prepared all of this a second
+    # time -- including the densify inside its builder, 0.29 s on 100k x 200 all-numeric and 2.55 s with twenty object columns.
+    try:
+        loss, sample_idx, sub_df, names, dense = _prepared_error_inputs(df, yt, yp, task, seed, n, feature_names, cache_key_arrays=(y_true, y_pred))
+    except Exception:
+        logger.exception("diagnostics_dispatch: error-diagnostic input preparation failed; continuing.")
+        _record(charts, "weak_segments", False)
+        return out
     ts_arg = _timestamps_for_diagnostics(timestamps, n, sample_idx)
     try:
         wk = worst_k_table(
@@ -304,9 +316,8 @@ def _render_split_error_diagnostics(
         out["worst_k_table"] = wk.table
         # Map subsample-local indices back to original positions when subsampled.
         out["worst_k_indices"] = (wk.indices if n <= DIAG_ROW_CAP else sample_idx[wk.indices]).astype(np.int64)
-        # Record the SUCCESS side too. Every other call site here records both outcomes; this one recorded
-        # only failure, so worst_k_table could never appear as saved and a run asserting chart presence saw
-        # a permanently absent diagnostic that had in fact been produced.
+        # Record the SUCCESS side too. Every other call site here records both outcomes; this one recorded only failure, so worst_k_table could never appear as saved and
+        # a run asserting chart presence saw a permanently absent diagnostic that had in fact been produced.
         _record(charts, "worst_k_table", True)
     except Exception:
         logger.exception("diagnostics_dispatch: worst_k_table failed; continuing.")
@@ -427,15 +438,13 @@ def _render_metric_over_time_panel(yt: np.ndarray, yp: np.ndarray, ts: np.ndarra
     from mlframe.reporting.charts.drift import metric_over_time
 
     try:
-        # Direction from the canonical metric-direction table, not a 2-item
-        # allowlist that mislabeled rmse/mae/mape/log_loss/ice/ece/pinball as
-        # higher-is-better and inverted the "over time" trend annotation.
+        # Direction from the canonical metric-direction table, not a 2-item allowlist that mislabeled rmse/mae/mape/log_loss/ice/ece/pinball as higher-is-better and
+        # inverted the "over time" trend annotation.
         from mlframe.training.metrics_registry import metric_name_higher_is_better
         _dir = metric_name_higher_is_better(metric)
         if _dir is None:
-            # Defaulting an UNKNOWN metric to higher-is-better silently inverts this panel's trend
-            # annotation for every custom error metric, which is the common case for a custom name.
-            # Warn and pick the safer default: most bespoke metric names in this codebase are losses.
+            # Defaulting an UNKNOWN metric to higher-is-better silently inverts this panel's trend annotation for every custom error metric, which is the common case for a
+            # custom name. Warn and pick the safer default: most bespoke metric names in this codebase are losses.
             logger.warning(
                 "metric_over_time: optimisation direction for metric=%r is unknown; assuming "
                 "lower-is-better. Register it via mlframe.training.metrics_registry.register_metric "
@@ -474,13 +483,11 @@ def render_target_drift_diagnostics(
 ) -> None:
     """Render the per-target temporal-drift + adversarial-validation diagnostics, each accounted.
 
-    ``psi_heatmap`` + ``residual_vs_time`` + ``metric_over_time`` fire when ``timestamps`` cover the split (same gate as
-    the temporal target audit); ``adversarial_validation`` fires when train + test (or train + val) feature frames are
-    available AND ``adversarial_validation`` is True. When timestamps cover the split, ``calibration_drift``
-    (classification) + ``target_acf`` also emit default-on (both cheap: O(n) warmed njit / FFT-capped). All builders
-    cap their own compute, so 100GB frames stay safe (column-view histograms, 200k/side fit) -- EXCEPT
-    ``adversarial_validation``, whose own LightGBM classifier fit cost scales with column count, not just row count
-    (unbounded by any cap here); set the flag False for very wide frames where that cost dominates.
+    ``psi_heatmap`` + ``residual_vs_time`` + ``metric_over_time`` fire when ``timestamps`` cover the split (same gate as the temporal target audit);
+    ``adversarial_validation`` fires when train + test (or train + val) feature frames are available AND ``adversarial_validation`` is True. When timestamps cover
+    the split, ``calibration_drift`` (classification) + ``target_acf`` also emit default-on (both cheap: O(n) warmed njit / FFT-capped). All builders cap their own
+    compute, so 100GB frames stay safe (column-view histograms, 200k/side fit) -- EXCEPT ``adversarial_validation``, whose own LightGBM classifier fit cost scales
+    with column count, not just row count (unbounded by any cap here); set the flag False for very wide frames where that cost dominates.
     """
     charts = metrics_dict.setdefault("charts", {"saved": [], "failed": []}) if isinstance(metrics_dict, dict) else None
     if not plot_outputs or not base_path:
@@ -553,9 +560,8 @@ _PSI_CACHE_LOCK = threading.Lock()  # concurrent suites share it; the evict-then
 def _psi_cache_key(test_frame: Any, timestamps: Any, names: Any) -> Optional[tuple]:
     """Content key for a PSI heatmap: the frame's signature, the timestamp axis and the feature set.
 
-    The timestamps enter via length plus their endpoints rather than a full hash: the axis that reaches this builder
-    is a split's own ordered timestamp column, so two calls sharing a frame signature and those three numbers are
-    reading the same rows.
+    The timestamps enter via length plus their endpoints rather than a full hash: the axis that reaches this builder is a split's own ordered timestamp column, so
+    two calls sharing a frame signature and those three numbers are reading the same rows.
     """
     try:
         from mlframe.training import compute_signature
@@ -577,9 +583,8 @@ def _psi_cache_key(test_frame: Any, timestamps: Any, names: Any) -> Optional[tup
 def _psi_heatmap_cached(test_frame: Any, ts: np.ndarray, names: Any) -> Any:
     """``psi_heatmap`` memoised on (frame signature, timestamp axis, feature set).
 
-    Quantile PSI reads only the feature frame and the timestamps, never the target, so every target of a run
-    recomputed an identical matrix -- 14 of them in one production log, over a feature frame the suite's own
-    PipelineCache reported as a single cached entry. Same content key and eviction as the adversarial cache.
+    Quantile PSI reads only the feature frame and the timestamps, never the target, so every target of a run recomputed an identical matrix -- 14 of them in one
+    production log, over a feature frame the suite's own PipelineCache reported as a single cached entry. Same content key and eviction as the adversarial cache.
     """
     # Imported per call, not at module import: the builder's real home is the patch point tests reach for.
     from mlframe.reporting.charts.drift import psi_heatmap
@@ -656,10 +661,9 @@ def render_slice_finder_diagnostic(
 
     from mlframe.reporting.charts.slice_finder import find_weak_slices
 
-    # Same prepared inputs the split-error diagnostic used, reused rather than rebuilt -- see
-    # ``_prepared_error_inputs``.
-    _, idx, sub_df, names, dense = _prepared_error_inputs(df, yt, yp, task, seed, n, feature_names, cache_key_arrays=(y_true, y_pred))
+    # Same prepared inputs the split-error diagnostic used, reused rather than rebuilt -- see ``_prepared_error_inputs``.
     try:
+        _, idx, sub_df, names, dense = _prepared_error_inputs(df, yt, yp, task, seed, n, feature_names, cache_key_arrays=(y_true, y_pred))
         res = find_weak_slices(
             sub_df, yt[idx], yp[idx], task=task, feature_names=names, seed=seed, feature_matrix=dense,
         )
@@ -767,10 +771,9 @@ def render_target_acf_diagnostic(
         return False
     yt = np.asarray(y_true).ravel()
     ts = np.asarray(timestamps)
-    # Align to the common prefix instead of refusing outright. Every other entry point in this module trims
-    # y / timestamps to their shared length; this one alone dropped the diagnostic entirely whenever the
-    # caller's timestamp vector was shorter, which is the ordinary shape when a split carries partial
-    # temporal coverage. Only a genuinely too-short series (< 8 points, where an ACF says nothing) still skips.
+    # Align to the common prefix instead of refusing outright. Every other entry point in this module trims y / timestamps to their shared length; this one alone
+    # dropped the diagnostic entirely whenever the caller's timestamp vector was shorter, which is the ordinary shape when a split carries partial temporal coverage.
+    # Only a genuinely too-short series (< 8 points, where an ACF says nothing) still skips.
     m = min(yt.size, ts.shape[0])
     if m < 8:
         return False
@@ -821,10 +824,12 @@ def render_shap_diagnostic(
         return False
     if not is_tree_model(model) and not allow_kernel:
         return False
+    if not _wants_matplotlib(plot_outputs):
+        return False
     try:
         res = shap_summary_and_dependence(
             model, df, feature_names=list(feature_names) if feature_names else None,
-            max_rows=max_rows, top_k=top_k, plot_file=_png_path(base_path + "_shap"),
+            max_rows=max_rows, top_k=top_k, plot_file=_matplotlib_base(base_path + "_shap"),
             plot_outputs=plot_outputs, allow_kernel=allow_kernel, seed=seed, plot_dpi=plot_dpi,
         )
         ok = bool(res.paths) and res.skipped is None
@@ -861,12 +866,12 @@ def render_shap_interactions_diagnostic(
     except Exception:
         logger.debug("diagnostics_dispatch: shap unavailable; skipping shap interactions.", exc_info=True)
         return False
-    if not is_tree_model(model):
+    if not is_tree_model(model) or not _wants_matplotlib(plot_outputs):
         return False
     try:
         res = shap_interaction_summary(
             model, df, feature_names=list(feature_names) if feature_names else None,
-            max_rows=max_rows, top_pairs=top_pairs, plot_file=_png_path(base_path + "_shap_interactions"),
+            max_rows=max_rows, top_pairs=top_pairs, plot_file=_matplotlib_base(base_path + "_shap_interactions"),
             plot_outputs=plot_outputs, seed=seed,
         )
         ok = bool(res.paths) and res.skipped is None
@@ -905,12 +910,12 @@ def render_shap_per_instance_diagnostic(
     except Exception:
         logger.debug("diagnostics_dispatch: shap unavailable; skipping shap per-instance.", exc_info=True)
         return False
-    if not is_tree_model(model):
+    if not is_tree_model(model) or not _wants_matplotlib(plot_outputs):
         return False
     try:
         res = shap_worst_errors_explanation(
             model, df, y_true, y_score, feature_names=list(feature_names) if feature_names else None,
-            k=k, max_explain_rows=max_explain_rows, plot_file=_png_path(base_path + "_shap_per_instance"),
+            k=k, max_explain_rows=max_explain_rows, plot_file=_matplotlib_base(base_path + "_shap_per_instance"),
             plot_outputs=plot_outputs, seed=seed,
         )
         ok = bool(res.paths) and res.skipped is None

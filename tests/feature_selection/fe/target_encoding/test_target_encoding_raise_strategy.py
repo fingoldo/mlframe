@@ -1,25 +1,19 @@
-"""Wave 9.1 loop-iter-22 regression: ``_apply_target_encoding`` MUST
-raise when ``unknown_strategy='raise'`` and an input row hits an unseen
-``(a, b)`` cell.
+"""Wave 9.1 loop-iter-22 regression: ``_apply_target_encoding`` MUST raise when ``unknown_strategy='raise'`` and an input row hits an unseen ``(a, b)`` cell.
 
-Pre-fix at ``engineered_recipes.py:405``: the function silently
-substituted ``global_mean`` for unseen cells regardless of the
+Pre-fix at ``engineered_recipes.py:405``: the function silently substituted ``global_mean`` for unseen cells regardless of the
 ``unknown_strategy`` setting. Diverged from:
 - ``_apply_factorize:512`` which raises on -1 sentinels.
-- ``_apply_factorize_kway:556`` (iter-13 fix) which raises at each
-  chain step.
+- ``_apply_factorize_kway:556`` (iter-13 fix) which raises at each chain step.
 
 Effect: a model whose target-encoded features were silently filled
-with the train ``global_mean`` degraded predictions on drifted data,
-but passed any user try/except guard that expected a raise. Production
-monitoring relying on "raise on schema drift" failed open.
+with the train ``global_mean`` degraded predictions on drifted data, but passed any user try/except guard that expected a raise. Production monitoring relying
+on "raise on schema drift" failed open.
 
 Severity: P1 (silent data corruption when user explicitly opted into
 strict mode; asymmetric contract vs factorize family).
 
-Fix at engineered_recipes.py:404: add the same guard as factorize -
-when ``unknown_strategy == 'raise'`` and any ``cell_idx < 0``, raise
-``ValueError`` with the unseen-row count.
+Fix at engineered_recipes.py:404: add the same guard as factorize - when ``unknown_strategy == 'raise'`` and any ``cell_idx < 0``, raise ``ValueError`` with the
+unseen-row count.
 """
 
 from __future__ import annotations
@@ -92,9 +86,7 @@ def test_raise_only_seen_combos_succeeds(te_recipe):
 
 
 def test_raise_message_includes_unseen_count_and_column_names(te_recipe):
-    """Error message must surface unseen row count + column names for
-    actionable diagnostics.
-    """
+    """Error message must surface unseen row count + column names for actionable diagnostics."""
     from mlframe.feature_selection.filters.engineered_recipes import _apply_target_encoding
 
     # 3 unseen rows

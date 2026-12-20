@@ -467,8 +467,7 @@ def test_min_layer_neurons_not_modified():
         verbose=0,
     )
 
-    # This is a bit indirect, but we're checking the function doesn't crash
-    # and produces a valid model
+    # This is a bit indirect, but we're checking the function doesn't crash and produces a valid model
     assert isinstance(model, nn.Sequential)
 
 
@@ -526,9 +525,8 @@ def test_property_valid_model_creation(num_features, num_classes, nlayers):
     # The construction is allowed to REFUSE a combination -- that is what the ValueError branch is for -- but
     # once it returns a model, every property below must hold. The previous form wrapped all four assertions in
     # `except AssertionError: pass`, so across 50 generated examples no assertion could ever fail the suite:
-    # a wrong output width for some (num_features, num_classes, nlayers) combination, which is exactly the
-    # combinatorial defect a property test exists to find, was swallowed. The justification comment argued for
-    # tolerating an invalid combination, which is a constructor ValueError -- a case the handler did not cover.
+    # a wrong output width for some (num_features, num_classes, nlayers) combination, which is exactly the combinatorial defect a property test exists to find, was
+    # swallowed. The justification comment argued for tolerating an invalid combination, which is a constructor ValueError -- a case the handler did not cover.
     try:
         model = generate_mlp(
             num_features=num_features,
@@ -758,9 +756,7 @@ def test_expanding_then_declining_multiple_layers_before_mid():
         verbose=0,
     )
     arch = get_model_architecture(model)
-    # mid_layer = 5 // 2 = 2
-    # Layers 0, 1, 2 should expand; layers 3, 4 should decline
-    # Layer 1 should be larger than layer 0 (not just layer 2)
+    # mid_layer = 5 // 2 = 2 Layers 0, 1, 2 should expand; layers 3, 4 should decline Layer 1 should be larger than layer 0 (not just layer 2)
     assert arch[1][1] > arch[0][1], "Layer 1 should expand beyond layer 0"
     assert arch[2][1] >= arch[1][1], "Layer 2 should be >= layer 1"
 
@@ -817,9 +813,8 @@ def test_consec_layers_neurons_ratio_exactly_one():
 def test_consec_layers_neurons_ratio_below_one_raises():
     """Test that ratio < 1.0 raises ValueError.
 
-    Kills mutation: boundary conditions on consec_layers_neurons_ratio.
-    (Audit 2026: bare ``assert`` was promoted to ``raise ValueError`` at
-    module boundaries so the validation isn't elided under ``python -O``.)
+    Kills mutation: boundary conditions on consec_layers_neurons_ratio. (Audit 2026: bare ``assert`` was promoted to ``raise ValueError`` at module boundaries so
+    the validation isn't elided under ``python -O``.)
     """
     with pytest.raises(ValueError, match="consec_layers_neurons_ratio"):
         generate_mlp(
@@ -834,8 +829,7 @@ def test_consec_layers_neurons_ratio_below_one_raises():
 def test_nlayers_zero_raises_error():
     """Test that nlayers=0 raises ValueError.
 
-    Kills mutation: ``nlayers >= 1`` to ``nlayers >= 0``. (Audit 2026: bare
-    ``assert`` was promoted to ``raise ValueError`` at module boundaries.)
+    Kills mutation: ``nlayers >= 1`` to ``nlayers >= 0``. (Audit 2026: bare ``assert`` was promoted to ``raise ValueError`` at module boundaries.)
     """
     with pytest.raises(ValueError, match="nlayers"):
         generate_mlp(
@@ -970,8 +964,7 @@ def test_autoencoder_bottleneck_architecture():
         verbose=0,
     )
     arch = get_model_architecture(model)
-    # Should decline to bottleneck then expand
-    # First half should decline
+    # Should decline to bottleneck then expand First half should decline
     assert arch[1][1] < arch[0][1], "Should decline from layer 0 to 1"
 
 

@@ -1,27 +1,20 @@
 """Layer 92 biz_value: TEMPORAL LEAK-SAFE GROUPED AGGREGATIONS.
 
-Layer 87 grouped aggregations compute the per-group statistic over the WHOLE
-train fold. For time-series / transaction data that statistic peeks at a row's
-own FUTURE (the per-entity mean includes the entity's later rows), so a random
-CV scores artificially high while a true forward holdout collapses. Layer 92
-keys aggregations on a TIME column and only ever sees the strict past
-(expanding / rolling / lag), making them leak-safe by construction.
+Layer 87 grouped aggregations compute the per-group statistic over the WHOLE train fold. For time-series / transaction data that statistic peeks at a row's own
+FUTURE (the per-entity mean includes the entity's later rows), so a random CV scores artificially high while a true forward holdout collapses. Layer 92 keys
+aggregations on a TIME column and only ever sees the strict past (expanding / rolling / lag), making them leak-safe by construction.
 
 Contracts pinned (real AUC numbers, Bayes-feasible fixtures, never xfail):
 
-* PHASE-0 leak proof: a look-ahead target (y = function of the entity's
-  FULL-series mean, which the whole-fold agg knows but the past cannot)
-  produces leaky-random-CV AUC >> forward-holdout AUC, gap > 0.10. This IS the
-  Layer 87 leak.
-* L92 is leak-safe: on a CAUSAL past-driven target, expanding-agg train-CV
-  approximately equals forward-holdout (gap < 0.05).
+* PHASE-0 leak proof: a look-ahead target (y = function of the entity's FULL-series mean, which the whole-fold agg knows but the past cannot) produces
+  leaky-random-CV AUC >> forward-holdout AUC, gap > 0.10. This IS the Layer 87 leak.
+* L92 is leak-safe: on a CAUSAL past-driven target, expanding-agg train-CV approximately equals forward-holdout (gap < 0.05).
 * L92 recovers the past-mean signal: y = f(expanding_mean(value | entity));
   L92 expanding-mean AUC >= 0.80 on the forward holdout.
 * Rolling window: a time-windowed rolling stat recovers a windowed signal.
 * Lag features: lag-1 captures an autoregressive y = f(value_{t-1}) signal.
-* Transform leak-safe: replaying on a time-prefix of the frame yields the SAME
-  values as replaying on the full frame -- appending future rows never changes
-  an earlier row (no test-future peeking).
+* Transform leak-safe: replaying on a time-prefix of the frame yields the SAME values as replaying on the full frame -- appending future rows never changes an
+  earlier row (no test-future peeking).
 * Default disabled byte-identical.
 * Pickle / clone round-trips the recipes.
 
@@ -54,12 +47,9 @@ SEEDS = (1, 7, 13, 42, 101)
 
 
 def _build_lookahead_leak(seed: int, n_ent: int = 200, per: int = 12):
-    """Look-ahead target: y_t = 1 iff value_t is BELOW the entity's FULL-SERIES
-    mean. By construction the target is a function of the whole-fold mean (which
-    peeks at the future), so the Layer 87 whole-fold aggregate scores perfectly
-    under a random CV but cannot generalise to a forward holdout. Per-entity
-    series is a random walk so the full-series mean is genuinely unknowable from
-    the past alone.
+    """Look-ahead target: y_t = 1 iff value_t is BELOW the entity's FULL-SERIES mean. By construction the target is a function of the whole-fold mean (which peeks at
+    the future), so the Layer 87 whole-fold aggregate scores perfectly under a random CV but cannot generalise to a forward holdout. Per-entity series is a random
+    walk so the full-series mean is genuinely unknowable from the past alone.
     """
     rng = np.random.default_rng(int(seed))
     rows = []
@@ -75,9 +65,8 @@ def _build_lookahead_leak(seed: int, n_ent: int = 200, per: int = 12):
 
 
 def _build_past_mean_causal(seed: int, n_ent: int = 200, per: int = 12):
-    """Causal target knowable from the past alone: y_t depends on the entity's
-    EXPANDING (past) mean of value. Each entity has a stable hidden level, so
-    the past-mean is informative and the future adds nothing the past lacks.
+    """Causal target knowable from the past alone: y_t depends on the entity's EXPANDING (past) mean of value. Each entity has a stable hidden level, so the past-mean
+    is informative and the future adds nothing the past lacks.
     """
     rng = np.random.default_rng(int(seed))
     rows = []
@@ -111,8 +100,7 @@ def _build_lag1_autoregressive(seed: int, n_ent: int = 150, per: int = 20):
 
 
 def _build_rolling_window(seed: int, n_ent: int = 120, per: int = 25):
-    """Per-entity stable level; the rolling time-window mean recovers it.
-    Target = entity-level sign (knowable from any windowed past summary)."""
+    """Per-entity stable level; the rolling time-window mean recovers it. Target = entity-level sign (knowable from any windowed past summary)."""
     rng = np.random.default_rng(int(seed))
     rows = []
     base = pd.Timestamp("2020-01-01")
@@ -144,8 +132,7 @@ def _forward_split(df: pd.DataFrame, y: np.ndarray, frac: float = 0.6):
 
 
 class TestL87WholeFoldLeaksOnTimeSeries:
-    """The motivation contract: Layer 87's whole-fold grouped_mean peeks at the
-    future on time-series data -> high leaky CV, poor forward holdout."""
+    """The motivation contract: Layer 87's whole-fold grouped_mean peeks at the future on time-series data -> high leaky CV, poor forward holdout."""
 
     def test_L87_wholefold_agg_leaks_on_timeseries(self):
         """Whole-fold grouped-mean scores far higher under random CV than a forward holdout."""
@@ -159,9 +146,8 @@ class TestL87WholeFoldLeaksOnTimeSeries:
             df, y = _build_lookahead_leak(s)
             gm = engineered_name_grouped_agg("value", "entity", "mean")
 
-            # Leaky evaluation: whole-fold grouped_mean (Layer 87) scored with a
-            # random 5-fold CV -- every fold's per-entity mean still saw the
-            # held-out rows, so the look-ahead leaks straight into the OOF score.
+            # Leaky evaluation: whole-fold grouped_mean (Layer 87) scored with a random 5-fold CV -- every fold's per-entity mean still saw the held-out rows, so the
+            # look-ahead leaks straight into the OOF score.
             enc_full, _ = generate_grouped_agg_features(df, ["entity"], ["value"])
             feat = np.column_stack([df["value"].to_numpy(), enc_full[gm].to_numpy()])
             oof = cross_val_predict(
@@ -173,9 +159,8 @@ class TestL87WholeFoldLeaksOnTimeSeries:
             )[:, 1]
             auc_leaky = roc_auc_score(y, oof)
 
-            # Honest evaluation: train on the time-early fold, recompute the
-            # whole-fold mean independently on the forward holdout (as one MUST
-            # at deployment). The look-ahead signal evaporates.
+            # Honest evaluation: train on the time-early fold, recompute the whole-fold mean independently on the forward holdout (as one MUST at deployment). The look-ahead
+            # signal evaporates.
             Xtr, Xte, ytr, yte = _forward_split(df, y)
             enc_tr, _ = generate_grouped_agg_features(Xtr, ["entity"], ["value"])
             m = LogisticRegression(max_iter=1000).fit(
@@ -375,10 +360,8 @@ class TestTransformLeakSafe:
     """Recipe replay must never let future rows change an earlier row's computed stat."""
 
     def test_replay_prefix_matches_full(self):
-        """Replaying a recipe on a time-prefix of the frame must yield the SAME
-        values as replaying on the full frame for those prefix rows -- i.e.
-        appending future rows never changes an earlier row's stat. This is the
-        no-test-future-peeking guarantee.
+        """Replaying a recipe on a time-prefix of the frame must yield the SAME values as replaying on the full frame for those prefix rows -- i.e. appending future rows
+        never changes an earlier row's stat. This is the no-test-future-peeking guarantee.
         """
         from mlframe.feature_selection.filters._temporal_agg_fe import (
             generate_expanding_agg_features,
@@ -433,8 +416,7 @@ class TestTransformLeakSafe:
             full = apply_recipe(rec, df)
             part = apply_recipe(rec, prefix)
             assert len(part) == n_pref
-            # The prefix rows must be identical whether or not the future rows
-            # were present in the frame being transformed.
+            # The prefix rows must be identical whether or not the future rows were present in the frame being transformed.
             np.testing.assert_allclose(
                 full[:n_pref],
                 part,

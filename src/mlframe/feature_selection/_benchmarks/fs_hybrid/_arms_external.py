@@ -1,25 +1,20 @@
 """Arms that are not this repository's own code, so "mlframe wins" can be falsified from outside.
 
-A benchmark whose every arm comes from the package being benchmarked cannot produce a losing result for
-that package: whichever arm wins, the headline is the same. The sklearn filters already in the roster are
-one outside anchor; this module adds the other kind -- a selector from a gradient-boosting library, with a
+A benchmark whose every arm comes from the package being benchmarked cannot produce a losing result for that package: whichever arm wins, the headline is the
+same. The sklearn filters already in the roster are one outside anchor; this module adds the other kind -- a selector from a gradient-boosting library, with a
 search this repository does not implement.
 
-CatBoost's ``select_features`` runs recursive elimination scored by three different criteria, and the
-criteria are the interesting part rather than the library:
+CatBoost's ``select_features`` runs recursive elimination scored by three different criteria, and the criteria are the interesting part rather than the library:
 
-* ``RecursiveByShapValues`` -- eliminate by SHAP attribution, which is the criterion most of the modern
-  literature uses and the one this repository's own ``BorutaShap`` and ``ShapProxiedFS`` arms are built
-  on. It is the head-to-head comparison.
+* ``RecursiveByShapValues`` -- eliminate by SHAP attribution, which is the criterion most of the modern literature uses and the one this repository's own
+  ``BorutaShap`` and ``ShapProxiedFS`` arms are built on. It is the head-to-head comparison.
 * ``RecursiveByLossFunctionChange`` -- eliminate by the measured change in the loss. Expensive and closest
   to what a wrapper should ideally do: it asks the question directly rather than through a proxy.
-* ``RecursiveByPredictionValuesChange`` -- eliminate by how much predictions move. Cheap, and known to be
-  the weakest of the three, which makes it the internal control: an arm family where all three score the
-  same is not measuring what it thinks.
+* ``RecursiveByPredictionValuesChange`` -- eliminate by how much predictions move. Cheap, and known to be the weakest of the three, which makes it the internal
+  control: an arm family where all three score the same is not measuring what it thinks.
 
-Each is a separate arm, because collapsing them into one would report whichever criterion happened to be
-the default as "CatBoost", and the pre-registration's whole position on RFECV is that a method's internal
-knobs are not a detail when they move the result.
+Each is a separate arm, because collapsing them into one would report whichever criterion happened to be the default as "CatBoost", and the pre-registration's
+whole position on RFECV is that a method's internal knobs are not a detail when they move the result.
 """
 
 from __future__ import annotations
@@ -47,9 +42,8 @@ CATBOOST_ALGORITHMS: Dict[str, str] = {
 def catboost_available() -> bool:
     """Return whether CatBoost can be imported here.
 
-    Checked rather than assumed: CatBoost is an optional dependency, and an arm that raises on import
-    would turn every cell of the grid into a recorded failure and give the arm a reliability score of zero
-    for a reason that has nothing to do with selection.
+    Checked rather than assumed: CatBoost is an optional dependency, and an arm that raises on import would turn every cell of the grid into a recorded failure and
+    give the arm a reliability score of zero for a reason that has nothing to do with selection.
     """
     try:
         import catboost  # noqa: F401  # presence is the whole question
@@ -67,10 +61,9 @@ def catboost_available() -> bool:
 class CatBoostSelectArm(BaseArm):
     """``catboost.select_features`` driven bare, one arm per elimination criterion.
 
-    Declares ``score_kind='selection_order'``: the selector reports the order it eliminated features in,
-    which is a genuine ranking over the columns it dropped and says nothing about the order of the ones it
-    kept. That is exactly what ``selection_order`` means, and declaring ``continuous`` on the back of an
-    elimination order would let an average-precision computation read a distance into it that is not there.
+    Declares ``score_kind='selection_order'``: the selector reports the order it eliminated features in, which is a genuine ranking over the columns it dropped and
+    says nothing about the order of the ones it kept. That is exactly what ``selection_order`` means, and declaring ``continuous`` on the back of an elimination
+    order would let an average-precision computation read a distance into it that is not there.
     """
 
     score_kind = "selection_order"
@@ -109,9 +102,8 @@ class CatBoostSelectArm(BaseArm):
         support = np.zeros(len(names), dtype=bool)
         support[selected_indices] = True
 
-        # The ranking is the reverse of the elimination order, with the survivors ahead of everything
-        # eliminated: the LAST column dropped was the hardest to give up. Survivors carry no order among
-        # themselves, which is what keeps this `selection_order` rather than a ranking it cannot supply.
+        # The ranking is the reverse of the elimination order, with the survivors ahead of everything eliminated: the LAST column dropped was the hardest to give up.
+        # Survivors carry no order among themselves, which is what keeps this `selection_order` rather than a ranking it cannot supply.
         prefix: Tuple[int, ...] = tuple(selected_indices) + tuple(reversed(eliminated))
         return {
             "support": support,

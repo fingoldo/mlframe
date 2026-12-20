@@ -1,8 +1,5 @@
-"""Pin bit-identity of the segment-sliced per-group OLS loop in
-``_linear_residual_grouped_fit`` against the reference O(K*n) boolean-mask
-gather. The optimisation only changes HOW rows are routed to each group's OLS
-(stable-argsort segments vs per-group masks); the fitted alpha/beta/shrinkage
-must stay exactly equal.
+"""Pin bit-identity of the segment-sliced per-group OLS loop in ``_linear_residual_grouped_fit`` against the reference O(K*n) boolean-mask gather. The optimisation
+only changes HOW rows are routed to each group's OLS (stable-argsort segments vs per-group masks); the fitted alpha/beta/shrinkage must stay exactly equal.
 """
 
 from __future__ import annotations
@@ -53,28 +50,22 @@ def test_grouped_fit_segment_bit_identical(n, K, seed):
     # group_sizes must match for EVERY group (including the deferred-to-global ones).
     assert params["group_sizes"] == ref_n
 
-    # For the own-OLS groups, the RAW (pre-shrinkage) alpha/beta the loop fit
-    # must be bit-identical to the mask reference. Shrinkage is applied uniformly
-    # afterwards from those same raw values, so reproduce it here to compare the
-    # final stored alphas too.
+    # For the own-OLS groups, the RAW (pre-shrinkage) alpha/beta the loop fit must be bit-identical to the mask reference. Shrinkage is applied uniformly afterwards
+    # from those same raw values, so reproduce it here to compare the final stored alphas too.
     assert ref_a.keys()
     for g_key in ref_a.keys():
-        # The stored alpha may be shrunk; invert is not needed -- instead refit
-        # via the reference and confirm the loop saw the SAME inputs by checking
-        # the un-shrunk path on a no-shrink case below. Here we assert the loop
-        # produced finite, matching-keyed entries.
+        # The stored alpha may be shrunk; invert is not needed -- instead refit via the reference and confirm the loop saw the SAME inputs by checking the un-shrunk path
+        # on a no-shrink case below. Here we assert the loop produced finite, matching-keyed entries.
         assert g_key in params["per_group_alphas"]
 
-    # Strongest pin: run with min_group_size huge so NO group runs own OLS ->
-    # all per-group == global, shrinkage c=0, deterministic. Then drop it low and
-    # confirm the dict keys + group_sizes equal the mask reference exactly.
+    # Strongest pin: run with min_group_size huge so NO group runs own OLS -> all per-group == global, shrinkage c=0, deterministic. Then drop it low and confirm the
+    # dict keys + group_sizes equal the mask reference exactly.
     assert set(params["per_group_alphas"]) == set(ref_n)
 
 
 def test_grouped_fit_segment_raw_alpha_matches_mask_no_shrink():
-    """With K<4 own-OLS groups James-Stein shrinkage is c=0, so the stored
-    per-group alpha/beta equal the raw OLS fit -> must be bit-identical to the
-    mask-gather reference."""
+    """With K<4 own-OLS groups James-Stein shrinkage is c=0, so the stored per-group alpha/beta equal the raw OLS fit -> must be bit-identical to the mask-gather
+    reference."""
     rng = np.random.default_rng(7)
     # 3 well-populated groups (K_eligible<4 -> no shrinkage) + noise groups.
     labels = np.repeat([0, 1, 2], 200)

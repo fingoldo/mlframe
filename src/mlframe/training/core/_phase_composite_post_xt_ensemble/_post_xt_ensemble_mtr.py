@@ -17,38 +17,23 @@ logger = logging.getLogger("mlframe.training.core._phase_composite_post")
 
 
 class MTRPerColumnEqualMeanEnsemble:
-    """E2 (F-34) + E3 (F-34): per-column ensemble
-    for MULTI_TARGET_REGRESSION cross-target ensembling.
+    """E2 (F-34) + E3 (F-34): per-column ensemble for MULTI_TARGET_REGRESSION cross-target ensembling.
 
-    Wraps a list of K trained component models (each producing (N, K)
-    predictions on input X). Two strategies:
+    Wraps a list of K trained component models (each producing (N, K) predictions on input X). Two strategies:
 
-      * ``strategy="equal_mean"`` (default): equal weight 1 / n_components
-        per component per column. No fit() needed; works immediately.
-      * ``strategy="nnls"`` (E3): non-negative least-squares per-column
-        weights learned from a held-out (X, y) set via .fit(X, y).
-        The RAW (non-normalised) NNLS weights are kept -- they are NOT
-        rescaled to sum to 1, because normalising would force a convex-
-        combination interpretation that loses the optimal fit (see the
-        .fit rationale below); only equal_mean weights sum to 1. NNLS
-        falls back to equal-mean for a column when it returns the all-
+      * ``strategy="equal_mean"`` (default): equal weight 1 / n_components per component per column. No fit() needed; works immediately.
+      * ``strategy="nnls"`` (E3): non-negative least-squares per-column weights learned from a held-out (X, y) set via .fit(X, y). The RAW (non-normalised) NNLS
+        weights are kept -- they are NOT rescaled to sum to 1, because normalising would force a convex-combination interpretation that loses the optimal fit (see the
+        .fit rationale below); only equal_mean weights sum to 1. NNLS falls back to equal-mean for a column when it returns the all-
         zero degenerate solution. Per target column k, solves:
-        y[:, k] = A_k @ w_k, w_k >= 0 where
-        A_k is the (N, n_components) component-prediction matrix on
-        the held-out X. Independent solve per column so the K targets
+        y[:, k] = A_k @ w_k, w_k >= 0 where A_k is the (N, n_components) component-prediction matrix on the held-out X. Independent solve per column so the K targets
         can have different optimal component mixtures.
 
-    The class keeps its original name (``MTRPerColumnEqualMeanEnsemble``)
-    for backward compatibility with the existing ``isinstance`` checks
-    and ``models`` dict entries; the ``strategy`` kwarg controls the
-    behaviour. Future PR can wire honest-OOF (held-out preds from
-    cross-validated folds) by calling .fit() with the OOF stack
-    instead of an in-sample held-out set; the predict() contract is
-    unchanged.
+    The class keeps its original name (``MTRPerColumnEqualMeanEnsemble``) for backward compatibility with the existing ``isinstance`` checks and ``models`` dict
+    entries; the ``strategy`` kwarg controls the behaviour. Future PR can wire honest-OOF (held-out preds from cross-validated folds) by calling .fit() with the OOF
+    stack instead of an in-sample held-out set; the predict() contract is unchanged.
 
-    The wrapper exposes the standard sklearn-shape predict(X) ->
-    np.ndarray so the suite's downstream save / report layers treat
-    it as any other regressor.
+    The wrapper exposes the standard sklearn-shape predict(X) -> np.ndarray so the suite's downstream save / report layers treat it as any other regressor.
     """
 
     def __init__(
@@ -68,8 +53,7 @@ class MTRPerColumnEqualMeanEnsemble:
         self._component_names = list(component_names) if component_names else [f"comp{i}" for i in range(len(self._components))]
         self._n_targets = int(n_targets)
         self._strategy = strategy
-        # Pre-supplied weights take precedence (e.g. a future PR that
-        # computes honest-OOF weights externally and injects them).
+        # Pre-supplied weights take precedence (e.g. a future PR that computes honest-OOF weights externally and injects them).
         # Shape contract: (n_components, n_targets).
         if weights is not None:
             weights = np.asarray(weights, dtype=np.float64)
@@ -107,12 +91,9 @@ class MTRPerColumnEqualMeanEnsemble:
 
     @property
     def weights(self) -> np.ndarray:
-        """(n_components, n_targets) array. Columns are per-target
-        weight vectors; rows are component contributions. equal_mean
-        columns sum to 1.0 by construction; nnls columns hold the RAW
-        (non-normalised) NNLS weights and do NOT sum to 1 (the optimal
-        fit can need weights summing to >1; see the .fit rationale).
-        Defensive copy."""
+        """(n_components, n_targets) array. Columns are per-target weight vectors; rows are component contributions. equal_mean columns sum to 1.0 by construction; nnls
+        columns hold the RAW (non-normalised) NNLS weights and do NOT sum to 1 (the optimal fit can need weights summing to >1; see the .fit rationale). Defensive
+        copy."""
         return np.asarray(self._weights.copy())
 
     def fit(self, X: Any, y: Any) -> "MTRPerColumnEqualMeanEnsemble":
@@ -120,15 +101,11 @@ class MTRPerColumnEqualMeanEnsemble:
 
         For each target column k, solves:
             y[:, k] = A_k @ w_k,  subject to w_k >= 0
-        where A_k[:, j] = self._components[j].predict(X)[:, k].
-        w_k is kept RAW (NOT normalised to sum to 1) -- the optimal NNLS fit can need
-        weights summing to != 1, and normalising would change the fitted prediction
-        (see the ``weights`` property docstring). When NNLS returns the all-zero
-        degenerate solution (no component fits the column), falls back to
-        equal-mean for that column.
+        where A_k[:, j] = self._components[j].predict(X)[:, k]. w_k is kept RAW (NOT normalised to sum to 1) -- the optimal NNLS fit can need weights summing to != 1,
+        and normalising would change the fitted prediction (see the ``weights`` property docstring). When NNLS returns the all-zero degenerate solution (no component
+        fits the column), falls back to equal-mean for that column.
 
-        No-op when strategy == "equal_mean" (the equal-weight ensemble
-        doesn't depend on training data).
+        No-op when strategy == "equal_mean" (the equal-weight ensemble doesn't depend on training data).
 
         Args:
             X: held-out features (n_holdout, n_features).
@@ -140,7 +117,7 @@ class MTRPerColumnEqualMeanEnsemble:
         """
         if self._strategy == "equal_mean":
             return self  # no-op
-        from scipy.optimize import nnls as _nnls
+        from ._phase_composite_post_xt_mtr_oof import _nnls_one_column
 
         # Gather (n_components, N, K) prediction stack on the held-out X.
         comp_preds = []
@@ -162,24 +139,21 @@ class MTRPerColumnEqualMeanEnsemble:
         for k in range(self._n_targets):
             A_k = stacked[:, :, k].T  # (N, n_comp)
             b_k = y_arr[:, k]
-            w_k, _residual = _nnls(A_k, b_k, maxiter=200)
+            # Non-finite rows (a component emitting NaN) are dropped per column; a non-convergent solve zeroes only this column.
+            _finite = np.isfinite(A_k).all(axis=1) & np.isfinite(b_k)
+            if _finite.any():
+                w_k = _nnls_one_column(A_k[_finite], b_k[_finite], k, n_comp)
+            else:
+                w_k = np.zeros(n_comp, dtype=np.float64)
             w_sum = float(w_k.sum())
             if w_sum > 0:
-                # Keep RAW NNLS weights (not normalised to sum to 1).
-                # Normalising distorts the optimal fit when component
-                # predictions don't bracket the target -- e.g. if all
-                # components emit values smaller than y, optimal NNLS
-                # may produce weights that sum to >1 (boosting the
-                # prediction); normalising would force a convex-
-                # combination interpretation that loses the optimum.
-                # Trade: the per-column weights are no longer
-                # interpretable as "probabilities" / a "convex
-                # combination", but the predictions stay optimal.
+                # Keep RAW NNLS weights (not normalised to sum to 1). Normalising distorts the optimal fit when component predictions don't bracket the target -- e.g. if all
+                # components emit values smaller than y, optimal NNLS may produce weights that sum to >1 (boosting the prediction); normalising would force a convex-combination
+                # interpretation that loses the optimum.
+                # Trade: the per-column weights are no longer interpretable as "probabilities" / a "convex combination", but the predictions stay optimal.
                 weights[:, k] = w_k
             else:
-                # Degenerate: NNLS returned all-zero (e.g. all
-                # component preds are exactly zero for this column).
-                # Fall back to equal-mean for THIS column only.
+                # Degenerate: NNLS returned all-zero (e.g. all component preds are exactly zero for this column). Fall back to equal-mean for THIS column only.
                 weights[:, k] = 1.0 / n_comp
         self._weights = weights
         return self
@@ -190,16 +164,13 @@ class MTRPerColumnEqualMeanEnsemble:
         for c in self._components:
             p = np.asarray(c.predict(X))
             if p.ndim == 1:
-                # Single-target component? Promote (N,) to (N, 1) so the
-                # stack shape is consistent; downstream caller must
-                # ensure all components have the same n_targets dimension.
+                # Single-target component? Promote (N,) to (N, 1) so the stack shape is consistent; downstream caller must ensure all components have the same n_targets
+                # dimension.
                 p = p.reshape(-1, 1)
             preds_stack.append(p)
         stacked = np.stack(preds_stack, axis=0)  # (n_components, N, K)
-        # Per-column weighted sum: (n_comp, N, K) @ (n_comp, K) -> (N, K).
-        # Uses einsum so the per-column weight is applied to the
-        # matching column of each component's preds; equal-mean
-        # collapses to stacked.mean(axis=0) by construction.
+        # Per-column weighted sum: (n_comp, N, K) @ (n_comp, K) -> (N, K). Uses einsum so the per-column weight is applied to the matching column of each component's
+        # preds; equal-mean collapses to stacked.mean(axis=0) by construction.
         return np.asarray(np.einsum("cnk,ck->nk", stacked, self._weights))
 
     def __repr__(self) -> str:
@@ -265,9 +236,7 @@ def _build_mtr_per_column_ensemble(
     _ens_entry = SimpleNamespace(
         model=_ensemble_model,
         pre_pipeline=None,
-        # mirror the structural keys the standard CT_ENSEMBLE entry
-        # carries so downstream consumers that look for these attrs
-        # don't KeyError
+        # mirror the structural keys the standard CT_ENSEMBLE entry carries so downstream consumers that look for these attrs don't KeyError
         model_name=f"CT_ENSEMBLE_MTR[{','.join(_component_names)}]",
         target_name=_orig_tname,
         ct_ensemble=True,
@@ -275,10 +244,8 @@ def _build_mtr_per_column_ensemble(
         ensemble_strategy=_strategy_label,
         n_components=len(_components),
         component_names=tuple(_component_names),
-        # I20(b): single-target CT_ENSEMBLE entries carry ``metrics={}``
-        # (see ensemble/__init__.py:869). Mirror it here so consumers that
-        # read ``entry.metrics[split][metric]`` (e.g. _ensemble_chooser
-        # ``_read_metric``) get an empty dict rather than an AttributeError.
+        # I20(b): single-target CT_ENSEMBLE entries carry ``metrics={}`` (see ensemble/__init__.py:869). Mirror it here so consumers that read
+        # ``entry.metrics[split][metric]`` (e.g. _ensemble_chooser ``_read_metric``) get an empty dict rather than an AttributeError.
         metrics={},
     )
     models.setdefault(_tt_e, {}).setdefault(_orig_tname, []).append(_ens_entry)
@@ -288,16 +255,11 @@ def _build_mtr_per_column_ensemble(
         "component_names": list(_component_names),
         "n_targets": _K,
     }
-    # I20(c): stamp the chosen ensemble flavour under
-    # ``metadata["ensembles_chosen"]["cross_target"]`` for parity with the
-    # single-target cross-target ensemble (ensemble/__init__.py:883-885).
-    # This MTR per-column ensemble IS a cross-target ensemble, so it lives
-    # in the ``cross_target`` family bucket. Keyed by ``_orig_tname`` -- the
-    # key the entry currently lives under (the dedicated ``_CT_ENSEMBLE__``
-    # key migration is I20(a), deferred: it needs downstream save/predict
-    # verification). The MTRPerColumnEqualMeanEnsemble model carries its own
-    # per-column weights, so this stamp is a provenance/parity record, not a
-    # predict-path combine-flavour dependency.
+    # I20(c): stamp the chosen ensemble flavour under ``metadata["ensembles_chosen"]["cross_target"]`` for parity with the single-target cross-target ensemble
+    # (ensemble/__init__.py:883-885). This MTR per-column ensemble IS a cross-target ensemble, so it lives in the ``cross_target`` family bucket. Keyed by
+    # ``_orig_tname`` -- the key the entry currently lives under (the dedicated ``_CT_ENSEMBLE__`` key migration is I20(a), deferred: it needs downstream save/predict
+    # verification). The MTRPerColumnEqualMeanEnsemble model carries its own per-column weights, so this stamp is a provenance/parity record, not a predict-path
+    # combine-flavour dependency.
     metadata.setdefault("ensembles_chosen", {}).setdefault("cross_target", {}).setdefault(str(_tt_e), {})[_orig_tname] = _strategy_label
     logger.info(
         "[MTR CT_ENSEMBLE] target='%s' (K=%d): %s ensemble built "

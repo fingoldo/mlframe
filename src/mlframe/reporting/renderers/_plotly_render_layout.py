@@ -16,17 +16,15 @@ def _subplot_specs(spec: FigureSpec, cols: int) -> List[List[Optional[dict]]]:
     """Per-cell ``make_subplots`` spec grid (``None`` for an empty cell, ``secondary_y`` for line panels that request it)."""
     from .plotly import _line_uses_secondary_y
 
-    # Per-panel subplot spec: heatmap needs no shared axes; default ``xy`` works for everything else. A line
-    # panel that requests a secondary y-axis must declare ``secondary_y=True`` at subplot-creation time (plotly
-    # can't add a right axis after the grid is built), so detect that here.
+    # Per-panel subplot spec: heatmap needs no shared axes; default ``xy`` works for everything else. A line panel that requests a secondary y-axis must declare
+    # ``secondary_y=True`` at subplot-creation time (plotly can't add a right axis after the grid is built), so detect that here.
     sub_specs: List[List[Optional[dict]]] = []
     for _r, row in enumerate(spec.panels):
         row_specs: List[Optional[dict]] = []  # None means "no subplot in this cell"
         for c in range(cols):
             if c >= len(row) or row[c] is None:
-                # ``None`` means "no subplot here". An empty dict is NOT that -- plotly reads it as a
-                # default ``xy`` cell, so a 2x2 grid with one None produced 4 axes for 3 traces and drew
-                # an empty framed panel where matplotlib draws nothing at all.
+                # ``None`` means "no subplot here". An empty dict is NOT that -- plotly reads it as a default ``xy`` cell, so a 2x2 grid with one None produced 4 axes for 3
+                # traces and drew an empty framed panel where matplotlib draws nothing at all.
                 row_specs.append(None)
             else:
                 cell: dict = {"type": "xy"}
@@ -77,14 +75,12 @@ def _apply_legend_layout(fig: Any, spec: FigureSpec, static_legend: bool, below_
         fig.update_layout(legend=dict(
             font=dict(size=9), itemsizing="constant", bgcolor="rgba(255,255,255,0.6)",
             yanchor="middle", y=0.5, xanchor="left", x=1.02,
-            # plotly has no column count; a legend the caller wanted in N columns is at least made to
-            # TRACK across instead of running one very tall single file down the side.
+            # plotly has no column count; a legend the caller wanted in N columns is at least made to TRACK across instead of running one very tall single file down the side.
             orientation="h" if _ncol > 1 else "v",
         ))
     elif any(getattr(pn, "legend_loc", None) == "lower right" for row in spec.panels for pn in row if pn is not None):
-        # Mirrors the matplotlib ``legend_loc="lower right"`` placement (e.g. the calibration reliability
-        # scatter, whose most informative points sit near the origin) -- plotly's own default in-axes
-        # legend corner is top-right, which would sit on top of that region instead of the empty one.
+        # Mirrors the matplotlib ``legend_loc="lower right"`` placement (e.g. the calibration reliability scatter, whose most informative points sit near the origin) --
+        # plotly's own default in-axes legend corner is top-right, which would sit on top of that region instead of the empty one.
         fig.update_layout(legend=dict(
             font=dict(size=9), itemsizing="constant", bgcolor="rgba(255,255,255,0.7)",
             yanchor="bottom", y=0.02, xanchor="right", x=0.98,

@@ -13,3 +13,9 @@ Scope: the 67 files of manifest 43_training-4 at master c7cba51dc (composite/*, 
 - `conformal.py`: `conformal_rank` and `conformal_quantile` (finite-sample rank, inf on too few points, NaN filtering), `_fit_sigma_model` (bincount, floor), `_sigma_for`, CQR (signed score, negative radius, lower<=upper), and the `_normalize_groups` NaN sentinel.
 - `cache_store.py` `get`: the oversize and missing-file misses, the fail-closed pickle load, and the warning on corrupt entries are sound. The LRU-touch failure is debug-logged and non-fatal, which is acceptable.
 - `_eval.py`: the bootstrap replicate sharing is lock-guarded, and failed replicates stay NaN and are recorded in `fails` rather than invented.
+
+- 43-F1: FIXED. _eval.py: memo keys use _mask_key = (n_valid, blake2b-128 digest) for both the bootstrap and MI-baseline memos. Tests: tests/training/test_conformal_split_calibration_misc.py
+
+- 43-F2: FIXED. calibrate_conformal: when the split is impossible, falls back to absolute scores with constant sigma 1 instead of in-sample normalisation. Tests: tests/training/test_conformal_split_calibration_misc.py
+
+- 43-F3: FIXED. _conformal_internal_split normalises np.bool_ to bool before the identity checks. Tests: tests/training/test_conformal_split_calibration_misc.py

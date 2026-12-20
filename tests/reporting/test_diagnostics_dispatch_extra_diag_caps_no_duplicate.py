@@ -1,6 +1,5 @@
-"""REPORTING_A-6 regression test: _diagnostics_dispatch_extra's DIAG_ROW_CAP/DIAG_MAX_FEATURES must not be
-an independently-maintained duplicate of diagnostics_dispatch.py's values -- they must resolve to the
-SAME object/value as the actual consumer, so the two modules can never silently drift.
+"""REPORTING_A-6 regression test: _diagnostics_dispatch_extra's DIAG_ROW_CAP/DIAG_MAX_FEATURES must not be an independently-maintained duplicate of
+diagnostics_dispatch.py's values -- they must resolve to the SAME object/value as the actual consumer, so the two modules can never silently drift.
 """
 
 from __future__ import annotations

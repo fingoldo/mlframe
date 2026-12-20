@@ -4,9 +4,8 @@ A downstream model can learn from the raw operands things the composite does not
 interaction), possibly beating what MRMR's feature engineering found. So whenever the final selection holds a recipe, the union of
 that recipe's source columns must be present among the selected raw columns, and ``transform`` must emit them.
 
-The invariant is asserted for ``redundancy_policy="emit_both"``, the policy that exists for this purpose. The default policy
-``"drop"`` deliberately prunes subsumed operands (see ``test_biz_value_mrmr_fe_canonical``), so the default is checked separately and
-only for the operands that are signal-bearing.
+The invariant is asserted for ``redundancy_policy="emit_both"``, the policy that exists for this purpose. The default policy ``"drop"`` deliberately prunes
+subsumed operands (see ``test_biz_value_mrmr_fe_canonical``), so the default is checked separately and only for the operands that are signal-bearing.
 """
 
 from __future__ import annotations

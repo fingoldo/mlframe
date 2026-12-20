@@ -1,17 +1,14 @@
-"""Two-step recency-weighted target encoding
-(``feature_engineering.two_step_target_encode.two_step_recency_weighted_target_encode``), applied
-at the same pre-encoding point as the other composite-FE steps.
+"""Two-step recency-weighted target encoding (``feature_engineering.two_step_target_encode.two_step_recency_weighted_target_encode``), applied at the same
+pre-encoding point as the other composite-FE steps.
 
-Unlike ``_entity_time_composite_fe.py``'s tricks, this one genuinely needs FIT-TIME STATE: the
-underlying function needs ``y`` directly, which doesn't exist at predict time. The wiring here
-builds a standard fit/lookup target-encoder around it:
+Unlike ``_entity_time_composite_fe.py``'s tricks, this one genuinely needs FIT-TIME STATE: the underlying function needs ``y`` directly, which doesn't exist at
+predict time. The wiring here builds a standard fit/lookup target-encoder around it:
 
   * TRAIN rows get the function's own ``causal=True`` expanding-window encoding (leak-free: row i's
     value only sees its own entity's events up to and including its own time).
   * A separate per-ENTITY lookup table is built from ``causal=False`` on TRAIN ONLY (each entity's
     terminal/full-train-history recency-weighted encoding) and persisted onto ``metadata``.
-  * VAL/TEST/predict rows look up their entity in that table; entities unseen in train fall back to
-    a smoothed global prior (persisted alongside).
+  * VAL/TEST/predict rows look up their entity in that table; entities unseen in train fall back to a smoothed global prior (persisted alongside).
 """
 from __future__ import annotations
 
@@ -50,9 +47,8 @@ def apply_target_encoding_composite_fe(
     metadata: Optional[dict] = None,
     verbose: int = 0,
 ) -> tuple:
-    """No-op unless ``config.two_step_target_encode_columns`` is set AND ``group_ids``/``y_train``
-    are both available (needs an entity key and a train-only target -- no leakage-safe way to fit
-    without either)."""
+    """No-op unless ``config.two_step_target_encode_columns`` is set AND ``group_ids``/``y_train`` are both available (needs an entity key and a train-only target --
+    no leakage-safe way to fit without either)."""
     columns = list(getattr(config, "two_step_target_encode_columns", None) or [])
     if not columns or group_ids is None or y_train is None or train_df is None or train_idx is None:
         return train_df, val_df, test_df
@@ -134,9 +130,8 @@ def apply_target_encoding_composite_fe(
 
 
 def _normalize_entity_key(gid: Any) -> str:
-    """Canonical string key for an entity id, immune to int64/float64 dtype drift between fit and
-    predict (e.g. a polars/pandas upcast turning ``3`` into ``3.0``) -- whole-valued floats collapse
-    to their integer string form so both dtypes hit the same lookup key."""
+    """Canonical string key for an entity id, immune to int64/float64 dtype drift between fit and predict (e.g. a polars/pandas upcast turning ``3`` into ``3.0``) --
+    whole-valued floats collapse to their integer string form so both dtypes hit the same lookup key."""
     try:
         f = float(gid)
         if f.is_integer():
@@ -147,8 +142,7 @@ def _normalize_entity_key(gid: Any) -> str:
 
 
 def replay_target_encoding_composite_fe(df: Any, metadata: dict, group_ids: Optional[np.ndarray], verbose: int = 0) -> Any:
-    """Predict-time replay: entity lookup only (no y needed) -- unseen entities fall back to the
-    persisted global prior."""
+    """Predict-time replay: entity lookup only (no y needed) -- unseen entities fall back to the persisted global prior."""
     if df is None or group_ids is None:
         return df
     out_col = metadata.get("two_step_target_encode_out_col")

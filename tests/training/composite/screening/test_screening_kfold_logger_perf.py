@@ -1,16 +1,13 @@
 """Regression + perf-sentinel tests for two cheap screening wins in
 ``discovery/_screening_tiny.py``:
 
-1. ``_cached_kfold_splits`` -- hoist/cache the shuffled-KFold fold indices once
-   per ``(n_rows, cv_folds, random_state)`` so the N_SPECS sweep stops rebuilding
+1. ``_cached_kfold_splits`` -- hoist/cache the shuffled-KFold fold indices once per ``(n_rows, cv_folds, random_state)`` so the N_SPECS sweep stops rebuilding
    identical splits (and skips KFold.split's per-call x re-validation).
-2. ``_silence_tiny_model_output(family)`` -- skip the lightgbm-logger ``setLevel``
-   bump (which fires ``logging.Manager._clear_cache`` over the whole logger tree
+2. ``_silence_tiny_model_output(family)`` -- skip the lightgbm-logger ``setLevel`` bump (which fires ``logging.Manager._clear_cache`` over the whole logger tree
    twice/fold) for non-lgb families.
 
-Bit-identity is required for (1): cached splits MUST equal a fresh
-``KFold(...).split(x)``, and the y-scale RMSE MUST be unchanged across repeated
-specs sharing the same (n, cv_folds, seed).
+Bit-identity is required for (1): cached splits MUST equal a fresh ``KFold(...).split(x)``, and the y-scale RMSE MUST be unchanged across repeated specs sharing
+the same (n, cv_folds, seed).
 """
 
 from __future__ import annotations
@@ -34,12 +31,10 @@ from mlframe.training.composite.discovery._screening_tiny import (
 
 
 # --------------------------------------------------------------------------- #
-# Lead 1: KFold split cache -- bit-identity
-# --------------------------------------------------------------------------- #
+# Lead 1: KFold split cache -- bit-identity --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("n_rows,cv_folds,seed", [(200, 3, 42), (137, 5, 7), (1000, 4, 0)])
 def test_cached_splits_equal_fresh_kfold(n_rows, cv_folds, seed):
-    """Cached fold indices are bit-identical to a fresh KFold.split, and
-    independent of the feature VALUES (split is a pure function of n_rows)."""
+    """Cached fold indices are bit-identical to a fresh KFold.split, and independent of the feature VALUES (split is a pure function of n_rows)."""
     S._KFOLD_SPLIT_CACHE.clear()
     cached = _cached_kfold_splits(n_rows, cv_folds, seed)
     # Fresh KFold on a DIFFERENT array of the same length, different dtype/values.
@@ -89,8 +84,7 @@ def _run_spec(y, base, X, seed, family="linear"):
 
 
 def test_y_scale_rmse_bit_identical_across_repeated_specs():
-    """Repeated specs sharing (n, cv_folds, seed) -> identical RMSE whether the
-    split cache is cold or warm. Caching must not perturb the numeric result."""
+    """Repeated specs sharing (n, cv_folds, seed) -> identical RMSE whether the split cache is cold or warm. Caching must not perturb the numeric result."""
     rng = np.random.default_rng(0)
     n = 300
     base = rng.normal(size=n)
@@ -118,8 +112,7 @@ def test_y_scale_rmse_bit_identical_across_repeated_specs():
 
 
 # --------------------------------------------------------------------------- #
-# Lead 2: lightgbm-logger gate
-# --------------------------------------------------------------------------- #
+# Lead 2: lightgbm-logger gate --------------------------------------------------------------------------- #
 @pytest.mark.parametrize(
     "family,expected",
     [(None, True), ("lgb", True), ("lightgbm", True), ("LightGBM", True), ("linear", False), ("ridge", False), ("cb", False), ("xgb", False)],
@@ -139,8 +132,7 @@ def test_silence_skips_lgb_logger_for_linear():
 
 
 def test_silence_still_bumps_lgb_logger_for_lgb():
-    """When family IS lgb the logger is bumped to ERROR inside the context and
-    restored on exit -- the silencing contract must survive the gate."""
+    """When family IS lgb the logger is bumped to ERROR inside the context and restored on exit -- the silencing contract must survive the gate."""
     lgb_logger = logging.getLogger("lightgbm")
     lgb_logger.setLevel(logging.DEBUG)
     inside = {}
@@ -160,10 +152,9 @@ def test_silence_default_none_still_bumps():
 
 
 def test_silence_reentrant_only_outermost_touches_level(monkeypatch):
-    """Nested silence contexts (outer per-CV-call wrap + inner per-fold) must call
-    ``setLevel`` exactly twice total (one bump on outer enter, one restore on outer
-    exit), NOT 2x per nesting level. Each setLevel fires Manager._clear_cache over
-    the whole tree, so collapsing N inner calls into the outer is the perf win."""
+    """Nested silence contexts (outer per-CV-call wrap + inner per-fold) must call ``setLevel`` exactly twice total (one bump on outer enter, one restore on outer
+    exit), NOT 2x per nesting level. Each setLevel fires Manager._clear_cache over the whole tree, so collapsing N inner calls into the outer is the perf win.
+    """
     lgb_logger = logging.getLogger("lightgbm")
     lgb_logger.setLevel(logging.DEBUG)
     calls = {"n": 0}
@@ -186,8 +177,7 @@ def test_silence_reentrant_only_outermost_touches_level(monkeypatch):
 
 
 def test_silence_reentrant_restores_after_inner_exits():
-    """The reentrancy depth must not leak: after a full nested enter/exit cycle the
-    depth returns to 0 so the next top-level call bumps again (and restores)."""
+    """The reentrancy depth must not leak: after a full nested enter/exit cycle the depth returns to 0 so the next top-level call bumps again (and restores)."""
     lgb_logger = logging.getLogger("lightgbm")
     lgb_logger.setLevel(logging.WARNING)
     with _silence_tiny_model_output("lgb"):
@@ -200,14 +190,12 @@ def test_silence_reentrant_restores_after_inner_exits():
     assert lgb_logger.level == logging.WARNING
 
 
-# --------------------------------------------------------------------------- #
-# Perf sentinels (wall, generous floors to avoid CI flakiness)
+# --------------------------------------------------------------------------- # Perf sentinels (wall, generous floors to avoid CI flakiness)
 # --------------------------------------------------------------------------- #
 def test_silence_linear_never_touches_lgb_logger_level(monkeypatch):
     """A non-lgb family must not call setLevel on the lightgbm logger at all.
 
-    The lgb path fires logging.Manager._clear_cache twice per enter/exit, so a zero setLevel count on the linear path
-    is the deterministic form of that cost saving.
+    The lgb path fires logging.Manager._clear_cache twice per enter/exit, so a zero setLevel count on the linear path is the deterministic form of that cost saving.
     """
     lgb_logger = logging.getLogger("lightgbm")
     lgb_logger.setLevel(logging.DEBUG)

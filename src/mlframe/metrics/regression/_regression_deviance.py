@@ -1,7 +1,6 @@
 """Tweedie / Poisson / Gamma GLM deviance metrics.
 
-Carved from ``_regression_extras.py`` (Tier-2 non-Gaussian deviances) so the
-parent stays under the LOC ceiling. Re-exported from the parent + ``metrics.core``.
+Carved from ``_regression_extras.py`` (Tier-2 non-Gaussian deviances) so the parent stays under the LOC ceiling. Re-exported from the parent + ``metrics.core``.
 """
 from __future__ import annotations
 
@@ -30,25 +29,20 @@ from .._numba_params import NUMBA_NJIT_PARAMS, _check_equal_length
 #     power=1:   y * log(y/p) - (y - p)              (with 0*log0 = 0)
 #     power=2:   log(p/y) + (y - p)/p
 #     general:   max(y,0)^(2-p)/((1-p)(2-p)) - y*p^(1-p)/(1-p) + p^(2-p)/(2-p)
-# All require strictly positive predictions for p>=1, and non-negative y;
-# kernels return NaN with a count of skipped rows when constraints break.
+# All require strictly positive predictions for p>=1, and non-negative y; kernels return NaN with a count of skipped rows when constraints break.
 #
-# Denominator convention: out-of-support rows (y_pred<=0 or y outside the distribution's support) are excluded
-# from the SUM (their per-row term is mathematically undefined) but the divisor is still the FULL row count,
-# not the surviving count. Dividing by the surviving count alone would make deviance numbers incomparable
-# across two models with different invalid-row counts on the same eval set (a model that emits more
-# out-of-support predictions would get its deviance averaged over a smaller, easier subset, biasing model
-# selection toward whichever model excludes its hardest rows). Dividing by the full count keeps two runs on
-# the same denominator; invalid rows implicitly contribute 0 to the sum rather than being dropped from both
-# sides of the ratio.
+# Denominator convention: out-of-support rows (y_pred<=0 or y outside the distribution's support) are excluded from the SUM (their per-row term is mathematically
+# undefined) but the divisor is still the FULL row count, not the surviving count. Dividing by the surviving count alone would make deviance numbers incomparable
+# across two models with different invalid-row counts on the same eval set (a model that emits more out-of-support predictions would get its deviance averaged
+# over a smaller, easier subset, biasing model selection toward whichever model excludes its hardest rows). Dividing by the full count keeps two runs on the same
+# denominator; invalid rows implicitly contribute 0 to the sum rather than being dropped from both sides of the ratio.
 
 
 @numba.njit(**NUMBA_NJIT_PARAMS)
 def _tweedie_deviance_poisson_kernel(
     y_true: np.ndarray, y_pred: np.ndarray,
 ) -> Tuple[float, int]:
-    """Returns (deviance, count_invalid). Skips rows where y_pred<=0 OR y<0.
-    y=0 is fine: y*log(y) is taken as 0 by convention."""
+    """Returns (deviance, count_invalid). Skips rows where y_pred<=0 OR y<0. y=0 is fine: y*log(y) is taken as 0 by convention."""
     s = 0.0
     used = 0
     invalid = 0
@@ -72,8 +66,7 @@ def _tweedie_deviance_poisson_kernel(
 def _tweedie_deviance_gamma_kernel(
     y_true: np.ndarray, y_pred: np.ndarray,
 ) -> Tuple[float, int]:
-    """Gamma deviance: power=2. Requires y > 0 AND p > 0 (the log
-    is undefined at 0 for both)."""
+    """Gamma deviance: power=2. Requires y > 0 AND p > 0 (the log is undefined at 0 for both)."""
     s = 0.0
     used = 0
     invalid = 0
@@ -93,9 +86,8 @@ def _tweedie_deviance_gamma_kernel(
 def _tweedie_deviance_general_kernel(
     y_true: np.ndarray, y_pred: np.ndarray, power: float,
 ) -> Tuple[float, int]:
-    """General 1 < power < 2 OR power > 2 case. Sklearn convention
-    requires y >= 0 (negative not in support of distribution) AND p > 0
-    (predictions must be strictly positive for log/power terms)."""
+    """General 1 < power < 2 OR power > 2 case. Sklearn convention requires y >= 0 (negative not in support of distribution) AND p > 0 (predictions must be strictly
+    positive for log/power terms)."""
     s = 0.0
     used = 0
     invalid = 0
@@ -136,10 +128,9 @@ _TWEEDIE_WARN_MAX_KEYS = 4096
 def _maybe_warn_tweedie(name: str, invalid: int, total: int) -> None:
     """Emit a RuntimeWarning when a Tweedie/Poisson/Gamma deviance skipped out-of-support rows.
 
-    Tracks an occurrence COUNT per (name, invalid, total) rather than a seen/unseen set: the first
-    occurrence always warns, and every subsequent occurrence with the exact same counts (e.g. the same
-    fold shape recurring across CV) also warns, with the running occurrence count in the message, so
-    recurrence across folds stays visible instead of being silently swallowed after the first hit.
+    Tracks an occurrence COUNT per (name, invalid, total) rather than a seen/unseen set: the first occurrence always warns, and every subsequent occurrence with the
+    exact same counts (e.g. the same fold shape recurring across CV) also warns, with the running occurrence count in the message, so recurrence across folds stays
+    visible instead of being silently swallowed after the first hit.
     """
     if invalid <= 0:
         return
@@ -169,12 +160,10 @@ def _check_same_shape(yt: np.ndarray, yp: np.ndarray) -> None:
 def fast_poisson_deviance(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Tweedie deviance at power=1 (Poisson).
 
-    Use for count targets where the variance scales with the mean
-    (claim counts, calls per hour, click counts). Lower is better.
-    Equivalent to sklearn's ``mean_poisson_deviance``.
+    Use for count targets where the variance scales with the mean (claim counts, calls per hour, click counts). Lower is better. Equivalent to sklearn's
+    ``mean_poisson_deviance``.
 
-    Rows with y_pred <= 0 or y_true < 0 are skipped with a rate-limited
-    warning - silently dropping them masks model misspecification.
+    Rows with y_pred <= 0 or y_true < 0 are skipped with a rate-limited warning - silently dropping them masks model misspecification.
     """
     yt = np.ascontiguousarray(y_true, dtype=np.float64)
     yp = np.ascontiguousarray(y_pred, dtype=np.float64)
@@ -189,12 +178,10 @@ def fast_poisson_deviance(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def fast_gamma_deviance(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Tweedie deviance at power=2 (Gamma).
 
-    Use for positive continuous targets where the variance scales with
-    the mean SQUARED (claim severity, lifetimes, financial losses).
-    Lower is better. Equivalent to sklearn's ``mean_gamma_deviance``.
+    Use for positive continuous targets where the variance scales with the mean SQUARED (claim severity, lifetimes, financial losses). Lower is better. Equivalent
+    to sklearn's ``mean_gamma_deviance``.
 
-    Rows with y_pred <= 0 or y_true <= 0 are skipped (log is undefined
-    at 0 for either) with a rate-limited warning.
+    Rows with y_pred <= 0 or y_true <= 0 are skipped (log is undefined at 0 for either) with a rate-limited warning.
     """
     yt = np.ascontiguousarray(y_true, dtype=np.float64)
     yp = np.ascontiguousarray(y_pred, dtype=np.float64)
@@ -217,8 +204,7 @@ def fast_tweedie_deviance(
       power=2  -> Gamma   (use ``fast_gamma_deviance`` for the dedicated path)
       1<p<2    -> compound Poisson-Gamma (insurance pure-premium)
 
-    Rows with y_pred <= 0 or y_true outside the distributional support
-    are skipped with a rate-limited warning. Equivalent to sklearn's
+    Rows with y_pred <= 0 or y_true outside the distributional support are skipped with a rate-limited warning. Equivalent to sklearn's
     ``mean_tweedie_deviance(y_true, y_pred, power=power)``.
     """
     yt = np.ascontiguousarray(y_true, dtype=np.float64)

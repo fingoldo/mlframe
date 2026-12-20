@@ -1,9 +1,8 @@
 """The decision-curve usefulness verdict must scale its bar with sample size.
 
-Net benefit is a difference of per-row rates, so its sampling error shrinks as ``1/sqrt(n)``. The verdict
-used a FLAT ``1e-3`` margin at every n, and at n=2000 a purely random score wanders ~0.01 above the
-reference envelope on noise alone -- ten times that bar -- so random predictions were stamped "USEFUL" on
-the figure, which is the single most consequential thing this chart says.
+Net benefit is a difference of per-row rates, so its sampling error shrinks as ``1/sqrt(n)``. The verdict used a FLAT ``1e-3`` margin at every n, and at n=2000
+a purely random score wanders ~0.01 above the reference envelope on noise alone -- ten times that bar -- so random predictions were stamped "USEFUL" on the
+figure, which is the single most consequential thing this chart says.
 """
 
 from __future__ import annotations
@@ -29,8 +28,7 @@ def test_margin_shrinks_with_n_and_never_goes_below_the_floor():
 def test_random_scores_are_never_called_useful(n):
     """A score with no signal must fail the verdict at every sample size.
 
-    Under the previous flat bar this failed at n=2000: the measured advantage of a random score was 0.0100
-    against a 0.001 threshold.
+    Under the previous flat bar this failed at n=2000: the measured advantage of a random score was 0.0100 against a 0.001 threshold.
     """
     rng = np.random.default_rng(0)
     verdicts = []

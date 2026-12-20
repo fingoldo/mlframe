@@ -36,3 +36,21 @@ def test_single_split_cannot_hold(realdata_bench):
     """With one split there is no spread estimate, so the verdict cannot claim the variant holds."""
     holds, _mean, se = realdata_bench.flip_verdict([0.5])
     assert holds is False and se == float("inf")
+
+
+def test_disjoint_blocks_share_no_row_and_cover_every_row(realdata_bench):
+    """Audit 10-F3: the blocks the paired deltas are measured on are disjoint (independent deltas) and together cover every row."""
+    blocks = realdata_bench.disjoint_blocks(103, 5)
+    assert len(blocks) == 5
+    flat = [int(i) for b in blocks for i in b]
+    assert sorted(flat) == list(range(103)), "every row exactly once"
+    assert max(len(b) for b in blocks) - min(len(b) for b in blocks) <= 1, "blocks are as equal as the row count allows"
+
+
+def test_disjoint_blocks_are_seeded(realdata_bench):
+    """The same seed gives the same blocks, a different seed a different partition."""
+    a = realdata_bench.disjoint_blocks(60, 3, seed=1)
+    b = realdata_bench.disjoint_blocks(60, 3, seed=1)
+    c = realdata_bench.disjoint_blocks(60, 3, seed=2)
+    assert all((x == y).all() for x, y in zip(a, b))
+    assert any(len(x) != len(y) or (x != y).any() for x, y in zip(a, c))

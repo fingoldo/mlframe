@@ -176,6 +176,10 @@ def test_chunk_boundaries_with_three_or_more_chunks(monkeypatch):
         return min(cols, 2 * max_n_combs * n_binary), buf
 
     monkeypatch.setattr(_pairs_core_parts, "_check_prospective__ignored_thread_multiplication_byte", _two_pairs_per_chunk)
+    # the chunk path needs the hoisted shared buffer, which the real sizing grants only with enough free RAM; a busy or small runner declines it
+    from mlframe.feature_selection.filters import _feature_engineering_mem_budget as _mem_budget
+
+    monkeypatch.setattr(_mem_budget, "_available_ram_bytes_cached", lambda: 16 * 1024**3)
     loads: list = []
     real_preload = _pairs_concurrent._preload_chunk
 

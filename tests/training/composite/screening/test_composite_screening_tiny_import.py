@@ -1,12 +1,8 @@
-"""P0 #1 regression (2026-05-21): ``_composite_screening_tiny`` had a lazy
-``from .composite_estimator import _y_train_clip_bounds`` inside the per-fold
-inner function. Under joblib threading + ``n_jobs > 1``, two folds racing on
-that lazy import could see a partially-loaded ``composite_estimator`` module,
-leaving the local name unbound and raising NameError. Symptom: TVT-2026-05-21
-prod log emitted 4x ``composite_screening: tiny-model CV fold failed (name
-'_y_train_clip_bounds' is not defined)`` warnings. The outer except-Exception
-caught it and folds returned NaN; the screening RMSE used nanmean over fewer
-folds with no signal that real folds were lost.
+"""P0 #1 regression (2026-05-21): ``_composite_screening_tiny`` had a lazy ``from .composite_estimator import _y_train_clip_bounds`` inside the per-fold inner
+function. Under joblib threading + ``n_jobs > 1``, two folds racing on that lazy import could see a partially-loaded ``composite_estimator`` module, leaving the
+local name unbound and raising NameError. Symptom: TVT-2026-05-21 prod log emitted 4x ``composite_screening: tiny-model CV fold failed (name
+'_y_train_clip_bounds' is not defined)`` warnings. The outer except-Exception caught it and folds returned NaN; the screening RMSE used nanmean over fewer folds
+with no signal that real folds were lost.
 
 Fix: hoist the import to module top so it happens once at module load.
 """
@@ -20,8 +16,7 @@ import numpy as np
 
 
 def test_module_level_clip_bounds_import():
-    """The lazy import was replaced with a module-level one; verify the name
-    is in the module namespace immediately after import (no fold setup needed)."""
+    """The lazy import was replaced with a module-level one; verify the name is in the module namespace immediately after import (no fold setup needed)."""
     mod = importlib.import_module("mlframe.training.composite.discovery._screening_tiny")
     assert hasattr(mod, "_y_train_clip_bounds"), "module-level import of _y_train_clip_bounds missing -- the race-safe hoist regressed."
     # And the imported callable IS the canonical helper from composite_estimator.
@@ -31,27 +26,20 @@ def test_module_level_clip_bounds_import():
 
 
 def test_nan_fold_count_warn_fires_when_any_fold_fails(caplog):
-    """E1.2 (2026-05-22): when ANY fold returns NaN the aggregate-level WARN
-    fires so the operator sees the effective fold count dropped. Without
-    this, the outer ``except Exception`` swallows per-fold failures into NaN,
-    nanmean silently averages over survivors, and a 4-of-5-folds-NaN run
-    looks like a 1-fold result with no signal at all in the logs (the
-    TVT-2026-05-21 prod symptom before P0 #1 fixed the lazy-import race)."""
+    """E1.2 (2026-05-22): when ANY fold returns NaN the aggregate-level WARN fires so the operator sees the effective fold count dropped. Without this, the outer
+    ``except Exception`` swallows per-fold failures into NaN, nanmean silently averages over survivors, and a 4-of-5-folds-NaN run looks like a 1-fold result with
+    no signal at all in the logs (the TVT-2026-05-21 prod symptom before P0 #1 fixed the lazy-import race)."""
     import logging
 
     import numpy as np
 
     from mlframe.training.composite.discovery._screening_tiny import _tiny_cv_rmse_raw_y
 
-    # Build a working scenario then monkey-patch the underlying fold computation
-    # to NaN out the first 3 folds. Easier: pass tiny n + an unstable family that
-    # forces folds to fail. Simpler still: directly inject NaN via the model
-    # builder returning a broken model.
+    # Build a working scenario then monkey-patch the underlying fold computation to NaN out the first 3 folds. Easier: pass tiny n + an unstable family that forces
+    # folds to fail. Simpler still: directly inject NaN via the model builder returning a broken model.
     #
-    # Actually the cleanest path: call _tiny_cv_rmse_y_scale with cv_folds=5 on
-    # data where the underlying fit raises on most folds (e.g. degenerate target
-    # of all-zeros except 1 row -- LightGBM rejects single-class regression).
-    # If that doesn't reliably reproduce, we patch _build_tiny_model directly.
+    # Actually the cleanest path: call _tiny_cv_rmse_y_scale with cv_folds=5 on data where the underlying fit raises on most folds (e.g. degenerate target of
+    # all-zeros except 1 row -- LightGBM rejects single-class regression). If that doesn't reliably reproduce, we patch _build_tiny_model directly.
     from mlframe.training.composite.discovery import _screening_tiny as mod
 
     real_build = mod._build_tiny_model
@@ -110,18 +98,13 @@ def test_nan_fold_count_warn_fires_when_any_fold_fails(caplog):
 
 
 def test_concurrent_import_does_not_raise():
-    """8 threads forcing re-import simultaneously should never raise NameError /
-    ImportError. With the lazy form, this used to race ~15% of the time on a
-    cold interpreter (Python import lock holds for the FIRST import but
-    subsequent imports against partially-loaded modules can return early)."""
+    """8 threads forcing re-import simultaneously should never raise NameError / ImportError. With the lazy form, this used to race ~15% of the time on a cold
+    interpreter (Python import lock holds for the FIRST import but subsequent imports against partially-loaded modules can return early)."""
 
     def _import_and_call():
-        # importlib.invalidate_caches() races on Windows with keras's
-        # ``_tf_keras`` lazy finder (CPython issue: third-party finders
-        # mutate ``sys.path_importer_cache`` from a background thread
-        # while invalidate_caches() iterates it). Swallow that environment
-        # KeyError so the import-race contract we actually test (no
-        # NameError / ImportError on _y_train_clip_bounds) stays measurable.
+        # importlib.invalidate_caches() races on Windows with keras's ``_tf_keras`` lazy finder (CPython issue: third-party finders mutate ``sys.path_importer_cache``
+        # from a background thread while invalidate_caches() iterates it). Swallow that environment KeyError so the import-race contract we actually test (no NameError /
+        # ImportError on _y_train_clip_bounds) stays measurable.
         """Import and call."""
         try:
             importlib.invalidate_caches()

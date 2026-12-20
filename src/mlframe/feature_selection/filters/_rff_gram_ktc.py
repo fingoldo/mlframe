@@ -59,21 +59,11 @@ def _device_variant(rbf, ridge, Xs, pairs):
     return selection_view(_energies(got, pairs))
 
 
-def _run_sweep() -> list:
+def _run_sweep() -> list:  # audit-exempt: near_duplicate_function_body -- per-module sweep hook of the kernel-tuning pattern: each times its own variants on its own grid; the shared timing loop is sweep_backend_grid
     """Time the host and the device energies over the rows x pairs grid; the device must rank the same pairs on top."""
-    from pyutilz.dev.benchmarking import sweep_backend_grid
+    from ._ktc_fallback import strict_host_device_grid
 
-    return list(
-        sweep_backend_grid(
-            {"host": _host_variant, "device": _device_variant},
-            {"n_samples": list(_SWEEP_ROWS), "n_pairs": list(_SWEEP_PAIRS)},
-            _sweep_inputs,
-            reference="host",
-            repeats=3,
-            equiv_rtol=1e-9,
-            equiv_atol=1e-12,
-        )
-    )
+    return strict_host_device_grid(_host_variant, _device_variant, {"n_samples": _SWEEP_ROWS, "n_pairs": _SWEEP_PAIRS}, _sweep_inputs)
 
 
 def rff_gram_fallback(n_samples: int, n_pairs: int) -> str:

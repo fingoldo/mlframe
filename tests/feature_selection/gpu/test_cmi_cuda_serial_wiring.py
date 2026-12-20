@@ -3,17 +3,14 @@
 The batched CUDA conditional-MI kernel (``info_theory._cmi_cuda``) is bit-parity (<~1e-9) with the
 serial CPU ``conditional_mi``. The parallel redundancy path (``_evaluate_candidates_inner``, used
 when ``n_workers > 1``) already pre-populates ``cached_cond_MIs`` with batched I(X; Y | Z) so the
-@njit ``evaluate_gain`` loop hits the cache and skips the scalar path. This test covers the SERIAL
-path (``_confirm_predictor.score_candidates``, ``n_workers=1`` -- the DEFAULT), which now pre-fills
-the shared python ``cached_cond_MIs`` dict in place BEFORE the per-candidate loop via the SAME
-``evaluation._prefill_cond_MIs_gpu`` helper. The serial loop has no concurrent iteration, so the
-in-place python-dict write is race-free.
+@njit ``evaluate_gain`` loop hits the cache and skips the scalar path. This test covers the SERIAL path (``_confirm_predictor.score_candidates``,
+``n_workers=1`` -- the DEFAULT), which now pre-fills the shared python ``cached_cond_MIs`` dict in place BEFORE the per-candidate loop via the SAME
+``evaluation._prefill_cond_MIs_gpu`` helper. The serial loop has no concurrent iteration, so the in-place python-dict write is race-free.
 
-HARD GATE: MRMR's final selection + per-feature gain MUST be IDENTICAL with the GPU pre-fill ON vs
-OFF at ``n_workers=1`` (the kernel is bit-parity, so selection cannot change). We also assert the
-pre-fill engages (the batched dispatch is called and seeds cache slots) when ON and is never called
-when the kill-switch is OFF. Each pre-seeded cache slot is one scalar ``conditional_mi`` evaluation
-the njit loop skips -> the measured ``prefilled slots`` is the scalar-call reduction.
+HARD GATE: MRMR's final selection + per-feature gain MUST be IDENTICAL with the GPU pre-fill ON vs OFF at ``n_workers=1`` (the kernel is bit-parity, so
+selection cannot change). We also assert the pre-fill engages (the batched dispatch is called and seeds cache slots) when ON and is never called when the
+kill-switch is OFF. Each pre-seeded cache slot is one scalar ``conditional_mi`` evaluation the njit loop skips -> the measured ``prefilled slots`` is the
+scalar-call reduction.
 
 RAM-light by mandate: n ~ 8000, p ~ 300, single process, n_workers=1.
 """
@@ -38,9 +35,8 @@ _HAS_GPU = cupy_available()
 
 
 def _make_frame(seed: int = 20260619, n: int = 8000, p: int = 300):
-    """Planted-signal classification frame: a handful of informative columns drive a binary target,
-    the rest are noise. Small enough for the RAM budget, large enough that ``n*p`` clears the GPU
-    dispatch gate (n*p ~ 2.4M >= 1M, p >= 64)."""
+    """Planted-signal classification frame: a handful of informative columns drive a binary target, the rest are noise. Small enough for the RAM budget, large enough
+    that ``n*p`` clears the GPU dispatch gate (n*p ~ 2.4M >= 1M, p >= 64)."""
     rng = np.random.default_rng(seed)
     informative = 6
     Z = rng.normal(size=(n, informative))
@@ -83,9 +79,8 @@ def _selection(mrmr):
 def _run(monkeypatch, gpu_on: bool, count: bool = True):
     """Fit MRMR (n_workers=1) with the GPU CMI pre-fill ON or OFF.
 
-    Returns (selection, n_dispatch_calls, n_prefilled_slots, wall_s). ``n_prefilled_slots`` is the
-    total number of cache entries the serial pre-fill wrote = scalar ``conditional_mi`` evaluations
-    the njit loop avoided."""
+    Returns (selection, n_dispatch_calls, n_prefilled_slots, wall_s). ``n_prefilled_slots`` is the total number of cache entries the serial pre-fill wrote = scalar
+    ``conditional_mi`` evaluations the njit loop avoided."""
     if gpu_on:
         monkeypatch.delenv("MLFRAME_MRMR_GPU_CMI", raising=False)
     else:

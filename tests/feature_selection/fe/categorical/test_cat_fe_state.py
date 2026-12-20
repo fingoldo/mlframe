@@ -2,8 +2,7 @@
 
 These verify the persistence contract that the rest of cat-FE relies
 on: configs round-trip through pickle (joblib uses pickle under the
-hood) and through ``sklearn.base.clone`` (GridSearchCV / Pipeline
-re-introspection).
+hood) and through ``sklearn.base.clone`` (GridSearchCV / Pipeline re-introspection).
 """
 
 from __future__ import annotations
@@ -20,33 +19,25 @@ from mlframe.feature_selection.filters.cat_fe_state import (
 
 
 class TestCatFEConfigDefaults:
-    """Defaults match the plan v3 contract -- this test pins them so a
-    future innocent-looking edit doesn't silently change opt-in
-    behaviour."""
+    """Defaults match the plan v3 contract -- this test pins them so a future innocent-looking edit doesn't silently change opt-in behaviour."""
 
     def test_enabled_by_default(self):
-        """2026-05-11: default flipped to enable=True per mlframe rule
-        'Accuracy / performance over legacy'. To get legacy behaviour
-        explicitly pass ``CatFEConfig(enable=False)``."""
+        """2026-05-11: default flipped to enable=True per mlframe rule 'Accuracy / performance over legacy'. To get legacy behaviour explicitly pass
+        ``CatFEConfig(enable=False)``."""
         cfg = CatFEConfig()
         assert cfg.enable is True, "Default flipped to enable=True since 2026-05-11; see CHANGELOG. Legacy: CatFEConfig(enable=False)."
 
     def test_full_npermutations_nonzero_by_default(self):
         """SB4: zero is an anti-statistical trap. The default keeps
-        users from accidentally surfacing pairs with no FWER guarantee.
-        2026-05-11: default reduced from 100 to 50 for conservative
-        on-by-default tuning; still well above zero."""
+        users from accidentally surfacing pairs with no FWER guarantee. 2026-05-11: default reduced from 100 to 50 for conservative on-by-default tuning; still well
+        above zero."""
         cfg = CatFEConfig()
         assert cfg.full_npermutations >= 50
 
     def test_fwer_correction_default_is_none(self):
-        """2026-05-11: default flipped to 'none'. Rationale: with the
-        on-by-default ``full_npermutations=50`` perm budget, BH-FDR/WY
-        on 28+ pair families mathematically can't reject ANYTHING
-        (min raw p=1/51=0.02; BH-corrected = 0.02 * m/k > 0.05 for
-        any reasonable m). Users who want strict FWER control bump
-        permutations to 500-1000 AND set fwer_correction='bh_fdr' or
-        'westfall_young'."""
+        """2026-05-11: default flipped to 'none'. Rationale: with the on-by-default ``full_npermutations=50`` perm budget, BH-FDR/WY on 28+ pair families mathematically
+        can't reject ANYTHING (min raw p=1/51=0.02; BH-corrected = 0.02 * m/k > 0.05 for any reasonable m). Users who want strict FWER control bump permutations to
+        500-1000 AND set fwer_correction='bh_fdr' or 'westfall_young'."""
         cfg = CatFEConfig()
         assert cfg.fwer_correction == "none"
 
@@ -72,8 +63,7 @@ class TestCatFEConfigDefaults:
         assert cfg.max_combined_nbins is None
 
     def test_top_k_pairs_reasonable(self):
-        """2026-05-11: default reduced from 64 to 32 for the
-        now-on-by-default conservative tuning."""
+        """2026-05-11: default reduced from 64 to 32 for the now-on-by-default conservative tuning."""
         cfg = CatFEConfig()
         assert cfg.top_k_pairs == 32
 
@@ -89,8 +79,7 @@ class TestCatFEConfigDefaults:
 
 
 class TestPersistence:
-    """Configs and state must survive pickle (joblib) and clone (sklearn
-    GridSearchCV / Pipeline)."""
+    """Configs and state must survive pickle (joblib) and clone (sklearn GridSearchCV / Pipeline)."""
 
     def test_config_pickle_round_trip(self):
         """Config pickle round trip."""
@@ -124,23 +113,19 @@ class TestPersistence:
         assert cfg2 == cfg
 
     def test_field_count_pinned(self):
-        """If a future PR adds a field without thinking about BC, this
-        test forces an explicit acknowledgement: bump the expected
-        count, update the v3 plan and ``__setstate__`` defaults at the
-        same time."""
+        """If a future PR adds a field without thinking about BC, this test forces an explicit acknowledgement: bump the expected count, update the v3 plan and
+        ``__setstate__`` defaults at the same time."""
         # Count current fields; pin via assert. New field => deliberate update.
         cfg_field_count = len(fields(CatFEConfig))
         state_field_count = len(fields(CatFEState))
-        # Plan v3 SB8 lists 14 core knobs + extensions. Keep the
-        # pin loose (just floor + ceiling) so reasonable refactors
-        # don't churn the test, but a careless +5 or -3 trips it.
+        # Plan v3 SB8 lists 14 core knobs + extensions. Keep the pin loose (just floor + ceiling) so reasonable refactors don't churn the test, but a careless +5 or -3
+        # trips it.
         assert 18 <= cfg_field_count <= 45, f"CatFEConfig has {cfg_field_count} fields; if intentional update the pin"
         assert 4 <= state_field_count <= 12, f"CatFEState has {state_field_count} fields; if intentional update the pin"
 
 
 class TestPostInitValidation:
-    """Tier 1.2: __post_init__ validation catches misconfig at
-    construction time (not deep in fit())."""
+    """Tier 1.2: __post_init__ validation catches misconfig at construction time (not deep in fit())."""
 
     def test_zero_top_k_rejected(self):
         """Zero top k rejected."""
@@ -221,8 +206,7 @@ class TestPostInitValidation:
 
 
 class TestConfigSemantics:
-    """Spot-check that the literal-typed fields actually accept their
-    documented values (catches typos in the dataclass declaration)."""
+    """Spot-check that the literal-typed fields actually accept their documented values (catches typos in the dataclass declaration)."""
 
     @pytest.mark.parametrize("value", ["none", "bonferroni", "bh_fdr", "westfall_young"])
     def test_fwer_correction_accepts_documented_values(self, value):

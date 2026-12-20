@@ -1,9 +1,8 @@
 """biz_value test for ``feature_engineering.recency_weighted_rolling.recency_weighted_rolling_mean``.
 
 Synthetic: each entity's underlying rate steps from a LOW regime to a HIGH regime partway through its trailing
-window. A plain uniform rolling mean averages old (low) and new (high) observations equally, lagging the
-regime shift; a recency-weighted rolling mean (favoring recent observations within the same fixed window) tracks
-the shift faster, so its per-row estimate is closer to the TRUE current-regime value.
+window. A plain uniform rolling mean averages old (low) and new (high) observations equally, lagging the regime shift; a recency-weighted rolling mean (favoring
+recent observations within the same fixed window) tracks the shift faster, so its per-row estimate is closer to the TRUE current-regime value.
 """
 
 from __future__ import annotations

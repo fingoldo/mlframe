@@ -1,17 +1,13 @@
 """Bench for extract_sequences row-stacking hotspot (training/neural/_recurrent_sequences.py).
 
 extract_sequences turns a polars frame of list-columns (the light-curve layout:
-columns mjd/mag/magerr/norm, each cell a per-observation list) into a python list
-of ``(seq_len, n_cols)`` float32 arrays -- one ragged array per row. The current
-body does, per row, ``np.stack([col_arrays[j][i] for j in range(k)], axis=-1)`` --
-n_rows separate small ``np.stack`` calls, each building a python list of k slices
-and allocating.
+columns mjd/mag/magerr/norm, each cell a per-observation list) into a python list of ``(seq_len, n_cols)`` float32 arrays -- one ragged array per row. The
+current body does, per row, ``np.stack([col_arrays[j][i] for j in range(k)], axis=-1)`` -- n_rows separate small ``np.stack`` calls, each building a python list
+of k slices and allocating.
 
-This bench compares the current per-row ``np.stack`` against a variant that, for
-the (overwhelmingly common) equal-length-per-row case, transposes once: convert each
-column's full list-of-lists, then for each row build the (seq_len, k) array by writing
-columns into a preallocated buffer via fancy index -- avoiding the per-row python list
-construction inside np.stack.
+This bench compares the current per-row ``np.stack`` against a variant that, for the (overwhelmingly common) equal-length-per-row case, transposes once: convert
+each column's full list-of-lists, then for each row build the (seq_len, k) array by writing columns into a preallocated buffer via fancy index -- avoiding the
+per-row python list construction inside np.stack.
 
 Run: CUDA_VISIBLE_DEVICES="" python -m mlframe.training.neural._benchmarks.bench_extract_sequences_stack
 """
@@ -52,12 +48,10 @@ def _new(df, columns):
 
 
 def _new2(df, columns):
-    """Equal-length fast path: stack all rows of each column into one 2-D array
-    via a single np.asarray, then split row-wise. Avoids per-cell np.asarray."""
+    """Equal-length fast path: stack all rows of each column into one 2-D array via a single np.asarray, then split row-wise. Avoids per-cell np.asarray."""
     k = len(columns)
     n_rows = len(df)
-    # one np.asarray per column over the whole list-of-lists -> (n_rows, seq_len).
-    # Ragged (unequal per-row lengths) raises ValueError on modern numpy -> fall back.
+    # one np.asarray per column over the whole list-of-lists -> (n_rows, seq_len). Ragged (unequal per-row lengths) raises ValueError on modern numpy -> fall back.
     try:
         col_mats = [np.asarray(df[col].to_list(), dtype=np.float32) for col in columns]
         if any(m.ndim != 2 for m in col_mats):

@@ -1,10 +1,8 @@
-"""Unit + biz_value tests for Inductive Venn-Abers probability calibration on
-``CompositeClassificationEstimator`` (binary).
+"""Unit + biz_value tests for Inductive Venn-Abers probability calibration on ``CompositeClassificationEstimator`` (binary).
 
-Validity contract: on a deliberately miscalibrated (over-confident) inner the
-Venn-Abers calibrated probabilities have a LOWER Expected Calibration Error than
-the raw ``predict_proba``, the ``[p0, p1]`` interval brackets the point estimate and
-the empirical frequency, and the calibrated probability is monotone in the score.
+Validity contract: on a deliberately miscalibrated (over-confident) inner the Venn-Abers calibrated probabilities have a LOWER Expected Calibration Error than
+the raw ``predict_proba``, the ``[p0, p1]`` interval brackets the point estimate and the empirical frequency, and the calibrated probability is monotone in the
+score.
 """
 
 from __future__ import annotations
@@ -19,8 +17,7 @@ from mlframe.training.composite.venn_abers import _isotonic_envelopes
 
 
 def _overconfident_estimator():
-    # A deep, near-unregularised forest over-fits the train split => its train-time
-    # predict_proba is over-confident (probabilities pushed toward 0/1).
+    # A deep, near-unregularised forest over-fits the train split => its train-time predict_proba is over-confident (probabilities pushed toward 0/1).
     """Overconfident estimator."""
     return CompositeClassificationEstimator(
         base_estimator=lgb.LGBMClassifier(n_estimators=300, num_leaves=63, min_child_samples=2, learning_rate=0.2, verbose=-1),
@@ -138,8 +135,7 @@ def test_biz_val_interval_brackets_empirical_frequency():
     est.calibrate_venn_abers(X[sl_cal], y[sl_cal])
     lo, hi = est.predict_proba_interval(X[sl_te])
     yt = y[sl_te]
-    # Bin by point estimate; in each populated bin the empirical positive frequency
-    # should fall inside [mean(p0), mean(p1)] (allow a small finite-sample slack).
+    # Bin by point estimate; in each populated bin the empirical positive frequency should fall inside [mean(p0), mean(p1)] (allow a small finite-sample slack).
     p = est.predict_proba_venn_abers(X[sl_te])[:, 1]
     edges = np.linspace(0.0, 1.0, 6)
     idx = np.clip(np.digitize(p, edges[1:-1]), 0, 4)

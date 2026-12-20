@@ -3,20 +3,15 @@
 BENCH-REJECTED, default OFF. This suite pins the rejection so a later session does
 NOT re-flip the default on without re-running the benchmark. It is still a real
 TRIAD (unit + biz_value + cProfile): the unit tests assert the gate / kernel
-contracts; the biz_value test pins the *negative* result (the correction does NOT
-improve rare-class selection -- it is near-rank-preserving); the cProfile test
+contracts; the biz_value test pins the *negative* result (the correction does NOT improve rare-class selection -- it is near-rank-preserving); the cProfile test
 guards that the default OFF path adds ~0.
 
 Findings (numbers in ``D:/Temp/imbalmi_results.md``):
-  * Inverse-prior class balancing is a near-uniform multiplicative rescale of the
-    per-feature MI (Kendall tau ~0.99 vs plain), so it almost never re-orders a
-    rank-based selection; where it does, downstream rare-class AP is a net-negative
-    coin-flip. Hence DEFAULT OFF.
-  * Gate is two-sided (only active under the opt-in ``on``/``auto`` mode): inert on
-    balanced data and below the n_rare floor (byte-identical to plain MI).
+  * Inverse-prior class balancing is a near-uniform multiplicative rescale of the per-feature MI (Kendall tau ~0.99 vs plain), so it almost never re-orders a
+    rank-based selection; where it does, downstream rare-class AP is a net-negative coin-flip. Hence DEFAULT OFF.
+  * Gate is two-sided (only active under the opt-in ``on``/``auto`` mode): inert on balanced data and below the n_rare floor (byte-identical to plain MI).
 
-The hook is ``_orthogonal_univariate_fe._mi_classif_batch`` -- the single FE
-relevance scorer all ~20 FE / pair-screening modules consume. Default OFF means
+The hook is ``_orthogonal_univariate_fe._mi_classif_batch`` -- the single FE relevance scorer all ~20 FE / pair-screening modules consume. Default OFF means
 that call is byte-for-byte the plain-MI path unless ``MLFRAME_FE_IMBALANCE_MI=on``.
 """
 
@@ -155,8 +150,7 @@ def test_balanced_kernel_equals_plain_when_weights_uniform(monkeypatch):
     y = (rng.rand(n) < 0.5).astype(np.int64)
     X = rng.randn(n, 5)
     counts = np.bincount(y, minlength=2).astype(np.float64)
-    # weights that make total class mass equal: on balanced data this ~= 1/n scaling,
-    # i.e. an exact no-op vs plain plug-in MI.
+    # weights that make total class mass equal: on balanced data this ~= 1/n scaling, i.e. an exact no-op vs plain plug-in MI.
     w = 0.5 / counts
     bal = _class_balanced_mi_batch_njit(
         np.ascontiguousarray(X),
@@ -166,16 +160,14 @@ def test_balanced_kernel_equals_plain_when_weights_uniform(monkeypatch):
     )
     monkeypatch.setenv("MLFRAME_FE_IMBALANCE_MI", "off")
     plain = _mi_classif_batch_numba(X, y, nbins=10)
-    # rtol 1e-3: the balanced kernel accumulates float64 weighted histograms in a
-    # different summation order than the plain integer-count kernel, so they agree
-    # to fp-accumulation tolerance (~1e-7 abs here), not bit-for-bit.
+    # rtol 1e-3: the balanced kernel accumulates float64 weighted histograms in a different summation order than the plain integer-count kernel, so they agree to
+    # fp-accumulation tolerance (~1e-7 abs here), not bit-for-bit.
     assert np.allclose(bal, plain, rtol=1e-3, atol=1e-7)
 
 
 def test_balanced_mi_amplifies_rare_separator_magnitude(monkeypatch):
-    """The documented mechanism: a real rare-class separator's MI MAGNITUDE is
-    majority-compressed under plain MI; balancing amplifies it (~10x+). This is the
-    one true effect -- it is a rescale, not a re-ranking (see the biz_value test)."""
+    """The documented mechanism: a real rare-class separator's MI MAGNITUDE is majority-compressed under plain MI; balancing amplifies it (~10x+). This is the one true
+    effect -- it is a rescale, not a re-ranking (see the biz_value test)."""
     rng = np.random.RandomState(7)
     n = 20000
     y = (rng.rand(n) < 0.01).astype(np.int64)
@@ -190,16 +182,13 @@ def test_balanced_mi_amplifies_rare_separator_magnitude(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# BIZ_VALUE (the negative result that drives the rejection): near-rank-preserving,
-# does NOT recover rare-class features / improve downstream rare AP.
+# BIZ_VALUE (the negative result that drives the rejection): near-rank-preserving, does NOT recover rare-class features / improve downstream rare AP.
 # ---------------------------------------------------------------------------
 
 
 def test_bench_rejection_near_rank_preserving(monkeypatch):
-    """Inverse-prior balancing barely re-orders the feature ranking across imbalanced
-    frames (Kendall tau ~0.99), so it cannot systematically change a rank-based
-    selection -> the WIN claim (a) (plain under-ranks, balanced fixes) does NOT
-    reproduce. Pins the rejection."""
+    """Inverse-prior balancing barely re-orders the feature ranking across imbalanced frames (Kendall tau ~0.99), so it cannot systematically change a rank-based
+    selection -> the WIN claim (a) (plain under-ranks, balanced fixes) does NOT reproduce. Pins the rejection."""
     from scipy.stats import kendalltau
 
     monkeypatch.setenv("MLFRAME_FE_IMBALANCE_MI", "off")
@@ -220,16 +209,13 @@ def test_bench_rejection_near_rank_preserving(monkeypatch):
         bal = _mi_classif_batch(F, y, nbins=10)
         taus.append(kendalltau(plain, bal).correlation)
     assert len(taus) >= 4
-    # high rank agreement => no systematic selection change => the correction is inert
-    # for rank-based selection (the documented rejection reason).
+    # high rank agreement => no systematic selection change => the correction is inert for rank-based selection (the documented rejection reason).
     assert np.mean(taus) > 0.90
 
 
 def test_bench_rejection_does_not_improve_topk_rare_selection(monkeypatch):
-    """(a)-as-tested + biz_value: with a strong rare-band signal present, BOTH plain and
-    balanced MI rank the rare-discriminative features into the top-k -> identical
-    selection -> no downstream rare-AP delta. (The rare separator is NOT under-ranked
-    by plain MI; balancing changes nothing here.)"""
+    """(a)-as-tested + biz_value: with a strong rare-band signal present, BOTH plain and balanced MI rank the rare-discriminative features into the top-k -> identical
+    selection -> no downstream rare-AP delta. (The rare separator is NOT under-ranked by plain MI; balancing changes nothing here.)"""
     rng = np.random.RandomState(0)
     n = 20000
     nc = 8
@@ -243,25 +229,20 @@ def test_bench_rejection_does_not_improve_topk_rare_selection(monkeypatch):
     plain = _mi_classif_batch(F, y, nbins=10)
     monkeypatch.setenv("MLFRAME_FE_IMBALANCE_MI", "on")
     bal = _mi_classif_batch(F, y, nbins=10)
-    # The load-bearing claim: the rare-band features (idx 8, 9) are NOT under-ranked
-    # by plain MI -- they sit in the top-3 under BOTH plain and balanced. Balancing
-    # therefore does not "rescue" them (they were never lost). Any selection change
-    # is confined to the marginal swaps among the weak common features (the 13/120
-    # noisy reorders), which do not track rare-class value.
+    # The load-bearing claim: the rare-band features (idx 8, 9) are NOT under-ranked by plain MI -- they sit in the top-3 under BOTH plain and balanced. Balancing
+    # therefore does not "rescue" them (they were never lost). Any selection change is confined to the marginal swaps among the weak common features (the 13/120 noisy
+    # reorders), which do not track rare-class value.
     for rare_idx in (8, 9):
         assert int(np.where(np.argsort(-plain) == rare_idx)[0][0]) < 3
         assert int(np.where(np.argsort(-bal) == rare_idx)[0][0]) < 3
-    # top-3 (which contains the rare-band features) is unchanged -> the rare signal
-    # is identically captured with and without the correction.
+    # top-3 (which contains the rare-band features) is unchanged -> the rare signal is identically captured with and without the correction.
     assert set(np.argsort(-plain)[:3]) == set(np.argsort(-bal)[:3])
 
 
 def test_noise_control_rare_by_chance_not_promoted(monkeypatch):
     """(d) NOISE: a pure-noise feature that separates the rare class BY CHANCE is not
-    spuriously promoted above genuine noise by balancing. Balanced MI of pure noise
-    stays bounded and does not vault a chance feature over a real separator's
-    balanced MI (the relevance reweight does not bypass downstream floors -- it is
-    just a per-feature rescale)."""
+    spuriously promoted above genuine noise by balancing. Balanced MI of pure noise stays bounded and does not vault a chance feature over a real separator's
+    balanced MI (the relevance reweight does not bypass downstream floors -- it is just a per-feature rescale)."""
     rng = np.random.RandomState(11)
     n = 20000
     y = (rng.rand(n) < 0.01).astype(np.int64)
@@ -301,4 +282,6 @@ def test_class_balanced_kernel_keeps_nan_ties_under_fastmath():
     y = (rng.random(n) < 0.3).astype(np.int64)
     class_w = np.array([1.0, 2.0])
     Xc = np.asfortranarray(X)
-    np.testing.assert_allclose(kernel(Xc, y, class_w, 20), kernel.py_func(Xc, y, class_w, 20), rtol=0, atol=1e-12)
+    # Under NUMBA_DISABLE_JIT the decorator returns the plain function, which has no ``py_func`` attribute.
+    py_kernel = getattr(kernel, "py_func", kernel)
+    np.testing.assert_allclose(kernel(Xc, y, class_w, 20), py_kernel(Xc, y, class_w, 20), rtol=0, atol=1e-12)

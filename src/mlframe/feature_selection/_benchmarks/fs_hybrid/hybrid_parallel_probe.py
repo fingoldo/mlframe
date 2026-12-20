@@ -1,10 +1,9 @@
 """Probe: do the two independent expensive hybrid members (_run_shap, _run_boruta_premerge) overlap under a
 threading backend, and is their output bit-identical to the sequential path? Decides Lever-1 (member parallelism).
 
-We fit the hybrid up to Stage 2's shared state (by calling the real fit once), then re-run JUST the two members
-sequentially vs via a 2-thread pool, comparing wall AND the returned column lists. Threading (not loky) because the
-members are sklearn/njit/numpy heavy (GIL-releasing) and a thread pool keeps RNG/seed state byte-identical (same
-process, no pickling of fitted MRMR member / no re-seeded child RNG) -> the combine result stays deterministic.
+We fit the hybrid up to Stage 2's shared state (by calling the real fit once), then re-run JUST the two members sequentially vs via a 2-thread pool, comparing
+wall AND the returned column lists. Threading (not loky) because the members are sklearn/njit/numpy heavy (GIL-releasing) and a thread pool keeps RNG/seed state
+byte-identical (same process, no pickling of fitted MRMR member / no re-seeded child RNG) -> the combine result stays deterministic.
 """
 from __future__ import annotations
 from typing import Any, cast

@@ -28,13 +28,10 @@ _KFOLD_SPLIT_CACHE_LOCK = threading.Lock()  # parallel screening workers share t
 
 
 def _cached_kfold_splits(n_rows: int, cv_folds: int, random_state: int):
-    """Return the shuffled-KFold ``(train_idx, val_idx)`` list for this
-    ``(n_rows, cv_folds, random_state)``, building+caching it on first use.
+    """Return the shuffled-KFold ``(train_idx, val_idx)`` list for this ``(n_rows, cv_folds, random_state)``, building+caching it on first use.
 
-    Bit-identical to ``list(KFold(n_splits=cv_folds, shuffle=True,
-    random_state=random_state).split(x))`` for any ``x`` with ``n_rows`` rows --
-    the split is a pure function of those three ints. Cached arrays are only
-    READ downstream (fancy-indexed into copies), so reuse is safe without a copy."""
+    Bit-identical to ``list(KFold(n_splits=cv_folds, shuffle=True, random_state=random_state).split(x))`` for any ``x`` with ``n_rows`` rows -- the split is a pure
+    function of those three ints. Cached arrays are only READ downstream (fancy-indexed into copies), so reuse is safe without a copy."""
     key = (int(n_rows), int(cv_folds), int(random_state))
     with _KFOLD_SPLIT_CACHE_LOCK:
         cached = _KFOLD_SPLIT_CACHE.get(key)
@@ -60,10 +57,8 @@ _SKIPPING_FEATURES_RE = re.compile(".*Skipping features without any observed val
 
 
 def _family_uses_lgb(family: str | None) -> bool:
-    """True when ``family`` actually drives LightGBM. Only then is the
-    lightgbm-logger level bump (logging.Manager._clear_cache, which walks the
-    whole logger tree twice) worth paying. ``None`` keeps the legacy
-    always-bump behaviour for callers that don't pass a family."""
+    """True when ``family`` actually drives LightGBM. Only then is the lightgbm-logger level bump (logging.Manager._clear_cache, which walks the whole logger tree
+    twice) worth paying. ``None`` keeps the legacy always-bump behaviour for callers that don't pass a family."""
     if family is None:
         return True
     return family.lower() in ("lgb", "lightgbm")
@@ -71,29 +66,22 @@ def _family_uses_lgb(family: str | None) -> bool:
 
 @contextlib.contextmanager
 def _silence_tiny_model_output(family: str | None = None):
-    """Context manager: silence the per-fold tiny-model fit/predict
-    noise without changing the numeric path (no DataFrame->ndarray
-    conversion; we keep the user's frame as-is for performance).
+    """Context manager: silence the per-fold tiny-model fit/predict noise without changing the numeric path (no DataFrame->ndarray conversion; we keep the user's frame
+    as-is for performance).
 
-    ``family`` gates the lightgbm-logger level bump: for linear/ridge/cb/xgb
-    families no LightGBM is involved, so the ``setLevel`` (which triggers
-    ``logging.Manager._clear_cache`` over the whole logger tree, twice per
-    fold) is skipped. ``None`` (default) keeps the legacy always-bump path for
-    external callers that don't know the family.
+    ``family`` gates the lightgbm-logger level bump: for linear/ridge/cb/xgb families no LightGBM is involved, so the ``setLevel`` (which triggers
+    ``logging.Manager._clear_cache`` over the whole logger tree, twice per fold) is skipped. ``None`` (default) keeps the legacy always-bump path for external
+    callers that don't know the family.
 
     Suppressed:
-    - sklearn ``UserWarning`` for "X has feature names, but X was
-      fitted without feature names" / vice versa (we mix ndarray-fit
-      with DataFrame-predict on the cross-target ensemble path).
-    - sklearn ``ConvergenceWarning`` from Ridge / linear models on
-      degenerate folds.
+    - sklearn ``UserWarning`` for "X has feature names, but X was fitted without feature names" / vice versa (we mix ndarray-fit with DataFrame-predict on the
+      cross-target ensemble path).
+    - sklearn ``ConvergenceWarning`` from Ridge / linear models on degenerate folds.
     - ``RuntimeWarning`` from numpy on near-singular regressors.
-    - LightGBM "No further splits with positive gain" info messages
-      that escape ``verbose=-1`` via the C library (silenced through
-      ``logging.getLogger('lightgbm')`` level bump).
+    - LightGBM "No further splits with positive gain" info messages that escape ``verbose=-1`` via the C library (silenced through ``logging.getLogger('lightgbm')``
+      level bump).
 
-    Not touched: errors, structured logging from mlframe itself,
-    catboost / xgboost (already silenced via their own kwargs).
+    Not touched: errors, structured logging from mlframe itself, catboost / xgboost (already silenced via their own kwargs).
     """
     import logging as _logging
 
@@ -135,11 +123,10 @@ def _silence_tiny_model_output(family: str | None = None):
 def cap_inner_n_jobs(model: Any, outer_n_jobs: int) -> None:
     """Cap a fold model's own threading at 1 when the folds already run in parallel; a model with nothing to cap is left alone.
 
-    Only parameters the estimator actually exposes are set -- ``n_jobs`` itself, or ``<step>__n_jobs`` inside a pipeline.
-    The linear family is ``Pipeline(SimpleImputer, Ridge)``, which has no ``n_jobs`` anywhere: ``set_params(n_jobs=1)``
-    on it raised, and the handler logged an oversubscription warning for a model that cannot oversubscribe -- 189 of the
-    240 warnings in one production run. A model that does expose the knob and still rejects it is a real risk (every
-    fold's inner model then oversubscribes against the outer dispatch, 4-8x discovery wall time), so that case warns.
+    Only parameters the estimator actually exposes are set -- ``n_jobs`` itself, or ``<step>__n_jobs`` inside a pipeline. The linear family is
+    ``Pipeline(SimpleImputer, Ridge)``, which has no ``n_jobs`` anywhere: ``set_params(n_jobs=1)`` on it raised, and the handler logged an oversubscription warning
+    for a model that cannot oversubscribe -- 189 of the 240 warnings in one production run. A model that does expose the knob and still rejects it is a real risk
+    (every fold's inner model then oversubscribes against the outer dispatch, 4-8x discovery wall time), so that case warns.
     """
     if outer_n_jobs <= 1 or not hasattr(model, "get_params"):
         return
@@ -167,40 +154,27 @@ def cap_inner_n_jobs(model: Any, outer_n_jobs: int) -> None:
 def _build_tiny_model(
     family: str, *, n_estimators: int, num_leaves: int, learning_rate: float, random_state: int, deterministic: bool = False, inner_n_jobs: int = -1
 ) -> Any:
-    """Lazy-build a tiny regressor for the requested family. Lazy
-    imports keep the discovery module light when those libraries
-    aren't installed.
+    """Lazy-build a tiny regressor for the requested family. Lazy imports keep the discovery module light when those libraries aren't installed.
 
-    No-actionable-speedup (bench: _benchmarks/bench_build_tiny_model_per_fold.py): a fresh per-fold construction is
-    ~3.7us (ridge) / ~6-7us (lgb/xgb) / ~28us (cb) warm -- the lazy import is cached after first touch, so a 5-fold
-    build sweep is sub-millisecond, orders below the fold FIT (ms-to-s). Pooling/reusing instances across folds saves
-    nothing and risks cross-fold/spec state leakage; a fresh unfitted estimator per fold is the correct contract.
+    No-actionable-speedup (bench: _benchmarks/bench_build_tiny_model_per_fold.py): a fresh per-fold construction is ~3.7us (ridge) / ~6-7us (lgb/xgb) / ~28us (cb)
+    warm -- the lazy import is cached after first touch, so a 5-fold build sweep is sub-millisecond, orders below the fold FIT (ms-to-s). Pooling/reusing instances
+    across folds saves nothing and risks cross-fold/spec state leakage; a fresh unfitted estimator per fold is the correct contract.
 
-    When ``deterministic=True``, inject the well-known per-family
-    determinism flags so run-to-run results are bit-exact at a
-    5-10% per-fit cost. See ``deterministic_screening_models`` config
-    field for the rationale.
+    When ``deterministic=True``, inject the well-known per-family determinism flags so run-to-run results are bit-exact at a 5-10% per-fit cost. See
+    ``deterministic_screening_models`` config field for the rationale.
 
     LightGBM determinism set:
-    - ``deterministic=True``: forces deterministic histograms +
-      bin-construction + tree-learner.
-    - ``force_row_wise=True``: row-wise histogram aggregation is
-      deterministic; the column-wise default is faster but uses
-      atomic adds whose order varies.
-    - ``force_col_wise=False``: explicitly OFF; otherwise it overrides
-      ``force_row_wise``.
+    - ``deterministic=True``: forces deterministic histograms + bin-construction + tree-learner.
+    - ``force_row_wise=True``: row-wise histogram aggregation is deterministic; the column-wise default is faster but uses atomic adds whose order varies.
+    - ``force_col_wise=False``: explicitly OFF; otherwise it overrides ``force_row_wise``.
 
     XGBoost determinism set:
-    - ``tree_method="hist"``: explicit hist; the auto-pick may flip
-      to ``"approx"`` with non-deterministic atomic ops.
+    - ``tree_method="hist"``: explicit hist; the auto-pick may flip to ``"approx"`` with non-deterministic atomic ops.
     - ``predictor="auto"``: keep -- predict path is already deterministic.
-    - XGB doesn't expose a single ``deterministic`` switch the way
-      LGB does; ``hist`` is the deterministic path.
+    - XGB doesn't expose a single ``deterministic`` switch the way LGB does; ``hist`` is the deterministic path.
 
     CatBoost determinism set:
-    - ``boosting_type="Plain"``: the ``Ordered`` default is faster
-      but uses random ordering which differs run-to-run; ``Plain``
-      is deterministic.
+    - ``boosting_type="Plain"``: the ``Ordered`` default is faster but uses random ordering which differs run-to-run; ``Plain`` is deterministic.
 
     Linear (Ridge) is already deterministic by construction.
     """
@@ -218,9 +192,7 @@ def _build_tiny_model(
             force_col_wise=True,
         )
         if deterministic:
-            # ``force_col_wise`` + ``force_row_wise`` are mutually
-            # exclusive in LightGBM; flip the pair when going
-            # deterministic.
+            # ``force_col_wise`` + ``force_row_wise`` are mutually exclusive in LightGBM; flip the pair when going deterministic.
             kwargs["force_col_wise"] = False
             kwargs["force_row_wise"] = True
             kwargs["deterministic"] = True
@@ -258,15 +230,10 @@ def _build_tiny_model(
         from sklearn.linear_model import Ridge
         from sklearn.pipeline import Pipeline
 
-        # Wrap Ridge in a SimpleImputer pipeline because Ridge raises on
-        # NaN inputs (observed in prod: tens of thousands of warnings
-        # spammed per discovery run when ``tiny_screening_families``
-        # included "linear" alongside "lightgbm" -- LGBM handles NaN
-        # natively, Ridge doesn't). Mean-imputing the screening matrix
-        # for the proxy is sound: this isn't the production model, just
-        # a screening proxy for "would a downstream linear model find
-        # this composite useful". Ridge is deterministic by construction;
-        # the random_state kwarg accepted for call-signature uniformity.
+        # Wrap Ridge in a SimpleImputer pipeline because Ridge raises on NaN inputs (observed in prod: tens of thousands of warnings spammed per discovery run when
+        # ``tiny_screening_families`` included "linear" alongside "lightgbm" -- LGBM handles NaN natively, Ridge doesn't). Mean-imputing the screening matrix for the
+        # proxy is sound: this isn't the production model, just a screening proxy for "would a downstream linear model find this composite useful". Ridge is deterministic
+        # by construction; the random_state kwarg accepted for call-signature uniformity.
         return Pipeline(
             [
                 ("imp", SimpleImputer(strategy="mean")),

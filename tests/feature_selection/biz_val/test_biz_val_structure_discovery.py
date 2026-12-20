@@ -177,10 +177,9 @@ def test_human_readable_str_contains_columns_and_kind():
 
 
 def test_biz_val_max_int_cols_budget_guard_skips_above_cap():
-    """``max_int_cols`` is the budget guard on the modular + integer-lattice sweeps: when the number of integer
-    columns EXCEEDS the cap, those sweeps are skipped entirely, so a real gcd structure goes undiscovered; raising
-    the cap to admit all integer columns recovers it. Measured (seed=0, N=2000, 10 integer columns): cap=5 -> 0
-    relations (gcd skipped); cap=10 -> gcd surfaced. The DELTA between the two caps is the guard's whole behaviour."""
+    """``max_int_cols`` is the budget guard on the modular + integer-lattice sweeps: when the number of integer columns EXCEEDS the cap, those sweeps are skipped
+    entirely, so a real gcd structure goes undiscovered; raising the cap to admit all integer columns recovers it. Measured (seed=0, N=2000, 10 integer columns):
+    cap=5 -> 0 relations (gcd skipped); cap=10 -> gcd surfaced. The DELTA between the two caps is the guard's whole behaviour."""
     rng = _rng(0)
     a = rng.integers(1, 40, N)
     b = rng.integers(1, 40, N)

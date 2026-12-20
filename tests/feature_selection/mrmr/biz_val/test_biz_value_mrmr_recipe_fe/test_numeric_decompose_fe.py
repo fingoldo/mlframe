@@ -1,18 +1,13 @@
 """Layer 90 biz_value: NUMERIC DECOMPOSITION FE with bootstrap-MI gate.
 
-Validates ``_numeric_decompose_fe`` (2026-06-01): multi-precision rounding
-(``round(x/p)*p``) + decimal-digit extraction (``floor(x*10^k) mod 10``), each
-candidate gated by Layer 62 bootstrap-stable MI (lower CB). NVIDIA cuDF
-Kaggle-Grandmaster technique #4.
+Validates ``_numeric_decompose_fe`` (2026-06-01): multi-precision rounding (``round(x/p)*p``) + decimal-digit extraction (``floor(x*10^k) mod 10``), each
+candidate gated by Layer 62 bootstrap-stable MI (lower CB). NVIDIA cuDF Kaggle-Grandmaster technique #4.
 
 Contracts pinned (real numbers, never xfail):
 
-* Cents-digit signal: y depends on the cents digit of a price col; the
-  digit-extraction feature beats raw x by >= +0.15 MI.
-* Rounding-precision signal: y depends on round(x, 1) (coarse bucket); the
-  rounding feature captures it (high MI, survives the gate).
-* Bootstrap gate drops noise precisions: on a SMOOTH target the gate's
-  keep/drop decision against ground truth has precision + recall >= 0.9 (every
+* Cents-digit signal: y depends on the cents digit of a price col; the digit-extraction feature beats raw x by >= +0.15 MI.
+* Rounding-precision signal: y depends on round(x, 1) (coarse bucket); the rounding feature captures it (high MI, survives the gate).
+* Bootstrap gate drops noise precisions: on a SMOOTH target the gate's keep/drop decision against ground truth has precision + recall >= 0.9 (every
   decomposition candidate is dropped because none adds stable MI over raw x).
 * AUC lift on a price-anchored fixture.
 * No leakage: transform(X, y_shuffled) == transform(X); recipe replay reads X.
@@ -53,9 +48,8 @@ from tests.feature_selection.conftest import legacy_mrmr
 
 
 def _build_cents_digit(seed: int, n: int = 6000):
-    """y is a deterministic function of the CENTS digit of a price column.
-    The integer (dollars) part is independent noise, so raw x carries almost
-    no MI about y while the cents-digit decomposition carries it all."""
+    """y is a deterministic function of the CENTS digit of a price column. The integer (dollars) part is independent noise, so raw x carries almost no MI about y while
+    the cents-digit decomposition carries it all."""
     rng = np.random.default_rng(int(seed))
     dollars = rng.integers(1, 500, n).astype(np.float64)
     cents_digit = rng.integers(0, 10, n)  # the signal lives here
@@ -69,19 +63,13 @@ def _build_cents_digit(seed: int, n: int = 6000):
 
 
 def _build_rounding_bucket(seed: int, n: int = 6000):
-    """y is the PARITY of an integer anchor; x is that anchor plus uniform
-    within-anchor jitter. round(x, 1.0) snaps every row back to its clean
-    integer anchor (parity fully recoverable); raw continuous x, when the MI
-    estimator quantile-bins it, smears adjacent anchors across bin boundaries
-    so the parity signal degrades.
+    """y is the PARITY of an integer anchor; x is that anchor plus uniform within-anchor jitter. round(x, 1.0) snaps every row back to its clean integer anchor (parity
+    fully recoverable); raw continuous x, when the MI estimator quantile-bins it, smears adjacent anchors across bin boundaries so the parity signal degrades.
 
-    This is the estimator-resolution effect (NOT a data-processing-inequality
-    violation): rounding is a deterministic function of x, so at the
-    population level MI(round(x); y) <= MI(x; y). The rounded column wins only
-    because a fixed-nbins plug-in estimator under-resolves the discrete anchor
-    structure hiding in continuous x. The anchor precision (1.0) is chosen so
-    a 10-bin quantizer maps 1:1 onto the 10 anchors when fed the rounded
-    column, but boundary-mixes when fed the jittered raw column.
+    This is the estimator-resolution effect (NOT a data-processing-inequality violation): rounding is a deterministic function of x, so at the population level
+    MI(round(x); y) <= MI(x; y). The rounded column wins only because a fixed-nbins plug-in estimator under-resolves the discrete anchor structure hiding in
+    continuous x. The anchor precision (1.0) is chosen so a 10-bin quantizer maps 1:1 onto the 10 anchors when fed the rounded column, but boundary-mixes when fed
+    the jittered raw column.
     """
     rng = np.random.default_rng(int(seed))
     anchor = rng.integers(0, 10, n).astype(np.float64)
@@ -94,9 +82,7 @@ def _build_rounding_bucket(seed: int, n: int = 6000):
 
 
 def _build_smooth(seed: int, n: int = 6000):
-    """y is a smooth monotone function of x. Rounding is just lossy raw x and
-    digit extraction is pure noise -> the gate should drop EVERY decomposition
-    candidate."""
+    """y is a smooth monotone function of x. Rounding is just lossy raw x and digit extraction is pure noise -> the gate should drop EVERY decomposition candidate."""
     rng = np.random.default_rng(int(seed))
     x = rng.normal(0.0, 1.0, n)
     logit = 1.5 * x
@@ -107,9 +93,8 @@ def _build_smooth(seed: int, n: int = 6000):
 
 
 def _build_price_anchored(seed: int, n: int = 6000):
-    """Price-anchored AUC fixture: y depends jointly on a coarse rounding
-    bucket AND the cents digit; raw x (continuous magnitude) can't separate
-    either cleanly via a linear model."""
+    """Price-anchored AUC fixture: y depends jointly on a coarse rounding bucket AND the cents digit; raw x (continuous magnitude) can't separate either cleanly via a
+    linear model."""
     rng = np.random.default_rng(int(seed))
     dollars = rng.integers(1, 50, n).astype(np.float64)
     cents_digit = rng.integers(0, 10, n)
@@ -139,8 +124,7 @@ class TestCentsDigitSignal:
             X, y, _ = _build_cents_digit(s)
             x = X["price"].to_numpy()
             mi_raw = _mi_one(x, y)
-            # cents digit = first decimal place: k=1 captures dollars+cents/10
-            # tenths digit; the SIGNAL digit (cents/10 -> tenths place) is k=1.
+            # cents digit = first decimal place: k=1 captures dollars+cents/10 tenths digit; the SIGNAL digit (cents/10 -> tenths place) is k=1.
             mi_digit = _mi_one(apply_digit_extract(x, 1), y)
             gains.append(mi_digit - mi_raw)
         mean_gain = float(np.mean(gains))
@@ -160,26 +144,17 @@ class TestRoundingPrecisionSignal:
     """Rounding is MI-neutral under quantile-binned estimation but unlocks linear-model AUC via one-hot anchors."""
 
     def test_rounding_is_mi_neutral_but_downstream_useful(self):
-        """Rounding is a DETERMINISTIC function of x, so by the data-processing
-        inequality MI(round(x); y) <= MI(x; y) at the population level. Under a
-        quantile-binned plug-in MI estimator, when the binner ALREADY resolves
-        the signal in raw x, rounding is approximately MI-NEUTRAL (within
-        estimation noise) - it cannot beat raw, and the MI-uplift gate
-        correctly does NOT select it (rounding adds no MI over raw, so
-        promoting it would just bloat the support).
+        """Rounding is a DETERMINISTIC function of x, so by the data-processing inequality MI(round(x); y) <= MI(x; y) at the population level. Under a quantile-binned
+        plug-in MI estimator, when the binner ALREADY resolves the signal in raw x, rounding is approximately MI-NEUTRAL (within estimation noise) - it cannot beat raw,
+        and the MI-uplift gate correctly does NOT select it (rounding adds no MI over raw, so promoting it would just bloat the support).
 
-        Rounding's genuine value is DOWNSTREAM, not in MI selection: a LINEAR
-        model cannot represent a step function of x, but one-hot of the
-        snapped anchor lets it fit the steps. This is the NVIDIA cuDF blog's
-        actual use case (tree/GBM split cleanliness), NOT MI-based selection.
+        Rounding's genuine value is DOWNSTREAM, not in MI selection: a LINEAR model cannot represent a step function of x, but one-hot of the snapped anchor lets it fit
+        the steps. This is the NVIDIA cuDF blog's actual use case (tree/GBM split cleanliness), NOT MI-based selection.
 
         Two contracts pinned:
-        1. No MI gain: MI(round(x,1.0); y) does not exceed MI(x; y) (DPI);
-           how far below it falls depends on the binner's tie rule.
-        2. Downstream lift: a LogReg on one-hot(round(x,1.0)) beats LogReg on
-           raw x for the step-parity target, because the linear model can
-           exploit the discrete anchor structure the raw continuous column
-           hides from it.
+        1. No MI gain: MI(round(x,1.0); y) does not exceed MI(x; y) (DPI); how far below it falls depends on the binner's tie rule.
+        2. Downstream lift: a LogReg on one-hot(round(x,1.0)) beats LogReg on raw x for the step-parity target, because the linear model can exploit the discrete anchor
+           structure the raw continuous column hides from it.
         """
         from mlframe.feature_selection.filters._numeric_decompose_fe import (
             apply_rounding,
@@ -247,11 +222,8 @@ class TestBootstrapGateDropsNoise:
     """The bootstrap-MI gate correctly drops every decomposition candidate on a smooth (no-decomposition-signal) target."""
 
     def test_smooth_target_all_decompositions_dropped(self):
-        """Ground truth on a smooth target: NO decomposition candidate adds
-        stable MI over raw x, so the correct keep/drop label for every
-        candidate is DROP. The gate's decision must match -- precision AND
-        recall of the drop decision >= 0.9 (i.e. it drops ~all candidates and
-        keeps ~none)."""
+        """Ground truth on a smooth target: NO decomposition candidate adds stable MI over raw x, so the correct keep/drop label for every candidate is DROP. The gate's
+        decision must match -- precision AND recall of the drop decision >= 0.9 (i.e. it drops ~all candidates and keeps ~none)."""
         from mlframe.feature_selection.filters._numeric_decompose_fe import (
             hybrid_numeric_decompose_fe,
         )
@@ -378,10 +350,8 @@ class TestNoYLeak:
         rng = np.random.default_rng(0)
         y_shuf = y.copy()
         rng.shuffle(y_shuf)
-        # The recipe payload (precision / digit position) is a pure function of
-        # the survivor name; the REPLAYED column is a pure function of X. So a
-        # recipe fitted on the real y must replay identically regardless of any
-        # y -- and crucially carries no y reference.
+        # The recipe payload (precision / digit position) is a pure function of the survivor name; the REPLAYED column is a pure function of X. So a recipe fitted on the
+        # real y must replay identically regardless of any y -- and crucially carries no y reference.
         _, _appended, recipes, _ = hybrid_numeric_decompose_fe_with_recipes(
             X,
             y,

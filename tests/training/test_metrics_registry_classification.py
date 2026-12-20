@@ -1,9 +1,8 @@
 """Built-in scalar classification metrics wired through the registry + probabilistic reporter.
 
-Covers the wiring of ``quadratic_weighted_kappa`` / ``weighted_kappa`` (ordinal agreement,
-higher-is-better) and ``exploss`` (exponential proper scoring, lower-is-better) into
-``metrics_registry`` for BINARY / MULTICLASS targets, and their appearance in the metrics dict
-emitted by ``report_probabilistic_model_perf``.
+Covers the wiring of ``quadratic_weighted_kappa`` / ``weighted_kappa`` (ordinal agreement, higher-is-better) and ``exploss`` (exponential proper scoring,
+lower-is-better) into ``metrics_registry`` for BINARY / MULTICLASS targets, and their appearance in the metrics dict emitted by
+``report_probabilistic_model_perf``.
 
 Autouse snapshot+restore keeps the built-in registrations visible to other tests (per CLAUDE.md
 test-pollution rules + memory feedback_no_module_reload_without_snapshot).
@@ -34,12 +33,10 @@ def _snapshot_registry():
 def test_kappa_metrics_registered_for_binary_and_multiclass(tt):
     """Weighted kappa is registered for MULTICLASS only.
 
-    Reframed by audit 2026-09-20 (WST-06). Weighted kappa measures ORDINAL agreement and needs three or more
-    classes for the weighting to exist: with two, the single off-diagonal distance makes quadratic and linear
-    weighting identical to each other and to plain Cohen's kappa. A production run printed
-    ``quadratic_weighted_kappa=0.37`` and ``weighted_kappa=0.37`` on a binary target -- one number twice, under
-    two names implying an ordinal reading the target does not have. The statistic they collapse to is already
-    reported for binary as ``Cohen_kappa``.
+    Reframed by audit 2026-09-20 (WST-06). Weighted kappa measures ORDINAL agreement and needs three or more classes for the weighting to exist: with two, the
+    single off-diagonal distance makes quadratic and linear weighting identical to each other and to plain Cohen's kappa. A production run printed
+    ``quadratic_weighted_kappa=0.37`` and ``weighted_kappa=0.37`` on a binary target -- one number twice, under two names implying an ordinal reading the target
+    does not have. The statistic they collapse to is already reported for binary as ``Cohen_kappa``.
     """
     names = set(mr.list_registered(tt))
     assert len(names) > 0, f"no metrics registered for {tt}"

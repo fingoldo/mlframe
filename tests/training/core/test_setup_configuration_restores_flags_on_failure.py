@@ -1,11 +1,9 @@
 """A `setup_configuration` that raises must not leave its process-wide overrides flipped.
 
-The four overrides (residual-audit reporting, inline display, format subfolders, calibration colormap) are
-applied near the top of `setup_configuration`, but the snapshot `_phase_finalize` restores them from is only
-written into `ctx.artifacts` at the very end -- and `ctx` does not exist until ~280 lines after the first
-flip. Any raise in between left the flags on the failed suite's values with no snapshot in existence for
-anyone to act on, for the lifetime of the thread. In a test process that is every later test, which is the
-symptom `_process_flag_scope.py`'s docstring already records for the previous instance of this defect.
+The four overrides (residual-audit reporting, inline display, format subfolders, calibration colormap) are applied near the top of `setup_configuration`, but
+the snapshot `_phase_finalize` restores them from is only written into `ctx.artifacts` at the very end -- and `ctx` does not exist until ~280 lines after the
+first flip. Any raise in between left the flags on the failed suite's values with no snapshot in existence for anyone to act on, for the lifetime of the thread.
+In a test process that is every later test, which is the symptom `_process_flag_scope.py`'s docstring already records for the previous instance of this defect.
 
 A caller that never receives a ctx can never restore them, so the unwind belongs here.
 """

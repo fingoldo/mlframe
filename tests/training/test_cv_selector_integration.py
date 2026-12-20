@@ -1,8 +1,7 @@
 """Integration tests for the robust CV-selector knobs on the stacking path.
 
 Covers:
-  - forward_stepwise_multi_base with cv_selector_mode="mean" is BIT-IDENTICAL to the
-    pre-feature path (regression guard for the default).
+  - forward_stepwise_multi_base with cv_selector_mode="mean" is BIT-IDENTICAL to the pre-feature path (regression guard for the default).
   - cv_selector_mode="t_lcb" / "mean_minus_std" can pick a different winner than "mean"
     on a synthetic where one candidate has lower mean but higher fold-variance.
   - cv_persist_fold_scores=True populates per-step "fold_rmses_per_candidate" diagnostics.
@@ -21,9 +20,8 @@ from mlframe.training.composite.discovery.forward_stepwise import forward_stepwi
 def stable_vs_unstable_candidates() -> tuple[np.ndarray, dict[str, np.ndarray]]:
     """Synthetic where the mean-best candidate has higher fold-variance than a stable runner-up.
 
-    The "stable" candidate has lower mean of fold-RMSEs (so wins under mode='mean').
-    The "unstable" candidate is constructed to have HIGHER mean but LOWER std; t-LCB / mean-std
-    will penalize the stable candidate's variance and may flip the winner.
+    The "stable" candidate has lower mean of fold-RMSEs (so wins under mode='mean'). The "unstable" candidate is constructed to have HIGHER mean but LOWER std;
+    t-LCB / mean-std will penalize the stable candidate's variance and may flip the winner.
 
     We use a small n_train and high noise so the OLS fit on each fold sees enough variance
     to surface the asymmetry without the candidates collapsing onto the same value.
@@ -78,9 +76,8 @@ def test_forward_stepwise_mean_baseline_bit_identical(stable_vs_unstable_candida
 def test_forward_stepwise_t_lcb_may_pick_different_winner(stable_vs_unstable_candidates) -> None:
     """Under t_lcb, the dispersion penalty should affect score ordering at the per-candidate level.
 
-    We don't require a different greedy winner (with only 2 candidates and a strong signal both
-    paths tend to pick the same one); we DO require the per-candidate aggregated scores to
-    differ between the two modes -- that's the smoking gun that the penalty is being applied.
+    We don't require a different greedy winner (with only 2 candidates and a strong signal both paths tend to pick the same one); we DO require the per-candidate
+    aggregated scores to differ between the two modes -- that's the smoking gun that the penalty is being applied.
     """
     y, candidates = stable_vs_unstable_candidates
     _, diag_mean = forward_stepwise_multi_base(
@@ -187,8 +184,7 @@ def test_forward_stepwise_quantile_aggregator_applies(stable_vs_unstable_candida
 def test_tiny_cv_rmse_raw_y_accepts_selector_kwargs() -> None:
     """Smoke test: ``_tiny_cv_rmse_raw_y`` accepts the new kwargs without crashing.
 
-    Full numerical validation lives in the aggregate_fold_scores unit tests; here we just
-    confirm the plumbing didn't break the tiny-rerank API signature.
+    Full numerical validation lives in the aggregate_fold_scores unit tests; here we just confirm the plumbing didn't break the tiny-rerank API signature.
     """
     from mlframe.training.composite.discovery._screening_tiny import _tiny_cv_rmse_raw_y
 

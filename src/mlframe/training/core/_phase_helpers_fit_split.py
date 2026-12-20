@@ -1,9 +1,7 @@
 """``_phase_fit_pipeline`` + ``_phase_train_val_test_split`` -- the heavy training phases.
 
-split out from ``training/core/_phase_helpers.py`` to
-keep that file below the 1k-line monolith threshold. Behaviour preserved
-bit-for-bit; both functions are re-exported from ``_phase_helpers`` so
-existing imports continue to work.
+split out from ``training/core/_phase_helpers.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; both functions are
+re-exported from ``_phase_helpers`` so existing imports continue to work.
 """
 
 from __future__ import annotations
@@ -25,10 +23,8 @@ try:
 except ImportError:
     pl = None  # type: ignore[assignment]
 
-# The split-out forgot to mirror the parent's imports +
-# NamedTuple defs, so every call into ``_phase_fit_pipeline`` /
-# ``_phase_train_val_test_split`` raised NameError. Mirroring the parent
-# module's imports here so this file is genuinely self-contained.
+# The split-out forgot to mirror the parent's imports + NamedTuple defs, so every call into ``_phase_fit_pipeline`` / ``_phase_train_val_test_split`` raised
+# NameError. Mirroring the parent module's imports here so this file is genuinely self-contained.
 if TYPE_CHECKING:
     pass
 
@@ -59,9 +55,8 @@ from ._setup_helpers import _compute_fairness_subgroups
 
 
 class TrainValTestSplitResult(NamedTuple):
-    """Return shape for ``_phase_train_val_test_split`` (mirror of the
-    parent module's definition; required here because the split moved
-    the function body but left its consumers in both modules).
+    """Return shape for ``_phase_train_val_test_split`` (mirror of the parent module's definition; required here because the split moved the function body but left its
+    consumers in both modules).
     """
 
     train_idx: Any
@@ -92,10 +87,9 @@ logger = logging.getLogger(__name__)
 def _resolve_timeseries_timestamps(timestamps, split_config, df, *, verbose: bool = False):
     """Return ``timestamps`` to drive a forward-walk main split when a time-series cv_strategy is requested.
 
-    When ``timestamps`` is already supplied upstream, returns it unchanged. Otherwise, when
-    ``split_config.cv_strategy`` is ``"timeseries"``/``"purged"`` and ``split_config.time_column`` is set,
-    reads that column from ``df`` and returns it as the timestamps array (``make_train_test_split`` then
-    splits chronologically). Default ``cv_strategy="random"`` -> returns ``timestamps`` (None) unchanged.
+    When ``timestamps`` is already supplied upstream, returns it unchanged. Otherwise, when ``split_config.cv_strategy`` is ``"timeseries"``/``"purged"`` and
+    ``split_config.time_column`` is set, reads that column from ``df`` and returns it as the timestamps array (``make_train_test_split`` then splits
+    chronologically). Default ``cv_strategy="random"`` -> returns ``timestamps`` (None) unchanged.
     ("purged" routes the same forward-walk as "timeseries" for the main split, plus an embargo gap:
     ``_apply_purge_embargo`` trims the train->holdout boundary and ``_apply_val_test_embargo`` trims the
     val->test boundary, so both boundaries carry the ``cv_purge`` gap.)
@@ -103,10 +97,9 @@ def _resolve_timeseries_timestamps(timestamps, split_config, df, *, verbose: boo
     if timestamps is not None:
         return timestamps
     if getattr(split_config, "cv_strategy", "random") not in ("timeseries", "purged"):
-        # Lookahead-leakage foot-gun: a time_column is configured but cv_strategy is left at
-        # the "random" default, so the MAIN split shuffles rows across time and the model can
-        # train on future rows to predict past ones (val/test metrics inflate; production drops).
-        # We do NOT silently override the user's split; we WARN loudly so the choice is deliberate.
+        # Lookahead-leakage foot-gun: a time_column is configured but cv_strategy is left at the "random" default, so the MAIN split shuffles rows across time and the
+        # model can train on future rows to predict past ones (val/test metrics inflate; production drops). We do NOT silently override the user's split; we WARN loudly
+        # so the choice is deliberate.
         if getattr(split_config, "time_column", None):
             logger.warning(
                 "Time-data foot-gun: time_column=%r is configured but cv_strategy=%r -> the "
@@ -135,9 +128,8 @@ def _resolve_timeseries_timestamps(timestamps, split_config, df, *, verbose: boo
 def _apply_purge_embargo(train_idx, timestamps, purge: int):
     """Drop the most-recent ``purge`` train rows (largest timestamps) to embargo the train/holdout boundary.
 
-    Pure index trim: returns a subset of ``train_idx`` (train only shrinks), used for cv_strategy="purged" so a
-    windowed/recurrent label adjacent to the future val/test block cannot leak. No-op when purge<=0, timestamps
-    is None, or the trim would empty train. Does not touch val/test.
+    Pure index trim: returns a subset of ``train_idx`` (train only shrinks), used for cv_strategy="purged" so a windowed/recurrent label adjacent to the future
+    val/test block cannot leak. No-op when purge<=0, timestamps is None, or the trim would empty train. Does not touch val/test.
     """
     if purge <= 0 or timestamps is None or train_idx is None or len(train_idx) <= purge:
         return train_idx
@@ -150,11 +142,10 @@ def _apply_purge_embargo(train_idx, timestamps, purge: int):
 def _apply_val_test_embargo(val_idx, timestamps, purge: int):
     """Drop the most-recent ``purge`` VAL rows (largest timestamps) to embargo the val/test boundary.
 
-    In a forward-walk split the block order is [train][val][test]; ``_apply_purge_embargo`` only gaps
-    train->val/test, leaving NO gap between val and test. A windowed/overlapping label on the newest val
-    rows shares its label window with the oldest test rows, so val<->test leaks the same way train<->holdout
-    would. Trimming the newest ``purge`` val rows inserts the same embargo gap at that boundary: after the
-    trim ``max(val_ts) < min(test_ts)`` with at least the label-window separation the purge encodes.
+    In a forward-walk split the block order is [train][val][test]; ``_apply_purge_embargo`` only gaps train->val/test, leaving NO gap between val and test. A
+    windowed/overlapping label on the newest val rows shares its label window with the oldest test rows, so val<->test leaks the same way train<->holdout would.
+    Trimming the newest ``purge`` val rows inserts the same embargo gap at that boundary: after the trim ``max(val_ts) < min(test_ts)`` with at least the
+    label-window separation the purge encodes.
 
     Pure index trim (val only shrinks); no-op when purge<=0, timestamps is None, or the trim would empty val.
     Does not touch train/test. Symmetric with ``_apply_purge_embargo``.
@@ -170,9 +161,8 @@ def _apply_val_test_embargo(val_idx, timestamps, purge: int):
 def _stratify_codes(values: Any) -> np.ndarray:
     """A classification target as stratification labels, a missing label as its own code (-1).
 
-    ``np.unique`` treats every NaN as distinct: one unlabelled row made a stacked multi-target key unique per row, which
-    switched stratification off, and sklearn's splitter rejects NaN outright. Codes are sorted like ``np.unique``'s, so
-    a target without missing labels stratifies exactly as before; it is returned unchanged.
+    ``np.unique`` treats every NaN as distinct: one unlabelled row made a stacked multi-target key unique per row, which switched stratification off, and sklearn's
+    splitter rejects NaN outright. Codes are sorted like ``np.unique``'s, so a target without missing labels stratifies exactly as before; it is returned unchanged.
     """
     arr = np.asarray(values)
     missing = pd.isna(arr)
@@ -242,8 +232,7 @@ def _phase_train_val_test_split(
     # E2 routing: a time-series cv_strategy + time_column drives the MAIN split as a chronological forward-walk.
     timestamps = _resolve_timeseries_timestamps(timestamps, split_config, df, verbose=verbose)
 
-    # Auto-stratify by target when no timestamps are present (without stratification,
-    # rare-imbalance shuffles produce all-class-0 val slices). Three regimes:
+    # Auto-stratify by target when no timestamps are present (without stratification, rare-imbalance shuffles produce all-class-0 val slices). Three regimes:
     #   (a) single classification target  -> stratify on its ndarray directly
     #   (b) multiple classification targets (e.g. several binary heads) -> stratify on
     #       a composite key built from the row-tuple, encoded as an int class id.
@@ -258,8 +247,7 @@ def _phase_train_val_test_split(
     _bucket_stratify_enabled = bool(getattr(split_config, "bucket_stratify", True))
     _stratify_y = None
     _stratify_y = _stratify_labels_for_split(timestamps, target_by_type, _MAX_COMPOSITE_CARDINALITY, _bucket_stratify_enabled, _stratify_y)
-    # Group-aware splitting opt-in: when the extractor produced ``group_ids`` and
-    # ``split_config.use_groups`` is set, route through GroupShuffleSplit.
+    # Group-aware splitting opt-in: when the extractor produced ``group_ids`` and ``split_config.use_groups`` is set, route through GroupShuffleSplit.
     _groups = group_ids if (split_config.use_groups and group_ids is not None and len(group_ids) > 0) else None
     _log_group_stratify_mode(_groups, _stratify_y)
     train_idx, val_idx, test_idx, train_details, val_details, test_details, calib_idx, calib_details = _run_split_data(
@@ -373,8 +361,7 @@ def _stratify_labels_for_split(timestamps, target_by_type, _MAX_COMPOSITE_CARDIN
                         _regression_targets.extend(_tv for _tv in _named.values() if _tv is not None)
             if _regression_targets:
                 try:
-                    # Only the first regression target drives the bucket stratification; the others are not
-                    # stratified. Documented choice (audit 38-F23).
+                    # Only the first regression target drives the bucket stratification; the others are not stratified. Documented choice (audit 38-F23).
                     _y_reg = np.asarray(_regression_targets[0]).astype(np.float64)
                     if _y_reg.ndim == 1 and len(_y_reg) > 0:
                         _finite = np.isfinite(_y_reg)
@@ -419,8 +406,7 @@ def _multilabel_stratify_labels(_multilabel_target, _stratify_y):
 
                 _stratify_y = _ml_arr
             except ImportError:
-                # Best-effort fallback: stratify on the first label column. Better
-                # than nothing when one of the K labels is the rare class.
+                # Best-effort fallback: stratify on the first label column. Better than nothing when one of the K labels is the rare class.
                 _first = _ml_arr[:, 0]
                 _u, _c = np.unique(_first, return_counts=True)
                 if len(_u) >= 2 and _c.min() >= 2:
@@ -452,10 +438,8 @@ def _single_target_stratify_labels(_target, _stratify_y):
             if len(_u) >= 2 and _c.min() >= 2:
                 _stratify_y = _arr
             else:
-                # Surface so the rare-imbalance scenario (single-class slice OR
-                # rare-class with one sample) isn't misdiagnosed as random-seed
-                # flakiness when val ends up all-class-0. Pre-fix this branch
-                # silently flipped to shuffled-only.
+                # Surface so the rare-imbalance scenario (single-class slice OR rare-class with one sample) isn't misdiagnosed as random-seed flakiness when val ends up
+                # all-class-0. Pre-fix this branch silently flipped to shuffled-only.
                 logger.warning(
                     "Auto-stratify: single classification target has %d unique "
                     "classes with min-count=%d (need >=2 + min-count>=2); "
@@ -479,9 +463,8 @@ def _composite_stratify_labels(_classification_targets, _MAX_COMPOSITE_CARDINALI
         _arrs = [_stratify_codes(_t) for _t in _classification_targets]
         _n = len(_arrs[0])
         if all(_a.ndim == 1 and len(_a) == _n for _a in _arrs):
-            # Composite key: each row maps to an integer class id from
-            # (val_t0, val_t1, ..., val_tK) tuple. np.unique on stacked (N, K)
-            # returns_inverse for the encoding in one pass.
+            # Composite key: each row maps to an integer class id from (val_t0, val_t1, ..., val_tK) tuple. np.unique on stacked (N, K) returns_inverse for the encoding in
+            # one pass.
             _stack = np.stack(_arrs, axis=1)
             _, _composite_ids = np.unique(_stack, axis=0, return_inverse=True)
             _u, _c = np.unique(_composite_ids, return_counts=True)
@@ -496,10 +479,8 @@ def _composite_stratify_labels(_classification_targets, _MAX_COMPOSITE_CARDINALI
                     int(_c.min()) if len(_c) else 0,
                 )
             elif len(_u) > _MAX_COMPOSITE_CARDINALITY:
-                # Surface the silent fallback to shuffled-only splits so operators
-                # know auto-stratification was abandoned on multi-head targets that
-                # exceed the composite-cardinality cap; otherwise they re-discover
-                # the all-class-0-val-slice bug under heavy class imbalance.
+                # Surface the silent fallback to shuffled-only splits so operators know auto-stratification was abandoned on multi-head targets that exceed the
+                # composite-cardinality cap; otherwise they re-discover the all-class-0-val-slice bug under heavy class imbalance.
                 logger.warning(
                     "Auto-stratify: composite key has %d distinct row-tuples > "
                     "_MAX_COMPOSITE_CARDINALITY=%d; falling back to UNstratified "
@@ -557,9 +538,8 @@ def _phase_auto_detect_feature_types(
     else:
         detect_df = train_df
     _post_flip_pandas_cats = _recover_post_flip_pandas_cats(was_polars_input, train_df_pandas_pre_meta, detect_df)
-    # Order-preserving dedup: ``metadata["cat_features"]`` feeds CatBoost/Pool and is
-    # serialised into the recipe -- ``list(set(...))`` would reorder per PYTHONHASHSEED,
-    # making a fixed-random_state run non-reproducible. Keep first-seen input order.
+    # Order-preserving dedup: ``metadata["cat_features"]`` feeds CatBoost/Pool and is serialised into the recipe -- ``list(set(...))`` would reorder per
+    # PYTHONHASHSEED, making a fixed-random_state run non-reproducible. Keep first-seen input order.
     _seen_cat: set[str] = set()
     raw_cat_features = [c for c in ((cat_features or []) + (cat_features_polars or []) + _post_flip_pandas_cats) if not (c in _seen_cat or _seen_cat.add(c))]  # type: ignore[func-returns-value]  # intentional order-preserving-dedup idiom: set.add()'s None return is used as the falsy side of `or`
     # Honor only strictly-user-declared pl.Categorical columns as already-assigned.
@@ -575,18 +555,14 @@ def _phase_auto_detect_feature_types(
         pandas_meta=train_df_pandas_pre_meta if not was_polars_input else None,
     )
 
-    # Capture pre-drop column data so dummy_baselines per_group_mean can use these as group
-    # keys downstream (tree models drop them to avoid XGB QuantileDMatrix OOM).
-    # Pre-fix loop ran ``_frame[c].to_numpy()`` per column per
-    # split -- N independent Arrow batches per split. Now we do ONE ``_frame.select(cols)``
-    # per split, materialise that 2D matrix through ``get_pandas_view_of_polars_df`` (split-
-    # blocks Arrow bridge, ~32x faster than naive to_pandas on multi-col selects), then
-    # peel the per-column numpy arrays from the resulting DataFrame view. Pandas-branch is
-    # unchanged because pandas ``_frame[col]`` is already a Series view (no extra copy).
+    # Capture pre-drop column data so dummy_baselines per_group_mean can use these as group keys downstream (tree models drop them to avoid XGB QuantileDMatrix OOM).
+    # Pre-fix loop ran ``_frame[c].to_numpy()`` per column per split -- N independent Arrow batches per split. Now we do ONE ``_frame.select(cols)`` per split,
+    # materialise that 2D matrix through ``get_pandas_view_of_polars_df`` (split-blocks Arrow bridge, ~32x faster than naive to_pandas on multi-col selects), then
+    # peel the per-column numpy arrays from the resulting DataFrame view. Pandas-branch is unchanged because pandas ``_frame[col]`` is already a Series view (no extra
+    # copy).
     dropped_high_card_data: dict[Any, Any] = {}
     if auto_high_card_drop:
-        # Per-split single-pass materialisation for polars frames; pandas branch is per-col
-        # (cheap Series view).
+        # Per-split single-pass materialisation for polars frames; pandas branch is per-col (cheap Series view).
         _per_split_views: dict[str, Any] = {}
         _log_auto_high_card_drop(train_df, val_df, test_df, auto_high_card_drop, _per_split_views)
         _drop_auto_high_card_columns(auto_high_card_drop, _per_split_views, dropped_high_card_data)
@@ -667,21 +643,16 @@ def _cast_polars_strings_to_enum(
     verbose: bool,
 ) -> tuple[Any, Any, Any, Any, Any, Any]:
     """Cast the polars string columns of every split (and the polars-pre frames) to one shared train+val ``pl.Enum`` domain."""
-    # One-time Polars string->Enum cast so XGB's arrow bridge doesn't choke on large_string.
-    # Use pl.Enum (per-Series, no global cache impact); the domain and the strictness are described at the
-    # cast site below, which is where they are decided. pl.Categorical would widen the process-wide string
-    # cache (memory rule:
+    # One-time Polars string->Enum cast so XGB's arrow bridge doesn't choke on large_string. Use pl.Enum (per-Series, no global cache impact); the domain and the
+    # strictness are described at the cast site below, which is where they are decided. pl.Categorical would widen the process-wide string cache (memory rule:
     # reference_polars_global_string_cache). Fixes audit B-P0-3 / Low-B11.
     _string_types = (pl.Utf8, pl.String) if hasattr(pl, "String") else (pl.Utf8,)
     _keep_as_string = text_emb_set
     _str_cols = [c for c, dt in zip(train_df.columns, train_df.dtypes) if dt in _string_types and c not in _keep_as_string]
     if _str_cols:
-        # build per-column Enum domain from train+val
-        # uniques (NOT train-only). val is the early-stopping detector --
-        # if a val-only categorical value gets cast to null silently, ES is
-        # biased away from val-rare-cat-sensitive splits. test stays
-        # unseen (built from train+val ONLY). Symmetric with dict-alignment
-        # in _phase_polars_fixes.py.
+        # build per-column Enum domain from train+val uniques (NOT train-only). val is the early-stopping detector -- if a val-only categorical value gets cast to null
+        # silently, ES is biased away from val-rare-cat-sensitive splits. test stays unseen (built from train+val ONLY). Symmetric with dict-alignment in
+        # _phase_polars_fixes.py.
         _enum_domains: dict[str, list[str]] = {}
         # Track per-column val-only category counts so operators see the implicit Enum-domain widening (memory: feedback_observability_loud).
         # Without this log the train+val union is silent. Behaviour stays unchanged; only observability improves.
@@ -712,8 +683,7 @@ def _cast_polars_strings_to_enum(
                 _affected_cols.append(_c)
             if not _exprs:
                 return df
-            # quantify silent OOV-nulling so operators
-            # can see how many rows got cast-failed (was invisible before).
+            # quantify silent OOV-nulling so operators can see how many rows got cast-failed (was invisible before).
             _null_pre = {c: int(df[c].null_count()) for c in _affected_cols}
             out = df.with_columns(_exprs)
             if split_name is not None and not strict:
@@ -729,8 +699,7 @@ def _cast_polars_strings_to_enum(
             return out
 
         train_df = _enum_cast(train_df, strict=True)
-        # val cast is now strict-but-domain-includes-val by construction;
-        # any cast failure here would be a logic bug, so strict=True.
+        # val cast is now strict-but-domain-includes-val by construction; any cast failure here would be a logic bug, so strict=True.
         val_df = _enum_cast(val_df, strict=True)
         test_df = _enum_cast(test_df, strict=False, split_name="test")
         train_df_polars_pre = _enum_cast(train_df_polars_pre, strict=True)
@@ -781,7 +750,7 @@ def _drop_auto_high_card_columns(auto_high_card_drop, _per_split_views, dropped_
             try:
                 _col_frames[_label] = np.asarray(_view[_col])
             except Exception as e:
-                logger.warning("High-cardinality column %r could not be read from the %s split (%s); its per-group baseline uses the other splits", _col, _label, e)  # audit 38-F13
+                log_throttle(logger, f"high_card_split_read_failed:{_label}", logging.WARNING, "High-cardinality column %r could not be read from the %s split (%s); its per-group baseline uses the other splits", _col, _label, e)
                 continue
         if _col_frames:
             dropped_high_card_data[_col] = _col_frames
@@ -805,14 +774,11 @@ def _log_string_column_unions(_str_cols, train_df, val_df, _enum_domains, _val_o
             if _val_only:
                 _val_only_diag[_c] = (len(_val_only), _val_only[:5])
         except Exception as e:  # noqa: PERF203 -- per-iteration fault isolation is intentional, not a hoisting candidate
-            logger.debug("swallowed exception in _phase_helpers_fit_split.py: %s", e)
-            pass
+            log_throttle(logger, "_phase_helpers_fit_split:unions", logging.WARNING, "computing the category union of string column %r failed (column left uncast): %s", _c, e)
 
 
-# Sibling-module re-export. The 517-LOC ``_phase_fit_pipeline`` body
-# lives in ``_phase_helpers_fit_pipeline.py`` so this file stays below
-# the 1k-LOC monolith threshold. ``_phase_train_val_test_split`` and
-# ``_phase_auto_detect_feature_types`` remain inline above.
+# Sibling-module re-export. The 517-LOC ``_phase_fit_pipeline`` body lives in ``_phase_helpers_fit_pipeline.py`` so this file stays below the 1k-LOC monolith
+# threshold. ``_phase_train_val_test_split`` and ``_phase_auto_detect_feature_types`` remain inline above.
 from ._phase_helpers_fit_pipeline import _phase_fit_pipeline  # noqa: F401
 
 

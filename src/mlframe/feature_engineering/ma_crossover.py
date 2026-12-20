@@ -1,12 +1,10 @@
 """``ma_crossover_features``: MACD-style pairwise moving-average difference/sign/vote features.
 
 Source: av_top3_rampaging_datahulk_minihack2017.md -- "difference between three day moving average and five
-day moving average," "difference between five day and ten day," plus binary sign features "comparison of
-3-day MA with other MAs (values 1, 0, -1)" summed into a composite crossover score. A classic technical-
-analysis pattern (MACD-like): for every (short, long) window pair, the signed difference captures trend
-direction/momentum, and the sign captures a discrete regime (uptrend/downtrend/flat) that's more robust to
-noise than the raw difference magnitude; summing signs across many pairs gives a consensus "how many
-timeframes agree on the current trend direction" score.
+day moving average," "difference between five day and ten day," plus binary sign features "comparison of 3-day MA with other MAs (values 1, 0, -1)" summed into
+a composite crossover score. A classic technical-analysis pattern (MACD-like): for every (short, long) window pair, the signed difference captures trend
+direction/momentum, and the sign captures a discrete regime (uptrend/downtrend/flat) that's more robust to noise than the raw difference magnitude; summing
+signs across many pairs gives a consensus "how many timeframes agree on the current trend direction" score.
 """
 from __future__ import annotations
 
@@ -36,22 +34,17 @@ def ma_crossover_features(
     column_prefix
         Prefix for emitted column names.
     group_ids
-        Optional 1-D array aligned to the moving-average index. When given, rows are treated as
-        multiple independent time-ordered entities (e.g. multiple instruments/tickers concatenated
-        into one frame): ``vote_sum_delta`` is computed via a group-aware first difference
-        (``per_group_shift``) that resets at each group boundary, instead of a naive ``diff()`` that
-        would otherwise leak the last row of one entity into the first row of the next.
+        Optional 1-D array aligned to the moving-average index. When given, rows are treated as multiple independent time-ordered entities (e.g. multiple
+        instruments/tickers concatenated into one frame): ``vote_sum_delta`` is computed via a group-aware first difference (``per_group_shift``) that resets at each
+        group boundary, instead of a naive ``diff()`` that would otherwise leak the last row of one entity into the first row of the next.
     short_window_weight_power
-        Opt-in (default ``0.0`` -- every pair weighted equally, bit-identical to the original
-        equal-weight vote). When ``> 0``, each pair's vote is weighted by ``short ** power`` (the
-        pair's SHORT window size raised to this power) before summing into ``vote_sum``/
-        ``vote_sum_delta``. A pair's reliability is set by its noisier, SHORT leg -- a pair like
-        ``(3, 90)`` still flips on almost every single-bar wiggle in the 3-period MA even though its
-        partner is long, so weighting by the long leg alone (an earlier, buggy version of this
+        Opt-in (default ``0.0`` -- every pair weighted equally, bit-identical to the original equal-weight vote). When ``> 0``, each pair's vote is weighted by ``short
+        ** power`` (the pair's SHORT window size raised to this power) before summing into ``vote_sum``/ ``vote_sum_delta``. A pair's reliability is set by its noisier,
+        SHORT leg -- a pair like ``(3, 90)`` still flips on almost every single-bar wiggle in the 3-period MA even though its partner is long, so weighting by the long
+        leg alone (an earlier, buggy version of this
         parameter, and its old misleading name ``long_window_weight_power``  still let noise-anchored cross pairs dominate the
-        vote. Weighting by the short leg penalizes every pair anchored to a noisy short MA regardless of
-        its partner's length, which is what actually suppresses false flips; genuinely long-vs-long
-        pairs (both legs large) end up with the highest weight, as intended. Typical values:
+        vote. Weighting by the short leg penalizes every pair anchored to a noisy short MA regardless of its partner's length, which is what actually suppresses false
+        flips; genuinely long-vs-long pairs (both legs large) end up with the highest weight, as intended. Typical values:
         ``1.0``-``2.0``.
 
     Returns
@@ -79,19 +72,15 @@ def ma_crossover_features(
         vote = np.sign(diff)
         out[f"{column_prefix}_diff_{short}_{long}"] = diff
         out[f"{column_prefix}_vote_{short}_{long}"] = vote
-        # accumulate the running sum incrementally (treating NaN as 0, matching pandas' default skipna sum)
-        # instead of a separate np.stack + np.nansum pass over all pairs -- avoids materializing an extra
-        # (n_rows, n_pairs) array just to reduce it away; measured as the dominant cProfile cost otherwise.
+        # accumulate the running sum incrementally (treating NaN as 0, matching pandas' default skipna sum) instead of a separate np.stack + np.nansum pass over all pairs
+        # -- avoids materializing an extra (n_rows, n_pairs) array just to reduce it away; measured as the dominant cProfile cost otherwise.
         vote_contribution = np.where(np.isnan(vote), 0.0, vote)
-        # A row where every pair is still in warm-up has no vote at all. Its consensus must stay NaN, not 0, which reads as a
-        # genuine neutral consensus (audit 24-F35).
+        # A row where every pair is still in warm-up has no vote at all. Its consensus must stay NaN, not 0, which reads as a genuine neutral consensus (audit 24-F35).
         any_vote = ~np.isnan(vote) if any_vote is None else any_vote | ~np.isnan(vote)
         if short_window_weight_power:
-            # weight by the SHORT leg's window size, not the long leg's: a pair like (3, 90) still has a
-            # noisy short MA driving most of its sign flips, so weighting on `long` alone (its prior
-            # formulation) gave noise-dominated cross pairs the same huge weight as genuinely reliable
-            # long-vs-long pairs. Weighting on `short` penalizes every pair anchored to a noisy short MA,
-            # regardless of how long its partner is, which is what actually suppresses false flips.
+            # weight by the SHORT leg's window size, not the long leg's: a pair like (3, 90) still has a noisy short MA driving most of its sign flips, so weighting on `long`
+            # alone (its prior formulation) gave noise-dominated cross pairs the same huge weight as genuinely reliable long-vs-long pairs. Weighting on `short` penalizes
+            # every pair anchored to a noisy short MA, regardless of how long its partner is, which is what actually suppresses false flips.
             vote_contribution = vote_contribution * (float(short) ** short_window_weight_power)
         vote_sum = vote_contribution if vote_sum is None else vote_sum + vote_contribution
 

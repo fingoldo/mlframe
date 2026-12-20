@@ -1,31 +1,21 @@
 """C8 (F-33, 2026-05-31): Muon optimizer for tabular MLP hidden layers.
 
-Keller Jordan's Muon (https://kellerjordan.github.io/posts/muon/) is an
-optimizer for 2-D weight matrices that orthogonalizes the per-step
-gradient via a Newton-Schulz iteration before the SGD-with-momentum
-update. The orthogonalized update direction empirically beats AdamW on
-17/17 tabular-MLP datasets in the Yandex 2025 benchmark, with
-+0.32% / +0.32-0.44% measured lift on plain MLP / TabM respectively.
+Keller Jordan's Muon (https://kellerjordan.github.io/posts/muon/) is an optimizer for 2-D weight matrices that orthogonalizes the per-step gradient via a
+Newton-Schulz iteration before the SGD-with-momentum update. The orthogonalized update direction empirically beats AdamW on 17/17 tabular-MLP datasets in the
+Yandex 2025 benchmark, with +0.32% / +0.32-0.44% measured lift on plain MLP / TabM respectively.
 
-Muon is designed ONLY for hidden 2D Linear weights -- embedding tables,
-output Linears (when the model is a classifier and the output is the
-class logits), biases, and 1D norm gammas/betas should still use AdamW.
+Muon is designed ONLY for hidden 2D Linear weights -- embedding tables, output Linears (when the model is a classifier and the output is the class logits),
+biases, and 1D norm gammas/betas should still use AdamW.
 This module ships:
 
   * ``Muon`` -- the base optimizer for 2D parameters
-  * ``MuonAdamWHybrid`` -- a single-optimizer facade that auto-splits a
-    parameter list into the 2D-hidden group (Muon-stepped) and the
-    "everything else" group (AdamW-stepped) by inspecting tensor rank
-    and (when given) module identity. Plumb into ``MLPTorchModel`` via
-    ``optimizer=MuonAdamWHybrid`` in ``model_params``.
+  * ``MuonAdamWHybrid`` -- a single-optimizer facade that auto-splits a parameter list into the 2D-hidden group (Muon-stepped) and the "everything else" group
+    (AdamW-stepped) by inspecting tensor rank and (when given) module identity. Plumb into ``MLPTorchModel`` via ``optimizer=MuonAdamWHybrid`` in ``model_params``.
 
-Wall-clock cost: 1.2-3x AdamW per step (Newton-Schulz is K=5 GEMM
-iterations on each 2D matrix). Gate behind opt-in ``optimizer=`` arg.
+Wall-clock cost: 1.2-3x AdamW per step (Newton-Schulz is K=5 GEMM iterations on each 2D matrix). Gate behind opt-in ``optimizer=`` arg.
 
-mlframe is NOT vendoring Keller Jordan's upstream repo because (a)
-he doesn't ship a pip package, (b) the algorithm is ~50 LoC + tested
-extensively in his blog post, and (c) shipping it in-tree means we
-can audit/bench it against AdamW directly without an external dep.
+mlframe is NOT vendoring Keller Jordan's upstream repo because (a) he doesn't ship a pip package, (b) the algorithm is ~50 LoC + tested extensively in his blog
+post, and (c) shipping it in-tree means we can audit/bench it against AdamW directly without an external dep.
 """
 from __future__ import annotations
 
@@ -38,13 +28,10 @@ from ._muon_triton_kernel import NS5_COEFFS, maybe_newton_schulz_triton
 
 
 def _zeropower_via_newtonschulz5(G: torch.Tensor, steps: int = 5) -> torch.Tensor:
-    """Newton-Schulz iteration for the matrix orthogonalization step
-    used by Muon. Returns an approximation of U @ V.T where U S V.T = G.
+    """Newton-Schulz iteration for the matrix orthogonalization step used by Muon. Returns an approximation of U @ V.T where U S V.T = G.
 
-    Per Keller Jordan: quintic iteration with hand-tuned coefficients
-    (a, b, c) = (3.4445, -4.7750, 2.0315), 5 iterations sufficient for
-    practical orthogonality on FP32 / BF16. Uses BF16 internally for
-    GEMM speed; final result is cast back to G's dtype.
+    Per Keller Jordan: quintic iteration with hand-tuned coefficients (a, b, c) = (3.4445, -4.7750, 2.0315), 5 iterations sufficient for practical orthogonality on
+    FP32 / BF16. Uses BF16 internally for GEMM speed; final result is cast back to G's dtype.
     """
     if not (G.ndim == 2):
         raise AssertionError(f"Newton-Schulz requires 2D input; got shape {tuple(G.shape)}")
@@ -81,19 +68,13 @@ class Muon(Optimizer):
     Args:
         params: Iterable of 2D parameters (Linear weights).
         lr: Step size (Muon's "lr" is roughly the SGD lr; for AdamW-tuned
-            networks start ~10x larger because the update has unit
-            spectral norm).
+            networks start ~10x larger because the update has unit spectral norm).
         momentum: SGD momentum coefficient (default 0.95).
         nesterov: Use Nesterov momentum (default True).
         ns_steps: Newton-Schulz iteration count (default 4 per F-41,
-            2026-05-31). Keller Jordan's paper recommends 5 as a
-            conservative safety margin; the 4-iter quintic with the
-            same hand-tuned (a, b, c) coefficients gives near-identical
-            orthogonality on float32/bf16 GEMMs (deviation <0.6
-            measured) and saves ~20% wall on the Newton-Schulz path
-            (3 GEMMs per iter × 1 skipped iter / 5 = 20%). Bump to 5
-            when sub-1% orthogonality is required (rare on tabular MLP
-            optimization where the update is dominated by momentum).
+            2026-05-31). Keller Jordan's paper recommends 5 as a conservative safety margin; the 4-iter quintic with the same hand-tuned (a, b, c) coefficients gives
+            near-identical orthogonality on float32/bf16 GEMMs (deviation <0.6 measured) and saves ~20% wall on the Newton-Schulz path (3 GEMMs per iter × 1 skipped iter /
+            5 = 20%). Bump to 5 when sub-1% orthogonality is required (rare on tabular MLP optimization where the update is dominated by momentum).
     """
 
     def __init__(
@@ -143,15 +124,11 @@ class Muon(Optimizer):
 
 
 class MuonAdamWHybrid(Optimizer):
-    """Facade optimizer: routes 2D hidden Linear weights to Muon and
-    everything else (1D norm params, biases) to AdamW.
+    """Facade optimizer: routes 2D hidden Linear weights to Muon and everything else (1D norm params, biases) to AdamW.
 
-    Per Keller Jordan's recommendation -- Muon is not appropriate for
-    1D parameters or output-classification logits. This wrapper takes
-    the full ``model.parameters()`` iterable, splits by dim() (2D ->
-    Muon, otherwise -> AdamW), and steps both internally. Lightning
-    sees a single Optimizer instance so configure_optimizers stays
-    simple.
+    Per Keller Jordan's recommendation -- Muon is not appropriate for 1D parameters or output-classification logits. This wrapper takes the full
+    ``model.parameters()`` iterable, splits by dim() (2D -> Muon, otherwise -> AdamW), and steps both internally. Lightning sees a single Optimizer instance so
+    configure_optimizers stays simple.
 
     Args:
         params: Full parameter iterable (e.g. ``model.parameters()``).
@@ -165,13 +142,9 @@ class MuonAdamWHybrid(Optimizer):
         ns_steps: Muon Newton-Schulz iteration count.
 
     Notes:
-        The hybrid intentionally does NOT inspect MODULE identity (e.g.
-        embedding vs hidden vs output) -- pure shape-based routing
-        keeps the wrapper agnostic to the model architecture. For
-        models with a Linear output head, the output Linear is 2D too
-        and WILL be Muon-stepped. Per Keller Jordan that's usually
-        fine on tabular but for image / language tasks the output
-        head should go to AdamW (use a custom split there).
+        The hybrid intentionally does NOT inspect MODULE identity (e.g. embedding vs hidden vs output) -- pure shape-based routing keeps the wrapper agnostic to the
+        model architecture. For models with a Linear output head, the output Linear is 2D too and WILL be Muon-stepped. Per Keller Jordan that's usually fine on tabular
+        but for image / language tasks the output head should go to AdamW (use a custom split there).
     """
 
     def __init__(
@@ -186,19 +159,16 @@ class MuonAdamWHybrid(Optimizer):
         nesterov: bool = True,
         ns_steps: int = 4,  # F-41: 5 -> 4 default per Muon docstring
     ) -> None:
-        # Resolve params to a concrete list so we can iterate twice
-        # (split + Optimizer.__init__ both consume the iterable).
+        # Resolve params to a concrete list so we can iterate twice (split + Optimizer.__init__ both consume the iterable).
         param_list: List[torch.nn.Parameter] = list(params)
         if not param_list:
             raise ValueError("params is empty; nothing to optimize")
         muon_params = [p for p in param_list if p.dim() == 2]
         adamw_params = [p for p in param_list if p.dim() != 2]
 
-        # Build the two REAL wrapped optimizers BEFORE calling Optimizer.__init__ below: the
-        # param_groups property (defined on this class) reads live from self._muon/self._adamw,
-        # and Optimizer.__init__ assigns `self.param_groups = [...]` as part of its own setup --
-        # that assignment must land on the property's setter (a no-op, see below), which requires
-        # self._muon/self._adamw to already exist so the getter never sees them as missing.
+        # Build the two REAL wrapped optimizers BEFORE calling Optimizer.__init__ below: the param_groups property (defined on this class) reads live from
+        # self._muon/self._adamw, and Optimizer.__init__ assigns `self.param_groups = [...]` as part of its own setup -- that assignment must land on the property's
+        # setter (a no-op, see below), which requires self._muon/self._adamw to already exist so the getter never sees them as missing.
         self._muon = Muon(muon_params, lr=muon_lr, momentum=momentum, nesterov=nesterov, ns_steps=ns_steps) if muon_params else None
         self._adamw = (
             torch.optim.AdamW(
@@ -208,28 +178,22 @@ class MuonAdamWHybrid(Optimizer):
             if adamw_params else None
         )
 
-        # Optimizer.__init__ needs a non-empty param_group to call super on, but it must NOT share
-        # any tensor with self._muon/self._adamw's real params: add_param_group() checks the new
-        # group against self.param_groups (already live via the property below, since self._muon/
-        # self._adamw are built above) and raises ValueError on any overlap. A throwaway dummy
-        # parameter, never touched by step()/zero_grad(), sidesteps that check.
+        # Optimizer.__init__ needs a non-empty param_group to call super on, but it must NOT share any tensor with self._muon/self._adamw's real params: add_param_group()
+        # checks the new group against self.param_groups (already live via the property below, since self._muon/ self._adamw are built above) and raises ValueError on any
+        # overlap. A throwaway dummy parameter, never touched by step()/zero_grad(), sidesteps that check.
         self._placeholder_param = torch.nn.Parameter(torch.zeros(1), requires_grad=False)
         defaults = dict(lr=lr)
         super().__init__([{"params": [self._placeholder_param]}], defaults)
 
     @property
     def param_groups(self):
-        """Live view of the REAL param_groups from both wrapped optimizers, not the placeholder
-        ``Optimizer.__init__`` built.
+        """Live view of the REAL param_groups from both wrapped optimizers, not the placeholder ``Optimizer.__init__`` built.
 
-        Without this override, ``self.param_groups`` stayed the single placeholder group
-        ``Optimizer.__init__`` set once at construction, disconnected from
-        ``self._muon.param_groups`` / ``self._adamw.param_groups`` that ``step()`` actually reads
-        ``lr`` from. Any torch LR scheduler attached via ``configure_optimizers``
-        (``scheduler = CosineAnnealingLR(optimizer, ...)``) mutates ``optimizer.param_groups[i]['lr']``
-        in place -- against the placeholder, which had zero effect on the real learning rates the
-        wrapped optimizers used. Concatenating the two real group lists here means a scheduler's
-        in-place mutation lands on the actual dicts Muon/AdamW read from.
+        Without this override, ``self.param_groups`` stayed the single placeholder group ``Optimizer.__init__`` set once at construction, disconnected from
+        ``self._muon.param_groups`` / ``self._adamw.param_groups`` that ``step()`` actually reads ``lr`` from. Any torch LR scheduler attached via
+        ``configure_optimizers`` (``scheduler = CosineAnnealingLR(optimizer, ...)``) mutates ``optimizer.param_groups[i]['lr']`` in place -- against the placeholder,
+        which had zero effect on the real learning rates the wrapped optimizers used. Concatenating the two real group lists here means a scheduler's in-place mutation
+        lands on the actual dicts Muon/AdamW read from.
         """
         groups: list = []
         _muon = self._muon
@@ -242,10 +206,9 @@ class MuonAdamWHybrid(Optimizer):
 
     @param_groups.setter
     def param_groups(self, value):
-        """No-op: ``Optimizer.__init__`` assigns a placeholder list here during construction, before
-        this class's real param_groups (owned by ``self._muon``/``self._adamw``) are the source of
-        truth. Any assignment (not in-place mutation) is intentionally discarded; the getter above is
-        always what's actually read."""
+        """No-op: ``Optimizer.__init__`` assigns a placeholder list here during construction, before this class's real param_groups (owned by
+        ``self._muon``/``self._adamw``) are the source of truth. Any assignment (not in-place mutation) is intentionally discarded; the getter above is always what's
+        actually read."""
 
     @torch.no_grad()
     def step(self, closure=None):
@@ -268,15 +231,12 @@ class MuonAdamWHybrid(Optimizer):
             self._adamw.zero_grad(set_to_none=set_to_none)
 
     def state_dict(self) -> dict:
-        """Checkpoint both wrapped optimizers' state, mirroring the sibling ``Lookahead``/``SAM`` wrappers
-        in this same optimizer family.
+        """Checkpoint both wrapped optimizers' state, mirroring the sibling ``Lookahead``/``SAM`` wrappers in this same optimizer family.
 
-        The base ``torch.optim.Optimizer.state_dict()`` this class would otherwise inherit only sees
-        ``self.state``/``self.param_groups`` -- but all real per-parameter momentum/moment-estimate state
-        lives in ``self._muon.state``/``self._adamw.state``, which the base implementation has no way to
-        see. Without this override, a normal Lightning checkpoint resume (``ckpt_path=...`` or
-        ``ModelCheckpoint(save_weights_only=False)``) silently loses all Muon momentum buffers and AdamW
-        moment estimates on reload.
+        The base ``torch.optim.Optimizer.state_dict()`` this class would otherwise inherit only sees ``self.state``/``self.param_groups`` -- but all real per-parameter
+        momentum/moment-estimate state lives in ``self._muon.state``/``self._adamw.state``, which the base implementation has no way to see. Without this override, a
+        normal Lightning checkpoint resume (``ckpt_path=...`` or ``ModelCheckpoint(save_weights_only=False)``) silently loses all Muon momentum buffers and AdamW moment
+        estimates on reload.
         """
         return {
             "muon": self._muon.state_dict() if self._muon is not None else None,

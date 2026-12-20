@@ -64,8 +64,7 @@ def test_lcb_and_p_values_match_a_run_without_sharing(monkeypatch):
 
 
 def test_mi_y_replicates_are_computed_once_per_base(monkeypatch):
-    """With several same-mask transforms on one base, the MI(y, X) replicate pass runs once, even though the
-    candidates are evaluated concurrently."""
+    """With several same-mask transforms on one base, the MI(y, X) replicate pass runs once, even though the candidates are evaluated concurrently."""
     passes = {"n": 0}
     real = _eval._bootstrap_mi_y_replicates
 

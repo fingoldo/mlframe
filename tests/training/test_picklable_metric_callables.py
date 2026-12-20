@@ -3,9 +3,8 @@
     save_mlframe_model: pickle rejected the payload (AttributeError: Can't pickle local object
     'get_training_configs.<locals>.integral_calibration_error'; offending attribute(s): model)
 
-dill is slower on every save and serialises BYTECODE, so a model written under one interpreter or one mlframe
-version may not load under another -- which is exactly the case when training and serving are separate
-environments. The five closures are now module-level callables holding the same configuration.
+dill is slower on every save and serialises BYTECODE, so a model written under one interpreter or one mlframe version may not load under another -- which is
+exactly the case when training and serving are separate environments. The five closures are now module-level callables holding the same configuration.
 
 The metric maths is untouched, and that is verified rather than asserted: the values were compared against the
 previous implementation on fixed inputs across both the plain and the robustness-wrapped configuration -- 80

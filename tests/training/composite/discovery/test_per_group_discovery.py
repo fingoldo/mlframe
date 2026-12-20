@@ -1,18 +1,13 @@
-"""Regression tests for opt-in per-group/per-cluster composite discovery
-(``config.per_group_discovery_enabled``, ``discovery/_per_group.py``).
+"""Regression tests for opt-in per-group/per-cluster composite discovery (``config.per_group_discovery_enabled``, ``discovery/_per_group.py``).
 
 Coverage
 --------
-- Per-group discovery finds a DIFFERENT (base, transform) per group on a synthetic
-  panel where each group has a genuinely different true DGP.
-- A group below ``per_group_min_rows`` gets no entry in ``specs_by_group_`` (falls
-  back to the global spec) and discovery does not error.
-- Leakage guard: corrupting one group's rows does not change another group's
-  discovered spec.
+- Per-group discovery finds a DIFFERENT (base, transform) per group on a synthetic panel where each group has a genuinely different true DGP.
+- A group below ``per_group_min_rows`` gets no entry in ``specs_by_group_`` (falls back to the global spec) and discovery does not error.
+- Leakage guard: corrupting one group's rows does not change another group's discovered spec.
 - Default-off byte-identical: ``per_group_discovery_enabled=False`` (the default)
   leaves ``specs_`` / ``specs_by_group_`` exactly as before this feature existed.
-- Honest-holdout RMSE: per-group discovery beats a single global spec forced onto
-  every group, on a per-group holdout.
+- Honest-holdout RMSE: per-group discovery beats a single global spec forced onto every group, on a per-group holdout.
 """
 
 from __future__ import annotations
@@ -28,8 +23,7 @@ pytestmark = pytest.mark.sklearn_matrix
 
 
 def _make_panel(n_per_group: int = 900, seed: int = 0) -> pd.DataFrame:
-    """3 large groups with DIFFERENT true (base, transform) relationships, plus one
-    small group (< 500 rows) to exercise the fallback path.
+    """3 large groups with DIFFERENT true (base, transform) relationships, plus one small group (< 500 rows) to exercise the fallback path.
 
     - group A: y additive in base_1 (y = base_1 + noise)  -> "diff"/"additive_residual" style
     - group B: y multiplicative in base_2 (y = base_2 * const + noise on log scale) -> "ratio"/"logratio" style
@@ -107,8 +101,7 @@ def test_per_group_discovery_finds_different_specs_per_group():
     for g, specs in disc.specs_by_group_.items():
         assert specs, f"group {g} discovered zero specs"
 
-    # Group A's top spec should be additive-style on base_1; group B's should be a
-    # ratio/log-style spec on base_2. They should not coincide (a single global
+    # Group A's top spec should be additive-style on base_1; group B's should be a ratio/log-style spec on base_2. They should not coincide (a single global
     # compromise would tend to pick ONE base/transform for everyone).
     top_a = disc.specs_by_group_["A"][0]
     top_b = disc.specs_by_group_["B"][0]
@@ -130,8 +123,7 @@ def test_per_group_discovery_small_group_falls_back_without_error():
 
 
 def test_per_group_discovery_leakage_guard_independent_groups():
-    """Corrupting group B's rows must not change group A's discovered spec -- each
-    per-group delegate fit only ever sees its own group's train_idx subset."""
+    """Corrupting group B's rows must not change group A's discovered spec -- each per-group delegate fit only ever sees its own group's train_idx subset."""
     df = _make_panel(seed=42)
     cfg = _cfg(per_group_discovery_enabled=True, per_group_column="group_id", per_group_min_rows=500)
 
@@ -158,8 +150,7 @@ def test_per_group_discovery_leakage_guard_independent_groups():
 
 
 def test_per_group_discovery_default_off_is_byte_identical():
-    """The default (per_group_discovery_enabled=False) path must produce the exact
-    same specs_ / report_ as before this feature existed, and specs_by_group_ stays
+    """The default (per_group_discovery_enabled=False) path must produce the exact same specs_ / report_ as before this feature existed, and specs_by_group_ stays
     empty."""
     df = _make_panel()
     cfg_off = _cfg(per_group_discovery_enabled=False)
@@ -179,21 +170,17 @@ def test_per_group_discovery_default_off_is_byte_identical():
 
 
 def test_per_group_discovery_beats_global_forced_on_all_groups():
-    """Genuine train/holdout OOS check (never roundtrip-on-fit-rows, which is
-    trivially ~0 RMSE for ANY invertible transform regardless of fit quality):
-    split each large group 70/30, fit on the 70% train slice, predict on the 30%
-    holdout, and compare y-scale RMSE between (a) ``PerGroupCompositeRouter``
-    (each group routed to its OWN discovered spec) and (b) a single
-    ``CompositeTargetEstimator`` using the GLOBAL spec forced onto every group."""
+    """Genuine train/holdout OOS check (never roundtrip-on-fit-rows, which is trivially ~0 RMSE for ANY invertible transform regardless of fit quality):
+    split each large group 70/30, fit on the 70% train slice, predict on the 30% holdout, and compare y-scale RMSE between (a) ``PerGroupCompositeRouter`` (each
+    group routed to its OWN discovered spec) and (b) a single ``CompositeTargetEstimator`` using the GLOBAL spec forced onto every group."""
     from sklearn.tree import DecisionTreeRegressor
 
     from mlframe.training.composite.estimator import CompositeTargetEstimator
     from mlframe.training.composite.per_group_router import PerGroupCompositeRouter
 
-    # A shallow tree (not a linear model) is used as the inner estimator: with the base column
-    # present as a raw feature, a LINEAR inner can trivially re-derive any linear miscalibration
-    # of the transform via its own coefficient on that feature, masking the transform-choice effect
-    # this test exists to measure. A shallow tree cannot do that recombination as cheaply.
+    # A shallow tree (not a linear model) is used as the inner estimator: with the base column present as a raw feature, a LINEAR inner can trivially re-derive any
+    # linear miscalibration of the transform via its own coefficient on that feature, masking the transform-choice effect this test exists to measure. A shallow tree
+    # cannot do that recombination as cheaply.
     def _mk_inner():
         """Fresh shallow-tree inner estimator (see the note above on why not a linear model)."""
         return DecisionTreeRegressor(max_depth=3, random_state=0)
@@ -227,10 +214,9 @@ def test_per_group_discovery_beats_global_forced_on_all_groups():
     global_est.fit(train_df.drop(columns=["group_id"]), train_df["y"].to_numpy())
     global_pred = global_est.predict(holdout_df.drop(columns=["group_id"]))
 
-    # Compare on the two groups with a REAL base/y relationship (A, B); group C is pure noise by
-    # construction, so no transform choice can help it and its holdout error is dominated by
-    # irreducible noise variance on both sides (excluded from the "did per-group discovery help"
-    # comparison, exactly as a pure-noise cluster should be -- neither router nor global "wins" there).
+    # Compare on the two groups with a REAL base/y relationship (A, B); group C is pure noise by construction, so no transform choice can help it and its holdout
+    # error is dominated by irreducible noise variance on both sides (excluded from the "did per-group discovery help" comparison, exactly as a pure-noise cluster
+    # should be -- neither router nor global "wins" there).
     ab_mask = holdout_df["group_id"].isin(["A", "B"]).to_numpy()
     y_ab = holdout_df["y"].to_numpy()[ab_mask]
     router_rmse = float(np.sqrt(np.mean((router_pred[ab_mask] - y_ab) ** 2)))

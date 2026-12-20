@@ -2,34 +2,24 @@
 
 Why this exists
 ---------------
-The honest holdout (``_honest_holdout.py``) re-scores the FINAL specs with the same
-``MI(T, X) - MI(y, X)`` statistic the screen used. MI is monotone-invariant and
-bias-inflated: a transform can RAISE MI while WORSENING y-scale OOS RMSE -- the
-canonical case being a ratio dividing by a small noisy base, which amplifies noise
-into the reconstructed y while the forward MI still climbs. The ``screening="mi"``
-config additionally has NO out-of-sample predictive gate anywhere end-to-end (the
-tiny-rerank / raw-baseline gates only run for ``tiny_model`` / ``hybrid``).
+The honest holdout (``_honest_holdout.py``) re-scores the FINAL specs with the same ``MI(T, X) - MI(y, X)`` statistic the screen used. MI is monotone-invariant
+and bias-inflated: a transform can RAISE MI while WORSENING y-scale OOS RMSE -- the canonical case being a ratio dividing by a small noisy base, which amplifies
+noise into the reconstructed y while the forward MI still climbs. The ``screening="mi"`` config additionally has NO out-of-sample predictive gate anywhere
+end-to-end (the tiny-rerank / raw-baseline gates only run for ``tiny_model`` / ``hybrid``).
 
 What it does
 ------------
-On the SAME never-touched honest holdout, replicate the actual prediction objective
-for every final spec: fit the tiny screening model on (a capped sample of) the
-screening rows for the spec's ``T`` (already-fitted params, no refit), predict on
-the holdout, invert to y-scale, and compare the holdout y-RMSE against the same
-tiny model trained on raw ``y`` over the identical rows. A spec whose y-scale
-holdout RMSE loses to raw beyond ``honest_rmse_gate_tolerance`` (or whose inverse
-degenerates to non-finite / near-constant output) is DROPPED. Survivors get
-``honest_holdout_rmse`` / ``honest_holdout_raw_rmse`` / ``honest_holdout_rmse_gain``
-stamped alongside the MI-based ``honest_holdout_gain``.
+On the SAME never-touched honest holdout, replicate the actual prediction objective for every final spec: fit the tiny screening model on (a capped sample of)
+the screening rows for the spec's ``T`` (already-fitted params, no refit), predict on the holdout, invert to y-scale, and compare the holdout y-RMSE against the
+same tiny model trained on raw ``y`` over the identical rows. A spec whose y-scale holdout RMSE loses to raw beyond ``honest_rmse_gate_tolerance`` (or whose
+inverse degenerates to non-finite / near-constant output) is DROPPED. Survivors get ``honest_holdout_rmse`` / ``honest_holdout_raw_rmse`` /
+``honest_holdout_rmse_gain`` stamped alongside the MI-based ``honest_holdout_gain``.
 
-Relation to the y-scale group holdout gate (``_yscale_holdout_gate.py``): that gate
-targets the unseen-GROUP inverse-collapse regime and no-ops without group ids or a
-val frame; this gate is the i.i.d. holdout analogue that always runs when the
-honest holdout exists, so plain non-grouped runs (including ``screening="mi"``) get
-an OOS predictive floor too. Default ON; opt out via ``honest_rmse_gate_enabled``.
+Relation to the y-scale group holdout gate (``_yscale_holdout_gate.py``): that gate targets the unseen-GROUP inverse-collapse regime and no-ops without group
+ids or a val frame; this gate is the i.i.d. holdout analogue that always runs when the honest holdout exists, so plain non-grouped runs (including
+``screening="mi"``) get an OOS predictive floor too. Default ON; opt out via ``honest_rmse_gate_enabled``.
 
-100GB-frame rule: only capped per-column gathers on the fit/eval row samples are
-materialised; never a frame copy.
+100GB-frame rule: only capped per-column gathers on the fit/eval row samples are materialised; never a frame copy.
 """
 from __future__ import annotations
 
@@ -93,9 +83,8 @@ def _paired_rmse_gain_se(y_true: np.ndarray, y_hat_raw: np.ndarray, y_hat_spec: 
 def _log_gate_summary(survivors: list, n_candidates: int, raw_rmse: float, tol: float) -> None:
     """Log how the gate's survivors actually did against raw, split into beat-raw / beat-by-z-SE / merely-within-tol.
 
-    "Passed" means "not more than tol worse than raw", which includes being worse. Reporting only the count reads
-    as an endorsement: a production run logged "all 10 spec(s) passed" for specs that later scored y-scale R2 of
-    -0.024 and -0.026.
+    "Passed" means "not more than tol worse than raw", which includes being worse. Reporting only the count reads as an endorsement: a production run logged "all 10
+    spec(s) passed" for specs that later scored y-scale R2 of -0.024 and -0.026.
     """
     _better = [s for s in survivors if (getattr(s, "honest_holdout_rmse_gain", None) or 0.0) > 0]
     _sig = [
@@ -144,10 +133,9 @@ def _spec_fit_mask(transform, y_fit, base_fit, params, spec_name: str) -> np.nda
 def _correlation_if_duplicate_of_raw(y_hat: np.ndarray, raw_pred: np.ndarray, rmse_y: float, raw_rmse: float) -> float | None:
     """The spec-vs-raw prediction correlation when the reconstruction duplicates the raw model, else ``None``.
 
-    A spec whose reconstruction IS the raw model's prediction ships a second trained model for nothing: no lift and no
-    ensemble diversity, since the two prediction vectors are the same. The 5% tolerance keeps specs that trade a little
-    accuracy for a different view of the data, not copies of raw. The canonical case is a unary transform whose T is y
-    shifted by a constant on data with none of the structure it models.
+    A spec whose reconstruction IS the raw model's prediction ships a second trained model for nothing: no lift and no ensemble diversity, since the two prediction
+    vectors are the same. The 5% tolerance keeps specs that trade a little accuracy for a different view of the data, not copies of raw. The canonical case is a
+    unary transform whose T is y shifted by a constant on data with none of the structure it models.
     """
     if raw_pred.size <= 2 or abs(rmse_y - raw_rmse) > _DUPLICATE_OF_RAW_RMSE_FRAC * raw_rmse:
         return None
@@ -170,9 +158,8 @@ def _digest(a: Any) -> bytes:
 def _gate_matrix(self: Any, df: Any, feats: list, rows: np.ndarray) -> np.ndarray:
     """The feature matrix for ``rows``, through the honest-stage memo when one is open.
 
-    The gate runs twice per fit (the selection half, then the record-only report half) over the same fit rows and the two
-    halves of one holdout: with the memo the fit rows are gathered once and the whole holdout once, and each half is a
-    slice of it, instead of four gathers.
+    The gate runs twice per fit (the selection half, then the record-only report half) over the same fit rows and the two halves of one holdout: with the memo the
+    fit rows are gathered once and the whole holdout once, and each half is a slice of it, instead of four gathers.
     """
     memo = getattr(self, "_honest_gate_memo", None)
     if memo is None or memo["key"] != (id(df), tuple(feats)):
@@ -195,9 +182,8 @@ def _holdout_fit_context(self: Any, df: Any, usable_features: Sequence[str], scr
                          y_full: np.ndarray) -> tuple | None:
     """The rows, matrices and tiny-model fitter one gate pass scores with, or None when a side is below 50 rows.
 
-    Returns ``(fit_idx, eval_idx, y_fit, y_eval, y_eval_std, fit_predict, last_residual_q)``: ``fit_predict(target, mask)``
-    fits a fresh tiny model on the (masked) fit rows and predicts the eval rows, and ``last_residual_q["q"]`` holds the
-    residual quantiles of its last fit for the smearing correction.
+    Returns ``(fit_idx, eval_idx, y_fit, y_eval, y_eval_std, fit_predict, last_residual_q)``: ``fit_predict(target, mask)`` fits a fresh tiny model on the (masked)
+    fit rows and predicts the eval rows, and ``last_residual_q["q"]`` holds the residual quantiles of its last fit for the smearing correction.
     """
     cfg = self.config
     screen_idx, holdout_idx = np.asarray(screen_idx), np.asarray(holdout_idx)
@@ -247,7 +233,7 @@ def _holdout_fit_context(self: Any, df: Any, usable_features: Sequence[str], scr
         rows = np.arange(x_fit.shape[0]) if row_mask is None else np.flatnonzero(row_mask)
         model = fit_on_rows(np.asarray(x_fit), rows, np.asarray(tf, dtype=np.float64), n_estimators=n_estimators,
                             params=lgb_params(num_leaves=num_leaves, learning_rate=learning_rate, random_state=rs, deterministic=False,
-                                              num_threads=-1))
+                                              num_threads=1))  # tiny model: OpenMP across all cores costs far more than the fit (measured 0.4-30 s per 60-round fit at -1)
         _res = np.asarray(tf, dtype=np.float64) - np.asarray(model.predict(xf), dtype=np.float64)
         _res = _res[np.isfinite(_res)]
         last_residual_q["q"] = np.quantile(_res, (np.arange(N_SMEAR_QUANTILES) + 0.5) / N_SMEAR_QUANTILES) if _res.size >= 4 * N_SMEAR_QUANTILES else None
@@ -405,15 +391,12 @@ def apply_honest_rmse_gate(
 ) -> list:
     """Drop specs whose predict-T -> invert-to-y holdout RMSE loses to a raw-y tiny baseline.
 
-    Returns the surviving spec list (possibly empty -- the correct outcome when every
-    candidate worsens the y-scale prediction). No-ops (keeps every spec) when the gate is
-    disabled, there are no specs, the honest holdout is absent/too small, or the raw-y
-    baseline itself cannot be fit (nothing sound to gate against).
+    Returns the surviving spec list (possibly empty -- the correct outcome when every candidate worsens the y-scale prediction). No-ops (keeps every spec) when the
+    gate is disabled, there are no specs, the honest holdout is absent/too small, or the raw-y baseline itself cannot be fit (nothing sound to gate against).
 
-    ``record_only`` re-scores the given specs on rows no decision reads and drops nothing: the numbers the gate decided
-    on are conditioned on having passed it, so exporting them as the honest gain carried the winner's curse into the
-    cross-target budget. In this mode every spec is kept, the ``honest_holdout_rmse*`` fields are stamped from these
-    rows (``None`` where they cannot score the spec), and the gate's own gain moves to ``selection_holdout_rmse_gain``.
+    ``record_only`` re-scores the given specs on rows no decision reads and drops nothing: the numbers the gate decided on are conditioned on having passed it, so
+    exporting them as the honest gain carried the winner's curse into the cross-target budget. In this mode every spec is kept, the ``honest_holdout_rmse*`` fields
+    are stamped from these rows (``None`` where they cannot score the spec), and the gate's own gain moves to ``selection_holdout_rmse_gain``.
     """
     note_rows("honest_holdout", "report" if record_only else "select", "honest_rmse_gate", holdout_idx)
     cfg = self.config
@@ -449,9 +432,8 @@ def apply_honest_rmse_gate(
 def _move_rmse_stamps_to_selection(spec: Any) -> None:
     """Keep the gate's own gain as ``selection_holdout_rmse_gain`` and clear the honest fields for the report pass to fill.
 
-    Called once per spec in ``record_only`` mode, before that pass stamps the report-half numbers (or leaves them ``None``
-    when those rows cannot score the spec): whatever it writes, the number the gate decided on is no longer exported as
-    the honest one.
+    Called once per spec in ``record_only`` mode, before that pass stamps the report-half numbers (or leaves them ``None`` when those rows cannot score the spec):
+    whatever it writes, the number the gate decided on is no longer exported as the honest one.
     """
     if getattr(spec, "selection_holdout_rmse_gain", None) is None:
         object.__setattr__(spec, "selection_holdout_rmse_gain", getattr(spec, "honest_holdout_rmse_gain", None))

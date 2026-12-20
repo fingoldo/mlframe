@@ -3,24 +3,16 @@
 Two related properties for the multilabel dispatch surface
 (``MultiOutputClassifier`` + ``ClassifierChain``):
 
-F8.1 -- ``MultiOutputClassifier`` label permutation is BYTE-IDENTITY invariant.
-The wrapper trains an independent binary classifier per label; permuting the
-label column order changes only the column names of the output proba matrix,
-not the per-label numerics. Catches a hypothetical regression where the
-wrapper accidentally folds cross-label information at fit time (e.g.
-``y.iloc[:, 0]`` is hard-coded somewhere).
+F8.1 -- ``MultiOutputClassifier`` label permutation is BYTE-IDENTITY invariant. The wrapper trains an independent binary classifier per label; permuting the
+label column order changes only the column names of the output proba matrix, not the per-label numerics. Catches a hypothetical regression where the wrapper
+accidentally folds cross-label information at fit time (e.g. ``y.iloc[:, 0]`` is hard-coded somewhere).
 
-F8.2 -- ``ClassifierChain`` label permutation preserves AVERAGE per-label
-AUROC within a noise envelope. The chain conditions each subsequent label
-on previous predictions, so per-label numerics legitimately differ; what
-should NOT differ is the macro-averaged AUROC across labels by more than
-~5 pp on a well-conditioned synthetic. A failure here signals the chain is
-either leaking targets across labels OR the per-label fit collapsed.
+F8.2 -- ``ClassifierChain`` label permutation preserves AVERAGE per-label AUROC within a noise envelope. The chain conditions each subsequent label on previous
+predictions, so per-label numerics legitimately differ; what should NOT differ is the macro-averaged AUROC across labels by more than ~5 pp on a
+well-conditioned synthetic. A failure here signals the chain is either leaking targets across labels OR the per-label fit collapsed.
 
-These tests run sklearn primitives directly (no ``train_mlframe_models_suite``)
-because the audit's "full-suite double-run" gate is too expensive for the
-default CI path; the F8 invariant lives at the sklearn level the mlframe
-multilabel dispatch composes onto.
+These tests run sklearn primitives directly (no ``train_mlframe_models_suite``) because the audit's "full-suite double-run" gate is too expensive for the
+default CI path; the F8 invariant lives at the sklearn level the mlframe multilabel dispatch composes onto.
 """
 
 from __future__ import annotations
@@ -33,8 +25,7 @@ from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import train_test_split
 from sklearn.multioutput import ClassifierChain, MultiOutputClassifier
 
-# Small, conditioned-enough that per-label AUROCs land in [0.7, 0.95]; large
-# enough that the noise envelope on macro-AUROC is reliably < 0.05.
+# Small, conditioned-enough that per-label AUROCs land in [0.7, 0.95]; large enough that the noise envelope on macro-AUROC is reliably < 0.05.
 _N_SAMPLES = 1500
 _N_FEATURES = 20
 _N_LABELS = 5
@@ -99,10 +90,9 @@ def test_F8_2_classifier_chain_label_permutation_preserves_macro_auroc_within_en
     """ClassifierChain conditions on prior labels, so per-label numerics differ across permutations -- but the
     MACRO-AVERAGED AUROC across labels must stay within a documented envelope.
 
-    Envelope rationale: on the conditioned synthetic each label has per-label AUROC in [0.7, 0.95], and chain order
-    contributes label-specific noise of ~2-4 pp per label. Macro AUROC averages it down to ~1-2 pp. A 5 pp envelope
-    is generous enough to absorb the order-induced variance AND tight enough to catch a real chain regression
-    (e.g. a chain that started ignoring the conditioning entirely).
+    Envelope rationale: on the conditioned synthetic each label has per-label AUROC in [0.7, 0.95], and chain order contributes label-specific noise of ~2-4 pp per
+    label. Macro AUROC averages it down to ~1-2 pp. A 5 pp envelope is generous enough to absorb the order-induced variance AND tight enough to catch a real chain
+    regression (e.g. a chain that started ignoring the conditioning entirely).
     """
     X, y = _make_synthetic(seed=42)
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, random_state=42)
@@ -115,8 +105,7 @@ def test_F8_2_classifier_chain_label_permutation_preserves_macro_auroc_within_en
 
     rng = np.random.default_rng(1)
     perm = rng.permutation(_N_LABELS).tolist()
-    # ClassifierChain with explicit ``order`` keyword fits labels in the given order; we DO NOT
-    # re-permute y because the chain itself consumes the order kwarg.
+    # ClassifierChain with explicit ``order`` keyword fits labels in the given order; we DO NOT re-permute y because the chain itself consumes the order kwarg.
     base_perm = LogisticRegression(max_iter=200, random_state=42)
     cc_perm = ClassifierChain(base_perm, order=perm, random_state=42)
     cc_perm.fit(X_tr, y_tr)

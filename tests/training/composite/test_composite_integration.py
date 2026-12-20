@@ -1,20 +1,13 @@
-"""End-to-end integration test for composite-target discovery wired
-into ``train_mlframe_models_suite`` (PR4).
+"""End-to-end integration test for composite-target discovery wired into ``train_mlframe_models_suite`` (PR4).
 
-The component-level tests (``test_composite.py``,
-``test_composite_discovery.py``) cover the building blocks. This file
-asserts the wiring contract:
+The component-level tests (``test_composite.py``, ``test_composite_discovery.py``) cover the building blocks. This file asserts the wiring contract:
 
-- Default-OFF behaviour: a regression suite call with no composite
-  config produces the same ``target_by_type`` keys it always did.
-- Opt-in behaviour: enabling discovery causes new composite-target
-  entries to appear in ``target_by_type``, the per-target loop trains
-  a model on each, and the resulting ``models_dict`` carries them.
+- Default-OFF behaviour: a regression suite call with no composite config produces the same ``target_by_type`` keys it always did.
+- Opt-in behaviour: enabling discovery causes new composite-target entries to appear in ``target_by_type``, the per-target loop trains a model on each, and the
+  resulting ``models_dict`` carries them.
 - ``metadata["schema_version"] == 2``.
-- ``metadata["composite_target_specs"]`` populated under the
-  ``regression`` key.
-- ``MLFRAME_DISABLE_COMPOSITE=1`` env var disables discovery even
-  when the config opts in.
+- ``metadata["composite_target_specs"]`` populated under the ``regression`` key.
+- ``MLFRAME_DISABLE_COMPOSITE=1`` env var disables discovery even when the config opts in.
 """
 
 from __future__ import annotations
@@ -27,9 +20,7 @@ import pytest
 
 # Make np available to test bodies without re-imports.
 
-# Defer heavy imports until inside tests so module-collection time
-# stays low even when this file is collected alongside other slow
-# integration tests.
+# Defer heavy imports until inside tests so module-collection time stays low even when this file is collected alongside other slow integration tests.
 
 pytest.importorskip("lightgbm")
 
@@ -67,11 +58,9 @@ def _tvt_dataset(n: int = 800, seed: int = 0) -> pd.DataFrame:
 def _apply_pre_pipeline_if_fitted(pre_pipeline, X):
     """Apply ``pre_pipeline.transform`` only when it's genuinely fitted, else pass ``X`` through unchanged.
 
-    Mirrors ``predict_mlframe_models_suite``'s own guard (``_predict_main_suite.py``): some model
-    entries legitimately carry an UNFITTED placeholder pre_pipeline (e.g. tree strategies that skip
-    scaling), and calling ``.transform()`` on it raises ``NotFittedError``. The real suite predict
-    driver checks fitted-state first and skips gracefully rather than crashing; a test that calls
-    ``entry.model.predict()`` directly (bypassing that driver) must replay the same guard.
+    Mirrors ``predict_mlframe_models_suite``'s own guard (``_predict_main_suite.py``): some model entries legitimately carry an UNFITTED placeholder pre_pipeline
+    (e.g. tree strategies that skip scaling), and calling ``.transform()`` on it raises ``NotFittedError``. The real suite predict driver checks fitted-state first
+    and skips gracefully rather than crashing; a test that calls ``entry.model.predict()`` directly (bypassing that driver) must replay the same guard.
     """
     if pre_pipeline is None:
         return X
@@ -103,10 +92,9 @@ def _build_minimal_fte(target_col: str = "target"):
 def opted_in_suite(tmp_path_factory):
     """One suite trained with discovery on, shared by every test below that only reads what that run produced.
 
-    Six tests used to fit nearly the same 400-row frame with nearly the same config and then inspect one metadata slot
-    each; the file took ten minutes of the composite directory's wall time for assertions that never needed a run of
-    their own. This config is the union of what they asked for: both transforms, the y-scale metric block on, and the
-    cross-target ensemble on. Returns ``(models, metadata, df, records)``.
+    Six tests used to fit nearly the same 400-row frame with nearly the same config and then inspect one metadata slot each; the file took ten minutes of the
+    composite directory's wall time for assertions that never needed a run of their own. This config is the union of what they asked for: both transforms, the
+    y-scale metric block on, and the cross-target ensemble on. Returns ``(models, metadata, df, records)``.
     """
     import logging
 
@@ -115,9 +103,8 @@ def opted_in_suite(tmp_path_factory):
 
     df = _tvt_dataset(n=400)
     cfg = CompositeTargetDiscoveryConfig(
-        # A trained composite is the subject of these tests, so the fixture has to produce one: on a 400-row frame a spec
-        # beats raw but cannot clear the default 2-SE significance floor, which is the right production call and would
-        # leave every assertion vacuous.
+        # A trained composite is the subject of these tests, so the fixture has to produce one: on a 400-row frame a spec beats raw but cannot clear the default 2-SE
+        # significance floor, which is the right production call and would leave every assertion vacuous.
         min_honest_gain_z=0.0,
         enabled=True,
         min_honest_gain_to_train=None,
@@ -168,9 +155,7 @@ def opted_in_suite(tmp_path_factory):
 class TestCompositeIntegration:
     """Groups tests covering composite integration."""
     def test_default_off_does_not_add_composite_targets(self, tmp_path) -> None:
-        """No composite config -> ``metadata['composite_target_specs']``
-        is an empty dict and ``models_dict`` carries only the original
-        target."""
+        """No composite config -> ``metadata['composite_target_specs']`` is an empty dict and ``models_dict`` carries only the original target."""
         from mlframe.training.core import train_mlframe_models_suite
 
         df = _tvt_dataset(n=400)
@@ -223,8 +208,7 @@ class TestCompositeIntegration:
         composite_entries = regression_models[composite_keys[0]]
         assert composite_entries, "composite target should have at least one entry"
 
-        # Check at least one entry's model is now a CompositeTargetEstimator
-        # OR the entry itself is one. Both wrapping flavours are valid.
+        # Check at least one entry's model is now a CompositeTargetEstimator OR the entry itself is one. Both wrapping flavours are valid.
         wrapped_count = 0
         for entry in composite_entries:
             inner_model = getattr(entry, "model", None) or entry
@@ -232,17 +216,12 @@ class TestCompositeIntegration:
                 wrapped_count += 1
         assert wrapped_count > 0, "no entries wrapped in CompositeTargetEstimator; predictions will still be in T-scale"
 
-        # Verify predictions are in y-scale by predicting on a sample
-        # row and checking the magnitude is within the y range, not
-        # the T (residual) range.
+        # Verify predictions are in y-scale by predicting on a sample row and checking the magnitude is within the y range, not the T (residual) range.
         #
-        # Route the raw user frame through the SAME (extensions -> pre_pipeline -> estimator)
-        # chain the suite's own predict driver (predict_mlframe_models) applies: row-wise
-        # extension columns (row_summary_*/row_extreme_*, default ON) are baked into every
-        # model's fit-time feature set at the suite level, so calling entry.model.predict()
-        # on the bare user columns raises "feature names ... unseen at fit time". Calling
-        # entry.model.predict() directly (bypassing the suite driver) is exactly what this
-        # test does, so it must replay that chain itself.
+        # Route the raw user frame through the SAME (extensions -> pre_pipeline -> estimator) chain the suite's own predict driver (predict_mlframe_models) applies:
+        # row-wise extension columns (row_summary_*/row_extreme_*, default ON) are baked into every model's fit-time feature set at the suite level, so calling
+        # entry.model.predict() on the bare user columns raises "feature names ... unseen at fit time". Calling entry.model.predict() directly (bypassing the suite
+        # driver) is exactly what this test does, so it must replay that chain itself.
         from mlframe.training.core._predict_pre_pipeline import (
             _apply_extensions_pipeline, _apply_row_wise_extensions,
         )
@@ -270,9 +249,8 @@ class TestCompositeIntegration:
     def test_oof_holdout_gate_runs_without_crashing(self, opted_in_suite) -> None:
         """With the cross-target ensemble on, the OOF holdout path runs and the suite ends with a composite or an ensemble.
 
-        The shared run already exercises it: the ensemble is on and ``oof_holdout_frac`` is at its 0.2 default, so the
-        OOF clones are refit on the stack rows and scored on the holdout. Either the ensemble entry exists or the gate
-        fired and kept the best single component; both are valid, a run with neither is not.
+        The shared run already exercises it: the ensemble is on and ``oof_holdout_frac`` is at its 0.2 default, so the OOF clones are refit on the stack rows and scored
+        on the holdout. Either the ensemble entry exists or the gate fired and kept the best single component; both are valid, a run with neither is not.
         """
         models, metadata, _df, _records = opted_in_suite
         regression = models.get("regression") or models.get(__import__("mlframe.training.configs", fromlist=["TargetTypes"]).TargetTypes.REGRESSION) or {}
@@ -312,12 +290,8 @@ class TestCompositeIntegration:
         )
 
         models, metadata, df, _records = opted_in_suite
-        # Strict: ensemble must be reachable via the enum key that
-        # downstream consumers (predict_mlframe_models) iterate. A
-        # fallback-string-OR-enum chain would mask the regression
-        # users actually hit (silent absence of CT_ENSEMBLE entries
-        # despite the gate firing) so we keep both checks separate
-        # and assert BOTH succeed.
+        # Strict: ensemble must be reachable via the enum key that downstream consumers (predict_mlframe_models) iterate. A fallback-string-OR-enum chain would mask the
+        # regression users actually hit (silent absence of CT_ENSEMBLE entries despite the gate firing) so we keep both checks separate and assert BOTH succeed.
         from mlframe.training.configs import TargetTypes as _TT
 
         regression_models_via_enum = models.get(_TT.REGRESSION) or {}
@@ -333,21 +307,18 @@ class TestCompositeIntegration:
         ens_entries = regression_models[ensemble_keys[0]]
         assert len(ens_entries) == 1
         ens_entry = ens_entries[0]
-        # Keep the (possibly shim-wrapped) object used for the ACTUAL predict call separate
-        # from ``ens_model`` (used only for isinstance/type checks below): calling .predict()
-        # on the shim -- rather than unwrapping past it first -- lets the shim apply its own
-        # pre_pipeline.transform() (scaler/imputer), which the raw inner estimator needs.
+        # Keep the (possibly shim-wrapped) object used for the ACTUAL predict call separate from ``ens_model`` (used only for isinstance/type checks below): calling
+        # .predict() on the shim -- rather than unwrapping past it first -- lets the shim apply its own pre_pipeline.transform() (scaler/imputer), which the raw inner
+        # estimator needs.
         ens_model_for_predict = getattr(ens_entry, "model", None)
         ens_model = ens_model_for_predict
-        # Optional ``PrePipelinePredictShim`` wrap when cross-target components
-        # needed an Imputer/StandardScaler pre-pipeline routed through predict;
-        # unwrap one shim level so the isinstance check tests the real inner.
+        # Optional ``PrePipelinePredictShim`` wrap when cross-target components needed an Imputer/StandardScaler pre-pipeline routed through predict; unwrap one shim
+        # level so the isinstance check tests the real inner.
         from mlframe.training.composite.post_shim import PrePipelinePredictShim
 
         if isinstance(ens_model, PrePipelinePredictShim):
             ens_model = ens_model.model
-        # The honest gate-chain can degrade the ensemble through up to THREE
-        # fallback layers before emitting ``ens_model``:
+        # The honest gate-chain can degrade the ensemble through up to THREE fallback layers before emitting ``ens_model``:
         #   (a) ``CompositeCrossTargetEnsemble`` -- happy path, multi-component
         #       weighted ensemble.
         #   (b) ``CompositeTargetEstimator`` -- best-single-component fallback
@@ -356,18 +327,14 @@ class TestCompositeIntegration:
         #   (c) the raw inner estimator (e.g. ``Ridge``) -- bottom-of-chain
         #       fallback when even the best composite component fails to beat
         #       the dummy-floor baseline and only the raw#0 entry remains.
-        # All three preserve the suite-level contract this test guards: a
-        # ``_CT_ENSEMBLE__{target}`` aggregate entry that has callable
-        # ``predict`` and emits finite y-scale predictions. Assert the real
-        # contract (callable predict + downstream finite-prediction check)
-        # rather than pin a specific fallback layer.
+        # All three preserve the suite-level contract this test guards: a ``_CT_ENSEMBLE__{target}`` aggregate entry that has callable ``predict`` and emits finite
+        # y-scale predictions. Assert the real contract (callable predict + downstream finite-prediction check) rather than pin a specific fallback layer.
         assert ens_model_for_predict is not None and callable(
             getattr(ens_model_for_predict, "predict", None)
         ), f"_CT_ENSEMBLE__ aggregate entry missing predict(); got {type(ens_model_for_predict).__name__}"
-        # Predict on a sample row. Row-wise extension columns (row_summary_*/row_extreme_*,
-        # default ON) are baked into every model's fit-time feature set at the suite level, so
-        # a raw user-column frame must be replayed through the suite's own extensions_pipeline
-        # first -- mirroring predict_mlframe_models -- before reaching predict().
+        # Predict on a sample row. Row-wise extension columns (row_summary_*/row_extreme_*, default ON) are baked into every model's fit-time feature set at the suite
+        # level, so a raw user-column frame must be replayed through the suite's own extensions_pipeline first -- mirroring predict_mlframe_models -- before reaching
+        # predict().
         from mlframe.training.core._predict_pre_pipeline import (
             _apply_extensions_pipeline, _apply_row_wise_extensions,
         )
@@ -378,15 +345,10 @@ class TestCompositeIntegration:
         sample_X_ext = _apply_row_wise_extensions(sample_X_ext, metadata.get("row_wise_extensions_config"), verbose=0)
         preds = ens_model_for_predict.predict(sample_X_ext)
         assert np.all(np.isfinite(preds))
-        # y-scale magnitude check. The CompositeTargetEstimator /
-        # CompositeCrossTargetEnsemble wraps apply a prediction-envelope
-        # clip on the predict path; the raw-inner fallback (e.g. Ridge
-        # directly) skips that safety net and on tiny synthetic frames
-        # can produce predictions outside the in-sample y range. The
-        # suite-level contract (sane finite emission) is already covered
-        # by the isfinite check above; only enforce the tight 0.5x /
-        # 1.5x bounds when a composite wrap is in place to provide the
-        # clip.
+        # y-scale magnitude check. The CompositeTargetEstimator / CompositeCrossTargetEnsemble wraps apply a prediction-envelope clip on the predict path; the raw-inner
+        # fallback (e.g. Ridge directly) skips that safety net and on tiny synthetic frames can produce predictions outside the in-sample y range. The suite-level
+        # contract (sane finite emission) is already covered by the isfinite check above; only enforce the tight 0.5x / 1.5x bounds when a composite wrap is in place to
+        # provide the clip.
         _has_composite_clip = isinstance(
             ens_model,
             (CompositeCrossTargetEnsemble, CompositeTargetEstimator),
@@ -395,8 +357,7 @@ class TestCompositeIntegration:
             y_range = (df["target"].min(), df["target"].max())
             assert preds.min() > 0.5 * y_range[0]
             assert preds.max() < 1.5 * y_range[1]
-        # Metadata exports. The metadata schema depends on which fallback
-        # layer fired:
+        # Metadata exports. The metadata schema depends on which fallback layer fired:
         #   * Happy path / single-component composite wrap -> the metadata
         #     dict carries ``weights`` + ``component_names`` (the ensemble
         #     produced its standard introspection block).
@@ -404,9 +365,7 @@ class TestCompositeIntegration:
         #     fallback) -> the dict is the marker ``{"strategy":
         #     "single_best_fallback"}``; weights/component_names are not
         #     applicable because there's no ensemble to introspect.
-        # Pin the union of valid shapes so the sensor catches a missing
-        # metadata block in EITHER path without bouncing on the path the
-        # gate-chain happened to land on.
+        # Pin the union of valid shapes so the sensor catches a missing metadata block in EITHER path without bouncing on the path the gate-chain happened to land on.
         ens_meta = metadata.get("composite_target_ensemble", {}).get("regression", {}).get("target")
         assert ens_meta is not None
         _has_ensemble_block = "weights" in ens_meta and "component_names" in ens_meta
@@ -431,22 +390,14 @@ class TestCompositeIntegration:
         )
 
     def test_composite_dummy_baseline_inverted_to_y_scale(self, opted_in_suite) -> None:
-        """When the per-target loop computes dummy baselines on a
-        composite target, the strongest dummy predictions live on the
-        T-scale (e.g. ``median(T_train)``). The suite-end verdict block
-        compares them against the wrapped composite model's y-scale
-        RMSE, so the T-scale dummy must be inverted to y-scale via the
-        spec's ``transform.inverse`` before comparison — otherwise the
-        lift is apples-to-oranges and falsely fires
-        ``MODELS_BARELY_BEAT_TRIVIAL``.
+        """When the per-target loop computes dummy baselines on a composite target, the strongest dummy predictions live on the T-scale (e.g. ``median(T_train)``). The
+        suite-end verdict block compares them against the wrapped composite model's y-scale RMSE, so the T-scale dummy must be inverted to y-scale via the spec's
+        ``transform.inverse`` before comparison — otherwise the lift is apples-to-oranges and falsely fires ``MODELS_BARELY_BEAT_TRIVIAL``.
 
         This test locks the inversion contract:
-        ``metadata['dummy_baselines'][regression][<composite_name>]
-        ['y_scale_strongest_metrics']`` must be populated for both splits.
-        For an additive transform (``diff``, ``linear_residual``) the inverted
-        dummy's y-error equals its T-error row by row, so the y-scale RMSE must
-        equal the T-scale one; the inverted dummy uses the base, so it is
-        residual-sized rather than the raw target's spread.
+        ``metadata['dummy_baselines'][regression][<composite_name>] ['y_scale_strongest_metrics']`` must be populated for both splits. For an additive transform
+        (``diff``, ``linear_residual``) the inverted dummy's y-error equals its T-error row by row, so the y-scale RMSE must equal the T-scale one; the inverted dummy
+        uses the base, so it is residual-sized rather than the raw target's spread.
         """
         from mlframe.training.composite.transforms import get_transform
 
@@ -477,9 +428,8 @@ class TestCompositeIntegration:
         y_std = float(np.std(np.asarray(df["target"], dtype=np.float64)))
         for split in ("val", "test"):
             assert np.isfinite(ys[split]["RMSE"]) and np.isfinite(ys[split]["MAE"])
-            # An additive transform (y = T + g(base)) makes the inverted dummy's y-error equal its T-error
-            # row by row: the y-scale RMSE must equal the T-scale one. The inverted dummy (median(T) + alpha*base) uses the
-            # base, so it is residual-sized (measured 0.70-0.73), well under a raw constant's std(y) of 2.97.
+            # An additive transform (y = T + g(base)) makes the inverted dummy's y-error equal its T-error row by row: the y-scale RMSE must equal the T-scale one. The
+            # inverted dummy (median(T) + alpha*base) uses the base, so it is residual-sized (measured 0.70-0.73), well under a raw constant's std(y) of 2.97.
             np.testing.assert_allclose(ys[split]["RMSE"], t_scale[f"{split}_RMSE"], rtol=1e-6, err_msg=f"{split}: y-scale dummy RMSE != T-scale")
             assert ys[split]["RMSE"] < 0.5 * y_std, f"{split}: inverted dummy RMSE {ys[split]['RMSE']:.4g} vs std(y) {y_std:.4g}"
 
@@ -490,9 +440,8 @@ class TestCompositeIntegration:
 
         df = _tvt_dataset(n=400)
         cfg = CompositeTargetDiscoveryConfig(
-            # These tests are about what a TRAINED composite target does (wrapping, persistence, serving), so they need
-            # one to be trained: on a 400-row fixture a spec beats raw but cannot clear the default 2-SE significance
-            # floor on its paired gain, which is the right production call and would leave every assertion vacuous.
+            # These tests are about what a TRAINED composite target does (wrapping, persistence, serving), so they need one to be trained: on a 400-row fixture a spec beats
+            # raw but cannot clear the default 2-SE significance floor on its paired gain, which is the right production call and would leave every assertion vacuous.
             min_honest_gain_z=0.0,
             enabled=True,
             min_honest_gain_to_train=None,  # these tests check the suite wiring; the fixture's gains sit below the ship floor

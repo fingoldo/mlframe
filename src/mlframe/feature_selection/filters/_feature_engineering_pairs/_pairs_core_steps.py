@@ -1,6 +1,7 @@
 """Helpers carved out of ``_pairs_core`` to keep that module under its size budget."""
 
 from __future__ import annotations
+from .._gpu_resident_operand_build import operand_column
 
 
 import numba
@@ -16,6 +17,7 @@ _DEGENERATE_REL_TOL = 32.0 * np.finfo(np.float64).eps
 from ._pairs_code_bins import code_table_bins
 from ._pairs_core_helpers import (  # noqa: F401  -- carved helpers
     _short_fe_name,
+    frame_and_rows,
     _check_prospective__use_subsample,
     _check_prospective__behaviour_change_wrapped_experimental,
     _check_prospective__scores_same_rows_fall,
@@ -46,12 +48,10 @@ def _abs_corr_finite_njit(a, y, yfin, min_n=8):
     no 2x2 corrcoef matrix). Returns 0.0 when fewer than ``min_n`` joint-finite rows or either side is
     (near-)constant. FP-equivalent to the numpy ``abs(corrcoef(a[m], y[m])[0,1])`` to ~1e-15 - selection-safe for
     the noise-wrap |corr| gate. ``min_n`` defaults to 8 (small-sample-noise protection for the y-correlation call
-    sites); callers replicating a masked ``np.corrcoef`` call site with no such floor (e.g. the ratio/log-ratio FE
-    redundancy gate, which rejects on ANY finite overlap corrcoef defines, however small) pass ``min_n=2`` -
-    the minimum sample size for which variance - and hence Pearson r - is even defined."""
-    # TWO passes, not one. The single-pass form accumulated raw power sums and recovered the variance by
-    # subtraction (``saa - sa*sa/n``), which is catastrophic cancellation whenever the data carries an offset
-    # large relative to its spread -- an epoch timestamp, a price, a count. Measured on this kernel: at
+    sites); callers replicating a masked ``np.corrcoef`` call site with no such floor (e.g. the ratio/log-ratio FE redundancy gate, which rejects on ANY finite
+    overlap corrcoef defines, however small) pass ``min_n=2`` - the minimum sample size for which variance - and hence Pearson r - is even defined."""
+    # TWO passes, not one. The single-pass form accumulated raw power sums and recovered the variance by subtraction (``saa - sa*sa/n``), which is catastrophic
+    # cancellation whenever the data carries an offset large relative to its spread -- an epoch timestamp, a price, a count. Measured on this kernel: at
     # offset/spread 1e7 a true |r| of 0.300 was reported as 0.767, and on one minute of epoch-second ticks a
     # true |r| of 0.497 came back as EXACTLY 0.0, because the destroyed variance tripped the near-constant
     # branch below. That 0.0 means "not redundant, keep" in the dedup gate and "no signal, drop" in the
@@ -97,6 +97,44 @@ def _abs_corr_finite_njit(a, y, yfin, min_n=8):
     return -r if r < 0.0 else r
 
 
+def _abs_corr_finite_numpy(a, y, yfin, min_n=8):
+    """:func:`_abs_corr_finite_njit` as array operations, for ``NUMBA_DISABLE_JIT=1`` (where the njit body is a Python element loop).
+
+    Same rule: rows where ``yfin`` and ``a`` are finite; 0.0 below ``min_n`` rows or for a (near-)constant side; two passes (mean, then centred
+    sums), so no cancellation. Pairwise numpy sums differ from the sequential loop only at the last-bit level (the kernel's own stated tolerance is ~1e-15)."""
+    # Intentional float64: the pair statistics are computed in double precision as on the host path
+    a = np.asarray(a, dtype=np.float64)
+    # Intentional float64: the pair statistics are computed in double precision as on the host path
+    y = np.asarray(y, dtype=np.float64)
+    m = np.asarray(yfin, dtype=bool) & np.isfinite(a)
+    n = int(np.count_nonzero(m))
+    if n < min_n:
+        return 0.0
+    av = a[m]
+    yv = y[m]
+    # Sequential accumulation (np.cumsum adds left to right, as the kernel's loop does), not pairwise np.sum, so the floats match the kernel bit for bit.
+    ma = float(np.cumsum(av)[-1]) / n
+    my = float(np.cumsum(yv)[-1]) / n
+    da = av - ma
+    dy = yv - my
+    amax = float(np.abs(av).max())
+    ymax = float(np.abs(yv).max())
+    va = float(np.cumsum(da * da)[-1])
+    vy = float(np.cumsum(dy * dy)[-1])
+    cay = float(np.cumsum(da * dy)[-1])
+    if va <= n * (_DEGENERATE_REL_TOL * amax) ** 2 or vy <= n * (_DEGENERATE_REL_TOL * ymax) ** 2:
+        return 0.0
+    denom = (va * vy) ** 0.5
+    if denom <= 0.0:
+        return 0.0
+    r = cay / denom
+    return -r if r < 0.0 else r
+
+
+if numba.config.DISABLE_JIT:
+    _abs_corr_finite_njit = _abs_corr_finite_numpy
+
+
 def _engineered_operand_vals(_name, X, engineered_operand_values, _use_subsample, _sample_idx, _full_n_rows, _densify_nullable):
     """Continuous values of an engineered operand (preferred) or its augmented-frame column; ``None`` when neither is available."""
     from mlframe.feature_selection.filters.feature_engineering import (
@@ -114,11 +152,14 @@ def _engineered_operand_vals(_name, X, engineered_operand_values, _use_subsample
             elif _use_subsample and _cv.shape[0] == _full_n_rows:
                 _vals = _cv[_sample_idx]
     if _vals is None:
+        _frame, _rows = frame_and_rows(X)
         try:
-            if isinstance(X, pd.DataFrame):
-                _vals = _densify_nullable(X[_name]) if isinstance(X[_name].dtype, ExtensionDtype) else (X[_name].to_numpy() if hasattr(X[_name], "to_numpy") else X[_name].values)
-            elif hasattr(X, "columns") and _name in getattr(X, "columns", []):
-                _vals = X[_name].to_numpy()  # polars
+            if isinstance(_frame, pd.DataFrame):
+                _col = _frame[_name] if _rows is None else _frame[_name].iloc[_rows]
+                _vals = _densify_nullable(_col) if isinstance(_col.dtype, ExtensionDtype) else (_col.to_numpy() if hasattr(_col, "to_numpy") else _col.values)
+            elif hasattr(_frame, "columns") and _name in getattr(_frame, "columns", []):
+                _col = _frame[_name]  # polars
+                _vals = (_col if _rows is None else _col.gather(_rows)).to_numpy()
             else:
                 _vals = None
         except Exception as e:
@@ -136,56 +177,44 @@ def _check_prospective_fe_step1_def_extval_raw(_extval_raw_col_cache, original_c
     def _extval_raw_col(_var):
         """Memoised operand-values ndarray for var ``_var`` (cols-space index).
 
-        For a RAW operand (``_var in original_cols``) returns ``X``'s column at the
-        ``original_cols[_var]`` position (the RAW position into ``feature_names_in_``),
+        For a RAW operand (``_var in original_cols``) returns ``X``'s column at the ``original_cols[_var]`` position (the RAW position into ``feature_names_in_``),
         bit-identical to the legacy ``X.iloc[...].values`` / ``.to_numpy()`` extract.
 
-        ENGINEERED-OPERAND FEED-FORWARD: at FE step k>1 the operand pool
-        also carries the engineered columns appended by the prior step(s)
-        (``selected_vars`` includes their cols-space indices, so the pair-MI sweep
-        surfaces ``(eng_i, eng_j)`` pairs - e.g. the additive composite of the two
-        real step-1 features that captures ~the entire deterministic signal). Those
-        columns are NOT in ``original_cols`` (which holds raw ``feature_names_in_``
-        positions only), but they ARE present in the AUGMENTED frame ``X`` under their
-        ``cols[_var]`` name (``_mrmr_fe_step`` appends each engineered column to BOTH
-        ``cols`` and ``X`` in lockstep). When ``allow_engineered_operands`` is on we
-        fetch them by NAME so ``(eng_i, eng_j)`` can produce a real composite candidate.
-        Returns ``None`` only when the var is neither a raw position nor a resolvable
-        augmented-frame column (the caller then skips it, exactly as before)."""
+        ENGINEERED-OPERAND FEED-FORWARD: at FE step k>1 the operand pool also carries the engineered columns appended by the prior step(s) (``selected_vars`` includes
+        their cols-space indices, so the pair-MI sweep surfaces ``(eng_i, eng_j)`` pairs - e.g. the additive composite of the two real step-1 features that captures
+        ~the entire deterministic signal). Those columns are NOT in ``original_cols`` (which holds raw ``feature_names_in_`` positions only), but they ARE present in
+        the AUGMENTED frame ``X`` under their ``cols[_var]`` name (``_mrmr_fe_step`` appends each engineered column to BOTH ``cols`` and ``X`` in lockstep). When
+        ``allow_engineered_operands`` is on we fetch them by NAME so ``(eng_i, eng_j)`` can produce a real composite candidate. Returns ``None`` only when the var is
+        neither a raw position nor a resolvable augmented-frame column (the caller then skips it, exactly as before)."""
         if _var in _extval_raw_col_cache:
             return _extval_raw_col_cache[_var]
         if _var in original_cols:
-            if isinstance(X, pd.DataFrame):
-                _raw_dtype = X.dtypes.iloc[original_cols[_var]]
+            _frame, _rows = frame_and_rows(X)
+            if isinstance(_frame, pd.DataFrame):
+                _raw_dtype = _frame.dtypes.iloc[original_cols[_var]]
                 if not pd.api.types.is_numeric_dtype(_raw_dtype):
-                    # Defense in depth: ``numeric_vars_to_consider`` is built once, upstream, via
-                    # ``_non_numeric_column_indices`` (see that helper's docstring) and is meant to
-                    # already exclude every non-numeric raw column (datetime/object/categorical) from
-                    # ever reaching a var-index here. If a non-numeric index nonetheless reaches this
-                    # point (e.g. a stale/misaligned pool from an earlier FE round), extracting it
-                    # RAW and feeding it straight into ``binary_transformations`` (plain numpy ufuncs
-                    # like ``np.multiply``) crashes with a dtype-resolution error instead of a clean
-                    # skip. Re-validate at the point of use, the same invariant every other operand
-                    # pool touch point already enforces, rather than let a raw datetime/object column
-                    # reach a numeric ufunc.
+                    # Defense in depth: ``numeric_vars_to_consider`` is built once, upstream, via ``_non_numeric_column_indices`` (see that helper's docstring) and is meant to
+                    # already exclude every non-numeric raw column (datetime/object/categorical) from ever reaching a var-index here. If a non-numeric index nonetheless reaches this
+                    # point (e.g. a stale/misaligned pool from an earlier FE round), extracting it RAW and feeding it straight into ``binary_transformations`` (plain numpy ufuncs
+                    # like ``np.multiply``) crashes with a dtype-resolution error instead of a clean skip. Re-validate at the point of use, the same invariant every other operand
+                    # pool touch point already enforces, rather than let a raw datetime/object column reach a numeric ufunc.
                     logger.debug(
                         "_extval_raw_col: var %r resolved to non-numeric raw column dtype %s; skipping " "(should have been excluded upstream by _non_numeric_column_indices).",
                         _var,
                         _raw_dtype,
                     )
                     return None  # not cached: the dtype check is cheap and a skip is not a resolved column value
-                _vals = _densify_nullable(X.iloc[:, original_cols[_var]].values)
+                _raw = _frame.iloc[:, original_cols[_var]].values
+                _vals = _densify_nullable(_raw if _rows is None else _raw[_rows])
             else:
-                _vals = X[:, original_cols[_var]].to_numpy()
+                _raw = _frame[:, original_cols[_var]]
+                _vals = (_raw if _rows is None else _raw.gather(_rows)).to_numpy()
             _extval_raw_col_cache[_var] = _vals
             return _vals
-        # Engineered operand: resolve by name. PREFER the CONTINUOUS engineered values
-        # (``engineered_operand_values[name]``) over the augmented frame's column, which
-        # holds the DISCRETISED bin codes - combining bin codes (e.g. ``add(codes_a,
-        # codes_b)``) is severely lossy and sinks the composite below the engineered-MI
-        # gate (measured: 0.88 from codes vs 1.81 - the full signal - from continuous
-        # values). Fall back to the by-name frame extract when no continuous value is
-        # stored (e.g. an engineered column produced by a stage that did not register one).
+        # Engineered operand: resolve by name. PREFER the CONTINUOUS engineered values (``engineered_operand_values[name]``) over the augmented frame's column, which
+        # holds the DISCRETISED bin codes - combining bin codes (e.g. ``add(codes_a, codes_b)``) is severely lossy and sinks the composite below the engineered-MI gate
+        # (measured: 0.88 from codes vs 1.81 - the full signal - from continuous values). Fall back to the by-name frame extract when no continuous value is stored (e.g.
+        # an engineered column produced by a stage that did not register one).
         if allow_engineered_operands and 0 <= _var < len(cols):
             _vals = _engineered_operand_vals(cols[_var], X, engineered_operand_values, _use_subsample, _sample_idx, _full_n_rows, _densify_nullable)
             if _vals is not None:
@@ -241,7 +270,7 @@ def _check_prospective_fe_step3_gpu_clock_variance(_operand_marginal_mi_cache, v
         if _idx is not None:
             try:
                 _disc = discretize_array(
-                    arr=transformed_vars[:, _idx],
+                    arr=operand_column(transformed_vars, _idx),
                     n_bins=quantization_nbins,
                     method=quantization_method,
                     dtype=quantization_dtype,
@@ -259,15 +288,11 @@ def _check_prospective_fe_step3_gpu_clock_variance(_operand_marginal_mi_cache, v
                 )
                 _mi_val = float(_m)
             except Exception as _mm_exc:
-                # FAIL-CLOSED (audit A3): the previous ``0.0`` was FAIL-OPEN - it fed
-                # the marginal-uplift gate's ``max(operand marginals)``, so a FAILED marginal on the
-                # operand that actually has the LARGER marginal would shrink that max and LOOSEN the
-                # admission bar (``best_nonprewarp_mi >= max_marginal * _FE_MARGINAL_UPLIFT_MIN_RATIO``),
-                # wrongly admitting a feature whose uplift was never validated. Return +inf instead so
-                # an UNKNOWN marginal can only TIGHTEN the gate (the pair fails the uplift fallback and
-                # is dropped-on-uncertainty); it can still be admitted by the joint/prewarp gates, which
-                # do not use this marginal. The whole-pair both-operand-fail case was already
-                # fail-closed via the ``_max_operand_marginal > 0.0`` guard.
+                # FAIL-CLOSED (audit A3): the previous ``0.0`` was FAIL-OPEN - it fed the marginal-uplift gate's ``max(operand marginals)``, so a FAILED marginal on the operand
+                # that actually has the LARGER marginal would shrink that max and LOOSEN the admission bar (``best_nonprewarp_mi >= max_marginal *
+                # _FE_MARGINAL_UPLIFT_MIN_RATIO``), wrongly admitting a feature whose uplift was never validated. Return +inf instead so an UNKNOWN marginal can only TIGHTEN the
+                # gate (the pair fails the uplift fallback and is dropped-on-uncertainty); it can still be admitted by the joint/prewarp gates, which do not use this marginal.
+                # The whole-pair both-operand-fail case was already fail-closed via the ``_max_operand_marginal > 0.0`` guard.
                 logger.warning(
                     "MRMR FE: operand %s marginal-MI computation failed (%s); failing the marginal-uplift gate CLOSED (+inf) so it cannot loosen admission.",
                     _var,
@@ -295,7 +320,7 @@ def _check_prospective_fe_step4_int_code_array(_operand_disc_cache, vars_transfo
         if _idx is not None:
             try:
                 _codes = discretize_array(
-                    arr=transformed_vars[:, _idx],
+                    arr=operand_column(transformed_vars, _idx),
                     n_bins=quantization_nbins,
                     method=quantization_method,
                     dtype=quantization_dtype,

@@ -1,22 +1,17 @@
 """Layer 87 biz_value: grouped multi-stat aggregator with CMI gate.
 
-NVIDIA cuDF Kaggle-Grandmaster technique #1. Per-group statistics of a
-continuous column broadcast back to rows, plus z-within-group and
-ratio-to-group residuals; each survivor CMI-gated against the raw support and
-uplift-gated against the source num_col marginal MI.
+NVIDIA cuDF Kaggle-Grandmaster technique #1. Per-group statistics of a continuous column broadcast back to rows, plus z-within-group and ratio-to-group
+residuals; each survivor CMI-gated against the raw support and uplift-gated against the source num_col marginal MI.
 
 Contracts pinned (real AUC numbers, Bayes-feasible fixtures, never xfail):
 
 * Group-mean signal: y = f(group_mean(x | region)) + noise where raw x alone
   carries low MI; the grouped-agg recovers the signal (high CMI uplift).
-* CMI gate drops redundant: when raw x is already in the support and the
-  group-mean merely re-expresses x, the broadcast is gated out (negative
-  uplift, no survivors).
+* CMI gate drops redundant: when raw x is already in the support and the group-mean merely re-expresses x, the broadcast is gated out (negative uplift, no
+  survivors).
 * z-within-group residual captures the anomaly-from-norm signal.
-* AUC lift: LogReg on grouped-agg-augmented features >= raw + 0.05 on a
-  group-dependent fixture.
-* No leakage: recipe replay reads only X; transform(X, y_shuffled) is
-  identical to transform(X).
+* AUC lift: LogReg on grouped-agg-augmented features >= raw + 0.05 on a group-dependent fixture.
+* No leakage: recipe replay reads only X; transform(X, y_shuffled) is identical to transform(X).
 * Auto-detect: group_cols auto-found via the int-as-cat heuristic.
 * rare_1pct guard: on 1%-rare-class data with n >= 5000, no class collapse.
 * Default disabled byte-identical.
@@ -58,8 +53,7 @@ def _build_group_mean_signal(seed: int, n: int = 6000):
     n_groups = 10
     region = rng.integers(0, n_groups, n)
     group_mean = rng.uniform(-3.0, 3.0, n_groups)
-    # x is noisy around its group mean: SNR low enough that raw MI(x; y) is
-    # small but the group-conditioned mean is the real driver.
+    # x is noisy around its group mean: SNR low enough that raw MI(x; y) is small but the group-conditioned mean is the real driver.
     x = group_mean[region] + rng.normal(0.0, 3.0, n)
     y = (group_mean[region] + 0.1 * rng.normal(0.0, 1.0, n) > 0.0).astype(int)
     X = pd.DataFrame(
@@ -119,9 +113,7 @@ def _build_redundant_group_mean(seed: int, n: int = 6000):
 
 
 def _build_rare_1pct(seed: int, n: int = 6000):
-    """1%-rare positive class on group-dependent signal; large n for a stable
-    random split (memory: rare_1pct needs n >~ 5000).
-    """
+    """1%-rare positive class on group-dependent signal; large n for a stable random split (memory: rare_1pct needs n >~ 5000)."""
     rng = np.random.default_rng(int(seed))
     n_groups = 10
     region = rng.integers(0, n_groups, n)
@@ -170,8 +162,7 @@ class TestGroupMeanSignalRecovered:
             )
             mean_name = engineered_name_grouped_agg("x", "region", "mean")
             row = sc[sc["engineered_col"] == mean_name].iloc[0]
-            # group-mean broadcast must add NEW info on top of raw x and
-            # exceed raw x's own marginal MI.
+            # group-mean broadcast must add NEW info on top of raw x and exceed raw x's own marginal MI.
             if row["cmi"] > 0.1 and row["uplift"] > 0.05:
                 wins += 1
         assert wins >= 4, f"group-mean aggregate recovered the signal on only {wins}/{len(SEEDS)} seeds; expected >= 4."
@@ -194,8 +185,7 @@ class TestCmiGateDropsRedundant:
         gated = 0
         for s in SEEDS:
             X, y = _build_redundant_group_mean(s)
-            # Default gate requires uplift over the source-x marginal MI; when
-            # x already carries the group signal the broadcast is redundant.
+            # Default gate requires uplift over the source-x marginal MI; when x already carries the group signal the broadcast is redundant.
             _X_aug, appended, _recipes, _scores = hybrid_grouped_agg_fe(
                 X,
                 y,
@@ -204,8 +194,7 @@ class TestCmiGateDropsRedundant:
                 top_k=10,
                 min_uplift=0.0,
             )
-            # No broadcast should clear the uplift gate (it can only be
-            # redundant or negative-uplift here).
+            # No broadcast should clear the uplift gate (it can only be redundant or negative-uplift here).
             mean_broadcasts = [c for c in appended if c.startswith("grpagg_mean(")]
             if not mean_broadcasts:
                 gated += 1
@@ -244,8 +233,7 @@ class TestZWithinGroupResidual:
             row = sc[sc["engineered_col"] == z_name].iloc[0]
             mean_name = "grpagg_mean(x|region)"
             mean_cmi = float(sc[sc["engineered_col"] == mean_name]["cmi"].iloc[0])
-            # The within-group z must carry the signal AND clearly beat the
-            # per-group mean broadcast (which is non-predictive here).
+            # The within-group z must carry the signal AND clearly beat the per-group mean broadcast (which is non-predictive here).
             if row["cmi"] > 0.15 and row["cmi"] > mean_cmi + 0.05:
                 wins += 1
         assert wins >= 4, f"z-within-group residual captured the anomaly signal on only {wins}/{len(SEEDS)} seeds; expected >= 4."
@@ -344,8 +332,7 @@ class TestNoLeakage:
             col_x_again = apply_recipe(r, X)
             np.testing.assert_array_equal(col_x, col_x_again)
             assert "y" not in dict(r.extra), f"recipe {r.name!r} captured a y reference -- leakage risk."
-        # Sanity: shuffling y does not change the engineered columns because
-        # recipes are already fitted; replay is a pure function of X.
+        # Sanity: shuffling y does not change the engineered columns because recipes are already fitted; replay is a pure function of X.
         _ = y_shuffled
 
 
@@ -364,8 +351,7 @@ class TestAutoDetect:
         )
 
         X, y = _build_group_mean_signal(13)
-        # Don't pass group_cols / num_cols -> auto-detect must find 'region'
-        # (int-as-cat, cardinality 10) and 'x' (continuous).
+        # Don't pass group_cols / num_cols -> auto-detect must find 'region' (int-as-cat, cardinality 10) and 'x' (continuous).
         _X_aug, appended, recipes, _scores = hybrid_grouped_agg_fe(
             X,
             y,
@@ -402,8 +388,7 @@ class TestRare1pctGuard:
                 num_cols=["x"],
                 top_k=10,
             )
-            # The engineered columns must not collapse to a constant (which
-            # would destroy the rare-class separability).
+            # The engineered columns must not collapse to a constant (which would destroy the rare-class separability).
             for r in recipes:
                 from mlframe.feature_selection.filters.engineered_recipes import (
                     apply_recipe,
@@ -434,19 +419,13 @@ class TestDefaultDisabledByteIdentical:
 
     def test_mrmr_enabled_adds_grouped_agg(self):
         """Enabling the family produces a grouped_agg recipe in the pre-screen audit ledger."""
-        # Contract: enabling the grouped-agg family PRODUCES its engineered
-        # recipe. The cuDF group-mean broadcast is materialised with a strong
+        # Contract: enabling the grouped-agg family PRODUCES its engineered recipe. The cuDF group-mean broadcast is materialised with a strong
         # CMI uplift (measured CMI 0.54 / uplift 0.46 of grpagg_mean(x|region)
-        # over raw x on this fixture), but it competes for the FINAL selection
-        # against the default-on general-FE families (pairwise-modular
+        # over raw x on this fixture), but it competes for the FINAL selection against the default-on general-FE families (pairwise-modular
         # pmod_self__region__m69, binned-numeric-agg binagg_*(x|qbin(region)),
-        # unary-binary crosses) which independently recover the same per-group
-        # signal and out-score the broadcast in the greedy CMI screen -- so the
-        # post-selection grouped_agg_features_ roster reconciles empty. That is
-        # the screen preferring a redundant sibling, NOT the mechanism failing.
-        # Assert the family's own output: a grouped_agg recipe appears in the
-        # _produced_recipes_ audit ledger (every recipe produced this fit,
-        # before the greedy screen drops the weaker candidates).
+        # unary-binary crosses) which independently recover the same per-group signal and out-score the broadcast in the greedy CMI screen -- so the post-selection
+        # grouped_agg_features_ roster reconciles empty. That is the screen preferring a redundant sibling, NOT the mechanism failing. Assert the family's own output: a
+        # grouped_agg recipe appears in the _produced_recipes_ audit ledger (every recipe produced this fit, before the greedy screen drops the weaker candidates).
 
         X, y = _build_group_mean_signal(42, n=3000)
         m = legacy_mrmr(
@@ -522,9 +501,8 @@ class TestPickleClone:
 
 
 class TestAutoDetectNumColRelevance:
-    """Regression sensor: auto-detected ``num_cols`` are y-relevance-filtered so the screen does not pick a pure-noise aggregate
-    over the genuine signal aggregate (the displacement that left ``grouped_agg_features_`` carrying a useless noise aggregate
-    under ``fe_auto``)."""
+    """Regression sensor: auto-detected ``num_cols`` are y-relevance-filtered so the screen does not pick a pure-noise aggregate over the genuine signal aggregate (the
+    displacement that left ``grouped_agg_features_`` carrying a useless noise aggregate under ``fe_auto``)."""
 
     def test_relevance_filter_keeps_signal_drops_noise(self):
         """y-relevance filter keeps the signal source x and drops pure-noise columns."""
@@ -564,9 +542,8 @@ class TestAutoDetectNumColRelevance:
             }, f"seed={s}: auto-detected aggregates of non-signal sources {sources}; the y-relevance filter should restrict to 'x'. appended={appended}"
 
     def test_auto_detect_skips_already_engineered_grp_columns(self):
-        """A ``grp*``-prefixed column already engineered by an earlier grouped-FE stage must NOT be re-aggregated: it is constant
-        within group (degenerate) and its nested recipe cannot replay from raw X at transform time (the KeyError that crashed the
-        ``fe_auto`` group fixture)."""
+        """A ``grp*``-prefixed column already engineered by an earlier grouped-FE stage must NOT be re-aggregated: it is constant within group (degenerate) and its nested
+        recipe cannot replay from raw X at transform time (the KeyError that crashed the ``fe_auto`` group fixture)."""
         from mlframe.feature_selection.filters._grouped_agg_fe import (
             _auto_detect_num_cols,
         )

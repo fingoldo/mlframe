@@ -1,11 +1,8 @@
 """Range guards on the per-model config dataclasses.
 
-Each test pins a previously-silent out-of-range value that propagated to the
-backend (sklearn / LightGBM / XGB) and either produced a degenerate
-no-error run (iterations=0 -> zero-tree booster predicting the init constant)
-or surfaced as a confusing error deep inside fit. The guards reject them at
-construction with a clear ValidationError, matching the established
-ModelHyperparamsConfig contract.
+Each test pins a previously-silent out-of-range value that propagated to the backend (sklearn / LightGBM / XGB) and either produced a degenerate no-error run
+(iterations=0 -> zero-tree booster predicting the init constant) or surfaced as a confusing error deep inside fit. The guards reject them at construction with a
+clear ValidationError, matching the established ModelHyperparamsConfig contract.
 """
 
 from __future__ import annotations

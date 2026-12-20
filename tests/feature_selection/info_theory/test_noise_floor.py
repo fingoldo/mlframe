@@ -14,9 +14,8 @@ from mlframe.feature_selection.wrappers import select_features_noise_floor, nois
 
 # --------------------------------------------------------------------- pure plateau-rule logic (no model fits)
 def test_plateau_stops_at_signal_onset_then_flat():
-    # real curve climbs to N=3 (idx 2) then is GENUINELY FLAT (no further real gain); permuted curve is ~flat noise
-    # -> N* should be 3 (the onset of the flat = the plateau). Any post-N=3 wiggle that exceeds the noise envelope
-    # would correctly NOT be a plateau, so the flat region must be truly flat to isolate the onset.
+    # real curve climbs to N=3 (idx 2) then is GENUINELY FLAT (no further real gain); permuted curve is ~flat noise -> N* should be 3 (the onset of the flat = the
+    # plateau). Any post-N=3 wiggle that exceeds the noise envelope would correctly NOT be a plateau, so the flat region must be truly flat to isolate the onset.
     """Plateau stops at signal onset then flat."""
     n_grid = [1, 2, 3, 5, 8, 12]
     real = np.array([0.60, 0.75, 0.90, 0.90, 0.90, 0.90])

@@ -62,8 +62,7 @@ def compute_multiscale_rate_features(
 
     Output: ``len(k_scales)`` columns per row.
 
-    Mode A: kNN refit per fold; rates computed from y_train[train_idx].
-    Mode B: kNN fit once on full X_train.
+    Mode A: kNN refit per fold; rates computed from y_train[train_idx]. Mode B: kNN fit once on full X_train.
     """
     seed = require_seed(seed)
     validate_numeric_input(X_train, name="X_train", allow_fp16=False)

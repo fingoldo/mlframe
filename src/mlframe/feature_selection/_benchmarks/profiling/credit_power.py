@@ -20,7 +20,8 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 
-warnings.simplefilter("ignore")
+warnings.simplefilter("ignore", category=FutureWarning)
+warnings.simplefilter("ignore", category=DeprecationWarning)
 
 
 def _credited(n: int, cap: int, seed: int, kind: str, effect: float) -> "list[str]":

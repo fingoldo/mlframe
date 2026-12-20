@@ -1,10 +1,8 @@
 """Pins the off-region NaN semantics of the conditional-gate mask feature block.
 
-``_build_feats`` (mask mode) in ``_conditional_gate_fe`` builds ``feats[:, j] = av * (cv > tau)``.
-This MUST propagate NaN from ``av`` in the gated-OFF region exactly like the prior
-``(cv > tau).astype(float) * av`` (``0.0 * NaN == NaN``). A ``np.where(cv > tau, av, 0.0)``
-"simplification" would silently zero those NaNs and change downstream MI binning, so the
-sensor also asserts that wrong form diverges.
+``_build_feats`` (mask mode) in ``_conditional_gate_fe`` builds ``feats[:, j] = av * (cv > tau)``. This MUST propagate NaN from ``av`` in the gated-OFF region
+exactly like the prior ``(cv > tau).astype(float) * av`` (``0.0 * NaN == NaN``). A ``np.where(cv > tau, av, 0.0)`` "simplification" would silently zero those
+NaNs and change downstream MI binning, so the sensor also asserts that wrong form diverges.
 """
 
 import numpy as np

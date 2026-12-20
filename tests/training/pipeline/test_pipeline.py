@@ -11,8 +11,7 @@ The function has multiple code paths based on:
 3. polars-ds availability: available vs not installed
 4. Has categorical features: yes vs no
 
-All combinations should be tested to prevent regressions like the one where
-Polars + prefer_polarsds=False didn't detect categorical features.
+All combinations should be tested to prevent regressions like the one where Polars + prefer_polarsds=False didn't detect categorical features.
 """
 
 import pytest
@@ -36,8 +35,7 @@ _W53_RNG = __import__("numpy").random.default_rng(0)
 class TestCategoricalFeatureDetection:
     """Parametrized tests ensuring cat_features is detected across all DataFrame/config combinations.
 
-    This test class exists to prevent regressions where certain combinations of
-    DataFrame type and pipeline config fail to detect categorical features.
+    This test class exists to prevent regressions where certain combinations of DataFrame type and pipeline config fail to detect categorical features.
     """
 
     @pytest.fixture
@@ -147,8 +145,7 @@ class TestCategoricalFeatureDetection:
     def test_polars_with_mocked_polarsds_unavailable(self, categorical_data_polars_categorical):
         """Test that cat_features is still detected when polars-ds import fails.
 
-        This specifically tests the bug where prefer_polarsds=True but polars-ds
-        is not installed would result in empty cat_features.
+        This specifically tests the bug where prefer_polarsds=True but polars-ds is not installed would result in empty cat_features.
         """
         pl_df = categorical_data_polars_categorical
         train_size = int(0.7 * len(pl_df))
@@ -310,8 +307,7 @@ class TestFitAndTransformPipeline:
     def test_fit_pipeline_with_polars_string_no_pipeline(self):
         """Test that String/Utf8 columns in Polars are detected as categorical.
 
-        Polars String (Utf8) columns should also be treated as categorical features
-        for models like CatBoost that can handle them natively.
+        Polars String (Utf8) columns should also be treated as categorical features for models like CatBoost that can handle them natively.
         """
         np.random.seed(42)
 
@@ -448,8 +444,7 @@ class TestPipelineEdgeCases:
 
         config = PreprocessingBackendConfig(prefer_polarsds=False)
 
-        # This might raise an error or handle gracefully
-        # depending on implementation
+        # This might raise an error or handle gracefully depending on implementation
         try:
             train_transformed, _val_transformed, _test_transformed, _pipeline, _cat_features = fit_and_transform_pipeline(
                 train_df=df,

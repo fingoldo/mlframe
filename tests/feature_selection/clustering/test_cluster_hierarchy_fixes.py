@@ -1,12 +1,9 @@
 """Regression guards for the cluster-hierarchy fixes (audit 2026-06-03):
 
-- hierarchy-stability-3: the ndarray quantization branch must filter non-finite
-  values before np.quantile (mirroring the DataFrame branch). A NaN-bearing
-  column otherwise yields NaN bin edges -> a single bin -> SU=0 -> the anchor
-  silently never merges.
-- hierarchy-stability-12: the super-anchor (cluster label) is the medoid
-  (most-central anchor by mean within-component SU), not the lexicographically
-  smallest name.
+- hierarchy-stability-3: the ndarray quantization branch must filter non-finite values before np.quantile (mirroring the DataFrame branch). A NaN-bearing column
+  otherwise yields NaN bin edges -> a single bin -> SU=0 -> the anchor silently never merges.
+- hierarchy-stability-12: the super-anchor (cluster label) is the medoid (most-central anchor by mean within-component SU), not the lexicographically smallest
+  name.
 """
 
 from __future__ import annotations
@@ -30,8 +27,7 @@ class TestQuantizeNanHandling:
         X = np.column_stack([good, nan_col])
         fd, fn, _names = _quantize_for_su(X)
         assert fd is not None
-        # The NaN-bearing column must still receive >1 bin (finite values get
-        # quantized), matching the DataFrame path. Pre-fix: NaN edges -> 1 bin.
+        # The NaN-bearing column must still receive >1 bin (finite values get quantized), matching the DataFrame path. Pre-fix: NaN edges -> 1 bin.
         assert int(fn[1]) > 1, f"NaN column collapsed to {int(fn[1])} bin(s)"
 
     def test_ndarray_matches_dataframe_for_clean_data(self):

@@ -1,9 +1,7 @@
 """Suite-level integration coverage for the mini-HPT target distribution analyzer.
 
-The standalone analyzer is exercised by ``test_target_distribution_analyzer.py``;
-this file verifies the WIRING into ``train_mlframe_models_suite``: the flag toggles
-the call, the report lands in metadata, and recommendations are gap-fill merged
-into ``hyperparams_config`` (caller-supplied values win)."""
+The standalone analyzer is exercised by ``test_target_distribution_analyzer.py``; this file verifies the WIRING into ``train_mlframe_models_suite``: the flag
+toggles the call, the report lands in metadata, and recommendations are gap-fill merged into ``hyperparams_config`` (caller-supplied values win)."""
 
 from __future__ import annotations
 
@@ -26,15 +24,25 @@ def _build_heavy_tail_frame(n: int = 3000, seed: int = 0) -> pd.DataFrame:
     return df
 
 
-def _run_suite(df: pd.DataFrame, *, tmp, enable_analyzer: bool, hyperparams: dict | None = None, verbose: int = 1):
-    """Run suite."""
+def _run_suite(
+    df: pd.DataFrame,
+    *,
+    tmp,
+    enable_analyzer: bool,
+    hyperparams: dict | None = None,
+    verbose: int = 1,
+    mix_offset_enabled: bool | None = None,
+):
+    """Run suite. ``mix_offset_enabled=False`` drops the mix-offset companion-target fit (a full MRMR FDR run) for tests that do not assert it."""
     from mlframe.training.core.main import train_mlframe_models_suite
     from mlframe.training import OutputConfig, ReportingConfig
+    from mlframe.training.configs import CompositeTargetDiscoveryConfig
 
     fte = SimpleFeaturesAndTargetsExtractor(target_column="target", regression=True)
     hp = {"iterations": 30}
     if hyperparams is not None:
         hp.update(hyperparams)
+    extra = {} if mix_offset_enabled is None else {"composite_target_discovery_config": CompositeTargetDiscoveryConfig(mix_offset_enabled=mix_offset_enabled)}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         models, meta = train_mlframe_models_suite(
@@ -50,6 +58,7 @@ def _run_suite(df: pd.DataFrame, *, tmp, enable_analyzer: bool, hyperparams: dic
             verbose=verbose,
             hyperparams_config=hp,
             enable_target_distribution_analyzer=enable_analyzer,
+            **extra,
         )
     return models, meta
 
@@ -82,10 +91,9 @@ class TestMiniHPTSuiteWiring:
         rng = np.random.default_rng(7)
         n = 2000
         X = rng.normal(0, 1, (n, 6)).astype(np.float64)
-        # f1 = essentially empty, f2 = leaks target. ``n - 6`` rather than a fraction just over the 0.99
-        # nan_fraction_threshold: the analyzer sees the TRAIN SPLIT, whose own NaN fraction varies around
-        # the full frame's, so a value hugging the threshold flakes. (The default moved 0.5 -> 0.99 because
-        # partial missingness is usually structural, and therefore informative, rather than noise.)
+        # f1 = essentially empty, f2 = leaks target. ``n - 6`` rather than a fraction just over the 0.99 nan_fraction_threshold: the analyzer sees the TRAIN SPLIT, whose
+        # own NaN fraction varies around the full frame's, so a value hugging the threshold flakes. (The default moved 0.5 -> 0.99 because partial missingness is usually
+        # structural, and therefore informative, rather than noise.)
         nan_idx = rng.choice(n, size=n - 6, replace=False)
         X[nan_idx, 1] = np.nan
         y = X[:, 3].astype(np.float32)
@@ -103,17 +111,13 @@ class TestMiniHPTSuiteWiring:
         assert "f2" in fdr["leakage_candidates"]
 
     def test_auto_time_axis_rejects_non_monotonic_candidate_column(self, tmp_path, caplog):
-        """E5.3 monotonicity gate (2026-05-22): a column NAMED ``date`` does NOT
-        mean rows are sorted by it. The auto-detection now monotonicity-checks
-        a stride-sample BEFORE flipping has_time_axis=True. A
-        SHUFFLED-rows scenario must skip the global AR detector (and log the
-        "candidate ... NOT monotonic" line) so the AR signal isn't computed
-        on noise."""
+        """E5.3 monotonicity gate (2026-05-22): a column NAMED ``date`` does NOT mean rows are sorted by it. The auto-detection now monotonicity-checks a stride-sample
+        BEFORE flipping has_time_axis=True. A SHUFFLED-rows scenario must skip the global AR detector (and log the "candidate ... NOT monotonic" line) so the AR signal
+        isn't computed on noise."""
         rng = np.random.default_rng(13)
         n = 3000
-        # AR(1) target ordered by depth, then SHUFFLE all rows. Column name
-        # 'depth' would trigger the name-only auto-detection but monotonicity
-        # check on the shuffled depths must reject the hint.
+        # AR(1) target ordered by depth, then SHUFFLE all rows. Column name 'depth' would trigger the name-only auto-detection but monotonicity check on the shuffled
+        # depths must reject the hint.
         depth_sorted = np.arange(n, dtype=np.float32)
         y_sorted = np.zeros(n, dtype=np.float64)
         for i in range(1, n):
@@ -127,28 +131,24 @@ class TestMiniHPTSuiteWiring:
                 "target": y_sorted[perm].astype(np.float32),
             }
         )
-        with caplog.at_level(logging.INFO, logger="mlframe.training.core.main"):
-            _models, meta = _run_suite(df, tmp=tmp_path, enable_analyzer=True, verbose=1)
+        # The mini-HPT time-axis decision is logged by its own module logger (audit 37-F44), so capture at that level.
+        with caplog.at_level(logging.INFO, logger="mlframe.training.core._main_train_suite_target_distribution"):
+            _models, meta = _run_suite(df, tmp=tmp_path, enable_analyzer=True, verbose=1, mix_offset_enabled=False)
         msgs = " | ".join(r.getMessage() for r in caplog.records)
         assert "candidate time-axis column(s) ['depth'] present but NOT monotonic" in msgs, (
             "Auto-detection should log the monotonicity-rejection line on shuffled rows so operators see why the AR detector skipped. msgs=" + msgs[:500]
         )
-        # And the global AR detector did NOT recommend use_layernorm=False
-        # (it would have if has_time_axis=True triggered without the monotonicity gate).
+        # And the global AR detector did NOT recommend use_layernorm=False (it would have if has_time_axis=True triggered without the monotonicity gate).
         rep = meta.get("target_distribution_report") or {}
         (rep.get("knob_overrides") or {}).get("mlp_kwargs", {}).get("network_params", {})
-        # Could be False from a different detector (clustered, per_group AR) -- so we only
-        # assert the AR-source diagnostic isn't "global" when monotonicity failed.
+        # Could be False from a different detector (clustered, per_group AR) -- so we only assert the AR-source diagnostic isn't "global" when monotonicity failed.
         diag = rep.get("diagnostics") or {}
         assert "max_abs_autocorr" not in diag, "Global AR diagnostic should NOT be stamped when monotonicity rejected the time-axis hint."
 
     def test_auto_time_column_detection_enables_AR_detector(self, tmp_path, caplog):
-        """E5.3 (2026-05-21): when caller didn't pass timestamps but the frame
-        carries a recognised time-axis column (MD/depth/timestamp/date/time),
-        the suite auto-sets has_time_axis=True so the AR detector runs on
-        global lag-1. The MD-sorted wellbore-shape scenario from the TVT-2026-
-        05-21 incident now triggers strong_AR_target detection + the
-        use_layernorm=False recommendation without operator intervention."""
+        """E5.3 (2026-05-21): when caller didn't pass timestamps but the frame carries a recognised time-axis column (MD/depth/timestamp/date/time), the suite auto-sets
+        has_time_axis=True so the AR detector runs on global lag-1. The MD-sorted wellbore-shape scenario from the TVT-2026- 05-21 incident now triggers
+        strong_AR_target detection + the use_layernorm=False recommendation without operator intervention."""
         rng = np.random.default_rng(11)
         n = 5000
         md = np.arange(n, dtype=np.float32) * 0.5
@@ -180,9 +180,8 @@ class TestMiniHPTSuiteWiring:
         )
 
     def test_recommendation_merges_into_dict_hyperparams_config(self, tmp_path):
-        """Heavy-tail target -> analyzer recommends lgb_kwargs.objective='huber'.
-        With dict-form hyperparams that doesn't pre-set objective, the gap-fill
-        merge must land it. Caller-supplied hyperparam values take precedence."""
+        """Heavy-tail target -> analyzer recommends lgb_kwargs.objective='huber'. With dict-form hyperparams that doesn't pre-set objective, the gap-fill merge must land
+        it. Caller-supplied hyperparam values take precedence."""
         df = _build_heavy_tail_frame()
         # Caller supplies a different objective; gap-fill must NOT override it.
         _models, meta = _run_suite(
@@ -193,6 +192,5 @@ class TestMiniHPTSuiteWiring:
         )
         rep = meta["target_distribution_report"]
         assert any("heavy_tail" in p for p in rep["pathologies"])
-        # The recommendation table itself must still contain the huber suggestion;
-        # the merge preserved user objective but the recommendation is recorded.
+        # The recommendation table itself must still contain the huber suggestion; the merge preserved user objective but the recommendation is recorded.
         assert rep["knob_overrides"].get("lgb_kwargs", {}).get("objective") == "huber"

@@ -2,12 +2,10 @@
 
 Iter 85 mechanism. Geometric agent's #3 ranked.
 
-For binary: per train row compute geodesic distance to nearest opposite-class train row via kNN graph
-(k=10) shortest path (scipy.sparse.csgraph.dijkstra). For each query: K NN train rows in raw X, aggregate
-their geodesic distances. 5 features.
+For binary: per train row compute geodesic distance to nearest opposite-class train row via kNN graph (k=10) shortest path (scipy.sparse.csgraph.dijkstra). For
+each query: K NN train rows in raw X, aggregate their geodesic distances. 5 features.
 
-For regression: same but distance = to nearest top-quintile y train row from each bottom-quintile y row,
-and vice versa.
+For regression: same but distance = to nearest top-quintile y train row from each bottom-quintile y row, and vice versa.
 """
 from __future__ import annotations
 
@@ -30,9 +28,8 @@ _SOURCE_EDGE = 1e-12
 def _min_geodesic_from_sources(graph: csr_matrix, sources: np.ndarray) -> np.ndarray:
     """Return, for each node of ``graph``, its shortest-path distance to the nearest of ``sources``.
 
-    A virtual node is joined to every source by ``_SOURCE_EDGE`` and one Dijkstra run from it gives all the minima at once, so the
-    cost is O(nodes) rather than the O(sources x nodes) matrix a per-source run would return. ``inf`` stays ``inf`` for nodes no
-    source reaches.
+    A virtual node is joined to every source by ``_SOURCE_EDGE`` and one Dijkstra run from it gives all the minima at once, so the cost is O(nodes) rather than the
+    O(sources x nodes) matrix a per-source run would return. ``inf`` stays ``inf`` for nodes no source reaches.
     """
     n = graph.shape[0]
     coo = graph.tocoo()
@@ -85,11 +82,9 @@ def compute_geodesic_kgraph_features(
             Xt_s = Xt
             Xq_s = Xq
         n_t = Xt_s.shape[0]
-        # Build kNN graph on train. Query a fit-on-itself index at n_neighbors=k_eff+1 and drop the
-        # self-match (first column, distance 0) -- matching the sibling files' convention
-        # (local_density_gradient.py, spectral_attention.py's _build_knn_graph). Without the +1/drop,
-        # self occupies one of the k_graph slots, silently weakening graph connectivity to only
-        # k_graph-1 real neighbors per row.
+        # Build kNN graph on train. Query a fit-on-itself index at n_neighbors=k_eff+1 and drop the self-match (first column, distance 0) -- matching the sibling files'
+        # convention (local_density_gradient.py, spectral_attention.py's _build_knn_graph). Without the +1/drop, self occupies one of the k_graph slots, silently
+        # weakening graph connectivity to only k_graph-1 real neighbors per row.
         k_eff = min(k_graph, n_t - 1)
         nn_graph = NearestNeighbors(n_neighbors=k_eff + 1, n_jobs=-1).fit(Xt_s)
         dists, idxs = nn_graph.kneighbors(Xt_s)
@@ -118,10 +113,9 @@ def compute_geodesic_kgraph_features(
             finite_max = float(min_geo_per_train[np.isfinite(min_geo_per_train)].max()) if np.any(np.isfinite(min_geo_per_train)) else 1.0
             min_geo_per_train = np.where(np.isfinite(min_geo_per_train), min_geo_per_train, finite_max).astype(np.float32)
         else:
-            # No source rows survived (empty target class / bottom quintile after a fold split) --
-            # 1e6 ("very far"), matching the sentinel-for-empty-subset convention used consistently
-            # elsewhere in this package (_knn_helper.py, active_virtual.py, adasyn_smote.py, etc.).
-            # 0.0 ("very close") was the opposite of every other empty-subset fallback in the package.
+            # No source rows survived (empty target class / bottom quintile after a fold split) -- 1e6 ("very far"), matching the sentinel-for-empty-subset convention used
+            # consistently elsewhere in this package (_knn_helper.py, active_virtual.py, adasyn_smote.py, etc.). 0.0 ("very close") was the opposite of every other
+            # empty-subset fallback in the package.
             min_geo_per_train = np.full(n_t, 1e6, dtype=np.float32)
 
         # For each query, find K NN in train (raw X), aggregate min_geo_per_train.

@@ -1,10 +1,8 @@
 """Full predictive-distribution composite + proper scoring (CRPS).
 
-``CompositeDistributionEstimator`` turns the per-quantile composite into a full
-predictive distribution. It fits a :class:`CompositeQuantileEstimator` at a DENSE
-grid of quantile levels (default ``0.05 .. 0.95`` in 0.05 steps) with the same
-non-crossing guarantee, then exposes the standard UQ surface built ON TOP of that
-quantile representation:
+``CompositeDistributionEstimator`` turns the per-quantile composite into a full predictive distribution. It fits a :class:`CompositeQuantileEstimator` at a
+DENSE grid of quantile levels (default ``0.05 .. 0.95`` in 0.05 steps) with the same non-crossing guarantee, then exposes the standard UQ surface built ON TOP
+of that quantile representation:
 
 - :meth:`predict_quantile` -- thin pass-through to the fitted quantile heads.
 - :meth:`predict_cdf` -- the step-CDF implied by the predicted quantiles: at a
@@ -20,22 +18,16 @@ quantile representation:
   STRICTLY PROPER score, so a sharper-yet-calibrated heteroscedastic distribution
   beats a wide homoscedastic one.
 
-Reuse. ALL quantile logic (per-head pinball alpha wiring, the transform
-fit/inverse, the domain filtering, the non-crossing sort) lives in
+Reuse. ALL quantile logic (per-head pinball alpha wiring, the transform fit/inverse, the domain filtering, the non-crossing sort) lives in
 :class:`CompositeQuantileEstimator` and is NOT duplicated here -- this class holds
-one as ``quantile_estimator_`` and only adds the distribution-level surface
-(CDF / sampling / CRPS) on top of its ``predict_quantile`` output.
+one as ``quantile_estimator_`` and only adds the distribution-level surface (CDF / sampling / CRPS) on top of its ``predict_quantile`` output.
 
-Memory. No frame copy: ``predict_quantile`` already pulls the narrow base column
-via the inner heads; this class operates only on the resulting ``(n, K)`` quantile
-matrix (small -- K levels, never the feature frame). The CRPS pinball integral is
-a vectorised numpy reduction over that matrix.
+Memory. No frame copy: ``predict_quantile`` already pulls the narrow base column via the inner heads; this class operates only on the resulting ``(n, K)``
+quantile matrix (small -- K levels, never the feature frame). The CRPS pinball integral is a vectorised numpy reduction over that matrix.
 
 cProfile (fit + crps, n=20k x 2 cols, K=19 dense levels, stub inner): the wrapper
-work outside the K inner fits is the single ``predict_quantile`` call plus a
-vectorised ``(n, K)`` pinball reduction -- <1 ms combined; cost is the K inner
-boosting fits, already parallel inside the inner. No actionable wrapper-side
-speedup (mirrors the quantile estimator's profile note).
+work outside the K inner fits is the single ``predict_quantile`` call plus a vectorised ``(n, K)`` pinball reduction -- <1 ms combined; cost is the K inner
+boosting fits, already parallel inside the inner. No actionable wrapper-side speedup (mirrors the quantile estimator's profile note).
 """
 from __future__ import annotations
 
@@ -53,10 +45,8 @@ from .quantile import CompositeQuantileEstimator
 def _interp_rows_shared_x(u: np.ndarray, levels: np.ndarray, qmat: np.ndarray, out: np.ndarray) -> np.ndarray:
     """Per-row linear interpolation with a SHARED, ascending x-grid ``levels``.
 
-    Reproduces ``np.interp(u[i], levels, qmat[i])`` for every row (flat-held
-    below/above the endpoints), FP-equivalent to ~1e-15. Because ``levels`` is
-    shared across rows the whole (n_rows, n) transform runs in one njit dispatch
-    instead of an n_rows-long Python loop over ``np.interp`` (2-3x).
+    Reproduces ``np.interp(u[i], levels, qmat[i])`` for every row (flat-held below/above the endpoints), FP-equivalent to ~1e-15. Because ``levels`` is shared
+    across rows the whole (n_rows, n) transform runs in one njit dispatch instead of an n_rows-long Python loop over ``np.interp`` (2-3x).
     """
     n_rows, n = u.shape
     K = levels.shape[0]
@@ -88,11 +78,9 @@ def _interp_rows_shared_x(u: np.ndarray, levels: np.ndarray, qmat: np.ndarray, o
 def _step_cdf_rows(qmat: np.ndarray, levels: np.ndarray, t: np.ndarray, out: np.ndarray) -> np.ndarray:
     """Per-row step-CDF at a SHARED query grid ``t``, without materializing an (n, K, G) dense array.
 
-    ``qmat`` rows are ascending (non-crossing quantiles), so for each row the count of quantile values
-    ``<= t[j]`` (binary search, since the row is sorted) directly gives the satisfied-level index: the
-    step-CDF value is ``levels[count-1]`` (or 0.0 if no quantile is <= t[j]). One njit dispatch does the
-    whole (n_rows, len(t)) grid in O(n*G*log K) time and O(n*G) output memory instead of the
-    O(n*K*G) broadcast comparison array the plain-numpy form would need.
+    ``qmat`` rows are ascending (non-crossing quantiles), so for each row the count of quantile values ``<= t[j]`` (binary search, since the row is sorted) directly
+    gives the satisfied-level index: the step-CDF value is ``levels[count-1]`` (or 0.0 if no quantile is <= t[j]). One njit dispatch does the whole (n_rows, len(t))
+    grid in O(n*G*log K) time and O(n*G) output memory instead of the O(n*K*G) broadcast comparison array the plain-numpy form would need.
     """
     n_rows, K = qmat.shape
     G = t.shape[0]
@@ -115,8 +103,7 @@ def _step_cdf_rows(qmat: np.ndarray, levels: np.ndarray, t: np.ndarray, out: np.
 
 logger = logging.getLogger(__name__)
 
-# Dense default grid: 0.05 .. 0.95 step 0.05 (19 levels). Symmetric, includes the
-# 0.5 median, gives a fine enough quantile mesh that the pinball-integral CRPS is
+# Dense default grid: 0.05 .. 0.95 step 0.05 (19 levels). Symmetric, includes the 0.5 median, gives a fine enough quantile mesh that the pinball-integral CRPS is
 # a close approximation of the continuous CRPS while keeping K inner fits modest.
 # Known truncation (audit 35-F28, documented choice): the grid spans 0.05 .. 0.95, so sample() holds draws flat outside Q(0.05)..Q(0.95) and
 # crps() omits the [0, 0.05] and [0.95, 1] mass. Adding 0.001 / 0.999 costs two more inner fits and is noisy on small samples, so the default
@@ -141,17 +128,15 @@ class CompositeDistributionEstimator(RegressorMixin, BaseEstimator):
     Parameters
     ----------
     base_estimator
-        Unfitted pinball-capable inner prototype (LightGBM ``objective='quantile'``
-        / XGBoost ``reg:quantileerror`` / sklearn ``QuantileRegressor``). Cloned
-        once per dense quantile level by the inner
+        Unfitted pinball-capable inner prototype (LightGBM ``objective='quantile'`` / XGBoost ``reg:quantileerror`` / sklearn ``QuantileRegressor``). Cloned once per
+        dense quantile level by the inner
         :class:`CompositeQuantileEstimator`.
     transform_name, base_column, base_columns, group_column,
     fallback_predict, drop_invalid_rows, enforce_non_crossing
         Forwarded verbatim to :class:`CompositeQuantileEstimator`.
     quantiles
-        Ascending dense grid of levels in (0, 1). Default ``0.05 .. 0.95`` step
-        0.05 (19 levels). A denser grid sharpens the CRPS integral at the cost of
-        more inner fits.
+        Ascending dense grid of levels in (0, 1). Default ``0.05 .. 0.95`` step 0.05 (19 levels). A denser grid sharpens the CRPS integral at the cost of more inner
+        fits.
 
     Attributes set at fit
     ---------------------
@@ -197,9 +182,7 @@ class CompositeDistributionEstimator(RegressorMixin, BaseEstimator):
     ) -> "CompositeDistributionEstimator":
         """Fit the dense quantile composite that backs the distribution.
 
-        Delegates entirely to :class:`CompositeQuantileEstimator` (one inner per
-        dense level on the transform ``T``, non-crossing enforced). Returns
-        ``self``.
+        Delegates entirely to :class:`CompositeQuantileEstimator` (one inner per dense level on the transform ``T``, non-crossing enforced). Returns ``self``.
         """
         if self.base_estimator is None:
             raise ValueError("CompositeDistributionEstimator: base_estimator must not be None.")
@@ -258,14 +241,10 @@ class CompositeDistributionEstimator(RegressorMixin, BaseEstimator):
     def predict_cdf(self, X: Any, y_grid: Sequence[float]) -> np.ndarray:
         """Step-CDF implied by the predicted quantiles, evaluated at ``y_grid``.
 
-        Returns an ``(n_samples, len(y_grid))`` matrix where entry ``[i, j]`` is
-        the predicted ``F_i(y_grid[j])`` -- the probability the i-th sample's
-        target is ``<= y_grid[j]``. The CDF is the right-continuous step function
-        defined by the predicted quantiles: ``F(t)`` equals the LARGEST fitted
-        quantile LEVEL whose predicted VALUE ``Q(level) <= t`` (and 0 below the
-        lowest predicted quantile). This is monotone non-decreasing in ``t`` by
-        construction (the quantile values are non-crossing / sorted ascending per
-        row), so the returned rows are valid CDFs.
+        Returns an ``(n_samples, len(y_grid))`` matrix where entry ``[i, j]`` is the predicted ``F_i(y_grid[j])`` -- the probability the i-th sample's target is ``<=
+        y_grid[j]``. The CDF is the right-continuous step function defined by the predicted quantiles: ``F(t)`` equals the LARGEST fitted quantile LEVEL whose predicted
+        VALUE ``Q(level) <= t`` (and 0 below the lowest predicted quantile). This is monotone non-decreasing in ``t`` by construction (the quantile values are
+        non-crossing / sorted ascending per row), so the returned rows are valid CDFs.
         """
         self._check_fitted()
         # The binary search below needs ascending rows. Sorting here makes predict_cdf correct whatever enforce_non_crossing
@@ -273,11 +252,9 @@ class CompositeDistributionEstimator(RegressorMixin, BaseEstimator):
         qmat = np.ascontiguousarray(np.sort(np.asarray(self._quantile_matrix(X), dtype=np.float64), axis=1))  # (n, K), ascending per row
         levels = np.ascontiguousarray(self.quantiles_, dtype=np.float64)  # (K,), ascending
         t = np.ascontiguousarray(np.asarray(y_grid, dtype=np.float64).reshape(-1))  # (G,)
-        # For each (row i, query j): count fitted quantiles with value <= t_j (binary search on the
-        # row, since rows are sorted ascending), take the level of the highest such. A dense (n, K, G)
-        # broadcast comparison array (the prior form) is an unguarded O(n*K*G) allocation -- tens of GB
-        # at realistic large-n plus a moderately fine y_grid; the njit kernel does the same computation
-        # in O(n*G) output memory.
+        # For each (row i, query j): count fitted quantiles with value <= t_j (binary search on the row, since rows are sorted ascending), take the level of the highest
+        # such. A dense (n, K, G) broadcast comparison array (the prior form) is an unguarded O(n*K*G) allocation -- tens of GB at realistic large-n plus a moderately
+        # fine y_grid; the njit kernel does the same computation in O(n*G) output memory.
         out = np.empty((qmat.shape[0], t.shape[0]), dtype=np.float64)
         cdf = _step_cdf_rows(qmat, levels, t, out)
         return np.asarray(cdf)
@@ -290,13 +267,10 @@ class CompositeDistributionEstimator(RegressorMixin, BaseEstimator):
     ) -> np.ndarray:
         """Draw ``n`` samples per row via inverse-CDF (quantile-function) sampling.
 
-        Returns an ``(n_samples, n)`` matrix of draws. For each draw we sample
-        ``u ~ U(0, 1)`` and read off the predicted quantile at level ``u`` by
-        LINEAR INTERPOLATION of that row's quantile function in the level domain
-        (``np.interp`` over the fitted ``(level, value)`` knots, with the endpoints
-        held flat below/above the lowest/highest fitted level). This is the
-        standard probability-integral-transform sampler: ``Q(U) ~ F`` when ``U`` is
-        uniform, so the draws follow the predicted distribution.
+        Returns an ``(n_samples, n)`` matrix of draws. For each draw we sample ``u ~ U(0, 1)`` and read off the predicted quantile at level ``u`` by LINEAR
+        INTERPOLATION of that row's quantile function in the level domain (``np.interp`` over the fitted ``(level, value)`` knots, with the endpoints held flat
+        below/above the lowest/highest fitted level). This is the standard probability-integral-transform sampler: ``Q(U) ~ F`` when ``U`` is uniform, so the draws
+        follow the predicted distribution.
         """
         self._check_fitted()
         if n <= 0:
@@ -307,8 +281,7 @@ class CompositeDistributionEstimator(RegressorMixin, BaseEstimator):
         n_rows = qmat.shape[0]
         u = rng.random((n_rows, n))  # (n_rows, n) in [0, 1)
         out = np.empty((n_rows, n), dtype=np.float64)
-        # levels (the x-grid) is shared across rows, so one njit dispatch does the
-        # whole (n_rows, n) PIT inversion instead of an n_rows-long np.interp loop.
+        # levels (the x-grid) is shared across rows, so one njit dispatch does the whole (n_rows, n) PIT inversion instead of an n_rows-long np.interp loop.
         levels_f = np.ascontiguousarray(levels, dtype=np.float64)
         qmat_f = np.ascontiguousarray(qmat, dtype=np.float64)
         return np.asarray(_interp_rows_shared_x(u, levels_f, qmat_f, out))
@@ -323,17 +296,14 @@ class CompositeDistributionEstimator(RegressorMixin, BaseEstimator):
 
         ``CRPS(F_i, y_i) = sum_k w_k * rho_{q_k}(y_i - Q_i(q_k))`` with ``w_k = 2 * (cell width of q_k)``
 
-        where ``rho_q(u) = u * (q - 1{u < 0})`` is the pinball (quantile) loss and
-        ``{q_k}`` is the fitted level grid. The cell width comes from the midpoints between neighbouring levels (see
-        ``_crps_cell_weights``), so the sum converges to the integral form ``2 * integral_0^1 pinball_q dq`` = the CRPS on any grid.
-        Lower is better; the score is strictly proper, so a calibrated SHARP
-        distribution scores below a wider one on the same data.
+        where ``rho_q(u) = u * (q - 1{u < 0})`` is the pinball (quantile) loss and ``{q_k}`` is the fitted level grid. The cell width comes from the midpoints between
+        neighbouring levels (see ``_crps_cell_weights``), so the sum converges to the integral form ``2 * integral_0^1 pinball_q dq`` = the CRPS on any grid. Lower is
+        better; the score is strictly proper, so a calibrated SHARP distribution scores below a wider one on the same data.
 
         Parameters
         ----------
         reduce : {"mean", "none"}
-            ``"mean"`` (default) returns the scalar mean CRPS over rows; ``"none"``
-            returns the per-row ``(n_samples,)`` vector.
+            ``"mean"`` (default) returns the scalar mean CRPS over rows; ``"none"`` returns the per-row ``(n_samples,)`` vector.
         """
         self._check_fitted()
         qmat = self._quantile_matrix(X)  # (n, K)

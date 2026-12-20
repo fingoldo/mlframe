@@ -26,6 +26,7 @@ from ._numba_utils_shuffle import bounded, next_state, seed_state
 from mlframe.feature_selection.filters._family_columns_dedupe import unique_columns
 from mlframe._numba_parallel_guard import parallel_kernel_entry
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
+import numba
 from numba import njit, prange
 
 from ._family_codes_njit import quantile_codes_block
@@ -42,6 +43,7 @@ from ._family_maxt_null_v2_njit import (
     null_max_bitsets_from_classes,
 )
 from mlframe.utils.array_shape import length_of
+from ._oom_retry import oom_resilient, reraise_oom
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -251,6 +253,29 @@ def _fill_permutations(idx: np.ndarray, base_seed: int) -> None:
             tmp = idx[r, i]
             idx[r, i] = idx[r, j]
             idx[r, j] = tmp
+
+
+def _fill_permutations_numpy(idx: np.ndarray, base_seed: int) -> None:
+    """The NumPy twin of ``_fill_permutations``: the same splitmix64-seeded xorshift Fisher-Yates, with every row stepped at once (row ``r`` is seeded ``base_seed + r``), so the interpreter pays ``n`` vectorised steps instead of ``m * n`` scalar ones. Bit-equal to the loop."""
+    m, n = idx.shape
+    if m == 0 or n == 0:
+        return
+    u = np.uint64
+    z = np.arange(m, dtype=np.uint64) + u(base_seed) + u(0x9E3779B97F4A7C15)
+    z = (z ^ (z >> u(30))) * u(0xBF58476D1CE4E5B9)
+    z = (z ^ (z >> u(27))) * u(0x94D049BB133111EB)
+    x = z ^ (z >> u(31))
+    x[x == 0] = 1
+    idx[:] = np.arange(n, dtype=idx.dtype)
+    rows = np.arange(m)
+    for i in range(n - 1, 0, -1):
+        x ^= x >> u(12)
+        x ^= x << u(25)
+        x ^= x >> u(27)
+        j = ((((x * u(2685821657736338717)) >> u(32)) * u(i + 1)) >> u(32)).astype(np.intp)
+        at_i = idx[:, i].copy()
+        idx[:, i] = idx[rows, j]
+        idx[rows, j] = at_i
 
 
 def _release_perm_block_cache() -> int:
@@ -569,6 +594,7 @@ def family_null_max(
     return out
 
 
+@oom_resilient
 def _device_bitsets(prep, n_x: np.ndarray, n: int):
     """The family's column bit sets on the device, or ``None`` when there is no usable device (the host bit sets then count)."""
     try:
@@ -578,6 +604,7 @@ def _device_bitsets(prep, n_x: np.ndarray, n: int):
 
         return DeviceBitsets(cp, prep, n_x, n)
     except Exception as exc:  # no cupy / no device / out of memory: the host kernel gives the same maxima
+        reraise_oom(exc)
         log_throttle(
             logging.getLogger("mlframe.feature_selection.filters.mrmr"),
             "_family_maxt_gate.device_bitsets_unavailable",
@@ -730,102 +757,8 @@ def family_maxt_pass_codes(
     return np.asarray(_family_flags(cols, nx, y_codes, n_y, observed, np.arange(observed.shape[0] + 1), alpha, n_perm, seed), dtype=np.bool_)
 
 
-# Analytic triage of a family before any permutation is drawn. The permutation test spends B x K x n histogram updates to learn what the G-test
-# tail already says when a candidate is far from the null: a pair family of 1944 columns at 10000 rows needed 4-7 s per block of 256 permutations
-# and 39 blocks to confirm candidates whose MI is 50-100 times the null maximum.
-#   pass  : Bonferroni over every column of the family, sum_j P(MI_j >= M) with the chi-square tail of 2*n*M at that column's degrees of freedom.
-#           The family maximum can exceed M only if some column does, so this bounds the exact maxT p-value from above; the pass margin below
-#           absorbs a tail error of that factor.
-#   fail  : the batch's own best column already exceeds its single-column tail by more than _ANALYTIC_FAIL_FACTOR x alpha. The family maximum is at
-#           least that column's null MI, so the exact exceedance rate is at least as large and the permutation test would reject.
-#   gray  : everything in between goes to the exact permutation test, as before.
-# Both bounds rest on the chi-square null of the plug-in MI, which needs dense tables: the family is triaged only when the average expected
-# count per cell is at least _ANALYTIC_DENSITY x the sparsity floor of the analytic null; sparse tables use the permutation test alone.
-_ANALYTIC_PASS_MARGIN = 0.01
-_ANALYTIC_FAIL_FACTOR = 3.0
-_ANALYTIC_DENSITY = 4.0
-
-
-@njit(cache=True, parallel=True, nogil=True)
-def _occupied_bins(cols: np.ndarray, n_x: np.ndarray) -> np.ndarray:
-    """Number of distinct codes present in every row of ``cols`` (k x n integer codes)."""
-    k = cols.shape[0]
-    n = cols.shape[1]
-    out = np.zeros(k, dtype=np.int64)
-    for j in prange(k):
-        seen = np.zeros(n_x[j], dtype=np.bool_)
-        c = 0
-        for i in range(n):
-            v = cols[j, i]
-            if not seen[v]:
-                seen[v] = True
-                c += 1
-        out[j] = c
-    return out
-
-
-def _analytic_triage(cols, n_x, y, n_y, observed, starts, alpha, inverse=None) -> "np.ndarray | None":
-    """Per-batch status from the chi-square null: +1 certified pass, -1 certified fail, 0 undecided; None when the analytic null does not apply.
-
-    ``starts`` are the batch boundaries into ``observed`` (batch b spans ``starts[b]:starts[b + 1]``). ``cols`` / ``n_x`` hold the DISTINCT columns of the family and ``inverse`` maps each column
-    of ``observed`` to its row in them (``None``: no repeated columns). The Bonferroni sum keeps counting every column of the family: the chi-square tail is an approximation, and the pass margin
-    was calibrated against that count (summing over the distinct columns only let the batches through that the exact test rejects).
-    """
-    from ._analytic_mi_null import analytic_null_enabled
-
-    if not analytic_null_enabled():
-        return None
-    n_rows = int(cols.shape[1])
-    if n_rows <= 0:
-        return None
-    with parallel_kernel_entry():
-        nx_occ = _occupied_bins(cols, n_x)
-    return _analytic_triage_core(n_rows, nx_occ, y, n_y, observed, starts, alpha, inverse)
-
-
-def _analytic_triage_core(n_rows, nx_occ, y, n_y, observed, starts, alpha, inverse=None) -> "np.ndarray | None":
-    """:func:`_analytic_triage` from the row count and the occupied-bin count of every distinct column, so a caller that holds the columns on the device needs no host copy of them."""
-    from ._analytic_mi_null import _chi2_sf, _min_expected_cell
-
-    ny_occ = int(np.count_nonzero(np.bincount(y, minlength=int(n_y))))
-    if ny_occ < 2 or n_rows <= 0:
-        return None
-    if n_rows / float(max(int(nx_occ.max()), 1) * ny_occ) < _ANALYTIC_DENSITY * _min_expected_cell():
-        return None
-    df_distinct = (nx_occ - 1) * (ny_occ - 1)
-    df = df_distinct if inverse is None else df_distinct[inverse]
-    starts = np.asarray(starts)
-    n_batches = len(starts) - 1
-    widths = np.diff(starts)
-    nonempty = widths > 0
-    best = np.zeros(n_batches, dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
-    best_df = np.zeros(n_batches, dtype=np.int64)
-    if bool(np.all(widths == 1)):
-        best[:] = observed
-        best_df[:] = df
-    else:
-        for b in np.flatnonzero(nonempty):
-            seg = observed[starts[b] : starts[b + 1]]
-            j = int(np.argmax(seg))
-            best[b] = seg[j]
-            best_df[b] = df[starts[b] + j]
-    g = 2.0 * n_rows * best
-    # Bonferroni upper bound: columns are grouped by their degrees of freedom (a handful of distinct values), constant columns never exceed M > 0.
-    p_bonf = np.zeros(n_batches, dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
-    for d in np.unique(df[df > 0]):
-        # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
-        tail = np.asarray(_chi2_sf(g, float(d)), dtype=np.float64)
-        p_bonf += float(np.count_nonzero(df == d)) * tail
-    p_single = np.ones(n_batches, dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
-    pos = nonempty & (best > 0.0) & (best_df > 0)
-    for d in np.unique(best_df[pos]):
-        sel = pos & (best_df == d)
-        # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
-        p_single[sel] = np.asarray(_chi2_sf(g[sel], float(d)), dtype=np.float64)
-    status = np.zeros(n_batches, dtype=np.int8)
-    status[pos & (p_bonf <= alpha * _ANALYTIC_PASS_MARGIN)] = 1
-    status[~pos | (p_single > alpha * _ANALYTIC_FAIL_FACTOR)] = -1
-    return status
+from ._family_maxt_analytic import _analytic_triage, _analytic_triage_core  # noqa: F401 - re-exported: the device twin and tests import them from here
+from ._numba_utils_shared import _occupied_bins  # noqa: F401 - re-exported: the stream, the device twin and tests import it from here
 
 
 def _permutation_pass_flags(cols, n_x, y, n_y, observed_max, alpha, n_perm, seed) -> np.ndarray:
@@ -930,10 +863,9 @@ def family_pass_batches(
 ) -> list:
     """Family-wise pass flags for several batches of candidate codes that form ONE family (e.g. every configuration of one pair).
 
-    ``batches`` is a list of rows x K_b integer code matrices. The null is the maximum MI over the WHOLE family under the same label permutations,
-    so a batch cannot pass merely because it was tested on its own. All columns of the family are scored in one kernel call per block of
-    permutations. Returns one bool per batch at ``alpha``: batches far from the null are decided by the chi-square triage, the rest by the
-    exact permutation test (see :func:`_family_flags`).
+    ``batches`` is a list of rows x K_b integer code matrices. The null is the maximum MI over the WHOLE family under the same label permutations, so a batch cannot
+    pass merely because it was tested on its own. All columns of the family are scored in one kernel call per block of permutations. Returns one bool per batch at
+    ``alpha``: batches far from the null are decided by the chi-square triage, the rest by the exact permutation test (see :func:`_family_flags`).
 
     Early rejection: when every undecided batch's best observed MI is at or below the median of the first ``FAMILY_PROBE_BLOCK`` null
     maxima, the remaining permutations are skipped and those batches are rejected.
@@ -964,6 +896,11 @@ def family_pass_batches(
     with parallel_kernel_entry():
         observed = mi_all_columns_njit(cols, n_x, y, n_y)
     return _family_flags(cols, n_x, y, n_y, observed, np.cumsum([0, *widths]), alpha, n_perm, seed, decide)
+
+
+if numba.config.DISABLE_JIT:  # the interpreter runs the per-row loop at Python speed (a 20000-row, 1000-permutation block is ~20 million scalar steps): the vectorised twin takes its name
+    _fill_permutations_loop = _fill_permutations
+    _fill_permutations = _fill_permutations_numpy
 
 
 __all__ = [

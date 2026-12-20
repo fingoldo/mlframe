@@ -1,16 +1,12 @@
 """Metrics-table compute + strongest-pick + overlay-plot for ``dummy_baselines``.
 
-Split out of ``dummy_baselines.py`` to keep the parent below the 1k-line
-monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports
-the moved entries so historical
-``from .dummy import plot_best_dummy_baseline_overlay``
-imports continue to resolve.
+Split out of ``dummy_baselines.py`` to keep the parent below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports the moved
+entries so historical ``from .dummy import plot_best_dummy_baseline_overlay`` imports continue to resolve.
 
 What lives here:
   - ``_compute_metrics_table`` (per-baseline metrics on val + test)
   - ``_pick_strongest`` (target-type-specific strongest-baseline selector)
-  - ``plot_best_dummy_baseline_overlay`` (single-figure overlay for the
-    strongest baseline)
+  - ``plot_best_dummy_baseline_overlay`` (single-figure overlay for the strongest baseline)
   - ``_safe_metric_for_title`` (title helper)
 """
 from __future__ import annotations
@@ -32,10 +28,8 @@ from mlframe.metrics.core import fast_roc_auc, fast_mean_absolute_error, fast_ro
 
 from ._dummy_baseline_compute import _safe_metric
 from ._dummy_report_type import BaselineReport
-# ``_has_signal`` lives in ``dummy_baselines.py``; imported lazily inside the
-# function bodies that use it to dodge the
-# ``dummy_baselines -> _dummy_metrics_pick_plot -> dummy_baselines`` import
-# cycle.
+# ``_has_signal`` lives in ``dummy_baselines.py``; imported lazily inside the function bodies that use it to dodge the ``dummy_baselines ->
+# _dummy_metrics_pick_plot -> dummy_baselines`` import cycle.
 from ._dummy_numba_kernels import _NUMBA_AVAILABLE
 from mlframe.utils.log_throttle import log_throttle
 if _NUMBA_AVAILABLE:
@@ -43,12 +37,9 @@ if _NUMBA_AVAILABLE:
 
 logger = logging.getLogger(__name__)
 
-# iter431: bind math.isfinite for per-row scalar checks below. np.isfinite
-# on a Python float pays the full numpy dispatcher (~1us / call) while
-# math.isfinite is a C float-only check (~0.13us / call, 7.5x). The
-# baseline-metrics loops iterate alphas/labels/baselines and aggregate
-# across baselines (~50 scalar checks per fit); same dispatcher pattern
-# that iter417 fixed in bootstrap.
+# iter431: bind math.isfinite for per-row scalar checks below. np.isfinite on a Python float pays the full numpy dispatcher (~1us / call) while math.isfinite is a
+# C float-only check (~0.13us / call, 7.5x). The baseline-metrics loops iterate alphas/labels/baselines and aggregate across baselines (~50 scalar checks per
+# fit); same dispatcher pattern that iter417 fixed in bootstrap.
 _isfinite = math.isfinite
 
 
@@ -94,11 +85,9 @@ def _classification_metrics_rows(val_preds: dict[str, np.ndarray], test_preds: d
 def _multilabel_metrics_rows(val_preds: dict[str, np.ndarray], test_preds: dict[str, np.ndarray], val_y: np.ndarray | None, test_y: np.ndarray | None, baseline_names: list[str]) -> list[dict[str, Any]]:
     """Macro and micro log-loss row per baseline and split for multilabel targets."""
     rows: list[dict[str, Any]] = []
-    # ``y`` (val_y / test_y) is the SAME ground-truth matrix for every baseline -- only
-    # the per-baseline predictions ``p`` differ. The int64-cast + contiguity copy below
-    # was previously re-run once per baseline x split (len(baseline_names) x 2 redundant
-    # full-array copies of the SAME y); hoisted out of the baseline loop so each split's
-    # ``y`` is cast exactly once regardless of how many dummy baselines are being scored.
+    # ``y`` (val_y / test_y) is the SAME ground-truth matrix for every baseline -- only the per-baseline predictions ``p`` differ. The int64-cast + contiguity copy
+    # below was previously re-run once per baseline x split (len(baseline_names) x 2 redundant full-array copies of the SAME y); hoisted out of the baseline loop so
+    # each split's ``y`` is cast exactly once regardless of how many dummy baselines are being scored.
     _y_int_by_split = {
         "val": np.ascontiguousarray(val_y, dtype=np.int64) if val_y is not None and val_y.ndim == 2 else None,
         "test": np.ascontiguousarray(test_y, dtype=np.int64) if test_y is not None and test_y.ndim == 2 else None,
@@ -119,9 +108,7 @@ def _multilabel_metrics_rows(val_preds: dict[str, np.ndarray], test_preds: dict[
                         macro = float(_numba_macro_log_loss(y_int, p_arr, n, K))
                         micro = float(_numba_micro_log_loss(y_int, p_arr, n, K))
                     except (TypeError, ValueError, FloatingPointError, RuntimeError) as _ll_exc:
-                        # Numba kernel rejects non-contiguous / wrong-dtype input
-                        # with TypeError; ValueError on shape mismatch. Fall back
-                        # to NaN so the metric row still emits.
+                        # Numba kernel rejects non-contiguous / wrong-dtype input with TypeError; ValueError on shape mismatch. Fall back to NaN so the metric row still emits.
                         logger.debug(
                             "[dummy-baselines] numba log_loss kernel fallback: %s: %s",
                             type(_ll_exc).__name__, _ll_exc,
@@ -201,8 +188,7 @@ def _compute_metrics_table(
     baseline_names = sorted(set(val_preds.keys()) | set(test_preds.keys()))
 
     if target_type == "quantile_regression" and extras is not None and extras.get("quantile_alphas"):
-        # Per-alpha pinball-loss table. Predictions are 2D (N, K). Headline =
-        # mean pinball over non-boundary alpha (alpha in [0.05, 0.95]).
+        # Per-alpha pinball-loss table. Predictions are 2D (N, K). Headline = mean pinball over non-boundary alpha (alpha in [0.05, 0.95]).
         alphas = list(extras["quantile_alphas"])
         primary_metric = "val_pinball_mean"
         non_boundary_idx = [i for i, a in enumerate(alphas) if 0.05 <= a <= 0.95]
@@ -317,17 +303,12 @@ def _pick_strongest(
     else:
         return None, None
 
-    # delegate metric direction to the central registry
-    # dispatcher instead of an ad-hoc whitelist that missed common
-    # higher-is-better classification metrics (val_AUC, val_F1,
-    # val_accuracy, val_R2, val_AP, val_precision, val_recall) -- those
-    # would otherwise pick the WORST baseline as strongest via idxmin.
+    # delegate metric direction to the central registry dispatcher instead of an ad-hoc whitelist that missed common higher-is-better classification metrics (val_AUC,
+    # val_F1, val_accuracy, val_R2, val_AP, val_precision, val_recall) -- those would otherwise pick the WORST baseline as strongest via idxmin.
     from ..metrics_registry import metric_name_higher_is_better as _mhb
     _direction = _mhb(primary_metric)
     if _direction is None:
-        # Unknown metric: WARN and default to "minimize" (the prior
-        # behaviour for unknowns); the operator should register the
-        # metric to get the right direction.
+        # Unknown metric: WARN and default to "minimize" (the prior behaviour for unknowns); the operator should register the metric to get the right direction.
         logger.warning(
             "_pick_strongest: cannot determine direction for primary_metric=%r; " "defaulting to minimize=True. Register via metrics_registry to fix.",
             primary_metric,
@@ -338,11 +319,9 @@ def _pick_strongest(
     metric_col = eligible[ref_metric].dropna()
     if metric_col.empty:
         return None, None
-    # Deterministic tiebreaker: when two baselines share the optimum metric
-    # value, pick the alphabetically first name. ``idxmin/idxmax`` resolve
-    # ties by first-occurrence in DataFrame order, which is sensitive to the
-    # insertion order chosen by upstream dispatchers; alphabetical ordering
-    # is reproducible across reruns and across dispatcher refactors.
+    # Deterministic tiebreaker: when two baselines share the optimum metric value, pick the alphabetically first name. ``idxmin/idxmax`` resolve ties by
+    # first-occurrence in DataFrame order, which is sensitive to the insertion order chosen by upstream dispatchers; alphabetical ordering is reproducible across
+    # reruns and across dispatcher refactors.
     if minimize:
         best = float(metric_col.min())
         tied = sorted(metric_col.index[metric_col == best].tolist())
@@ -366,9 +345,8 @@ def _pick_strongest(
     return strongest, ts_period_used
 
 
-# The single-figure baseline overlay below is opt-in via DummyBaselinesConfig.overlay_plot
-# (default off); compute_dummy_baselines is the single call site that renders it. The standard
-# report_model_perf pipeline (DummyBaselinesConfig.plot_strongest) covers the floor by default.
+# The single-figure baseline overlay below is opt-in via DummyBaselinesConfig.overlay_plot (default off); compute_dummy_baselines is the single call site that
+# renders it. The standard report_model_perf pipeline (DummyBaselinesConfig.plot_strongest) covers the floor by default.
 
 
 def _draw_regression_overlay(
@@ -437,9 +415,7 @@ def _draw_regression_overlay(
 
 def _draw_classification_overlay(_plt: Any, report: BaselineReport, figsize: tuple[float, float], sv: Any) -> Any:
     """Single-panel class-prior bar overlay for classification baselines; returns the figure."""
-    # Classification: single-panel bar of class-prior probabilities
-    # for the strongest baseline (typically ``majority`` /
-    # ``stratified_random``).
+    # Classification: single-panel bar of class-prior probabilities for the strongest baseline (typically ``majority`` / ``stratified_random``).
     fig, ax = _plt.subplots(1, 1, figsize=(figsize[0] / 2, figsize[1]), constrained_layout=True)
     # Pull P(y=k) from the strongest baseline's val predictions.
     if sv is not None and sv.ndim == 1:
@@ -484,10 +460,8 @@ def _finish_overlay(fig: Any, _plt: Any, report: BaselineReport, save_path: str 
                 "failed: %s", report.target_name, _save_err,
             )
 
-    # Inline display in Jupyter (mirrors the fix shipped in
-    # feature_importance.plot_feature_importance -- use IPython.display
-    # so the chart shows up even when the global matplotlib backend is
-    # Agg).
+    # Inline display in Jupyter (mirrors the fix shipped in feature_importance.plot_feature_importance -- use IPython.display so the chart shows up even when the
+    # global matplotlib backend is Agg).
     if show:
         try:
             _in_kernel = bool(__IPYTHON__)  # type: ignore[name-defined]
@@ -497,12 +471,8 @@ def _finish_overlay(fig: Any, _plt: Any, report: BaselineReport, save_path: str 
             try:
                 from IPython.display import display as _ipy_display
                 _ipy_display(fig)
-                # Close right after inline display: IPython has already
-                # serialised the figure to the kernel display channel,
-                # so the pyplot-registry reference is dead weight.
-                # Leaving it alive causes the inline backend's end-of-
-                # cell auto-flush to re-render the figure (a "crowd of
-                # plots" double-render).
+                # Close right after inline display: IPython has already serialised the figure to the kernel display channel, so the pyplot-registry reference is dead weight.
+                # Leaving it alive causes the inline backend's end-of-cell auto-flush to re-render the figure (a "crowd of plots" double-render).
                 _plt.close(fig)
             except Exception as e:
                 logger.debug("IPython inline display failed, falling back to plt.show(): %s", e)
@@ -527,28 +497,20 @@ def plot_best_dummy_baseline_overlay(
 ) -> Any | None:
     """Pre-training overlay for the strongest dummy baseline.
 
-    Renders, in one figure, the visual floor your trained models will
-    be measured against:
+    Renders, in one figure, the visual floor your trained models will be measured against:
 
-    * **Left** (regression / quantile): predictions-vs-actual scatter
-      for val + test with the diagonal y=x reference.
-    * **Right** (regression / quantile): residual histogram (val + test
-      overlaid).
-    * **Classification** falls back to a class-prior bar (one panel)
-      since the canonical "scatter" is meaningless for class labels.
+    * **Left** (regression / quantile): predictions-vs-actual scatter for val + test with the diagonal y=x reference.
+    * **Right** (regression / quantile): residual histogram (val + test overlaid).
+    * **Classification** falls back to a class-prior bar (one panel) since the canonical "scatter" is meaningless for class labels.
 
-    The strongest baseline's val/test predictions are pulled from
-    ``report.extras["strongest_val_preds"]`` / ``["strongest_test_preds"]``
-    (populated by ``compute_dummy_baselines``).
+    The strongest baseline's val/test predictions are pulled from ``report.extras["strongest_val_preds"]`` / ``["strongest_test_preds"]`` (populated by
+    ``compute_dummy_baselines``).
 
-    Renders inline in Jupyter via ``IPython.display`` (works regardless
-    of matplotlib backend) and saves PNG to ``save_path`` if given.
-    Returns the ``matplotlib.figure.Figure`` so the caller can take
-    further action; returns ``None`` when the report has no plottable
-    content (no strongest baseline, no val/test y, etc.).
+    Renders inline in Jupyter via ``IPython.display`` (works regardless of matplotlib backend) and saves PNG to ``save_path`` if given. Returns the
+    ``matplotlib.figure.Figure`` so the caller can take further action; returns ``None`` when the report has no plottable content (no strongest baseline, no
+    val/test y, etc.).
 
-    Opt-in via ``DummyBaselinesConfig.overlay_plot`` (default off); when enabled it shows the
-    no-model floor before sinking compute into XGB/CB/LGB.
+    Opt-in via ``DummyBaselinesConfig.overlay_plot`` (default off); when enabled it shows the no-model floor before sinking compute into XGB/CB/LGB.
     """
     import matplotlib.pyplot as _plt
     if report.strongest is None:
@@ -569,9 +531,8 @@ def plot_best_dummy_baseline_overlay(
         "regression", "quantile_regression",
     )
 
-    # Sample big arrays to keep render fast on millions of rows. random_state defaults to 0 (preserving
-    # the prior hardcoded behavior when the caller doesn't thread config.random_state through) -- display-
-    # only, low practical impact, but the same unparameterized-seed pattern as F9.
+    # Sample big arrays to keep render fast on millions of rows. random_state defaults to 0 (preserving the prior hardcoded behavior when the caller doesn't thread
+    # config.random_state through) -- display-only, low practical impact, but the same unparameterized-seed pattern as F9.
     rng = np.random.default_rng(random_state)
     plot_sample = 20_000
 
@@ -597,8 +558,7 @@ def plot_best_dummy_baseline_overlay(
 
 
 def _safe_metric_for_title(report: BaselineReport) -> str:
-    """Pull the strongest baseline's primary metric value as a short
-    string for the chart title. Falls back to '?' on lookup error."""
+    """Pull the strongest baseline's primary metric value as a short string for the chart title. Falls back to '?' on lookup error."""
     try:
         col = report.primary_metric
         val = report.table.loc[report.strongest, col]

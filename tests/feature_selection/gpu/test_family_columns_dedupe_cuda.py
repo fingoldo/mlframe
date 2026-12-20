@@ -59,3 +59,35 @@ def test_codes_the_device_does_not_take_go_back_to_the_host():
     assert unique_columns_device(cp, cp.asarray(cols)) is False
     cols[0, 0] = MAX_CODES
     assert unique_columns_device(cp, cp.asarray(cols)) is False
+
+
+def test_only_scalars_and_the_int32_inverse_cross_the_bus():
+    """The hashes are grouped on the device: an all-distinct family reads back scalars only, a family with repeats adds the (k,) int32 inverse and nothing per hash."""
+    from mlframe.feature_selection.filters._gpu_strict_fe import residency_audit
+
+    rng = np.random.default_rng(4)
+    distinct = cp.asarray(rng.integers(0, 9, (400, 3000)).astype(np.int8))
+    with residency_audit() as rep:
+        assert unique_columns_device(cp, distinct) is None
+    assert sum(rep.d2h) <= 64, rep.summary()
+    cols = _family(400, 3000, 7, 5, np.int8)
+    with residency_audit() as rep:
+        dev = unique_columns_device(cp, cp.asarray(cols))
+    assert dev is not None and dev is not False
+    assert sum(rep.d2h) <= 4 * 400 + 64, rep.summary()
+
+
+def test_a_device_failure_declines_the_grouping_without_copying_the_matrix(monkeypatch):
+    """A device failure (here the hash launch) gives ``None``: the family is scored ungrouped, and the (k, n) matrix never crosses for a host comparison."""
+    from mlframe.feature_selection.filters import _family_columns_dedupe_cuda as D
+    from mlframe.feature_selection.filters._gpu_strict_fe import residency_audit
+
+    def _fail(*_a, **_k):
+        """Raises the device failure the grouping must survive."""
+        raise cp.cuda.memory.OutOfMemoryError(1 << 30, 0)
+
+    monkeypatch.setattr(D, "typed_module", _fail)
+    cols = cp.asarray(_family(400, 3000, 7, 6, np.int8))
+    with residency_audit() as rep:
+        assert unique_columns_device(cp, cols) is None
+    assert sum(rep.d2h) <= 64, rep.summary()

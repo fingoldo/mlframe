@@ -1,12 +1,9 @@
 """Bench: replace the SVD-based ``np.linalg.lstsq`` log-log R/S fit in
-``compute_hurst_exponent`` (hurst.py:~150) with the closed-form 2-parameter OLS
-(slope/intercept via the covariance normal equations).
+``compute_hurst_exponent`` (hurst.py:~150) with the closed-form 2-parameter OLS (slope/intercept via the covariance normal equations).
 
-The fit is a single-regressor linear model ``y = h*xv + c`` (xv=log10(window_sizes),
-y=log10(rs)). ``np.linalg.lstsq`` solves it via a full SVD of an (M x 2) design matrix
-plus a vstack/transpose to assemble that matrix -- vastly over-powered for 2 unknowns.
-The closed form ``h = cov(xv,y)/var(xv); c = mean(y)-h*mean(xv)`` is the SAME OLS
-solution, with no SVD, no design-matrix allocation, no ones-column.
+The fit is a single-regressor linear model ``y = h*xv + c`` (xv=log10(window_sizes), y=log10(rs)). ``np.linalg.lstsq`` solves it via a full SVD of an (M x 2)
+design matrix plus a vstack/transpose to assemble that matrix -- vastly over-powered for 2 unknowns. The closed form ``h = cov(xv,y)/var(xv); c =
+mean(y)-h*mean(xv)`` is the SAME OLS solution, with no SVD, no design-matrix allocation, no ones-column.
 
 Run:
     python -m mlframe.feature_engineering._benchmarks.bench_hurst_lstsq_closed_form

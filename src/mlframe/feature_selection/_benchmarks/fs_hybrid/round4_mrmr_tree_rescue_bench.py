@@ -1,12 +1,10 @@
 """Round-4 #1 (biggest unsolved): fix MRMR-STANDALONE's selection-gate collapse with a tree-importance RESCUE.
 
-CONFIRMED root cause (agent B + MDLP diag + FE-cap bench): MRMR's marginal-MI greedy under-selects to <=3 on
-interaction-heavy data (madelon: lgbm 0.69 vs all-features 0.87) because the informative operands have ~0 marginal
-MI. It is the SELECTION gate, not FE or binning. The tree member fixed the HYBRID; standalone MRMR is still broken.
-Agent B showed injecting tree PRODUCTS into MRMR's FE fails (the greedy discards them). This tests a different
+CONFIRMED root cause (agent B + MDLP diag + FE-cap bench): MRMR's marginal-MI greedy under-selects to <=3 on interaction-heavy data (madelon: lgbm 0.69 vs
+all-features 0.87) because the informative operands have ~0 marginal MI. It is the SELECTION gate, not FE or binning. The tree member fixed the HYBRID;
+standalone MRMR is still broken. Agent B showed injecting tree PRODUCTS into MRMR's FE fails (the greedy discards them). This tests a different
 mechanism: when MRMR under-selects on a wide frame, UNION its selection with a cheap shallow-GBM importance top-K
-(post-selection rescue -- not FE, not via the greedy). Gated to the under-selection regime so it is a no-op where
-MRMR already selects well (synth).
+(post-selection rescue -- not FE, not via the greedy). Gated to the under-selection regime so it is a no-op where MRMR already selects well (synth).
 
 Gate: rescue fires iff len(mrmr_raw_selected) < max(5, ceil(0.04*p)) AND p > 60 (wide, under-selected).
 Variants: mrmr_fe (baseline) ; mrmr_fe + tree_rescue(K in {15,25}). PASS: madelon >= +0.05 (toward tree_top's 0.84)

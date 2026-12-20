@@ -1,15 +1,11 @@
 """Regression: gated vectorized path for per_group_cum_reduce(op="count").
 
-The vectorized within-group-rank path (engaged when avg group size <=
-_COUNT_VECTORIZE_MAX_AVG) must be BIT-IDENTICAL to the per-group Python loop on
-both the gated-in (many small groups) and gated-out (few large groups) regimes,
-for forward and reverse counts, across output dtypes, ties, negatives, and the
+The vectorized within-group-rank path (engaged when avg group size <= _COUNT_VECTORIZE_MAX_AVG) must be BIT-IDENTICAL to the per-group Python loop on both the
+gated-in (many small groups) and gated-out (few large groups) regimes, for forward and reverse counts, across output dtypes, ties, negatives, and the
 single-group / empty edge cases.
 
-Pins the gate so a future "just always vectorize" (which regresses ~2x on few
-large groups) cannot slip through: the small-group case must take the vectorized
-branch and the large-group case must take the loop, and both must match the
-reference loop.
+Pins the gate so a future "just always vectorize" (which regresses ~2x on few large groups) cannot slip through: the small-group case must take the vectorized
+branch and the large-group case must take the loop, and both must match the reference loop.
 """
 
 import numpy as np
@@ -83,8 +79,7 @@ def test_single_group_and_empty():
 
 
 def test_env_threshold_forces_loop(monkeypatch):
-    """avg=10 group set is vectorized by default but the loop with threshold=0
-    must yield the identical result (gate is purely a perf dispatch)."""
+    """avg=10 group set is vectorized by default but the loop with threshold=0 must yield the identical result (gate is purely a perf dispatch)."""
     rng = np.random.default_rng(3)
     n = 20_000
     gids = rng.integers(0, 2_000, size=n).astype(np.int64)

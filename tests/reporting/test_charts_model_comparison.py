@@ -1,8 +1,7 @@
 """Tests for the multi-model leaderboard (reporting/charts/model_comparison.py).
 
-Ships a unit test (panel types / content), biz_value tests (a strictly-dominating model tops the ROC overlay AND
-the leaderboard bar; two near-identical models correlate ~1.0), and a cProfile pass at n>=1e6 predictions
-subsampled for the Spearman correlation.
+Ships a unit test (panel types / content), biz_value tests (a strictly-dominating model tops the ROC overlay AND the leaderboard bar; two near-identical models
+correlate ~1.0), and a cProfile pass at n>=1e6 predictions subsampled for the Spearman correlation.
 """
 
 from __future__ import annotations
@@ -118,9 +117,8 @@ def test_leaderboard_partial_metric_miss_is_surfaced_not_silently_dropped():
 def test_headline_metric_alphabetical_fallback_is_surfaced_in_title():
     """Regression: heterogeneous per-model metric keys force the alphabetical-fallback pick.
 
-    Pre-fix, ``_headline_metric`` silently chose whichever common key sorted first with no indication the pick
-    was inferred rather than requested/task-default -- a naming-drift-across-models mismatch (e.g. one run
-    logging "auc_alt" while the task-type default "roc_auc" is absent) was invisible. The leaderboard title must
+    Pre-fix, ``_headline_metric`` silently chose whichever common key sorted first with no indication the pick was inferred rather than requested/task-default -- a
+    naming-drift-across-models mismatch (e.g. one run logging "auc_alt" while the task-type default "roc_auc" is absent) was invisible. The leaderboard title must
     now say the metric was inferred.
     """
     per_model = {
@@ -211,9 +209,8 @@ def test_spearman_matrix_identity_and_anticorrelation():
 
 
 def test_biz_value_dominant_model_tops_roc_and_leaderboard():
-    """When model A strictly separates the classes and B is near-random, A's ROC AUC MUST clearly exceed B's, A MUST
-    appear first on the best-first leaderboard, and A's ROC curve MUST sit above B's at the midpoint FPR. Measured
-    AUC_A ~0.93 vs AUC_B ~0.58; floors: AUC_A - AUC_B >= 0.20 and A is leaderboard rank 1."""
+    """When model A strictly separates the classes and B is near-random, A's ROC AUC MUST clearly exceed B's, A MUST appear first on the best-first leaderboard, and
+    A's ROC curve MUST sit above B's at the midpoint FPR. Measured AUC_A ~0.93 vs AUC_B ~0.58; floors: AUC_A - AUC_B >= 0.20 and A is leaderboard rank 1."""
     from sklearn.metrics import roc_auc_score
 
     y, sg, sb = _good_bad_binary(8000, 10)
@@ -235,9 +232,8 @@ def test_biz_value_dominant_model_tops_roc_and_leaderboard():
 
 
 def test_biz_value_near_identical_models_correlate_near_one():
-    """Two models whose scores differ only by tiny noise MUST show a between-model Spearman correlation ~1.0 (they
-    are near-redundant), while a genuinely different third model correlates well below 1. Measured rho(A,B) ~0.999;
-    floor 0.95. The diverse model C correlates < 0.5 with A."""
+    """Two models whose scores differ only by tiny noise MUST show a between-model Spearman correlation ~1.0 (they are near-redundant), while a genuinely different
+    third model correlates well below 1. Measured rho(A,B) ~0.999; floor 0.95. The diverse model C correlates < 0.5 with A."""
     rng = np.random.default_rng(11)
     n = 10000
     y = (rng.random(n) < 0.4).astype(int)
@@ -262,9 +258,8 @@ def test_biz_value_near_identical_models_correlate_near_one():
 
 
 def test_cprofile_correlation_at_1e6_predictions():
-    """cProfile the correlation heatmap at n=1e6 predictions per model (3 models). The hot path is the
-    subsample-to-20k draw (O(n) once per model) + the vectorized double-argsort over the (20k, 3) matrix; the corr
-    is a tiny K x K GEMM. No actionable speedup -- the subsample IS the size lever, and ranks via one batched
+    """cProfile the correlation heatmap at n=1e6 predictions per model (3 models). The hot path is the subsample-to-20k draw (O(n) once per model) + the vectorized
+    double-argsort over the (20k, 3) matrix; the corr is a tiny K x K GEMM. No actionable speedup -- the subsample IS the size lever, and ranks via one batched
     argsort avoid a per-pair scipy.rankdata loop. Documented so a re-profile does not re-flag argsort."""
     rng = np.random.default_rng(20)
     n = 1_000_000

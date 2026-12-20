@@ -1,16 +1,13 @@
-"""FE_ROOT_B-4 (2026-08-05 audit): knn_gradient_features wraps a batched np.linalg.solve for ALL query
-rows in one try/except LinAlgError -- the audit's concern was that one singular neighbourhood (e.g.
-duplicate/quantized coordinates) could set gradient features to NaN for the ENTIRE batch, not just the
-offending row. Empirically, the function's existing fixed 1e-12 ridge already keeps LAPACK's solve from
-raising in most degenerate cases -- but that same ridge means a rank-deficient neighborhood "succeeds"
-with a spurious near-zero gradient in the collapsed direction instead of erroring, silently masking that
-no reliable local gradient exists there (a real, verified bug in its own right: pre-fix, a query whose
-neighborhood is a duplicate-coordinate cluster returned a finite grad_norm=0.0, not NaN).
+"""FE_ROOT_B-4 (2026-08-05 audit): knn_gradient_features wraps a batched np.linalg.solve for ALL query rows in one try/except LinAlgError -- the audit's concern
+was that one singular neighbourhood (e.g. duplicate/quantized coordinates) could set gradient features to NaN for the ENTIRE batch, not just the offending row.
+Empirically, the function's existing fixed 1e-12 ridge already keeps LAPACK's solve from raising in most degenerate cases -- but that same ridge means a
+rank-deficient neighborhood "succeeds" with a spurious near-zero gradient in the collapsed direction instead of erroring, silently masking that no reliable
+local gradient exists there (a real, verified bug in its own right: pre-fix, a query whose neighborhood is a duplicate-coordinate cluster returned a finite
+grad_norm=0.0, not NaN).
 
-Fixed by detecting (near-)singular per-query design matrices up front via their batched singular values
-(condition number), substituting a well-conditioned placeholder just for those rows so the batched solve
-never raises, then overwriting exactly those rows with NaN afterward -- every other query keeps its
-normal, fully-vectorized batched solve, and a degenerate neighborhood now reports the honest NaN.
+Fixed by detecting (near-)singular per-query design matrices up front via their batched singular values (condition number), substituting a well-conditioned
+placeholder just for those rows so the batched solve never raises, then overwriting exactly those rows with NaN afterward -- every other query keeps its normal,
+fully-vectorized batched solve, and a degenerate neighborhood now reports the honest NaN.
 """
 
 from __future__ import annotations
@@ -22,18 +19,16 @@ from mlframe.feature_engineering.spatial import knn_gradient_features
 
 
 def test_singular_neighborhood_does_not_nan_other_queries():
-    """One query's neighborhood is exactly degenerate (duplicate reference points collapse the design
-    matrix's direction); a second, well-separated query has a normal, well-conditioned neighborhood with
-    an exact linear gradient. The degenerate query must be NaN (not a spurious finite 0.0, which is what
-    the pre-fix ridge-regularized solve silently returned); the well-conditioned query must recover the
-    true gradient either way, confirming the new per-row singularity check does not disturb it."""
+    """One query's neighborhood is exactly degenerate (duplicate reference points collapse the design matrix's direction); a second, well-separated query has a normal,
+    well-conditioned neighborhood with an exact linear gradient. The degenerate query must be NaN (not a spurious finite 0.0, which is what the pre-fix
+    ridge-regularized solve silently returned); the well-conditioned query must recover the true gradient either way, confirming the new per-row singularity check
+    does not disturb it."""
     k = 5
     rng = np.random.default_rng(0)
 
-    # Duplicate cluster: k identical reference points -> for a query AT that same point, x_diff is
-    # identically zero for every neighbor, collapsing the design matrix's gradient directions (confirmed
-    # via direct SVD: singular values [5, 1e-12, 1e-12], condition number ~5e12, well above any
-    # legitimate well-conditioned neighborhood's ratio).
+    # Duplicate cluster: k identical reference points -> for a query AT that same point, x_diff is identically zero for every neighbor, collapsing the design matrix's
+    # gradient directions (confirmed via direct SVD: singular values [5, 1e-12, 1e-12], condition number ~5e12, well above any legitimate well-conditioned
+    # neighborhood's ratio).
     dup_ref = np.zeros((k, 2))
     dup_labels = rng.normal(size=k)
 

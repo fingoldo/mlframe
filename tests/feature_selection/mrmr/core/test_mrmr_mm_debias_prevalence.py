@@ -1,17 +1,13 @@
-"""Unit + biz_value tests for the Miller-Madow debias of the FE joint-prevalence
-ratio gate + the IRON-RULE maxT-floor co-update (2026-06-09, backlog #1 + #4).
+"""Unit + biz_value tests for the Miller-Madow debias of the FE joint-prevalence ratio gate + the IRON-RULE maxT-floor co-update (2026-06-09, backlog #1 + #4).
 
-The mechanism is benchmark-REJECTED as a default (it admits cross-mix noise on the
-weak F2 -- see ``MRMR.fe_mm_debias_prevalence``), but the closed-form estimator, the
-occupied-K refinement (#4), the denominator-positivity guard, and the consistent
-maxT-floor debias are all retained as an OPT-IN. These tests pin:
+The mechanism is benchmark-REJECTED as a default (it admits cross-mix noise on the weak F2 -- see ``MRMR.fe_mm_debias_prevalence``), but the closed-form
+estimator, the occupied-K refinement (#4), the denominator-positivity guard, and the consistent maxT-floor debias are all retained as an OPT-IN. These tests
+pin:
 
   * the closed-form MM MI correction ``I - (k_x-1)(k_y-1)/2n`` (and the ``k<=1`` passthrough);
   * occupied-K counting (#4) == non-empty bins;
-  * the prevalence-ratio debias raises the ratio for a real 1-D summary of an
-    over-binned 2-D joint, with the denominator-positivity guard falling back to raw;
-  * the maxT floor MM co-update keeps genuine synergy above the floor AND noise at/below
-    it (the floor is NOT weakened by the ratio relaxation -- IRON RULE);
+  * the prevalence-ratio debias raises the ratio for a real 1-D summary of an over-binned 2-D joint, with the denominator-positivity guard falling back to raw;
+  * the maxT floor MM co-update keeps genuine synergy above the floor AND noise at/below it (the floor is NOT weakened by the ratio relaxation -- IRON RULE);
   * the DEFAULT is OFF => selection is byte-stable vs the raw-plug-in path.
 """
 
@@ -23,6 +19,7 @@ from itertools import combinations
 import numpy as np
 import pandas as pd
 import pytest
+from tests.conftest import skip_scale_test_under_numba_disabled_jit
 
 warnings.filterwarnings("ignore")
 
@@ -94,8 +91,7 @@ class TestMMDebiasedPrevalenceRatio:
             mm_debiased_prevalence_ratio,
         )
 
-        # Tiny joint MI vs a huge MM term -> corrected denom <= 0; must NOT explode/sign-flip,
-        # must fall back to the raw ratio (the existing gate behaviour).
+        # Tiny joint MI vs a huge MM term -> corrected denom <= 0; must NOT explode/sign-flip, must fall back to the raw ratio (the existing gate behaviour).
         raw = 0.1 / 0.05
         mm = mm_debiased_prevalence_ratio(0.1, 0.05, k_eng=10, k_joint=100, k_y=10, n=200)
         assert mm == pytest.approx(raw)
@@ -175,8 +171,7 @@ class TestMaxTFloorMMCoUpdate:
         assert float(np.mean(noise_below)) >= 0.95, f"only {np.mean(noise_below):.2%} of noise pairs at/below the MM floor {floor_mm}"
 
     def test_raw_vs_mm_floor_consistent_scale(self):
-        """The MM floor and the per-pair-debiased pair_mi are on the SAME scale, so the
-        raw floor minus the max per-pair bias is a sanity lower bound (floor shifts DOWN
+        """The MM floor and the per-pair-debiased pair_mi are on the SAME scale, so the raw floor minus the max per-pair bias is a sanity lower bound (floor shifts DOWN
         with the values, never relatively tightening)."""
         from mlframe.feature_selection.filters.discretization import categorize_dataset
         from mlframe.feature_selection.filters.info_theory import merge_vars
@@ -208,6 +203,8 @@ class TestMaxTFloorMMCoUpdate:
 class TestMMDebiasDefaultOn:
     """Groups tests covering the default-on Miller-Madow debias of the prevalence ratio."""
 
+    # Full default-config MRMR fits: interpreted (nightly NUMBA_DISABLE_JIT=1) they exceeded the 1800 s timeout, and the pytest-timeout kill crashed the xdist worker (INTERNALERROR).
+    @skip_scale_test_under_numba_disabled_jit
     @pytest.mark.timeout(1800)
     def test_default_is_on_and_equals_explicit_true(self):
         """The shipped DEFAULT is ``fe_mm_debias_prevalence=True``: fitting with the default selects exactly what the explicit True selects, and the explicit False (the rollback to the raw ratio) fits as well."""

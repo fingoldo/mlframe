@@ -1,12 +1,9 @@
 """Pair cross-basis orthogonal FE: ``basis(x_i)_a * basis(x_j)_b`` interaction terms.
 
-Generates and MI-greedy-ranks degree-(a,b) cross products of two source
-columns' orthogonal-basis transforms, then the two-stage
-``hybrid_orth_mi_pair_fe`` (univariate winners + cross-basis pair winners)
-plus its recipe-emitting variant. The shared univariate scaffolding
-(`_evaluate_basis_column`, `generate_univariate_basis_features`,
-`hybrid_orth_mi_fe`, `_BASIS_CODE`) lives in the parent module
-``_orthogonal_univariate_fe`` and is lazy-imported in-body to avoid a cycle.
+Generates and MI-greedy-ranks degree-(a,b) cross products of two source columns' orthogonal-basis transforms, then the two-stage ``hybrid_orth_mi_pair_fe``
+(univariate winners + cross-basis pair winners) plus its recipe-emitting variant. The shared univariate scaffolding (`_evaluate_basis_column`,
+`generate_univariate_basis_features`, `hybrid_orth_mi_fe`, `_BASIS_CODE`) lives in the parent module ``_orthogonal_univariate_fe`` and is lazy-imported in-body
+to avoid a cycle.
 """
 from __future__ import annotations
 
@@ -41,10 +38,9 @@ def _pair_sources_from_engineered_name(name: str, raw_names):
     """Recover ``(col_i, col_j)`` from a pair-cross name ``"{col_i}*{col_j}__{suffix}"``.
 
     D1: the legacy ``name.split("__", 1)[0]`` then ``head.split("*", 1)``
-    MISPARSES whenever a one-hot raw source contains ``"__"`` (e.g.
-    ``"city__NY*age__He2_He3"`` -> head ``"city"`` -> not a pair). Recover the legs by
-    matching against the known raw-column set: split on each ``"*"``, take the FIRST split
-    where both halves (the second half un-stemmed of its ``"__{suffix}"``) are raw columns.
+    MISPARSES whenever a one-hot raw source contains ``"__"`` (e.g. ``"city__NY*age__He2_He3"`` -> head ``"city"`` -> not a pair). Recover the legs by matching
+    against the known raw-column set: split on each ``"*"``, take the FIRST split where both halves (the second half un-stemmed of its ``"__{suffix}"``) are raw
+    columns.
 
     Returns ``(col_i, col_j)`` or ``(None, None)`` when no pair structure resolves.
     """
@@ -74,11 +70,9 @@ def _pair_sources_from_engineered_name(name: str, raw_names):
 def _pair_eng_col_name(col_i: str, col_j: str, basis_a: str, basis_b: str, deg_a: int, deg_b: int) -> str:
     """Stable naming: ``"{col_i}*{col_j}__He{a}_He{b}"`` when both legs share one basis code, else ``"{col_i}*{col_j}__He{a}_T{b}"`` when ``basis="auto"`` routes each column to a different family.
 
-    The cross-basis enumeration intentionally fixes one basis family per pair when possible - mixing
-    families (He_a * T_b) blows up combinatorially without measurable signal gain on the standard
-    XOR / saddle / circle targets - but ``basis="auto"`` routes each column independently by its own
-    moments, so the two legs CAN still land on different families; the name must reflect the family
-    actually used for each leg rather than silently mislabeling leg b's basis as leg a's.
+    The cross-basis enumeration intentionally fixes one basis family per pair when possible - mixing families (He_a * T_b) blows up combinatorially without
+    measurable signal gain on the standard XOR / saddle / circle targets - but ``basis="auto"`` routes each column independently by its own moments, so the two legs
+    CAN still land on different families; the name must reflect the family actually used for each leg rather than silently mislabeling leg b's basis as leg a's.
     """
     from . import _BASIS_CODE
 
@@ -90,9 +84,8 @@ def _pair_cross_products(x_i, x_j, col_i, col_j, basis_i, basis_j, min_d, max_d,
     """Multiply every pair of basis columns of the two operands over the degree range, memoising each basis column; a failing product is logged and skipped."""
     from . import _evaluate_basis_column
 
-    # High-degree basis tails (e.g. Hermite) can overflow when multiplied; suppress the resulting
-    # numpy RuntimeWarnings (matching every sibling FE candidate-generation site) and scrub the
-    # product below rather than leaving a non-finite value to surface as a silent NaN downstream.
+    # High-degree basis tails (e.g. Hermite) can overflow when multiplied; suppress the resulting numpy RuntimeWarnings (matching every sibling FE
+    # candidate-generation site) and scrub the product below rather than leaving a non-finite value to surface as a silent NaN downstream.
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         for deg_a in range(min_d, max_d + 1):
             for deg_b in range(min_d, max_d + 1):
@@ -139,31 +132,22 @@ def generate_pair_cross_basis_features(
     basis: str = "auto",
     min_degree: int = 1,
 ) -> pd.DataFrame:
-    """For each (col_i, col_j) pair and each (deg_a, deg_b) in
-    [min_degree..max_degree]^2, emit ``basis(x_i)_a * basis(x_j)_b`` as a new
-    column.
+    """For each (col_i, col_j) pair and each (deg_a, deg_b) in [min_degree..max_degree]^2, emit ``basis(x_i)_a * basis(x_j)_b`` as a new column.
 
     Parameters
     ----------
     X : DataFrame
         Source frame. Both legs of every pair must be numeric.
     pairs : sequence of (col_i, col_j)
-        Column pairs to expand. Order matters for the name but not the value
-        (multiplication is commutative); pass each unordered pair once.
+        Column pairs to expand. Order matters for the name but not the value (multiplication is commutative); pass each unordered pair once.
     max_degree : int
-        Maximum degree per leg. Default 2 covers XOR (1,1), partial saddle
-        (1,2)/(2,1), and pure quadratic interaction (2,2) - enough for the
-        classic non-linear pair targets without combinatorial blowup.
+        Maximum degree per leg. Default 2 covers XOR (1,1), partial saddle (1,2)/(2,1), and pure quadratic interaction (2,2) - enough for the classic non-linear pair
+        targets without combinatorial blowup.
     basis : {'auto', 'hermite', 'legendre', 'chebyshev', 'laguerre'}
-        Routed per-column via ``basis_route_by_moments`` when ``'auto'``. The
-        two legs of a pair may end up on different bases under 'auto' - the
-        name reflects each leg's chosen basis only via the suffix; we keep
-        the join-token consistent (``He{a}_He{b}`` even when leg basis
-        differ) so callers can group by name prefix.
+        Routed per-column via ``basis_route_by_moments`` when ``'auto'``. The two legs of a pair may end up on different bases under 'auto' - the name reflects each
+        leg's chosen basis only via the suffix; we keep the join-token consistent (``He{a}_He{b}`` even when leg basis differ) so callers can group by name prefix.
     min_degree : int
-        Minimum degree per leg. Default 1 - degree 0 produces the constant
-        column (= identity for the OTHER leg's transform), already covered
-        by the univariate path.
+        Minimum degree per leg. Default 1 - degree 0 produces the constant column (= identity for the OTHER leg's transform), already covered by the univariate path.
 
     Returns
     -------
@@ -174,15 +158,12 @@ def generate_pair_cross_basis_features(
     bench-rejected (2026-06-03): "product-signal JOINT routing" - choosing the
     (basis_a, deg_a, basis_b, deg_b) cell that maximises ``|corr(basis_a(x_i)*
     basis_b(x_j), y)|`` instead of moment-routing each leg - was benchmarked and
-    REJECTED. Premise (from a poly-synergy probe) was that per-leg routing never
-    materialises the Hermite leg of a pure-synergy product like ``He2(a)*b``. False
-    for THIS path: moment-routing sends a Gaussian leg to Hermite / a bounded leg to
-    Chebyshev regardless of marginal corr, then the (deg_a,deg_b) sweep + MI-uplift
+    REJECTED. Premise (from a poly-synergy probe) was that per-leg routing never materialises the Hermite leg of a pure-synergy product like ``He2(a)*b``. False for
+    THIS path: moment-routing sends a Gaussian leg to Hermite / a bounded leg to Chebyshev regardless of marginal corr, then the (deg_a,deg_b) sweep + MI-uplift
     scorer already keeps the synergy cell (``He2(a)*b`` recovered |corr|=0.998,
     mixed ``He2(a)*T2(b)`` 0.999). The product search gave ZERO lift on the synergy
     targets, REGRESSED the plain ``a*b`` control (classif |corr| 1.000->0.877, a
-    best-of-144-cells selection-bias swap), and HIJACKED the univariate ``He3(a)``
-    control (manufactured spurious weaker pairs 0.60-0.96, leak-free over-search).
+    best-of-144-cells selection-bias swap), and HIJACKED the univariate ``He3(a)`` control (manufactured spurious weaker pairs 0.60-0.96, leak-free over-search).
     Don't re-add joint product routing here. (D:/Temp/item5_product_routing_findings.md)
     """
     if not pairs:
@@ -208,16 +189,14 @@ def generate_pair_cross_basis_features(
             continue
         if not (fe_column_is_numeric(X, col_i) and fe_column_is_numeric(X, col_j)):
             continue
-        # np.array (copy=True): X[col].to_numpy() can alias the DataFrame's backing block for a
-        # contiguous float64 column, and the np.copyto NaN-fill below would then mutate the CALLER's X
-        # (corrupting downstream missingness-FE). A fresh copy keeps the fill local to this function.
+        # np.array (copy=True): X[col].to_numpy() can alias the DataFrame's backing block for a contiguous float64 column, and the np.copyto NaN-fill below would then
+        # mutate the CALLER's X (corrupting downstream missingness-FE). A fresh copy keeps the fill local to this function.
         from .._fe_usability_signal import _crit_np_dtype
         _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); matches the device
-        # builder's operand dtype (_gpu_resident_cross_basis.py's _leg() now uploads at this SAME
-        # dtype instead of forcing float64) so host and device run the polynomial recurrence in the
-        # SAME arithmetic precision - see build_leg_product_matrix_gpu's docstring for the resulting
-        # host/device tolerance under relaxed mode.
-        # a column recurs in many pairs: its mean-filled copy and its routed basis are made once per call (the copy is never written after the fill; the route depends on the column only)
+        # builder's operand dtype (_gpu_resident_cross_basis.py's _leg() now uploads at this SAME dtype instead of forcing float64) so host and device run the polynomial
+        # recurrence in the SAME arithmetic precision - see build_leg_product_matrix_gpu's docstring for the resulting host/device tolerance under relaxed mode. a column
+        # recurs in many pairs: its mean-filled copy and its routed basis are made once per call (the copy is never written after the fill; the route depends on the
+        # column only)
         x_i, basis_i = _pair_leg(leg_cache, X, col_i, _dt, basis)
         x_j, basis_j = _pair_leg(leg_cache, X, col_j, _dt, basis)
         if basis_i not in _POLY_BASES or basis_j not in _POLY_BASES:
@@ -241,9 +220,8 @@ def _crossbasis_device_born_on() -> bool:
         return False
 
 def _pair_device_col_specs(eng_columns, raw_cols, *, nbins: int):
-    """Build per-column device leg specs aligned 1:1 with ``eng_columns`` for the pair-cross family, recovering
-    ``(col_i, deg_a)`` / ``(col_j, deg_b)`` from each engineered name via the SAME name-parsing the recipe
-    builder uses. Returns ``None`` if ANY column does not resolve to exactly two legs (the device matrix must
+    """Build per-column device leg specs aligned 1:1 with ``eng_columns`` for the pair-cross family, recovering ``(col_i, deg_a)`` / ``(col_j, deg_b)`` from each
+    engineered name via the SAME name-parsing the recipe builder uses. Returns ``None`` if ANY column does not resolve to exactly two legs (the device matrix must
     align 1:1 with the host columns; a single unresolved column -> host fallback for the whole batch)."""
     from ._gpu_resident_cross_basis import _parse_code_deg
 
@@ -285,24 +263,19 @@ def score_pair_cross_basis_by_mi_uplift(
     nbins: int = 10,
     basis: str = "auto",
 ) -> pd.DataFrame:
-    """Score each pair-cross-basis column by MI uplift vs the BETTER of the
-    two raw source columns. Mirrors ``score_features_by_mi_uplift`` but the
-    name carries a pair prefix ``"{col_i}*{col_j}__..."``.
+    """Score each pair-cross-basis column by MI uplift vs the BETTER of the two raw source columns. Mirrors ``score_features_by_mi_uplift`` but the name carries a pair
+    prefix ``"{col_i}*{col_j}__..."``.
 
-    ``basis`` mirrors the ``generate_pair_cross_basis_features`` call that produced ``engineered_X`` so the
-    DEVICE-BORN STRICT-resident scorer re-routes each leg to the SAME basis the host generator used (it routes
-    legs ITSELF rather than reading the name's leg-1 code). It is unused on the host default path. The MRMR
-    pipeline + the hybrid entry points thread the generation basis through; a direct caller that built
-    ``engineered_X`` under an explicit basis must pass the same value when the device path is engaged.
+    ``basis`` mirrors the ``generate_pair_cross_basis_features`` call that produced ``engineered_X`` so the DEVICE-BORN STRICT-resident scorer re-routes each leg to
+    the SAME basis the host generator used (it routes legs ITSELF rather than reading the name's leg-1 code). It is unused on the host default path. The MRMR
+    pipeline + the hybrid entry points thread the generation basis through; a direct caller that built ``engineered_X`` under an explicit basis must pass the same
+    value when the device path is engaged.
 
     Returns
     -------
-    DataFrame with columns
-    ``[engineered_col, source_col_i, source_col_j, baseline_mi_i,
-    baseline_mi_j, baseline_mi, engineered_mi, uplift]`` sorted by
-    ``uplift`` descending. ``baseline_mi`` is ``max(baseline_mi_i,
-    baseline_mi_j)`` - the cross-basis term must beat the BETTER individual
-    leg, not just the worse one, to count as genuine interaction signal.
+    DataFrame with columns ``[engineered_col, source_col_i, source_col_j, baseline_mi_i, baseline_mi_j, baseline_mi, engineered_mi, uplift]`` sorted by ``uplift``
+    descending. ``baseline_mi`` is ``max(baseline_mi_i, baseline_mi_j)`` - the cross-basis term must beat the BETTER individual leg, not just the worse one, to
+    count as genuine interaction signal.
     """
     y_arr = coerce_y_classif(y)
     raw_cols = list(raw_X.columns)
@@ -337,8 +310,7 @@ def score_pair_cross_basis_by_mi_uplift(
     assert raw_mi_map is not None  # set by either the device-born path or the host fallback above
     rows = []
     for j, eng_name in enumerate(engineered_X.columns):
-        # D1: recover legs against the raw-column set, not a blind first-"__"
-        # split + first-"*" (which mis-parses one-hot sources like "city__NY*age__He2_He3").
+        # D1: recover legs against the raw-column set, not a blind first-"__" split + first-"*" (which mis-parses one-hot sources like "city__NY*age__He2_He3").
         col_i, col_j = _pair_sources_from_engineered_name(eng_name, raw_cols)
         if col_i is None or col_j is None:
             # not a pair column - skip
@@ -365,28 +337,20 @@ def score_pair_cross_basis_by_mi_uplift(
 
 def _pair_abs_floor(cross_scores: pd.DataFrame, uni_scores: pd.DataFrame, pair_min_abs_mi_frac: float) -> float:
     """Absolute engineered-MI floor of the pair stage: the largest of the legacy fraction-of-max floor and the two MAD noise floors."""
-    # Two-gate selection mirrors the univariate stage. The absolute floor is
-    # max(raw_baseline_max, cross_engineered_mi_max) * frac. The second
-    # term matters for pure-interaction targets (XOR / saddle): all
-    # univariate / raw baselines are noise-floor (~0.003), but the true
-    # cross-basis winner sits at 0.6 nats; without taking the cross-scores
-    # max into account, ALL noise cross-terms with engineered_mi ~ 0.006
-    # would clear an abs_floor of 0.0003 and pollute the output. Using
-    # max(.) as the reference correctly raises the bar to 0.06 in that
-    # regime so only the true XOR term qualifies.
+    # Two-gate selection mirrors the univariate stage. The absolute floor is max(raw_baseline_max, cross_engineered_mi_max) * frac. The second term matters for
+    # pure-interaction targets (XOR / saddle): all univariate / raw baselines are noise-floor (~0.003), but the true cross-basis winner sits at 0.6 nats; without
+    # taking the cross-scores max into account, ALL noise cross-terms with engineered_mi ~ 0.006 would clear an abs_floor of 0.0003 and pollute the output. Using
+    # max(.) as the reference correctly raises the bar to 0.06 in that regime so only the true XOR term qualifies.
     max_raw_baseline = float(cross_scores["baseline_mi"].max()) if not cross_scores.empty else 0.0
     if not uni_scores.empty:
         max_raw_baseline = max(max_raw_baseline, float(uni_scores["baseline_mi"].max()))
     max_cross_engineered = float(cross_scores["engineered_mi"].max()) if not cross_scores.empty else 0.0
     legacy_floor = float(pair_min_abs_mi_frac) * max(max_raw_baseline, max_cross_engineered)
-    # Layer 27 noise-aware floor: see hybrid_orth_mi_fe for
-    # the rationale. The pair stage is even more prone to noise pollution
-    # (O(p^2) candidates vs O(p) for univariate); the noise-aware
-    # mean+3*std reference protects the all-noise frame's contract.
+    # Layer 27 noise-aware floor: see hybrid_orth_mi_fe for the rationale. The pair stage is even more prone to noise pollution (O(p^2) candidates vs O(p) for
+    # univariate); the noise-aware mean+3*std reference protects the all-noise frame's contract.
     _baselines = cross_scores["baseline_mi"].to_numpy() if not cross_scores.empty else np.array([])
-    # Bonferroni-aware sigma (see hybrid_orth_mi_fe for derivation): pair
-    # candidate counts are much larger than univariate so the per-candidate
-    # threshold must be tighter. Anchor at max(5.0, sqrt(2 ln 2p) + 1.5).
+    # Bonferroni-aware sigma (see hybrid_orth_mi_fe for derivation): pair candidate counts are much larger than univariate so the per-candidate threshold must be
+    # tighter. Anchor at max(5.0, sqrt(2 ln 2p) + 1.5).
     n_cands = int(_baselines.size)
     sigma_thresh = max(
         5.0,
@@ -412,10 +376,8 @@ def _pair_abs_floor(cross_scores: pd.DataFrame, uni_scores: pd.DataFrame, pair_m
 
 def _pair_seed_sources(X: pd.DataFrame, y: np.ndarray, cols: Optional[Sequence[str]], uni_scores: pd.DataFrame, top_pair_seed_k: int, nbins: int) -> list[str]:
     """Pair seed pool: source columns of the top univariate winners, topped up from the raw-column MI ranking when winners are sparse."""
-    # Build the pair seed pool: top univariate winners' SOURCE columns,
-    # plus a fallback to the raw column MI ranking when uplift-based winners
-    # are sparse (e.g. when y has no useful univariate non-linear signal but
-    # has a XOR cross-term, the seed pool would otherwise be empty).
+    # Build the pair seed pool: top univariate winners' SOURCE columns, plus a fallback to the raw column MI ranking when uplift-based winners are sparse (e.g. when y
+    # has no useful univariate non-linear signal but has a XOR cross-term, the seed pool would otherwise be empty).
     raw_cols_all = [c for c in (cols or X.columns) if c in X.columns and pd.api.types.is_numeric_dtype(X[c])]
     seed_sources: list[str] = []
     if not uni_scores.empty:
@@ -426,9 +388,8 @@ def _pair_seed_sources(X: pd.DataFrame, y: np.ndarray, cols: Optional[Sequence[s
             if len(seed_sources) >= int(top_pair_seed_k):
                 break
     if len(seed_sources) < 2 and len(raw_cols_all) >= 2:
-        # Fallback: rank raw columns by MI(x; y), take top N. Required for
-        # pure-XOR targets where no univariate basis term uplifts (all
-        # univariate MIs are near-zero for y = sign(x_i * x_j)).
+        # Fallback: rank raw columns by MI(x; y), take top N. Required for pure-XOR targets where no univariate basis term uplifts (all univariate MIs are near-zero for y
+        # = sign(x_i * x_j)).
         y_arr = coerce_y_classif(y)
         raw_X_all = X[raw_cols_all]
         from .._fe_usability_signal import _crit_np_dtype
@@ -464,13 +425,9 @@ def hybrid_orth_mi_pair_fe(
     (2) cross-basis pair FE on the top-N univariate source columns, also
     MI-greedy.
 
-    Stage 1 reuses ``hybrid_orth_mi_fe`` to pick top-N univariate winners.
-    The source columns of those winners (plus any explicit raw columns the
-    user wants to force into the pair pool via ``cols``) form the pair seed
-    pool. Stage 2 enumerates all unordered pairs over the seed pool, calls
-    ``generate_pair_cross_basis_features``, ranks via
-    ``score_pair_cross_basis_by_mi_uplift``, and applies the same two-gate
-    selection.
+    Stage 1 reuses ``hybrid_orth_mi_fe`` to pick top-N univariate winners. The source columns of those winners (plus any explicit raw columns the user wants to
+    force into the pair pool via ``cols``) form the pair seed pool. Stage 2 enumerates all unordered pairs over the seed pool, calls
+    ``generate_pair_cross_basis_features``, ranks via ``score_pair_cross_basis_by_mi_uplift``, and applies the same two-gate selection.
 
     Parameters
     ----------
@@ -479,17 +436,12 @@ def hybrid_orth_mi_pair_fe(
     pair_max_degree : int
         Max degree per leg in the cross-basis enumeration. Default 2.
     top_pair_count : int
-        How many cross-basis pair winners to append after the univariate
-        winners. Default 3.
+        How many cross-basis pair winners to append after the univariate winners. Default 3.
     top_pair_seed_k : int
-        How many top univariate source columns to pull into the pair-seed
-        pool. With N sources we enumerate ``N*(N-1)/2`` pairs. Default 4
-        gives 6 pairs * (pair_max_degree^2) cross-basis cells = bounded
-        cost.
+        How many top univariate source columns to pull into the pair-seed pool. With N sources we enumerate ``N*(N-1)/2`` pairs. Default 4 gives 6 pairs *
+        (pair_max_degree^2) cross-basis cells = bounded cost.
     pair_min_uplift, pair_min_abs_mi_frac : float
-        Two-gate selection thresholds for the pair stage. Same semantics as
-        the univariate gates but compared against
-        ``max(MI(x_i; y), MI(x_j; y))`` as the baseline.
+        Two-gate selection thresholds for the pair stage. Same semantics as the univariate gates but compared against ``max(MI(x_i; y), MI(x_j; y))`` as the baseline.
 
     Returns
     -------
@@ -503,9 +455,8 @@ def hybrid_orth_mi_pair_fe(
     """
     from . import hybrid_orth_mi_fe
 
-    # Stage 1: univariate hybrid. Use the SAME caller-facing knobs so the
-    # univariate winners on the joint frame are reproducible bit-identical
-    # to a direct ``hybrid_orth_mi_fe`` call.
+    # Stage 1: univariate hybrid. Use the SAME caller-facing knobs so the univariate winners on the joint frame are reproducible bit-identical to a direct
+    # ``hybrid_orth_mi_fe`` call.
     X_aug_uni, uni_scores = hybrid_orth_mi_fe(
         X, y,
         cols=cols, degrees=degrees, basis=basis,
@@ -567,9 +518,7 @@ def hybrid_orth_mi_pair_fe_with_recipes(
     pair_min_abs_mi_frac: float = 0.1,
     nbins: int = 10,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_pair_fe` but additionally returns a
-    flat list of recipes (univariate + pair, in append order) for replay.
-    """
+    """Same as :func:`hybrid_orth_mi_pair_fe` but additionally returns a flat list of recipes (univariate + pair, in append order) for replay."""
     from ..engineered_recipes import (
         build_orth_univariate_recipe,
         build_orth_pair_cross_recipe,
@@ -597,8 +546,7 @@ def hybrid_orth_mi_pair_fe_with_recipes(
         if _pair_ci is not None and _pair_cj is not None:
             # pair cross: "{col_i}*{col_j}__{code}{deg_a}_{code}{deg_b}"
             col_i, col_j = _pair_ci, _pair_cj
-            # suffix = everything after "{col_i}*{col_j}__" (NOT first "__", which mis-splits
-            # one-hot sources like "city__NY*age__He2_He3").
+            # suffix = everything after "{col_i}*{col_j}__" (NOT first "__", which mis-splits one-hot sources like "city__NY*age__He2_He3").
             _head = col_i + "*" + col_j
             suffix = name[len(_head) + 2 :] if name.startswith(_head + "__") else name.split("__", 1)[1]
             # parse "{code_a}{deg_a}_{code_b}{deg_b}"
@@ -620,20 +568,15 @@ def hybrid_orth_mi_pair_fe_with_recipes(
                     name,
                 )
                 continue
-            # For a cross-basis pair the generator emits a single basis code
-            # for both legs (basis_i if basis_i == basis_j else basis_i).
-            # When ``basis='auto'`` and basis_route_by_moments disagrees
-            # between legs, the name is built with basis_i's code, but the
-            # ACTUAL leg-2 evaluation used basis_j. Re-route per-column at
-            # recipe-build time and prefer the moment-routed basis when in
-            # auto mode so replay matches fit-time evaluation.
-            # the generator routed and fitted on the mean-filled operand (``_pair_leg``); the recipe must freeze params from that same operand
+            # For a cross-basis pair the generator emits a single basis code for both legs (basis_i if basis_i == basis_j else basis_i). When ``basis='auto'`` and
+            # basis_route_by_moments disagrees between legs, the name is built with basis_i's code, but the ACTUAL leg-2 evaluation used basis_j. Re-route per-column at
+            # recipe-build time and prefer the moment-routed basis when in auto mode so replay matches fit-time evaluation. the generator routed and fitted on the mean-filled
+            # operand (``_pair_leg``); the recipe must freeze params from that same operand
             _xi, _route_i = _pair_leg(leg_cache, X, col_i, _dt, basis)
             _xj, _route_j = _pair_leg(leg_cache, X, col_j, _dt, basis)
             if basis == "auto":
                 basis_a, basis_b = _route_i, _route_j
-            # BUG2 FIX: freeze each operand's fit-time preprocess
-            # params from the FULL fit column so replay is byte-exact on a slice.
+            # BUG2 FIX: freeze each operand's fit-time preprocess params from the FULL fit column so replay is byte-exact on a slice.
             from . import _evaluate_basis_column as _ebc
             _ppi = _ppj = None
             try:

@@ -1,10 +1,9 @@
 """The reported chart directory must be the one charts are actually written to.
 
-``_phase_config_setup`` logs a ``plot_dir=...`` line at suite start; ``_setup_model_directories`` is what
-actually creates and returns the chart path. Those two constructions drifted: the log named
-``<data_dir>/<models_dir>/<model_name>`` -- the MODELS directory, unslugified and missing the
-``target_name`` segment -- while charts go to ``<data_dir>/charts/<target_name>/<model_name>/...``. Anyone
-who followed the log line looked somewhere charts are never written and concluded rendering had failed.
+``_phase_config_setup`` logs a ``plot_dir=...`` line at suite start; ``_setup_model_directories`` is what actually creates and returns the chart path. Those two
+constructions drifted: the log named ``<data_dir>/<models_dir>/<model_name>`` -- the MODELS directory, unslugified and missing the ``target_name`` segment --
+while charts go to ``<data_dir>/charts/<target_name>/<model_name>/...``. Anyone who followed the log line looked somewhere charts are never written and
+concluded rendering had failed.
 """
 
 from __future__ import annotations

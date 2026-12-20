@@ -4,12 +4,9 @@
 2. Dict alignment via pl.Enum(union) (avoids XGB silent process kill when val has unseen categories with different physical codes).
 3. Utf8 cast to Categorical (so pandas conversion produces ``category`` dtype, not ``object``, for XGB/LGB).
 
-Caller hook: ``apply_polars_categorical_fixes`` accepts an optional
-``precomputed_category_union`` mapping. When the suite computes
-per-cat-feature unions at frame-load time (BEFORE global outlier detection
-filters rows from train), it can thread that mapping in so rare categories
-that were OD-filtered out of train are still in the Enum domain - otherwise
-val rows carrying those categories silently cast to null.
+Caller hook: ``apply_polars_categorical_fixes`` accepts an optional ``precomputed_category_union`` mapping. When the suite computes per-cat-feature unions at
+frame-load time (BEFORE global outlier detection filters rows from train), it can thread that mapping in so rare categories that were OD-filtered out of train
+are still in the Enum domain - otherwise val rows carrying those categories silently cast to null.
 """
 from __future__ import annotations
 
@@ -48,14 +45,11 @@ def _cast_utf8_cats_to_categorical(
     cat_features: list[str],
     enum_domains: Optional[Dict[str, List[str]]] = None,
 ):
-    """Cast Utf8/String cat_features to pl.Enum when an enum domain is supplied for that column;
-    fall back to pl.Categorical only when no enum domain is known.
+    """Cast Utf8/String cat_features to pl.Enum when an enum domain is supplied for that column; fall back to pl.Categorical only when no enum domain is known.
 
-    pl.Categorical participates in polars' process-wide global string cache (the cache grows
-    monotonically across calls; pl.disable_string_cache() is a no-op in polars 1.x). Each new
-    pl.Categorical Series widens that cache. pl.Enum is per-Series and does not touch the global
-    cache. Callers that have a precomputed train+val union should always supply enum_domains so the
-    cast lands on Enum, not Categorical (memory rule: reference_polars_global_string_cache).
+    pl.Categorical participates in polars' process-wide global string cache (the cache grows monotonically across calls; pl.disable_string_cache() is a no-op in
+    polars 1.x). Each new pl.Categorical Series widens that cache. pl.Enum is per-Series and does not touch the global cache. Callers that have a precomputed
+    train+val union should always supply enum_domains so the cast lands on Enum, not Categorical (memory rule: reference_polars_global_string_cache).
     """
     if not isinstance(df_, pl.DataFrame):
         return df_
@@ -68,8 +62,7 @@ def _cast_utf8_cats_to_categorical(
                 # Build per-Series Enum, no global string cache impact.
                 exprs.append(pl.col(c).cast(pl.Enum(list(_dom)), strict=False))
             else:
-                # Last-resort fallback when caller did not thread an enum domain in (e.g. legacy
-                # caller of _cast_utf8_cats_to_categorical without precomputed_category_union).
+                # Last-resort fallback when caller did not thread an enum domain in (e.g. legacy caller of _cast_utf8_cats_to_categorical without precomputed_category_union).
                 log_throttle(
                     logger,
                     "polars_fixes_categorical_fallback",
@@ -153,32 +146,22 @@ def apply_polars_categorical_fixes(
 ) -> PolarsCategoricalFixesResult:
     """Apply null-fill + dict alignment + utf8 cast to Polars cat features.
 
-    ``precomputed_category_union`` (optional): per-column list of category
-    values computed PRE-outlier-detection (e.g. at frame-load time). When
-    supplied for a column, it wins over the post-OD train+val recomputation.
-    Mitigates the silent val->null cast that happens when OD filtered out
-    the only row in train carrying a rare category level.
+    ``precomputed_category_union`` (optional): per-column list of category values computed PRE-outlier-detection (e.g. at frame-load time). When supplied for a
+    column, it wins over the post-OD train+val recomputation. Mitigates the silent val->null cast that happens when OD filtered out the only row in train carrying a
+    rare category level.
 
-    ``defer_pandas_conv`` contract: this flag controls WHICH pandas aliases
-    get re-pointed to the post-fill+align polars frames at the end of the
-    function. When ``True``, ``train_df_pd`` / ``val_df_pd`` / ``test_df_pd``
-    / ``filtered_train_df`` / ``filtered_val_df`` were aliased to the ORIGINAL
-    (pre-fill, pre-Enum-cast) polars frames at caller time and we re-point
-    them HERE so downstream consumers see the cleaned frames. When ``False``,
-    those pandas aliases were already converted from polars to pandas earlier
-    in the suite and we DO NOT re-point them (re-pointing would silently
-    swap a pandas DataFrame for a polars DataFrame in the same ctx slot, and
-    every downstream isinstance() check would flip behaviour).
+    ``defer_pandas_conv`` contract: this flag controls WHICH pandas aliases get re-pointed to the post-fill+align polars frames at the end of the function. When
+    ``True``, ``train_df_pd`` / ``val_df_pd`` / ``test_df_pd`` / ``filtered_train_df`` / ``filtered_val_df`` were aliased to the ORIGINAL (pre-fill, pre-Enum-cast)
+    polars frames at caller time and we re-point them HERE so downstream consumers see the cleaned frames. When ``False``, those pandas aliases were already
+    converted from polars to pandas earlier in the suite and we DO NOT re-point them (re-pointing would silently swap a pandas DataFrame for a polars DataFrame in
+    the same ctx slot, and every downstream isinstance() check would flip behaviour).
 
-    A caller that toggles ``defer_pandas_conv`` between calls of this function
-    on the same NamedTuple result will see ``*_pd`` slots backed by different
-    Python types (polars vs pandas) per branch -- that asymmetry is intentional
-    but easy to miss when reading the function in isolation.
+    A caller that toggles ``defer_pandas_conv`` between calls of this function on the same NamedTuple result will see ``*_pd`` slots backed by different Python
+    types (polars vs pandas) per branch -- that asymmetry is intentional but easy to miss when reading the function in isolation.
     """
-    # Track which cat columns got null-filled with __MISSING__ so phase-2 Enum union below can include
-    # the sentinel in the union -- without that, ``pl.col(c).cast(Enum(union))`` silently casts every
-    # __MISSING__ back to null for any split that didn't contribute __MISSING__ to the union, which
-    # re-introduces the CatBoost crash this phase is supposed to prevent.
+    # Track which cat columns got null-filled with __MISSING__ so phase-2 Enum union below can include the sentinel in the union -- without that,
+    # ``pl.col(c).cast(Enum(union))`` silently casts every __MISSING__ back to null for any split that didn't contribute __MISSING__ to the union, which re-introduces
+    # the CatBoost crash this phase is supposed to prevent.
     _filled_with_missing_sentinel: set[str] = set()
 
     # 1. Null-fill. Null values in Polars Categorical cat_features trip CatBoost 1.2.10's fused-cpdef dispatcher.
@@ -204,13 +187,10 @@ def apply_polars_categorical_fixes(
             test_df_pd = test_df_polars
 
     # 4. Cast remaining Utf8/String cat_features so pandas conversion produces ``category`` dtype
-    # (XGBClassifier's sklearn wrapper rejects ``object``). Prefer pl.Enum keyed off the Step 2
-    # train+val union when available so we don't widen the global string cache (P0-B2 fix); fall
-    # back to pl.Categorical only when no domain was computed for the column (e.g. align_polars_
-    # categorical_dicts=False).
+    # (XGBClassifier's sklearn wrapper rejects ``object``). Prefer pl.Enum keyed off the Step 2 train+val union when available so we don't widen the global string
+    # cache (P0-B2 fix); fall back to pl.Categorical only when no domain was computed for the column (e.g. align_polars_ categorical_dicts=False).
     if was_polars_input and cat_features:
-        # Also expose any precomputed (pre-OD) unions: those rows reflect the broadest known
-        # category set for the column and are preferable when present.
+        # Also expose any precomputed (pre-OD) unions: those rows reflect the broadest known category set for the column and are preferable when present.
         _pre_unions = dict(precomputed_category_union or {})
         _domains = dict(_pre_unions)
         for _k, _v in _enum_domains_built.items():
@@ -227,16 +207,9 @@ def apply_polars_categorical_fixes(
             if test_df_polars is not None:
                 test_df_pd = test_df_polars
 
-    # Merge precomputed unions over runtime-built ones so the returned snapshot reflects exactly the Enum domains the cast lands on (precomputed-OD path > train+val union path).
-    _exported_domains: Dict[str, List[str]] = {}
-    for _k, _v in _enum_domains_built.items():
-        _exported_domains[_k] = list(_v)
-    for _k, _v in (precomputed_category_union or {}).items():
-        try:
-            _exported_domains[_k] = sorted(set(_v), key=str)
-        except Exception as e:  # noqa: PERF203 - per-iteration fault isolation is intentional, not a hoisting candidate
-            logger.debug("could not sort category domain for %s, keeping insertion order: %s", _k, e)
-            _exported_domains[_k] = list(_v)
+    # The snapshot is the domains the cast actually landed on (runtime-built: precomputed union, val uniques and the __MISSING__ sentinel),
+    # so predict-time casts reproduce training's Enum physical codes.
+    _exported_domains: Dict[str, List[str]] = {_k: list(_v) for _k, _v in _enum_domains_built.items()}
 
     return PolarsCategoricalFixesResult(
         train_df_polars=train_df_polars,
@@ -257,23 +230,19 @@ def _apply_polars_categ_train_df_polars_none(train_df_polars, cat_features, alig
         aligned_cols: list = []
         skipped_cols: list = []
         _string_types = (pl.Utf8, pl.String) if hasattr(pl, "String") else (pl.Utf8,)
-        # First pass: filter to cat-like columns present in train, and split into those whose union
-        # is supplied via ``precomputed_category_union`` (no scan needed) vs those that need to be
-        # collected from train + val. Batching the collects into one ``.lazy().select(...).collect()``
-        # call drops N per-col sync collects to a single materialization (~3x faster on a wide
-        # 30-cat-col frame; measured 187ms -> 56ms for the union-compute step alone).
+        # First pass: filter to cat-like columns present in train, and split into those whose union is supplied via ``precomputed_category_union`` (no scan needed) vs
+        # those that need to be collected from train + val. Batching the collects into one ``.lazy().select(...).collect()`` call drops N per-col sync collects to a
+        # single materialization (~3x faster on a wide 30-cat-col frame; measured 187ms -> 56ms for the union-compute step alone).
         _eligible_cols: list[str] = []
         _need_scan_cols: list[str] = []
         _apply_polars_categ_t_step1_cat_col_frame(cat_features, train_df_polars, _string_types, _eligible_cols, precomputed_category_union, _need_scan_cols)
-        # Batched union collect: ONE collect on train + ONE collect on val instead of 2*N.
-        # implode() collapses each column's unique values into a single list-cell so positional
-        # unpack via [0] works the same as the per-column path that this replaces.
+        # Batched union collect: ONE collect on train + ONE collect on val instead of 2*N. implode() collapses each column's unique values into a single list-cell so
+        # positional unpack via [0] works the same as the per-column path that this replaces.
         _tr_unique_lists = None
         _val_unique_lists = None
         _tr_unique_lists, _val_unique_lists = _apply_polars_categ_t_step2_unpack_via_works(_need_scan_cols, train_df_polars, val_df_polars, _tr_unique_lists, _val_unique_lists)
-        # Accumulate the per-frame cast expressions so all aligned casts on each frame land in one
-        # ``with_columns`` call instead of N (saves N-1 DataFrame rewrites; each rewrite is O(ncols)
-        # at the Arrow buffer level).
+        # Accumulate the per-frame cast expressions so all aligned casts on each frame land in one ``with_columns`` call instead of N (saves N-1 DataFrame rewrites; each
+        # rewrite is O(ncols) at the Arrow buffer level).
         _train_cast_exprs: list = []
         _val_cast_exprs: list = []
         _test_cast_exprs: list = []
@@ -335,11 +304,9 @@ def _apply_polars_categ_t_step4_col_eligible_cols(_eligible_cols, precomputed_ca
     """Step 4 of _apply_polars_categ_train_df_polars_none: lines starting at ``for col in _eligible_cols:``."""
     for col in _eligible_cols:
         try:
-            # ONLY train + val contribute to the Enum vocabulary - held-out test must remain "truly unseen". Test-only categories cast with ``strict=False`` so OOV values land as nulls.
-            # If a pre-OD union was supplied for this column (computed at
-            # frame-load time before global outlier detection ran), use it
-            # verbatim - prevents rare categories filtered out of train by OD
-            # from being lost in the Enum and silently casting val to null.
+            # ONLY train + val contribute to the Enum vocabulary - held-out test must remain "truly unseen". Test-only categories cast with ``strict=False`` so OOV values
+            # land as nulls. If a pre-OD union was supplied for this column (computed at frame-load time before global outlier detection ran), use it verbatim - prevents rare
+            # categories filtered out of train by OD from being lost in the Enum and silently casting val to null.
             if precomputed_category_union and col in precomputed_category_union:
                 union = set(precomputed_category_union[col])
                 # Val categories absent from the pre-OD union would make the strict val cast below fail outside the per-column try
@@ -361,18 +328,15 @@ def _apply_polars_categ_t_step4_col_eligible_cols(_eligible_cols, precomputed_ca
                     else:
                         v_u = val_df_polars.select(pl.col(col).drop_nulls().unique())[col]
                         union |= set(v_u.to_list())
-            # If phase-1 null-filled this column with __MISSING__, the sentinel MUST be in the Enum
-            # union; otherwise ``cast(Enum(union))`` silently casts every __MISSING__ row back to null
-            # and re-introduces the CatBoost crash phase-1 just fixed. Also covers test-only nulls
-            # filled by phase-1 even when train+val had no nulls.
+            # If phase-1 null-filled this column with __MISSING__, the sentinel MUST be in the Enum union; otherwise ``cast(Enum(union))`` silently casts every __MISSING__
+            # row back to null and re-introduces the CatBoost crash phase-1 just fixed. Also covers test-only nulls filled by phase-1 even when train+val had no nulls.
             if col in _filled_with_missing_sentinel:
                 union.add("__MISSING__")
             if len(union) > _DICT_ALIGN_SKIP_CARD:
                 skipped_cols.append((col, len(union)))
                 continue
-            # precomputed_category_union may contain ints from an unstringified Categorical -- mixing str("__MISSING__")
-            # with int raises TypeError on sort, which the broad except below would swallow and the cat-alignment would
-            # be skipped, then XGB/CB would crash later on val DMatrix with a misleading unseen-category error. Coerce
+            # precomputed_category_union may contain ints from an unstringified Categorical -- mixing str("__MISSING__") with int raises TypeError on sort, which the broad
+            # except below would swallow and the cat-alignment would be skipped, then XGB/CB would crash later on val DMatrix with a misleading unseen-category error. Coerce
             # via str-key so the alignment works on heterogeneous input.
             # bench-attempt-rejected: guarding ``sorted(key=str)`` behind a homogeneous-str isinstance() check on the union saved only
             # ~4% wall on 50k-cardinality unions (28.5ms -> 27.3ms) -- not worth the extra branch; keep the unconditional str-key form.

@@ -1,15 +1,11 @@
 """Cross-parity tests for the three MI implementations in feature_selection.mi.
 
-The module ships three parallel MI kernels (``grok_compute_mutual_information``,
-``chatgpt_compute_mutual_information``, ``deepseek_compute_mutual_information``) that
-the production dispatcher chooses between based on a runtime benchmark. Per the
-module-level NOTE, the three implementations are load-bearing by design and exist to
-catch numerical drift under ``@njit(fastmath=True)``. This test file verifies they
-actually AGREE on the same input — silent divergence is exactly the bug the audit
-flagged as missing coverage (U14 in tests-expand.md).
+The module ships three parallel MI kernels (``grok_compute_mutual_information``, ``chatgpt_compute_mutual_information``,
+``deepseek_compute_mutual_information``) that the production dispatcher chooses between based on a runtime benchmark. Per the module-level NOTE, the three
+implementations are load-bearing by design and exist to catch numerical drift under ``@njit(fastmath=True)``. This test file verifies they actually AGREE on the
+same input — silent divergence is exactly the bug the audit flagged as missing coverage (U14 in tests-expand.md).
 
-The single-pair kernel ``grok_mutual_information`` and the single-target kernel
-``grok_mutual_information_old`` are also exercised at the boundary.
+The single-pair kernel ``grok_mutual_information`` and the single-target kernel ``grok_mutual_information_old`` are also exercised at the boundary.
 """
 
 from __future__ import annotations
@@ -32,8 +28,7 @@ from mlframe.feature_selection.mi import (
 
 
 def _make_binned_dataset(n: int, k: int, n_bins: int, seed: int) -> np.ndarray:
-    """Build an int8 binned matrix of shape (n, k) in [0, n_bins) with one column copy
-    of column 0 placed at index 1 so MI(col0, col1) is high."""
+    """Build an int8 binned matrix of shape (n, k) in [0, n_bins) with one column copy of column 0 placed at index 1 so MI(col0, col1) is high."""
     rng = np.random.default_rng(seed)
     data = rng.integers(0, n_bins, size=(n, k), dtype=np.int8)
     # Force exact-copy at column 1 so we have a known maximum-MI pair.
@@ -77,8 +72,7 @@ def test_each_estimator_returns_expected_shape(fn, binned_data, target_indices):
 
 
 def test_self_mi_is_high_for_all_estimators(binned_data, target_indices):
-    """MI(X, X) is the entropy of X. For all 3 estimators this must be substantially
-    larger than MI(X, Y) for independent Y. Use uniform synthetic at n_bins=15:
+    """MI(X, X) is the entropy of X. For all 3 estimators this must be substantially larger than MI(X, Y) for independent Y. Use uniform synthetic at n_bins=15:
     H(X) ~= log(15) ~ 2.7 nats; independent-Y MI ~ 0."""
     n_bins = 15
     for fn in (grok_compute_mutual_information, chatgpt_compute_mutual_information, deepseek_compute_mutual_information):
@@ -125,8 +119,7 @@ def test_cross_implementation_parity_within_tolerance(binned_data, target_indice
 
 
 def test_cross_implementation_tight_parity_on_self_mi(binned_data, target_indices):
-    """Self-MI (column vs itself) is purely entropy-driven — no cross-term cancellation
-    differences between the three formulas. Tight 1% tolerance here."""
+    """Self-MI (column vs itself) is purely entropy-driven — no cross-term cancellation differences between the three formulas. Tight 1% tolerance here."""
     out_grok = grok_compute_mutual_information(binned_data, target_indices, n_bins=15)
     out_chatgpt = chatgpt_compute_mutual_information(binned_data, target_indices, n_bins=15)
     out_deepseek = deepseek_compute_mutual_information(binned_data, target_indices, n_bins=15)
@@ -158,8 +151,7 @@ def test_grok_compute_joint_hist_counts():
 
 
 def test_grok_mutual_information_pair_matches_matrix_form():
-    """Single-pair ``grok_mutual_information(col_a, col_b, ...)`` must equal the
-    corresponding cell of the matrix-form ``grok_compute_mutual_information``."""
+    """Single-pair ``grok_mutual_information(col_a, col_b, ...)`` must equal the corresponding cell of the matrix-form ``grok_compute_mutual_information``."""
     data = _make_binned_dataset(n=300, k=4, n_bins=10, seed=7)
     n = data.shape[0]
     inv_n = 1.0 / n

@@ -2,16 +2,13 @@
 
 Covers two integration-layer bugs found in the 2026-06-22 FS suite-integration audit:
 
-  1. The MRMR cross-target identity cache (``_mlframe_identity_cache_override_``) is a
-     ctx-scoped runtime dict stamped onto every per-target MRMR. Stamped as a plain
-     attribute it gets pickled into the saved model bundle (size bloat + stale replay on
-     reload). The wiring now stamps a non-pickling view that collapses to ``{}`` on pickle
-     while still delegating in-process reads/writes to the shared backing dict.
+  1. The MRMR cross-target identity cache (``_mlframe_identity_cache_override_``) is a ctx-scoped runtime dict stamped onto every per-target MRMR. Stamped as a
+     plain attribute it gets pickled into the saved model bundle (size bloat + stale replay on reload). The wiring now stamps a non-pickling view that collapses to
+     ``{}`` on pickle while still delegating in-process reads/writes to the shared backing dict.
 
-  2. ``FeatureSelectionConfig.rfecv_kwargs`` used to whitelist the cluster-medoid keys
-     (cluster_reduce, ...). The suite builds RFECV directly (NOT via the registry wrap that
-     consumes those keys), so they were forwarded verbatim to ``RFECV(**kwargs)`` and crashed
-     at construction. The validator must now reject them at config time.
+  2. ``FeatureSelectionConfig.rfecv_kwargs`` used to whitelist the cluster-medoid keys (cluster_reduce, ...). The suite builds RFECV directly (NOT via the
+     registry wrap that consumes those keys), so they were forwarded verbatim to ``RFECV(**kwargs)`` and crashed at construction. The validator must now reject them
+     at config time.
 """
 
 from __future__ import annotations
@@ -26,10 +23,9 @@ import pytest
 
 @pytest.fixture(scope="module", autouse=True)
 def _restore_cuda_env_after_module():
-    """Undo this module's CUDA_VISIBLE_DEVICES override once its own tests finish -- an unrestored
-    module-level setdefault poisons every later test in the same pytest-xdist worker (see the
-    identical bug fixed in test_biz_val_hybrid_cooccur_clusterrep.py, which caused a ~13-test
-    GPU-dispatch failure cluster in a completely different worker)."""
+    """Undo this module's CUDA_VISIBLE_DEVICES override once its own tests finish -- an unrestored module-level setdefault poisons every later test in the same
+    pytest-xdist worker (see the identical bug fixed in test_biz_val_hybrid_cooccur_clusterrep.py, which caused a ~13-test GPU-dispatch failure cluster in a
+    completely different worker)."""
     _PRIOR_CUDA_ENV.update({"CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES")})
     os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
     yield
@@ -88,9 +84,8 @@ def test_fitted_mrmr_does_not_pickle_identity_cache_override():
 def test_fs_runtime_markers_stripped_from_saved_bundle_and_restored(tmp_path):
     """F5: the FS suite-runtime ``_mlframe_*`` markers must not enter the saved model bundle.
 
-    ``_build_pre_pipelines`` stamps selectors with private dispatch/weight/cache markers used only by
-    the in-process training loop. ``save_mlframe_model`` strips them before pickling (temp-del + restore)
-    so the persisted bundle carries no FS-internal suite state, while the in-memory object keeps them.
+    ``_build_pre_pipelines`` stamps selectors with private dispatch/weight/cache markers used only by the in-process training loop. ``save_mlframe_model`` strips
+    them before pickling (temp-del + restore) so the persisted bundle carries no FS-internal suite state, while the in-memory object keeps them.
     """
     from types import SimpleNamespace
 

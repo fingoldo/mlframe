@@ -1,9 +1,8 @@
 """One composite suite run, checked against identities that hold only when persistence, routing and reporting agree.
 
-The suite saved metadata before composite post-processing created the CT ensemble, re-saved nothing after wrapping the
-composite models (a reloaded suite served bare inner models in T-scale), kept capped specs in the metadata, widened the
-``transforms`` whitelist with chains, and reported CT-ensemble metrics for a model that no longer shipped. Each of those
-passed the tests that ran one suite per assertion, because none of them compared the saved suite with the returned one.
+The suite saved metadata before composite post-processing created the CT ensemble, re-saved nothing after wrapping the composite models (a reloaded suite served
+bare inner models in T-scale), kept capped specs in the metadata, widened the ``transforms`` whitelist with chains, and reported CT-ensemble metrics for a model
+that no longer shipped. Each of those passed the tests that ran one suite per assertion, because none of them compared the saved suite with the returned one.
 Everything here is an identity between two views of the same run, not a tuned threshold.
 """
 
@@ -47,6 +46,8 @@ def suite(tmp_path_factory):
     cfg = CompositeTargetDiscoveryConfig(
         enabled=True, base_candidates=["TVT_prev"], transforms=list(_WHITELIST), mi_sample_n=300, eps_mi_gain=-1.0,
         max_total_composite_targets=1, min_honest_gain_to_train=None,
+        # No assertion in this module reads the mix-offset companion targets; their MRMR FDR fit only adds run time.
+        mix_offset_enabled=False,
     )
     import mlframe.training.core._phase_composite_wrapping as wrapping
 
@@ -186,7 +187,8 @@ def rerun(suite, tmp_path_factory):
     _models, metadata, df, _path, _ = suite
     tmp = str(tmp_path_factory.mktemp("composite_rerun"))
     cfg = CompositeTargetDiscoveryConfig(enabled=True, base_candidates=["TVT_prev"], transforms=list(_WHITELIST), mi_sample_n=300,
-                                         eps_mi_gain=-1.0, max_total_composite_targets=1, min_honest_gain_to_train=None)
+                                         eps_mi_gain=-1.0, max_total_composite_targets=1, min_honest_gain_to_train=None,
+                                         mix_offset_enabled=False)
     return train_mlframe_models_suite(
         df=df, target_name="target", model_name="ct", features_and_targets_extractor=_build_minimal_fte(),
         mlframe_models=["linear", "lgb"], output_config={"data_dir": tmp, "models_dir": "models", **_LEAN_OUTPUT_CONFIG_KWARGS},
@@ -204,9 +206,8 @@ def test_a_precomputed_rerun_trains_the_same_composite_targets(suite, rerun):
 
 
 def test_an_additive_composite_has_the_same_error_on_y_and_on_t(suite):
-    """For an additive transform ``y_hat - y == T_hat - T`` row by row: the wrapper's y-scale error on val and test equals the
-    error its inner was scored at on T, on every row the out-of-range base soft-shrink leaves alone (INT-03: a wrong route to
-    the inner gave y RMSE 0.607 against T RMSE 0.334 on every row)."""
+    """For an additive transform ``y_hat - y == T_hat - T`` row by row: the wrapper's y-scale error on val and test equals the error its inner was scored at on T, on
+    every row the out-of-range base soft-shrink leaves alone (INT-03: a wrong route to the inner gave y RMSE 0.607 against T RMSE 0.334 on every row)."""
     from mlframe.training.composite.transforms import get_transform
 
     assert _HOOK_CALLS, "the per-model y-scale hook never ran"
@@ -305,8 +306,7 @@ def test_the_shipped_moe_model_is_what_the_ensemble_metrics_describe(grouped_sui
 
 
 def test_composite_targets_are_tagged_from_the_spec_set(grouped_suite):
-    """The dummy-baseline tag decision marks every composite target MTRESID and the raw one MTTR (INT-08: a name heuristic
-    decided it and missed chain names)."""
+    """The dummy-baseline tag decision marks every composite target MTRESID and the raw one MTTR (INT-08: a name heuristic decided it and missed chain names)."""
     _models, metadata, tags, _captured = grouped_suite
     names = {s["name"] for by_t in metadata["composite_target_specs"].values() for ss in by_t.values() for s in ss}
     assert names, "the grouped variant trained no composite target"

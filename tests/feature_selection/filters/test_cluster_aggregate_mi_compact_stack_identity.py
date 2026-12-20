@@ -6,9 +6,8 @@ optimization replaces ``mi(np.column_stack([data, binned]), [data.shape[1]], tar
 target columns + the binned aggregate, remapping the x/y indices. ``mi``/``merge_vars`` read only the
 x and y columns by value, so the result MUST be bit-identical.
 
-This test pins the equivalence directly at the ``mi`` call shape so a future "simplify back to
-column_stack([data, binned])" or a wrong remap is caught. It fails on a remap that changes which
-columns are read (verified by perturbing y_new).
+This test pins the equivalence directly at the ``mi`` call shape so a future "simplify back to column_stack([data, binned])" or a wrong remap is caught. It
+fails on a remap that changes which columns are read (verified by perturbing y_new).
 """
 
 from __future__ import annotations

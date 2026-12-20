@@ -1,19 +1,15 @@
 """Meta-test enforcing the cross-module ``@njit`` invariant.
 
 INVARIANT (per ``mlframe/feature_selection/filters/_numba_utils.py``):
-    All @njit helpers called from > 1 filters submodule live in the
-    ``_numba_utils`` family: ``_numba_utils.py`` and its ``_numba_utils_*``
-    siblings. Single-module njit helpers stay in their owner.
+    All @njit helpers called from > 1 filters submodule live in the ``_numba_utils`` family: ``_numba_utils.py`` and its ``_numba_utils_*`` siblings. Single-module
+    njit helpers stay in their owner.
 
-This test fails if any filters submodule ``X.py`` (outside the
-``_numba_utils`` family) imports an ``@njit``-decorated symbol from a sibling
-filters submodule that is not in the family. Such cross-module imports cause numba's dispatcher to
-recompile against each importer's module path, producing silent cache
-misses and Windows file-lock races during pytest-xdist runs.
+This test fails if any filters submodule ``X.py`` (outside the ``_numba_utils`` family) imports an ``@njit``-decorated symbol from a sibling filters submodule
+that is not in the family. Such cross-module imports cause numba's dispatcher to recompile against each importer's module path, producing silent cache misses
+and Windows file-lock races during pytest-xdist runs.
 
-The check is greppy on purpose -- a structural ``ast`` walk would be more
-precise but pulls in pyutilz / mypy noise. False positives are vanishingly
-rare given the current package shape.
+The check is greppy on purpose -- a structural ``ast`` walk would be more precise but pulls in pyutilz / mypy noise. False positives are vanishingly rare given
+the current package shape.
 """
 
 from __future__ import annotations
@@ -60,10 +56,8 @@ def _violations(sources: dict[str, str]) -> list[str]:
         for m in RELATIVE_IMPORT_RE.finditer(text):
             source_module = m.group(1)
             if _is_host_family(source_module) or source_module in ("_internals", "_legacy"):
-                # Allowed to import @njit helpers from `_numba_utils`.
-                # ``_legacy`` is the migration scaffold (etap 1-10) and is
-                # exempted; the invariant only applies between the new
-                # submodules.
+                # Allowed to import @njit helpers from `_numba_utils`. ``_legacy`` is the migration scaffold (etap 1-10) and is exempted; the invariant only applies between the
+                # new submodules.
                 continue
             if source_module not in njit_names_by_module:
                 continue

@@ -3,18 +3,15 @@
 `TrainingContext` is a `slots=True` dataclass, so `getattr(ctx, "not_a_slot", None)` returns None silently
 rather than raising. Three separate mechanisms were built on top of that silence:
 
-  * the pre-screen's "defensive double-source" protection of the group and timestamp columns probed six
-    attribute names across three objects, none of which exists -- so the protected set never contained a group
-    or ts column at all, and the default-ON unsupervised pre-screen could drop the group_id column itself (a
+  * the pre-screen's "defensive double-source" protection of the group and timestamp columns probed six attribute names across three objects, none of which exists
+    -- so the protected set never contained a group or ts column at all, and the default-ON unsupervised pre-screen could drop the group_id column itself (a
     high-cardinality string ID looks exactly like a "near-all-unique string") and break GroupShuffleSplit;
   * the composite y-scale TEST chart's `plot_file` came from `ctx.plot_file`, so it was always None and the
     chart was never written, while the metric log line still printed and the run looked healthy;
-  * eight `getattr(ctx, "configs", None)` fallbacks read as a working two-source resolution that could never
-    resolve anything.
+  * eight `getattr(ctx, "configs", None)` fallbacks read as a working two-source resolution that could never resolve anything.
 
-Plus a purge charged twice for boundaries that do not exist, a config knob the code reads but nothing declares,
-a knob nothing reads that the fuzz suite varied as an axis, and four documentation claims contradicted by the
-code they describe.
+Plus a purge charged twice for boundaries that do not exist, a config knob the code reads but nothing declares, a knob nothing reads that the fuzz suite varied
+as an axis, and four documentation claims contradicted by the code they describe.
 """
 
 from __future__ import annotations
@@ -25,11 +22,10 @@ import numpy as np
 def _context_field_names() -> set:
     """Every attribute the training context actually declares.
 
-    Read from the dataclass fields rather than ``__slots__``: ``@dataclass(slots=True)`` is 3.10+, and
-    _training_context.py guards it accordingly, so on 3.9 the attribute is simply absent and the old
-    ``getattr(..., "__slots__", ())`` yielded an EMPTY set. That silently turned every "this name IS a real
-    slot" assertion into a failure and every "this name is NOT a slot" assertion into a vacuous pass. The
-    declared fields are the contract these tests actually care about, and they exist on every version.
+    Read from the dataclass fields rather than ``__slots__``: ``@dataclass(slots=True)`` is 3.10+, and _training_context.py guards it accordingly, so on 3.9 the
+    attribute is simply absent and the old ``getattr(..., "__slots__", ())`` yielded an EMPTY set. That silently turned every "this name IS a real slot" assertion
+    into a failure and every "this name is NOT a slot" assertion into a vacuous pass. The declared fields are the contract these tests actually care about, and they
+    exist on every version.
     """
     import dataclasses
 
@@ -51,10 +47,9 @@ class TestTheGroupAndTimestampColumnsAreActuallyProtected:
     def test_no_probe_reads_a_name_that_is_not_a_context_slot(self):
         """`slots=True` turns a typo into silence, which is what hid this for as long as it did.
 
-        Structural of necessity: a probe for a name the context does not have returns the DEFAULT rather than
-        raising, so the protection it was supposed to build simply comes back empty and every downstream
-        assertion still passes. Nothing observable distinguishes "protected nothing" from "protected the right
-        thing" except asking which names are probed.
+        Structural of necessity: a probe for a name the context does not have returns the DEFAULT rather than raising, so the protection it was supposed to build simply
+        comes back empty and every downstream assertion still passes. Nothing observable distinguishes "protected nothing" from "protected the right thing" except
+        asking which names are probed.
         """
 
         slots = _context_field_names()
@@ -185,18 +180,16 @@ class TestTheStatedContractsMatchTheCode:
     def test_the_jaggedness_denominator_excludes_flat_segments(self):
         """The ratio is sign changes over NON-ZERO first differences, not over the curve length.
 
-        Asserted by measuring the statistic rather than by reading its docstring, which is what the old form
-        did. The two denominators differ on any curve with flat segments -- the documented one is larger, so a
-        threshold set against it is systematically too permissive -- and this drives a curve built so the two
-        land on opposite sides of the same threshold.
+        Asserted by measuring the statistic rather than by reading its docstring, which is what the old form did. The two denominators differ on any curve with flat
+        segments -- the documented one is larger, so a threshold set against it is systematically too permissive -- and this drives a curve built so the two land on
+        opposite sides of the same threshold.
         """
         import numpy as np
 
         from mlframe.training._overlapping_walk_forward_cv import cv_stability_check
 
-        # Eight points: four alternating steps then three flat ones. First differences are
-        # [+, -, +, -, 0, 0, 0]: four non-zero, three sign changes -> 3/4 = 0.75 under the real rule, but
-        # 3/7 = 0.43 if the denominator were the full length. A threshold of 0.6 separates them.
+        # Eight points: four alternating steps then three flat ones. First differences are [+, -, +, -, 0, 0, 0]: four non-zero, three sign changes -> 3/4 = 0.75 under
+        # the real rule, but 3/7 = 0.43 if the denominator were the full length. A threshold of 0.6 separates them.
         curve = np.array([0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0])
         curves = np.vstack([curve, curve, curve])
         out = cv_stability_check(curves, max_sign_change_ratio=0.6)
@@ -213,9 +206,8 @@ class TestTheStatedContractsMatchTheCode:
     def test_the_precompute_stubs_raise_rather_than_being_forwarded_to(self):
         """Three parameters were documented as "forwarded to the stub"; both stubs raise unconditionally.
 
-        The contract the stale docstring misdescribed is testable directly: a parameter cannot be forwarded to
-        a callable that refuses every call, so asserting the refusal is what the documentation should have
-        said and what a caller actually experiences.
+        The contract the stale docstring misdescribed is testable directly: a parameter cannot be forwarded to a callable that refuses every call, so asserting the
+        refusal is what the documentation should have said and what a caller actually experiences.
         """
         import pytest as _pytest
 
@@ -231,9 +223,8 @@ class TestTheStatedContractsMatchTheCode:
         """The domain unions train and val, and both are cast strictly.
 
         Structural: this cast sits inside a phase helper that needs a fully built split context to reach, and
-        a non-strict cast NULLS an out-of-domain value rather than raising -- so the difference surfaces
-        downstream as missing categories, far from here. Asserted on the parsed module: the cast helper is
-        invoked with `strict=True`, which is the half a stale comment had claimed was non-strict.
+        a non-strict cast NULLS an out-of-domain value rather than raising -- so the difference surfaces downstream as missing categories, far from here. Asserted on
+        the parsed module: the cast helper is invoked with `strict=True`, which is the half a stale comment had claimed was non-strict.
         """
         import ast
 
@@ -244,12 +235,10 @@ class TestTheStatedContractsMatchTheCode:
         strict_true = [node for node in ast.walk(tree) if isinstance(node, ast.Call) for kw in node.keywords if kw.arg == "strict" and isinstance(kw.value, ast.Constant) and kw.value.value is True]
         assert strict_true, "no call passes strict=True, so an out-of-domain category is silently nulled instead of raising"
 
-    # `test_the_ar1_veto_no_longer_calls_val_an_honest_holdout` used to sit here, asserting the wording of a
-    # docstring. What that wording was correcting -- that val is the early-stopping split, so the trained arm's
-    # val RMSE is biased low while zero-parameter lag_predict's is not, and the bias points the same way as the
-    # decision the veto makes -- is a statement about the SPLIT, not about behaviour any call can expose. The
-    # sibling below pins what is observable: the realised margin is logged, so the headroom the tolerance is
-    # absorbing can be read off a run instead of assumed.
+    # `test_the_ar1_veto_no_longer_calls_val_an_honest_holdout` used to sit here, asserting the wording of a docstring. What that wording was correcting -- that val
+    # is the early-stopping split, so the trained arm's val RMSE is biased low while zero-parameter lag_predict's is not, and the bias points the same way as the
+    # decision the veto makes -- is a statement about the SPLIT, not about behaviour any call can expose. The sibling below pins what is observable: the realised
+    # margin is logged, so the headroom the tolerance is absorbing can be read off a run instead of assumed.
 
     def test_the_ar1_veto_logs_its_realised_margin(self):
         """The realised margin must be LOGGED, so the ES optimism the tolerance absorbs is observable.

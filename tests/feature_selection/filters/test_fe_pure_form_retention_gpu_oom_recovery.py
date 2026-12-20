@@ -1,10 +1,7 @@
-"""GPU OOM circuit-breaker recovery (mrmr_audit_2026-07-20 edge_cases.md #143): a simulated CUDA
-OutOfMemoryError on one call to adds_nonlinear_value_batch_gpu_resident must fall back to CPU
-(returns None) for THAT call only, and the very next call (with cupy behaving normally again) must
-run the GPU path again -- no leftover module-level 'GPU is broken' flag permanently pins later
-calls to CPU. There is no persistent circuit-breaker state in this module (every cupy/device fault
-is caught per-call), so this test is the regression guard against ever introducing one that doesn't
-reset cleanly."""
+"""GPU OOM circuit-breaker recovery (mrmr_audit_2026-07-20 edge_cases.md #143): a simulated CUDA OutOfMemoryError on one call to
+adds_nonlinear_value_batch_gpu_resident must fall back to CPU (returns None) for THAT call only, and the very next call (with cupy behaving normally again) must
+run the GPU path again -- no leftover module-level 'GPU is broken' flag permanently pins later calls to CPU. There is no persistent circuit-breaker state in
+this module (every cupy/device fault is caught per-call), so this test is the regression guard against ever introducing one that doesn't reset cleanly."""
 
 from __future__ import annotations
 
@@ -42,9 +39,8 @@ def _pool(n=400, seed=0):
 
 
 def test_simulated_oom_on_one_call_falls_back_then_next_call_uses_gpu_again(monkeypatch):
-    """First call: cp.linalg.solve raises OutOfMemoryError once -> the batch call returns None
-    (graceful CPU fallback). Second call: solve behaves normally again -> the SAME function call
-    returns a real (non-None) verdict list, proving no permanent CPU-pinning leaked between calls."""
+    """First call: cp.linalg.solve raises OutOfMemoryError once -> the batch call returns None (graceful CPU fallback). Second call: solve behaves normally again ->
+    the SAME function call returns a real (non-None) verdict list, proving no permanent CPU-pinning leaked between calls."""
     pool = _pool()
     real_solve = cp.linalg.solve
     call_count = {"n": 0}

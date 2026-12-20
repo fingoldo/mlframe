@@ -1,8 +1,7 @@
 """Config fields that currently do nothing must say so when a user sets them.
 
-``force_inject_diff_on_top_ablation_pct`` (implementation pending) and ``structural_fragility_max_amplification_ratio``
-(superseded by the scale-invariant between/total ratio) were accepted, documented as effective, and silently ignored.
-Setting either away from its default now warns; the defaults stay silent.
+``force_inject_diff_on_top_ablation_pct`` (implementation pending) and ``structural_fragility_max_amplification_ratio`` (superseded by the scale-invariant
+between/total ratio) were accepted, documented as effective, and silently ignored. Setting either away from its default now warns; the defaults stay silent.
 """
 
 from __future__ import annotations

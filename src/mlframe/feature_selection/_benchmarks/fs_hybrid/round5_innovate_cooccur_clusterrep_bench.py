@@ -1,11 +1,9 @@
 """Innovation bench: gain-weighted tree-member co-occurrence + sum-FI cluster representative.
 
-Two HybridSelector defaults under test, both HONEST-holdout gated (held-out AUC of a LightGBM refit on the
-selector-selected features only):
+Two HybridSelector defaults under test, both HONEST-holdout gated (held-out AUC of a LightGBM refit on the selector-selected features only):
 
-  (1) cooccur_weight: "count" (raw split-co-occurrence frequency) vs "gain" (summed per-node split gain). The tree
-      member proposes interaction PAIRS; gain ranks true interactions over shallow high-frequency-low-gain splits.
-      Tested on INTERACTION-HEAVY beds (XOR-ish operand pairs whose marginal MI is ~0).
+  (1) cooccur_weight: "count" (raw split-co-occurrence frequency) vs "gain" (summed per-node split gain). The tree member proposes interaction PAIRS; gain ranks
+      true interactions over shallow high-frequency-low-gain splits. Tested on INTERACTION-HEAVY beds (XOR-ish operand pairs whose marginal MI is ~0).
 
   (2) cluster_rep: "first" (legacy, arbitrary first column) vs "sum_fi" (highest summed-per-repeat perm-FI). Tested
       on CORRELATED-CLUSTER beds where one operand has many noisy copies of differing quality.
@@ -115,8 +113,7 @@ def fit_select(X, y, **kw):
 def decide_flip(deltas) -> bool:
     """Flip a default only when the new arm wins most cells AND its mean delta is positive (12-F26).
 
-    Sign counts alone flipped the default for a knob whose mean delta was negative (cluster_rep, -0.0029): a few large losses
-    were outweighed by many tiny wins.
+    Sign counts alone flipped the default for a knob whose mean delta was negative (cluster_rep, -0.0029): a few large losses were outweighed by many tiny wins.
     """
     deltas = [float(d) for d in deltas]
     wins = sum(1 for d in deltas if d > 1e-9)

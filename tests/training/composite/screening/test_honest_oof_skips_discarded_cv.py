@@ -1,9 +1,8 @@
 """When honest group-OOF sets the ranking key, the group-internal CV fits it overwrites must not run at all.
 
-With group ids and a group-disjoint holdout, ``honest_oof_reconstruction_rmse`` replaces the CV-RMSE of every spec it
-can measure, so the sweep that produced those scores was pure waste: a 16-spec grouped run spent 11.6 s of model fits
-to have all 16 results overwritten by a 0.26 s measurement. The sweep is now skipped for measured specs, except when
-the per-bin regime gate or the Wilcoxon gate still needs its by-products.
+With group ids and a group-disjoint holdout, ``honest_oof_reconstruction_rmse`` replaces the CV-RMSE of every spec it can measure, so the sweep that produced
+those scores was pure waste: a 16-spec grouped run spent 11.6 s of model fits to have all 16 results overwritten by a 0.26 s measurement. The sweep is now
+skipped for measured specs, except when the per-bin regime gate or the Wilcoxon gate still needs its by-products.
 """
 
 from __future__ import annotations
@@ -43,8 +42,7 @@ def _fit(groups, train_idx, df, **cfg_kwargs) -> CompositeTargetDiscovery:
     cfg = CompositeTargetDiscoveryConfig(
         enabled=True, random_state=0, tiny_model_n_estimators=40,
         base_candidates=["base_full", "base_partial"],
-        # In-process: a worker process would make the calls where this test's counter cannot see them, and "no CV fit
-        # ran" would then pass for the wrong reason.
+        # In-process: a worker process would make the calls where this test's counter cannot see them, and "no CV fit ran" would then pass for the wrong reason.
         tiny_rerank_backend="threads", **cfg_kwargs,
     )
     disc = CompositeTargetDiscovery(cfg)

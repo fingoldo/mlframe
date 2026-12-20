@@ -186,6 +186,7 @@
     "kind": "class",
     "module": "mlframe.training._noise_ensemble",
     "mro": [
+      "sklearn.base.BaseEstimator",
       "builtins.object"
     ]
   },

@@ -1,15 +1,11 @@
 """Characterization unit tests for internal MRMR helpers (etap 0b).
 
-Established BEFORE the move-and-fix etapes (2-9) so subtle regressions in
-helper functions are caught even when integration ``MRMR.fit`` smoke tests
-pass. Many helpers have ZERO direct coverage in the existing 43-test suite
-(only ``entropy``, ``compute_mi_from_classes``, ``discretize_array``,
-``categorize_dataset`` were directly tested before this file).
+Established BEFORE the move-and-fix etapes (2-9) so subtle regressions in helper functions are caught even when integration ``MRMR.fit`` smoke tests pass. Many
+helpers have ZERO direct coverage in the existing 43-test suite (only ``entropy``, ``compute_mi_from_classes``, ``discretize_array``, ``categorize_dataset``
+were directly tested before this file).
 
-The tests intentionally import from the public surface (``mlframe.feature_
-selection.filters``) so they keep working through the move etapes via the
-``__init__.py`` re-exports. Tests added here for functions that DON'T appear
-in ``__init__.py`` use ``pytest.importorskip`` patterns where appropriate.
+The tests intentionally import from the public surface (``mlframe.feature_ selection.filters``) so they keep working through the move etapes via the
+``__init__.py`` re-exports. Tests added here for functions that DON'T appear in ``__init__.py`` use ``pytest.importorskip`` patterns where appropriate.
 """
 
 from __future__ import annotations
@@ -43,10 +39,8 @@ from mlframe.feature_selection.filters.permutation import parallel_mi_prange
 class TestArr2StrCollisions:
     """The pre-B12 ``arr2str`` collapses multiset variants to identical strings.
 
-    Routine collisions for ``n_features >= 10 AND interactions_max_order >= 2``
-    (see ``_benchmarks/_results/collision_census_pre_refactor.json``). After
-    B12 with the ``_`` separator + preallocated buffer impl the test below
-    must xfail-flip into pass on stage 7.
+    Routine collisions for ``n_features >= 10 AND interactions_max_order >= 2`` (see ``_benchmarks/_results/collision_census_pre_refactor.json``). After B12 with
+    the ``_`` separator + preallocated buffer impl the test below must xfail-flip into pass on stage 7.
     """
 
     def test_distinct_multisets_yield_distinct_keys(self):
@@ -119,8 +113,7 @@ class TestMiDirect:
         assert original_mi < 0.1
 
     def test_mi_direct_npermutations_zero_returns_confidence_zero(self, factor_data):
-        """Calls with ``npermutations=0`` must not crash. After B22 the caller
-        path also returns confidence=0 cleanly."""
+        """Calls with ``npermutations=0`` must not crash. After B22 the caller path also returns confidence=0 cleanly."""
         _a, _b, factors, nbins = factor_data
         original_mi, conf = mi_direct(
             factors_data=factors,
@@ -140,10 +133,8 @@ class TestMiDirect:
 
 
 class TestPhase1PrangeReproducibility:
-    """Phase 1 (post-plan etap 14): parallel_mi_prange must produce
-    identical (nfailed, nchecked) for the same (base_seed, npermutations)
-    across any n_workers (or implementation that wraps it). This invariant
-    is the formal acceptance gate for the prange path."""
+    """Phase 1 (post-plan etap 14): parallel_mi_prange must produce identical (nfailed, nchecked) for the same (base_seed, npermutations) across any n_workers (or
+    implementation that wraps it). This invariant is the formal acceptance gate for the prange path."""
 
     @pytest.fixture
     def perm_data(self):
@@ -166,10 +157,8 @@ class TestPhase1PrangeReproducibility:
     def test_parallel_mi_prange_different_seeds_diverge(self, perm_data):
         """Parallel mi prange different seeds diverge."""
         cx, fx, cy, fy = perm_data
-        # original_mi=0.001 -- small enough that random permutations can
-        # exceed it on a shuffle that happens to be slightly correlated.
-        # With seeds=1 and seeds=2 the per-iter LCG produces different
-        # streams so nfailed counts must diverge across many trials.
+        # original_mi=0.001 -- small enough that random permutations can exceed it on a shuffle that happens to be slightly correlated. With seeds=1 and seeds=2 the
+        # per-iter LCG produces different streams so nfailed counts must diverge across many trials.
         a = parallel_mi_prange(cx, fx, cy, fy, npermutations=200, original_mi=0.001, base_seed=np.uint64(1))
         b = parallel_mi_prange(cx, fx, cy, fy, npermutations=200, original_mi=0.001, base_seed=np.uint64(2))
         assert a != b, f"expected divergence on different seeds: {a} vs {b}"
@@ -337,9 +326,8 @@ class TestDiscretizeArray:
         assert counts.max() / counts.min() < 3.0
 
     def test_nan_handling_does_not_raise(self):
-        """sklearn >= 1.3 KBinsDiscretizer silently routes NaN to its own bin.
-        B10 task is to make pandas/polars paths agree on the strategy explicitly
-        (current pandas path silently fillna(0.0), polars path propagates NaN)."""
+        """sklearn >= 1.3 KBinsDiscretizer silently routes NaN to its own bin. B10 task is to make pandas/polars paths agree on the strategy explicitly (current pandas
+        path silently fillna(0.0), polars path propagates NaN)."""
         rng = np.random.default_rng(0)
         x = rng.normal(size=200).astype(np.float64)
         x[::20] = np.nan

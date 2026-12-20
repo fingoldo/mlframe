@@ -99,10 +99,9 @@ def _triplet_recipe_for_name(name: str, X: pd.DataFrame, basis: str) -> Optional
                     _otf_logger, "triplet_recipe_basis_route_failed", logging.WARNING,
                     "hybrid_orth_mi_triplet_fe_with_recipes: moment-based basis routing failed for %r (%s: %s); keeping the requested basis.", name, type(e).__name__, e,
                 )
-        # REPLAY-FIDELITY FIX: freeze each leg's fit-time basis-preprocess params
-        # (z-score mean/std, min-max lo/hi, ...) so ``transform()`` replays the basis axis
-        # byte-exactly instead of refitting it from the apply-time rows (slice-replay corruption).
-        # Guarded -> on any failure params stay None (legacy refit path), never crashing the emit.
+        # REPLAY-FIDELITY FIX: freeze each leg's fit-time basis-preprocess params (z-score mean/std, min-max lo/hi, ...) so ``transform()`` replays the basis axis
+        # byte-exactly instead of refitting it from the apply-time rows (slice-replay corruption). Guarded -> on any failure params stay None (legacy refit path), never
+        # crashing the emit.
         _pp_a = _pp_b = _pp_c = None
         try:
             _, _pp_a = _evaluate_basis_column(x_i, basis_a, deg_a, return_params=True)
@@ -195,13 +194,10 @@ def hybrid_orth_mi_triplet_fe_with_recipes(
     explicit_triplets: Optional[Sequence[tuple]] = None,
     skip_univariate_stage: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`_otf.hybrid_orth_mi_triplet_fe` but additionally returns
-    a flat list of recipes (univariate + triplet, in append order) so
-    that ``MRMR.transform`` can replay each engineered column from X
-    alone (no y). ``explicit_triplets`` (GBM seeder) forces the
-    triplet stage to enumerate EXACTLY the given column-name triples (the
-    order-3-floored proposer survivors) instead of the C(seed_k, 3) over the
-    univariate-MI seed pool. ``skip_univariate_stage``: see the function it wraps.
+    """Same as :func:`_otf.hybrid_orth_mi_triplet_fe` but additionally returns a flat list of recipes (univariate + triplet, in append order) so that
+    ``MRMR.transform`` can replay each engineered column from X alone (no y). ``explicit_triplets`` (GBM seeder) forces the triplet stage to enumerate EXACTLY the
+    given column-name triples (the order-3-floored proposer survivors) instead of the C(seed_k, 3) over the univariate-MI seed pool. ``skip_univariate_stage``: see
+    the function it wraps.
     """
     X_aug, uni_scores, triplet_scores = _hybrid_orth_mi_triplet_fe(
         X,

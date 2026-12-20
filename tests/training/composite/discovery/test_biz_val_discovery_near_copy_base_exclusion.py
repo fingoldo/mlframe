@@ -54,10 +54,8 @@ def test_biz_val_near_copy_of_y_excluded_from_base_pool():
     used_bases = {getattr(s, "base_column", "") for s in disc.specs_}
     assert "copy" not in used_bases, f"near-copy-of-y feature was used as a base (fragile inverse): bases={used_bases}"
 
-    # With the filter disabled (threshold 1.0), the copy is admissible again -- proves the FILTER is
-    # what excluded it, not some unrelated screening artefact.
+    # With the filter disabled (threshold 1.0), the copy is admissible again -- proves the FILTER is what excluded it, not some unrelated screening artefact.
     disc_off = _disc(base_max_abs_corr_with_y=1.0)
     disc_off.fit(df, "y", feats, train_idx)
-    # Not asserting copy IS chosen (MI ranking may still prefer another), only that the default-on
-    # filter is the mechanism: the candidate pool no longer forbids it.
+    # Not asserting copy IS chosen (MI ranking may still prefer another), only that the default-on filter is the mechanism: the candidate pool no longer forbids it.
     assert disc_off.config.base_max_abs_corr_with_y == 1.0

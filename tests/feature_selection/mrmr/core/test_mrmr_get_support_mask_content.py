@@ -1,7 +1,6 @@
-"""Regression test for `04_test_coverage.md` gap #3: no test asserted ``get_support()``'s full
-boolean-mask CONTENT (element-wise) against a hand-computed reference -- only a count check
-existed (``get_support().sum() == len(support_)``), which cannot catch a mask with the right
-COUNT of True values at the WRONG positions.
+"""Regression test for `04_test_coverage.md` gap #3: no test asserted ``get_support()``'s full boolean-mask CONTENT (element-wise) against a hand-computed
+reference -- only a count check existed (``get_support().sum() == len(support_)``), which cannot catch a mask with the right COUNT of True values at the WRONG
+positions.
 """
 from __future__ import annotations
 
@@ -12,8 +11,7 @@ from mlframe.feature_selection.filters.mrmr import MRMR
 
 
 def test_get_support_mask_matches_support_positions_exactly():
-    """get_support() must be True at EXACTLY the positions in support_, False elsewhere --
-    element-wise, not just a count match."""
+    """get_support() must be True at EXACTLY the positions in support_, False elsewhere -- element-wise, not just a count match."""
     rng = np.random.default_rng(0)
     n = 300
     X = pd.DataFrame(

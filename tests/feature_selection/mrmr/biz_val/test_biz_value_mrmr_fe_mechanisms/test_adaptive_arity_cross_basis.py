@@ -2,11 +2,8 @@
 
 Consolidated verbatim from test_biz_value_mrmr_layer78.py (per audit finding test_code_quality-16).
 
-Validates ``hybrid_orth_mi_adaptive_arity_fe`` introduced 2026-06-01
-(sibling module ``_orthogonal_adaptive_arity_fe``). Layers 22 (pair) /
-56 (triplet) / 77 (quadruplet) each fix arity at construction time;
-Layer 78 tries arities 2/3/4 per seed tuple and emits ONLY the winning
-arity per maximal signal set.
+Validates ``hybrid_orth_mi_adaptive_arity_fe`` introduced 2026-06-01 (sibling module ``_orthogonal_adaptive_arity_fe``). Layers 22 (pair) / 56 (triplet) / 77
+(quadruplet) each fix arity at construction time; Layer 78 tries arities 2/3/4 per seed tuple and emits ONLY the winning arity per maximal signal set.
 
 Contracts pinned
 ----------------
@@ -15,8 +12,7 @@ Contracts pinned
 * TestArityDiscovery3Way:    y = sign(x1*x2*x3)  -> adaptive picks 3-way
 * TestArityDiscovery4Way:    y = sign(x1*x2*x3*x4) -> adaptive picks 4-way
 * TestCombinatorialBound:    candidate count <= documented cap
-* TestDefaultDisabledByteIdentical: master switch OFF leaves
-  ``support_`` / ``feature_names_in_`` clear of adaptive-arity columns
+* TestDefaultDisabledByteIdentical: master switch OFF leaves ``support_`` / ``feature_names_in_`` clear of adaptive-arity columns
 * TestPickleAndClone:         clone + pickle round-trips ctor params
 
 NEVER xfail.
@@ -61,9 +57,8 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 
 
 def _build_xor2(seed: int, n: int = 3000):
-    """``y = sign(x1*x2)`` -- pure 2-way XOR. Adding x3/x4 to the seed
-    pool must NOT cause a 3-way / 4-way cell to be emitted, because the
-    triplet / quadruplet MI does not exceed the pair MI.
+    """``y = sign(x1*x2)`` -- pure 2-way XOR. Adding x3/x4 to the seed pool must NOT cause a 3-way / 4-way cell to be emitted, because the triplet / quadruplet MI does
+    not exceed the pair MI.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
@@ -83,11 +78,8 @@ def _build_xor2(seed: int, n: int = 3000):
 
 
 def _build_xor3(seed: int, n: int = 4000):
-    """``y = sign(x1*x2*x3)`` -- pure 3-way XOR. The 2-way cells over
-    any pair carry zero marginal MI; only the (x1,x2,x3) triplet wins.
-    The (x1,x2,x3,x4) quadruplet's MI equals the triplet's (x4 is
-    random and integrates to a constant), so the higher-arity cell does
-    NOT strictly beat the triplet -- adaptive emits the triplet.
+    """``y = sign(x1*x2*x3)`` -- pure 3-way XOR. The 2-way cells over any pair carry zero marginal MI; only the (x1,x2,x3) triplet wins. The (x1,x2,x3,x4) quadruplet's
+    MI equals the triplet's (x4 is random and integrates to a constant), so the higher-arity cell does NOT strictly beat the triplet -- adaptive emits the triplet.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
@@ -107,9 +99,7 @@ def _build_xor3(seed: int, n: int = 4000):
 
 
 def _build_xor4(seed: int, n: int = 5000):
-    """``y = sign(x1*x2*x3*x4)`` -- pure 4-way XOR. Every triplet
-    marginal MI is zero; only the 4-way cell carries signal.
-    """
+    """``y = sign(x1*x2*x3*x4)`` -- pure 4-way XOR. Every triplet marginal MI is zero; only the 4-way cell carries signal."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     x2 = rng.standard_normal(n)
@@ -128,9 +118,7 @@ def _build_xor4(seed: int, n: int = 5000):
 
 
 def _build_linear(seed: int, n: int = 1500):
-    """Plain linear-additive signal. Used for the default-disabled
-    byte-identical contract.
-    """
+    """Plain linear-additive signal. Used for the default-disabled byte-identical contract."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     x2 = rng.standard_normal(n)
@@ -208,8 +196,7 @@ class TestArityDiscovery3Way:
         assert signal_rows, f"seed={seed}: adaptive-arity must emit the (x1,x2,x3) triplet on a 3-way XOR target; scores:\n{scores}"
         row = signal_rows[0]
         assert row["arity"] == 3, f"seed={seed}: (x1,x2,x3) should win at arity 3, got {row['arity']}; scores:\n{scores}"
-        # No emitted superset {x1, x2, x3, x4} -- the 4-way dilution does
-        # NOT strictly beat the triplet (x4 randomises and integrates out).
+        # No emitted superset {x1, x2, x3, x4} -- the 4-way dilution does NOT strictly beat the triplet (x4 randomises and integrates out).
         offenders = [row for _, row in scores.iterrows() if row["arity"] == 4 and {"x1", "x2", "x3"}.issubset(set(row["source_cols"]))]
         assert not offenders, f"seed={seed}: adaptive-arity emitted a 4-way superset of (x1,x2,x3) on a pure 3-way XOR signal: {offenders}; scores:\n{scores}"
 
@@ -255,9 +242,8 @@ class TestCombinatorialBound:
     def test_seed_k_4_max_arity_3_at_most_10_tuples(self):
         """4 sources at max_arity=3 (C(4,2)+C(4,3)=10 candidates) emits at most 10 cells."""
         gen_aa, _, _ = _import_aa_fe()
-        # 4 sources, max_arity=3 -> C(4,2)+C(4,3) = 6+4 = 10 candidate
-        # tuples evaluated. With max_degree=1 -> exactly 10 cells before
-        # the adaptive prune; after prune the kept count is <= 10.
+        # 4 sources, max_arity=3 -> C(4,2)+C(4,3) = 6+4 = 10 candidate tuples evaluated. With max_degree=1 -> exactly 10 cells before the adaptive prune; after prune the
+        # kept count is <= 10.
         rng = np.random.default_rng(0)
         n = 1000
         x1 = rng.standard_normal(n)

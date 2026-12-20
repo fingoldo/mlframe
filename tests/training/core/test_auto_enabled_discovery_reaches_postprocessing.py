@@ -1,9 +1,8 @@
 """Auto-enabled discovery must give the same pipeline as an explicit opt-in.
 
-``_maybe_auto_enable_discovery`` returns a copy with ``enabled=True`` that stays inside the discovery phase, while
-post-processing is handed the caller's original config. Reading ``enabled`` there answered False, so the cross-target
-ensemble and the lag failsafe were skipped for exactly the heavy-tail targets auto-enable exists to serve: the default
-path got a weaker pipeline than the opt-in one. The effective decision is published in metadata and read downstream.
+``_maybe_auto_enable_discovery`` returns a copy with ``enabled=True`` that stays inside the discovery phase, while post-processing is handed the caller's
+original config. Reading ``enabled`` there answered False, so the cross-target ensemble and the lag failsafe were skipped for exactly the heavy-tail targets
+auto-enable exists to serve: the default path got a weaker pipeline than the opt-in one. The effective decision is published in metadata and read downstream.
 """
 
 from __future__ import annotations

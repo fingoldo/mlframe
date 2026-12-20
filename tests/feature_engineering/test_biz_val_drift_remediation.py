@@ -1,15 +1,13 @@
 """biz_value + unit tests for ``feature_engineering.drift_remediation.remediate_drifting_features``.
 
-The win: on a synthetic out-of-time split where one feature's absolute LEVEL drifts with time (train covers
-early time_ids, test covers later ones — the raw feature makes train/test trivially separable) while its
-within-time_id rank is time-invariant and still carries real signal, the remediation (a) correctly flags the
-drifting feature and not a genuinely clean one, and (b) replacing it with its within-group rank measurably
-reduces adversarial train/test separability (AUC drops toward 0.5) without discarding the feature outright.
+The win: on a synthetic out-of-time split where one feature's absolute LEVEL drifts with time (train covers early time_ids, test covers later ones — the raw
+feature makes train/test trivially separable) while its within-time_id rank is time-invariant and still carries real signal, the remediation (a) correctly flags
+the drifting feature and not a genuinely clean one, and (b) replacing it with its within-group rank measurably reduces adversarial train/test separability (AUC
+drops toward 0.5) without discarding the feature outright.
 
-The tiered-policy tests below additionally cover the opt-in ``drop_n_std``/``auto_tune_drop_threshold``
-severity tier: a feature that is pure noise w.r.t. the real target (e.g. a leaked id/timestamp-derived
-column) but severely drifts in level is safer DROPPED than rank-transformed, while a feature that carries
-real signal buried under a merely-moderate level drift is still worth rank-transforming rather than losing.
+The tiered-policy tests below additionally cover the opt-in ``drop_n_std``/``auto_tune_drop_threshold`` severity tier: a feature that is pure noise w.r.t. the
+real target (e.g. a leaked id/timestamp-derived column) but severely drifts in level is safer DROPPED than rank-transformed, while a feature that carries real
+signal buried under a merely-moderate level drift is still worth rank-transforming rather than losing.
 """
 
 from __future__ import annotations
@@ -45,16 +43,13 @@ def _make_drift_data(n_time_ids: int, n_entities: int, seed: int):
 
 
 def _make_tiered_drift_data(n_time_ids: int, n_entities: int, seed: int):
-    """Three-column synthetic for the severity-tiered policy: a clean feature, a severely-drifting feature
-    that is pure noise w.r.t. any downstream target (e.g. a leaked row-sequence/id proxy), and a
-    moderately-drifting feature that still carries real signal (a scaled, noisy copy of ``clean_feature``)
-    once its level drift is stripped by the rank transform.
+    """Three-column synthetic for the severity-tiered policy: a clean feature, a severely-drifting feature that is pure noise w.r.t. any downstream target (e.g. a
+    leaked row-sequence/id proxy), and a moderately-drifting feature that still carries real signal (a scaled, noisy copy of ``clean_feature``) once its level drift
+    is stripped by the rank transform.
 
-    Column order matters here: ``adversarial_auc``'s underlying LightGBM classifier concentrates gain
-    importance on whichever near-perfectly-separating column it evaluates first when several columns are
-    collinear-with-time, starving later ones of importance regardless of their own drift magnitude. Listing
-    ``severe_feature`` before ``moderate_feature`` (both scanned together) reproducibly gives ``severe`` the
-    higher importance, matching its true higher severity.
+    Column order matters here: ``adversarial_auc``'s underlying LightGBM classifier concentrates gain importance on whichever near-perfectly-separating column it
+    evaluates first when several columns are collinear-with-time, starving later ones of importance regardless of their own drift magnitude. Listing
+    ``severe_feature`` before ``moderate_feature`` (both scanned together) reproducibly gives ``severe`` the higher importance, matching its true higher severity.
     """
     rng = np.random.default_rng(seed)
     time_ids = np.repeat(np.arange(n_time_ids), n_entities)
@@ -82,12 +77,10 @@ def _make_tiered_drift_data(n_time_ids: int, n_entities: int, seed: int):
 
 
 def _make_downstream_quality_data(n_time_ids: int, n_entities: int, n_severe: int, seed: int):
-    """Downstream-model-quality variant: a real binary target ``y`` driven by ``clean_feature``, one
-    moderately-drifting feature whose within-time_id rank still predicts ``y`` (real signal, worth keeping),
-    and ``n_severe`` level-drifting NOISE columns unrelated to ``y`` (e.g. duplicated leaked id/sequence
-    proxies). Keeping many rank-transformed noise columns still hurts a downstream classifier via the curse
-    of dimensionality even though each one is individually de-drifted; dropping them outright does not lose
-    any real signal because they never carried any.
+    """Downstream-model-quality variant: a real binary target ``y`` driven by ``clean_feature``, one moderately-drifting feature whose within-time_id rank still
+    predicts ``y`` (real signal, worth keeping), and ``n_severe`` level-drifting NOISE columns unrelated to ``y`` (e.g. duplicated leaked id/sequence proxies).
+    Keeping many rank-transformed noise columns still hurts a downstream classifier via the curse of dimensionality even though each one is individually de-drifted;
+    dropping them outright does not lose any real signal because they never carried any.
     """
     rng = np.random.default_rng(seed)
     time_ids = np.repeat(np.arange(n_time_ids), n_entities)
@@ -167,9 +160,8 @@ def test_remediate_drifting_features_drop_n_std_requires_higher_than_n_std():
 
 
 def test_remediate_drifting_features_tiered_policy_drops_severe_keeps_moderate_ranked():
-    """Structural check: with ``drop_n_std`` set, the severely-drifting pure-noise feature is DROPPED while
-    the moderately-drifting real-signal feature is still rank-transformed and kept -- the uniform (single
-    remedy) default is unchanged when ``drop_n_std`` is omitted.
+    """Structural check: with ``drop_n_std`` set, the severely-drifting pure-noise feature is DROPPED while the moderately-drifting real-signal feature is still
+    rank-transformed and kept -- the uniform (single remedy) default is unchanged when ``drop_n_std`` is omitted.
     """
     train_df, test_df = _make_tiered_drift_data(n_time_ids=40, n_entities=12, seed=7)
 
@@ -195,18 +187,15 @@ def test_remediate_drifting_features_tiered_policy_drops_severe_keeps_moderate_r
 
 
 def test_biz_val_remediate_drifting_features_tiered_drop_beats_uniform_on_downstream_auc():
-    """The win: many severely-drifting features that carry NO real signal for the target (leaked id/sequence
-    proxies) still hurt a downstream classifier's test AUC via the curse of dimensionality even after being
-    individually rank-transformed (each is de-drifted but remains a useless extra dimension). The opt-in
-    severity-tiered policy drops them outright while still rank-transforming the one feature that DOES carry
-    real signal once de-drifted, which measurably beats the uniform (rank-transform-everything) policy on
-    downstream held-out AUC.
+    """The win: many severely-drifting features that carry NO real signal for the target (leaked id/sequence proxies) still hurt a downstream classifier's test AUC via
+    the curse of dimensionality even after being individually rank-transformed (each is de-drifted but remains a useless extra dimension). The opt-in
+    severity-tiered policy drops them outright while still rank-transforming the one feature that DOES carry real signal once de-drifted, which measurably beats the
+    uniform (rank-transform-everything) policy on downstream held-out AUC.
 
-    Two scoped ``remediate_drifting_features`` calls are composed (one for ``moderate_feature`` against
-    ``clean_feature``, one per noise column against ``clean_feature``) because a single combined
-    ``adversarial_auc`` scan of many collinear time-drifting columns lets LightGBM's gain importance
-    concentrate on whichever column it evaluates first, starving the rest -- a real limitation of any single
-    joint gain-importance scan over near-duplicate drifting columns, not specific to this function.
+    Two scoped ``remediate_drifting_features`` calls are composed (one for ``moderate_feature`` against ``clean_feature``, one per noise column against
+    ``clean_feature``) because a single combined ``adversarial_auc`` scan of many collinear time-drifting columns lets LightGBM's gain importance concentrate on
+    whichever column it evaluates first, starving the rest -- a real limitation of any single joint gain-importance scan over near-duplicate drifting columns, not
+    specific to this function.
     """
     train_df, test_df = _make_downstream_quality_data(n_time_ids=40, n_entities=12, n_severe=15, seed=7)
     severe_cols = [c for c in train_df.columns if c.startswith("severe_feature")]
@@ -228,8 +217,7 @@ def test_biz_val_remediate_drifting_features_tiered_drop_beats_uniform_on_downst
         uniform_train[col] = sev_train[col]
         uniform_test[col] = sev_test[col]
 
-    # Tiered policy: the noise columns are dropped entirely (no real signal ever lost), only the real-signal
-    # moderate feature is kept, rank-transformed.
+    # Tiered policy: the noise columns are dropped entirely (no real signal ever lost), only the real-signal moderate feature is kept, rank-transformed.
     tiered_train = uniform_train[["clean_feature", "moderate_feature"]]
     tiered_test = uniform_test[["clean_feature", "moderate_feature"]]
 
@@ -243,8 +231,7 @@ def test_biz_val_remediate_drifting_features_tiered_drop_beats_uniform_on_downst
     knn_t = KNeighborsClassifier(n_neighbors=7).fit(scaler_t.transform(tiered_train[tiered_cols]), train_df["y"])
     auc_tiered = roc_auc_score(test_df["y"], knn_t.predict_proba(scaler_t.transform(tiered_test[tiered_cols]))[:, 1])
 
-    # Real numeric threshold, set well below the measured margin (~0.125) to tolerate seed noise while still
-    # catching a broken/no-op tiered policy.
+    # Real numeric threshold, set well below the measured margin (~0.125) to tolerate seed noise while still catching a broken/no-op tiered policy.
     assert (
         auc_tiered > auc_uniform + 0.08
     ), f"severity-tiered drop should measurably beat uniform rank-transform-only on downstream AUC: uniform={auc_uniform:.3f} tiered={auc_tiered:.3f}"
@@ -254,19 +241,15 @@ def test_remediate_drifting_features_auto_tune_drop_threshold_lands_inside_its_c
     """``auto_tune_drop_threshold=True`` must actually search -- its result must sit inside the range its own
     candidate grid spans, and comfortably below the un-remediated adversarial AUC.
 
-    This test previously asserted the stronger property that the auto-tuned choice REPRODUCES the in-sample
-    argmin of that grid (``auc_auto <= best_manual_auc + 0.01``). That assertion pinned the very optimism the
-    search now avoids: the threshold is chosen on held-out rows, so it is not required to reproduce the
-    threshold that best de-drifts the rows the importances came from -- and on this fixture the in-sample
-    minimum is 0.469, i.e. BELOW chance, which is noise rather than a real de-drifting difference. An
-    out-of-sample search that declined to chase it is behaving correctly, so the contract asserted here is the
-    one that survives the change: the search picks a grid member and does not do worse than the grid's own
-    worst option.
+    This test previously asserted the stronger property that the auto-tuned choice REPRODUCES the in-sample argmin of that grid (``auc_auto <= best_manual_auc +
+    0.01``). That assertion pinned the very optimism the search now avoids: the threshold is chosen on held-out rows, so it is not required to reproduce the
+    threshold that best de-drifts the rows the importances came from -- and on this fixture the in-sample minimum is 0.469, i.e. BELOW chance, which is noise rather
+    than a real de-drifting difference. An out-of-sample search that declined to chase it is behaving correctly, so the contract asserted here is the one that
+    survives the change: the search picks a grid member and does not do worse than the grid's own worst option.
 
-    Whether dropping beats rank-transforming on adversarial AUC depends on the data -- rank-transform alone
-    already removes most marginal train/test separability for a single continuous feature, so auto-tune
-    sometimes correctly prefers NOT dropping; see the downstream-AUC biz_value test above for a case where
-    dropping genuinely wins on a different, real-world-relevant metric.
+    Whether dropping beats rank-transforming on adversarial AUC depends on the data -- rank-transform alone already removes most marginal train/test separability
+    for a single continuous feature, so auto-tune sometimes correctly prefers NOT dropping; see the downstream-AUC biz_value test above for a case where dropping
+    genuinely wins on a different, real-world-relevant metric.
     """
     kw = dict(n_splits=3, seed=0, lgbm_params={"n_jobs": 1})
     train_df, test_df = _make_tiered_drift_data(n_time_ids=40, n_entities=12, seed=3)

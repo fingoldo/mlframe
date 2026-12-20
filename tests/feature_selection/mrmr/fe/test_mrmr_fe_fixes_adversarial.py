@@ -1,39 +1,27 @@
 """ADVERSARIAL v2 battery for the four recent MRMR/FE fixes.
 
 Goal: actively BREAK each landed fix with hand-crafted edge-case targets/data, not
-confirm it. Every cell asserts the HONEST correct behaviour (no lenient floors that
-would mask a real regression). A cell that fails is a NEW BUG.
+confirm it. Every cell asserts the HONEST correct behaviour (no lenient floors that would mask a real regression). A cell that fails is a NEW BUG.
 
 The four fixes under attack (all on origin/master, 2026-06-12):
 
-  1. BUG1 -- raw-redundancy nested-composite drop. ``drop_redundant_raw_operands``
-     conditions a raw operand on the CLEAN isolated ``rname``-containing sub-expression
-     of a fused composite (replayed nested_parent recipe), not the whole fused
-     composite. A fully-subsumed raw drops; a raw with a genuine private additive term
-     is kept; a raw whose only consumer is a self-transform (DPI trap) or a
-     non-replayable nested child is NOT dropped (empty-support guard).
+  1. BUG1 -- raw-redundancy nested-composite drop. ``drop_redundant_raw_operands`` conditions a raw operand on the CLEAN isolated ``rname``-containing
+     sub-expression of a fused composite (replayed nested_parent recipe), not the whole fused composite. A fully-subsumed raw drops; a raw with a genuine private
+     additive term is kept; a raw whose only consumer is a self-transform (DPI trap) or a non-replayable nested child is NOT dropped (empty-support guard).
 
-  2. BUG2 -- recipe-survival / vote authority. A cross-fold stability-vote-rejected
-     engineered feature can never re-enter support_ recipe-less; every advertised
+  2. BUG2 -- recipe-survival / vote authority. A cross-fold stability-vote-rejected engineered feature can never re-enter support_ recipe-less; every advertised
      engineered feature replays byte-exactly through transform().
 
-  3. BUG3 -- synergy-prevalence rescue. A synergy pair that cleared the order-2 maxT
-     floor but missed the stricter raw-MI prevalence ratio is handed to the
-     auto-escalation as a SECOND CHANCE (PROPOSE only -- the full admission gates
-     decide). A genuinely-noise pair must NOT be admitted by the rescue.
+  3. BUG3 -- synergy-prevalence rescue. A synergy pair that cleared the order-2 maxT floor but missed the stricter raw-MI prevalence ratio is handed to the
+     auto-escalation as a SECOND CHANCE (PROPOSE only -- the full admission gates decide). A genuinely-noise pair must NOT be admitted by the rescue.
 
-  4. prewarp replay. A frozen-axis prewarp / nested engineered recipe replays
-     byte-exactly on a row slice (incl. extreme outliers, out-of-fit-range, and
-     constant operand slices) vs the full-frame transform.
+  4. prewarp replay. A frozen-axis prewarp / nested engineered recipe replays byte-exactly on a row slice (incl. extreme outliers, out-of-fit-range, and constant
+     operand slices) vs the full-frame transform.
 
-EXECUTION MODEL. Every MRMR fit runs in a FRESH SUBPROCESS (``_fit_in_subprocess``).
-This is LOAD-BEARING, not cosmetic: ``MRMR.fit`` consumes global ``np.random`` state
-during fitting (permutation nulls / subsampling), so two fits in one interpreter
-contaminate each other and silently change which composite a later fit selects --
-exactly the in-process contamination that masked BUG1 on lucky orderings. CPU is
-forced (``CUDA_VISIBLE_DEVICES=""``, ``MLFRAME_DISABLE_HNSW=1``). n<=40000 (shared
-RAM box). Each fit is its own pytest cell under a per-cell timeout so a slow/failed
-cell is isolated.
+EXECUTION MODEL. Every MRMR fit runs in a FRESH SUBPROCESS (``_fit_in_subprocess``). This is LOAD-BEARING, not cosmetic: ``MRMR.fit`` consumes global
+``np.random`` state during fitting (permutation nulls / subsampling), so two fits in one interpreter contaminate each other and silently change which composite
+a later fit selects -- exactly the in-process contamination that masked BUG1 on lucky orderings. CPU is forced (``CUDA_VISIBLE_DEVICES=""``,
+``MLFRAME_DISABLE_HNSW=1``). n<=40000 (shared RAM box). Each fit is its own pytest cell under a per-cell timeout so a slow/failed cell is isolated.
 """
 
 from __future__ import annotations
@@ -63,8 +51,7 @@ _IDENT = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 def _fit_in_subprocess(body: str, *, timeout: int = 3600) -> dict:
     """Run a fit body in a fresh interpreter and return the JSON result dict.
 
-    ``body`` must build ``df`` (a DataFrame) and ``y`` (a Series), then is wrapped
-    with a standard MRMR fit + ``RESULT_JSON=`` emit of the selected names AND a
+    ``body`` must build ``df`` (a DataFrame) and ``y`` (a Series), then is wrapped with a standard MRMR fit + ``RESULT_JSON=`` emit of the selected names AND a
     byte-exact slice-replay check of every engineered survivor.
     """
     src = textwrap.dedent(
@@ -163,15 +150,12 @@ def _engineered(sel) -> list:
 def test_bug1_two_raws_both_subsumed_no_empty_support():
     """ATTACK (c): BOTH operands of the same ratio are subsumed.
 
-    ``y = a**2/b + 3*c + f/5`` -- ``a`` and ``b`` enter the target ONLY through the
-    ``a**2/b`` ratio (no private term for either); ``c`` is a genuine private linear
-    term. The fix must drop BOTH subsumed raws (a AND b) while keeping the support
-    non-empty (the engineered ratio + ``c`` remain). HONEST contract:
+    ``y = a**2/b + 3*c + f/5`` -- ``a`` and ``b`` enter the target ONLY through the ``a**2/b`` ratio (no private term for either); ``c`` is a genuine private linear
+    term. The fix must drop BOTH subsumed raws (a AND b) while keeping the support non-empty (the engineered ratio + ``c`` remain). HONEST contract:
       * support is NON-EMPTY (empty-support guard holds);
       * ``c`` (private) is present;
       * the a**2/b ratio is represented (token a AND b reachable, raw or composite).
-    A BREAK is: empty support, OR a bare subsumed raw (a or b) kept as itself while
-    the composite already captures it, OR the ratio signal lost entirely.
+    A BREAK is: empty support, OR a bare subsumed raw (a or b) kept as itself while the composite already captures it, OR the ratio signal lost entirely.
     """
     body = """
         np.random.seed(0)
@@ -195,15 +179,11 @@ def test_bug1_two_raws_both_subsumed_no_empty_support():
 @pytest.mark.timeout(3600)
 def test_bug1_dpi_trap_self_transform_not_dropped():
     """ATTACK (e): the DPI trap -- a raw whose only consumer is a self-transform of
-    itself must NOT be redundancy-dropped (conditioning a raw on a basis of ITSELF
-    drives CMI to ~0 for every raw and proves nothing).
+    itself must NOT be redundancy-dropped (conditioning a raw on a basis of ITSELF drives CMI to ~0 for every raw and proves nothing).
 
-    ``y = a**3 + log(c)*sin(d) + f/5``. ``a`` enters ONLY via the cubic self-transform
-    ``a**3`` (no second signal-bearing operand fused with it). The DPI-trap consumer
-    filter must exclude any sole-operand ``a``-transform from the subsumer set, so
-    ``a``'s signal is retained (token ``a`` present, raw or as its own engineered
-    self-transform). A BREAK is: token ``a`` vanishes (wrongly dropped as 'redundant'
-    against a basis of itself).
+    ``y = a**3 + log(c)*sin(d) + f/5``. ``a`` enters ONLY via the cubic self-transform ``a**3`` (no second signal-bearing operand fused with it). The DPI-trap
+    consumer filter must exclude any sole-operand ``a``-transform from the subsumer set, so ``a``'s signal is retained (token ``a`` present, raw or as its own
+    engineered self-transform). A BREAK is: token ``a`` vanishes (wrongly dropped as 'redundant' against a basis of itself).
     """
     body = """
         np.random.seed(0)
@@ -225,11 +205,9 @@ def test_bug1_dpi_trap_self_transform_not_dropped():
 @pytest.mark.timeout(3600)
 def test_bug1_private_linear_at_retain_bar_kept():
     """ATTACK (a): a raw PARTIALLY subsumed -- a genuine private linear term sitting
-    near the ``RAW_SELF_RETAIN_FRAC`` (5%) keep bar must be KEPT (its independent
-    residual is real). ``y = a**2/b + 2*a + f/5 + log(c)*sin(d)``: ``a`` enters BOTH
-    via the ratio AND privately (linear ``2*a``). The honest contract: ``a``'s private
-    linear signal is not subsumed by the ratio -> token ``a`` MUST survive. A BREAK is
-    an OVER-DROP: token ``a`` vanishes despite the genuine private term.
+    near the ``RAW_SELF_RETAIN_FRAC`` (5%) keep bar must be KEPT (its independent residual is real). ``y = a**2/b + 2*a + f/5 + log(c)*sin(d)``: ``a`` enters BOTH
+    via the ratio AND privately (linear ``2*a``). The honest contract: ``a``'s private linear signal is not subsumed by the ratio -> token ``a`` MUST survive. A
+    BREAK is an OVER-DROP: token ``a`` vanishes despite the genuine private term.
     """
     body = """
         np.random.seed(0)
@@ -249,16 +227,13 @@ def test_bug1_private_linear_at_retain_bar_kept():
 @pytest.mark.timeout(3600)
 def test_bug1_triple_fused_composite_isolates_anchor():
     """ATTACK (b): a composite that fuses a SECOND signal besides the a-containing
-    sub-expression (triple structure) -- the clean-subexpr isolation must still find
-    the right ``a`` anchor.
+    sub-expression (triple structure) -- the clean-subexpr isolation must still find the right ``a`` anchor.
 
-    ``y = a**2/b + log(c)*sin(d) + e*g + f/5`` -- three independent signal terms.
-    Whatever composite forms, the support must (1) be non-empty, (2) preserve EVERY
-    signal group's tokens, and (3) NOT keep a bare fully-subsumed raw ``a`` alongside
-    a composite that already captures the a**2/b ratio. The minimal honest contract:
-    no fully-subsumed bare raw operand pollutes support while its ratio is captured by
-    an engineered survivor. We assert the signal-coverage floor (all groups present)
-    and the replay contract; the precise drop verdict is probed empirically.
+    ``y = a**2/b + log(c)*sin(d) + e*g + f/5`` -- three independent signal terms. Whatever composite forms, the support must (1) be non-empty, (2) preserve EVERY
+    signal group's tokens, and (3) NOT keep a bare fully-subsumed raw ``a`` alongside a composite that already captures the a**2/b ratio. The minimal honest
+    contract:
+    no fully-subsumed bare raw operand pollutes support while its ratio is captured by an engineered survivor. We assert the signal-coverage floor (all groups
+    present) and the replay contract; the precise drop verdict is probed empirically.
     """
     body = """
         np.random.seed(0)
@@ -284,15 +259,11 @@ def test_bug1_triple_fused_composite_isolates_anchor():
 
 @pytest.mark.timeout(3600)
 def test_bug2_every_advertised_engineered_replays_byte_exact():
-    """ATTACK (a)+(b): every advertised engineered feature must replay byte-exactly
-    through transform() -- a vote-rejected column can never re-enter support_
-    recipe-less (it would be silently dropped from transform output -> a
-    select-then-drop contract violation).
+    """ATTACK (a)+(b): every advertised engineered feature must replay byte-exactly through transform() -- a vote-rejected column can never re-enter support_
+    recipe-less (it would be silently dropped from transform output -> a select-then-drop contract violation).
 
-    Uses the user CASE2-style df with a discrete-ish jump target that historically
-    surfaced a vote-rejected feature. The honest contract: NO engineered survivor is
-    missing from / non-byte-exact in transform output (``replay_break`` empty), and
-    every advertised column is reproduced.
+    Uses the user CASE2-style df with a discrete-ish jump target that historically surfaced a vote-rejected feature. The honest contract: NO engineered survivor is
+    missing from / non-byte-exact in transform output (``replay_break`` empty), and every advertised column is reproduced.
     """
     body = """
         np.random.seed(3)
@@ -315,8 +286,7 @@ def test_bug2_deep_nested_two_step_survives_or_not_selected():
     """ATTACK (a): deep nested-engineered feature at fe_max_steps>=2 either survives
     transform byte-exact or is correctly NOT selected -- never advertised-but-missing.
 
-    ``y = a**2/b + log(c)*sin(d) + f/5`` with the canonical fused composite. Every
-    engineered survivor that IS advertised must replay byte-exactly.
+    ``y = a**2/b + log(c)*sin(d) + f/5`` with the canonical fused composite. Every engineered survivor that IS advertised must replay byte-exactly.
     """
     body = """
         np.random.seed(2)
@@ -337,13 +307,11 @@ def test_bug2_deep_nested_two_step_survives_or_not_selected():
 @pytest.mark.timeout(3600)
 def test_bug3_pure_noise_pair_not_rescued():
     """ATTACK (a): a prevalence-failed pair that is GENUINELY NOISE must NOT be
-    admitted by the rescue (the rescue only PROPOSES; the full admission gates --
-    order-2 maxT + marginal-permutation floor + S5 CMI redundancy -- must reject it).
+    admitted by the rescue (the rescue only PROPOSES; the full admission gates -- order-2 maxT + marginal-permutation floor + S5 CMI redundancy -- must reject it).
 
-    The target depends ONLY on a genuine signal (``a**2/b`` + ``log(c)*sin(d)``); the
-    operand ``e`` is PURE NOISE not in y at all. Any engineered feature that fuses the
-    noise operand ``e`` (an esc_* poly / Fourier escalation of a noise pair, or a
-    binary on ``e``) is a SPURIOUS rescue admission and a BREAK. The honest contract:
+    The target depends ONLY on a genuine signal (``a**2/b`` + ``log(c)*sin(d)``); the operand ``e`` is PURE NOISE not in y at all. Any engineered feature that fuses
+    the noise operand ``e`` (an esc_* poly / Fourier escalation of a noise pair, or a binary on ``e``) is a SPURIOUS rescue admission and a BREAK. The honest
+    contract:
     NO selected feature carries the pure-noise operand ``e``.
     """
     body = """
@@ -368,10 +336,8 @@ def test_bug3_pure_noise_pair_not_rescued():
 
 @pytest.mark.timeout(3600)
 def test_bug3_two_pure_noise_operands_not_rescued():
-    """ATTACK (a) hardened: TWO pure-noise operands (``e``, ``g``) whose noise*noise
-    pair could be a prevalence-failed synergy candidate must NOT be rescued into the
-    selection. Neither ``e`` nor ``g`` is in y. A BREAK is either noise operand
-    appearing in any selected feature.
+    """ATTACK (a) hardened: TWO pure-noise operands (``e``, ``g``) whose noise*noise pair could be a prevalence-failed synergy candidate must NOT be rescued into the
+    selection. Neither ``e`` nor ``g`` is in y. A BREAK is either noise operand appearing in any selected feature.
     """
     body = """
         np.random.seed(5)
@@ -393,8 +359,7 @@ def test_bug3_two_pure_noise_operands_not_rescued():
 
 
 def _assert_byte_exact_slice_replay(df: pd.DataFrame, y: np.ndarray, seed: int, slices: list[tuple[int, int]]) -> None:
-    """Fit IN-PROCESS once (single fit -> no RNG contamination concern) then assert
-    every engineered survivor replays byte-exactly on each adversarial row slice."""
+    """Fit IN-PROCESS once (single fit -> no RNG contamination concern) then assert every engineered survivor replays byte-exactly on each adversarial row slice."""
     fs = MRMR(verbose=0, random_state=seed)
     fs.fit(df, pd.Series(y, name="y"))
     out_full = fs.transform(df)
@@ -433,8 +398,7 @@ def test_prewarp_replay_extreme_outlier_slice_byte_exact():
 @pytest.mark.timeout(3600)
 def test_prewarp_replay_constant_operand_slice_byte_exact():
     """ATTACK (c): a slice where an operand is CONSTANT (all-equal) must replay
-    byte-exactly -- a degenerate axis (span ~ 0) must be handled deterministically,
-    identically on slice and full."""
+    byte-exactly -- a degenerate axis (span ~ 0) must be handled deterministically, identically on slice and full."""
     rng = np.random.default_rng(13)
     n = 20000
     a = rng.random(n)
@@ -452,11 +416,9 @@ def test_prewarp_replay_constant_operand_slice_byte_exact():
 @pytest.mark.timeout(3600)
 def test_prewarp_replay_out_of_fit_range_slice_byte_exact():
     """ATTACK (b): a slice value OUTSIDE the fit-time operand range must clip/extrapolate
-    DETERMINISTICALLY -- the replay is a closed-form function of x with frozen params,
-    so slice-vs-full must be byte-exact even for rows whose operand exceeds the
-    full-frame min/max seen at fit time (here the full frame DOES contain the extreme
-    rows, so the slice-vs-full equality is the honest invariant; the point is that no
-    slice-local min/max recompute perturbs the axis)."""
+    DETERMINISTICALLY -- the replay is a closed-form function of x with frozen params, so slice-vs-full must be byte-exact even for rows whose operand exceeds the
+    full-frame min/max seen at fit time (here the full frame DOES contain the extreme rows, so the slice-vs-full equality is the honest invariant; the point is that
+    no slice-local min/max recompute perturbs the axis)."""
     rng = np.random.default_rng(17)
     n = 20000
     a = rng.random(n)

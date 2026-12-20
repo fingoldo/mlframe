@@ -1,8 +1,7 @@
 """A diverging heatmap must be anchored, and the skip notice must not print its own escape sequence.
 
-Both defects were found by rendering the chart and looking at it, and neither is visible from the spec: the
-correlation matrix carried the right numbers with the wrong colours, and the SHAP notice carried the right
-reason with a mangled separator in front of it.
+Both defects were found by rendering the chart and looking at it, and neither is visible from the spec: the correlation matrix carried the right numbers with
+the wrong colours, and the SHAP notice carried the right reason with a mangled separator in front of it.
 """
 
 from __future__ import annotations
@@ -33,9 +32,8 @@ def _correlation_panel(spec):
 def test_the_correlation_scale_is_pinned_to_the_range_rho_can_take():
     """A diverging colormap's midpoint has to mean rho=0, which only holds if the scale is anchored.
 
-    Autoscaled, a matrix of weak POSITIVE correlations (0.2 off-diagonal, 1.0 on it) puts the white midpoint
-    near 0.6 and paints every off-diagonal cell in the colormap's negative half -- the reader sees strong
-    anti-correlation where the data says weak agreement. Nothing about the numbers changes; the colours invert
+    Autoscaled, a matrix of weak POSITIVE correlations (0.2 off-diagonal, 1.0 on it) puts the white midpoint near 0.6 and paints every off-diagonal cell in the
+    colormap's negative half -- the reader sees strong anti-correlation where the data says weak agreement. Nothing about the numbers changes; the colours invert
     their meaning.
     """
     panel = _correlation_panel(compose_model_comparison_figure(_per_model(), "binary_classification"))

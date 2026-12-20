@@ -1,12 +1,10 @@
 """Live-knob pins for PreprocessingBackendConfig.fallback_to_sklearn.
 
-``fallback_to_sklearn`` is now consumed in ``fit_and_transform_pipeline``: when a
-polars input is routed to the polars-ds backend but polars-ds is unavailable (the
-pipeline builds to ``None``), an enabled flag converts the splits to pandas and
-runs the sklearn pandas backend instead of silently passing the frame through raw.
+``fallback_to_sklearn`` is now consumed in ``fit_and_transform_pipeline``: when a polars input is routed to the polars-ds backend but polars-ds is unavailable
+(the pipeline builds to ``None``), an enabled flag converts the splits to pandas and runs the sklearn pandas backend instead of silently passing the frame
+through raw.
 
-These tests pin the LIVE behaviour: the field is read at the dispatch site, and
-the True/False values diverge on a polars input when polars-ds is unavailable.
+These tests pin the LIVE behaviour: the field is read at the dispatch site, and the True/False values diverge on a polars input when polars-ds is unavailable.
 """
 
 from __future__ import annotations

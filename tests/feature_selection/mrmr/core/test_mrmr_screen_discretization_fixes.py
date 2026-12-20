@@ -1,7 +1,6 @@
 """Regression tests for MRMR / screen / discretization fixes.
 
-Each test targets one fix from the batch. Tests are designed to FAIL on pre-fix code
-and PASS once the corresponding fix lands.
+Each test targets one fix from the batch. Tests are designed to FAIL on pre-fix code and PASS once the corresponding fix lands.
 """
 
 from __future__ import annotations
@@ -25,21 +24,17 @@ def _toy_dataset(n_rows: int = 200, n_cols: int = 6, seed: int = 0):
 
 
 # ----------------------------------------------------------------------
-# Fix 1: target_prefix must not depend on global np.random state.
-# Two MRMR(random_state=42) instances should agree on the injected target
-# column names; before the fix, the column name depended on the process
-# global RNG state, which is non-deterministic across test orderings.
+# Fix 1: target_prefix must not depend on global np.random state. Two MRMR(random_state=42) instances should agree on the injected target column names; before the
+# fix, the column name depended on the process global RNG state, which is non-deterministic across test orderings.
 # ----------------------------------------------------------------------
 
 
 def _capture_target_prefix(mrmr: MRMR, X: pd.DataFrame, y) -> str:
     """Trigger the prefix-generation path and return the prefix string used."""
     # The injected names start with the prefix. Probe the implementation directly:
-    # _resolve_target_prefix is the seam introduced by the fix. The pre-fix
-    # implementation has no such helper, so we fall back to running fit() once
-    # and inspecting the columns mutation via a monkey-patched categorize_dataset.
-    # Post-fix MRMR exposes _resolve_target_prefix as a stable seam; pre-fix this skip-mask hid
-    # the absence of the seam. The fix has landed (mrmr.py:632), so the attribute is required.
+    # _resolve_target_prefix is the seam introduced by the fix. The pre-fix implementation has no such helper, so we fall back to running fit() once and inspecting
+    # the columns mutation via a monkey-patched categorize_dataset. Post-fix MRMR exposes _resolve_target_prefix as a stable seam; pre-fix this skip-mask hid the
+    # absence of the seam. The fix has landed (mrmr.py:632), so the attribute is required.
     assert hasattr(mrmr, "_resolve_target_prefix"), "MRMR must expose _resolve_target_prefix; the fix at mrmr.py:632 regressed."
     return mrmr._resolve_target_prefix()
 
@@ -92,8 +87,7 @@ def test_fix2_pandas_target_columns_cleaned_after_fit_exception(monkeypatch):
         """Stand in for the patched call and always raise."""
         raise RuntimeError("forced failure inside fit() after target injection")
 
-    # Force a failure inside the post-injection / pre-drop section by patching
-    # categorize_dataset (called immediately after injection).
+    # Force a failure inside the post-injection / pre-drop section by patching categorize_dataset (called immediately after injection).
     monkeypatch.setattr(
         "mlframe.feature_selection.filters.mrmr.categorize_dataset",
         _boom,
@@ -107,11 +101,8 @@ def test_fix2_pandas_target_columns_cleaned_after_fit_exception(monkeypatch):
 
 
 # ----------------------------------------------------------------------
-# Fix 3: screen_predictors must not mutate global numpy RNG state.
-# Direct call with a small dataset is heavyweight; instead exercise the
-# entry-point branch responsible for the RNG side effect via the public
-# MRMR.fit path with a seeded run. We compare global RNG state before and
-# after a fit().
+# Fix 3: screen_predictors must not mutate global numpy RNG state. Direct call with a small dataset is heavyweight; instead exercise the entry-point branch
+# responsible for the RNG side effect via the public MRMR.fit path with a seeded run. We compare global RNG state before and after a fit().
 # ----------------------------------------------------------------------
 
 
@@ -133,11 +124,9 @@ def test_fix3_screen_does_not_mutate_global_numpy_rng():
 
 
 # ----------------------------------------------------------------------
-# Fix 4: cv / cv_shuffle must be wired through to the RFECV call, not dead.
-# We assert that constructing MRMR with cv=N records N, and that the RFECV
-# call site reads it. Behavior-level: when run_additional_rfecv_minutes is
-# off, cv is purely a stored constructor arg; we verify wiring via the
-# private RFECV-builder helper.
+# Fix 4: cv / cv_shuffle must be wired through to the RFECV call, not dead. We assert that constructing MRMR with cv=N records N, and that the RFECV call site
+# reads it. Behavior-level: when run_additional_rfecv_minutes is off, cv is purely a stored constructor arg; we verify wiring via the private RFECV-builder
+# helper.
 # ----------------------------------------------------------------------
 
 
@@ -169,13 +158,13 @@ def test_fix5_int64_downcast_silent_under_verbose0(capsys):
 
 
 def test_fix5_int64_downcast_logged_under_verbose1(caplog):
-    """Verbose >= 1 must route the downcast notice through logger.info, not print."""
+    """The downcast notice goes through the logger, not print; it is a DEBUG record since df1356914 (an internal storage detail, not a user notice)."""
     X, y = _toy_dataset()
     m = MRMR(verbose=1, n_jobs=1, full_npermutations=2, baseline_npermutations=2, skip_retraining_on_same_content=False, fe_max_steps=0)
-    with caplog.at_level(logging.INFO, logger="mlframe.feature_selection.filters.mrmr"):
+    with caplog.at_level(logging.DEBUG, logger="mlframe.feature_selection.filters.mrmr"):
         m.fit(X.copy(), y)
     msgs = " ".join(r.getMessage() for r in caplog.records)
-    assert "Converted targets from int64 to int16." in msgs, f"downcast not logged at INFO: {msgs!r}"
+    assert "Converted targets from int64 to int16." in msgs, f"downcast not logged: {msgs[:2000]!r}"
     assert len(m.support_) >= 1
 
 
@@ -193,8 +182,7 @@ def test_fix6_int64_downcast_skipped_when_out_of_int16_range():
     y_orig_unique = sorted(set(y.tolist()))
 
     m = MRMR(verbose=0, n_jobs=1, full_npermutations=2, baseline_npermutations=2, skip_retraining_on_same_content=False, fe_max_steps=0)
-    # The downcast happens early in fit, BEFORE any categorisation. Reach in via the
-    # newly-introduced helper.
+    # The downcast happens early in fit, BEFORE any categorisation. Reach in via the newly-introduced helper.
     assert hasattr(m, "_coerce_target_dtype"), "MRMR must expose _coerce_target_dtype; the fix at mrmr.py:650 regressed."
     coerced = m._coerce_target_dtype(y)
     assert coerced.dtype != np.int16, f"out-of-range int64 silently downcast to int16; original max={max(y)}"
@@ -210,9 +198,8 @@ def test_fix6_int64_downcast_skipped_when_out_of_int16_range():
 def test_fix7_random_state_aliases_random_seed():
     """MRMR(random_state=7) must surface 7 as the EFFECTIVE seed without dropping it.
 
-    The alias is now resolved LAZILY (``_effective_random_seed``) instead of by mutating the ctor locals,
-    so the stored constructor attributes stay byte-identical to what the user passed (sklearn ``get_params``
-    round-trip contract): ``random_seed`` stays None, ``random_state`` echoes 7. The real contract -- no seed
+    The alias is now resolved LAZILY (``_effective_random_seed``) instead of by mutating the ctor locals, so the stored constructor attributes stay byte-identical
+    to what the user passed (sklearn ``get_params`` round-trip contract): ``random_seed`` stays None, ``random_state`` echoes 7. The real contract -- no seed
     silently dropped -- is checked on the EFFECTIVE value, which is what fit consumes."""
     m = MRMR(random_state=7)
     # Stored ctor attrs stay pristine (no cross-contamination): random_state-only leaves random_seed None.
@@ -225,8 +212,7 @@ def test_fix7_random_state_aliases_random_seed():
 
 
 # ----------------------------------------------------------------------
-# Fix 8: _lazy_chunks helper must remain in place (parallel session refactor).
-# This is a forward-protection assertion.
+# Fix 8: _lazy_chunks helper must remain in place (parallel session refactor). This is a forward-protection assertion.
 # ----------------------------------------------------------------------
 
 

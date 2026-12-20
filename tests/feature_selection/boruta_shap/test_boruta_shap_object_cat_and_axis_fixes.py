@@ -1,12 +1,10 @@
 """Regression tests for the 2026-06-22 BorutaShap audit fixes.
 
 Each test pins one fix and fails on the pre-fix code:
-  B1 -- get_5_percent_splits ZeroDivisionError on small frames (sample=True, n<=18).
-  B2/Opt-1 -- default RandomForest surrogate gets n_jobs=-1.
-  B3 -- Bonferroni base is the full original feature count, not the shrinking live column set.
-  B5 -- empty acceptance on a single-class target (and on all-zero importances) emits a logger warning.
-  B6 -- TentativeRoughFix logs (no stdout print).
-  B7 -- create_shadow_features pads the shadow side to >= shadow_min_pad on narrow frames (and opts out at 0).
+  B1 -- get_5_percent_splits ZeroDivisionError on small frames (sample=True, n<=18). B2/Opt-1 -- default RandomForest surrogate gets n_jobs=-1. B3 -- Bonferroni
+  base is the full original feature count, not the shrinking live column set. B5 -- empty acceptance on a single-class target (and on all-zero importances) emits
+  a logger warning. B6 -- TentativeRoughFix logs (no stdout print). B7 -- create_shadow_features pads the shadow side to >= shadow_min_pad on narrow frames (and
+  opts out at 0).
 """
 
 from __future__ import annotations
@@ -53,9 +51,8 @@ def test_b2_default_surrogate_uses_all_cores():
 
 
 def test_b3_bonferroni_base_is_full_feature_count():
-    """test_features must correct by the full original feature count, independent of how many
-    columns have already been removed. Pre-fix it used len(self.columns) (the shrunk live set),
-    which weakens the correction once rejections start dropping columns."""
+    """test_features must correct by the full original feature count, independent of how many columns have already been removed. Pre-fix it used len(self.columns) (the
+    shrunk live set), which weakens the correction once rejections start dropping columns."""
     bs = BorutaShap(random_state=0, verbose=False)
     n_full = 20
     bs.all_columns_ = np.array([f"f{i}" for i in range(n_full)])

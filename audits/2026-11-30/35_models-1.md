@@ -56,8 +56,32 @@ Scope: all 49 files of manifest `35_models-1.txt` under `src/mlframe/models/` (c
 
 - 35-F7: FIXED. enrich_ensemble_preds_with_numaggs builds probability column names only when keep_probs and validates len(models_names)==predictions.shape[1] (ValueError). Tests: tests/models/test_w1201_p2_batch_10_models.py
 
-- 35-F8: PARTIAL. _compute_outlier_gate medians now use finite per-member stats only, so an all-NaN member no longer makes rel thresholds NaN. The all-NaN member itself is not added to the skip set (it contributes no finite cells); not wired to quality_gate's shared helper. Tests: tests/models/test_w1201_p2_batch_10_models.py
 
 - 35-F9: FIXED. compute_high_correlation_pairs now adds i1/i2 positions to each pair; apply_diversity_drop drops by position (tag-resolving fallback for pairs without positions), so duplicate tags lose only one member. Tests: tests/models/test_w1201_p2_batch_10_models.py
 
 - 35-F10: FIXED. Streaming path accumulates finite-masked sum/count and passes the finite-member mean to _streaming_nonfinite_fallback (new optional finite_mean arg). Tests: tests/models/test_w1201_p2_batch_10_models.py
+
+- 35-F11: FIXED. prepare_trials_dataset exempts the 'target' column from the constant-column drop, so get_model's trials['target'] no longer raises KeyError. Tests: tests/models/test_models_degenerate_inputs.py
+
+- 35-F12: FIXED. Removed 'Exact' from the default leaf_estimation_method space in tuning_catboost.py. Its allow_if rule needs a loss_function the space never sets, so it was always rejected. The auto_class_weights and boost_from_average gates stay inert because those params are not in the space either. Tests: tests/models/test_models_degenerate_inputs.py
+
+- 35-F13: FIXED. _estimate_feature_redundancy now uses pairwise-complete pandas corr, with to_numeric coercion so object dtype works. A NaN in one column no longer zeroes the score. Tests: tests/models/test_models_degenerate_inputs.py
+
+- 35-F14: FIXED. additive_interaction_diagnostic docstring now describes the ratio (any nonzero full_score, inverts for negative scores) and the real flag (relative deficit > 10% of abs(full_score)). Tests: textual
+
+
+- 35-F16: FIXED. _validate_streaming_method checks 'rrf' before the membership test, so the intended NotImplementedError is raised instead of the unknown-method ValueError. Tests: tests/models/test_models_degenerate_inputs.py
+
+- 35-F17: FIXED. stepwise_ensemble_selection raises ValueError on a non-finite starting best_score, the same guard as caruana_greedy_selection. Tests: tests/models/test_models_degenerate_inputs.py
+
+- 35-F18: FIXED. Dropped .astype(int) from run_concat and fixed the stale module path in the docstring. Re-measured: about 2-2.5x (23ms vs 9ms at 2000 submits). Updated the FUTURE comment figures in _optimization_search.py. Tests: bench re-run
+
+- 35-F19: FIXED. The bench docstring and labels now say AUC-first is production and ICE-first is the legacy challenger. The probe orders are built from the real _ensemble_chooser._CLASSIFICATION_METRICS instead of a literal. Tests: bench import
+
+- 35-F20: FIXED. Split the bench into _run_cheap (preset logic, no probe) and _run_probe (probe path) and cut the call counts from about 2.1M iterations to a few hundred thousand cheap calls plus under 100 probe calls. The two paths are timed and profiled separately. Tests: not run (benchmark script)
+
+- 35-F21: DOCUMENTED. Restricted the bench docstring to the greedy path (greedy_prob=1.0) and dropped the stale line numbers. It states that the exploitation and exploration scans are not timed. Adding an exploitation case needs a fitted surrogate and remains open. Tests: textual
+
+- 35-F15: FIXED. RFECV now calls optimizer.plot_final() once after the outer loop when optimizer_plotting='Final'. This is a new _render_final_optimizer_plot helper in rfecv/_fit.py, called from _drive_outer_loop_and_finalize before publish_outer_loop_outputs. Tests: tests/feature_selection/wrappers/test_importance_drop_column_and_swap_weights.py::test_rfecv_draws_final_optimizer_plot_only_in_final_mode
+
+- 35-F8: FIXED. _compute_outlier_gate in predict.py now excludes a member with non-finite MAE/STD by reusing quality_gate._exclude_if_non_finite. It is skipped with a WARNING instead of passing every comparison and turning the blend NaN. The finite-only medians from the earlier pass stay, so a real outlier among the other members is still caught. Tests: tests/models/ensembling/test_predict_outlier_gate_all_nan_member.py

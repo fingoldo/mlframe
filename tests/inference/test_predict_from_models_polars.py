@@ -1,16 +1,11 @@
 """Regression test for iter#53:
 
-predict_from_models converted Polars input to pandas via
-get_pandas_view_of_polars_df BEFORE calling pipeline.transform(). When
-the saved pipeline was a polars-ds Pipeline (prefer_polarsds=True at
-fit time, the default for Polars-backed training), its .transform()
-called ``df.lazy()`` on the now-pandas DataFrame, raising
-``AttributeError: 'DataFrame' object has no attribute 'lazy'``.
+predict_from_models converted Polars input to pandas via get_pandas_view_of_polars_df BEFORE calling pipeline.transform(). When the saved pipeline was a
+polars-ds Pipeline (prefer_polarsds=True at fit time, the default for Polars-backed training), its .transform() called ``df.lazy()`` on the now-pandas
+DataFrame, raising ``AttributeError: 'DataFrame' object has no attribute 'lazy'``.
 
-The fix defers the polars->pandas conversion until AFTER
-pipeline.transform, so a polars-ds pipeline sees a Polars frame and a
-sklearn pipeline sees a pandas frame -- matching the format each was
-fitted on.
+The fix defers the polars->pandas conversion until AFTER pipeline.transform, so a polars-ds pipeline sees a Polars frame and a sklearn pipeline sees a pandas
+frame -- matching the format each was fitted on.
 """
 
 from __future__ import annotations
@@ -65,9 +60,8 @@ def _run_suite(df: pl.DataFrame, models_list):
 
 
 def test_predict_from_models_polars_input_polarsds_pipeline():
-    """Predict path must run end-to-end on Polars input without
-    AttributeError('lazy'). The trained polars-ds pipeline must receive
-    a Polars frame, NOT the pre-converted pandas view."""
+    """Predict path must run end-to-end on Polars input without AttributeError('lazy'). The trained polars-ds pipeline must receive a Polars frame, NOT the
+    pre-converted pandas view."""
     pytest.importorskip("lightgbm")
     pytest.importorskip("polars_ds")
     df = _build_polars_frame()
@@ -76,8 +70,7 @@ def test_predict_from_models_polars_input_polarsds_pipeline():
     models, metadata = _run_suite(df, ["lgb"])
     assert models, "training returned empty models dict"
 
-    # Smoke test: predict_from_models must complete without exception on
-    # the same Polars frame the suite was trained on.
+    # Smoke test: predict_from_models must complete without exception on the same Polars frame the suite was trained on.
     results = predict_from_models(
         df=df,
         models=models,

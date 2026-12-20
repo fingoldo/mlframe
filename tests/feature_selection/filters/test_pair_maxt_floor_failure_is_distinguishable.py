@@ -1,9 +1,8 @@
 """A failed order-2 maxT floor must be distinguishable from the deliberate no-op (mrmr_audit_2026-09-14 NUM-12/NUM-13).
 
-``compute_pair_maxt_floor`` returns ``0.0`` both when it deliberately self-gates (narrow pools, to stay
-byte-identical) and when it FAILED -- and ``0.0`` is the literal "gate off" sentinel its consumers act on
-(``_step_pairs_rank``: "No-op when floor==0.0"). So one transient fault silently removed best-of-p
-chance-max noise-pair rejection with nothing in the data to say so. NUM-13 is the same shape one level in:
+``compute_pair_maxt_floor`` returns ``0.0`` both when it deliberately self-gates (narrow pools, to stay byte-identical) and when it FAILED -- and ``0.0`` is the
+literal "gate off" sentinel its consumers act on (``_step_pairs_rank``: "No-op when floor==0.0"). So one transient fault silently removed best-of-p chance-max
+noise-pair rejection with nothing in the data to say so. NUM-13 is the same shape one level in:
 the circuit breaker that makes the fault recoverable had its own failure swallowed to ``debug`` + ``pass``.
 """
 
@@ -31,9 +30,8 @@ class _SelfStub:
 def _run(stub, *, n_vars=_N_VARS, n_pairs=_N_PAIRS, n_rows=200, k_bins=5, k_y=2):
     """Call with the shapes the real kernel expects: DISCRETISED codes, per-column bin counts, per-ROW y codes.
 
-    ``classes_y`` is the per-row ordinal target code (length n), not the list of distinct classes, and
-    ``nbins`` is the per-column bin-count vector. Passing the wrong shapes here indexes the njit kernel out
-    of bounds and segfaults rather than raising.
+    ``classes_y`` is the per-row ordinal target code (length n), not the list of distinct classes, and ``nbins`` is the per-column bin-count vector. Passing the
+    wrong shapes here indexes the njit kernel out of bounds and segfaults rather than raising.
     """
     rng = np.random.default_rng(0)
     return H.compute_pair_maxt_floor(
@@ -94,9 +92,8 @@ def test_the_deliberate_no_op_is_not_flagged_as_a_failure():
 def test_breaker_trip_failure_is_warned_not_swallowed(monkeypatch, caplog):
     """NUM-13: the breaker that makes the GPU fault recoverable must not fail more quietly than the fault.
 
-    Drives the real branch: force the resident-GPU path on, make it fault, then make the breaker's own trip
-    raise. The CPU floor must still be computed (the degradation is by design) while the failed trip is
-    reported at WARNING naming the exception type -- it used to be ``logger.debug`` + a bare ``pass``.
+    Drives the real branch: force the resident-GPU path on, make it fault, then make the breaker's own trip raise. The CPU floor must still be computed (the
+    degradation is by design) while the failed trip is reported at WARNING naming the exception type -- it used to be ``logger.debug`` + a bare ``pass``.
     """
     from mlframe.feature_selection.filters import _permutation_null_pair_resident as RES
 

@@ -428,9 +428,16 @@ def detect_fourier_freqs_batch_gpu(
         return j, grid, z_tr, z_va, y_tr, y_va, core_span(z01)
 
     from .._edge_pool import map_on_edge_pool
+    from ._fourier_prepare_device import prepare_members_device
 
-    # the guards, the boolean-mask splits and the two-quantile core span of ~100 columns were a serial loop (0.5 s at 100000 rows): they are numpy calls that release the GIL, folded here in column order
-    for member in map_on_edge_pool(_prepare, list(enumerate(jobs)), min_items=8):
+    try:
+        # one upload per block of columns; the guards, the split gathers and the core-span order statistics run on the device and the split columns stay there for the detector
+        prepared = prepare_members_device(cp, jobs, min_rows=min_rows, fourier_detect_max_n=fourier_detect_max_n)
+    except Exception as exc:  # any device failure: the host preparation below gives the same members
+        logger.warning("detect_fourier_freqs_batch_gpu prepares its columns on the host after %s: %s", type(exc).__name__, exc)
+        # the guards, the boolean-mask splits and the two-quantile core span of ~100 columns were a serial loop (0.5 s at 100000 rows): numpy calls that release the GIL, in column order
+        prepared = list(map_on_edge_pool(_prepare, list(enumerate(jobs)), min_items=8))
+    for member in prepared:
         if member is not None:
             groups.setdefault((member[2].size, member[3].size), []).append(member)
     for all_members in groups.values():
@@ -459,10 +466,16 @@ def _column_block_width(n_rows: int, n_cols: int) -> int:
 
 def _run_member_block(cp: Any, members: list, jobs: Any, results: list, single: Any, min_val_corr: float, max_freqs: int) -> None:
     """One column block of a group: stack its columns, run the detector loop and write the lists into ``results``."""
-    Z_tr = np.ascontiguousarray(np.stack([m[2] for m in members]))
-    Z_va = np.ascontiguousarray(np.stack([m[3] for m in members]))
-    Y_tr = np.ascontiguousarray(np.stack([m[4] for m in members]))
-    Y_va = np.ascontiguousarray(np.stack([m[5] for m in members]))
+    xp = cp if isinstance(members[0][2], cp.ndarray) else np  # device-prepared columns are stacked where they are
+    Z_tr = xp.ascontiguousarray(xp.stack([m[2] for m in members]))
+    Z_va = xp.ascontiguousarray(xp.stack([m[3] for m in members]))
+    if all(m[4] is members[0][4] and m[5] is members[0][5] for m in members):
+        # one target (its split is shared by the columns of a kind): uploaded once and repeated on the device instead of a host stack of C copies crossing the bus
+        Y_tr = cp.ascontiguousarray(cp.broadcast_to(cp.asarray(members[0][4]), (len(members), members[0][4].size)))
+        Y_va = cp.ascontiguousarray(cp.broadcast_to(cp.asarray(members[0][5]), (len(members), members[0][5].size)))
+    else:
+        Y_tr = np.ascontiguousarray(np.stack([m[4] for m in members]))
+        Y_va = np.ascontiguousarray(np.stack([m[5] for m in members]))
     job_ids = [m[0] for m in members]
 
     def single_k(k: int, _ids=job_ids) -> list:

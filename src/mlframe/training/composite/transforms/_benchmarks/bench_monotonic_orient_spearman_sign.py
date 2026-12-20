@@ -1,10 +1,8 @@
 """Bench: orient ``_monotonic_residual_fit`` by ``_spearman_sign`` instead of ``scipy.stats.spearmanr``.
 
-``_monotonic_residual_fit`` only consumes the SIGN of the Spearman correlation (it flips the
-spline orientation, never scales it). The full ``scipy.stats.spearmanr`` computes tie-averaged
-ranks + Pearson-on-ranks (two argsorts + rankdata machinery, ~60% cumulative of the fit by
-cProfile) just to throw the magnitude away. ``_spearman_sign`` computes the sign from ordinal
-ranks (argsort-of-argsort) + a rank covariance.
+``_monotonic_residual_fit`` only consumes the SIGN of the Spearman correlation (it flips the spline orientation, never scales it). The full
+``scipy.stats.spearmanr`` computes tie-averaged ranks + Pearson-on-ranks (two argsorts + rankdata machinery, ~60% cumulative of the fit by cProfile) just to
+throw the magnitude away. ``_spearman_sign`` computes the sign from ordinal ranks (argsort-of-argsort) + a rank covariance.
 
 Run:
     CUDA_VISIBLE_DEVICES="" python -m mlframe.training.composite.transforms._benchmarks.bench_monotonic_orient_spearman_sign
@@ -14,8 +12,7 @@ Measured (store py 3.14.3, this host, best-of-9 / median):
     full _monotonic_residual_fit
                          n=50k  36.69 -> 31.61 ms (+13.8%)
                          n=200k 177.23 -> 154.54 ms (+12.8%)
-    direction sign-identical to scipy.stats.spearmanr: 0 mismatches / 500 random
-    cases (continuous + tied + negative-slope).
+    direction sign-identical to scipy.stats.spearmanr: 0 mismatches / 500 random cases (continuous + tied + negative-slope).
 
 RESOLVED (2026-06-24): shipped as the default orient path; sign-identical, so the fitted
 spline (and every downstream prediction) is bit-identical. No gate needed.

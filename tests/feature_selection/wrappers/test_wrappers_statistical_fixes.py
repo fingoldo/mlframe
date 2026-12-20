@@ -86,8 +86,7 @@ class TestAutoTuneTargetTyping:
         rng = np.random.default_rng(0)
         n = 200_000
         X = pd.DataFrame(rng.standard_normal((n, 2)), columns=list("ab"))
-        # 200 distinct integer codes: old cap max(10, sqrt(2e5)=447) -> 200<=447 -> 'multiclass' (WRONG);
-        # new absolute cap of 50 -> 200>50 -> 'regression'.
+        # 200 distinct integer codes: old cap max(10, sqrt(2e5)=447) -> 200<=447 -> 'multiclass' (WRONG); new absolute cap of 50 -> 200>50 -> 'regression'.
         y = rng.integers(0, 200, n)
         fp = DataFingerprint.from_xy(X, y)
         assert fp.target_type == "regression"

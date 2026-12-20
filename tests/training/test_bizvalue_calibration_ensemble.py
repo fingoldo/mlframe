@@ -1,17 +1,15 @@
 """Business-value integration tests for mlframe calibration and ensembling.
 
 NOTE: These are regression sensors, not scientific benchmarks. Synthetic data parameters
-(n_samples, flip_y, class_sep, thresholds) are intentionally tuned so that the effect is
-stably visible across all seeds. If a wiring/logic change breaks calibration or ensembling
-tomorrow, these tests will catch it. They do NOT prove the features work on real-world data.
+(n_samples, flip_y, class_sep, thresholds) are intentionally tuned so that the effect is stably visible across all seeds. If a wiring/logic change breaks
+calibration or ensembling tomorrow, these tests will catch it. They do NOT prove the features work on real-world data.
 
 Test 1 — prefer_calibrated_classifiers reduces test-set Brier score on overconfident data.
 Test 2 — use_mlframe_ensembles produces an ensemble whose AUROC is at least as good as the
          best single base model (within a small tolerance).
 
-Both tests train via train_mlframe_models_suite and evaluate predicted probabilities
-against a held-out test set using sklearn metrics directly, since the suite does not
-surface a clean post-fit Brier/AUROC in returned metadata.
+Both tests train via train_mlframe_models_suite and evaluate predicted probabilities against a held-out test set using sklearn metrics directly, since the suite
+does not surface a clean post-fit Brier/AUROC in returned metadata.
 """
 
 import numpy as np
@@ -32,21 +30,15 @@ from tests.conftest import fast_subset
 
 
 def _make_overconfident_classification(n_train=40000, n_test=10000, seed=42):
-    """Generate a classification dataset where tree models are systematically
-    overconfident.
+    """Generate a classification dataset where tree models are systematically overconfident.
 
     Strategy: use a smooth non-linear probability function (sines + interactions)
-    that trees can only approximate with step functions. The step-function
-    approximation pushes predicted probabilities toward 0/1 even when the
-    true probability is moderate (0.2-0.8). Additionally, 105 pure-noise
-    features cause trees to overfit, amplifying miscalibration. Post-hoc
-    calibration (CalibratedClassifierCV cv=5) maps these extreme predictions
-    back toward the true smooth function, yielding meaningful Brier improvement.
+    that trees can only approximate with step functions. The step-function approximation pushes predicted probabilities toward 0/1 even when the true probability is
+    moderate (0.2-0.8). Additionally, 105 pure-noise features cause trees to overfit, amplifying miscalibration. Post-hoc calibration (CalibratedClassifierCV cv=5)
+    maps these extreme predictions back toward the true smooth function, yielding meaningful Brier improvement.
 
-    Large n_train (50000) is needed because mlframe internally splits into
-    train/val/test (80/10/10), and CalibratedClassifierCV cv=5 further
-    splits the training portion, so the effective per-fold training size
-    must remain large enough for stable calibration across all seeds.
+    Large n_train (50000) is needed because mlframe internally splits into train/val/test (80/10/10), and CalibratedClassifierCV cv=5 further splits the training
+    portion, so the effective per-fold training size must remain large enough for stable calibration across all seeds.
     """
     rng = np.random.RandomState(seed)
     n_total = n_train + n_test
@@ -57,11 +49,9 @@ def _make_overconfident_classification(n_train=40000, n_test=10000, seed=42):
     X_signal = rng.randn(n_total, n_signal)
     X_noise = rng.randn(n_total, n_noise)
     X = np.hstack([X_signal, X_noise])
-    # Smooth non-linear logit: sines, cosines, and interactions at multiple
-    # frequencies produce probability surfaces that trees can't cleanly
-    # partition with axis-aligned splits. Higher frequencies create more
-    # "wrinkles" that trees approximate as step functions, pushing
-    # probabilities toward 0/1 where the truth is moderate.
+    # Smooth non-linear logit: sines, cosines, and interactions at multiple frequencies produce probability surfaces that trees can't cleanly partition with
+    # axis-aligned splits. Higher frequencies create more "wrinkles" that trees approximate as step functions, pushing probabilities toward 0/1 where the truth is
+    # moderate.
     logit = (
         1.5 * np.sin(X_signal[:, 0] * 2.5)
         + 1.2 * np.cos(X_signal[:, 1] * 3.5)
@@ -140,14 +130,12 @@ def _train_and_predict(
     hp = {"iterations": iterations}
     if extra_hyperparams:
         hp.update(extra_hyperparams)
-    # This file only compares AUROC/Brier scalars from the returned probabilities/metadata -- no test here
-    # reads a saved chart. output_config.save_charts=False (2026-08-16) is the purpose-built switch every
-    # diagnostic path's render call ultimately checks (indirectly, via an empty plot_file/base_path), so it
-    # skips ALL chart rendering -- per-model post-fit diagnostics, per-split error diagnostics, model-card,
-    # AND the ensemble's own scoring charts -- while data_dir/models_dir still save the model files
-    # predict_mlframe_models_suite loads below. run_diagnostics drops "adversarial_fold_selection" (the
-    # ONE diagnostic in the default list that fits a real cross-validated classifier -- its own field
-    # comment already flags it as "the one diagnostic worth dropping... on latency-sensitive suite runs").
+    # This file only compares AUROC/Brier scalars from the returned probabilities/metadata -- no test here reads a saved chart. output_config.save_charts=False
+    # (2026-08-16) is the purpose-built switch every diagnostic path's render call ultimately checks (indirectly, via an empty plot_file/base_path), so it skips ALL
+    # chart rendering -- per-model post-fit diagnostics, per-split error diagnostics, model-card, AND the ensemble's own scoring charts -- while data_dir/models_dir
+    # still save the model files predict_mlframe_models_suite loads below. run_diagnostics drops "adversarial_fold_selection" (the ONE diagnostic in the default list
+    # that fits a real cross-validated classifier -- its own field comment already flags it as "the one diagnostic worth dropping... on latency-sensitive suite
+    # runs").
     # Profiled: test_ensemble_auroc_at_least_best_single spent 383s/495s (77%) of one fit blocked on
     # render_and_save's thread pool alone; 825s -> ~8s end to end with both switches.
     kwargs = dict(
@@ -195,21 +183,16 @@ def _train_and_predict(
 # --------------------------------------------------------------------------------------
 
 
-# Heavy biz-value fit: trains a base model + CalibratedClassifierCV(cv=5) on
-# 40k x 120 features (5 calibration folds = 5 full fits). On a 2-vCPU CI runner
-# the slowest cell (lgb, seed 7) measured 637s wall (see model_cls_map's
-# lgb_n_estimators comment for the fix that brought this down).
+# Heavy biz-value fit: trains a base model + CalibratedClassifierCV(cv=5) on 40k x 120 features (5 calibration folds = 5 full fits). On a 2-vCPU CI runner the
+# slowest cell (lgb, seed 7) measured 637s wall (see model_cls_map's lgb_n_estimators comment for the fix that brought this down).
 @pytest.mark.timeout(900)
 @pytest.mark.parametrize("seed", fast_subset([42, 7]))
 @pytest.mark.parametrize("mlframe_model", fast_subset(["lgb", "cb", "xgb"]))
 def test_calibration_reduces_brier_score(tmp_path, common_init_params, seed, mlframe_model):
-    """CalibratedClassifierCV (isotonic, cv=5) reduces test-set Brier score by >=1%
-    on data with smooth non-linear decision boundaries and noise features.
+    """CalibratedClassifierCV (isotonic, cv=5) reduces test-set Brier score by >=1% on data with smooth non-linear decision boundaries and noise features.
 
-    The test trains a raw model and a CalibratedClassifierCV-wrapped model
-    DIRECTLY via sklearn (not through mlframe's training suite) to avoid
-    mlframe's internal train/val/test split reducing the effective data size.
-    This tests the business-value claim that calibration improves Brier."""
+    The test trains a raw model and a CalibratedClassifierCV-wrapped model DIRECTLY via sklearn (not through mlframe's training suite) to avoid mlframe's internal
+    train/val/test split reducing the effective data size. This tests the business-value claim that calibration improves Brier."""
     pytest.importorskip({"lgb": "lightgbm", "cb": "catboost", "xgb": "xgboost"}[mlframe_model])
     pytest.importorskip("sklearn")
     from sklearn.calibration import CalibratedClassifierCV
@@ -221,28 +204,18 @@ def test_calibration_reduces_brier_score(tmp_path, common_init_params, seed, mlf
     X_test = test_df[feature_cols].values
     y_test = test_df["target"].values
 
-    # Build the base model. CatBoost uses ~3x the RAM of LightGBM/XGBoost for
-    # equivalent iterations (workspace + ordered-boosting permutations are kept
-    # per tree); with CalibratedClassifierCV cv=5 the workspace is held 5x in
-    # parallel and 300 iterations on 40k x 120 features OOM'd on a 16GB box at
-    # cb-{42,7} runs (cb-99 squeaked through). Halving iterations to 150 keeps
-    # the calibration signal (Brier delta stayed ~constant in re-runs) and
-    # cuts peak RSS by ~45%.
+    # Build the base model. CatBoost uses ~3x the RAM of LightGBM/XGBoost for equivalent iterations (workspace + ordered-boosting permutations are kept per tree);
+    # with CalibratedClassifierCV cv=5 the workspace is held 5x in parallel and 300 iterations on 40k x 120 features OOM'd on a 16GB box at cb-{42,7} runs (cb-99
+    # squeaked through). Halving iterations to 150 keeps the calibration signal (Brier delta stayed ~constant in re-runs) and cuts peak RSS by ~45%.
     cb_iters = 150
-    # lgb_n_estimators: was 300, measured 637s wall for the seed-7 cell (6 fits: base + 5
-    # CalibratedClassifierCV folds). A/B sweep across n_estimators in {300,150,100} x
-    # seeds {42,7} (ab_calib_shrink*.py) showed 300 trees give a WIDER, less stable margin
-    # over the >=1.00% threshold (+1.31%/+2.81%) than 100 trees (+1.23%/+1.31% -- narrower
-    # spread, both comfortably above threshold, ~4-7x faster per fit). LightGBM's
-    # overconfidence-from-overfitting (the effect this test measures) is already fully
-    # expressed well under 300 trees on this synthetic, so the extra trees bought no extra
-    # signal, only wall time. The shared n_train=40000 dataset is untouched -- the sweep
-    # only validated per-model n_estimators/iterations at this dataset size.
+    # lgb_n_estimators: was 300, measured 637s wall for the seed-7 cell (6 fits: base + 5 CalibratedClassifierCV folds). A/B sweep across n_estimators in
+    # {300,150,100} x seeds {42,7} (ab_calib_shrink*.py) showed 300 trees give a WIDER, less stable margin over the >=1.00% threshold (+1.31%/+2.81%) than 100 trees
+    # (+1.23%/+1.31% -- narrower spread, both comfortably above threshold, ~4-7x faster per fit). LightGBM's overconfidence-from-overfitting (the effect this test
+    # measures) is already fully expressed well under 300 trees on this synthetic, so the extra trees bought no extra signal, only wall time. The shared n_train=40000
+    # dataset is untouched -- the sweep only validated per-model n_estimators/iterations at this dataset size.
     lgb_n_estimators = 100
-    # xgb_n_estimators: was 300, measured 408s/287s wall (seeds 7/42). A/B sweep
-    # (ab_calib_xgb.py) showed the margin over the >=1.00% threshold is generous at every
-    # size tested (300: +7.68%/+8.14%, 150: +5.66%/+4.44%, 100: +4.80%/+3.05%) -- picked
-    # 150 (matching cb_iters) for extra headroom over the leanest 100 option.
+    # xgb_n_estimators: was 300, measured 408s/287s wall (seeds 7/42). A/B sweep (ab_calib_xgb.py) showed the margin over the >=1.00% threshold is generous at every
+    # size tested (300: +7.68%/+8.14%, 150: +5.66%/+4.44%, 100: +4.80%/+3.05%) -- picked 150 (matching cb_iters) for extra headroom over the leanest 100 option.
     xgb_n_estimators = 150
     model_cls_map = {
         "lgb": lambda: __import__("lightgbm").LGBMClassifier(n_estimators=lgb_n_estimators, random_state=seed, verbose=-1),
@@ -265,9 +238,8 @@ def test_calibration_reduces_brier_score(tmp_path, common_init_params, seed, mlf
     brier_b = float(brier_score_loss(y_test, proba_b))
     rel_improvement_pct = (brier_a - brier_b) / brier_a * 100.0 if brier_a > 0 else 0.0
 
-    # CatBoost's ordered boosting produces inherently well-calibrated
-    # probabilities, so calibration improvement is smaller (~0.5-1%).
-    # LightGBM and XGBoost benefit more from post-hoc calibration.
+    # CatBoost's ordered boosting produces inherently well-calibrated probabilities, so calibration improvement is smaller (~0.5-1%). LightGBM and XGBoost benefit
+    # more from post-hoc calibration.
     min_improvement_pct = 0.50 if mlframe_model == "cb" else 1.00
     msg = f"brier_uncal={brier_a:.5f} brier_cal={brier_b:.5f} improvement={rel_improvement_pct:+.2f}% (target >={min_improvement_pct:.2f}%)"
 
@@ -303,8 +275,7 @@ def test_ensemble_auroc_at_least_best_single(tmp_path, common_init_params, seed)
 
     probs_dict = results.get("probabilities") or {}
     assert probs_dict, "Ensemble run returned no probabilities"
-    # Bug A fix 2026-04-15: _SafeUnpickler allowlist now includes mlframe.metrics.core.ICE
-    # so CatBoost models load and the ensemble has multiple streams to combine.
+    # Bug A fix 2026-04-15: _SafeUnpickler allowlist now includes mlframe.metrics.core.ICE so CatBoost models load and the ensemble has multiple streams to combine.
     assert len(probs_dict) >= 2, f"Predict suite returned <2 streams; cannot compare ensemble vs singles. keys={list(probs_dict.keys())}"
 
     # Compute per-key AUROC.

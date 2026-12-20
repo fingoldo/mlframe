@@ -1,26 +1,20 @@
 """biz_val proofs: label-noise graceful degradation + RFECV adversarial feature scaling.
 
-Two showcase contracts the rest of the suite does not pin (audit findings
-bizvalue_value_proofs-10 and gaps_selection_masking-10):
+Two showcase contracts the rest of the suite does not pin (audit findings bizvalue_value_proofs-10 and gaps_selection_masking-10):
 
 A. Label-noise graceful degradation (``bizvalue_value_proofs-10``). MRMR's
-   permutation-confirmed gating should degrade MORE gracefully under label
-   flips than the naive ``SelectKBest(mutual_info_classif)`` filter a user
-   reaches for first: MRMR holds FULL signal recall as the flip rate climbs
-   to 30% while plain top-K MI loses half the signal, and MRMR's false-
-   positive (noise) count stays bounded rather than blowing up.
+   permutation-confirmed gating should degrade MORE gracefully under label flips than the naive ``SelectKBest(mutual_info_classif)`` filter a user reaches for
+   first: MRMR holds FULL signal recall as the flip rate climbs to 30% while plain top-K MI loses half the signal, and MRMR's false-positive (noise) count stays
+   bounded rather than blowing up.
 
 B. RFECV adversarial feature scaling (``gaps_selection_masking-10``). A
    strongly-informative feature multiplied by 1e9 gets a |coef| ~ 1e-9 and
-   would be eliminated FIRST under a coef-importance ranking unless the
-   train-std rescale (``coef_scale_source='train'``, the default) restores
-   its true importance. The negative control ``coef_scale_source='none'``
-   pins that the rescale is what keeps it -- with the rescale OFF the mis-
-   scaled feature IS dropped, so the default is doing real work.
+   would be eliminated FIRST under a coef-importance ranking unless the train-std rescale (``coef_scale_source='train'``, the default) restores its true
+   importance. The negative control ``coef_scale_source='none'`` pins that the rescale is what keeps it -- with the rescale OFF the mis-scaled feature IS dropped,
+   so the default is doing real work.
 
-All floors are calibrated from a measured development run, then set with
-headroom per CLAUDE.md "pin a quantitative threshold 5-15% below measured".
-ASCII-only; fixed seeds; majority-of-seeds for any cross-seed win.
+All floors are calibrated from a measured development run, then set with headroom per CLAUDE.md "pin a quantitative threshold 5-15% below measured". ASCII-only;
+fixed seeds; majority-of-seeds for any cross-seed win.
 """
 
 from __future__ import annotations
@@ -51,9 +45,8 @@ _XREF = re.compile(r"x(\d+)")
 #   MRMR signal recall == 4 at EVERY flip rate {0.0, 0.1, 0.2, 0.3} and EVERY seed.
 #   SelectKBest-MI recall collapses 4 -> 4 -> {3..4} -> {1..2} as the rate climbs.
 #   MRMR noise count: 0 at rate 0.0 (all seeds); {0,1,2} at rate 0.3 (median 2, max 2).
-# Rate 0.1 is dropped from the swept set (its cell is identical to 0.0 for both methods: rec=4, noise=0);
-# keeping {0.0, 0.2, 0.3} captures clean baseline, degradation onset, and hardest case while staying under
-# the per-test 60s timeout (9 MRMR fits, not 12).
+# Rate 0.1 is dropped from the swept set (its cell is identical to 0.0 for both methods: rec=4, noise=0); keeping {0.0, 0.2, 0.3} captures clean baseline,
+# degradation onset, and hardest case while staying under the per-test 60s timeout (9 MRMR fits, not 12).
 _FLIP_RATES = (0.0, 0.2, 0.3)
 _LN_SEEDS = (0, 1, 2)
 _K = 4  # match SelectKBest's K to the true signal width
@@ -94,8 +87,7 @@ def _mrmr_noise_count(selected_names: list[str], signal: list[int]) -> int:
 
 
 def _run_label_noise_cell(rate: float, seed: int):
-    """Fit MRMR + SelectKBest-MI on a single (rate, seed) cell. Returns
-    ``(recall_mrmr, noise_mrmr, recall_mi, noise_mi)``."""
+    """Fit MRMR + SelectKBest-MI on a single (rate, seed) cell. Returns ``(recall_mrmr, noise_mrmr, recall_mi, noise_mi)``."""
     X, y, signal = make_signal_plus_noise(n=2000, p_signal=_K, p_noise=16, seed=seed)
     # Fixed rng per rate (shared across seeds) so the flipped-row SET is rate-determined, per the recipe.
     rng = np.random.default_rng(1000 + round(rate * 100))
@@ -124,11 +116,8 @@ def test_biz_val_label_noise_mrmr_dominates_selectkbest_across_flip_rate_sweep()
       (i)   dominance-or-tie at EVERY rate (recall_mrmr >= recall_mi - 0.1),
             majority of the 3 seeds;
       (ii)  graceful floor at rate 0.3: recall_mrmr >= 0.5 (measured 4/4);
-      (iii) FDR stays roughly flat: MRMR noise count at rate 0.3 stays
-            bounded (<= rate-0.0 count + 3; measured worst rate-0.3 noise
-            was 2 with rate-0.0 noise 0), and crucially MRMR keeps strictly
-            MORE signal than MI does at rate 0.3 on a majority of seeds --
-            the showcase claim plain MI cannot match.
+      (iii) FDR stays roughly flat: MRMR noise count at rate 0.3 stays bounded (<= rate-0.0 count + 3; measured worst rate-0.3 noise was 2 with rate-0.0 noise 0), and
+            crucially MRMR keeps strictly MORE signal than MI does at rate 0.3 on a majority of seeds -- the showcase claim plain MI cannot match.
     """
     rates = (0.0, 0.3) if is_fast_mode() else _FLIP_RATES
     seeds = (0,) if is_fast_mode() else _LN_SEEDS
@@ -167,14 +156,11 @@ def test_biz_val_label_noise_mrmr_dominates_selectkbest_across_flip_rate_sweep()
 
 
 def test_biz_val_label_noise_and_scaling_fast_representative():
-    """Non-slow fast representative so ``MLFRAME_FAST=1`` (which skips the
-    @slow sweep above and the @slow RFECV pair below) still exercises BOTH
-    showcase paths end to end on a minimal config.
+    """Non-slow fast representative so ``MLFRAME_FAST=1`` (which skips the @slow sweep above and the @slow RFECV pair below) still exercises BOTH showcase paths end to
+    end on a minimal config.
 
-    One label-noise cell at the hardest rate (0.3, seed 0): MRMR must keep
-    strictly more signal than SelectKBest-MI (measured MRMR=4 vs MI in
-    {1,2}). One RFECV scaling pair: the train-std rescale keeps the 1e9-
-    scaled x0 that the 'none' control drops.
+    One label-noise cell at the hardest rate (0.3, seed 0): MRMR must keep strictly more signal than SelectKBest-MI (measured MRMR=4 vs MI in {1,2}). One RFECV
+    scaling pair: the train-std rescale keeps the 1e9- scaled x0 that the 'none' control drops.
     """
     recall_mrmr, _noise_mrmr, recall_mi, _noise_mi = _run_label_noise_cell(0.3, 0)
     assert recall_mrmr >= 0.5 * _K, f"MRMR recall floor breached at rate 0.3: {recall_mrmr}"
@@ -195,11 +181,9 @@ def test_biz_val_label_noise_and_scaling_fast_representative():
 def _make_scaling_data(seed: int = 0):
     """n=400, p=6; x0 is the strongest informative; ``X[:,0] *= 1e9``.
 
-    Regression target ``y = (raw_x0 + 0.5*x1 > 0)`` (float) so a Ridge
-    estimator's coef on x0 scales as ``effect / 1e9`` (~1e-10) -- the LOWEST
+    Regression target ``y = (raw_x0 + 0.5*x1 > 0)`` (float) so a Ridge estimator's coef on x0 scales as ``effect / 1e9`` (~1e-10) -- the LOWEST
     raw |coef| of any column -- while the train-std rescale (* std_x0 ~ 1e9)
-    restores x0 to the HIGHEST importance. This is exactly the case
-    ``coef_scale_source`` exists to fix.
+    restores x0 to the HIGHEST importance. This is exactly the case ``coef_scale_source`` exists to fix.
     """
     rng = np.random.default_rng(seed)
     n, p = 400, 6
@@ -212,10 +196,8 @@ def _make_scaling_data(seed: int = 0):
 
 
 def _make_scaling_rfecv(coef_scale_source: str) -> RFECV:
-    """Ridge + coef importance + a parsimonious cap so the elimination order
-    actually decides whether the mis-scaled x0 survives. ``importance_getter='coef_'``
-    is REQUIRED: 'auto' resolves to permutation importance on small data and
-    never exercises the coef rescale branch."""
+    """Ridge + coef importance + a parsimonious cap so the elimination order actually decides whether the mis-scaled x0 survives. ``importance_getter='coef_'`` is
+    REQUIRED: 'auto' resolves to permutation importance on small data and never exercises the coef rescale branch."""
     return RFECV(
         estimator=Ridge(),
         cv=3,
@@ -236,8 +218,7 @@ def test_biz_val_rfecv_coef_scale_source_train_rescues_mis_scaled_informative():
     feature that a raw-|coef| ranking would eliminate first.
 
     Measured: with the rescale ON, x0's importance |coef|*std_x0 ~ 0.37 is
-    the LARGEST, so RFECV keeps x0 (support ~ {x0, x1}). The companion
-    negative control below pins that the rescale is what does it.
+    the LARGEST, so RFECV keeps x0 (support ~ {x0, x1}). The companion negative control below pins that the rescale is what does it.
     """
     df, ys = _make_scaling_data(seed=0)
     rfecv = _make_scaling_rfecv("train")
@@ -248,8 +229,7 @@ def test_biz_val_rfecv_coef_scale_source_train_rescues_mis_scaled_informative():
 
 @pytest.mark.slow
 def test_biz_val_rfecv_coef_scale_source_none_drops_mis_scaled_informative_negative_control():
-    """Negative control: with the rescale OFF (``coef_scale_source='none'``)
-    the SAME data drops x0 -- proving the rescale is load-bearing, not a no-op.
+    """Negative control: with the rescale OFF (``coef_scale_source='none'``) the SAME data drops x0 -- proving the rescale is load-bearing, not a no-op.
 
     Per the regression-test rule, this verifies the (train) assertion would
     FAIL here: under 'none' x0 has the LOWEST raw |coef| (~1e-10) and is

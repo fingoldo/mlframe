@@ -1,13 +1,11 @@
 """KTC crossover for the batched conditional-MI CPU<->CUDA dispatch.
 
-MANDATE-1 (repo rule ``feedback_use_kernel_tuning_cache_for_gpu``: never hardcode CUDA thresholds): the
-``_cmi_cuda._should_use_cuda`` gate previously fell back, on every cache miss, to a HARDCODED magic crossover
-``(n*p) >= 1_000_000 and p >= 64``. That constant is a dev-box guess: it is wrong on any other card (a
-stronger GPU wins at a smaller (n,p); a weaker one needs a larger one). This module replaces the magic number
-with a per-host MEASURED crossover - a ``kernel_tuner`` spec that sweeps the REAL conditional-MI shapes
-(CPU ``_cpu_cmi_loop`` vs CUDA ``conditional_mi_batched_cuda``) across an n x p grid and records, per
-(n_samples, p) region, which backend is faster. ``_should_use_cuda`` consults the cache first; the hardcoded
-heuristic survives ONLY as the un-tuned (pre-sweep / no-cupy / lookup-failure) default, exactly per the rule.
+MANDATE-1 (repo rule ``feedback_use_kernel_tuning_cache_for_gpu``: never hardcode CUDA thresholds): the ``_cmi_cuda._should_use_cuda`` gate previously fell
+back, on every cache miss, to a HARDCODED magic crossover ``(n*p) >= 1_000_000 and p >= 64``. That constant is a dev-box guess: it is wrong on any other card (a
+stronger GPU wins at a smaller (n,p); a weaker one needs a larger one). This module replaces the magic number with a per-host MEASURED crossover - a
+``kernel_tuner`` spec that sweeps the REAL conditional-MI shapes (CPU ``_cpu_cmi_loop`` vs CUDA ``conditional_mi_batched_cuda``) across an n x p grid and
+records, per (n_samples, p) region, which backend is faster. ``_should_use_cuda`` consults the cache first; the hardcoded heuristic survives ONLY as the
+un-tuned (pre-sweep / no-cupy / lookup-failure) default, exactly per the rule.
 
 The two backends are NUMERICALLY EQUIVALENT (the CUDA kernel reproduces the CPU ``conditional_mi`` reduction
 to ~1e-9; see ``_cmi_cuda`` header + ``test_cmi_cuda_kernel.py``), so the sweep's equivalence check passes and
@@ -24,9 +22,8 @@ import numpy as np
 
 logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 
-# Production (n, p) grid the cmi gate must rank. n spans the MRMR fit sizes; p (candidate count per greedy
-# round) spans the small-round (p~16) to wide-screen (p>=256) regimes where the crossover lives. The CUDA
-# kernel amortises its launch only once p is sizable, so p is a real axis (not just n).
+# Production (n, p) grid the cmi gate must rank. n spans the MRMR fit sizes; p (candidate count per greedy round) spans the small-round (p~16) to wide-screen
+# (p>=256) regimes where the crossover lives. The CUDA kernel amortises its launch only once p is sizable, so p is a real axis (not just n).
 _CMI_SWEEP_N_SAMPLES = [50_000, 100_000, 300_000, 1_000_000]
 _CMI_SWEEP_P = [16, 64, 128, 256]
 _CMI_SALT = 2  # equivalence tolerance tightened from 1e-5/1e-6 to the measured ~1e-13 FP-reorder divergence
@@ -40,25 +37,22 @@ _CMI_DEFAULT_MIN_P = 64
 def cmi_use_cuda(n: int, p: int, *, operands: object = None) -> bool | None:
     """Per-host CPU<->CUDA crossover decision for the batched conditional MI, from the kernel_tuning_cache.
 
-    Returns ``True`` (use CUDA) / ``False`` (use CPU) on a cache hit, or ``None`` when no measured entry
-    exists yet (pre-sweep / no-cupy / lookup failure) so the caller applies its hardcoded bootstrap fallback.
-    The ``p`` axis is snapped to the nearest swept bucket so an arbitrary candidate count maps to a measured
-    region. STRICT GPU mode (``MLFRAME_FE_GPU_STRICT=1``, diagnostic, default OFF) forces CUDA: the CPU/CUDA
-    backends are numerically equivalent (~1e-9), so this is selection-equivalent."""
-    # The global GPU opt-out outranks both the tuning cache and STRICT mode: a measured "CUDA is faster"
-    # verdict says nothing about a run that asked for no GPU at all. False (not None) so the caller takes the
-    # CPU backend outright instead of falling through to its hardcoded bootstrap, which could re-approve CUDA.
+    Returns ``True`` (use CUDA) / ``False`` (use CPU) on a cache hit, or ``None`` when no measured entry exists yet (pre-sweep / no-cupy / lookup failure) so the
+    caller applies its hardcoded bootstrap fallback. The ``p`` axis is snapped to the nearest swept bucket so an arbitrary candidate count maps to a measured
+    region. STRICT GPU mode (``MLFRAME_FE_GPU_STRICT=1``, diagnostic, default OFF) forces CUDA: the CPU/CUDA backends are numerically equivalent (~1e-9), so this is
+    selection-equivalent."""
+    # The global GPU opt-out outranks both the tuning cache and STRICT mode: a measured "CUDA is faster" verdict says nothing about a run that asked for no GPU at
+    # all. False (not None) so the caller takes the CPU backend outright instead of falling through to its hardcoded bootstrap, which could re-approve CUDA.
     from mlframe.feature_selection.filters._gpu_policy import gpu_globally_disabled
 
     if gpu_globally_disabled():
         return False
     try:
         from mlframe.feature_selection.filters._fe_gpu_strict import fe_gpu_strict_enabled
-        # Pass THIS call's own (n, p) - fix. Calling with no args made the per-call work floor a
-        # no-op here (fe_gpu_strict_enabled's floor is a no-op whenever n/p are omitted), silently defeating
-        # the caller's own p<64 decline at _cmi_cuda.py's _should_use_cuda: a small-p late-round call that
-        # correctly declined STRICT there still fell through to THIS function and got re-approved for CUDA
-        # unconditionally, since this was the only other place in the fallback chain that also checks STRICT.
+        # Pass THIS call's own (n, p) - fix. Calling with no args made the per-call work floor a no-op here (fe_gpu_strict_enabled's floor is a no-op whenever n/p are
+        # omitted), silently defeating the caller's own p<64 decline at _cmi_cuda.py's _should_use_cuda: a small-p late-round call that correctly declined STRICT there
+        # still fell through to THIS function and got re-approved for CUDA unconditionally, since this was the only other place in the fallback chain that also checks
+        # STRICT.
         if fe_gpu_strict_enabled(n=n, p=p):
             return True
     except Exception as e:  # nosec B110 - optional dependency import guard
@@ -69,8 +63,7 @@ def cmi_use_cuda(n: int, p: int, *, operands: object = None) -> bool | None:
     try:
         choice = _CMI_SPEC.choose(**({"operands": operands} if operands is not None else {}), n_samples=int(n), p=int(p_bucket))
     except Exception as exc:
-        # a genuine KTC.choose bug permanently and
-        # silently degraded every fit to the hardcoded bootstrap heuristic with no diagnostic trail.
+        # a genuine KTC.choose bug permanently and silently degraded every fit to the hardcoded bootstrap heuristic with no diagnostic trail.
         logger.warning("mrmr: CMI KTC .choose() failed; falling back to the hardcoded crossover heuristic: %r", exc, exc_info=True)
         return None
     if choice == "cuda":
@@ -101,9 +94,8 @@ def _make_cmi_inputs(dims: dict):
 
 
 def _cmi_variant(factors, cand_indices, y_index, z_index, factors_nbins, *, backend: str):
-    """Run the batched conditional MI through an EXPLICIT backend ('cuda'/'cpu') - the per-variant probe the
-    sweep times. Both produce ~equal MI (the CUDA kernel reproduces the CPU reduction to ~1e-9), so the sweep's
-    equivalence check passes and ranks by WALL only."""
+    """Run the batched conditional MI through an EXPLICIT backend ('cuda'/'cpu') - the per-variant probe the sweep times. Both produce ~equal MI (the CUDA kernel
+    reproduces the CPU reduction to ~1e-9), so the sweep's equivalence check passes and ranks by WALL only."""
     from ._cmi_cuda import conditional_mi_batched_dispatch, reset_cmi_forder_cache
 
     try:
@@ -116,7 +108,8 @@ def _cmi_variant(factors, cand_indices, y_index, z_index, factors_nbins, *, back
 
 def _run_cmi_sweep() -> list:
     """Time CPU vs CUDA on the real conditional-MI dispatch across the n x p grid; faster EQUIVALENT wins per
-    region. Measured CPU-vs-CUDA divergence is <=1e-13 absolute (<=2e-11 relative) over the n x p grid's small cells, so the equivalence tolerance is 1e-8 / 1e-11."""
+    region. Measured CPU-vs-CUDA divergence is <=1e-13 absolute (<=2e-11 relative) over the n x p grid's small cells, so the equivalence tolerance is 1e-8 / 1e-11.
+    """
     from pyutilz.dev.benchmarking import sweep_backend_grid
 
     variants = {
@@ -151,7 +144,6 @@ try:
         cli_label="cmi_batched_cpu_cuda_crossover",
     )
 except Exception as _cmi_spec_exc:
-    # a genuine registration bug (not just a missing
-    # optional dependency) permanently and silently degrades every fit to the hardcoded heuristic.
+    # a genuine registration bug (not just a missing optional dependency) permanently and silently degrades every fit to the hardcoded heuristic.
     logger.warning("mrmr: CMI KTC spec registration failed; using the hardcoded crossover heuristic for this process: %r", _cmi_spec_exc, exc_info=True)
     _CMI_SPEC = None

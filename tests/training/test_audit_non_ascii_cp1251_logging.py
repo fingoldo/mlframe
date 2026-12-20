@@ -1,21 +1,15 @@
-"""Wave 71 (2026-05-21): non-ASCII chars reaching print() / logger crash on
-Windows cp866 (Russian CMD default) console with UnicodeEncodeError.
+"""Wave 71 (2026-05-21): non-ASCII chars reaching print() / logger crash on Windows cp866 (Russian CMD default) console with UnicodeEncodeError.
 
 Per memory rule feedback_windows_encoding, non-ASCII Python print output on
 Windows crashes. Audit found 2 em-dash (U+2014) findings:
 
-  1. P0: feature_selection/_benchmarks/bench_mrmr_threading_vs_loky.py:114
-     print(...) with em-dash, fires unconditionally on every invocation;
-     also was using `{n}` without f-string prefix (separate cosmetic).
-     Replaced em-dash with ASCII `--`, added missing f-prefix.
+  1. P0: feature_selection/_benchmarks/bench_mrmr_threading_vs_loky.py:114 print(...) with em-dash, fires unconditionally on every invocation; also was using
+     `{n}` without f-string prefix (separate cosmetic). Replaced em-dash with ASCII `--`, added missing f-prefix.
 
-  2. P1: training/pipeline.py:535
-     logger.warning(...) with em-dash inside fallback branch; logger
-     handler uses console encoding by default, so emits to a cp866-active
-     CMD would crash. Replaced em-dash with `--`.
+  2. P1: training/pipeline.py:535 logger.warning(...) with em-dash inside fallback branch; logger handler uses console encoding by default, so emits to a
+     cp866-active CMD would crash. Replaced em-dash with `--`.
 
-Combined check: zero non-ASCII chars now appear inside print() / logger
-arguments in production paths.
+Combined check: zero non-ASCII chars now appear inside print() / logger arguments in production paths.
 """
 
 from __future__ import annotations
@@ -79,9 +73,8 @@ def test_pipeline_to_pandas_fallback_no_em_dash(monkeypatch, caplog) -> None:
 
 
 def test_no_non_ascii_in_print_or_logger_arguments() -> None:
-    """Forensic-style: enumerate every U+2013 / U+2014 / U+2192 / U+00B1
-    character in src/mlframe/ and assert none lands inside a print() or
-    logger.* argument context (heuristic: check the enclosing line)."""
+    """Forensic-style: enumerate every U+2013 / U+2014 / U+2192 / U+00B1 character in src/mlframe/ and assert none lands inside a print() or logger.* argument context
+    (heuristic: check the enclosing line)."""
     import re
 
     forbidden_in_io = ["\u2014", "\u2013", "\u2192", "\u2190", "\u2713", "\u2717", "\u00b1", "\u2265", "\u2264", "\u2026"]

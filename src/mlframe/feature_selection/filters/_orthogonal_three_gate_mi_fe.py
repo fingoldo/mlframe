@@ -3,22 +3,16 @@
 Why this layer
 --------------
 
-Layer 21 / Layer 62 select engineered orth-poly columns via a TWO-gate
-rule on a PLUG-IN MI estimator that sees the SAME rows the column was
-engineered from. Two failure modes follow:
+Layer 21 / Layer 62 select engineered orth-poly columns via a TWO-gate rule on a PLUG-IN MI estimator that sees the SAME rows the column was engineered from.
+Two failure modes follow:
 
-  1. **Plug-in MI is biased UP on small n.** The estimator overestimates
-     the true MI by roughly ``(K - 1) / (2n)`` per source / engineered
-     column (Miller-Madow first-order correction). On rare-imbalance or
-     small-fold settings the bias is large enough to push a noise-driven
-     candidate past the absolute MAD floor: it's pure inflation, but the
-     floor doesn't know that. K-fold OOF MI - score on held-out folds and
-     average - naturally regularises the bias because the held-out rows
+  1. **Plug-in MI is biased UP on small n.** The estimator overestimates the true MI by roughly ``(K - 1) / (2n)`` per source / engineered column (Miller-Madow
+     first-order correction). On rare-imbalance or small-fold settings the bias is large enough to push a noise-driven candidate past the absolute MAD floor: it's
+     pure inflation, but the floor doesn't know that. K-fold OOF MI - score on held-out folds and average - naturally regularises the bias because the held-out rows
      never contributed to the column's bin edges.
 
-  2. **Two gates miss "duplicate signal" candidates.** ``y = sign(x^2 -
-     1)`` is already covered by ``x__He2``. A second basis column like
-     ``x__T2`` or even another quadratic form has near-identical marginal
+  2. **Two gates miss "duplicate signal" candidates.** ``y = sign(x^2 - 1)`` is already covered by ``x__He2``. A second basis column like ``x__T2`` or even
+     another quadratic form has near-identical marginal
      MI (both monotone in ``|x|``) and clears both gates - but it adds
      no new information conditional on the already-selected support.
      The third gate ``CMI(candidate; y | support) >= cmi_min`` kills
@@ -27,36 +21,28 @@ engineered from. Two failure modes follow:
 
 Layer 63 combines both ideas into a single selection criterion:
 
-  * **OOF MI baseline + engineered.** ``score_features_by_kfold_oof_mi``
-    splits the rows into K folds, scores baseline_mi / engineered_mi on
-    each held-out fold using bin edges fitted on the training fold, then
-    averages. The returned uplift is OOF / OOF (both regularised).
+  * **OOF MI baseline + engineered.** ``score_features_by_kfold_oof_mi`` splits the rows into K folds, scores baseline_mi / engineered_mi on each held-out fold
+    using bin edges fitted on the training fold, then averages. The returned uplift is OOF / OOF (both regularised).
 
   * **Three-gate selection.**
-      Gate 1 (relative): ``uplift_oof >= min_uplift`` (default 1.05).
-      Gate 2 (absolute): ``engineered_oof_mi >= max(legacy_floor,
+      Gate 1 (relative): ``uplift_oof >= min_uplift`` (default 1.05). Gate 2 (absolute): ``engineered_oof_mi >= max(legacy_floor,
                                                     MAD_noise_floor)``
                          - same MAD construction as Layer 21 but on the
                          OOF distribution.
       Gate 3 (conditional): when ``current_support`` is non-empty,
                          ``CMI(candidate; y | support) >= cmi_min``.
-                         When the support is empty Gate 3 is skipped
-                         (CMI reduces to marginal MI which Gate 1 already
-                         covers).
+                         When the support is empty Gate 3 is skipped (CMI reduces to marginal MI which Gate 1 already covers).
 
   * **Top-K by uplift_oof** among gate-survivors.
 
 Recipe replay
 -------------
 
-Each emitted column is backed by an ``orth_univariate`` recipe (same kind
-Layer 21 emits): the engineered VALUES are bit-equal to Layer 21 because
-``generate_univariate_basis_features`` is shared. Only the SELECTION rule
-changes. Replay therefore reuses the existing ``_apply_orth_univariate``
-path - no new recipe kind required.
+Each emitted column is backed by an ``orth_univariate`` recipe (same kind Layer 21 emits): the engineered VALUES are bit-equal to Layer 21 because
+``generate_univariate_basis_features`` is shared. Only the SELECTION rule changes. Replay therefore reuses the existing ``_apply_orth_univariate`` path - no new
+recipe kind required.
 
-NOT wired into ``MRMR.fit`` by default - opt-in via
-``fe_hybrid_orth_three_gate_enable=True``.
+NOT wired into ``MRMR.fit`` by default - opt-in via ``fe_hybrid_orth_three_gate_enable=True``.
 """
 
 from __future__ import annotations
@@ -85,28 +71,33 @@ from ._orthogonal_univariate_fe import (
     generate_univariate_basis_features,
 )
 from ._mi_greedy_cmi_fe import (
-    _cmi_from_binned,
-    _quantile_bin,
     _renumber_joint,
 )
 from mlframe.utils.log_throttle import log_throttle
 from typing import TYPE_CHECKING
 from mlframe.feature_selection.filters._lazy_host_codes import length_of
 from mlframe.feature_selection.filters._fe_family_timing import fe_timed
+from ._orthogonal_three_gate_cmi import (  # noqa: F401 -- carved out of this module (LOC budget); callers and tests reach them here
+    _CMI_GATE_BLOCK_BYTES,
+    _CMI_GATE_BYTES_PER_CELL,
+    _bin_with_train_edges,
+    _bin_with_train_edges_batched,
+    _cmi_gate_block_columns,
+    _cmi_gate_scores,
+    _cmi_gate_scores_batched,
+    _quantile_bin_batched,
+    _support_joint,
+)
 
 if TYPE_CHECKING:
     from .engineered_recipes import EngineeredRecipe
 
 logger = logging.getLogger(__name__)
 
-# CPX12b: the batched-across-columns train-edge binner
-# (_bin_with_train_edges_batched) shares one np.quantile partition per fold across
-# all columns. Measured (bench_oof_three_gate_train_edge_binning.py): a clean win at
-# small/mid per-fold train sizes (2.23x @ n=2k/p=50, 1.29x @ n=5k/p=100) that fades
-# to neutral by ~16k train rows and turns into a slight regression (~0.93x @ 50k/100)
-# as the batched quantile loses the per-column cache locality of the scalar path.
-# We therefore GATE on per-fold TRAIN-row count: batch below the threshold, fall back
-# to the bit-identical scalar per-column path above it. Override via env var for
+# CPX12b: the batched-across-columns train-edge binner (_bin_with_train_edges_batched) shares one np.quantile partition per fold across all columns. Measured
+# (bench_oof_three_gate_train_edge_binning.py): a clean win at small/mid per-fold train sizes (2.23x @ n=2k/p=50, 1.29x @ n=5k/p=100) that fades to neutral by
+# ~16k train rows and turns into a slight regression (~0.93x @ 50k/100) as the batched quantile loses the per-column cache locality of the scalar path. We
+# therefore GATE on per-fold TRAIN-row count: batch below the threshold, fall back to the bit-identical scalar per-column path above it. Override via env var for
 # hardware retuning.
 _OOF_BATCH_BINNING_MAX_TRAIN_ROWS = 16000  # default; the env override is read on every call
 
@@ -124,10 +115,8 @@ def _stratified_fold_indices(
 ) -> list[np.ndarray]:
     """Build K stratified test-fold index arrays.
 
-    Stratification preserves per-class proportions so each fold has at
-    least one example of each class whenever possible. Falls back to
-    plain shuffled K-fold when a class has fewer than ``n_folds``
-    examples (avoids 0-size strata).
+    Stratification preserves per-class proportions so each fold has at least one example of each class whenever possible. Falls back to plain shuffled K-fold when a
+    class has fewer than ``n_folds`` examples (avoids 0-size strata).
     """
     n = int(y_int.size)
     n_folds_eff = max(2, int(n_folds))
@@ -148,97 +137,6 @@ def _stratified_fold_indices(
     return [np.array(sorted(f), dtype=np.int64) for f in fold_lists]
 
 
-def _bin_with_train_edges(
-    train_vals: np.ndarray,
-    test_vals: np.ndarray,
-    nbins: int,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Quantile-bin train_vals at ``nbins`` equi-frequency cuts; apply the
-    SAME cut edges to test_vals (np.searchsorted with right=False).
-
-    Returns ``(train_bins, test_bins)`` as int64 arrays. Edges fitted on
-    train only -> no leakage from test rows into the binning step.
-    Constant columns (only 1 unique edge) collapse to bin 0 everywhere.
-    """
-    train = np.ascontiguousarray(train_vals, dtype=np.float64)  # Intentional float64: train operand for the three-gate MI statistic
-    test = np.ascontiguousarray(test_vals, dtype=np.float64)  # Intentional float64: test operand for the three-gate MI statistic
-    qs = np.linspace(0.0, 1.0, int(nbins) + 1)[1:-1]
-    if qs.size == 0 or train.size == 0:
-        return (
-            np.zeros(train.size, dtype=np.int64),
-            np.zeros(test.size, dtype=np.int64),
-        )
-    finite_train = train[np.isfinite(train)]
-    if finite_train.size == 0:
-        return (
-            np.zeros(train.size, dtype=np.int64),
-            np.zeros(test.size, dtype=np.int64),
-        )
-    # The edges come from the finite train values (a NaN in the sample would turn every edge into NaN and drop the column's whole signal); NaN rows get their own bin.
-    edges = np.unique(np.quantile(finite_train, qs))
-    train_bins = np.searchsorted(edges, train, side="right").astype(np.int64)
-    test_bins = np.searchsorted(edges, test, side="right").astype(np.int64)
-    train_bins[np.isnan(train)] = edges.size + 1
-    test_bins[np.isnan(test)] = edges.size + 1
-    return train_bins, test_bins
-
-
-def _bin_with_train_edges_batched(
-    train_arr: np.ndarray,
-    test_arr: np.ndarray,
-    nbins: int,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Batched-across-columns equivalent of :func:`_bin_with_train_edges`.
-
-    For a single fold, fit equi-frequency quantile edges on the TRAIN rows of
-    ALL columns at once via one ``np.quantile(train_arr, qs, axis=0)`` call,
-    then apply those train-fitted edges (per-column ``np.searchsorted``) to both
-    the train and test rows of every column. The edges depend ONLY on the train
-    rows - test rows never influence a cut boundary - so this is the SAME
-    leakage-free K-fold OOF binning the scalar per-column path produces, just
-    vectorised across columns (one quantile partition for the batch instead of
-    ``p`` separate calls).
-
-    Bit-identical to looping :func:`_bin_with_train_edges` over columns: the inner
-    quantile cuts ``qs = linspace(0, 1, nbins+1)[1:-1]``, the per-column
-    ``np.unique`` edge dedup, and the ``side='right'`` searchsorted convention all
-    match exactly, including the degenerate empty-edges (constant column -> bin 0)
-    and empty-quantile (nbins<=1) cases.
-
-    Parameters
-    ----------
-    train_arr, test_arr : (n_train, p) / (n_test, p) float arrays
-        Positionally column-aligned. Edges are fitted on ``train_arr`` only.
-    """
-    train = np.ascontiguousarray(train_arr, dtype=np.float64)  # Intentional float64: train operand for the three-gate MI statistic
-    test = np.ascontiguousarray(test_arr, dtype=np.float64)  # Intentional float64: test operand for the three-gate MI statistic
-    n_train = train.shape[0]
-    p = train.shape[1] if train.ndim == 2 else 0
-    n_test = test.shape[0]
-    train_bins = np.zeros((n_train, p), dtype=np.int64)
-    test_bins = np.zeros((n_test, p), dtype=np.int64)
-    qs = np.linspace(0.0, 1.0, int(nbins) + 1)[1:-1]
-    if qs.size == 0 or n_train == 0 or p == 0:
-        return train_bins, test_bins
-    # One batched quantile partition for all columns -> (qs.size, p). This is the
-    # whole point: amortise the partition-based selector across columns instead of
-    # p separate np.quantile calls, while keeping the edges train-row-only.
-    with np.errstate(invalid="ignore"):
-        edges_all = np.quantile(train, qs, axis=0)  # shape (qs.size, p)
-    # a column with a NaN in the TEST block goes through the scalar path too: searchsorted would put NaN in the top bin, the scalar path gives it its own bin
-    all_finite: np.ndarray = np.asarray(np.isfinite(train).all(axis=0) & ~np.isnan(test).any(axis=0))
-    for j in range(p):
-        if not all_finite[j]:
-            train_bins[:, j], test_bins[:, j] = _bin_with_train_edges(train[:, j], test[:, j], nbins)
-            continue
-        edges = np.unique(edges_all[:, j])  # per-column dedup, matches scalar path
-        if edges.size == 0:
-            continue
-        train_bins[:, j] = np.searchsorted(edges, train[:, j], side="right")
-        test_bins[:, j] = np.searchsorted(edges, test[:, j], side="right")
-    return train_bins, test_bins
-
-
 def _fold_test_bins(
     arr: np.ndarray,
     train_idx: np.ndarray,
@@ -248,11 +146,9 @@ def _fold_test_bins(
 ) -> np.ndarray:
     """Test-row bin codes for all columns of one fold, train-edges only.
 
-    Dispatches between the batched-across-columns binner (small/mid folds, a
-    measured win) and the scalar per-column path (large folds, where the batched
-    quantile loses cache locality). Both paths fit edges on the fold's TRAIN rows
-    only and are bit-identical - the gate only affects performance, never the
-    OOF MI values. See :data:`_OOF_BATCH_BINNING_MAX_TRAIN_ROWS`.
+    Dispatches between the batched-across-columns binner (small/mid folds, a measured win) and the scalar per-column path (large folds, where the batched quantile
+    loses cache locality). Both paths fit edges on the fold's TRAIN rows only and are bit-identical - the gate only affects performance, never the OOF MI values.
+    See :data:`_OOF_BATCH_BINNING_MAX_TRAIN_ROWS`.
     """
     if train_idx.size <= env_int("MLFRAME_OOF_BATCH_BINNING_MAX_TRAIN_ROWS", _OOF_BATCH_BINNING_MAX_TRAIN_ROWS, minimum=0):
         _, test_bins = _bin_with_train_edges_batched(
@@ -284,26 +180,18 @@ def _y_entropy(y_bin: np.ndarray) -> "tuple[float, int]":
 
 
 def _mi_from_binned_xy(x_bin: np.ndarray, y_bin: np.ndarray, *, clip_zero: bool = True, y_entropy: "tuple[float, int] | None" = None) -> float:
-    """Miller-Madow-corrected plug-in MI ``H(X) + H(Y) - H(X, Y)`` from
-    binned int arrays.
+    """Miller-Madow-corrected plug-in MI ``H(X) + H(Y) - H(X, Y)`` from binned int arrays.
 
-    The raw plug-in MI on a finite sample carries a positive bias from
-    the second-order Miller-Madow expansion. On the small held-out folds
-    K-fold OOF creates (n_test ~ n / K), that bias dominates a noise
-    column's true MI - without the correction OOF MI on noise reports
-    VALUES STRICTLY LARGER than the full-frame plug-in MI, defeating
-    the regularisation claim of Gate 2.
+    The raw plug-in MI on a finite sample carries a positive bias from the second-order Miller-Madow expansion. On the small held-out folds K-fold OOF creates
+    (n_test ~ n / K), that bias dominates a noise column's true MI - without the correction OOF MI on noise reports VALUES STRICTLY LARGER than the full-frame
+    plug-in MI, defeating the regularisation claim of Gate 2.
 
     We use the *maximum-support* form of Miller-Madow:
         bias ~= (K_X * K_Y - K_X - K_Y + 1) / (2 n)
-    where K_X and K_Y are the MAXIMUM possible support sizes (==
-    number of distinct values that COULD appear), not the observed
-    sizes. On the small folds the observed K_XY is typically below
-    K_X * K_Y due to under-sampling of joint cells, and using observed
-    K_XY undershoots the true bias - the very phenomenon that makes
-    naive plug-in MI inflate on small samples. Using the maximum
-    support gives the correct asymptotic correction and matches the
-    Treves-Panzeri / Paninski analysis for small-n estimators.
+    where K_X and K_Y are the MAXIMUM possible support sizes (== number of distinct values that COULD appear), not the observed sizes. On the small folds the
+    observed K_XY is typically below K_X * K_Y due to under-sampling of joint cells, and using observed K_XY undershoots the true bias - the very phenomenon that
+    makes naive plug-in MI inflate on small samples. Using the maximum support gives the correct asymptotic correction and matches the Treves-Panzeri / Paninski
+    analysis for small-n estimators.
     """
     if x_bin.size == 0 or y_bin.size == 0:
         return 0.0
@@ -326,20 +214,16 @@ def _mi_from_binned_xy(x_bin: np.ndarray, y_bin: np.ndarray, *, clip_zero: bool 
     h_y, k_y = y_entropy if y_entropy is not None else _h_and_k(y_bin)
     h_xy, _ = _h_and_k(xy)
     mi_raw = h_x + h_y - h_xy
-    # Use the MAXIMUM joint support (k_x * k_y) rather than the OBSERVED
-    # joint count - on small folds observed joint count is depressed by
-    # under-sampling, which under-corrects the bias and lets noise MI
-    # inflate.
+    # Use the MAXIMUM joint support (k_x * k_y) rather than the OBSERVED joint count - on small folds observed joint count is depressed by under-sampling, which
+    # under-corrects the bias and lets noise MI inflate.
     if n > 0 and k_x > 0 and k_y > 0:
         k_xy_max = k_x * k_y
         bias = (k_xy_max - k_x - k_y + 1) / (2.0 * n)
         mi_corrected = mi_raw - bias
     else:
         mi_corrected = mi_raw
-    # Per-fold clipping at zero would inject a positive bias when we
-    # subsequently average folds (max(0, noisy_estimator) -> E > 0 even
-    # when E[estimator] = 0). The caller clips the K-fold AVERAGE
-    # instead by setting clip_zero=False on the per-fold call.
+    # Per-fold clipping at zero would inject a positive bias when we subsequently average folds (max(0, noisy_estimator) -> E > 0 even when E[estimator] = 0). The
+    # caller clips the K-fold AVERAGE instead by setting clip_zero=False on the per-fold call.
     if clip_zero:
         return max(0.0, mi_corrected)
     return mi_corrected
@@ -390,11 +274,38 @@ def _device_column_blocks(arr: np.ndarray, columns: np.ndarray) -> "list[np.ndar
     return [columns[i : i + width] for i in range(0, int(columns.size), width)]
 
 
+#: Columns below which a block the card has no room for goes to the host for that fold instead of being cut again.
+_MIN_SPLIT_COLUMNS = 8
+
+
+def _block_fold_mi(block: np.ndarray, spec: tuple, nbins: int) -> np.ndarray:
+    """``(columns,)`` OOF MI of every column of ``block`` for one fold: on the device, the block cut in halves while the card has no room for it, and on the host binner for a piece of at most
+    ``_MIN_SPLIT_COLUMNS`` columns without room or a fold the device fails. Columns are scored independently, so the pieces give each column the value it has alone.
+
+    A fold the card had no room for (321 MiB free, 328 MiB asked at 100000 x 10000) used to throw away every device fold already scored and send the whole matrix, every fold, to the host pool:
+    6.8 s with the card idle. The probe is a sizing question, so a refusal starts no shared cooldown that would send the other stages' dispatches to the host."""
+    from ._fe_gpu_vram import fe_gpu_has_vram_cushion
+    from ._kfold_oof_mi_gpu import fold_mi_device
+
+    train_idx, test_idx, y_test_bin, y_entropy = spec
+    k = int(block.shape[1])
+    fold_bytes = int(block.itemsize) * k * (len(train_idx) + len(test_idx))
+    if k > _MIN_SPLIT_COLUMNS and not fe_gpu_has_vram_cushion(2 * fold_bytes, sizing=True):
+        h = k // 2
+        return np.concatenate([_block_fold_mi(select_columns(block, np.arange(h)), spec, nbins), _block_fold_mi(select_columns(block, np.arange(h, k)), spec, nbins)])
+    dev = fold_mi_device(block, train_idx, test_idx, y_test_bin, nbins)
+    if dev is not None:
+        return dev
+    bins = _fold_test_bins(block, train_idx, test_idx, k, nbins)
+    # Intentional float64: score statistic output contract
+    return np.asarray([_mi_from_binned_xy(bins[:, j], y_test_bin, clip_zero=False, y_entropy=y_entropy) for j in range(k)], dtype=np.float64)
+
+
 def _matrix_fold_mi(arr: np.ndarray, finite_cols: np.ndarray, specs: list, nbins: int) -> "np.ndarray | None":
     """``(folds, columns)`` OOF MI of ``arr``: the all-finite columns on the device, a block of columns at a time with every fold run on the block while it is held (the matrix goes up once, not once per fold, whatever
-    its size against the pool), the columns holding a NaN / inf on the host NaN-aware binner of ``_kfold_one_fold``; ``None`` when the device fails. Columns are scored independently of each other, so the routes and
-    the blocks give each column the value it has alone."""
-    from ._kfold_oof_mi_gpu import fold_mi_device, held_on_device
+    its size against the pool), the columns holding a NaN / inf on the host NaN-aware binner of ``_kfold_one_fold``; a block or fold the device declines is cut or scored on the host by
+    :func:`_block_fold_mi`. Columns are scored independently of each other, so the routes and the blocks give each column the value it has alone."""
+    from ._kfold_oof_mi_gpu import held_on_device
 
     out = np.zeros((len(specs), arr.shape[1]), dtype=np.float64)  # Intentional float64: score statistic output contract
     finite = np.flatnonzero(finite_cols)
@@ -404,10 +315,7 @@ def _matrix_fold_mi(arr: np.ndarray, finite_cols: np.ndarray, specs: list, nbins
             for i, spec in enumerate(specs):
                 if spec is None:
                     continue
-                dev = fold_mi_device(block, spec[0], spec[1], spec[2], nbins)
-                if dev is None:
-                    return None
-                out[i, cols] = dev
+                out[i, cols] = _block_fold_mi(block, spec, nbins)
     odd = np.flatnonzero(~finite_cols)
     if odd.size:
         for i, spec in enumerate(specs):
@@ -461,30 +369,22 @@ def _kfold_one_fold(test_idx: np.ndarray, n: int, y_arr: np.ndarray, raw_arr: np
     train_mask = np.ones(n, dtype=bool)
     train_mask[test_idx] = False
     train_idx = np.where(train_mask)[0]
-    # Guard against degenerate single-class folds (rare-imbalance
-    # frames). Skip the fold contribution to MI when y_test has < 2
-    # classes - can't compute joint entropy meaningfully.
+    # Guard against degenerate single-class folds (rare-imbalance frames). Skip the fold contribution to MI when y_test has < 2 classes - can't compute joint entropy
+    # meaningfully.
     y_test = y_arr[test_idx]
     if np.unique(y_test).size < 2:
         return None
-    # Bin y_test as a dense renumbering of classes (consistent with
-    # _quantile_bin's int output for the support).
+    # Bin y_test as a dense renumbering of classes (consistent with _quantile_bin's int output for the support).
     _, y_test_bin = np.unique(y_test, return_inverse=True)
     y_test_bin = y_test_bin.astype(np.int64)
 
-    # Raw columns. NOTE: clip_zero=False per fold - clipping each
-    # fold to >=0 before averaging would inject a positive bias
-    # whenever the true MI is zero (E[max(0, noisy)] > 0). We clip
-    # the K-fold AVERAGE below, which is the correct unbiased OOF
-    # estimator.
+    # Raw columns. NOTE: clip_zero=False per fold - clipping each fold to >=0 before averaging would inject a positive bias whenever the true MI is zero (E[max(0,
+    # noisy)] > 0). We clip the K-fold AVERAGE below, which is the correct unbiased OOF estimator.
     #
-    # CPX12b: bin every column for this fold via a single,
-    # train-row-only quantile partition shared across COLUMNS (gated on
-    # per-fold train size - see _OOF_BATCH_BINNING_MAX_TRAIN_ROWS). The edges
-    # are still fitted on TRAIN rows only (leakage-free K-fold OOF) and the
-    # output is bit-identical to the prior per-column _bin_with_train_edges
-    # loop; only the quantile partition is shared. Above the threshold the
-    # batched quantile loses cache locality, so we keep the scalar fallback.
+    # CPX12b: bin every column for this fold via a single, train-row-only quantile partition shared across COLUMNS (gated on per-fold train size - see
+    # _OOF_BATCH_BINNING_MAX_TRAIN_ROWS). The edges are still fitted on TRAIN rows only (leakage-free K-fold OOF) and the output is bit-identical to the prior
+    # per-column _bin_with_train_edges loop; only the quantile partition is shared. Above the threshold the batched quantile loses cache locality, so we keep the
+    # scalar fallback.
     raw_test_bins = _fold_test_bins(
         raw_arr,
         train_idx,
@@ -539,17 +439,11 @@ def score_features_by_kfold_oof_mi(
     """K-fold OOF MI uplift scorer.
 
     For each of K stratified folds:
-      * Fit per-column equi-frequency quantile bin edges on the TRAIN
-        rows of raw_X and engineered_X (concat helper internally).
-      * Apply the train edges to the TEST rows; compute plug-in MI on
-        the held-out fold for every raw column and every engineered
-        column.
+      * Fit per-column equi-frequency quantile bin edges on the TRAIN rows of raw_X and engineered_X (concat helper internally).
+      * Apply the train edges to the TEST rows; compute plug-in MI on the held-out fold for every raw column and every engineered column.
 
-    Average the K per-fold MI estimates per column. The OOF MI is by
-    construction smaller (or at most equal) to the plug-in MI on the
-    full frame because the held-out rows did not influence the bin
-    boundaries - this regularises away the plug-in bias that drives
-    the Layer 21 false-positive incidents.
+    Average the K per-fold MI estimates per column. The OOF MI is by construction smaller (or at most equal) to the plug-in MI on the full frame because the
+    held-out rows did not influence the bin boundaries - this regularises away the plug-in bias that drives the Layer 21 false-positive incidents.
 
     Returns
     -------
@@ -560,9 +454,8 @@ def score_features_by_kfold_oof_mi(
 
     Notes
     -----
-    * Joint subsampling at the index level: raw_X / engineered_X / y must
-      share positional alignment (Layer 62 pattern). The function raises
-      if row counts disagree - silent coercion would hide real bugs.
+    * Joint subsampling at the index level: raw_X / engineered_X / y must share positional alignment (Layer 62 pattern). The function raises if row counts
+      disagree - silent coercion would hide real bugs.
     """
     y_arr, n_folds_eff = _kfold_inputs(raw_X, engineered_X, y, n_folds)
     raw_cols = list(raw_X.columns)
@@ -606,16 +499,13 @@ def score_features_by_kfold_oof_mi(
             eng_fold_mis.append(res[1])
 
     if not raw_fold_mis:
-        # All folds degenerated. Fall back to plug-in MI on full frame so
-        # caller still gets a usable ranking (documented behaviour).
+        # All folds degenerated. Fall back to plug-in MI on full frame so caller still gets a usable ranking (documented behaviour).
         logger.warning("score_features_by_kfold_oof_mi: every fold collapsed to a " "single-class held-out set; falling back to plug-in MI.")
         raw_mi = _mi_classif_batch(raw_arr, y_arr, nbins=nbins)
         eng_mi = _mi_classif_batch(eng_arr, y_arr, nbins=nbins)
     else:
-        # Average across folds, then clip the AGGREGATE at zero. Per-fold
-        # clipping (see _mi_from_binned_xy clip_zero arg) would inflate
-        # the OOF mean on noise columns above the plug-in baseline,
-        # defeating the bias-regularisation contract.
+        # Average across folds, then clip the AGGREGATE at zero. Per-fold clipping (see _mi_from_binned_xy clip_zero arg) would inflate the OOF mean on noise columns
+        # above the plug-in baseline, defeating the bias-regularisation contract.
         raw_mi = np.clip(np.mean(np.vstack(raw_fold_mis), axis=0), 0.0, None)
         eng_mi = np.clip(np.mean(np.vstack(eng_fold_mis), axis=0), 0.0, None)
 
@@ -641,137 +531,6 @@ def score_features_by_kfold_oof_mi(
     return df
 
 
-def _quantile_bin_batched(mat: np.ndarray, nbins: int, dtype: "np.dtype | type" = np.int64) -> np.ndarray:
-    """Column-batched equivalent of ``_mi_greedy_cmi_fe._quantile_bin``: one ``np.quantile(mat, qs,
-    axis=0)`` call over every ALL-FINITE column instead of ``p`` separate per-column ``np.quantile``
-    calls (the O(n log n) partition-select cost ``_quantile_bin`` pays once per column).
-
-    Bit-identical to looping ``_quantile_bin`` over columns (verified empirically over 500 randomized
-    trials incl. skewed/tied/constant/NaN-bearing columns): same ``qs = linspace(0, 1, nbins + 1)``
-    INCLUDING the 0th/100th percentile, same per-column ``np.unique`` dedup, same ``edges[1:-1]`` trim,
-    same ``<=2``-edge degenerate handling, same ``side='right'`` searchsorted convention.
-
-    NOT the same algorithm as :func:`_bin_with_train_edges_batched` (which computes ONLY the inner
-    ``linspace(0, 1, nbins + 1)[1:-1]`` percentiles directly, never the 0th/100th) - that convention
-    silently diverges from ``_quantile_bin`` whenever a middle percentile collides with the true min/max
-    (measured ~40% mismatch rate on tied/skewed synthetic columns), so it is deliberately NOT reused here.
-
-    Columns containing any non-finite value fall back to the scalar ``_quantile_bin`` per column
-    (mirrors that function's own finite-mask branch, not worth vectorizing for the rare partial-NaN case).
-    """
-    mat = np.ascontiguousarray(mat, dtype=np.float64)  # Intentional float64: matrix operand for the MI statistic
-    n_rows, p = mat.shape
-    out = np.zeros((n_rows, p), dtype=dtype)
-    if n_rows == 0 or p == 0:
-        return out
-    finite_per_col = np.isfinite(mat).all(axis=0)
-    dense_idx = np.where(finite_per_col)[0]
-    partial_idx = np.where(~finite_per_col)[0]
-    if dense_idx.size:
-        from ._orthogonal_shared import quantile_bin_batched
-
-        dense_mat = mat[:, dense_idx] if dense_idx.size != p else mat
-        out[:, dense_idx] = quantile_bin_batched(
-            dense_mat, int(nbins), dtype
-        )  # the same edges, dedup and searchsorted convention, from the compiled quantile-codes block where every edge is distinct
-    for j in partial_idx:
-        out[:, j] = _quantile_bin(mat[:, j], nbins=nbins)
-    return out
-
-
-def _cmi_gate_scores(
-    engineered_X: pd.DataFrame,
-    y_int: np.ndarray,
-    current_support: pd.DataFrame,
-    *,
-    nbins: int = 10,
-) -> dict[str, float]:
-    """``CMI(eng_col; y | support_joint)`` for every engineered column.
-
-    Mirrors the Layer 60 marginal-MI / CMI computation path: bin every
-    column with quantile cuts, build the support joint via dense
-    renumbering, then call the shared Miller-Madow-corrected CMI helper.
-
-    Notes
-    -----
-    * When ``current_support`` is empty, returns ``{}`` - caller must
-      skip Gate 3 in that case. We deliberately do NOT collapse to
-      marginal MI here because the marginal MI is ALREADY the basis of
-      Gate 1; calling it again would double-count.
-    * When ``y_int`` has < 2 unique classes, CMI is ill-defined; we
-      return zero for every engineered column (the gate will admit
-      nothing, which is the safe default).
-    """
-    if current_support.empty or current_support.shape[1] == 0:
-        return {}
-    if np.unique(y_int).size < 2:
-        return {c: 0.0 for c in engineered_X.columns}
-    # Build the support joint key. Batched via _quantile_bin_batched - one np.quantile call
-    # per matrix instead of one per column; bit-identical to the scalar _quantile_bin loop (see that
-    # function's docstring for the verified-equivalence note).
-    sup_mat = current_support.to_numpy(dtype=np.float64)  # Intentional float64: support matrix for the CMI statistic
-    sup_bins_mat = _quantile_bin_batched(sup_mat, nbins)
-    sup_bins = [np.ascontiguousarray(sup_bins_mat[:, j]) for j in range(sup_bins_mat.shape[1])]
-    z_joint, _ = _renumber_joint(*sup_bins)
-    _, y_bin = np.unique(y_int, return_inverse=True)
-    y_bin = y_bin.astype(np.int64)
-    # The engineered columns go through in blocks: every column's CMI is independent of the others, and one (n, p) pass keeps about 34 bytes a cell alive at once (the float64 matrix and its C copy, the int64
-    # codes, the transposed copy and the int16 codes): 30000 rows x 3018 columns was 3 GB of host memory in the 500000 x 1000 fit.
-    columns = list(engineered_X.columns)
-    block = _cmi_gate_block_columns(int(engineered_X.shape[0]), len(columns))
-    scores = np.empty(len(columns), dtype=np.float64)  # Intentional float64: CMI statistic vector
-    for c0 in range(0, len(columns), block):
-        c1 = min(len(columns), c0 + block)
-        eng_mat = engineered_X.iloc[:, c0:c1].to_numpy(dtype=np.float64)  # Intentional float64: engineered matrix for the CMI statistic
-        eng_bins_mat = _quantile_bin_batched(eng_mat, nbins, dtype=np.uint8 if int(nbins) <= 255 else np.int64)  # codes narrow; the batched route and the per-column route below cast to int64 at the point of use
-        batched = _cmi_gate_scores_batched(eng_bins_mat, y_bin, z_joint)
-        if batched is not None:
-            scores[c0:c1] = batched
-        else:
-            for k in range(c1 - c0):
-                scores[c0 + k] = float(_cmi_from_binned(np.ascontiguousarray(eng_bins_mat[:, k], dtype=np.int64), y_bin, z_joint))
-        del eng_mat, eng_bins_mat
-    return {c: float(scores[k]) for k, c in enumerate(columns)}
-
-
-_CMI_GATE_BLOCK_BYTES = 256 * 1024 * 1024  # host bytes one block of engineered columns may keep alive in the binning pass
-_CMI_GATE_BYTES_PER_CELL = 34
-
-
-def _cmi_gate_block_columns(n_rows: int, n_cols: int) -> int:
-    """Columns per block so that a block's temporaries stay within ``_CMI_GATE_BLOCK_BYTES``; the blocks are balanced (no tiny tail that would fall under the device CMI size gate) and a matrix that fits is one block."""
-    per_block = max(1, _CMI_GATE_BLOCK_BYTES // (_CMI_GATE_BYTES_PER_CELL * max(1, int(n_rows))))
-    if n_cols <= per_block:
-        return max(1, int(n_cols))
-    n_blocks = -(-int(n_cols) // per_block)
-    return -(-int(n_cols) // n_blocks)
-
-
-def _cmi_gate_scores_batched(eng_bins_mat: np.ndarray, y_bin: np.ndarray, z_joint: np.ndarray) -> Optional[np.ndarray]:
-    """The Miller-Madow CMI of every binned column against ``y`` given ``z`` in ONE device pass (``batched_cmi_gpu``), or ``None`` when the device CMI route is off or fails (the caller then scores the
-    columns one by one). The per-column route costs three joint-entropy launches and three blocking reads per column (120 columns x 30000 rows: 0.36 s against the batched pass); the statistic is the same
-    plug-in entropy combination over the same codes."""
-    from ._mi_greedy_cmi_fe_steps import _cmi_gpu_enabled
-
-    if eng_bins_mat.shape[1] < 2 or not _cmi_gpu_enabled(n=int(eng_bins_mat.shape[0]), p=int(eng_bins_mat.shape[1])):
-        return None
-    try:
-        from ._fe_batched_mi_blocks import batched_cmi_gpu
-
-        return np.asarray(batched_cmi_gpu(np.ascontiguousarray(eng_bins_mat, dtype=np.int64), y_bin, z_joint), dtype=np.float64)  # Intentional float64: CMI statistic vector
-    except Exception as exc:
-        if type(exc).__name__ == "OutOfMemoryError" and eng_bins_mat.shape[1] >= 4:
-            # The joint table of the block (columns x Kx x Kyz of a wide support) did not fit the card: every column's CMI is independent of the others, so each half is scored in its own device pass
-            # (a failure of a half still falls back to the column-by-column route for the whole block, as before).
-            half = eng_bins_mat.shape[1] // 2
-            first = _cmi_gate_scores_batched(eng_bins_mat[:, :half], y_bin, z_joint)
-            second = _cmi_gate_scores_batched(eng_bins_mat[:, half:], y_bin, z_joint) if first is not None else None
-            if first is not None and second is not None:
-                return np.asarray(np.concatenate([first, second]), dtype=np.float64)  # Intentional float64: CMI statistic vector
-        log_throttle(logger, "three_gate.batched_cmi", logging.WARNING, "three-gate batched CMI failed (%s: %s); scoring the columns one by one", type(exc).__name__, exc)
-        return None
-
-
 def hybrid_orth_mi_three_gate_fe(
     X: pd.DataFrame,
     y: np.ndarray,
@@ -792,8 +551,7 @@ def hybrid_orth_mi_three_gate_fe(
 
     Gates:
       1. ``uplift_oof >= min_uplift`` (relative uplift on OOF MI).
-      2. ``engineered_mi_oof >= max(legacy_floor, MAD_noise_floor)``
-         (absolute floor on the OOF distribution; mirrors Layer 21).
+      2. ``engineered_mi_oof >= max(legacy_floor, MAD_noise_floor)`` (absolute floor on the OOF distribution; mirrors Layer 21).
       3. ``CMI(candidate; y | support) >= cmi_min`` (conditional gate;
          SKIPPED when ``current_support`` is None or empty - in that
          case marginal MI from Gate 1 already covers the case).
@@ -801,11 +559,8 @@ def hybrid_orth_mi_three_gate_fe(
     Parameters
     ----------
     current_support : DataFrame or None
-        The features already in the selection support. When non-empty,
-        Gate 3 evaluates CMI of each engineered column conditional on
-        the JOINT of these columns; candidates whose CMI sits at or
-        below ``cmi_min`` are excluded as duplicate-signal even if they
-        passed Gates 1 and 2. Pass ``None`` to skip Gate 3 entirely.
+        The features already in the selection support. When non-empty, Gate 3 evaluates CMI of each engineered column conditional on the JOINT of these columns;
+        candidates whose CMI sits at or below ``cmi_min`` are excluded as duplicate-signal even if they passed Gates 1 and 2. Pass ``None`` to skip Gate 3 entirely.
 
     Returns
     -------
@@ -860,11 +615,8 @@ def hybrid_orth_mi_three_gate_fe(
     else:
         scores["cmi_support"] = np.nan
 
-    # Gate 2: MAD floor on the OOF engineered MI distribution, plus the
-    # legacy `frac * max(baseline_oof)` floor (Layer 21 construction
-    # repointed at OOF columns). On all-noise frames the MAD floor sits
-    # comfortably above the median noise band; on real-signal frames
-    # legitimate signals are statistical outliers and pass through.
+    # Gate 2: MAD floor on the OOF engineered MI distribution, plus the legacy `frac * max(baseline_oof)` floor (Layer 21 construction repointed at OOF columns). On
+    # all-noise frames the MAD floor sits comfortably above the median noise band; on real-signal frames legitimate signals are statistical outliers and pass through.
     max_baseline_oof = float(scores["baseline_mi_oof"].max())
     legacy_floor = float(min_abs_mi_frac) * max(0.0, max_baseline_oof)
     eng_oof = scores["engineered_mi_oof"].to_numpy()
@@ -904,13 +656,10 @@ def hybrid_orth_mi_three_gate_fe_with_recipes(
     seed: int = 0,
     nbins: int = 10,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_three_gate_fe` but additionally returns
-    a list of ``orth_univariate`` recipes - one per appended column - so
-    that ``MRMR.transform`` can recompute each engineered column on test
-    data without re-running the OOF MI ranking or the CMI gate.
+    """Same as :func:`hybrid_orth_mi_three_gate_fe` but additionally returns a list of ``orth_univariate`` recipes - one per appended column - so that
+    ``MRMR.transform`` can recompute each engineered column on test data without re-running the OOF MI ranking or the CMI gate.
 
-    Recipes are byte-identical to Layer 21 / Layer 62 (engineered VALUES
-    are bit-equal; only the SELECTION rule differs).
+    Recipes are byte-identical to Layer 21 / Layer 62 (engineered VALUES are bit-equal; only the SELECTION rule differs).
     """
     from .engineered_recipes import build_orth_univariate_recipe
     from ._orthogonal_univariate_fe import _evaluate_basis_column
@@ -962,9 +711,8 @@ def hybrid_orth_mi_three_gate_fe_with_recipes(
             )  # Intentional float64: engineered operand for the CMI statistic, compared at full precision
             _, _pp = _evaluate_basis_column(_col_full, chosen_basis, int(chosen_degree), return_params=True)
         except Exception as exc:
-            # Was a bare except with zero logging,
-            # silently reverting this column to the pre-B-17 refit-at-replay behaviour on any
-            # exception (including a genuine programming bug), with no diagnostic trace.
+            # Was a bare except with zero logging, silently reverting this column to the pre-B-17 refit-at-replay behaviour on any exception (including a genuine programming
+            # bug), with no diagnostic trace.
             log_throttle(
                 logger,
                 "orthogonal_three_gate_mi_fe.hot_loop_warning",

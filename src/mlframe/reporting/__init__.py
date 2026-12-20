@@ -7,9 +7,8 @@ User-facing entrypoints:
 - ``ReportRenderQueue`` (``_async_render``) -- bounded background worker pool with zero-copy array hand-off; a suite with
   ``ReportingConfig.async_render`` saves its figures through it while the next model trains
 
-Spec dataclasses (``ScatterPanelSpec`` / ``HistogramPanelSpec`` / etc.)
-describe one chart in pure-data form so the same spec renders identically
-on either backend.
+Spec dataclasses (``ScatterPanelSpec`` / ``HistogramPanelSpec`` / etc.) describe one chart in pure-data form so the same spec renders identically on either
+backend.
 
 See ``docs/REPORTING.md`` for the design and per-target_type viz catalogue.
 """

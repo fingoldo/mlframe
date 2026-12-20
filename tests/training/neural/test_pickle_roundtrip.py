@@ -2,26 +2,18 @@
 
 Two paths to test:
 
-  1. **stdlib pickle**: must preserve predictions bit-for-bit. This is
-     the sklearn-canonical roundtrip contract that frameworks like
-     joblib rely on (joblib.dump uses pickle under the hood).
+  1. **stdlib pickle**: must preserve predictions bit-for-bit. This is the sklearn-canonical roundtrip contract that frameworks like joblib rely on (joblib.dump
+     uses pickle under the hood).
 
-  2. **mlframe production save**: ``save_mlframe_model`` / ``load_mlframe_model``
-     from training/io.py. This is what the suite actually uses to
-     persist trained models to disk; internally it uses dill but with
-     extensive pre-dump stripping (torch.compile state, Lightning
-     Trainer back-refs, DataModule/DataLoader bloat).
+  2. **mlframe production save**: ``save_mlframe_model`` / ``load_mlframe_model`` from training/io.py. This is what the suite actually uses to persist trained
+     models to disk; internally it uses dill but with extensive pre-dump stripping (torch.compile state, Lightning Trainer back-refs, DataModule/DataLoader bloat).
 
-  3. **direct dill**: ``dill.dumps(estimator)`` now round-trips on its own.
-     The LightningModule ``__getstate__`` drops the runtime-only torch.compile
-     predict cache (the torch._dynamo ``ConfigModuleInstance`` that previously
-     made bare dill raise ``cannot pickle 'ConfigModuleInstance' object``) and
-     the CUDA-graph cache, so the estimator no longer depends on the io.py
-     strip to serialise.
+  3. **direct dill**: ``dill.dumps(estimator)`` now round-trips on its own. The LightningModule ``__getstate__`` drops the runtime-only torch.compile predict
+     cache (the torch._dynamo ``ConfigModuleInstance`` that previously made bare dill raise ``cannot pickle 'ConfigModuleInstance' object``) and the CUDA-graph
+     cache, so the estimator no longer depends on the io.py strip to serialise.
 
-The tests are PARAMETRIZED across (a) estimator type (regressor vs
-classifier-binary vs classifier-multiclass) and (b) serialization
-path so a single source of truth covers every flavour.
+The tests are PARAMETRIZED across (a) estimator type (regressor vs classifier-binary vs classifier-multiclass) and (b) serialization path so a single source of
+truth covers every flavour.
 """
 
 from __future__ import annotations
@@ -121,8 +113,7 @@ def _make_data(kind: str):
 
 @pytest.mark.parametrize("estimator_factory, data_factory, prediction_method", _CASES)
 def test_stdlib_pickle_preserves_predictions(estimator_factory, data_factory, prediction_method):
-    """stdlib pickle roundtrip must produce bit-identical predictions
-    across regressor / binary classifier / multiclass classifier."""
+    """stdlib pickle roundtrip must produce bit-identical predictions across regressor / binary classifier / multiclass classifier."""
     import pickle  # nosec B403 -- test-only local pickle round-trip, never untrusted/network data
 
     X_tr, X_te, y_tr = data_factory()
@@ -144,10 +135,8 @@ def test_mlframe_save_load_preserves_predictions(
     prediction_method,
     tmp_path,
 ):
-    """Production save/load path via ``save_mlframe_model`` /
-    ``load_mlframe_model`` (handles torch.compile bloat strip + Lightning
-    Trainer/DataModule strip internally per io.py:544-594). Roundtrip
-    must produce bit-identical predictions."""
+    """Production save/load path via ``save_mlframe_model`` / ``load_mlframe_model`` (handles torch.compile bloat strip + Lightning Trainer/DataModule strip internally
+    per io.py:544-594). Roundtrip must produce bit-identical predictions."""
     X_tr, X_te, y_tr = data_factory()
     est = estimator_factory()
     est.fit(X_tr, y_tr)
@@ -162,8 +151,7 @@ def test_mlframe_save_load_preserves_predictions(
 
 
 def test_classifier_pickle_preserves_label_encoder_and_classes():
-    """Non-dense labels: classes_ + _label_encoder must survive pickle
-    (sklearn convention: ``predict()`` returns ORIGINAL labels)."""
+    """Non-dense labels: classes_ + _label_encoder must survive pickle (sklearn convention: ``predict()`` returns ORIGINAL labels)."""
     import pickle  # nosec B403 -- test-only local pickle round-trip, never untrusted/network data
 
     rng = np.random.default_rng(0)
@@ -187,14 +175,10 @@ def test_classifier_pickle_preserves_label_encoder_and_classes():
 def test_direct_dill_dumps_roundtrips_via_getstate_strip():
     """Direct ``dill.dumps(estimator)`` round-trips cleanly.
 
-    Historically this raised ``cannot pickle 'ConfigModuleInstance' object``
-    because dill walked into the LightningModule's live ``_compiled_predict_fn``
-    (a torch._dynamo ``ConfigModuleInstance``) and the CUDA-graph predict cache.
-    The module's ``__getstate__`` (``_flat_torch_module.py``) now drops both
-    runtime-only fast-path caches on serialise, so the whole estimator pickles
-    with bare dill -- no longer dependent on the ``save_mlframe_model`` strip.
-    This test PINS the round-trip so a future change that re-introduces a live
-    non-picklable cache into the serialised state surfaces visibly.
+    Historically this raised ``cannot pickle 'ConfigModuleInstance' object`` because dill walked into the LightningModule's live ``_compiled_predict_fn`` (a
+    torch._dynamo ``ConfigModuleInstance``) and the CUDA-graph predict cache. The module's ``__getstate__`` (``_flat_torch_module.py``) now drops both runtime-only
+    fast-path caches on serialise, so the whole estimator pickles with bare dill -- no longer dependent on the ``save_mlframe_model`` strip. This test PINS the
+    round-trip so a future change that re-introduces a live non-picklable cache into the serialised state surfaces visibly.
     """
     pytest.importorskip("dill")
     import dill  # nosec B403 -- test-only local pickle round-trip, never untrusted/network data

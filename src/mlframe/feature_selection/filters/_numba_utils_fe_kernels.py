@@ -173,16 +173,13 @@ def _per_cat_centered_moments_njit(inverse: np.ndarray, y: np.ndarray, n_cats: i
     """One-pass-per-stage, numerically-STABLE per-category ``(cnt, mean, m2, m3, m4)`` where
     ``m2/m3/m4`` are sums of CENTRED powers ``(y - mean[cat])**k``, not raw power sums.
 
-    bench-attempt-rejected (2026-08-04): the original per-category moment path here (and its sibling in
-    ``_binned_numeric_agg_fe.py``'s ``_derive_cell_stats``) derived skew/kurt from RAW power sums
-    (``sum(y)``/``sum(y**2)``/``sum(y**3)``/``sum(y**4)``) via the textbook binomial expansion -- measured
-    CATASTROPHICALLY WRONG (errors up to 5.8e13) on categories whose ``y`` has a large mean relative to its
-    spread (e.g. offset~1e4, scale~1e-1..1e-3), the classic large-nearly-equal-numbers cancellation this
-    project has already hit and fixed twice this session (``_global_stats_all`` in `_binned_numeric_agg_fe.py`,
-    the fused bootstrap bundle). Target-encoding a real regression target (price, revenue, counts - rarely
-    centred at 0) with ``stats=(...,"skew","kurt")`` hits this exact regime. Two-pass centred accumulation
-    (mean first, then ``(y-mean)**k`` directly - no algebraic expansion, no cancellation) matches what scipy's
-    own skew/kurtosis do internally, at the SAME O(n) cost (mean pass + one fused centred-power pass)."""
+    bench-attempt-rejected (2026-08-04): the original per-category moment path here (and its sibling in ``_binned_numeric_agg_fe.py``'s ``_derive_cell_stats``)
+    derived skew/kurt from RAW power sums (``sum(y)``/``sum(y**2)``/``sum(y**3)``/``sum(y**4)``) via the textbook binomial expansion -- measured CATASTROPHICALLY
+    WRONG (errors up to 5.8e13) on categories whose ``y`` has a large mean relative to its spread (e.g. offset~1e4, scale~1e-1..1e-3), the classic
+    large-nearly-equal-numbers cancellation this project has already hit and fixed twice this session (``_global_stats_all`` in `_binned_numeric_agg_fe.py`, the
+    fused bootstrap bundle). Target-encoding a real regression target (price, revenue, counts - rarely centred at 0) with ``stats=(...,"skew","kurt")`` hits this
+    exact regime. Two-pass centred accumulation (mean first, then ``(y-mean)**k`` directly - no algebraic expansion, no cancellation) matches what scipy's own
+    skew/kurtosis do internally, at the SAME O(n) cost (mean pass + one fused centred-power pass)."""
     n = inverse.shape[0]
     # Intentional float64: two-pass centred moments need double precision to avoid cancellation on large offsets
     cnt = np.zeros(n_cats, dtype=np.float64)
@@ -217,7 +214,8 @@ def _per_cat_centered_moments_njit(inverse: np.ndarray, y: np.ndarray, n_cats: i
 def _code_entropy_njit(codes: np.ndarray) -> tuple:
     """``(entropy in nats, occupied codes, counted rows)`` of non-negative integer ``codes`` in one counting pass, with no per-call count table of numpy temporaries.
 
-    Negative codes are not counted. The entropy is the plug-in ``-sum(p log p)`` over the occupied codes, accumulated in double (an entropy difference needs it)."""
+    Negative codes are not counted. The entropy is the plug-in ``-sum(p log p)`` over the occupied codes, accumulated in double (an entropy difference needs it).
+    """
     n = codes.shape[0]
     top = 0
     for i in range(n):

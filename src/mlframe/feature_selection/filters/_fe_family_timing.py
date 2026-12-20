@@ -1,10 +1,9 @@
 """Per-family FE wall-time accounting for MRMR.
 
-The MRMR FE step fans out into several independent families - orthogonal pair / triplet / quadruplet / adaptive-arity
-cross-basis, and the smart-polynom pair search. cProfile cannot cleanly attribute their cost (compiled-njit / cupy time is
-mis-charged to the Python caller, and the orchestrator note in ``_mrmr_fe_step/_step_core.py`` shows the body itself is at
-floor), so which family dominates a given fit was previously unknowable. This module records true perf_counter wall per
-family across a whole fit and logs a summary, so a default-disable / gating decision is measured, not guessed.
+The MRMR FE step fans out into several independent families - orthogonal pair / triplet / quadruplet / adaptive-arity cross-basis, and the smart-polynom pair
+search. cProfile cannot cleanly attribute their cost (compiled-njit / cupy time is mis-charged to the Python caller, and the orchestrator note in
+``_mrmr_fe_step/_step_core.py`` shows the body itself is at floor), so which family dominates a given fit was previously unknowable. This module records true
+perf_counter wall per family across a whole fit and logs a summary, so a default-disable / gating decision is measured, not guessed.
 
 Usage: wrap each family entry call in ``with fe_family_timer("triplet"):`` and call ``log_fe_family_summary()`` once the fit
 finishes. Zero overhead beyond one perf_counter pair per family invocation; safe to leave on permanently.
@@ -35,10 +34,9 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 # single end-of-run summary reflects the whole suite. Guarded by a lock because FE families can run under joblib threads.
 _FE_FAMILY_WALL: dict[str, list[float]] = defaultdict(lambda: [0.0, 0])
 _LOCK = threading.Lock()
-# In-flight timer count and the maximum ever observed. When families run concurrently (joblib threads, or a
-# nested fit), their intervals OVERLAP, so the per-family walls no longer sum to real elapsed time and the
-# percentages are shares-of-CPU-time, not shares-of-wall. Track the peak concurrency so the summary can say so
-# instead of silently reporting a total that exceeds the fit's actual duration.
+# In-flight timer count and the maximum ever observed. When families run concurrently (joblib threads, or a nested fit), their intervals OVERLAP, so the
+# per-family walls no longer sum to real elapsed time and the percentages are shares-of-CPU-time, not shares-of-wall. Track the peak concurrency so the summary
+# can say so instead of silently reporting a total that exceeds the fit's actual duration.
 _INFLIGHT = 0
 _MAX_INFLIGHT = 0
 
@@ -140,17 +138,19 @@ def _nvtx_pop() -> None:
 def fe_family_timer(name: str, device: Optional[str] = None, in_gb: Optional[float] = None) -> Iterator[None]:
     """Context manager that accumulates wall time and invocation count for ``name`` into the process-global ``_FE_FAMILY_WALL`` map under the lock.
 
-    With the stage ledger on (``MLFRAME_STAGE_LEDGER``) the interval is also an event with its epoch start and end; ``device`` and ``in_gb`` label it where the call site knows them."""
+    With the stage ledger on (``MLFRAME_STAGE_LEDGER``) the interval is also an event with its epoch start and end; ``device`` and ``in_gb`` label it where the call site knows them.
+    """
     global _INFLIGHT, _MAX_INFLIGHT
-    with _LOCK:
-        _INFLIGHT += 1
-        if _INFLIGHT > _MAX_INFLIGHT:
-            _MAX_INFLIGHT = _INFLIGHT
+    # Setup that can raise runs BEFORE the in-flight increment, so a failing probe cannot leak a count the finally never undoes.
     _eid = _rss_enter() if _rss_tracking_enabled() else 0
     _ledger_on = _ledger.enabled()
     _epoch0 = time.time() if _ledger_on else 0.0
     _xe = _xlog.begin(name, device=device, in_gb=in_gb)
     _nvtx = _nvtx_push(name)
+    with _LOCK:
+        _INFLIGHT += 1
+        if _INFLIGHT > _MAX_INFLIGHT:
+            _MAX_INFLIGHT = _INFLIGHT
     _t0 = perf_counter()
     try:
         yield
@@ -173,10 +173,9 @@ def fe_family_timer(name: str, device: Optional[str] = None, in_gb: Optional[flo
 def record_fe_family_wall(name: str, dt: float, _logged: bool = False) -> None:
     """Directly record an already-measured duration into the ``name`` bucket.
 
-    For call sites where wrapping the timed region in ``with fe_family_timer(name):`` would force
-    reindenting a large pre-existing block; callers measure ``perf_counter()`` before/after
-    themselves and pass the delta here. Equivalent to one ``fe_family_timer`` context exit
-    (it does not participate in the concurrency tracking, since the caller owns the timed region)."""
+    For call sites where wrapping the timed region in ``with fe_family_timer(name):`` would force reindenting a large pre-existing block; callers measure
+    ``perf_counter()`` before/after themselves and pass the delta here. Equivalent to one ``fe_family_timer`` context exit (it does not participate in the
+    concurrency tracking, since the caller owns the timed region)."""
     if not _logged:
         _xlog.record_interval(name, float(dt))
     if _ledger.enabled():  # the region just ended: its start is ``dt`` ago

@@ -25,18 +25,14 @@ class TestEnum:
         assert TargetTypes.LEARNING_TO_RANK.is_quantile is False
 
     def test_quantile_is_not_regression_or_classification(self):
-        # QR is its own class; distinguishes from plain regression because
-        # the consumer needs to know to expect (N, K) preds, not (N,).
+        # QR is its own class; distinguishes from plain regression because the consumer needs to know to expect (N, K) preds, not (N,).
         """Quantile is not regression or classification."""
         qr = TargetTypes.QUANTILE_REGRESSION
         assert qr.is_regression is False
         assert qr.is_classification is False
         assert qr.is_ranking is False
-        # ``is_multi_output`` was widened to include MULTI_TARGET_REGRESSION
-        # and QUANTILE_REGRESSION (both produce (N, K) outputs) so existing
-        # ``[:, 1]`` slicing gates fire on them too. The distinction we care
-        # about here is "QR is not multiclass / multilabel" -- covered by the
-        # ``is_classification`` check above.
+        # ``is_multi_output`` was widened to include MULTI_TARGET_REGRESSION and QUANTILE_REGRESSION (both produce (N, K) outputs) so existing ``[:, 1]`` slicing gates
+        # fire on them too. The distinction we care about here is "QR is not multiclass / multilabel" -- covered by the ``is_classification`` check above.
         assert qr.is_multi_output is True
 
 

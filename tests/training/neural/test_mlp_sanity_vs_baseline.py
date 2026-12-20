@@ -2,17 +2,12 @@
 
 Two questions:
 
-1. On a CLEAN linear regression problem (y = linear combination of X + small
-   noise), does PytorchLightningRegressor reach R^2 comparable to
-   ``sklearn.linear_model.LinearRegression``? An MLP with a real
-   nonlinearity should not LOSE BADLY to a linear baseline on linear data.
-   If it does, that exposes a training-mechanics bug (LR / optimizer /
-   loss-shape / data-pipeline regression).
+1. On a CLEAN linear regression problem (y = linear combination of X + small noise), does PytorchLightningRegressor reach R^2 comparable to
+   ``sklearn.linear_model.LinearRegression``? An MLP with a real nonlinearity should not LOSE BADLY to a linear baseline on linear data. If it does, that exposes a
+   training-mechanics bug (LR / optimizer / loss-shape / data-pipeline regression).
 
-2. On a CLEAN binary classification problem, does ``predict_proba(X)``
-   produce row-sums equal to 1.0 (per the sklearn classifier contract)?
-   With a 2-output softmax head the rows must sum to 1 by construction;
-   anywhere they don't is a normalisation bug.
+2. On a CLEAN binary classification problem, does ``predict_proba(X)`` produce row-sums equal to 1.0 (per the sklearn classifier contract)? With a 2-output
+   softmax head the rows must sum to 1 by construction; anywhere they don't is a normalisation bug.
 """
 
 from __future__ import annotations
@@ -41,8 +36,7 @@ from mlframe.training.neural import (
 
 @pytest.fixture
 def linear_regression_data_scaled():
-    """y = 3*x0 - 2*x1 + 1.5*x2 + eps with x columns on UNIT scale (so the
-    bare-default MLP without upstream StandardScaler still has a fair shot)."""
+    """y = 3*x0 - 2*x1 + 1.5*x2 + eps with x columns on UNIT scale (so the bare-default MLP without upstream StandardScaler still has a fair shot)."""
     X, y = make_regression(
         n_samples=600,
         n_features=5,
@@ -50,8 +44,7 @@ def linear_regression_data_scaled():
         noise=0.1,
         random_state=0,
     )
-    # Pre-standardise X so the test isolates training mechanics from the
-    # F-03 input-normalisation concern.
+    # Pre-standardise X so the test isolates training mechanics from the F-03 input-normalisation concern.
     X = StandardScaler().fit_transform(X).astype(np.float32)
     y = y.astype(np.float32)
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, random_state=0)
@@ -148,11 +141,8 @@ def test_mlp_regressor_matches_linear_baseline_on_linear_data(
     linear_regression_data_scaled,
     regressor_params,
 ):
-    """On a CLEAN linear regression problem with standardised X, the
-    MLP must reach within 0.10 R^2 of sklearn's LinearRegression. A
-    real nonlinearity (ReLU) + enough epochs (50) should let the MLP
-    approximate the affine map to high precision; a much wider gap
-    would expose a training-mechanics bug (LR, optimiser, loss shape,
+    """On a CLEAN linear regression problem with standardised X, the MLP must reach within 0.10 R^2 of sklearn's LinearRegression. A real nonlinearity (ReLU) + enough
+    epochs (50) should let the MLP approximate the affine map to high precision; a much wider gap would expose a training-mechanics bug (LR, optimiser, loss shape,
     data-pipeline regression).
     """
     torch.manual_seed(0)
@@ -186,9 +176,8 @@ def test_binary_predict_proba_rows_sum_to_one(
     binary_classification_data,
     classifier_params,
 ):
-    """sklearn classifier contract: ``predict_proba(X)`` rows must sum to
-    1.0 (within float precision). With our 2-output softmax head the rows
-    sum to 1 by construction; anywhere they don't is a normalisation bug.
+    """sklearn classifier contract: ``predict_proba(X)`` rows must sum to 1.0 (within float precision). With our 2-output softmax head the rows sum to 1 by
+    construction; anywhere they don't is a normalisation bug.
     """
     torch.manual_seed(0)
     np.random.seed(0)
@@ -205,8 +194,7 @@ def test_binary_predict_proba_rows_sum_to_one(
         max_dev < 1e-5
     ), f"predict_proba rows do not sum to 1.0; max deviation = {max_dev:.6e}. sklearn classifier contract requires probabilities sum to 1 per row."
 
-    # Also sanity: predict_proba(X) and predict(X) must agree -- predict
-    # should be classes_[argmax(predict_proba)]
+    # Also sanity: predict_proba(X) and predict(X) must agree -- predict should be classes_[argmax(predict_proba)]
     preds_direct = clf.predict(binary_classification_data["X_test"])
     preds_via_proba = clf.classes_[np.argmax(proba, axis=1)]
     np.testing.assert_array_equal(preds_direct, preds_via_proba)
@@ -215,12 +203,10 @@ def test_binary_predict_proba_rows_sum_to_one(
 def test_binary_predict_proba_columns_aligned_with_sorted_classes(
     classifier_params,
 ):
-    """Pre-fix (before F-19), labels in {-1, +1} could land in classes_
-    out of sort order. F-19 routes through LabelEncoder which sorts to
+    """Pre-fix (before F-19), labels in {-1, +1} could land in classes_ out of sort order. F-19 routes through LabelEncoder which sorts to
     [-1, +1]. predict_proba columns must align with sorted classes_:
-    column 0 = P(y = -1), column 1 = P(y = +1). Verify by training on
-    perfectly-separable data and checking the proba column for the
-    majority class on the y=+1 side is > 0.5."""
+    column 0 = P(y = -1), column 1 = P(y = +1). Verify by training on perfectly-separable data and checking the proba column for the majority class on the y=+1 side
+    is > 0.5."""
     rng = np.random.default_rng(0)
     n = 400
     # Easy separator: x_0 < 0 -> -1, x_0 > 0 -> +1
@@ -234,8 +220,7 @@ def test_binary_predict_proba_columns_aligned_with_sorted_classes(
     assert list(clf.classes_) == [-1, 1]
 
     proba = clf.predict_proba(X_te)
-    # For test points with x_0 > 0 (clearly y=+1), P(y=+1) (column 1)
-    # should dominate; mean of column-1 prob over those points > 0.5.
+    # For test points with x_0 > 0 (clearly y=+1), P(y=+1) (column 1) should dominate; mean of column-1 prob over those points > 0.5.
     pos_mask = X_te[:, 0] > 0
     p_pos_for_positives = proba[pos_mask, 1].mean()
     p_neg_for_negatives = proba[~pos_mask, 0].mean()

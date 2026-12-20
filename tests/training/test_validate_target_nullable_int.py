@@ -3,17 +3,13 @@ nullable-integer targets, not silently skip the check.
 
 Pre-fix shape (agent finding #5 of pandas/polars asymmetry audit):
 
-- pandas nullable Int64 target with pd.NA values: ``target.values`` returned a
-  pandas ExtensionArray, ``np.isfinite(ext_arr)`` raised TypeError, caught at the
-  outer except, nan_count = inf_count = 0 -- "no NaN detected" silently -> training
-  proceeds on <NA> rows -> CatBoost crashes opaquely in C++.
+- pandas nullable Int64 target with pd.NA values: ``target.values`` returned a pandas ExtensionArray, ``np.isfinite(ext_arr)`` raised TypeError, caught at the
+  outer except, nan_count = inf_count = 0 -- "no NaN detected" silently -> training proceeds on <NA> rows -> CatBoost crashes opaquely in C++.
 
 - polars Int64 with nulls: same TypeError path on the conversion, same silent skip.
 
-Both sides defeated the function's stated purpose ("Check target for NaN /
-infinity values before training"). Post-fix the helper coerces via to_numpy
-with na_value=nan for pandas and cast(Float64) for polars-Int-with-null, so
-np.isfinite sees a real numeric NaN.
+Both sides defeated the function's stated purpose ("Check target for NaN / infinity values before training"). Post-fix the helper coerces via to_numpy with
+na_value=nan for pandas and cast(Float64) for polars-Int-with-null, so np.isfinite sees a real numeric NaN.
 """
 
 from __future__ import annotations

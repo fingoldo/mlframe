@@ -29,3 +29,11 @@ Scope: the 32-file `_orthogonal_*_fe` slice listed in manifests/24_feature_selec
 - 24-F1: FIXED. Batched binner sends columns with NaN in the test block to the scalar path, so test NaN gets bin edges.size+1 as in the scalar path. Tests: test_batched_binning_matches_scalar_on_test_nan
 
 - 24-F2: FIXED. Triplet (3 sites) and quadruplet (3 sites) basis-routing and param-freeze failures now log WARNING through log_throttle. Recipes are still built, without params, rather than skipped. Tests: test_triplet_recipe_warns_when_params_cannot_be_frozen
+
+- 24-F3: DOCUMENTED. Triplet/quadruplet/pair recipe routing duplication is real but merging the three builders into one n-leg builder changes fill semantics (mean_fill_nonfinite vs _filled_f64) for every caller; not done, left as owner-level refactor.
+
+- 24-F4: FIXED. _orthogonal_copula_gpu.py module docstring sentence completed: MLFRAME_COPULA_DEVICE=0/1 forces the host (0) or device (1) path, otherwise the kernel-tuning cache decides. Tests: text only
+
+- 24-F5: FIXED. tail_dependence_score docstring: n_perm is only an on/off switch (<=0 disables) for the closed-form floor, random_state unused. Tests: text only
+
+- 24-F6: FIXED. _orthogonal_dcor_fe.py: _u_centered_distance_matrix and distance_correlation docstrings now say V-centred (biased) and that finite-sample dCor is not exactly 0 under independence (zero iff holds for the population value). Function name kept (private, referenced elsewhere). Tests: text only

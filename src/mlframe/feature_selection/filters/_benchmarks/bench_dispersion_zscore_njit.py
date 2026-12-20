@@ -1,14 +1,10 @@
-"""Bench + identity for Family-D _zscore_from_bins: fuse the multi-pass numpy
-(clip + 2 gathers + where-floor + isfinite + masked divide) into a single njit
-loop. _zscore_from_bins is the top tottime frame in
-generate_conditional_dispersion_features (0.71s/2.6s at n=200k, p=6, called once
-per ordered (x_i,x_j) pair).
+"""Bench + identity for Family-D _zscore_from_bins: fuse the multi-pass numpy (clip + 2 gathers + where-floor + isfinite + masked divide) into a single njit loop.
+_zscore_from_bins is the top tottime frame in generate_conditional_dispersion_features (0.71s/2.6s at n=200k, p=6, called once per ordered (x_i,x_j) pair).
 
 bit-identity: the njit loop computes per row exactly
   s = bin_std[codes[i]]; if s < FLOOR: s = 1.0
   z[i] = (xi[i] - bin_mean[codes[i]]) / s   when isfinite(xi[i]) else 0.0
-which is the SAME float64 op sequence (subtract, single divide) as the numpy
-path -- no reduction-order concern (per-element independent).
+which is the SAME float64 op sequence (subtract, single divide) as the numpy path -- no reduction-order concern (per-element independent).
 
 Run: python src/mlframe/feature_selection/filters/_benchmarks/bench_dispersion_zscore_njit.py
 """

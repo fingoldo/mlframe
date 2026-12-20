@@ -1,13 +1,11 @@
 """Per-test stall diagnostics: dumps every thread's native/Python stack if a test runs too long.
 
-CI's macOS shards have repeatedly hung until the 360-minute job cap force-kills them (see the long note
-on ``timeout-minutes: 360`` in ``.github/workflows/ci.yml``), with the real blocking call never identified
-because pytest-timeout's ``method=thread`` cannot interrupt a test blocked inside native code, and
-``method=signal`` (which can) was already tried on macOS and reverted -- SIGALRM delivered into a thread
-running numba/multiprocessing native work there raises ``Fatal Python error: Aborted`` instead of a clean
-timeout. ``faulthandler.dump_traceback_later`` does not raise into the stalled thread at all -- it only
-prints every thread's current frames from a separate watchdog thread -- so it cannot trigger that abort,
-and it names the exact blocking call the next time a shard hangs instead of just reporting "cancelled".
+CI's macOS shards have repeatedly hung until the 360-minute job cap force-kills them (see the long note on ``timeout-minutes: 360`` in
+``.github/workflows/ci.yml``), with the real blocking call never identified because pytest-timeout's ``method=thread`` cannot interrupt a test blocked inside
+native code, and ``method=signal`` (which can) was already tried on macOS and reverted -- SIGALRM delivered into a thread running numba/multiprocessing native
+work there raises ``Fatal Python error: Aborted`` instead of a clean timeout. ``faulthandler.dump_traceback_later`` does not raise into the stalled thread at
+all -- it only prints every thread's current frames from a separate watchdog thread -- so it cannot trigger that abort, and it names the exact blocking call the
+next time a shard hangs instead of just reporting "cancelled".
 """
 
 import faulthandler

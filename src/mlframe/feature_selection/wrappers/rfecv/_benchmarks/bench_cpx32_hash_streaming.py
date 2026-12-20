@@ -1,11 +1,9 @@
 """CPX32: streamed row-chunk X-content hashing vs whole-frame ``.tobytes()``.
 
-The RFECV skip-retrain signature fingerprints X via blake2b. The legacy pandas numeric path did
-``h.update(np.ascontiguousarray(X[cols].to_numpy()).tobytes())`` -- the ``.tobytes()`` allocates a
-SECOND full-frame buffer, doubling peak RAM on top of the array ``to_numpy()`` already built. On a
-100+ GB frame that extra copy OOMs the host. The fix streams ``h.update`` over row-chunks so peak
-EXTRA RAM is one ~64 MB chunk, not the whole frame -- bit-identically (contiguous row slices'
-``.tobytes()`` concatenate to the full buffer's bytes).
+The RFECV skip-retrain signature fingerprints X via blake2b. The legacy pandas numeric path did ``h.update(np.ascontiguousarray(X[cols].to_numpy()).tobytes())``
+-- the ``.tobytes()`` allocates a SECOND full-frame buffer, doubling peak RAM on top of the array ``to_numpy()`` already built. On a 100+ GB frame that extra
+copy OOMs the host. The fix streams ``h.update`` over row-chunks so peak EXTRA RAM is one ~64 MB chunk, not the whole frame -- bit-identically (contiguous row
+slices' ``.tobytes()`` concatenate to the full buffer's bytes).
 
 Run: CUDA_VISIBLE_DEVICES="" python bench_cpx32_hash_streaming.py
 """

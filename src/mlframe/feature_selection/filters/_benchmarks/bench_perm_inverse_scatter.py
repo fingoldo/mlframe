@@ -1,10 +1,9 @@
 """Benchmark: inverting a permutation with ``np.argsort`` versus an O(n) scatter.
 
-The FE permutation-null loops (``_integer_lattice_fe``, ``_conditional_gate_fe``, ``_pairwise_modular_resident``) used to
-build each shuffled column as ``feat[np.argsort(perm)]`` -- an O(n log n) sort, run 12 times per candidate. For a
-duplicate-free permutation ``out[perm] = feat`` produces the identical array in O(n). This measures the op on its own and
-inside the 12-permutation matrix build it sits in, which also pays the unchanged ``rng.permutation`` cost and is therefore
-the honest end-to-end number. Every build is asserted bit-identical between the two forms.
+The FE permutation-null loops (``_integer_lattice_fe``, ``_conditional_gate_fe``, ``_pairwise_modular_resident``) used to build each shuffled column as
+``feat[np.argsort(perm)]`` -- an O(n log n) sort, run 12 times per candidate. For a duplicate-free permutation ``out[perm] = feat`` produces the identical array
+in O(n). This measures the op on its own and inside the 12-permutation matrix build it sits in, which also pays the unchanged ``rng.permutation`` cost and is
+therefore the honest end-to-end number. Every build is asserted bit-identical between the two forms.
 
 Measured when this landed (warm, paired, interleaved, quiet machine):
     op 16.5-18.6x faster; 12-permutation build 1.89x at n=10k, 2.43x at 200k, 2.59x at 1M, 2.91x at 5M.

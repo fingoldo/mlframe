@@ -1,10 +1,9 @@
 """biz_value test for ``evaluation.cv_informativeness_check``.
 
-The win: when group-CV genuinely carries cross-group signal (y depends on X consistently across groups), the
-real model should beat the leaked-stats dummy in most folds (``informative=True``). When groups are mutually
-unrelated (each group's y is an independent random offset with no relation to X or other groups -- the exact
-failure mode the source writeup hit), the real model should NOT reliably beat the leaked dummy
-(``informative=False``), correctly flagging that CV-driven decisions are untrustworthy there.
+The win: when group-CV genuinely carries cross-group signal (y depends on X consistently across groups), the real model should beat the leaked-stats dummy in
+most folds (``informative=True``). When groups are mutually unrelated (each group's y is an independent random offset with no relation to X or other groups --
+the exact failure mode the source writeup hit), the real model should NOT reliably beat the leaked dummy (``informative=False``), correctly flagging that
+CV-driven decisions are untrustworthy there.
 """
 
 from __future__ import annotations
@@ -99,9 +98,8 @@ def test_biz_val_cv_informativeness_trend_uniformly_uninformative():
 
 
 def test_biz_val_cv_informativeness_trend_decaying_with_group_sparsity():
-    # small held-out groups behave like the fully-uninformative scenario (y unrelated to X, an independent
-    # per-group offset); large held-out groups carry the genuine X->y relationship. This directly encodes the
-    # remediation story: re-folding into fewer, larger groups would recover informativeness here, unlike the
+    # small held-out groups behave like the fully-uninformative scenario (y unrelated to X, an independent per-group offset); large held-out groups carry the genuine
+    # X->y relationship. This directly encodes the remediation story: re-folding into fewer, larger groups would recover informativeness here, unlike the
     # uniformly-uninformative case above where no re-folding could help.
     """Cv informativeness trend decaying with group sparsity."""
     rng = np.random.default_rng(3)

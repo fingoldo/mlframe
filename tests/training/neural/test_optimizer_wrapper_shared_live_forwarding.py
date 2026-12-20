@@ -1,6 +1,5 @@
-"""_optimizer_wrapper_shared's param_groups/state getters must forward the base optimizer's live
-list/dict objects, not a copy -- torch's own Optimizer.add_param_group does
-self.param_groups.append(...), which is silently lost against a fresh copy each access."""
+"""_optimizer_wrapper_shared's param_groups/state getters must forward the base optimizer's live list/dict objects, not a copy -- torch's own
+Optimizer.add_param_group does self.param_groups.append(...), which is silently lost against a fresh copy each access."""
 
 from __future__ import annotations
 
@@ -32,9 +31,8 @@ def test_sam_param_groups_is_the_live_base_list():
 
 
 def test_lookahead_add_param_group_reaches_base_optimizer():
-    """A new param group added via the wrapper's .param_groups.append(...) (the pattern torch's
-    own Optimizer.add_param_group uses) must actually register on the base optimizer -- lost
-    against a fresh dict()/list() copy returned on every property access."""
+    """A new param group added via the wrapper's .param_groups.append(...) (the pattern torch's own Optimizer.add_param_group uses) must actually register on the base
+    optimizer -- lost against a fresh dict()/list() copy returned on every property access."""
     p1 = torch.nn.Parameter(torch.zeros(4))
     p2 = torch.nn.Parameter(torch.zeros(3))
     base = torch.optim.AdamW([p1], lr=1e-3)

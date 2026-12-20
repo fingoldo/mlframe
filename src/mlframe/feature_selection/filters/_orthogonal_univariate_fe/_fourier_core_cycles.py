@@ -1,18 +1,15 @@
 """Tail-aliasing guard for the adaptive / chirp Fourier frequency detector.
 
-A detected frequency is only an OSCILLATION if the sinusoid actually completes a meaningful fraction of a cycle where the
-data lives. On a skewed column (and especially on the chirp axis ``u = sign(z)*z**2``, which squares the tail) the [0, 1]
-working axis is dominated by a few extreme rows: on california_housing ``AveRooms`` the 5%-95% core of the chirp axis spans
-only ~0.004 of it, so a "frequency 23.4" completes 0.09 cycles over 90% of the rows. In the core such a leg is a smooth
-sub-cycle ramp (a trend the polynomial basis already expresses), while its oscillation lives entirely in the sparse tail,
-where the sin/cos value of a row is fixed by which of ~20 unsampled cycles it lands in. The held-out gate can pass it
-(tail rows are high-leverage in the periodogram power), but on unseen data every new tail row gets an arbitrary +-1 and
-the linear downstream model extrapolates garbage (measured: holdout R^2 0.13 with the eight ``AveRooms__qsin/qcos`` legs
-at freqs 22-24 admitted vs 0.39 without any one of them).
+A detected frequency is only an OSCILLATION if the sinusoid actually completes a meaningful fraction of a cycle where the data lives. On a skewed column (and
+especially on the chirp axis ``u = sign(z)*z**2``, which squares the tail) the [0, 1] working axis is dominated by a few extreme rows: on california_housing
+``AveRooms`` the 5%-95% core of the chirp axis spans only ~0.004 of it, so a "frequency 23.4" completes 0.09 cycles over 90% of the rows. In the core such a leg
+is a smooth sub-cycle ramp (a trend the polynomial basis already expresses), while its oscillation lives entirely in the sparse tail, where the sin/cos value of
+a row is fixed by which of ~20 unsampled cycles it lands in. The held-out gate can pass it (tail rows are high-leverage in the periodogram power), but on unseen
+data every new tail row gets an arbitrary +-1 and the linear downstream model extrapolates garbage (measured: holdout R^2 0.13 with the eight
+``AveRooms__qsin/qcos`` legs at freqs 22-24 admitted vs 0.39 without any one of them).
 
-The guard rejects a frequency whose cycle count over the inner-quantile core is below ``MIN_CORE_CYCLES``. A genuine
-oscillation / chirp spans many cycles over the core (a standard-normal chirp at the detector's u-frequency ~2 already covers
-~0.5 cycles; typical fixtures 1-10), so it is untouched.
+The guard rejects a frequency whose cycle count over the inner-quantile core is below ``MIN_CORE_CYCLES``. A genuine oscillation / chirp spans many cycles over
+the core (a standard-normal chirp at the detector's u-frequency ~2 already covers ~0.5 cycles; typical fixtures 1-10), so it is untouched.
 """
 
 from __future__ import annotations

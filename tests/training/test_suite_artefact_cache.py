@@ -119,8 +119,7 @@ def test_cache_get_uses_sentinel_for_cached_none(tmp_path):
     cache = SuiteArtefactCache(cache_dir=str(tmp_path), bytes_limit=1_000_000)
     key = SuiteKeyBuilder.build(df_fp="x", config_canonical={})
     cache.put(key, None)
-    # The public get with default=None can't distinguish "cached None" from "miss";
-    # the decorator uses the private _MISS sentinel which IS distinguishable.
+    # The public get with default=None can't distinguish "cached None" from "miss"; the decorator uses the private _MISS sentinel which IS distinguishable.
     assert cache.get(key, default=cache._MISS) is None
     fresh_key = SuiteKeyBuilder.build(df_fp="y", config_canonical={})
     assert cache.get(fresh_key, default=cache._MISS) is cache._MISS
@@ -157,8 +156,7 @@ def test_cache_artefact_hit_faster_than_miss(tmp_path):
         hit_dt = min(hit_dt, time.perf_counter() - t1)
 
     assert r1 == 49 and r2 == 49
-    # The hit MUST be materially faster than the miss; the sleep is 50ms vs disk-load ~ms.
-    # 3x is generous enough to absorb Windows CI noise.
+    # The hit MUST be materially faster than the miss; the sleep is 50ms vs disk-load ~ms. 3x is generous enough to absorb Windows CI noise.
     assert hit_dt * 3 < miss_dt, f"hit_dt={hit_dt:.4f}s, miss_dt={miss_dt:.4f}s -- cache not hit"
 
 
@@ -231,10 +229,9 @@ def test_cache_evicts_oldest_when_bytes_budget_exceeded(tmp_path):
 
 
 def test_cache_evicts_everything_when_bytes_limit_dropped_to_zero(tmp_path):
-    """TRAINING_LOOSE_C-15: _evict_lru_locked's byte-based eviction gate must treat bytes_limit=0 as a real
-    zero-byte budget (evicts everything), not 'unlimited' (never evicts by size) -- put() already refuses
-    new nonzero-size entries at bytes_limit=0, so eviction must honor the same contract for pre-existing
-    on-disk entries when the config is changed to 0."""
+    """TRAINING_LOOSE_C-15: _evict_lru_locked's byte-based eviction gate must treat bytes_limit=0 as a real zero-byte budget (evicts everything), not 'unlimited'
+    (never evicts by size) -- put() already refuses new nonzero-size entries at bytes_limit=0, so eviction must honor the same contract for pre-existing on-disk
+    entries when the config is changed to 0."""
     cache = SuiteArtefactCache(cache_dir=str(tmp_path), bytes_limit=10_000_000)
     keys = [SuiteKeyBuilder.build(df_fp=f"fp{i}", config_canonical={"i": i}) for i in range(5)]
     for k in keys:
@@ -302,9 +299,8 @@ def test_default_cache_singleton_is_stable_within_process():
 
 
 def test_default_bytes_limit_matches_claude_md_ceiling():
-    # CLAUDE.md mandates a 2 GB streaming threshold above which artefacts must NOT be cached in
-    # memory; the default must match so an operator who doesn't read the env-var docs still
-    # gets the safe-by-default behaviour.
+    # CLAUDE.md mandates a 2 GB streaming threshold above which artefacts must NOT be cached in memory; the default must match so an operator who doesn't read the
+    # env-var docs still gets the safe-by-default behaviour.
     """Default bytes limit matches claude md ceiling."""
     assert DEFAULT_BYTES_LIMIT == 2_000_000_000
 

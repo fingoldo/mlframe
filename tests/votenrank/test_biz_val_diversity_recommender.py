@@ -1,12 +1,10 @@
 """biz_value test for ``votenrank.correlation_diversity_ablation.recommend_diversity_additions``.
 
 Gap: ``diversity_ablation_report`` flags low-correlation-but-lower-accuracy candidates but leaves the caller
-to scan the raw table for which flagged entries actually paid off and in what order to add them (a flagged
-candidate can still have zero or negative ``ablation_improvement``). This test builds a small model zoo --
-several mutually-correlated tree/linear learners plus one genuinely diverse-but-individually-mediocre KNN
-learner (local/nonlinear decision boundary the correlated learners all miss the same way) -- and confirms the
-recommender both correctly surfaces the KNN learner as its top-ranked shortlist pick and correctly excludes a
-near-duplicate model with zero ablation payoff.
+to scan the raw table for which flagged entries actually paid off and in what order to add them (a flagged candidate can still have zero or negative
+``ablation_improvement``). This test builds a small model zoo -- several mutually-correlated tree/linear learners plus one genuinely
+diverse-but-individually-mediocre KNN learner (local/nonlinear decision boundary the correlated learners all miss the same way) -- and confirms the recommender
+both correctly surfaces the KNN learner as its top-ranked shortlist pick and correctly excludes a near-duplicate model with zero ablation payoff.
 """
 
 from __future__ import annotations
@@ -35,9 +33,8 @@ def _make_local_structure_dataset(n: int, seed: int):
 
 
 def _build_zoo(X, y):
-    # rf/et: two mutually-correlated tree learners (same architecture family, different randomization). lr: a
-    # correlated-enough linear learner. knn: the diverse-but-mediocre local-neighborhood learner this test is
-    # actually about.
+    # rf/et: two mutually-correlated tree learners (same architecture family, different randomization). lr: a correlated-enough linear learner. knn: the
+    # diverse-but-mediocre local-neighborhood learner this test is actually about.
     """Test helper: rf_oof = cross_val_predict(RandomForestClassifier(n_estim...; et_oof = cross_val_predict(ExtraTreesClassifier(n_estimat...; lr_oof = cross_val_predict(LogisticRegression(max_iter=50...."""
     rf_oof = cross_val_predict(RandomForestClassifier(n_estimators=200, max_depth=4, random_state=0), X, y, cv=5, method="predict_proba")[:, 1]
     et_oof = cross_val_predict(ExtraTreesClassifier(n_estimators=200, max_depth=4, random_state=1), X, y, cv=5, method="predict_proba")[:, 1]
@@ -77,10 +74,9 @@ def test_biz_val_recommend_diversity_additions_excludes_non_improving_flagged_ca
     y_true = shared
 
     best = shared + 0.05 * rng.standard_normal(n)
-    # Low-correlation-but-lower-accuracy AND genuinely useless: pure noise uncorrelated with everything,
-    # carries no recoverable signal about y_true -- diversity_ablation_report should still flag it (it clears
-    # both the correlation and accuracy criteria), but its ablation_improvement must not be positive enough to
-    # make the recommender's shortlist.
+    # Low-correlation-but-lower-accuracy AND genuinely useless: pure noise uncorrelated with everything, carries no recoverable signal about y_true --
+    # diversity_ablation_report should still flag it (it clears both the correlation and accuracy criteria), but its ablation_improvement must not be positive enough
+    # to make the recommender's shortlist.
     noise_candidate = rng.normal(size=n) * 3.0
 
     oof_preds = {"best": best, "noise": noise_candidate}

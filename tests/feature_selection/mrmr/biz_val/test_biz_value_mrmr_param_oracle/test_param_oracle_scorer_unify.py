@@ -2,36 +2,26 @@
 
 Consolidated verbatim from test_biz_value_mrmr_layer100.py (per audit finding test_code_quality-16).
 
-Layer 68 (``_orthogonal_scorer_auto_fe``) is the EXPENSIVE per-column
-bootstrap-LCB bake-off over all scorers; Layer 76
-(``_orthogonal_meta_scorer_fe``) is the CHEAP fingerprint -> rule cascade.
-Layer 98 built the Param-Oracle (``mlframe.utils._param_oracle``), a
-fingerprint -> recommend cache that LEARNS from history. Layer 100 wires
-the scorer choice through ``OracleScorerSelector`` so the two prior
-mechanisms unify:
+Layer 68 (``_orthogonal_scorer_auto_fe``) is the EXPENSIVE per-column bootstrap-LCB bake-off over all scorers; Layer 76 (``_orthogonal_meta_scorer_fe``) is the
+CHEAP fingerprint -> rule cascade. Layer 98 built the Param-Oracle (``mlframe.utils._param_oracle``), a fingerprint -> recommend cache that LEARNS from history.
+Layer 100 wires the scorer choice through ``OracleScorerSelector`` so the two prior mechanisms unify:
 
 * cold-start = L76 ``predict_best_scorer`` rules (reused, not reimplemented);
 * the L68 bake-off becomes the "benchmark mode" that POPULATES the oracle;
-* once a fingerprint bucket has confident history the learned-best scorer
-  wins over the cold-start prior.
+* once a fingerprint bucket has confident history the learned-best scorer wins over the cold-start prior.
 
 Contracts pinned
 ----------------
-* ``TestColdStartMatchesL76``: empty oracle -> ``recommend_scorer`` equals
-  L76 ``predict_best_scorer`` on linear (plug_in) / quadratic (hsic) /
-  redundant (cmim) fixtures.
-* ``TestBenchmarkPopulatesOracle``: ``benchmark_all_scorers`` records every
-  scorer's quality for the dataset fingerprint.
-* ``TestLearnedBeatsColdStart``: after observing CMIM wins on a redundant
-  fingerprint where cold-start would pick something else, ``recommend_scorer``
-  returns the learned winner.
+* ``TestColdStartMatchesL76``: empty oracle -> ``recommend_scorer`` equals L76 ``predict_best_scorer`` on linear (plug_in) / quadratic (hsic) / redundant (cmim)
+  fixtures.
+* ``TestBenchmarkPopulatesOracle``: ``benchmark_all_scorers`` records every scorer's quality for the dataset fingerprint.
+* ``TestLearnedBeatsColdStart``: after observing CMIM wins on a redundant fingerprint where cold-start would pick something else, ``recommend_scorer`` returns
+  the learned winner.
 * ``TestStatOnlyPersistence``: the oracle store holds no raw arrays.
-* ``TestMrmrAutoOracleEndToEnd``: MRMR(default_scorer="auto_oracle") fits a
-  redundant fixture, selects a sensible scorer, AUC competitive with the
-  explicit-best scorer.
+* ``TestMrmrAutoOracleEndToEnd``: MRMR(default_scorer="auto_oracle") fits a redundant fixture, selects a sensible scorer, AUC competitive with the explicit-best
+  scorer.
 * ``TestL68L76StillWork``: the existing auto + meta paths are unbroken.
-* ``TestFingerprintReuse``: the selector reuses Param-Oracle's
-  ``default_fingerprint`` (not a duplicate fingerprinter).
+* ``TestFingerprintReuse``: the selector reuses Param-Oracle's ``default_fingerprint`` (not a duplicate fingerprinter).
 * ``TestPickleAndClone``: selector pickles + MRMR(auto_oracle) clones.
 
 NEVER xfail.
@@ -60,9 +50,8 @@ FIXED_TS = "2026-01-01T00:00:00+00:00"
 
 
 # ---------------------------------------------------------------------------
-# Isolate the on-disk oracle store under tmp_path for every test so the
-# real ``~/.pyutilz/param_oracle`` store is never touched and tests do not
-# cross-contaminate via shared learned history.
+# Isolate the on-disk oracle store under tmp_path for every test so the real ``~/.pyutilz/param_oracle`` store is never touched and tests do not cross-contaminate
+# via shared learned history.
 # ---------------------------------------------------------------------------
 
 
@@ -85,8 +74,7 @@ def _import_selector():
 
 
 # ---------------------------------------------------------------------------
-# Fixtures mirror the L76 roster so the cold-start path can be cross-checked
-# against the L76 cascade on identical data.
+# Fixtures mirror the L76 roster so the cold-start path can be cross-checked against the L76 cascade on identical data.
 # ---------------------------------------------------------------------------
 
 
@@ -139,9 +127,8 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 
 
 class TestColdStartMatchesL76:
-    """With an empty oracle, ``recommend_scorer`` must equal the L76
-    ``predict_best_scorer`` rule cascade on the SAME (X, y) -- proving the
-    cold-start path reuses L76 rather than inventing its own rules."""
+    """With an empty oracle, ``recommend_scorer`` must equal the L76 ``predict_best_scorer`` rule cascade on the SAME (X, y) -- proving the cold-start path reuses L76
+    rather than inventing its own rules."""
 
     @pytest.mark.parametrize(
         "builder,expected",
@@ -207,9 +194,8 @@ class TestBenchmarkPopulatesOracle:
 
 
 class TestLearnedBeatsColdStart:
-    """After enough observations that CMIM wins on a fingerprint where the
-    cold-start cascade would pick something else, ``recommend_scorer`` must
-    return the learned winner -- the posterior overrides the prior."""
+    """After enough observations that CMIM wins on a fingerprint where the cold-start cascade would pick something else, ``recommend_scorer`` must return the learned
+    winner -- the posterior overrides the prior."""
 
     def test_learned_overrides_cold_start(self):
         """After enough confident observations, recommend_scorer switches from the cold-start prior to the learned winner."""
@@ -227,8 +213,7 @@ class TestLearnedBeatsColdStart:
         sel = OracleScorerSelector(store_path="learn.parquet", min_observations=3)
         assert sel.recommend_scorer(X, y) == "plug_in"  # cold-start prior
 
-        # Observe that CMIM wins big on this fingerprint (and plug_in loses)
-        # enough times to clear the confidence gate.
+        # Observe that CMIM wins big on this fingerprint (and plug_in loses) enough times to clear the confidence gate.
         for _ in range(4):
             sel.observe_scorer(X, "cmim", 0.99, y=y, ts=FIXED_TS)
             sel.observe_scorer(X, "plug_in", 0.10, y=y, ts=FIXED_TS)
@@ -288,10 +273,8 @@ class TestStatOnlyPersistence:
 
 
 class TestMrmrAutoOracleEndToEnd:
-    """MRMR(fe_hybrid_orth_enable=True, default_scorer="auto_oracle") on a
-    redundant fixture selects a sensible scorer and appends engineered
-    columns. AUC of the downstream LogReg is competitive with the
-    explicit-best scorer (cmim on the redundant fixture)."""
+    """MRMR(fe_hybrid_orth_enable=True, default_scorer="auto_oracle") on a redundant fixture selects a sensible scorer and appends engineered columns. AUC of the
+    downstream LogReg is competitive with the explicit-best scorer (cmim on the redundant fixture)."""
 
     def test_auto_oracle_appends_and_validates(self):
         """MRMR(default_scorer="auto_oracle") appends engineered columns on the redundant fixture."""
@@ -390,8 +373,7 @@ class TestL68L76StillWork:
             fe_hybrid_orth_basis="hermite",
             fe_hybrid_orth_top_k=3,
         ).fit(X, y)
-        # L68 path runs without error; engineered columns may or may not be
-        # appended depending on the gate, but the attribute must exist.
+        # L68 path runs without error; engineered columns may or may not be appended depending on the gate, but the attribute must exist.
         assert hasattr(m, "hybrid_orth_features_")
 
     def test_l76_meta_path_unbroken(self):
@@ -465,8 +447,7 @@ class TestPickleAndClone:
         assert sel2.store_path == sel.store_path
         assert sel2.min_observations == sel.min_observations
         assert sel2.scorer_names == sel.scorer_names
-        # The unpickled selector reconnects to the SAME on-disk store and
-        # therefore returns the learned scorer.
+        # The unpickled selector reconnects to the SAME on-disk store and therefore returns the learned scorer.
         assert sel2.recommend_scorer(X, y) == "cmim"
 
     def test_mrmr_auto_oracle_clone_preserves_param(self):

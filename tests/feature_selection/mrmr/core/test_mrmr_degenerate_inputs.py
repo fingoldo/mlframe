@@ -1,7 +1,6 @@
-"""Degenerate-input edge cases for MRMR.fit (mrmr_audit_2026-07-20 edge_cases.md #115-135, #191-203).
-Covers n=1 sample fits, an all-NaN column, bit-identical duplicate columns, constant y, and the
-sample_weight validation guards (all-zero / negative / NaN / Inf / dominant-weight resampling) --
-each previously exercised only incidentally (if at all) inside larger adversarial suites."""
+"""Degenerate-input edge cases for MRMR.fit (mrmr_audit_2026-07-20 edge_cases.md #115-135, #191-203). Covers n=1 sample fits, an all-NaN column, bit-identical
+duplicate columns, constant y, and the sample_weight validation guards (all-zero / negative / NaN / Inf / dominant-weight resampling) -- each previously
+exercised only incidentally (if at all) inside larger adversarial suites."""
 
 from __future__ import annotations
 
@@ -23,8 +22,7 @@ class TestSingleRowFit:
     """n=1 is a concrete division-by-near-zero risk (Miller-Madow bias term uses 2*n_samples)."""
 
     def test_classification_single_row_does_not_crash(self):
-        """A single-row classification fit must either succeed or raise a clear, documented error --
-        never a bare divide-by-zero deep inside MI/binning machinery."""
+        """A single-row classification fit must either succeed or raise a clear, documented error -- never a bare divide-by-zero deep inside MI/binning machinery."""
         X = pd.DataFrame({"a": [1.0], "b": [2.0]})
         y = pd.Series([0])
         m = MRMR(**_kw())
@@ -77,9 +75,8 @@ class TestDuplicateColumns:
 
 
 class TestConstantY:
-    """A zero-variance target: H(y)=0 so every MI(X_j, y)=0 by construction. MRMR.fit's own input
-    validation raises a clear, documented ValueError rather than crashing deeper in the MI/gate
-    machinery or silently returning an empty/degenerate support_."""
+    """A zero-variance target: H(y)=0 so every MI(X_j, y)=0 by construction. MRMR.fit's own input validation raises a clear, documented ValueError rather than crashing
+    deeper in the MI/gate machinery or silently returning an empty/degenerate support_."""
 
     def test_constant_y_raises_clear_value_error(self):
         """A constant target must raise the documented 'only 1 unique value' ValueError at fit-time."""
@@ -245,11 +242,9 @@ class TestMismatchedRowCount:
     """A length-mismatched (X, y) must raise a clean ValueError, never reach a numba kernel."""
 
     def test_shorter_y_raises_value_error_not_crash(self):
-        """CI regression: X.shape[0] != len(y) reached a numba-njit MI kernel with an out-of-bounds row
-        index (bounds checking compiled out for speed) instead of a Python exception -- the JIT-disabled
-        fallback path happened to raise a clean pandas ValueError from an unrelated internal column
-        assignment (accidental, not an intentional guard), but with JIT enabled the same out-of-bounds
-        read corrupted the process ("Windows fatal exception: access violation", reproduced live via
+        """CI regression: X.shape[0] != len(y) reached a numba-njit MI kernel with an out-of-bounds row index (bounds checking compiled out for speed) instead of a Python
+        exception -- the JIT-disabled fallback path happened to raise a clean pandas ValueError from an unrelated internal column assignment (accidental, not an
+        intentional guard), but with JIT enabled the same out-of-bounds read corrupted the process ("Windows fatal exception: access violation", reproduced live via
         ``tests/feature_selection/stability/test_selectors_shared.py::TestSharedDegenerateInputs::
         test_y_length_mismatch_raises[MRMR]``). An explicit row-count guard at the top of ``_fit_body``
         now makes this a clean ValueError unconditionally, before any kernel is ever reached."""

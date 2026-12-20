@@ -1,18 +1,15 @@
 """Linear beds: the easy case, and the one place a difficulty sweep is unambiguous.
 
-A linear-logistic bed with independent Gaussian columns is the case every method handles, which is exactly
-why it is worth having: it is the control that says a method is not broken, and it is the only family where
-the recovery-versus-difficulty curve is uncontaminated by structure.
+A linear-logistic bed with independent Gaussian columns is the case every method handles, which is exactly why it is worth having: it is the control that says a
+method is not broken, and it is the only family where the recovery-versus-difficulty curve is uncontaminated by structure.
 
 Two variants earn their place beyond the control role:
 
-* ``linear_gaussian_lowdim_n200`` -- few rows, few columns. At ``n = 200`` a t-statistic beats a binned
-  mutual-information estimate, because the binning throws away most of what little data there is. Any
-  method that discretises before scoring is expected to lose here, and if it does not, the claim that it
-  handles small samples is stronger than its authors could have known.
-* ``linear_ceiling_sweep`` -- the same structure at a grid of achievable ceilings. The point where two
-  methods cross on that curve is a finding; their ranking at one hand-picked signal level is a choice made
-  by whoever picked it.
+* ``linear_gaussian_lowdim_n200`` -- few rows, few columns. At ``n = 200`` a t-statistic beats a binned mutual-information estimate, because the binning throws
+  away most of what little data there is. Any method that discretises before scoring is expected to lose here, and if it does not, the claim that it handles small
+  samples is stronger than its authors could have known.
+* ``linear_ceiling_sweep`` -- the same structure at a grid of achievable ceilings. The point where two methods cross on that curve is a finding; their ranking
+  at one hand-picked signal level is a choice made by whoever picked it.
 """
 
 from __future__ import annotations
@@ -39,9 +36,8 @@ def linear_spec(
 ) -> DatasetSpec:
     """Return a linear-logistic bed with independent columns and a calibrated ceiling.
 
-    Coefficients decay geometrically across the informative columns, so the bed contains both an obvious
-    signal and one that sits near the detection threshold. A flat coefficient vector would make recovery a
-    step function of the ceiling and hide every difference between methods.
+    Coefficients decay geometrically across the informative columns, so the bed contains both an obvious signal and one that sits near the detection threshold. A
+    flat coefficient vector would make recovery a step function of the ceiling and hide every difference between methods.
     """
     informative = tuple(FeatureSpec(name=f"s{i}") for i in range(n_informative))
     noise = tuple(FeatureSpec(name=f"n{i:03d}") for i in range(n_noise))

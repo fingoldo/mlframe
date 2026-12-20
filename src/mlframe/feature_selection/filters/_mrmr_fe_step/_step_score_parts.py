@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 from typing import Any
 
@@ -34,9 +35,8 @@ def _materialise_and_fina_step1_st_simplenamespace_long(self, _is_polars_input, 
     if _is_polars_input:
         pass
 
-    # The recipe builder below reads the per-operand prewarp / gate-med fitted-spec accumulators that
-    # the parent fills (from ``check_prospective_fe_pairs``) and backs on ``self``; re-bind the SAME
-    # dict objects here so recipe construction sees every spec fit this fit (cross-iteration persistence).
+    # The recipe builder below reads the per-operand prewarp / gate-med fitted-spec accumulators that the parent fills (from ``check_prospective_fe_pairs``) and backs
+    # on ``self``; re-bind the SAME dict objects here so recipe construction sees every spec fit this fit (cross-iteration persistence).
     st._prewarp_specs = getattr(self, "_prewarp_specs_accum_", None)
     if st._prewarp_specs is None:
         st._prewarp_specs = {}
@@ -48,10 +48,9 @@ def _materialise_and_fina_step1_st_simplenamespace_long(self, _is_polars_input, 
         st._gate_med_specs = {}
         self._gate_med_specs_accum_ = st._gate_med_specs
 
-    # DEVICE-BORN resident-gate flag shared by the CMI redundancy gate AND the auto-escalation admitted-pool
-    # build below. Computed once at function scope so both paths see it regardless of which gates run - the
-    # escalation block executes even when the conditional-MI gate is skipped (fe_acceptance != 'conditional_mi'
-    # or no prospective_additions at gate time), so a block-local definition left it unbound there.
+    # DEVICE-BORN resident-gate flag shared by the CMI redundancy gate AND the auto-escalation admitted-pool build below. Computed once at function scope so both
+    # paths see it regardless of which gates run - the escalation block executes even when the conditional-MI gate is skipped (fe_acceptance != 'conditional_mi' or no
+    # prospective_additions at gate time), so a block-local definition left it unbound there.
     st._gate_resident = False
     if os.environ.get("MLFRAME_FE_GATE_RESIDENT_CANDS", "1").strip().lower() in ("1", "true", "on", "yes"):
         try:
@@ -62,20 +61,14 @@ def _materialise_and_fina_step1_st_simplenamespace_long(self, _is_polars_input, 
             logger.warning("fe_gpu_strict_resident_enabled/_cmi_gpu_enabled check failed, defaulting to non-resident: %s", e)
             st._gate_resident = False
 
-    # CONDITIONAL-MI REDUNDANCY GATE (strategy S5). The PRINCIPLED,
-    # constant-free replacement for the hardcoded ``fe_min_engineered_mi_prevalence``
-    # joint-prevalence ratio. After the per-pair acceptance machinery has selected one
-    # best engineered column per pair, run a greedy CMI-MRMR over the SURVIVING pool:
-    # admit a candidate iff its CONDITIONAL MI with y GIVEN the already-admitted
-    # ENGINEERED features clears (1) a conditional-permutation floor AND (2) a scale-free
-    # fraction (TAU=``fe_engineered_cmi_retain_frac``, default 0.15) of the weakest
-    # admitted feature's CMI. A redundant engineered column whose y-information is wholly
-    # carried by the admitted features collapses to ~0 CMI and is dropped here; a genuine
-    # column carrying a PRIVATE interaction term keeps a large CMI and is kept. Default
-    # path (``fe_acceptance == 'conditional_mi'``); the old ratio remains available via
-    # ``fe_acceptance == 'prevalence_ratio'`` (then this block is skipped and the per-pair
-    # ratio gate alone decides, exactly as before). Validated 10/10 vs four failing
-    # approaches across 16 (seed, formula) cells; see ``_fe_cmi_redundancy_gate``.
+    # CONDITIONAL-MI REDUNDANCY GATE (strategy S5). The PRINCIPLED, constant-free replacement for the hardcoded ``fe_min_engineered_mi_prevalence`` joint-prevalence
+    # ratio. After the per-pair acceptance machinery has selected one best engineered column per pair, run a greedy CMI-MRMR over the SURVIVING pool:
+    # admit a candidate iff its CONDITIONAL MI with y GIVEN the already-admitted ENGINEERED features clears (1) a conditional-permutation floor AND (2) a scale-free
+    # fraction (TAU=``fe_engineered_cmi_retain_frac``, default 0.15) of the weakest admitted feature's CMI. A redundant engineered column whose y-information is
+    # wholly carried by the admitted features collapses to ~0 CMI and is dropped here; a genuine column carrying a PRIVATE interaction term keeps a large CMI and is
+    # kept. Default path (``fe_acceptance == 'conditional_mi'``); the old ratio remains available via ``fe_acceptance == 'prevalence_ratio'`` (then this block is
+    # skipped and the per-pair ratio gate alone decides, exactly as before). Validated 10/10 vs four failing approaches across 16 (seed, formula) cells; see
+    # ``_fe_cmi_redundancy_gate``.
     st._fe_acceptance = str(getattr(self, "fe_acceptance", "conditional_mi"))
     st._cmi_dropped = set()
     return st
@@ -105,10 +98,8 @@ def _materialise_and_fina_step3_single_column_reduces(self, st, prospective_addi
                     st._new_tpf.add((_cfg, _new_pos))
             _new_tvals = _tvals[:, st._keep_idx]
             _new_ncols = [_ncols[i] for i in st._keep_idx]
-            # a length-mismatched _nnb used to pass through
-            # UNFILTERED (not narrowed to _keep_idx), silently reintroducing the nbins-vs-cols length
-            # mismatch this filtering exists to prevent. Log so a genuine producer-shape bug is never
-            # indistinguishable from the expected None case.
+            # a length-mismatched _nnb used to pass through UNFILTERED (not narrowed to _keep_idx), silently reintroducing the nbins-vs-cols length mismatch this filtering
+            # exists to prevent. Log so a genuine producer-shape bug is never indistinguishable from the expected None case.
             if _nnb is not None and (not hasattr(_nnb, "__len__") or len(_nnb) != len(_ncols)):
                 log_throttle(
                     logger, "step_score_nnb_length_mismatch_additions", logging.WARNING,
@@ -120,36 +111,26 @@ def _materialise_and_fina_step3_single_column_reduces(self, st, prospective_addi
             _filtered_additions[_rp] = (st._new_tpf, _new_tvals, _new_ncols, st._new_nnb, _msgs)
         prospective_additions = _filtered_additions
 
-    # GATE-OPERAND COMPOSITE OVER-MATERIALIZATION PRUNE. The conditional_gate / row_argmax
-    # pre-pass appends ENGINEERED gate columns (``gate_mask__b__d__t..``) that screening selects; the FE
-    # pair search then pairs each gate column with a raw operand, emitting gate-operand COMPOSITES
-    # (``mul(cbrt(c),log(gate_mask__b__d))``, ``div(neg(a),sqrt(gate_mask__b__d))`` ..). On CASE1
-    # ``y=a**2/b+log(c)*sin(d)`` the gate is built across the two TRUE groups (b__d), so ~6 such composites
-    # pile up ALONGSIDE the clean ``div(sqr(a),neg(b))`` / ``mul(log(c),sin(d))`` survivors that already cover
-    # {a,b} and {c,d} - 9 engineered cols, over the test cap (<=4). They are RE-MIXES (a slightly different
-    # threshold nonlinearity) the CMI gate does not drop. Discriminator: drop a gate-operand COMPOSITE iff
-    # EVERY raw variable it touches - its bare-token operands PLUS the gate operand's own raw sources
-    # (resolved via ``_gate_col_src_vars_``) - is ALREADY covered by the UNION of the CLEAN (non-gate)
-    # engineered features that SURVIVED the CMI gate above. Built on the POST-CMI survivors (not the raw
-    # candidate pool) so a transient clean (c,d) candidate that the CMI gate itself dropped cannot make a
-    # genuine gate composite look redundant. On CASE2 ``y=0.2 a**2/b+log(c*2)sin(d/3)`` the gate is built over
-    # the TRUE c__d pair and the only surviving (c,d) carrier is the gate composite - no clean survivor
-    # covers {c,d}, so it is KEPT and the warped interaction stays captured. The BARE gate column is never
-    # pruned here. Byte-identical when no gate fired (empty ``_gate_col_src_vars_``).
+    # GATE-OPERAND COMPOSITE OVER-MATERIALIZATION PRUNE. The conditional_gate / row_argmax pre-pass appends ENGINEERED gate columns (``gate_mask__b__d__t..``) that
+    # screening selects; the FE pair search then pairs each gate column with a raw operand, emitting gate-operand COMPOSITES (``mul(cbrt(c),log(gate_mask__b__d))``,
+    # ``div(neg(a),sqrt(gate_mask__b__d))`` ..). On CASE1 ``y=a**2/b+log(c)*sin(d)`` the gate is built across the two TRUE groups (b__d), so ~6 such composites pile
+    # up ALONGSIDE the clean ``div(sqr(a),neg(b))`` / ``mul(log(c),sin(d))`` survivors that already cover {a,b} and {c,d} - 9 engineered cols, over the test cap
+    # (<=4). They are RE-MIXES (a slightly different threshold nonlinearity) the CMI gate does not drop. Discriminator: drop a gate-operand COMPOSITE iff EVERY raw
+    # variable it touches - its bare-token operands PLUS the gate operand's own raw sources (resolved via ``_gate_col_src_vars_``) - is ALREADY covered by the UNION
+    # of the CLEAN (non-gate) engineered features that SURVIVED the CMI gate above. Built on the POST-CMI survivors (not the raw candidate pool) so a transient clean
+    # (c,d) candidate that the CMI gate itself dropped cannot make a genuine gate composite look redundant. On CASE2 ``y=0.2 a**2/b+log(c*2)sin(d/3)`` the gate is
+    # built over the TRUE c__d pair and the only surviving (c,d) carrier is the gate composite - no clean survivor covers {c,d}, so it is KEPT and the warped
+    # interaction stays captured. The BARE gate column is never pruned here. Byte-identical when no gate fired (empty ``_gate_col_src_vars_``).
     st._gate_src_vars_map = dict(getattr(self, "_gate_col_src_vars_", None) or {})
     prospective_additions = _materialise_and_fina_step2_pruned_here_byte(self, st, prospective_additions, cols, engineered_recipes, num_fs_steps, verbose)
 
-    # CROSS-GROUP CLEANLINESS PRUNE (un-gated to BOTH paths). Removes two junk
-    # classes the per-pair / CMI gates leave behind. Originally scoped to fe_fast_search ONLY, on the
-    # assumption that the exhaustive path's extra passes (the step>=1 CMI re-screen at the raised relative
-    # bar + the cross-fold stability vote + the fused-composite raw-redundancy cascade) would already
-    # remove them. They do NOT on the canonical y=a**2/b+log(c)*sin(d) fixture: the exhaustive fit emitted
-    # the fused compound + its two clean fragments PLUS a cross-group bare gate (gate_mask__d__b) AND a
-    # cross-signal artefact (sub(sin(a),sin(gate_mask__d__c))) - 5 engineered cols, over the <=4 cap
-    # (over-materialization regression). The discriminator is PURELY STRUCTURAL (raw coverage already a
-    # subset of the clean non-gate survivors), equally valid in both paths, so it now runs unconditionally.
-    # Replay the SAME cheap subset-coverage discriminator already proven safe for gate composites above,
-    # against two over-materialisations:
+    # CROSS-GROUP CLEANLINESS PRUNE (un-gated to BOTH paths). Removes two junk classes the per-pair / CMI gates leave behind. Originally scoped to fe_fast_search
+    # ONLY, on the assumption that the exhaustive path's extra passes (the step>=1 CMI re-screen at the raised relative bar + the cross-fold stability vote + the
+    # fused-composite raw-redundancy cascade) would already remove them. They do NOT on the canonical y=a**2/b+log(c)*sin(d) fixture: the exhaustive fit emitted the
+    # fused compound + its two clean fragments PLUS a cross-group bare gate (gate_mask__d__b) AND a cross-signal artefact (sub(sin(a),sin(gate_mask__d__c))) - 5
+    # engineered cols, over the <=4 cap (over-materialization regression). The discriminator is PURELY STRUCTURAL (raw coverage already a subset of the clean non-gate
+    # survivors), equally valid in both paths, so it now runs unconditionally. Replay the SAME cheap subset-coverage discriminator already proven safe for gate
+    # composites above, against two over-materialisations:
     #   (A) a STANDALONE bare gate column whose gate pair is CROSS-GROUP (no single clean survivor covers
     #       the whole pair) AND whose raw coverage is already in the clean survivors - the spurious
     #       ``gate_mask__c__b`` on CASE1. The genuine warped (c,d) gate on CASE2 is WITHIN-pair with NO
@@ -159,38 +140,25 @@ def _materialise_and_fina_step3_single_column_reduces(self, st, prospective_addi
     #       clean survivor - the documented cross-signal artefact ``sub(sqr(a),invcbrt(c))`` (a & c from
     #       the {a,b} and {c,d} groups). Dropping it also removes the false anchor that was propping up
     #       the redundant raw a / raw c in the raw-redundancy KEEP decision.
-    # Runs in BOTH paths now (the cross-group artefacts leak in the exhaustive path too). Operates on the
-    # post-CMI ``prospective_additions`` and the same ``_clean_forms`` / provenance sets already built
-    # above; only fires when that gate-composite block ran (a gate fired) for (A), and unconditionally for
-    # (B). No-op (byte-identical) when no cross-group over-materialisation is present.
+    # Runs in BOTH paths now (the cross-group artefacts leak in the exhaustive path too). Operates on the post-CMI ``prospective_additions`` and the same
+    # ``_clean_forms`` / provenance sets already built above; only fires when that gate-composite block ran (a gate fired) for (A), and unconditionally for (B). No-op
+    # (byte-identical) when no cross-group over-materialisation is present.
     prospective_additions = _materialise_and_fina_step1_no_op_byte(self, prospective_additions, cols, engineered_recipes, st, num_fs_steps, verbose)
 
-    # Collect the cols-space indices of the
-    # engineered columns appended below so they can be added DIRECTLY to
-    # ``selected_vars`` for the default single-step (``fe_max_steps==1``)
-    # path. The screening re-run that would normally promote appended cols
-    # only happens on the NEXT outer-loop iteration; with the default
-    # ``fe_max_steps=1`` the loop breaks before re-screening, so a recommended
-    # engineered column never reached ``_engineered_features_``. Mirroring the
-    # cluster_aggregate pattern (which already self-selects its aggregate),
-    # we promote the FE survivors here. On multi-step (``> 1``) the next
-    # screening pass re-evaluates them as usual and may drop weak ones.
-    # Seed with the polynom-pair engineered indices captured above so they
-    # are promoted into ``selected_vars`` together with the unary/binary
-    # ones below. They already cleared every polynom-FE gate.
+    # Collect the cols-space indices of the engineered columns appended below so they can be added DIRECTLY to ``selected_vars`` for the default single-step
+    # (``fe_max_steps==1``) path. The screening re-run that would normally promote appended cols only happens on the NEXT outer-loop iteration; with the default
+    # ``fe_max_steps=1`` the loop breaks before re-screening, so a recommended engineered column never reached ``_engineered_features_``. Mirroring the
+    # cluster_aggregate pattern (which already self-selects its aggregate), we promote the FE survivors here. On multi-step (``> 1``) the next screening pass
+    # re-evaluates them as usual and may drop weak ones. Seed with the polynom-pair engineered indices captured above so they are promoted into ``selected_vars``
+    # together with the unary/binary ones below. They already cleared every polynom-FE gate.
     st._newly_engineered_indices = list(_polynom_engineered_indices)
     # the parts of a dropped cross-group sum take its place (they are columns of the frame already: their cols indices)
     st._newly_engineered_indices.extend(i for i in getattr(st, "_cross_group_sum_parts", ()) if i not in st._newly_engineered_indices)
-    # a fit() MUST NOT mutate the caller's input. The pandas
-    # branch below appends engineered columns via ``X[col] = ...`` IN PLACE;
-    # without this guard the user's DataFrame silently grows engineered
-    # columns after ``MRMR().fit(df, y)`` (and the leak bled across fits that
-    # reused one frame). Copy ONCE, up front, only when at least one pair
-    # actually produced an engineered column. Polars (``.with_columns``)
-    # already returns a fresh frame, and the ndarray path never appends to X.
-    # ``_x_is_owned`` tracks whether ``X`` is already a private (copied) frame: the first pandas
-    # materialise copies once; the later escalation / additive-fusion blocks then mutate that same
-    # private frame in place instead of copying it again (three full-frame copies collapse to one).
+    # a fit() MUST NOT mutate the caller's input. The pandas branch below appends engineered columns via ``X[col] = ...`` IN PLACE; without this guard the user's
+    # DataFrame silently grows engineered columns after ``MRMR().fit(df, y)`` (and the leak bled across fits that reused one frame). Copy ONCE, up front, only when at
+    # least one pair actually produced an engineered column. Polars (``.with_columns``) already returns a fresh frame, and the ndarray path never appends to X.
+    # ``_x_is_owned`` tracks whether ``X`` is already a private (copied) frame: the first pandas materialise copies once; the later escalation / additive-fusion
+    # blocks then mutate that same private frame in place instead of copying it again (three full-frame copies collapse to one).
     # SHALLOW: every write below assigns a NEW engineered column name, never an existing one, so the private frame only needs its own column
     # index. A deep copy duplicated the caller's whole frame, which on the 100GB frames this package is built for is the one thing it must not
     # do; sharing the existing columns' buffers and adding to the copy leaves the caller's frame untouched just the same.
@@ -217,13 +185,12 @@ def _materialise_and_fina_step2_pruned_here_byte(self, st, prospective_additions
         # Per clean (non-gate) survivor: (bare-var coverage, marginal MI). The marginals reuse the values
         # the CMI gate already binned for this exact pool, so no extra MI kernel is run.
         _name_marg: dict = {}
-        _cmi_cands_local = getattr(st, "_cmi_cands", None)  # set only in the conditional_mi branch above
+        _cmi_cands_local = getattr(st, "_cmi_cands", None)  # the pool's marginal MI, built under both acceptances
         _materialise_and_fina_step1_isinstance_cmi_cands(_cmi_cands_local, _name_marg)
         _clean_forms = [(_raw_src_of.get(_nm, frozenset()), _name_marg.get(_nm, 0.0)) for _nm in _all_names if not _gates_of.get(_nm, ())]
 
-        # A gate-operand COMPOSITE is over-materialization (DROP) when its whole raw coverage is already
-        # provided by the clean survivors AND it is NOT the genuine carrier of an otherwise-uncaptured
-        # interaction. Three independent re-mix tells, any of which condemns it:
+        # A gate-operand COMPOSITE is over-materialization (DROP) when its whole raw coverage is already provided by the clean survivors AND it is NOT the genuine carrier
+        # of an otherwise-uncaptured interaction. Three independent re-mix tells, any of which condemns it:
         #   (1) it embeds >=2 distinct gate columns - a full-target re-mix, never a single clean pair
         #       (CASE1 ``add(log(gate_mask__b__d),sub(sin(a),sin(gate_mask__d__c)))``);
         #   (2) its gate is built over a CROSS-group pair - no single clean survivor contains the whole
@@ -296,7 +263,8 @@ def _covered_by_alive(toks, name, alive):
 def _cross_group_overmaterialised_drops(st, _all_names_fsc, _gmap_fsc, _gates_fsc, _raw_src_fsc, _clean_token_sets_fsc):
     """Names of the over-materialised engineered columns to drop: standalone cross-group gates and cross-signal binary artefacts fully covered by the clean survivors.
 
-    A binary node is covered only by survivors that stay: a column dropped by this same pass covers nothing, and every drop is re-checked against the final survivors (a true compound {c, d} used to be dropped because two cross-signal artefacts, themselves dropped by the same rule, "covered" its operands)."""
+    A binary node is covered only by survivors that stay: a column dropped by this same pass covers nothing, and every drop is re-checked against the final survivors (a true compound {c, d} used to be dropped because two cross-signal artefacts, themselves dropped by the same rule, "covered" its operands).
+    """
     _fsc_drop: set = set()
     alive: dict = {nm: frozenset(_raw_src_fsc.get(nm, frozenset())) for nm in _all_names_fsc if not _gates_fsc.get(nm, ()) and nm not in _gmap_fsc}
     binary_nodes = []
@@ -320,6 +288,18 @@ def _cross_group_overmaterialised_drops(st, _all_names_fsc, _gmap_fsc, _gates_fs
         if len(_toks) < 2:
             continue
         binary_nodes.append((_nm, _toks))
+    # Weakest first (the marginal MI of the conditional-MI acceptance pass, unknown last, ties by name): nodes that cover each other's operands leave the one visited
+    # first dropped, so the visiting order decided which survived. On F2 with_outliers/mdlp the true compound mul(log(c),sin(d)) (MI 1.33) came first and was dropped as
+    # covered by max(abs(a),log(d)) (1.31) and min(reciproc(a),sign(c)) (0.07, its c leaf inert); the weak artefacts are the ones to drop.
+    _cand_mi = getattr(st, "_cmi_cands", None) or {}
+
+    def _strength(item: tuple) -> tuple:
+        """Sort key of a binary node: its marginal MI when known, then its name."""
+        ent = _cand_mi.get(item[0])
+        mi = float(ent[1]) if ent is not None and len(ent) > 1 and math.isfinite(float(ent[1])) else float("inf")
+        return (mi, str(item[0]))
+
+    binary_nodes.sort(key=_strength)
     for _nm, _toks in binary_nodes:
         _within_one, _covered = _covered_by_alive(_toks, _nm, alive)
         # "Cross-group" == no OTHER single clean survivor jointly covers this node's whole token set; each operand already covered by a kept within-group survivor -> dropping loses nothing.
@@ -408,10 +388,8 @@ def _materialise_and_fina_step1_no_op_byte(self, prospective_additions, cols, en
                     _cfg = st._n2c.get(_ncols[_oi])
                     if _cfg is not None:
                         st._new_tpf.add((_cfg, _np))
-                # a length-mismatched _nnb used to pass through
-                # UNFILTERED (not narrowed to _keep_idx), silently reintroducing the nbins-vs-cols length
-                # mismatch this filtering exists to prevent. Log so a genuine producer-shape bug is never
-                # indistinguishable from the expected None case.
+                # a length-mismatched _nnb used to pass through UNFILTERED (not narrowed to _keep_idx), silently reintroducing the nbins-vs-cols length mismatch this filtering
+                # exists to prevent. Log so a genuine producer-shape bug is never indistinguishable from the expected None case.
                 if _nnb is not None and (not hasattr(_nnb, "__len__") or len(_nnb) != len(_ncols)):
                     log_throttle(
                         logger, "step_score_nnb_length_mismatch_fsc", logging.WARNING,

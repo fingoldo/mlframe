@@ -1,11 +1,8 @@
-"""Regression test for P0-2 (see audit/mlframe_audit_2026_07/calibration.md): neither the fit nor the
-postcalibrate_probs call in compare_postcalibrators's per-calibrator loop was wrapped in try/except.
-get_postcalibrators builds a zoo of ~20+ third-party calibrators (netcal/dirichletcal/pycalib), several
-of which are documented elsewhere as unstable; if any ONE calibrator's fit/predict raised, the whole
-comparison call died and every already-fit calibrator's results were discarded, not just the failing
-one. Fixed by wrapping each candidate's fit/predict in its own try/except, logging the failure, and
-continuing with the remaining candidates -- the failure is reported (not silently dropped) via the new
-``failed_calibrators`` return value.
+"""Regression test for P0-2 (see audit/mlframe_audit_2026_07/calibration.md): neither the fit nor the postcalibrate_probs call in compare_postcalibrators's
+per-calibrator loop was wrapped in try/except. get_postcalibrators builds a zoo of ~20+ third-party calibrators (netcal/dirichletcal/pycalib), several of which
+are documented elsewhere as unstable; if any ONE calibrator's fit/predict raised, the whole comparison call died and every already-fit calibrator's results were
+discarded, not just the failing one. Fixed by wrapping each candidate's fit/predict in its own try/except, logging the failure, and continuing with the
+remaining candidates -- the failure is reported (not silently dropped) via the new ``failed_calibrators`` return value.
 """
 
 from __future__ import annotations

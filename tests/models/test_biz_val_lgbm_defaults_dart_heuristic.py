@@ -1,13 +1,11 @@
 """biz_value test for the ``n_features``-driven dart heuristic in ``models.lgbm_defaults.default_lgbm_params``.
 
 Source: 9th_home-credit-default-risk.md -- "method=dart outperforms method=gbdt because I had so many
-features that it helped basically as feature_fraction." With many correlated/redundant features, gbdt's
-greedy per-split search keeps re-picking the same top features every round; dart's per-round tree dropout
-plus a lower feature_fraction spreads the ensemble across more of the available features. Measured directly
-(not assumed): at EQUAL n_estimators dart underperforms gbdt (dart's dropout needs more rounds to reach the
-same effective tree count), so the heuristic auto-scales n_estimators 3x when it activates -- this test
-pins that the auto-scaled dart preset beats a same-budget gbdt preset on a synthetic engineered to stress the
-"many redundant/correlated features" scenario, and that at equal (unscaled) n_estimators the win reverses.
+features that it helped basically as feature_fraction." With many correlated/redundant features, gbdt's greedy per-split search keeps re-picking the same top
+features every round; dart's per-round tree dropout plus a lower feature_fraction spreads the ensemble across more of the available features. Measured directly
+(not assumed): at EQUAL n_estimators dart underperforms gbdt (dart's dropout needs more rounds to reach the same effective tree count), so the heuristic
+auto-scales n_estimators 3x when it activates -- this test pins that the auto-scaled dart preset beats a same-budget gbdt preset on a synthetic engineered to
+stress the "many redundant/correlated features" scenario, and that at equal (unscaled) n_estimators the win reverses.
 """
 
 from __future__ import annotations
@@ -90,9 +88,8 @@ def test_default_lgbm_params_explicit_n_estimators_override_bypasses_scaling():
 
 
 def _make_independent_feature_regression(n: int, n_features: int, n_informative: int, seed: int):
-    """Many genuinely UNCORRELATED features -- the raw-count heuristic's blind spot: it can't tell this
-    apart from the redundant-duplicate regime above just by looking at ``n_features``, but dart's implicit-
-    ``feature_fraction`` rationale doesn't apply here (there's no redundant top feature gbdt keeps re-picking).
+    """Many genuinely UNCORRELATED features -- the raw-count heuristic's blind spot: it can't tell this apart from the redundant-duplicate regime above just by looking
+    at ``n_features``, but dart's implicit- ``feature_fraction`` rationale doesn't apply here (there's no redundant top feature gbdt keeps re-picking).
     """
     rng = np.random.default_rng(seed)
     X = rng.normal(size=(n, n_features))
@@ -132,12 +129,10 @@ def test_biz_val_auto_dart_redundancy_ignores_wide_independent_features_unlike_r
 
 
 def test_biz_val_auto_dart_redundancy_triggers_on_correlated_features_unlike_raw_count():
-    """100 heavily-correlated features: BELOW the raw-count threshold (300), so the count heuristic stays
-    gbdt, but the redundancy probe correctly triggers dart -- and the redundancy-aware choice measurably
-    beats the count-based one on held-out RMSE, proving the decision is not merely different but better.
-    A higher informative-column count and duplication density than the 350-feature fixture above pushes
-    mean pairwise correlation across the WHOLE (smaller) matrix above ``DART_REDUNDANCY_THRESHOLD``, while
-    still being far below ``LARGE_N_FEATURES_THRESHOLD`` on raw count alone.
+    """100 heavily-correlated features: BELOW the raw-count threshold (300), so the count heuristic stays gbdt, but the redundancy probe correctly triggers dart -- and
+    the redundancy-aware choice measurably beats the count-based one on held-out RMSE, proving the decision is not merely different but better. A higher
+    informative-column count and duplication density than the 350-feature fixture above pushes mean pairwise correlation across the WHOLE (smaller) matrix above
+    ``DART_REDUNDANCY_THRESHOLD``, while still being far below ``LARGE_N_FEATURES_THRESHOLD`` on raw count alone.
     """
     n_features = 100
     assert n_features < LARGE_N_FEATURES_THRESHOLD  # the raw-count heuristic would NOT trigger dart here.

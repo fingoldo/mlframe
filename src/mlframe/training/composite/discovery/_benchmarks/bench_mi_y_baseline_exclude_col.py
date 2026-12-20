@@ -1,18 +1,15 @@
 """Peak-allocation bench: per-base ``mi_y`` baseline via ``exclude_col`` view vs ``np.delete`` matrix copy.
 
-``CompositeTargetDiscovery.fit`` screens B base candidates; for each it needs the baseline
-``MI(y, X_without_base)`` aggregated over every feature column EXCEPT the candidate base. The legacy way to
-isolate "all columns except one" was ``np.delete(full_prebinned, base_idx, axis=1)`` -- a fresh ``(n, F-1)``
-int16 copy of the WHOLE prebinned feature matrix, allocated once per base. The new ``exclude_col`` path threads
-the base index into ``_mi_to_target_prebinned`` / ``_mi_per_feature_prebinned`` so the per-feature loop simply
-SKIPS that column on the full matrix -- zero per-base matrix allocation -- and the survivor MI vector is
-bit-identical to the deleted-matrix path (each survivor's MI is computed from the exact same column; the
-aggregate reduces over the same contiguous ``[0..k-1, k+1..]`` order ``np.delete`` would produce).
+``CompositeTargetDiscovery.fit`` screens B base candidates; for each it needs the baseline ``MI(y, X_without_base)`` aggregated over every feature column EXCEPT
+the candidate base. The legacy way to isolate "all columns except one" was ``np.delete(full_prebinned, base_idx, axis=1)`` -- a fresh ``(n, F-1)`` int16 copy of
+the WHOLE prebinned feature matrix, allocated once per base. The new ``exclude_col`` path threads the base index into ``_mi_to_target_prebinned`` /
+``_mi_per_feature_prebinned`` so the per-feature loop simply SKIPS that column on the full matrix -- zero per-base matrix allocation -- and the survivor MI
+vector is bit-identical to the deleted-matrix path (each survivor's MI is computed from the exact same column; the aggregate reduces over the same contiguous
+``[0..k-1, k+1..]`` order ``np.delete`` would produce).
 
-This bench measures PEAK tracemalloc over the whole B-base baseline sweep for both paths, at n=50k / F=40 / B=5
-(the finding's scenario), warmed once and repeated several times (min-of-reps reported to suppress allocator
-noise). It also asserts bit-identity (the per-base baseline scalar is equal between the two paths) so a future
-"just delete it again" cannot silently diverge.
+This bench measures PEAK tracemalloc over the whole B-base baseline sweep for both paths, at n=50k / F=40 / B=5 (the finding's scenario), warmed once and
+repeated several times (min-of-reps reported to suppress allocator noise). It also asserts bit-identity (the per-base baseline scalar is equal between the two
+paths) so a future "just delete it again" cannot silently diverge.
 
 MEASURED (this Windows host, py3.14, n=50k F=40 B=5, nbins=12, 5 reps, min-of-reps peak):
   old (np.delete per base): peak ~ 7.44 MB

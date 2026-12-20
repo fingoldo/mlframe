@@ -1,11 +1,9 @@
 """Direct (non-recursive) horizon-bucket forecasting: independent per-bucket models, no lag-of-own-prediction.
 
-Recursive multi-step forecasting (predict step 1, feed it back as a lag feature to predict step 2, ...)
-accumulates error: a bad early-step prediction poisons every later step's input. An M5-forecasting 4th place
-team deliberately avoided this, training INDEPENDENT direct-forecast models per (entity, horizon-bucket) using
-only features known at forecast time (no self-referential lag), sidestepping the accumulation problem
-entirely at the cost of training more models. This wrapper formalizes that recipe as the default-recommended
-pattern over recursive forecasting.
+Recursive multi-step forecasting (predict step 1, feed it back as a lag feature to predict step 2, ...) accumulates error: a bad early-step prediction poisons
+every later step's input. An M5-forecasting 4th place team deliberately avoided this, training INDEPENDENT direct-forecast models per (entity, horizon-bucket)
+using only features known at forecast time (no self-referential lag), sidestepping the accumulation problem entirely at the cost of training more models. This
+wrapper formalizes that recipe as the default-recommended pattern over recursive forecasting.
 """
 from __future__ import annotations
 
@@ -24,19 +22,16 @@ class DirectHorizonBucketForecaster:
     Parameters
     ----------
     horizon_buckets
-        List of ``(start, end)`` inclusive day-offset ranges partitioning the forecast horizon (e.g.
-        ``[(1, 7), (8, 14), (15, 21), (22, 28)]``).
+        List of ``(start, end)`` inclusive day-offset ranges partitioning the forecast horizon (e.g. ``[(1, 7), (8, 14), (15, 21), (22, 28)]``).
     model_factory
         Zero-arg factory returning a fresh sklearn-compatible regressor (``.fit(X, y)`` / ``.predict(X)``).
     group_col
-        Optional column name in ``X`` to additionally split models by (e.g. store id); ``None`` trains one
-        model per horizon bucket only, pooling all entities.
+        Optional column name in ``X`` to additionally split models by (e.g. store id); ``None`` trains one model per horizon bucket only, pooling all entities.
 
     Notes
     -----
-    Every model is trained ONLY on features available at forecast time (whatever the caller passes in ``X``)
-    -- this class does not construct or forbid any specific feature; the "no recursive lag-of-own-prediction"
-    discipline is the CALLER's responsibility (don't pass a lag of this forecaster's own prior output as a
+    Every model is trained ONLY on features available at forecast time (whatever the caller passes in ``X``) -- this class does not construct or forbid any specific
+    feature; the "no recursive lag-of-own-prediction" discipline is the CALLER's responsibility (don't pass a lag of this forecaster's own prior output as a
     feature), consistent with the source recipe.
     """
 
@@ -79,12 +74,10 @@ class DirectHorizonBucketForecaster:
         Parameters
         ----------
         edge_blend_width
-            Opt-in boundary smoothing. ``0`` (default) reproduces the original hard-boundary behavior
-            bit-identically. When ``>0``, rows within this many horizon-day steps of a shared boundary
-            between two *consecutive* buckets get a linearly-weighted blend of both neighboring buckets'
-            predictions (each still computed purely from that row's own features -- no lagged/recursive
-            input crosses buckets, only the two independently-computed scalar predictions are averaged),
-            reducing the discontinuity a hard bucket cutover otherwise creates right at the edge.
+            Opt-in boundary smoothing. ``0`` (default) reproduces the original hard-boundary behavior bit-identically. When ``>0``, rows within this many horizon-day steps
+            of a shared boundary between two *consecutive* buckets get a linearly-weighted blend of both neighboring buckets' predictions (each still computed purely from
+            that row's own features -- no lagged/recursive input crosses buckets, only the two independently-computed scalar predictions are averaged), reducing the
+            discontinuity a hard bucket cutover otherwise creates right at the edge.
         """
         horizon_day = np.asarray(horizon_day)
         groups = X[self.group_col].to_numpy() if self.group_col is not None else np.zeros(len(X), dtype=np.int8)
@@ -128,9 +121,8 @@ class DirectHorizonBucketForecaster:
     ) -> None:
         """Blend predictions near each internal boundary between two consecutive, adjacent buckets.
 
-        Mutates ``preds`` in place. Only touches rows whose original hard-boundary prediction came from
-        one of the two buckets sharing that boundary; each side's prediction is still that model's own
-        unmodified output on the row's own features -- only the final scalar combination changes.
+        Mutates ``preds`` in place. Only touches rows whose original hard-boundary prediction came from one of the two buckets sharing that boundary; each side's
+        prediction is still that model's own unmodified output on the row's own features -- only the final scalar combination changes.
         """
         # Blend from the hard predictions, never from values already blended at a neighbouring edge: a bucket narrower than
         # 2 * edge_blend_width sits in two blend zones at once (audit 27-F1).
@@ -145,9 +137,8 @@ class DirectHorizonBucketForecaster:
                 continue
             boundary = left[1]  # last day of left bucket == boundary; right starts at boundary + 1
 
-            # symmetric linear ramp: own-bucket weight is exactly 0.5 right at the boundary on both sides
-            # (matching continuity across the edge) and rises to ~1 at the far end of the blend zone.
-            # Restrict each zone to rows of its OWN bucket: a blend width wider than the bucket must not overwrite a third bucket's rows (audit 40-F12).
+            # symmetric linear ramp: own-bucket weight is exactly 0.5 right at the boundary on both sides (matching continuity across the edge) and rises to ~1 at the far end
+            # of the blend zone. Restrict each zone to rows of its OWN bucket: a blend width wider than the bucket must not overwrite a third bucket's rows (audit 40-F12).
             left_zone = group_mask & (horizon_day > boundary - edge_blend_width) & (horizon_day <= boundary) & (horizon_day >= left[0])
             if left_zone.any():
                 other_pred = right_model.predict(X.loc[left_zone, feature_cols])

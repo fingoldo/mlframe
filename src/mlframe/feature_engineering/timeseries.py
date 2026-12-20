@@ -35,8 +35,7 @@ from pyutilz.system import tqdmu
 
 logger = logging.getLogger(__name__)
 
-# Default fill / correction constants. Hoisted to module scope so they're not rebuilt per call
-# and so callers can introspect them.
+# Default fill / correction constants. Hoisted to module scope so they're not rebuilt per call and so callers can introspect them.
 _DEFAULT_NA_FILL: float = 1e3
 _DEFAULT_SPAN_CORRECTION: float = 1e2
 _MIN_WINDOW_FILL_RATIO: float = 0.5  # window is skipped if cumsum < 50% of the requested size
@@ -131,9 +130,8 @@ def _find_next_cumsum_right_index_njit(
     length = len(window_var_values)
     if left_index >= length:
         return length, total
-    # Element ``k`` (starting at ``left_index`` itself) is summed on step ``k - left_index + 1``;
-    # the returned end is exclusive and includes the crossing element, so ``arr[left:end]`` holds
-    # exactly ``total``.
+    # Element ``k`` (starting at ``left_index`` itself) is summed on step ``k - left_index + 1``; the returned end is exclusive and includes the crossing element, so
+    # ``arr[left:end]`` holds exactly ``total``.
     for k in range(left_index, length):
         if not np.isnan(window_var_values[k]):
             total += window_var_values[k]
@@ -174,8 +172,7 @@ def get_ts_window_name(window_var: str, window_size: float, window_index_name: s
     return window_var + ":" + str(get_human_readable_set_size(window_size))
 
 
-# The 11 _emit_* per-transform helpers live in sibling file _timeseries_emit.py
-# (this file's own monolith-split sibling); re-exported below so existing callers
+# The 11 _emit_* per-transform helpers live in sibling file _timeseries_emit.py (this file's own monolith-split sibling); re-exported below so existing callers
 # keep working.
 from ._timeseries_emit import (
     _emit_groupby_block,
@@ -332,8 +329,7 @@ def _create_aggregated__c_step1_var_window_df(window_df, subsets, checked_subset
             row_features, features_names, create_features_names,
         )
 
-        # `.get(..., True)` matches the prior semantics ("if key absent, behave as True") without
-        # the `!= False` double-negative that also misfired on None.
+        # `.get(..., True)` matches the prior semantics ("if key absent, behave as True") without the `!= False` double-negative that also misfired on None.
         if splitting_vars and var in splitting_vars and custom_numaggs_kwds.get("return_unsorted_stats", True):
             compute_splitting_stats(
                 window_df=window_df,
@@ -495,8 +491,7 @@ def compute_splitting_stats(
     captions_vars_sep: str = "-",
 ) -> None:
     """For each sub-variable, the fraction of its sum that falls before the min/max index of ``var``."""
-    # An empty window is reachable after the upstream isfinite filter; iloc[0]/iloc[-1] on an
-    # empty frame raises IndexError, so treat it as a no-op instead.
+    # An empty window is reachable after the upstream isfinite filter; iloc[0]/iloc[-1] on an empty frame raises IndexError, so treat it as a no-op instead.
     if len(window_df) == 0:
         return
     splitting_vals: list = []
@@ -509,9 +504,8 @@ def compute_splitting_stats(
             log_throttle(logger, "compute_splitting_stats_col_not_found", logging.WARNING, "compute_splitting_stats: could not find col=%s in numagg fields", col)
             continue
 
-        # numaggs[col] is a fractional position; map to a row index and CLAMP into [0, len-1].
-        # The previous `... - 1` allowed index = -1 which iloc[:-1] interpreted as "drop last",
-        # silently corrupting the split ratio.
+        # numaggs[col] is a fractional position; map to a row index and CLAMP into [0, len-1]. The previous `... - 1` allowed index = -1 which iloc[:-1] interpreted as
+        # "drop last", silently corrupting the split ratio.
         frac_pos = numaggs_values[col_idx]
         if not np.isfinite(frac_pos):
             # compute_numaggs returns all-NaN for windows with <= 1 finite value; int(nan) used to abort the whole feature build (audit 05-F13).
@@ -563,8 +557,7 @@ def create_windowed_features(
 ) -> tuple[Any, Any]:
     """Walk the dataframe with past/future windows, compute features and targets, return ``(X, Y)``.
 
-    ``end_index=None`` means "go to ``len(df)``". An explicit ``end_index=0`` produces an empty
-    range and returns ``(None, None)``.
+    ``end_index=None`` means "go to ``len(df)``". An explicit ``end_index=0`` produces an empty range and returns ``(None, None)``.
     """
     if df is None:
         raise ValueError("create_windowed_features: df is required")
@@ -584,8 +577,7 @@ def create_windowed_features(
     past_vars_names: list = []
     future_vars_names: list = []
 
-    # Past/future window-count expectation is symmetric; the past-side check fires
-    # below after past_windows_features is computed.
+    # Past/future window-count expectation is symmetric; the past-side check fires below after past_windows_features is computed.
     past_nwindows_expected = get_nwindows_expected(past_windows)
     future_nwindows_expected = get_nwindows_expected(future_windows)
 
@@ -611,11 +603,10 @@ def create_windowed_features(
         )
 
         # Whichever container actually accumulates this call's results holds the reliable per-window count:
-        # dict-mode (window_features=None, targets_creation_fcn set) gets one entry per SUCCESSFUL window
-        # size in future_windows_features; list-mode (window_features=row_targets) accumulates into
-        # row_targets instead, leaving future_windows_features permanently empty regardless of success. A
-        # bare `len(future_windows_features) == 0` check in dict-mode only catches a TOTALLY empty future
-        # window set, silently letting a PARTIALLY-satisfied one (some but not all expected windows) through.
+        # dict-mode (window_features=None, targets_creation_fcn set) gets one entry per SUCCESSFUL window size in future_windows_features; list-mode
+        # (window_features=row_targets) accumulates into row_targets instead, leaving future_windows_features permanently empty regardless of success. A bare
+        # `len(future_windows_features) == 0` check in dict-mode only catches a TOTALLY empty future window set, silently letting a PARTIALLY-satisfied one (some but not
+        # all expected windows) through.
         insufficient_future = len(future_windows_features) < future_nwindows_expected if targets_creation_fcn else len(row_targets) < future_nwindows_expected
         if insufficient_future:
             continue
@@ -635,10 +626,8 @@ def create_windowed_features(
         )
 
         # Past-side window-count sanity check, symmetric with the future-side check above (same
-        # dict-mode-vs-list-mode reasoning: whichever container this call actually populated holds the
-        # reliable per-window count). Skip the row when past windows didn't produce the FULL expected
-        # count (data boundary -- not enough history yet at this base_point), not just when it produced
-        # none at all.
+        # dict-mode-vs-list-mode reasoning: whichever container this call actually populated holds the reliable per-window count). Skip the row when past windows didn't
+        # produce the FULL expected count (data boundary -- not enough history yet at this base_point), not just when it produced none at all.
         insufficient_past = len(past_windows_features) < past_nwindows_expected if features_creation_fcn else len(row_features) < past_nwindows_expected
         if past_nwindows_expected and insufficient_past:
             continue
@@ -708,8 +697,7 @@ def create_and_process_windows(
     window_var_values: Any = None
     res: Dict[str, list] = {}
     for window_var, windows_lengths in windows.items():
-        # forward/backward asymmetry is handled later in this loop (the window_var_values slicing
-        # below); both directions start from the same base_point.
+        # forward/backward asymmetry is handled later in this loop (the window_var_values slicing below); both directions start from the same base_point.
         windows_l = windows_r = base_point
 
         if window_var:
@@ -717,15 +705,11 @@ def create_and_process_windows(
             # Previously this was `break`, which silently dropped every later window_var on the first miss.
             if window_var not in df:
                 continue
-            # NOT sliced by base_point: windows_l/windows_r (below) are ABSOLUTE df row indices, used
-            # directly as both find_next_cumsum_*_index's left_index/right_index AND df.iloc bounds. A
-            # base_point-relative slice here (the pre-fix form) would make find_next_cumsum_right_index's
-            # left_index=windows_l=base_point double-offset into an ALREADY-offset array (searching from
-            # absolute row 2*base_point instead of base_point), and the index it returns would then be
-            # mixed absolute/relative when read back by df.iloc -- silently wrong windows for any
-            # base_point > 0 (every row after the first in a real walk). Confirmed empirically: pre-fix,
-            # base_point=10/amount=10 on an all-ones column returned a truncated window of only 7 rows
-            # instead of the correct 10.
+            # NOT sliced by base_point: windows_l/windows_r (below) are ABSOLUTE df row indices, used directly as both find_next_cumsum_*_index's left_index/right_index AND
+            # df.iloc bounds. A base_point-relative slice here (the pre-fix form) would make find_next_cumsum_right_index's left_index=windows_l=base_point double-offset into
+            # an ALREADY-offset array (searching from absolute row 2*base_point instead of base_point), and the index it returns would then be mixed absolute/relative when
+            # read back by df.iloc -- silently wrong windows for any base_point > 0 (every row after the first in a real walk). Confirmed empirically: pre-fix,
+            # base_point=10/amount=10 on an all-ones column returned a truncated window of only 7 rows instead of the correct 10.
             window_var_values = df[window_var].values
 
         for window_size in windows_lengths:
@@ -865,9 +849,8 @@ def compute_corr(
 ) -> float:
     """Correlation under an arbitrary deciding function.
 
-    For ``np.corrcoef`` we take ``[0][1]`` (the off-diagonal entry of the 2x2 matrix).
-    For sklearn-style ``f_regression``/``mutual_info_regression`` we take ``[0]`` of the returned
-    score vector. Callers passing a different deciding_func must conform to one of these shapes.
+    For ``np.corrcoef`` we take ``[0][1]`` (the off-diagonal entry of the 2x2 matrix). For sklearn-style ``f_regression``/``mutual_info_regression`` we take ``[0]``
+    of the returned score vector. Callers passing a different deciding_func must conform to one of these shapes.
     """
     if deciding_func is np.corrcoef:
         corr = deciding_func(dependent_vals, independent_vals)[0][1]
@@ -930,11 +913,10 @@ def general_acf(
                 num=windows_params.get("nsteps", 100),
             )
 
-            # Each window_size re-walks window_var_values from the right (find_next_cumsum_left_index) to carve the
-            # flexible cumsum windows -- an O(L) rescan per scale, O(L * nsteps) overall. Not trivially cacheable: the
-            # window boundaries are a function of window_size (which varies per iteration) AND the running right anchor,
-            # so the partition is different every step and no prefix-sum table reuses across scales without changing
-            # the carved windows. Left as-is; revisit only if this becomes a measured hotspot on real flexible-window FE.
+            # Each window_size re-walks window_var_values from the right (find_next_cumsum_left_index) to carve the flexible cumsum windows -- an O(L) rescan per scale, O(L *
+            # nsteps) overall. Not trivially cacheable: the window boundaries are a function of window_size (which varies per iteration) AND the running right anchor, so the
+            # partition is different every step and no prefix-sum table reuses across scales without changing the carved windows. Left as-is; revisit only if this becomes a
+            # measured hotspot on real flexible-window FE.
             for window_size in tqdmu(window_sizes, desc=window_var):
                 dependent_vals_list: list = []
                 independent_vals_list: list = []

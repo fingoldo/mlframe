@@ -1,7 +1,6 @@
 """Unit + biz_val for the custom path-dependent TreeSHAP backend.
 
-The custom numba TreeSHAP replaces the ``shap`` library on the wide-data OOF-SHAP hotspot. These tests
-are the mandatory correctness gate:
+The custom numba TreeSHAP replaces the ``shap`` library on the wide-data OOF-SHAP hotspot. These tests are the mandatory correctness gate:
   * EXACT additivity: ``base + phi.sum(1) == model margin`` (the tree_path_dependent invariant),
   * PARITY: phi matches ``shap.TreeExplainer(feature_perturbation="tree_path_dependent")`` to ~1e-4,
 plus a biz_value test that quantifies the speedup vs ``shap`` on a wide (2000-feature) matrix, and a
@@ -34,12 +33,10 @@ def _fit_xgb(X, y, *, classification, n_estimators=40, max_depth=5, seed=0):
 def _shap_reference(model, X):
     """phi (n,f) and scalar base from the shap library, normalised to the positive class for binary.
 
-    Raw ``shap.TreeExplainer`` construction MUST go through
-    ``_shap_proxy_explain._maybe_patch_shap_xgb_base_score`` on shap<0.52 -- otherwise an
-    unrestored ``shap.explainers._tree.float`` patch leaks into whatever TreeExplainer runs next
-    in the same pytest-xdist worker (a LightGBM one included), crashing it with ``AttributeError:
-    'TreeEnsemble' object has no attribute 'values'``. See that context manager's docstring and
-    test_shap_xgb_patch_version_gate.py for the full incident writeup.
+    Raw ``shap.TreeExplainer`` construction MUST go through ``_shap_proxy_explain._maybe_patch_shap_xgb_base_score`` on shap<0.52 -- otherwise an unrestored
+    ``shap.explainers._tree.float`` patch leaks into whatever TreeExplainer runs next in the same pytest-xdist worker (a LightGBM one included), crashing it with
+    ``AttributeError:
+    'TreeEnsemble' object has no attribute 'values'``. See that context manager's docstring and test_shap_xgb_patch_version_gate.py for the full incident writeup.
     """
     import shap
 

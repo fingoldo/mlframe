@@ -16,9 +16,8 @@ Why this is structurally novel vs iter 60/62:
 - Iter 62: signed-residual bands, direction-aware but band geometry collapses on heavy-tailed targets (abalone).
 - Iter 63: |residual| band ASSIGNMENT (robust) + per-band SIGNED residual MEAN aggregated as a feature.
 
-The aggregated signed-residual feature tells the downstream boosting: "for this query's top-band, are the
-similar training rows being over-predicted (mean signed residual < 0) or under-predicted (mean signed residual > 0)
-by the baseline?" — direction information without making band ASSIGNMENT direction-sensitive.
+The aggregated signed-residual feature tells the downstream boosting: "for this query's top-band, are the similar training rows being over-predicted (mean
+signed residual < 0) or under-predicted (mean signed residual > 0) by the baseline?" — direction information without making band ASSIGNMENT direction-sensitive.
 
 Leakage discipline: identical to iter 60.
 

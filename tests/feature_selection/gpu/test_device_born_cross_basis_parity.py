@@ -1,23 +1,19 @@
 """DEVICE-BORN orthogonal cross-basis FE parity + selection-equivalence (2026-06-30).
 
-The pair / triplet / quadruplet / adaptive-arity cross-basis FE families build their engineered
-``h_a * h_b [* h_c [* h_d]]`` product matrix on the HOST and, under STRICT residency, upload it at
-``_orth_mi_backends.py:311``. ``_gpu_resident_cross_basis.build_leg_product_matrix_gpu`` rebuilds that matrix
-DEVICE-BORN (per-leg basis columns via the resident batched Clenshaw evaluator + cupy elementwise products),
-and the per-family scorers route both it and the raw / lower-arity baseline through the resident plug-in MI.
+The pair / triplet / quadruplet / adaptive-arity cross-basis FE families build their engineered ``h_a * h_b [* h_c [* h_d]]`` product matrix on the HOST and,
+under STRICT residency, upload it at ``_orth_mi_backends.py:311``. ``_gpu_resident_cross_basis.build_leg_product_matrix_gpu`` rebuilds that matrix DEVICE-BORN
+(per-leg basis columns via the resident batched Clenshaw evaluator + cupy elementwise products), and the per-family scorers route both it and the raw /
+lower-arity baseline through the resident plug-in MI.
 
 These tests pin the SELECTION-EQUIVALENCE hard gate per family:
 
-* device product matrix == host product matrix within ~5e-6 under the default MLFRAME_CRIT_DTYPE_RELAXED=1
-  (2026-07-13): both host (_orth_pair_cross_fe.py / _orthogonal_{triplet,quadruplet}_fe.py) and device
-  (_gpu_resident_cross_basis.py) now operate on the operand at ``_crit_np_dtype()`` -- f32 by default -- so
-  the polynomial recurrence runs at the SAME precision on both sides instead of the device silently
-  upcasting to float64 underneath a nominally-relaxed host. Measured worst case across pair/triplet/
-  quadruplet x {hermite,auto,legendre,chebyshev} x degree {1,2}: 2.52e-6 (quadruplet, degree 2 -- more
-  multiplied legs compounds the per-leg f32 rounding). 5e-6 gives margin above that without masking a real
-  regression. Under a non-relaxed MLFRAME_CRIT_DTYPE_RELAXED=0 host, both sides run in float64 and the gap
-  collapses to the algorithm-only ~1e-12 (device backward-Clenshaw vs host forward recurrence; laguerre is
-  forward on both so bit-consistent); AND
+* device product matrix == host product matrix within ~5e-6 under the default MLFRAME_CRIT_DTYPE_RELAXED=1 (2026-07-13): both host (_orth_pair_cross_fe.py /
+  _orthogonal_{triplet,quadruplet}_fe.py) and device (_gpu_resident_cross_basis.py) now operate on the operand at ``_crit_np_dtype()`` -- f32 by default -- so the
+  polynomial recurrence runs at the SAME precision on both sides instead of the device silently upcasting to float64 underneath a nominally-relaxed host. Measured
+  worst case across pair/triplet/ quadruplet x {hermite,auto,legendre,chebyshev} x degree {1,2}: 2.52e-6 (quadruplet, degree 2 -- more multiplied legs compounds
+  the per-leg f32 rounding). 5e-6 gives margin above that without masking a real regression. Under a non-relaxed MLFRAME_CRIT_DTYPE_RELAXED=0 host, both sides run
+  in float64 and the gap collapses to the algorithm-only ~1e-12 (device backward-Clenshaw vs host forward recurrence; laguerre is forward on both so
+  bit-consistent); AND
 * the resident-scored selection (top winner + the ranking the family consumes) == the host selection.
 """
 

@@ -2,44 +2,34 @@
 
 Consolidated verbatim from test_biz_value_mrmr_layer33.py (per audit finding test_code_quality-16).
 
-Validates the new K-fold OOF target-encoding FE stage introduced
-2026-05-31 as the production-grade pattern for medium / high-cardinality
-categorical columns. Naive single-pass mean-of-y per category leaks y
-into X (the Layer 17 leakage pattern); K-fold OOF discipline isolates
-each row's target value from its own per-category estimate.
+Validates the new K-fold OOF target-encoding FE stage introduced 2026-05-31 as the production-grade pattern for medium / high-cardinality categorical columns.
+Naive single-pass mean-of-y per category leaks y into X (the Layer 17 leakage pattern); K-fold OOF discipline isolates each row's target value from its own
+per-category estimate.
 
 Contracts pinned
 ----------------
 
 * TestMultiCategorySignalAUCLift
-    On a 50-level ``cat_region`` where 6 levels carry the signal and the
-    rest are noise, hybrid-augmented LogReg using the TE column clears
-    a meaningful AUC lift over raw LogReg (which cannot consume the
-    object-dtype source column at all).
+    On a 50-level ``cat_region`` where 6 levels carry the signal and the rest are noise, hybrid-augmented LogReg using the TE column clears a meaningful AUC lift
+    over raw LogReg (which cannot consume the object-dtype source column at all).
 
 * TestNoLeakage
-    ``transform(X_holdout)`` with the recipe is bit-identical regardless
-    of whether the user passes a shuffled y to a hypothetical refit on
-    holdout -- the transform path has no y dependency.
+    ``transform(X_holdout)`` with the recipe is bit-identical regardless of whether the user passes a shuffled y to a hypothetical refit on holdout -- the transform
+    path has no y dependency.
 
 * TestSmoothingShrinksRareCategories
-    Categories with a single occurrence in train get an encoding heavily
-    pulled toward the global mean (smoothing dominates). Categories
-    with hundreds of rows get an encoding close to their raw per-category
-    mean.
+    Categories with a single occurrence in train get an encoding heavily pulled toward the global mean (smoothing dominates). Categories with hundreds of rows get
+    an encoding close to their raw per-category mean.
 
 * TestRecipeReplayUnseenCategories
-    A test row carrying a category that was never seen during fit gets
-    ``global_mean`` (no NaN propagation, no KeyError).
+    A test row carrying a category that was never seen during fit gets ``global_mean`` (no NaN propagation, no KeyError).
 
 * TestPickleCloneRoundTrip
-    The TE recipe survives ``pickle.dumps`` + ``pickle.loads`` AND
-    ``sklearn.base.clone``; transform output bit-identical post round-trip.
+    The TE recipe survives ``pickle.dumps`` + ``pickle.loads`` AND ``sklearn.base.clone``; transform output bit-identical post round-trip.
 
 * TestDefaultDisabledByteIdentical
-    With ``fe_kfold_te_enable=False`` (default), the existing Layer 21 /
-    23 / 28 contracts are unchanged: no ``__te`` columns leak into
-    ``transform`` output, no ``kfold_te_features_`` attr populated.
+    With ``fe_kfold_te_enable=False`` (default), the existing Layer 21 / 23 / 28 contracts are unchanged: no ``__te`` columns leak into ``transform`` output, no
+    ``kfold_te_features_`` attr populated.
 
 NEVER xfail. Real LogReg AUC numbers.
 """
@@ -72,22 +62,16 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 def _build_cat_signal(seed: int, n: int = 3000):
     """y depends on which subset of 50 region levels the row belongs to.
 
-    6 of the 50 levels are "hot" -- conditional P(y=1) = 0.95; the
-    other 44 are "cold" with P(y=1) = 0.05. The 18-fold separation
-    in conditional probabilities puts Bayes-optimal AUC at ~0.90,
-    giving the test's +0.15 lift contract clear headroom over the
-    raw LogReg baseline (which cannot consume the object dtype and
-    rides the noise-only floor near 0.5). Earlier values (0.8 / 0.2)
-    were Bayes-bounded at ~0.66 - infeasible for the +0.15 contract
-    after seed-to-seed variance.
+    6 of the 50 levels are "hot" -- conditional P(y=1) = 0.95; the other 44 are "cold" with P(y=1) = 0.05. The 18-fold separation in conditional probabilities puts
+    Bayes-optimal AUC at ~0.90, giving the test's +0.15 lift contract clear headroom over the raw LogReg baseline (which cannot consume the object dtype and rides
+    the noise-only floor near 0.5). Earlier values (0.8 / 0.2) were Bayes-bounded at ~0.66 - infeasible for the +0.15 contract after seed-to-seed variance.
     """
     rng = np.random.default_rng(seed)
     levels = [f"R{i:03d}" for i in range(50)]
     cat_region = rng.choice(levels, size=n)
     hot_set = set(levels[:6])
     p = np.where(np.isin(cat_region, list(hot_set)), 0.95, 0.05)
-    # Weak numeric noise to keep the predictor non-degenerate even when
-    # the categorical signal isn't used.
+    # Weak numeric noise to keep the predictor non-degenerate even when the categorical signal isn't used.
     noise_a = rng.standard_normal(n)
     noise_b = rng.standard_normal(n)
     y = (rng.random(n) < p).astype(int)
@@ -136,10 +120,8 @@ class TestKFoldEncoder:
         assert "lookup" in rec and "global_mean" in rec and "smoothing" in rec
         # Lookup covers every observed category.
         assert set(rec["lookup"].keys()) == {"A", "B", "C", "D"}
-        # OOF values are NOT identical to the full-data lookup values
-        # (proves OOF discipline -- the folded out estimate differs from the
-        # all-rows estimate by at least one fold's worth of held-out signal).
-        # We pick a category seen many times so the difference is robust.
+        # OOF values are NOT identical to the full-data lookup values (proves OOF discipline -- the folded out estimate differs from the all-rows estimate by at least one
+        # fold's worth of held-out signal). We pick a category seen many times so the difference is robust.
         cat_a_mask = X["region"].to_numpy() == "A"
         oof_a_mean = float(te_df["region__te"].to_numpy()[cat_a_mask].mean())
         full_a = rec["lookup"]["A"]
@@ -212,8 +194,7 @@ class TestMultiCategorySignalAUCLift:
         X, y = _build_cat_signal(seed)
         X_tr, y_tr, X_ho, y_ho = _train_holdout_split(X, y, seed=seed)
 
-        # Raw baseline: LogReg cannot consume the object column at all;
-        # numeric-only baseline rides on the noise floor.
+        # Raw baseline: LogReg cannot consume the object column at all; numeric-only baseline rides on the noise floor.
         auc_raw = _logreg_auc(X_tr, y_tr, X_ho, y_ho)
 
         # TE-augmented baseline: fit TE on train, transform holdout.
@@ -237,9 +218,8 @@ class TestMultiCategorySignalAUCLift:
         X_ho_aug["cat_region__te"] = te_ho
         auc_te = _logreg_auc(X_tr_aug, y_tr, X_ho_aug, y_ho)
 
-        # Meaningful lift -- TE gives the categorical signal to LogReg in a
-        # numeric form it can split on. ``auc_te >> auc_raw`` is the
-        # contract; the threshold is conservative enough to ride 3 seeds.
+        # Meaningful lift -- TE gives the categorical signal to LogReg in a numeric form it can split on. ``auc_te >> auc_raw`` is the contract; the threshold is
+        # conservative enough to ride 3 seeds.
         assert auc_te > auc_raw + 0.15, f"seed={seed}: TE failed to lift AUC; raw={auc_raw:.3f} te={auc_te:.3f}"
         # And TE alone clears a meaningful absolute bar.
         assert auc_te > 0.70, f"seed={seed}: TE LogReg AUC={auc_te:.3f} below 0.70 floor"
@@ -255,9 +235,8 @@ class TestNoLeakage:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_transform_independent_of_holdout_y(self, seed: int):
-        """``apply_target_encoding`` is a pure function of the test row's
-        category + the fitted lookup. Shuffling holdout-y must NOT change
-        transform output -- transform has no y reference at all."""
+        """``apply_target_encoding`` is a pure function of the test row's category + the fitted lookup. Shuffling holdout-y must NOT change transform output -- transform
+        has no y reference at all."""
         from mlframe.feature_selection.filters._target_encoding_fe import (
             kfold_target_encode_fit,
             apply_target_encoding,
@@ -291,10 +270,8 @@ class TestSmoothingShrinksRareCategories:
     """Rare categories get pulled toward the global mean; common categories keep their raw estimate."""
 
     def test_rare_cat_pulled_to_global_mean(self):
-        """With smoothing=100 and a rare category (n_c=1), the smoothed
-        estimate must sit closer to global_mean than to the raw per-cell
-        mean. Conversely a common category with n_c=200 retains the raw
-        estimate."""
+        """With smoothing=100 and a rare category (n_c=1), the smoothed estimate must sit closer to global_mean than to the raw per-cell mean. Conversely a common category
+        with n_c=200 retains the raw estimate."""
         from mlframe.feature_selection.filters._target_encoding_fe import (
             kfold_target_encode_fit,
         )
@@ -421,8 +398,7 @@ class TestPickleCloneRoundTrip:
         out_pkl = m_pkl.transform(X_ho)
         # Both DataFrames, same shape, same engineered columns present.
         assert list(out_orig.columns) == list(out_pkl.columns)
-        # ``cat_region__te`` was an engineered column; if it survived
-        # MRMR's selection it should appear in both.
+        # ``cat_region__te`` was an engineered column; if it survived MRMR's selection it should appear in both.
         for col in out_orig.columns:
             if pd.api.types.is_numeric_dtype(out_orig[col]):
                 np.testing.assert_allclose(
@@ -486,10 +462,9 @@ class TestNeverEmptyRescueSupportIndexSpace:
     def test_support_indices_within_feature_names_in_and_transform_runs(self):
         """support_ indices stay in feature_names_in_ space (never cols-space) so transform never IndexErrors."""
         X, y = _build_cat_signal(seed=1, n=2000)
-        # ``make_fast_mrmr``'s base preset is FE-off (fe_max_steps=0, no cat-FE): ``fe_ntop_features``
-        # alone does NOT turn TE on (confirmed live: with only that kwarg, ``cat_region__te`` is never
-        # engineered at all -- 0 recipes, MI-prevalence-gated selection is raw-only). TE must be enabled
-        # explicitly, matching the sibling tests in this file (e.g. TestOOFNoLeak).
+        # ``make_fast_mrmr``'s base preset is FE-off (fe_max_steps=0, no cat-FE): ``fe_ntop_features`` alone does NOT turn TE on (confirmed live: with only that kwarg,
+        # ``cat_region__te`` is never engineered at all -- 0 recipes, MI-prevalence-gated selection is raw-only). TE must be enabled explicitly, matching the sibling
+        # tests in this file (e.g. TestOOFNoLeak).
         m = _make_mrmr(fe_ntop_features=3, fe_kfold_te_enable=True, fe_kfold_te_cols=("cat_region",))
         m.fit(X, y)
         n_in = len(m.feature_names_in_)

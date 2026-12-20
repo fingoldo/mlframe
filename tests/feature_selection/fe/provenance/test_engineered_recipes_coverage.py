@@ -62,11 +62,9 @@ def test_engineered_recipe_hash_consistent():
 
 
 def _build_recipe_via_actual_api(binary: str, unary_a: str, unary_b: str, *, unary_preset: str = "minimal"):
-    """Build a unary_binary recipe via the canonical production builder. Pre-fix this helper
-    fell through to silent dataclass construction on TypeError, masking signature drift; that
-    drift then triggered downstream apply_recipe skip-masks. Now we use the production builder
-    directly with its actual keyword names (src_a_name / src_b_name etc) and accept a preset
-    override so callers can test transforms that only live in maximal."""
+    """Build a unary_binary recipe via the canonical production builder. Pre-fix this helper fell through to silent dataclass construction on TypeError, masking
+    signature drift; that drift then triggered downstream apply_recipe skip-masks. Now we use the production builder directly with its actual keyword names
+    (src_a_name / src_b_name etc) and accept a preset override so callers can test transforms that only live in maximal."""
     return build_unary_binary_recipe(
         name=f"{binary}({unary_a}(a),{unary_b}(b))",
         src_a_name="a",
@@ -99,9 +97,8 @@ def test_build_unary_binary_recipe_add():
 
 
 def test_build_unary_binary_recipe_max():
-    # 'sub' is not a 'minimal' preset binary; 'max' is. We exercise the same code path with a
-    # binary that actually lives in the preset so the replay succeeds end-to-end. Pre-fix this
-    # test used 'sub' and pytest.skip'd on KeyError, masking that the call never replayed.
+    # 'sub' is not a 'minimal' preset binary; 'max' is. We exercise the same code path with a binary that actually lives in the preset so the replay succeeds
+    # end-to-end. Pre-fix this test used 'sub' and pytest.skip'd on KeyError, masking that the call never replayed.
     """Build unary binary recipe max."""
     r = _build_recipe_via_actual_api("max", "identity", "identity")
     df = _basic_df()
@@ -110,11 +107,9 @@ def test_build_unary_binary_recipe_max():
 
 
 def test_build_unary_binary_recipe_with_log_unary():
-    # ``log`` is present in every unary preset (it is part of the 'minimal'
-    # workhorse set); build with a valid preset name so the apply_recipe
-    # replay finds the unary function. ('standard' is NOT a valid preset --
-    # create_unary_transformations accepts only minimal/medium/maximal plus
-    # the rich/full aliases -- so the old 'standard' arg raised ValueError.)
+    # ``log`` is present in every unary preset (it is part of the 'minimal' workhorse set); build with a valid preset name so the apply_recipe replay finds the unary
+    # function. ('standard' is NOT a valid preset -- create_unary_transformations accepts only minimal/medium/maximal plus the rich/full aliases -- so the old
+    # 'standard' arg raised ValueError.)
     """Build unary binary recipe with log unary."""
     r = _build_recipe_via_actual_api("mul", "log", "identity", unary_preset="maximal")
     df = _basic_df()
@@ -130,9 +125,8 @@ def test_build_unary_binary_recipe_with_log_unary():
 def test_apply_factorize_seen_pair_codes():
     """Pair factorize: lookup_table maps (a, b)-pre-prune code -> post-prune class.
 
-    Pre-fix this test used a single-column factorize with ``lookup={value: code}`` and pytest.skip
-    if the format differed. Production factorize is strictly pairwise with an integer lookup_table
-    keyed by ``a + b * nbins_a``. We construct that shape directly and assert the replay.
+    Pre-fix this test used a single-column factorize with ``lookup={value: code}`` and pytest.skip if the format differed. Production factorize is strictly pairwise
+    with an integer lookup_table keyed by ``a + b * nbins_a``. We construct that shape directly and assert the replay.
     """
     nbins_a, nbins_b = 3, 2
     # Pre-prune code map: (a=0,b=0) -> class 0, (a=1,b=0) -> 1, (a=2,b=0) -> 2,

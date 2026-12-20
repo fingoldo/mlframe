@@ -1,15 +1,13 @@
 """Layout tests for show_calibration_plot - histogram subplot + label toggle.
 
 Covers the 2026-04-27 refactor:
-- Histogram OFF -> single-axis layout (byte-for-byte unchanged from pre-refactor;
-  TestMatplotlibAggPath in tests/training/test_perf_edges.py exercises that case
+- Histogram OFF -> single-axis layout (byte-for-byte unchanged from pre-refactor; TestMatplotlibAggPath in tests/training/test_perf_edges.py exercises that case
   too, this file just adds the axes-count contract).
 - Histogram ON -> two-axes GridSpec layout, sharex=True.
 - Inline population text labels are independent of histogram toggle.
 - Auto Y-scale picks log when the bin-population skew exceeds 100x.
 
-Tests use the matplotlib Agg fastpath (plot_file set + show_plots=False) so
-nothing pops on screen and tests are thread-safe.
+Tests use the matplotlib Agg fastpath (plot_file set + show_plots=False) so nothing pops on screen and tests are thread-safe.
 """
 
 import pytest
@@ -67,9 +65,8 @@ class TestHistogramAxesCount:
             show_plots=False,
             show_prob_histogram=False,
         )
-        # Agg path returns a Figure; only the calibration scatter axes + colorbar exist.
-        # The colorbar adds an extra Axes, so we accept 1 or 2 here but assert no
-        # *bottom histogram*: we look for the histogram by ylabel.
+        # Agg path returns a Figure; only the calibration scatter axes + colorbar exist. The colorbar adds an extra Axes, so we accept 1 or 2 here but assert no *bottom
+        # histogram*: we look for the histogram by ylabel.
         ylabels = {ax.get_ylabel() for ax in fig.axes}
         assert "Bin population" not in ylabels - {"Bin population"} or "Bin population" not in [
             ax.get_ylabel() for ax in fig.axes if ax.get_ylabel() not in ("Observed Frequency", "")
@@ -87,8 +84,7 @@ class TestHistogramAxesCount:
             show_plots=False,
             show_prob_histogram=True,
         )
-        # GridSpec(2, 1) gives two main axes; colorbar adds a third Axes object.
-        # Find the histogram axes by ylabel == "Bin population".
+        # GridSpec(2, 1) gives two main axes; colorbar adds a third Axes object. Find the histogram axes by ylabel == "Bin population".
         hist_axes = [ax for ax in fig.axes if ax.get_ylabel() == "Bin population" and ax.get_label() != "<colorbar>"]
         assert len(hist_axes) == 1
         # And the calibration axes by ylabel == "Observed Frequency".
@@ -124,8 +120,7 @@ class TestInlineLabelsIndependentOfHistogram:
         calib_axes = [ax for ax in fig.axes if ax.get_ylabel() == "Observed Frequency"]
         assert len(calib_axes) == 1
         ax = calib_axes[0]
-        # Population labels are added via ax.text; count Text artists with the K/M/B suffix
-        # OR plain integer formatting from format_population.
+        # Population labels are added via ax.text; count Text artists with the K/M/B suffix OR plain integer formatting from format_population.
         text_artists = [t for t in ax.texts if isinstance(t, Text) and t.get_text() and t.get_text() not in ("",)]
         if show_labels:
             assert len(text_artists) >= 1, f"expected per-bin labels with show_inline_population_labels=True, got 0; hist={show_hist}, labels={show_labels}"

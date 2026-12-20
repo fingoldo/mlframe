@@ -31,11 +31,9 @@ logger = logging.getLogger("mlframe.training.composite_transforms")
 if TYPE_CHECKING:
     from . import Transform
 
-# Parent-resident constants referenced as default-arg values in signatures below (the EWMA/frac-diff
-# constants moved to _nonlinear_ewma_fracdiff.py along with the functions that default on them).
-# Signature defaults evaluate at module load, so these MUST be top-level (a lazy in-body import
-# wouldn't see them). The parent defines all five BEFORE its bottom-of-module sibling import, so this
-# static cycle resolves at runtime. Whitelisted in tests/test_meta/test_no_import_cycles.py.
+# Parent-resident constants referenced as default-arg values in signatures below (the EWMA/frac-diff constants moved to _nonlinear_ewma_fracdiff.py along with the
+# functions that default on them). Signature defaults evaluate at module load, so these MUST be top-level (a lazy in-body import wouldn't see them). The parent
+# defines all five BEFORE its bottom-of-module sibling import, so this static cycle resolves at runtime. Whitelisted in tests/test_meta/test_no_import_cycles.py.
 from ._transform_tuning import (
     _QUANTILE_RESIDUAL_DEFAULT_N_BINS,
     _QUANTILE_RESIDUAL_DEFAULT_MIN_BIN_N,
@@ -44,9 +42,8 @@ from ._transform_tuning import (
     _MONOTONIC_DEGENERACY_RATIO,
 )
 
-# EWMA / frac-diff transforms carved out to keep this file under the ~1000 LOC guideline; re-exported
-# here so historical ``from .nonlinear import _ewma_kernel`` (and the composite_transforms public
-# re-exports built on top of it) keep resolving. See _nonlinear_ewma_fracdiff.py's own docstring.
+# EWMA / frac-diff transforms carved out to keep this file under the ~1000 LOC guideline; re-exported here so historical ``from .nonlinear import _ewma_kernel``
+# (and the composite_transforms public re-exports built on top of it) keep resolving. See _nonlinear_ewma_fracdiff.py's own docstring.
 from ._nonlinear_ewma_fracdiff import (
     _ewma_kernel as _ewma_kernel,
     _ewma_kernel_njit_par_batched as _ewma_kernel_njit_par_batched,
@@ -136,17 +133,14 @@ def _james_stein_shrinkage_factor(
         return 0.0
     sizes = np.asarray(group_sizes, dtype=np.float64).reshape(-1)
     if base_vars is not None:
-        # Correct slope-variance proxy: Var(α_g) = σ² / (n_g · Var(base_g)).
-        # Average over the K shrunk groups -> mean_g(σ²_g). Var(base_g) below a
-        # tiny floor (a near-constant base inside a group) would blow the proxy
-        # up; floor it so a single degenerate group can't force full shrinkage.
+        # Correct slope-variance proxy: Var(α_g) = σ² / (n_g · Var(base_g)). Average over the K shrunk groups -> mean_g(σ²_g). Var(base_g) below a tiny floor (a
+        # near-constant base inside a group) would blow the proxy up; floor it so a single degenerate group can't force full shrinkage.
         bvar = np.asarray(base_vars, dtype=np.float64).reshape(-1)
         denom = np.maximum(sizes, 1.0) * np.maximum(bvar, 1e-12)
         per_group_variance = sigma2_total / denom
         mean_per_group_variance = float(np.mean(per_group_variance))
     else:
-        # Legacy (unit-dependent) proxy: σ²_per_group ≈ σ²_total / mean(n_g).
-        # Retained only for callers that predate the scale-invariant fix.
+        # Legacy (unit-dependent) proxy: σ²_per_group ≈ σ²_total / mean(n_g). Retained only for callers that predate the scale-invariant fix.
         mean_per_group_variance = float(sigma2_total / max(float(np.mean(sizes)), 1.0))
     # Classic JS factor c in α_shrunk = (1-c) α_g + c α_global; c = (K-3) · mean_g(σ²_g) / Σ_g (α_g - α_global)², clamped to [0, 1]. High noise / low spread => c->1 (full shrink); low noise / high spread => c->0 (keep per-group).
     raw = (k - 3) * mean_per_group_variance / sum_sq
@@ -165,9 +159,8 @@ def _row_alpha_beta(
     beta_global = float(params["beta_global"])
     pg_alphas = params["per_group_alphas"]
     pg_betas = params["per_group_betas"]
-    # K unique labels; inv maps each row to an index into uniq. Per-unique-label alpha / beta built with global as fallback.
-    # Canonical key matches the grouped-fit keying so int<->float dtype drift at
-    # predict does not miss every group and silently fall back to global alpha/beta.
+    # K unique labels; inv maps each row to an index into uniq. Per-unique-label alpha / beta built with global as fallback. Canonical key matches the grouped-fit
+    # keying so int<->float dtype drift at predict does not miss every group and silently fall back to global alpha/beta.
     from . import _canonical_group_key
     from . import _unique_group_labels
 
@@ -279,9 +272,8 @@ def _quantile_residual_per_bin_stats(
 def _robust_y_scale(y_clean: np.ndarray) -> float:
     """Scale used to standardise quantile_residual T: IQR, falling back to 1.4826*MAD, then std, then 1.0.
 
-    A bare ``max(IQR, 1e-6)`` floor turns a zero-inflated target (>50% of rows at one value, so IQR == 0) into
-    T = (y - median) * 1e6: T values in the millions that no T-scale clip envelope or booster handles sanely, and the
-    inverse collapses predictions to a constant.
+    A bare ``max(IQR, 1e-6)`` floor turns a zero-inflated target (>50% of rows at one value, so IQR == 0) into T = (y - median) * 1e6: T values in the millions that
+    no T-scale clip envelope or booster handles sanely, and the inverse collapses predictions to a constant.
     """
     y_clean = np.asarray(y_clean, dtype=np.float64)
     if y_clean.size == 0:
@@ -330,12 +322,11 @@ def _quantile_residual_fit(
         }
     y_clean = y_f[finite]
     base_clean = base_f[finite]
-    # Quantile edges on train base; ``np.quantile`` with linspace covers the open-open envelope, and the outermost edges become +/-inf below so predict-time digitize never produces an out-of-range bucket.
-    # Tie-safe edges; a discrete base with <= n_bins values gets one bin per value (a binary base used to collapse to one bin).
-    # As many bins as the rows can populate: at n=300 with 10 bins of 30 rows and min_bin_n=50 every bin fell back to the
-    # global median, so T was y standardised with the base ignored entirely.
-    # The per-bin IQR is noisier than a median, so growth starts at 200 rows per bin: at 100 the 2k-row fit took 12 bins and
-    # the downstream composite RMSE rose 1.7%; at 200 it keeps 10 there and still gains 2-3% at 20k-100k rows.
+    # Quantile edges on train base; ``np.quantile`` with linspace covers the open-open envelope, and the outermost edges become +/-inf below so predict-time digitize
+    # never produces an out-of-range bucket. Tie-safe edges; a discrete base with <= n_bins values gets one bin per value (a binary base used to collapse to one bin).
+    # As many bins as the rows can populate: at n=300 with 10 bins of 30 rows and min_bin_n=50 every bin fell back to the global median, so T was y standardised with
+    # the base ignored entirely. The per-bin IQR is noisier than a median, so growth starts at 200 rows per bin: at 100 the 2k-row fit took 12 bins and the downstream
+    # composite RMSE rose 1.7%; at 200 it keeps 10 there and still gains 2-3% at 20k-100k rows.
     n_bins = max(2, min(bins_for_rows(n_bins, base_clean.size, rows_per_bin=200), base_clean.size // min_bin_n))
     edges = quantile_bin_edges(base_clean, n_bins)
     if edges.size < 2:
@@ -430,13 +421,10 @@ _quantile_residual_domain: Callable[[Optional[np.ndarray], np.ndarray], np.ndarr
 def _spearman_sign(a: np.ndarray, b: np.ndarray) -> int:
     """Return +1 / -1: the sign of the Spearman rank correlation between ``a`` and ``b``.
 
-    Equivalent (in sign) to ``np.sign(scipy.stats.spearmanr(a, b).statistic)`` but without
-    computing the magnitude. Ranks are ordinal (``argsort``-of-``argsort``, ties broken
-    positionally) rather than scipy's tie-averaged ranks; tie-averaging rescales the rank
-    vectors but cannot change the sign of their covariance, so the returned direction is
-    identical to scipy's on continuous and tied data alike. A non-positive covariance
-    (including the degenerate constant-input case where it is exactly 0) maps to +1,
-    matching the legacy ``rho >= 0 -> increasing`` / ``rho is None -> increasing`` rule.
+    Equivalent (in sign) to ``np.sign(scipy.stats.spearmanr(a, b).statistic)`` but without computing the magnitude. Ranks are ordinal (``argsort``-of-``argsort``,
+    ties broken positionally) rather than scipy's tie-averaged ranks; tie-averaging rescales the rank vectors but cannot change the sign of their covariance, so the
+    returned direction is identical to scipy's on continuous and tied data alike. A non-positive covariance (including the degenerate constant-input case where it
+    is exactly 0) maps to +1, matching the legacy ``rho >= 0 -> increasing`` / ``rho is None -> increasing`` rule.
     """
     n = a.size
     ra = np.empty(n, dtype=np.float64)
@@ -464,9 +452,8 @@ def _monotonic_residual_fit(
     # Lazy import: ``.predict`` re-imports this sibling at its bottom, so a top-level ``from .predict import ...`` would create a hard cycle the meta-test flags.
     base_f_for_unique = np.asarray(base, dtype=np.float64).reshape(-1)
     _n_unique_base = int(np.unique(base_f_for_unique[np.isfinite(base_f_for_unique)]).size)
-    # Cap by distinctness only: a base with K distinct values supports at most K
-    # distinct quantile knots. Continuous bases (K >= n_knots) keep the full
-    # requested count; only genuinely discrete / low-cardinality bases reduce.
+    # Cap by distinctness only: a base with K distinct values supports at most K distinct quantile knots. Continuous bases (K >= n_knots) keep the full requested
+    # count; only genuinely discrete / low-cardinality bases reduce.
     _auto_knots = _n_unique_base if _n_unique_base else n_knots
     n_knots = min(int(n_knots), _auto_knots)
     n_knots = max(3, int(n_knots))
@@ -530,14 +517,10 @@ def _monotonic_residual_fit(
         # An under-populated knot takes the value interpolated from its populated neighbours (edge knots: the nearest populated one). Injecting the
         # GLOBAL median into an ordered knot sequence let the cumulative max below drag every lower knot up to it, flattening half the spline.
         knots_y[~populated] = np.interp(knots_x[~populated], knots_x[populated], knots_y[populated])
-    # Orient monotonicity by the SIGN of the Spearman correlation between y and base;
-    # tie -> increasing (arbitrary but stable). Only the sign is consumed (it flips the
-    # orientation, never scales it), so the full scipy.stats.spearmanr (tie-averaged
-    # rankdata + Pearson-on-ranks, dominated by two argsorts plus rankdata machinery)
-    # is wasted work. ``_spearman_sign`` computes the sign via ordinal ranks
-    # (argsort-of-argsort) + a rank covariance: ~1.38x faster than spearmanr on the
-    # (base, y) shape this fit sees, sign-identical to scipy across continuous AND tied
-    # data (tie-averaging shifts rank magnitudes but never the covariance sign).
+    # Orient monotonicity by the SIGN of the Spearman correlation between y and base; tie -> increasing (arbitrary but stable). Only the sign is consumed (it flips
+    # the orientation, never scales it), so the full scipy.stats.spearmanr (tie-averaged rankdata + Pearson-on-ranks, dominated by two argsorts plus rankdata
+    # machinery) is wasted work. ``_spearman_sign`` computes the sign via ordinal ranks (argsort-of-argsort) + a rank covariance: ~1.38x faster than spearmanr on the
+    # (base, y) shape this fit sees, sign-identical to scipy across continuous AND tied data (tie-averaging shifts rank magnitudes but never the covariance sign).
     if y_clean.size >= 3 and base_clean.size >= 3:
         try:
             direction = _spearman_sign(base_clean, y_clean)
@@ -546,10 +529,9 @@ def _monotonic_residual_fit(
             direction = 1
     else:
         direction = 1
-    # Enforce monotonicity over the knots in the orientation direction (PCHIP is monotone per segment only if the knot values are
-    # monotone overall). Weighted pool-adjacent-violators, the least-squares monotone fit, with each knot weighted by its slab's
-    # rows: a cumulative max lifted every dip in the noisy knot medians to the running maximum, a bias that grows as slabs thin,
-    # so a group fitted on ~200 rows of the global population sat 0.07-0.08 sd above the pooled fit.
+    # Enforce monotonicity over the knots in the orientation direction (PCHIP is monotone per segment only if the knot values are monotone overall). Weighted
+    # pool-adjacent-violators, the least-squares monotone fit, with each knot weighted by its slab's rows: a cumulative max lifted every dip in the noisy knot medians
+    # to the running maximum, a bias that grows as slabs thin, so a group fitted on ~200 rows of the global population sat 0.07-0.08 sd above the pooled fit.
     from sklearn.isotonic import isotonic_regression
 
     knots_y = np.asarray(isotonic_regression(knots_y, sample_weight=np.maximum(slab_n, 1.0), increasing=direction == 1), dtype=np.float64)

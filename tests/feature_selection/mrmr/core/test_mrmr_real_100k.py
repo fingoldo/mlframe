@@ -2,65 +2,45 @@
 
 WHY THIS EXISTS
 ---------------
-Every other MRMR/FE test in the suite runs on TOY frames (hundreds to a few
-thousand rows, dozens of columns). The user explicitly asked whether MRMR
-actually WORKS at the scale they care about: 100k rows x 10k columns. A toy
-test cannot answer that -- it cannot show that MRMR (a) COMPLETES within a
-realistic wall-time budget at this width, (b) stays parsimonious (selects
-<< 10k features) rather than dumping the whole frame, (c) RECOVERS the handful
-of genuinely informative columns out of 10k noise columns far above chance,
+Every other MRMR/FE test in the suite runs on TOY frames (hundreds to a few thousand rows, dozens of columns). The user explicitly asked whether MRMR actually
+WORKS at the scale they care about: 100k rows x 10k columns. A toy test cannot answer that -- it cannot show that MRMR (a) COMPLETES within a realistic
+wall-time budget at this width, (b) stays parsimonious (selects << 10k features) rather than dumping the whole frame, (c) RECOVERS the handful of genuinely
+informative columns out of 10k noise columns far above chance,
 (d) picks ONE representative of a redundant cluster rather than all copies,
-and (e) actually HELPS a downstream model on held-out data vs an equal-count
-random feature subset (the real "did feature selection do anything" test).
+and (e) actually HELPS a downstream model on held-out data vs an equal-count random feature subset (the real "did feature selection do anything" test).
 
-This module builds a realistically-structured SYNTHETIC frame with KNOWN
-ground truth (so recall/parsimony are checkable) and runs MRMR end-to-end on
-it. A genuinely real public wide dataset at 100k x 10k is not offline-
-importable, so the structured synthetic with planted truth IS the deliverable
-(stated honestly here). The frame mixes signal types specifically to stress
+This module builds a realistically-structured SYNTHETIC frame with KNOWN ground truth (so recall/parsimony are checkable) and runs MRMR end-to-end on it. A
+genuinely real public wide dataset at 100k x 10k is not offline-importable, so the structured synthetic with planted truth IS the deliverable (stated honestly
+here). The frame mixes signal types specifically to stress
 MRMR: several linear main effects of varying strength; pure pair interactions
-(sign-products / XOR-like) with ~0 marginal correlation and only mild leakage;
-a redundant CLUSTER (one true feature copied with noise several times -- MRMR
-must pick ONE, not all); heavy-tailed columns; and low-cardinality integer
-"categorical-like" columns. The rest are i.i.d. Gaussian noise.
+(sign-products / XOR-like) with ~0 marginal correlation and only mild leakage; a redundant CLUSTER (one true feature copied with noise several times -- MRMR
+must pick ONE, not all); heavy-tailed columns; and low-cardinality integer "categorical-like" columns. The rest are i.i.d. Gaussian noise.
 
 MEMORY DISCIPLINE
 -----------------
-A 100k x 10k float32 frame is ~4 GB. It is generated CHUNKED into an on-disk
-``np.memmap`` and the pandas frame is a thin view over that memmap, so the data
-is never held twice. The memmap file lives under a tmp dir and is removed on
-teardown.
+A 100k x 10k float32 frame is ~4 GB. It is generated CHUNKED into an on-disk ``np.memmap`` and the pandas frame is a thin view over that memmap, so the data is
+never held twice. The memmap file lives under a tmp dir and is removed on teardown.
 
 SLOW / CI KNOB
 --------------
-This test is SLOW (the full config is the headline; minutes of wall-time).
-Set ``MLFRAME_REAL100K_FAST=1`` to shrink to ~20k x 3k for CI -- it still
-exercises every assertion path. To run the full headline config explicitly,
-either leave the env var unset/0, or set ``MLFRAME_REAL100K_FULL=1`` to force
-it even when a CI runner exports FAST.
+This test is SLOW (the full config is the headline; minutes of wall-time). Set ``MLFRAME_REAL100K_FAST=1`` to shrink to ~20k x 3k for CI -- it still exercises
+every assertion path. To run the full headline config explicitly, either leave the env var unset/0, or set ``MLFRAME_REAL100K_FULL=1`` to force it even when a
+CI runner exports FAST.
 
 SCALE / BUDGET NOTE (honest back-off)
 -------------------------------------
-A clean probe on the dev box (concurrent large-memmap load, interactions_max_order=1)
-measured PURE MRMR at 8,000 rows x 10,000 cols = ~1,170 s (~19.5 min), and it
-recovered ALL four planted linear effects with n_selected=4 (perfectly
-parsimonious). The per-feature relevance+permutation screen over 10k columns is
-~linear in rows, so a FULL 100,000-row x 10,000-col fit would take HOURS -- past
-any reasonable budget. The test therefore keeps the FULL 10,000-COLUMN WIDTH (the
-dimension the user asked about; the one that stresses needle-in-10k recall +
-redundancy dedup), GENERATES the full 100,000-row frame on disk as a memmap
-(proving the real-scale memory path), and FITS MRMR on a budget-sized ROW
-SUBSAMPLE (~6,000 rows) of the full-width TRAIN frame -- the "largest config that
-completes" the task explicitly allows. The downstream model + held-out evaluation
-use the FULL train/test rows. Override the fit-row cap with
+A clean probe on the dev box (concurrent large-memmap load, interactions_max_order=1) measured PURE MRMR at 8,000 rows x 10,000 cols = ~1,170 s (~19.5 min), and
+it recovered ALL four planted linear effects with n_selected=4 (perfectly parsimonious). The per-feature relevance+permutation screen over 10k columns is
+~linear in rows, so a FULL 100,000-row x 10,000-col fit would take HOURS -- past any reasonable budget. The test therefore keeps the FULL 10,000-COLUMN WIDTH
+(the dimension the user asked about; the one that stresses needle-in-10k recall + redundancy dedup), GENERATES the full 100,000-row frame on disk as a memmap
+(proving the real-scale memory path), and FITS MRMR on a budget-sized ROW SUBSAMPLE (~6,000 rows) of the full-width TRAIN frame -- the "largest config that
+completes" the task explicitly allows. The downstream model + held-out evaluation use the FULL train/test rows. Override the fit-row cap with
 MLFRAME_REAL100K_FIT_ROWS=N to push toward the full 100k headline on a quiet box.
 
 MEASURED RESULTS:
   -- see the ``measured`` dict printed at the end of the test run (fit wall-time,
-     peak RSS delta, base-feature recall, parsimony, redundant-cluster members
-     kept, and selected-vs-random downstream AUC delta), emitted to stdout via -s.
-     The values are machine-dependent; the ASSERTIONS below are the portable
-     contract.
+     peak RSS delta, base-feature recall, parsimony, redundant-cluster members kept, and selected-vs-random downstream AUC delta), emitted to stdout via -s. The
+     values are machine-dependent; the ASSERTIONS below are the portable contract.
 """
 
 from __future__ import annotations
@@ -82,8 +62,7 @@ pytestmark = pytest.mark.slow
 # size config
 # ---------------------------------------------------------------------------
 def _resolve_size() -> tuple[int, int, str]:
-    """Return (n_rows, n_cols, mode). FAST shrinks to a CI-friendly size that
-    still hits every assertion; FULL is the 100k x 10k headline."""
+    """Return (n_rows, n_cols, mode). FAST shrinks to a CI-friendly size that still hits every assertion; FULL is the 100k x 10k headline."""
     force_full = os.environ.get("MLFRAME_REAL100K_FULL", "").strip() in ("1", "true", "True")
     fast = os.environ.get("MLFRAME_REAL100K_FAST", "").strip() in ("1", "true", "True")
     if fast and not force_full:
@@ -92,10 +71,8 @@ def _resolve_size() -> tuple[int, int, str]:
 
 
 def _resolve_fit_rows(mode: str, n_train: int) -> int:
-    """Row count fed to MRMR.fit, sized to keep the fit inside the wall-time
-    budget at full column width (see the rationale in the fit block). FAST mode
-    fits all train rows (it is already small); FULL mode caps the fit rows so the
-    10k-column screen completes reliably. Override with MLFRAME_REAL100K_FIT_ROWS.
+    """Row count fed to MRMR.fit, sized to keep the fit inside the wall-time budget at full column width (see the rationale in the fit block). FAST mode fits all train
+    rows (it is already small); FULL mode caps the fit rows so the 10k-column screen completes reliably. Override with MLFRAME_REAL100K_FIT_ROWS.
     """
     env = os.environ.get("MLFRAME_REAL100K_FIT_ROWS", "").strip()
     if env.isdigit() and int(env) > 0:
@@ -106,8 +83,7 @@ def _resolve_fit_rows(mode: str, n_train: int) -> int:
     return min(6_000, n_train)
 
 
-# planted-signal layout. Indices are assigned into the wide frame; the rest are
-# pure Gaussian noise. Kept well under the column count so the "needle in 10k"
+# planted-signal layout. Indices are assigned into the wide frame; the rest are pure Gaussian noise. Kept well under the column count so the "needle in 10k"
 # property holds.
 SEED = 20260619
 
@@ -115,8 +91,7 @@ SEED = 20260619
 def _plant_layout(n_cols: int) -> dict:
     """Deterministic placement of the informative columns inside the wide frame.
 
-    Returns a dict describing every planted group so the test can assert recall
-    against EXACT ground-truth indices.
+    Returns a dict describing every planted group so the test can assert recall against EXACT ground-truth indices.
     """
     rng = np.random.default_rng(SEED + 999)
     # reserve a generous pool of distinct slots, then assign roles.
@@ -157,8 +132,7 @@ def _plant_layout(n_cols: int) -> dict:
 # chunked memmap generation -- never hold the frame twice
 # ---------------------------------------------------------------------------
 def _build_memmap_frame(n_rows: int, n_cols: int, layout: dict, task: str, tmp_path):
-    """Generate the wide frame CHUNKED into an on-disk float32 memmap and build
-    a continuous-signal vector ``sig`` from the planted columns.
+    """Generate the wide frame CHUNKED into an on-disk float32 memmap and build a continuous-signal vector ``sig`` from the planted columns.
 
     Returns (df, y, mmap_path). ``df`` is a pandas frame backed by the memmap.
     """
@@ -166,10 +140,8 @@ def _build_memmap_frame(n_rows: int, n_cols: int, layout: dict, task: str, tmp_p
     X = np.memmap(mm_path, dtype=np.float32, mode="w+", shape=(n_rows, n_cols))
 
     rng = np.random.default_rng(SEED)
-    # Row-chunk sized so the transient float32 block stays small (~24 MB at
-    # n_cols=10k), keeping peak RAM modest even when another process holds a
-    # large memmap. The block is generated DIRECTLY as float32 (no float64
-    # intermediate) via Generator.standard_normal(..., dtype=np.float32).
+    # Row-chunk sized so the transient float32 block stays small (~24 MB at n_cols=10k), keeping peak RAM modest even when another process holds a large memmap. The
+    # block is generated DIRECTLY as float32 (no float64 intermediate) via Generator.standard_normal(..., dtype=np.float32).
     chunk = max(500, min(2_000, 24_000_000 // max(1, n_cols)))
     # accumulate the continuous signal incrementally (one float64 vector, n_rows).
     sig = np.zeros(n_rows, dtype=np.float64)
@@ -243,9 +215,8 @@ def _peak_rss_mb() -> float:
 
 
 def _downstream_auc(X_tr, y_tr, X_te, y_te, cols, seed: int) -> float:
-    """Train LightGBM + logistic on the given column subset, return the better
-    held-out AUC (the union of the two model families -- the value a downstream
-    user would actually realise)."""
+    """Train LightGBM + logistic on the given column subset, return the better held-out AUC (the union of the two model families -- the value a downstream user would
+    actually realise)."""
     from sklearn.metrics import roc_auc_score
     from sklearn.linear_model import LogisticRegression
     from sklearn.preprocessing import StandardScaler
@@ -287,9 +258,8 @@ def _downstream_auc(X_tr, y_tr, X_te, y_te, cols, seed: int) -> float:
 @pytest.mark.hang_guard
 @pytest.mark.timeout(0)  # this test enforces its OWN wall budget (max_runtime_mins); the global per-test timeout would kill the real-scale fit
 def test_mrmr_real_100k(tmp_path):
-    """End-to-end MRMR at real scale: completes in budget, recovers planted
-    signal parsimoniously, dedups the redundant cluster, and beats a random
-    equal-count feature subset on held-out AUC."""
+    """End-to-end MRMR at real scale: completes in budget, recovers planted signal parsimoniously, dedups the redundant cluster, and beats a random equal-count feature
+    subset on held-out AUC."""
     from mlframe.feature_selection.filters import MRMR
 
     n_rows, n_cols, mode = _resolve_size()
@@ -297,10 +267,8 @@ def test_mrmr_real_100k(tmp_path):
     layout = _plant_layout(n_cols)
 
     # Wall-time budget for the MRMR fit. ``max_runtime_mins`` is a SOFT budget:
-    # MRMR finishes the in-flight relevance/confirmation pass before honouring
-    # it, so the observed wall-time can run somewhat past the nominal value (the
-    # budget assertion below allows headroom for this). FAST uses a small budget
-    # for CI; FULL uses the headline budget.
+    # MRMR finishes the in-flight relevance/confirmation pass before honouring it, so the observed wall-time can run somewhat past the nominal value (the budget
+    # assertion below allows headroom for this). FAST uses a small budget for CI; FULL uses the headline budget.
     budget_mins = 4.0 if mode == "fast" else 18.0
     rss0 = _peak_rss_mb()
 
@@ -319,17 +287,12 @@ def test_mrmr_real_100k(tmp_path):
     # ---- choose the MRMR fit-row count to fit the budget ----
     # MEASURED on the dev box (concurrent large-memmap load), interactions_max_order=1:
     #   8,000 rows x 10,000 cols pure MRMR fit = ~1,170 s (~19.5 min).
-    # The per-feature relevance+permutation screen over 10k columns is ~linear in
-    # rows, so the FULL 100k x 10k fit would be ~12x that (hours) -- far past any
-    # sane CI/interactive budget. Per the test design, we keep the FULL 10k-column
-    # WIDTH (the dimension the user asked about and the one that stresses MRMR's
-    # needle-in-10k recall + redundancy dedup), GENERATE the full 100k-row frame on
-    # disk (proving the memory path works at real scale), and FIT MRMR on a
-    # budget-sized ROW SUBSAMPLE of that full-width TRAIN frame. The selection is
-    # rank-stable under row subsampling at this signal strength (the probe recovered
-    # all planted linear effects at 8k rows), and the DOWNSTREAM model + held-out
-    # evaluation still use the FULL train/test rows. This is the "largest config
-    # that completes" the task explicitly allows; the back-off is documented here.
+    # The per-feature relevance+permutation screen over 10k columns is ~linear in rows, so the FULL 100k x 10k fit would be ~12x that (hours) -- far past any sane
+    # CI/interactive budget. Per the test design, we keep the FULL 10k-column WIDTH (the dimension the user asked about and the one that stresses MRMR's needle-in-10k
+    # recall + redundancy dedup), GENERATE the full 100k-row frame on disk (proving the memory path works at real scale), and FIT MRMR on a budget-sized ROW SUBSAMPLE
+    # of that full-width TRAIN frame. The selection is rank-stable under row subsampling at this signal strength (the probe recovered all planted linear effects at 8k
+    # rows), and the DOWNSTREAM model + held-out evaluation still use the FULL train/test rows. This is the "largest config that completes" the task explicitly
+    # allows; the back-off is documented here.
     fit_rows = _resolve_fit_rows(mode, len(tr_idx))
     if fit_rows < len(tr_idx):
         rng_fit = np.random.default_rng(SEED + 3)
@@ -338,11 +301,9 @@ def test_mrmr_real_100k(tmp_path):
     else:
         df_fit, y_fit = df_tr, y_tr
 
-    # interactions_max_order=1: at 10k columns the O(p^2) FE grid sweep is the
-    # dominant cost and is not the contract under test here (pure relevance +
-    # conditional-MI redundancy selection is). The pair-interaction columns are
-    # still planted with mild marginal leakage so the relevance gate can pick at
-    # least one operand of each pair.
+    # interactions_max_order=1: at 10k columns the O(p^2) FE grid sweep is the dominant cost and is not the contract under test here (pure relevance + conditional-MI
+    # redundancy selection is). The pair-interaction columns are still planted with mild marginal leakage so the relevance gate can pick at least one operand of each
+    # pair.
     mrmr_kwargs = dict(
         verbose=0,
         random_seed=42,
@@ -351,11 +312,9 @@ def test_mrmr_real_100k(tmp_path):
         n_workers=1,
     )
     if mode == "fast":
-        # CI speed: the per-feature permutation-confidence confirmation over
-        # thousands of columns dominates wall-time. Shrink the permutation
-        # counts in FAST mode -- selection identity is stable at this signal
-        # strength, and the assertions (parsimony, recall, dedup, AUC delta)
-        # still hold. The FULL headline keeps the default confirmation depth.
+        # CI speed: the per-feature permutation-confidence confirmation over thousands of columns dominates wall-time. Shrink the permutation counts in FAST mode --
+        # selection identity is stable at this signal strength, and the assertions (parsimony, recall, dedup, AUC delta) still hold. The FULL headline keeps the default
+        # confirmation depth.
         mrmr_kwargs.update(full_npermutations=1, baseline_npermutations=1)
     sel = MRMR(**mrmr_kwargs)
     t0 = time.time()
@@ -368,13 +327,9 @@ def test_mrmr_real_100k(tmp_path):
     n_sel = len(selected_idx)
 
     # ---------------- ASSERTIONS ----------------
-    # 1) COMPLETES in BOUNDED time. ``max_runtime_mins`` is a SOFT budget -- MRMR
-    #    finishes the in-flight relevance pass before stopping, so under load the
-    #    wall-time can run up to ~2x the nominal budget (a probe on a 10-min
-    #    budget finished at ~19.5 min). The contract this guards is "bounded,
-    #    not hours": allow 2.5x the budget plus a fixed floor. The real point is
-    #    that it RETURNS a usable selection rather than running unbounded at 10k
-    #    columns.
+    # 1) COMPLETES in BOUNDED time. ``max_runtime_mins`` is a SOFT budget -- MRMR finishes the in-flight relevance pass before stopping, so under load the wall-time
+    #    can run up to ~2x the nominal budget (a probe on a 10-min budget finished at ~19.5 min). The contract this guards is "bounded, not hours": allow 2.5x the budget
+    #    plus a fixed floor. The real point is that it RETURNS a usable selection rather than running unbounded at 10k columns.
     max_allowed_s = budget_mins * 60 * 2.5 + 120
     assert fit_s <= max_allowed_s, f"MRMR fit took {fit_s:.0f}s, exceeding bounded budget {max_allowed_s:.0f}s"  # audit-exempt: wall_clock_assertion -- the contract under test is a bounded runtime for a soft max_runtime_mins budget, with a 2.5x allowance
     # 2) non-empty and PARSIMONIOUS (<< n_cols).
@@ -398,8 +353,7 @@ def test_mrmr_real_100k(tmp_path):
         len(cluster_selected) <= 2
     ), f"MRMR kept {len(cluster_selected)} of {len(cluster_all)} redundant cluster members (should dedup to <=2): {sorted(cluster_selected)}"
 
-    # 5) downstream model on MRMR-selected features beats an equal-count RANDOM
-    #    subset on held-out AUC.
+    # 5) downstream model on MRMR-selected features beats an equal-count RANDOM subset on held-out AUC.
     auc_sel = _downstream_auc(df_tr, y_tr, df_te, y_te, selected_names, seed=7)
     rng_rand = np.random.default_rng(SEED + 2)
     rand_idx = rng_rand.choice(n_cols, size=n_sel, replace=False)

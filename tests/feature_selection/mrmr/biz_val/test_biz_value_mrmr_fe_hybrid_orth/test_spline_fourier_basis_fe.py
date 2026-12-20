@@ -2,57 +2,42 @@
 
 Layer 32 biz_value: SPLINE + FOURIER EXTRA-BASIS FE.
 
-Validates the new B-spline + Fourier basis FE family introduced 2026-05-31
-as a complement to the orthogonal-polynomial path (Hermite / Legendre /
-Chebyshev / Laguerre). The polynomial bases miss two classes of signal
-that real-world tabular data routinely contains:
+Validates the new B-spline + Fourier basis FE family introduced 2026-05-31 as a complement to the orthogonal-polynomial path (Hermite / Legendre / Chebyshev /
+Laguerre). The polynomial bases miss two classes of signal that real-world tabular data routinely contains:
 
-* **Threshold rules** ``y = sign(x - tau)`` -- a sharp local non-linearity
-  the polynomial bases approximate only poorly. Cubic B-splines anchored
-  at quantile knots capture it cleanly because the basis function has
-  compact support around each knot.
+* **Threshold rules** ``y = sign(x - tau)`` -- a sharp local non-linearity the polynomial bases approximate only poorly. Cubic B-splines anchored at quantile
+  knots capture it cleanly because the basis function has compact support around each knot.
 
-* **Periodic patterns** ``y = sign(sin(2*pi*f*x))`` (sensor cycles,
-  seasonality, day-of-week effects). The polynomial bases CANNOT
-  represent a true period at all in finite degree; Fourier sin/cos at
-  the matching frequency lifts MI by an order of magnitude.
+* **Periodic patterns** ``y = sign(sin(2*pi*f*x))`` (sensor cycles, seasonality, day-of-week effects). The polynomial bases CANNOT represent a true period at
+  all in finite degree; Fourier sin/cos at the matching frequency lifts MI by an order of magnitude.
 
 Contracts pinned
 ----------------
 
 * TestSplineDetectsThreshold
-    On ``y = sign(x - tau)`` with tau at quantile 0.7, MRMR with
-    ``fe_hybrid_orth_extra_bases=("spline",)`` must lift at least one
-    ``x__sp*`` column into ``hybrid_orth_features_``.
-
-* TestFourierDetectsPeriodic
-    On ``y = sign(sin(2*pi*x))`` over uniform x, MRMR with
-    ``fe_hybrid_orth_extra_bases=("fourier",)`` and matching frequency
-    must lift a ``x__sin1`` or ``x__cos1`` column into
+    On ``y = sign(x - tau)`` with tau at quantile 0.7, MRMR with ``fe_hybrid_orth_extra_bases=("spline",)`` must lift at least one ``x__sp*`` column into
     ``hybrid_orth_features_``.
 
+* TestFourierDetectsPeriodic
+    On ``y = sign(sin(2*pi*x))`` over uniform x, MRMR with ``fe_hybrid_orth_extra_bases=("fourier",)`` and matching frequency must lift a ``x__sin1`` or ``x__cos1``
+    column into ``hybrid_orth_features_``.
+
 * TestSplineLogRegAUCLift
-    End-to-end downstream LogReg AUC: hybrid-augmented LogReg on the
-    threshold target must clear a meaningful AUC lift over raw LogReg.
+    End-to-end downstream LogReg AUC: hybrid-augmented LogReg on the threshold target must clear a meaningful AUC lift over raw LogReg.
 
 * TestFourierLogRegAUCLift
-    End-to-end downstream LogReg AUC: hybrid-augmented LogReg on the
-    periodic target must clear a meaningful AUC lift over raw LogReg.
+    End-to-end downstream LogReg AUC: hybrid-augmented LogReg on the periodic target must clear a meaningful AUC lift over raw LogReg.
 
 * TestHybridComboBestBasisWins
-    With spline + Fourier + Hermite all enabled, MRMR picks the best
-    basis per column via MI uplift -- threshold target lifts a spline
-    column, periodic target lifts a Fourier column. Neither basis
-    "wastes a slot" on the wrong signal.
+    With spline + Fourier + Hermite all enabled, MRMR picks the best basis per column via MI uplift -- threshold target lifts a spline column, periodic target lifts
+    a Fourier column. Neither basis "wastes a slot" on the wrong signal.
 
 * TestRecipeReplayNoY
-    ``transform(X, y=shuffled)`` must produce values bit-identical to
-    ``transform(X)`` -- the recipes are pure functions of X.
+    ``transform(X, y=shuffled)`` must produce values bit-identical to ``transform(X)`` -- the recipes are pure functions of X.
 
 * TestDefaultDisabledByteIdentical
-    With ``fe_hybrid_orth_extra_bases=()`` (the default), Layer 23
-    contracts remain unchanged: no spline/fourier columns leak into
-    ``hybrid_orth_features_`` or the transform output.
+    With ``fe_hybrid_orth_extra_bases=()`` (the default), Layer 23 contracts remain unchanged: no spline/fourier columns leak into ``hybrid_orth_features_`` or the
+    transform output.
 """
 
 from __future__ import annotations
@@ -76,9 +61,8 @@ from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 
 
 def _build_threshold(seed: int, n: int = 1500):
-    """``y = sign(x1 - tau)`` with tau at quantile 0.7. Sharp local
-    non-linearity that polynomial bases approximate poorly but a cubic
-    B-spline with a knot near tau captures cleanly.
+    """``y = sign(x1 - tau)`` with tau at quantile 0.7. Sharp local non-linearity that polynomial bases approximate poorly but a cubic B-spline with a knot near tau
+    captures cleanly.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
@@ -99,9 +83,8 @@ def _build_threshold(seed: int, n: int = 1500):
 
 
 def _build_periodic(seed: int, n: int = 1500):
-    """``y = sign(sin(2*pi*x))`` on uniform x in [-1, 1]. Pure periodic
-    signal that polynomial bases CANNOT represent in finite degree.
-    Fourier sin at frequency 1.0 recovers it exactly.
+    """``y = sign(sin(2*pi*x))`` on uniform x in [-1, 1]. Pure periodic signal that polynomial bases CANNOT represent in finite degree. Fourier sin at frequency 1.0
+    recovers it exactly.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.uniform(-1.0, 1.0, size=n)
@@ -141,17 +124,11 @@ def _build_linear(seed: int, n: int = 1200):
 # Contract 1: spline-FE end-to-end on threshold signal
 # ---------------------------------------------------------------------------
 #
-# Note on the column-entry contract: under plug-in MI with quantile binning,
-# raw ``x1`` and ANY deterministic ``f(x1)`` carry the same information about
-# y (data processing inequality, then re-binned at the same nbins). Spline
-# columns therefore can't naturally lift MI above raw on a univariate
-# threshold; the value of spline FE is downstream LogReg / linear-model
-# representation (a linear classifier over spline columns can model the
-# step where a linear classifier over raw x1 can only sigmoid-approximate it).
-# Layer 32 pins the standalone generator emits the columns + the downstream
-# LogReg AUC clears the contract. The MI-uplift entry assertion lives on the
-# Fourier path (Contract 2) where periodic targets confuse quantile binning
-# enough that engineered MI legitimately exceeds raw MI.
+# Note on the column-entry contract: under plug-in MI with quantile binning, raw ``x1`` and ANY deterministic ``f(x1)`` carry the same information about y (data
+# processing inequality, then re-binned at the same nbins). Spline columns therefore can't naturally lift MI above raw on a univariate threshold; the value of
+# spline FE is downstream LogReg / linear-model representation (a linear classifier over spline columns can model the step where a linear classifier over raw x1
+# can only sigmoid-approximate it). Layer 32 pins the standalone generator emits the columns + the downstream LogReg AUC clears the contract. The MI-uplift entry
+# assertion lives on the Fourier path (Contract 2) where periodic targets confuse quantile binning enough that engineered MI legitimately exceeds raw MI.
 
 
 class TestSplineDetectsThreshold:
@@ -159,9 +136,8 @@ class TestSplineDetectsThreshold:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_spline_generator_emits_x1_columns(self, seed):
-        """Standalone generator must emit ``x1__sp*`` columns even when the
-        downstream MI uplift gate ultimately rejects them. The generator
-        contract is the unit of work; gate behaviour is a downstream concern.
+        """Standalone generator must emit ``x1__sp*`` columns even when the downstream MI uplift gate ultimately rejects them. The generator contract is the unit of work;
+        gate behaviour is a downstream concern.
         """
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             generate_extra_basis_features,
@@ -213,6 +189,9 @@ class TestFourierDetectsPeriodic:
             fe_hybrid_orth_extra_bases=("fourier",),
             fe_hybrid_orth_fourier_freqs=(1.0, 2.0),
             fe_hybrid_orth_top_k=8,
+            # the out-of-fold warp E[rank(y) | x1] captures the whole periodic signal in one column, and the redundancy prune then rightly drops the Fourier legs
+            # (seed 7); this contract is about the Fourier basis, so the warp family stays off
+            fe_oof_warp_enable=False,
         )
         m.fit(X, y)
         appended = list(m.hybrid_orth_features_)
@@ -235,14 +214,10 @@ class TestSplineLogRegAUCLift:
 
     @pytest.mark.parametrize("seed", (1, 7))
     def test_box_logreg_auc_lift_via_spline_columns(self, seed):
-        """Box-detector signal ``y = 1 if 0.3 < x1 < 1.2 else 0`` -- a
-        non-monotonic local pattern. Raw linear LogReg on ``x1`` cannot
-        separate the box (one sigmoid sees only one threshold); a linear
-        classifier over cubic B-spline basis columns CAN compose two
-        opposed sigmoids and recover the box. We bypass the MRMR MI-uplift
-        gate (which can't lift spline above raw under quantile binning,
-        per the Contract 1 docstring) by calling the spline generator
-        directly and feeding the augmented frame to LogReg.
+        """Box-detector signal ``y = 1 if 0.3 < x1 < 1.2 else 0`` -- a non-monotonic local pattern. Raw linear LogReg on ``x1`` cannot separate the box (one sigmoid sees
+        only one threshold); a linear classifier over cubic B-spline basis columns CAN compose two opposed sigmoids and recover the box. We bypass the MRMR MI-uplift
+        gate (which can't lift spline above raw under quantile binning, per the Contract 1 docstring) by calling the spline generator directly and feeding the augmented
+        frame to LogReg.
         """
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             generate_extra_basis_features,
@@ -270,9 +245,7 @@ class TestSplineLogRegAUCLift:
         m_raw = LogisticRegression(max_iter=500).fit(Xtr.to_numpy(), ytr)
         auc_raw = roc_auc_score(yte, m_raw.predict_proba(Xte.to_numpy())[:, 1])
 
-        # Spline-augmented LogReg: emit spline cols on training quantiles,
-        # apply the SAME knot vector to test data via recipe replay so
-        # there's no train/test leakage.
+        # Spline-augmented LogReg: emit spline cols on training quantiles, apply the SAME knot vector to test data via recipe replay so there's no train/test leakage.
         eng_tr, meta = generate_extra_basis_features(
             Xtr,
             extra_bases=("spline",),
@@ -294,8 +267,7 @@ class TestSplineLogRegAUCLift:
 
         m_aug = LogisticRegression(max_iter=500).fit(Xtr_aug.to_numpy(), ytr)
         auc_aug = roc_auc_score(yte, m_aug.predict_proba(Xte_aug.to_numpy())[:, 1])
-        # Spline-augmented LogReg must clear a meaningful threshold;
-        # raw is ~0.55 (random-ish on a box), spline should hit 0.85+.
+        # Spline-augmented LogReg must clear a meaningful threshold; raw is ~0.55 (random-ish on a box), spline should hit 0.85+.
         assert auc_aug >= 0.85, f"seed={seed}: spline-augmented LogReg AUC {auc_aug:.3f} should clear 0.85 on box-detector target. raw AUC {auc_raw:.3f}"
         assert (
             auc_aug > auc_raw + 0.12
@@ -318,9 +290,8 @@ class TestFourierLogRegAUCLift:
         Xtr, ytr = X.iloc[:n_train], y.iloc[:n_train]
         Xte, yte = X.iloc[n_train:], y.iloc[n_train:]
 
-        # Raw LogReg on periodic target: linear classifier on x1 cannot
-        # learn y = sign(sin(2*pi*x1)) -- AUC near 0.5 (random) for x1 in
-        # [-1, 1] because the sign flips multiple times within range.
+        # Raw LogReg on periodic target: linear classifier on x1 cannot learn y = sign(sin(2*pi*x1)) -- AUC near 0.5 (random) for x1 in [-1, 1] because the sign flips
+        # multiple times within range.
         m_raw = LogisticRegression(max_iter=500).fit(Xtr.to_numpy(), ytr.to_numpy())
         auc_raw = roc_auc_score(yte.to_numpy(), m_raw.predict_proba(Xte.to_numpy())[:, 1])
 
@@ -363,11 +334,8 @@ class TestHybridComboBestBasisWins:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_periodic_lifts_fourier_not_polynomial(self, seed):
-        """With spline + fourier + hermite all enabled on a periodic target,
-        Fourier wins (only basis that can represent ``sign(sin(2*pi*x))``
-        with finite MI uplift under quantile binning -- polynomial bases
-        and spline both lose to raw under data processing inequality on
-        univariate signals)."""
+        """With spline + fourier + hermite all enabled on a periodic target, Fourier wins (only basis that can represent ``sign(sin(2*pi*x))`` with finite MI uplift under
+        quantile binning -- polynomial bases and spline both lose to raw under data processing inequality on univariate signals)."""
         X, y = _build_periodic(seed)
         m = _make_mrmr(
             fe_hybrid_orth_enable=True,
@@ -377,6 +345,9 @@ class TestHybridComboBestBasisWins:
             fe_hybrid_orth_fourier_freqs=(1.0, 2.0),
             fe_hybrid_orth_spline_knots=7,
             fe_hybrid_orth_top_k=8,
+            # the out-of-fold warp E[rank(y) | x1] captures the whole periodic signal in one column, and the redundancy prune then rightly drops the Fourier legs
+            # (seed 7); this contract is about the Fourier basis, so the warp family stays off
+            fe_oof_warp_enable=False,
         )
         m.fit(X, y)
         appended = list(m.hybrid_orth_features_)
@@ -389,11 +360,9 @@ class TestHybridComboBestBasisWins:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_threshold_signal_does_not_crash(self, seed):
-        """Threshold target: under quantile-MI nothing extra-basis beats raw,
-        but the hybrid pipeline must still complete cleanly with the
-        combined ``("spline", "fourier")`` extra-bases setting. The MRMR
-        fit proceeds without error and the appended set is well-defined
-        (possibly empty -- gates rejected all extra-basis candidates).
+        """Threshold target: under quantile-MI nothing extra-basis beats raw, but the hybrid pipeline must still complete cleanly with the combined ``("spline",
+        "fourier")`` extra-bases setting. The MRMR fit proceeds without error and the appended set is well-defined (possibly empty -- gates rejected all extra-basis
+        candidates).
         """
         X, y = _build_threshold(seed)
         m = _make_mrmr(
@@ -406,8 +375,7 @@ class TestHybridComboBestBasisWins:
             fe_hybrid_orth_top_k=8,
         )
         m.fit(X, y)
-        # No assertion on column composition -- just that fit completed and
-        # the bookkeeping list is well-typed.
+        # No assertion on column composition -- just that fit completed and the bookkeeping list is well-typed.
         assert isinstance(m.hybrid_orth_features_, list)
         # And that transform replays without error.
         out = m.transform(X)
@@ -487,18 +455,15 @@ class TestDefaultDisabledByteIdentical:
         m.fit(X, y)
         # Default extra_bases is empty.
         assert tuple(m.fe_hybrid_orth_extra_bases) == ()
-        # No spline/fourier columns appended -- enforced even if
-        # hybrid_orth_enable were ever flipped on at default config.
+        # No spline/fourier columns appended -- enforced even if hybrid_orth_enable were ever flipped on at default config.
         appended = list(m.hybrid_orth_features_)
-        # At the default config the hybrid-orth stage appends nothing at all (measured on
-        # every seed), so the contract is stated as a list equality: a per-column loop over
-        # an empty list would hold even if a spline/Fourier column did leak.
+        # At the default config the hybrid-orth stage appends nothing at all (measured on every seed), so the contract is stated as a list equality: a per-column loop
+        # over an empty list would hold even if a spline/Fourier column did leak.
         assert [c for c in appended if "__sp" in c or "__sin" in c or "__cos" in c] == [], f"no spline/Fourier column may appear at default config; got {appended}"
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_hybrid_on_extra_bases_empty_no_spline_fourier(self, seed):
-        """With hybrid enabled but extra_bases=(), the polynomial path runs
-        but no spline/fourier columns should appear."""
+        """With hybrid enabled but extra_bases=(), the polynomial path runs but no spline/fourier columns should appear."""
         X, y = _build_linear(seed)
         m = _make_mrmr(
             fe_hybrid_orth_enable=True,
@@ -507,9 +472,8 @@ class TestDefaultDisabledByteIdentical:
         )
         m.fit(X, y)
         appended = list(m.hybrid_orth_features_)
-        # extra_bases=() means the spline/Fourier generators never run; on this plain linear
-        # fixture the polynomial path clears no uplift gate either, so ``appended`` is empty.
-        # Stated as a list equality so the check cannot pass merely by having nothing to loop over.
+        # extra_bases=() means the spline/Fourier generators never run; on this plain linear fixture the polynomial path clears no uplift gate either, so ``appended`` is
+        # empty. Stated as a list equality so the check cannot pass merely by having nothing to loop over.
         assert [c for c in appended if "__sp" in c or "__sin" in c or "__cos" in c] == [], f"extra_bases=() must emit no spline/Fourier column; got {appended}"
 
 
@@ -523,11 +487,9 @@ class TestStandaloneGenerateAndReplay:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_replay_matches_generator(self, seed):
-        """Each emitted column from ``generate_extra_basis_features`` must be reproduced by the
-        matching recipe's apply path to float32 precision (both paths run under
-        ``MLFRAME_CRIT_DTYPE_RELAXED``'s default-on float32 operand cast, see ``_crit_np_dtype``;
-        bit-identical is not the right bar since the replay path is not guaranteed to fuse operations
-        in the same order as the generator)."""
+        """Each emitted column from ``generate_extra_basis_features`` must be reproduced by the matching recipe's apply path to float32 precision (both paths run under
+        ``MLFRAME_CRIT_DTYPE_RELAXED``'s default-on float32 operand cast, see ``_crit_np_dtype``; bit-identical is not the right bar since the replay path is not
+        guaranteed to fuse operations in the same order as the generator)."""
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             generate_extra_basis_features,
             _build_recipe_from_meta,

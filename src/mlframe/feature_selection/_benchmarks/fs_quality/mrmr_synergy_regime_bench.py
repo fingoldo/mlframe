@@ -21,8 +21,7 @@ data is synergistic) is justified. If not, we DO NOT auto-switch and record the 
 DGP
 ---
   SYNERGISTIC (classification): K planted XOR/sign-product PAIRS. Each operand is ~marginally-useless (balanced bits / symmetric
-    sign) but the pair drives y. Plus correlated decoys of ONE operand + mixed-cardinality pure noise. Ground-truth relevant set =
-    all 2K operands.
+    sign) but the pair drives y. Plus correlated decoys of ONE operand + mixed-cardinality pure noise. Ground-truth relevant set = all 2K operands.
   ADDITIVE (classification): K independent main-effect features (linear logit) + correlated decoys + noise. Ground truth = the K
     main effects. This is the regime where plain Fleuret is correct and JMIM may over-select the collinear decoy group.
 

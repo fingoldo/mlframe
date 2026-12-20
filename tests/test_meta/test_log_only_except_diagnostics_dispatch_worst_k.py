@@ -1,11 +1,8 @@
-"""log_only_except wave 1: closes the one genuine gap the fixed scanner heuristic still flags in
-``reporting/diagnostics_dispatch.py`` after the pyutilz scanner fix (bare-function "record" helper
-calls like ``_record(charts, name, ok)`` are now recognised as a real escalation path, which
-cleared 8 of the file's 9 pre-fix findings as false positives). The 9th site
-(``render_split_error_diagnostics``'s ``worst_k_table`` except) genuinely never called
-``_record(...)`` on failure -- every sibling except block in the same function does -- so a caller
-inspecting ``metrics_dict["charts"]["failed"]`` had no way to learn the worst-K table specifically
-failed to render.
+"""log_only_except wave 1: closes the one genuine gap the fixed scanner heuristic still flags in ``reporting/diagnostics_dispatch.py`` after the pyutilz scanner
+fix (bare-function "record" helper calls like ``_record(charts, name, ok)`` are now recognised as a real escalation path, which cleared 8 of the file's 9
+pre-fix findings as false positives). The 9th site (``render_split_error_diagnostics``'s ``worst_k_table`` except) genuinely never called ``_record(...)`` on
+failure -- every sibling except block in the same function does -- so a caller inspecting ``metrics_dict["charts"]["failed"]`` had no way to learn the worst-K
+table specifically failed to render.
 """
 
 from __future__ import annotations

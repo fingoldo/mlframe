@@ -1,16 +1,14 @@
 """A4-5 adaptive_n_trials (BorutaShap) -- cheap falsifiable speed-lever test.
 
 PRODUCTION FACT (read-only from boruta_shap/_fit_explain.py):
-  BorutaShap ALREADY early-terminates: each trial accumulates per-feature ``hits`` and runs the
-  binomial H0 test (n=trial, p=0.5); the loop BREAKS once every feature is decided (zero tentative)
-  -- ``n_trials_run_`` records the actual count. So "stop trials by binomial convergence" is LARGELY
-  ALREADY SHIPPED (the tracker QUEUE note flagged exactly this: "early-stop may already harvest it").
+  BorutaShap ALREADY early-terminates: each trial accumulates per-feature ``hits`` and runs the binomial H0 test (n=trial, p=0.5); the loop BREAKS once every
+  feature is decided (zero tentative) -- ``n_trials_run_`` records the actual count. So "stop trials by binomial convergence" is LARGELY ALREADY SHIPPED (the
+  tracker QUEUE note flagged exactly this: "early-stop may already harvest it").
 
 A4-5's ONLY remaining marginal value vs the shipped stop: the existing stop requires ALL features
-  decided (tentative == 0). If a STABLE TENTATIVE TAIL exists -- features whose binomial p-value sits
-  permanently between the accept and reject thresholds and will NEVER resolve within n_trials -- the
-  prod loop runs to the full n_trials cap for nothing. A4-5 would detect "the accepted/rejected SET has
-  not changed for W trials AND every still-tentative feature is provably unresolvable soon" and stop.
+  decided (tentative == 0). If a STABLE TENTATIVE TAIL exists -- features whose binomial p-value sits permanently between the accept and reject thresholds and
+  will NEVER resolve within n_trials -- the prod loop runs to the full n_trials cap for nothing. A4-5 would detect "the accepted/rejected SET has not changed for
+  W trials AND every still-tentative feature is provably unresolvable soon" and stop.
 
 FALSIFIABLE QUESTIONS (the whole idea lives or dies on these):
   Q1. Does prod's all-decided stop already fire WELL BEFORE n_trials on these beds? If it always stops
@@ -21,10 +19,9 @@ FALSIFIABLE QUESTIONS (the whole idea lives or dies on these):
       at a DECISION-EQUIVALENT accepted set (Jaccard ~ 1.0)?
 
 METHOD (cheap, fit-once): run prod BorutaShap once at a HIGH n_trials cap with verbose history; the
-  class stores ``history_hits_`` (cumulative hits per trial). Replay the exact prod decision rule
-  (binomial H0 + Bonferroni, test_features) offline per trial to reconstruct the accepted/tentative
-  trajectory, find prod's actual all-decided stop trial, and the A4-5 stop trial (accepted set stable
-  for W). Compare accepted-set Jaccard(A4-5 stop vs full-cap) and trial savings. No extra model fits.
+  class stores ``history_hits_`` (cumulative hits per trial). Replay the exact prod decision rule (binomial H0 + Bonferroni, test_features) offline per trial to
+  reconstruct the accepted/tentative trajectory, find prod's actual all-decided stop trial, and the A4-5 stop trial (accepted set stable for W). Compare
+  accepted-set Jaccard(A4-5 stop vs full-cap) and trial savings. No extra model fits.
 """
 from __future__ import annotations
 from mlframe.feature_selection._benchmarks.fs_hybrid._bench_out import bench_out
@@ -57,9 +54,8 @@ def replay_decisions(history_hits, n_cols, pvalue=0.05):
 
     history_hits[t] = cumulative hits after trial t (row 0 is the zeros seed -> trials are rows 1..T).
     Returns per-trial (accepted_set, rejected_set, tentative_count) lists using the EXACT prod rule:
-    binomial H0 (greater -> accept, less -> reject), Bonferroni-correct over n_cols, threshold < pvalue,
-    accumulated across trials (prod appends to accepted_columns/rejected_columns lists -> a feature stays
-    accepted/rejected once it ever crosses).
+    binomial H0 (greater -> accept, less -> reject), Bonferroni-correct over n_cols, threshold < pvalue, accumulated across trials (prod appends to
+    accepted_columns/rejected_columns lists -> a feature stays accepted/rejected once it ever crosses).
     """
     acc_cum, rej_cum = set(), set()
     traj = []
@@ -95,10 +91,9 @@ def a45_stop_trial(traj, W=10):
 
 
 def a45_stop_safe(traj, hist_hits, n_cols, W=20, margin=0.15, pvalue=0.05):
-    """SAFER A4-5 stop: require (a) accepted set unchanged for W trials AND (b) NO still-tentative feature
-    is within ``margin`` of either binomial threshold (i.e. no feature is about to cross). The naive W=10
-    rule fired on hard_synth's transient plateau while weak features were still slowly crossing; gating on
-    'no tentative feature near a decision boundary' prevents stopping mid-convergence."""
+    """SAFER A4-5 stop: require (a) accepted set unchanged for W trials AND (b) NO still-tentative feature is within ``margin`` of either binomial threshold (i.e. no
+    feature is about to cross). The naive W=10 rule fired on hard_synth's transient plateau while weak features were still slowly crossing; gating on 'no tentative
+    feature near a decision boundary' prevents stopping mid-convergence."""
     stable = 0
     for t in range(1, len(traj)):
         acc, rej, _ = traj[t]

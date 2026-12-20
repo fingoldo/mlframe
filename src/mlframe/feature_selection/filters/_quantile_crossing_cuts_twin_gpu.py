@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from ._gpu_policy import cuda_available_for_run, gpu_globally_disabled
 from ._gpu_bitonic_rank import pad_rows, sort_rows
@@ -56,7 +57,7 @@ def quantile_crossing_cuts_dev(n: int, n_bins: int, x: np.ndarray) -> "tuple | N
 
     # Intentional float64: the column is compared at double precision, as the host path is
     xh = np.asarray(x, dtype=np.float64).ravel()
-    if xh.size != int(n) or int(n_bins) < 2 or int(n) < int(n_bins) or not np.isfinite(xh).all():
+    if xh.size != int(n) or int(n_bins) < 2 or int(n) < int(n_bins) or not all_finite(xh):
         return None
     K = _mods(cp)
     M, _lens, N = pad_rows(cp, [xh])

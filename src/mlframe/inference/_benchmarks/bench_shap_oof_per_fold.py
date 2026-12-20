@@ -5,12 +5,11 @@ SHAP work). The proposed optimization computes SHAP only on the fold's X_test an
 
 Two things measured here:
 
-1. IDENTITY PROBE - does ``shap.Explainer(model)`` WITHOUT a background ``data=`` argument
-   produce bit-identical SHAP values for a subset of rows whether explained alone or sliced out of the full-X result?
-   The active prod code passes NO background set, so the only correctness question for the COMPUTE side is whether
-   the row set passed to ``explainer(...)`` influences the per-row values (it must not, for a tree explainer that
-   uses the model's own path-coverage as the reference). If bit-identical, restricting the COMPUTE to X_test is a
-   clean win FOR THE COMPUTE - but note the RETURN CONTRACT still changes (see the module docstring of the test).
+1. IDENTITY PROBE - does ``shap.Explainer(model)`` WITHOUT a background ``data=`` argument produce bit-identical SHAP values for a subset of rows whether
+   explained alone or sliced out of the full-X result? The active prod code passes NO background set, so the only correctness question for the COMPUTE side is
+   whether the row set passed to ``explainer(...)`` influences the per-row values (it must not, for a tree explainer that uses the model's own path-coverage as the
+   reference). If bit-identical, restricting the COMPUTE to X_test is a clean win FOR THE COMPUTE - but note the RETURN CONTRACT still changes (see the module
+   docstring of the test).
 
 2. TIMING - OLD (explain full X per fold) vs NEW (explain only X_test per fold) wall time, best-of-N, warmed.
 

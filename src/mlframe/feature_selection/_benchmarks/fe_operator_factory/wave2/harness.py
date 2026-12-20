@@ -64,8 +64,11 @@ def leak_ablation(sets_ab: dict, ya: np.ndarray, yb_: np.ndarray, models: dict |
 
 
 def replay_proof(recipe: dict, replay_fn, XB: np.ndarray, ref: np.ndarray, rng) -> dict:
-    """Prove ``replay_fn(recipe, X)`` is a pure function of X: (1) equals the fit-time column ``ref`` computed by the fitting code path, (2) survives a JSON round trip,
-    (3) identical through a DataFrame addressed by column name, (4) row-permutation equivariant, (5) single-row batches agree with the full batch. Returns booleans.
+    """Prove ``replay_fn(recipe, X)`` is a pure function of X: (1) ``replay_deterministic``, a repeat replay of the same frame equals the reference
+    column ``ref`` the caller supplies. The fit-time column lives on the fit half and is out-of-fold, so no independent reference exists on the
+    held-out half; ``run_ops`` therefore passes a second replay call and this field checks determinism only, not agreement with fit-time values,
+    (2) survives a JSON round trip, (3) identical through a DataFrame addressed by column name, (4) row-permutation equivariant, (5) single-row
+    batches agree with the full batch. Returns booleans.
     """
     base = replay_fn(recipe, XB)
     rj = json.loads(json.dumps(recipe))
@@ -76,7 +79,7 @@ def replay_proof(recipe: dict, replay_fn, XB: np.ndarray, ref: np.ndarray, rng) 
     perm = rng.permutation(len(XB))
     idx = rng.choice(len(XB), 5, replace=False)
     return {
-        "matches_fit_path": bool(np.allclose(base, ref, rtol=0, atol=1e-12)),
+        "replay_deterministic": bool(np.allclose(base, ref, rtol=0, atol=1e-12)),
         "json_roundtrip": bool(np.array_equal(replay_fn(rj, XB), base)),
         "dataframe_by_name": bool(np.array_equal(replay_fn(rn, df), base)),
         "row_perm_equivariant": bool(np.array_equal(replay_fn(recipe, XB[perm]), base[perm])),

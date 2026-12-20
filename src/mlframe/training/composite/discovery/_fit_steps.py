@@ -6,6 +6,7 @@ import logging
 import os
 import threading
 from timeit import default_timer as timer
+import functools
 from typing import Any
 
 import numpy as np
@@ -28,12 +29,9 @@ from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
-# Sentinel base key for the dedicated UNARY (``requires_base=False``)
-# evaluation context. Unary transforms ignore the base column entirely, so they
-# are scored ONCE against the FULL feature matrix (no base dropped) rather than
-# bound to an arbitrary first base. The empty string is also the
-# ``CompositeTargetEstimator`` default ``base_column`` for base-less specs, and
-# ``compose_target_name(..., base="")`` renders the base-free 2-segment name.
+# Sentinel base key for the dedicated UNARY (``requires_base=False``) evaluation context. Unary transforms ignore the base column entirely, so they are scored
+# ONCE against the FULL feature matrix (no base dropped) rather than bound to an arbitrary first base. The empty string is also the ``CompositeTargetEstimator``
+# default ``base_column`` for base-less specs, and ``compose_target_name(..., base="")`` renders the base-free 2-segment name.
 _UNARY_BASE_SENTINEL = ""
 
 
@@ -45,10 +43,9 @@ def _apply_honest_holdout_stages(self, df, target_col, kept_specs, usable_featur
     """
     # Honest-holdout OOS predictive-error gate. MI (and the MI-based honest re-score below) is
     # monotone-invariant, so a spec can raise MI while WORSENING the y-scale OOS RMSE (canonical case:
-    # a ratio dividing by a small noisy base amplifies noise). Replicate the real prediction objective
-    # on the never-touched holdout with a tiny model and DROP specs whose y-scale holdout RMSE loses to
-    # raw y. This is the only OOS predictive gate on the ``screening="mi"`` path. Runs before the MI
-    # re-score so the heavier per-spec MI pass only touches survivors (``honest_rmse_gate_enabled``).
+    # a ratio dividing by a small noisy base amplifies noise). Replicate the real prediction objective on the never-touched holdout with a tiny model and DROP specs
+    # whose y-scale holdout RMSE loses to raw y. This is the only OOS predictive gate on the ``screening="mi"`` path. Runs before the MI re-score so the heavier
+    # per-spec MI pass only touches survivors (``honest_rmse_gate_enabled``).
     if kept_specs and getattr(self.config, "honest_rmse_gate_enabled", True):
         from ._honest_rmse_gate import apply_honest_rmse_gate
 
@@ -110,17 +107,14 @@ def _evaluate_work_items(self, base_candidates, _base_contexts, _skip_right_tail
                 if transform_name in _unary_evaluated:
                     continue
                 _unary_evaluated.add(transform_name)
-                # Score the unary against the FULL-X sentinel context, not the
-                # current loop's ``base``. Fall back to the real base only if
-                # the sentinel context could not be built (degenerate empty
-                # feature matrix) so the unary still gets evaluated.
+                # Score the unary against the FULL-X sentinel context, not the current loop's ``base``. Fall back to the real base only if the sentinel context could not be built
+                # (degenerate empty feature matrix) so the unary still gets evaluated.
                 _unary_base = _UNARY_BASE_SENTINEL if _unary_context_available else base
                 _work_items.append((_unary_base, transform_name, transform))
                 continue
             _work_items.append((base, transform_name, transform))
 
-    # A base's gathered matrices live from its first scored transform to its last: the work list is in base order, so
-    # only the bases in flight hold copies.
+    # A base's gathered matrices live from its first scored transform to its last: the work list is in base order, so only the bases in flight hold copies.
     _pending: dict = {}
     for _b, _tn, _t in _work_items:
         _pending[_b] = _pending.get(_b, 0) + 1
@@ -137,17 +131,11 @@ def _evaluate_work_items(self, base_candidates, _base_contexts, _skip_right_tail
             if _last:
                 release_context_matrices(_base_contexts[_b])
 
-    # Single parallel dispatch over the flat
-    # ``_work_items`` list. Joblib preserves input order so
-    # ``candidates`` ends up in (base, transform) iteration order
-    # identical to the legacy nested-loop serial path. joblib
-    # threading backend keeps closure capture cheap (no pickling),
-    # which is critical for the large ``x_remaining_matrix`` /
-    # ``_x_prebinned`` arrays the body reads. Most of the compute
-    # (transform.fit / transform.forward / _mi_to_target_prebinned
-    # / bootstrap MI loop) is numpy / numba which releases the GIL,
-    # so threading scales close to linearly up to cpu_count.
-    # 0 = auto: cap at the number of work items and cpu_count. 1 = serial.
+    # Single parallel dispatch over the flat ``_work_items`` list. Joblib preserves input order so ``candidates`` ends up in (base, transform) iteration order
+    # identical to the legacy nested-loop serial path. joblib threading backend keeps closure capture cheap (no pickling), which is critical for the large
+    # ``x_remaining_matrix`` / ``_x_prebinned`` arrays the body reads. Most of the compute (transform.fit / transform.forward / _mi_to_target_prebinned / bootstrap MI
+    # loop) is numpy / numba which releases the GIL, so threading scales close to linearly up to cpu_count. 0 = auto: cap at the number of work items and cpu_count. 1
+    # = serial.
     _n_jobs_raw = getattr(self.config, "discovery_n_jobs", 0)
     _n_jobs_raw = 1 if _n_jobs_raw is None else int(_n_jobs_raw)
     if _n_jobs_raw == 0:
@@ -172,17 +160,13 @@ def _mi_y_baseline(self, *, x_prebinned, per_feat_y_full, surviving_orig_idx, ba
     """MI(y, X_remaining) for one base, over exactly the columns MI(T, X_remaining) will see."""
     if x_prebinned is not None:
         if per_feat_y_full is not None and surviving_orig_idx is not None:
-            # Aggregate over exactly the columns MI(T, X) sees: the base dropped AND the near-duplicates the dedup pruned.
-            # Averaging MI(y, X) over every column let a high-MI duplicate block inflate mi_y and bias mi_gain low for
-            # the bases the dedup exists for (the knn branch below was already pruned in lockstep).
+            # Aggregate over exactly the columns MI(T, X) sees: the base dropped AND the near-duplicates the dedup pruned. Averaging MI(y, X) over every column let a high-MI
+            # duplicate block inflate mi_y and bias mi_gain low for the bases the dedup exists for (the knn branch below was already pruned in lockstep).
             return _aggregate_mi_per_feature(per_feat_y_full[surviving_orig_idx], mi_aggregation)
         elif per_feat_y_full is not None and base in col_index:
-            # Decompose: aggregate the precomputed per-feature MI over all
-            # features except the base column (bit-identical to re-MI'ing
-            # x_remaining vs y, since per-feature MI is base-invariant). The
-            # exclude-aware aggregate masks out the base entry in place, so
-            # no per-base (n, F-1) np.delete copy is materialised for the
-            # baseline -- only the held-alive transform-consumer matrices remain.
+            # Decompose: aggregate the precomputed per-feature MI over all features except the base column (bit-identical to re-MI'ing x_remaining vs y, since per-feature MI
+            # is base-invariant). The exclude-aware aggregate masks out the base entry in place, so no per-base (n, F-1) np.delete copy is materialised for the baseline --
+            # only the held-alive transform-consumer matrices remain.
             return _aggregate_mi_per_feature_excluding(
                 per_feat_y_full,
                 mi_aggregation,
@@ -200,10 +184,9 @@ def _mi_y_baseline(self, *, x_prebinned, per_feat_y_full, surviving_orig_idx, ba
                 **mi_kwargs,
             )
     elif per_feat_y_knn_full is not None and surviving_orig_idx is not None:
-        # knn baseline from the precomputed base-invariant per-feature vector: aggregate over the surviving
-        # original-column indices. Bit-identical to _mi_to_target(x_remaining_matrix, y_screen, knn) -- the same
-        # set of single-column MI(y, x_j) values (each on its own per-pair-finite rows), aggregated in the same
-        # mean/sum reduction -- without re-running ~50 Kraskov estimators per base.
+        # knn baseline from the precomputed base-invariant per-feature vector: aggregate over the surviving original-column indices. Bit-identical to
+        # _mi_to_target(x_remaining_matrix, y_screen, knn) -- the same set of single-column MI(y, x_j) values (each on its own per-pair-finite rows), aggregated in the
+        # same mean/sum reduction -- without re-running ~50 Kraskov estimators per base.
         return _aggregate_mi_per_feature(
             per_feat_y_knn_full[surviving_orig_idx],
             mi_aggregation,
@@ -239,6 +222,11 @@ def _point_mass_skips_logged(y_train) -> set:
     return set(_skip_curved)
 
 
+def _lazy_screen_column(df: Any, names: list, rows: Any, j: int) -> np.ndarray:
+    """Read lazy column ``j`` from the frame for the L-22 carry-test."""
+    return _extract_column_array(df, names[j], rows=rows)
+
+
 def _reason_from_ledger(self, spec_name: Any) -> str:
     """The rejecting stage and reason the ledger recorded last for ``spec_name``, or the list of gates when it recorded none.
 
@@ -270,13 +258,9 @@ def _fit_step1_strict_no_op(self, st, df, train_idx):
             _drop_idx: int | list[int] = st._col_index[base] if base in st._col_index else [st._col_index[c] for c in _dropped]
             st._x_prebinned = np.delete(st._full_x_prebinned, _drop_idx, axis=1) if st._full_x_prebinned is not None else None
             if st._use_lazy_prebin:
-                # No float plane on the lazy path -- the base-dropped float matrix
-                # is never read by the bin-estimator eval (it consumes only the
-                # prebinned codes). Carry a zero-row float32 proxy of the right
-                # WIDTH so the ``x_remaining_matrix.shape[1]`` index/empty checks
-                # and the eval body's shape reads stay correct without allocating
-                # the (n, F-1) plane. Dedup reads the streamed Gram, not these
-                # values.
+                # No float plane on the lazy path -- the base-dropped float matrix is never read by the bin-estimator eval (it consumes only the prebinned codes). Carry a
+                # zero-row float32 proxy of the right WIDTH so the ``x_remaining_matrix.shape[1]`` index/empty checks and the eval body's shape reads stay correct without
+                # allocating the (n, F-1) plane. Dedup reads the streamed Gram, not these values.
                 _rem_cols = st._x_prebinned.shape[1] if st._x_prebinned is not None else 0
                 st.x_remaining_matrix = np.empty((0, _rem_cols), dtype=np.float32)
             else:
@@ -318,6 +302,20 @@ def _fit_step1_strict_no_op(self, st, df, train_idx):
                     st._x_prebinned = st._x_prebinned[:, _carry_keep]
                 _surviving_orig_idx = _surviving_orig_idx[_carry_keep]
                 _ctx_keep = _carry_keep if _ctx_keep is None else compose_keep(_ctx_keep, _carry_keep)
+        elif st._use_lazy_prebin and _surviving_orig_idx is not None and len(_surviving_orig_idx) > 0 and len(st.train_idx_screen) == base_screen.shape[0]:
+            # The same L-22 test on the lazy path, one column at a time from the frame (no float plane is ever built), so the
+            # surviving columns, and hence the MI baseline and mi_gain, match the eager path's.
+            _lazy_names = [st._usable_features_list[i] for i in _surviving_orig_idx]
+            _rows_screen = st.train_idx_screen
+            _carry_keep = base_carrying_keep_mask(
+                None, base_screen, nbins=int(self.config.mi_nbins), n_cols=len(_lazy_names),
+                column=functools.partial(_lazy_screen_column, df, _lazy_names, _rows_screen),
+            )
+            if _carry_keep.any() and not _carry_keep.all():
+                if st._x_prebinned is not None:
+                    st._x_prebinned = st._x_prebinned[:, _carry_keep]
+                _surviving_orig_idx = _surviving_orig_idx[_carry_keep]
+                _ctx_keep = _carry_keep if _ctx_keep is None else compose_keep(_ctx_keep, _carry_keep)
         if st.x_remaining_matrix.shape[1] == 0:
             continue
         _mi_kwargs: dict[str, Any] = dict(
@@ -345,15 +343,10 @@ def _fit_step1_strict_no_op(self, st, df, train_idx):
             _mi_y_compare_memo_lock=threading.Lock(),
         )
 
-    # Dedicated UNARY context (full feature matrix, sentinel base) so unary
-    # (``requires_base=False``) transforms are scored ONCE against full X and
-    # their mi_gain is invariant to auto-base ranking order. Built in the
-    # ``_eval`` sibling to keep this module under the LOC threshold; see
-    # ``build_unary_base_context`` for the full rationale.
-    # On the lazy path the float plane is None; the unary context (bin
-    # estimator) reads ``full_x_matrix`` only for its ``.shape[1]`` width guard
-    # and the dead ``x_remaining_matrix`` store, so hand it a zero-row proxy of
-    # the full column count -- never read for values on this gate.
+    # Dedicated UNARY context (full feature matrix, sentinel base) so unary (``requires_base=False``) transforms are scored ONCE against full X and their mi_gain is
+    # invariant to auto-base ranking order. Built in the ``_eval`` sibling to keep this module under the LOC threshold; see ``build_unary_base_context`` for the full
+    # rationale. On the lazy path the float plane is None; the unary context (bin estimator) reads ``full_x_matrix`` only for its ``.shape[1]`` width guard and the
+    # dead ``x_remaining_matrix`` store, so hand it a zero-row proxy of the full column count -- never read for values on this gate.
     st._unary_full_x = st._full_x_matrix
 
 
@@ -387,13 +380,10 @@ def _fit_step2_full_column_count(self, st, train_idx, target_col, df):
             _ctx["_full_views"] = st._full_views
             _ctx["_matrices_lock"] = threading.Lock()
 
-    # Build flat (base, transform_name, transform) work list. Base-dependent
-    # transforms iterate per base normally. Unary (``requires_base=False``)
-    # transforms route to the dedicated ``_UNARY_BASE_SENTINEL`` context exactly
-    # ONCE (full-X scoring, base-free name) instead of being bound to whichever
-    # real base they happened to pair with first. ``_unary_evaluated`` still
-    # dedups so each unary appears once. Keeping the build serial outside the
-    # parallel dispatch preserves deterministic (base, transform) ordering.
+    # Build flat (base, transform_name, transform) work list. Base-dependent transforms iterate per base normally. Unary (``requires_base=False``) transforms route to
+    # the dedicated ``_UNARY_BASE_SENTINEL`` context exactly ONCE (full-X scoring, base-free name) instead of being bound to whichever real base they happened to pair
+    # with first. ``_unary_evaluated`` still dedups so each unary appears once. Keeping the build serial outside the parallel dispatch preserves deterministic (base,
+    # transform) ordering.
     st._unary_context_available = _UNARY_BASE_SENTINEL in st._base_contexts
     st._skip_right_tail = left_skewed_right_tail_skips(st.y_train)
     if st._skip_right_tail:
@@ -410,9 +400,8 @@ def _fit_step2_full_column_count(self, st, train_idx, target_col, df):
     if st._ram_profiler_on:
         _phase_ram_report(st._ram_state, "transforms_evaluated")
 
-    # FDR control + eps_mi_gain gate + top-k sort + alpha-drift gate + linear_residual/diff
-    # collapse + structural-fragility gate (lifted to ``_filter_and_gate`` to keep this file
-    # under the monolith threshold).
+    # FDR control + eps_mi_gain gate + top-k sort + alpha-drift gate + linear_residual/diff collapse + structural-fragility gate (lifted to ``_filter_and_gate`` to
+    # keep this file under the monolith threshold).
     from mlframe.training.composite.discovery._filter_and_gate import filter_sort_and_gate_candidates
 
     st.kept_specs = filter_sort_and_gate_candidates(
@@ -420,10 +409,8 @@ def _fit_step2_full_column_count(self, st, train_idx, target_col, df):
         extract_column_array=_extract_column_array,
     )
 
-    # Phase B: tiny-model rerank. Re-rank the MI-survivors by
-    # CV-RMSE on the y-scale (the actual prediction objective).
-    # Skip when ``screening == "mi"`` -- callers who want only
-    # MI ranking pay zero rerank cost.
+    # Phase B: tiny-model rerank. Re-rank the MI-survivors by CV-RMSE on the y-scale (the actual prediction objective). Skip when ``screening == "mi"`` -- callers who
+    # want only MI ranking pay zero rerank cost.
     if st.kept_specs and self.config.screening in ("tiny_model", "hybrid") and self.config.tiny_screening_models in ("single_lgbm", "per_family"):
         st.kept_specs = self._tiny_model_rerank(
             kept_specs=st.kept_specs,
@@ -444,8 +431,7 @@ def _fit_step2_full_column_count(self, st, train_idx, target_col, df):
             raise RuntimeError(msg)
         logger.warning("%s (fail_on_no_gain=%r)", msg, mode)
 
-    # Multi-base forward-stepwise auto-promotion of linear_residual specs; carved to
-    # ``_fit_multibase`` to keep this module under the 1k-LOC monolith threshold.
+    # Multi-base forward-stepwise auto-promotion of linear_residual specs; carved to ``_fit_multibase`` to keep this module under the 1k-LOC monolith threshold.
     st._kept_specs_before_multibase = st.kept_specs
     st.kept_specs = apply_multi_base_forward_stepwise(self, st.kept_specs, df, target_col, train_idx, st.y_train)
     if st.kept_specs is not st._kept_specs_before_multibase and st._ram_profiler_on:
@@ -465,20 +451,18 @@ def _fit_step3_opt_discovery_steps(self, st, df, target_col, train_idx, val_df, 
         st.kept_specs = list(st.kept_specs) + list(_extra) if _extra else st.kept_specs
         if st._ram_profiler_on:
             _phase_ram_report(st._ram_state, "opt_in_steps_done")
-        # Re-run the structural-fragility gate on the auto-chain-DISCOVERED specs: the early pass (before the rerank)
-        # could not see them (auto_chain surfaces chains only here), so a base-additive chain like
-        # ``chain_monotonic_residual_yj`` on a per-group-level base slipped through to the val-split gate, which
-        # (val != test) let it survive and collapse to R^2<0 on test. This pass is idempotent for the already-passed
-        # specs and cheap (30k sample); it runs only when auto-chain actually appended new specs.
+        # Re-run the structural-fragility gate on the auto-chain-DISCOVERED specs: the early pass (before the rerank) could not see them (auto_chain surfaces chains only
+        # here), so a base-additive chain like ``chain_monotonic_residual_yj`` on a per-group-level base slipped through to the val-split gate, which (val != test) let it
+        # survive and collapse to R^2<0 on test. This pass is idempotent for the already-passed specs and cheap (30k sample); it runs only when auto-chain actually
+        # appended new specs.
         if _extra and st.kept_specs and getattr(self.config, "structural_fragility_gate_enabled", True):
             from mlframe.training.composite.discovery._yscale_holdout_gate import apply_structural_fragility_gate
 
             st.kept_specs = apply_structural_fragility_gate(self, df, st.kept_specs, train_idx, st.y_full)
 
-    # y-scale group-aware holdout gate. Drop specs whose predict-T -> invert-to-y pipeline collapses
-    # on a group-disjoint holdout (the prod failure the forward-only MI / i.i.d. honest-holdout never
-    # sees). No-op without group ids. Runs BEFORE the honest re-score so the (heavier) MI re-score only
-    # touches survivors. (The structural-fragility gate now runs earlier, before the tiny-rerank.)
+    # y-scale group-aware holdout gate. Drop specs whose predict-T -> invert-to-y pipeline collapses on a group-disjoint holdout (the prod failure the forward-only MI
+    # / i.i.d. honest-holdout never sees). No-op without group ids. Runs BEFORE the honest re-score so the (heavier) MI re-score only touches survivors. (The
+    # structural-fragility gate now runs earlier, before the tiny-rerank.)
     if st.kept_specs and getattr(self.config, "yscale_holdout_gate_enabled", True):
         from mlframe.training.composite.discovery._yscale_holdout_gate import apply_yscale_holdout_gate
 
@@ -537,17 +521,11 @@ def _fit_step3_opt_discovery_steps(self, st, df, target_col, train_idx, val_df, 
                     _drift_threshold,
                 )
 
-    # Reconcile the report ``kept`` flag against the FINAL surviving specs.
-    # ``entry['kept']`` is stamped True at the eps_mi_gain gate, but the specs
-    # then pass through top_k_after_mi trim, the alpha-drift gate, the
-    # linear_residual->diff collapse, the tiny-model rerank, and multi-base
-    # name-swaps -- none of which write back to the candidate entries. Without
-    # this pass ``report()`` claims kept=True for specs that were actually
-    # dropped (or renamed) downstream, contradicting its "all evaluated
-    # candidates with their final disposition" contract. Reconcile by spec name
-    # against ``kept_specs``; a multi-base upgrade swaps a seed
-    # ``linear_residual`` for a ``linear_residual_multi`` of a NEW name, so its
-    # seed entry is recorded as upgraded (not silently dropped).
+    # Reconcile the report ``kept`` flag against the FINAL surviving specs. ``entry['kept']`` is stamped True at the eps_mi_gain gate, but the specs then pass through
+    # top_k_after_mi trim, the alpha-drift gate, the linear_residual->diff collapse, the tiny-model rerank, and multi-base name-swaps -- none of which write back to
+    # the candidate entries. Without this pass ``report()`` claims kept=True for specs that were actually dropped (or renamed) downstream, contradicting its "all
+    # evaluated candidates with their final disposition" contract. Reconcile by spec name against ``kept_specs``; a multi-base upgrade swaps a seed
+    # ``linear_residual`` for a ``linear_residual_multi`` of a NEW name, so its seed entry is recorded as upgraded (not silently dropped).
     st._final_kept_names = {getattr(s, "name", None) for s in st.kept_specs}
 
 
@@ -561,8 +539,7 @@ def _fit_step4_seed_entry_recorded(self, st):
         if _ename in st._final_kept_names:
             _entry["kept"] = True
             continue
-        # Spec did NOT survive to the final set. Flip kept and record why,
-        # unless the eps gate already rejected it (kept was never set True).
+        # Spec did NOT survive to the final set. Flip kept and record why, unless the eps gate already rejected it (kept was never set True).
         if _entry.get("kept"):
             if _espec.transform_name == "linear_residual" and _espec.base_column in st._multi_seed_primaries:
                 _entry["reason"] = "upgraded into a linear_residual_multi spec " "(multi-base forward-stepwise)"

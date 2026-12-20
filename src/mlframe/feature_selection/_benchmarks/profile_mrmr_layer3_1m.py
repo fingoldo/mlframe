@@ -1,13 +1,9 @@
-"""cProfile audit of MRMR.fit on a 1M-row / 30-feature dataset after
-Layer 3 (commit 57f772c + b844214 + 033941b) is wired in as default.
+"""cProfile audit of MRMR.fit on a 1M-row / 30-feature dataset after Layer 3 (commit 57f772c + b844214 + 033941b) is wired in as default.
 
 Goal: find the NEXT CUDA acceleration target. Layer 1 (threading
-backend) + Layer 2 (batch_pair_mi_prange njit kernel) + Layer 3
-(numba.cuda + cupy size-aware dispatcher) plus the transparent
-mi_direct_gpu -> mi_direct_gpu_batched routing at npermutations>=32
-already cover the biggest historical hotspots. This profile measures
-what's left and prints the top 30 by cumulative time so the next
-optimization wave can be sized concretely.
+backend) + Layer 2 (batch_pair_mi_prange njit kernel) + Layer 3 (numba.cuda + cupy size-aware dispatcher) plus the transparent mi_direct_gpu ->
+mi_direct_gpu_batched routing at npermutations>=32 already cover the biggest historical hotspots. This profile measures what's left and prints the top 30 by
+cumulative time so the next optimization wave can be sized concretely.
 
 Run::
 
@@ -15,8 +11,7 @@ Run::
         -m mlframe.feature_selection._benchmarks.profile_mrmr_layer3_1m
 
 Output: stdout summary + optionally pstats dump (saved next to the
-script under ``_results/profile_mrmr_layer3_1m_<timestamp>.pstats`` if
-the directory exists).
+script under ``_results/profile_mrmr_layer3_1m_<timestamp>.pstats`` if the directory exists).
 """
 from __future__ import annotations
 
@@ -55,9 +50,8 @@ def main() -> None:
     # Import after build so import-time JIT compiles don't enter the profile.
     from mlframe.feature_selection.filters.mrmr import MRMR
 
-    # fe_npermutations=50 triggers the mi_direct -> mi_direct_gpu transparent
-    # route (gated on npermutations>=32 to amortise the H2D copy). At 10 the
-    # gate stays closed and the CPU shuffle_arr path runs as before.
+    # fe_npermutations=50 triggers the mi_direct -> mi_direct_gpu transparent route (gated on npermutations>=32 to amortise the H2D copy). At 10 the gate stays closed
+    # and the CPU shuffle_arr path runs as before.
     selector = MRMR(
         fe_max_steps=1,
         fe_ntop_features=10,
@@ -66,8 +60,7 @@ def main() -> None:
         verbose=0,
     )
 
-    # Warm-up: trigger numba + CuPy JIT compilation outside the profile so
-    # the profile measures steady-state work, not first-call compile costs.
+    # Warm-up: trigger numba + CuPy JIT compilation outside the profile so the profile measures steady-state work, not first-call compile costs.
     print("warming JIT caches (first call) ...")
     t_warm = time.perf_counter()
     try:
@@ -79,9 +72,8 @@ def main() -> None:
     except ImportError:
         pass
     _warm_X, _warm_y = _build_frame(2000, n_features, seed)
-    # fe_npermutations=64 forces the GPU route (>=32 threshold from commit
-    # ba78f04). Without this the warm-up never exercises mi_direct_gpu and
-    # the profiled run pays the cold-start sub-kernel compiles.
+    # fe_npermutations=64 forces the GPU route (>=32 threshold from commit ba78f04). Without this the warm-up never exercises mi_direct_gpu and the profiled run pays
+    # the cold-start sub-kernel compiles.
     MRMR(
         fe_max_steps=1, fe_ntop_features=4, fe_npermutations=64,
         random_seed=seed, verbose=0,

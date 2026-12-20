@@ -29,7 +29,7 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"n={n:>9} segment_frac={segment_frac:>4} n_calls={n_calls:>5} blend_weight=0.0 (hard cutover) -> {wall * 1000:9.2f} ms")
 
-    # Soft-blend path (blend_weight != 0.0) does one extra argsort(argsort(...)) pass over the segment for the
+    # Soft-blend path (blend_weight != 0.0) does one extra rank pass (argsort + scatter) over the segment for the
     # main-model rank plus the blended-key re-rank -- profile it separately to see the added cost.
     for n, segment_frac, n_calls in [(10000, 0.2, 1000), (1000000, 0.2, 100), (1000000, 0.05, 100)]:
         t0 = time.perf_counter()

@@ -1,10 +1,9 @@
 """A polynom pair whose X column assignment raises must leave no trace in the survivor lists.
 
-``run_polynom_pair_fe`` used to append the binned column to ``data``/``cols``/``nbins`` before the
-``X[_new_col_name] = _t_vals`` assignment; a raise there then left a column in the survivor lists with no
-matching X column and no recipe. The assignment now runs first. This test makes the assignment fail for
-every engineered polynom column and checks that the returned survivor lists still match the original
-columns, so a regression to the old order fails here instead of in a silent column mismatch.
+``run_polynom_pair_fe`` used to append the binned column to ``data``/``cols``/``nbins`` before the ``X[_new_col_name] = _t_vals`` assignment; a raise there then
+left a column in the survivor lists with no matching X column and no recipe. The assignment now runs first. This test makes the assignment fail for every
+engineered polynom column and checks that the returned survivor lists still match the original columns, so a regression to the old order fails here instead of
+in a silent column mismatch.
 """
 
 from __future__ import annotations

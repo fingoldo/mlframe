@@ -3,17 +3,12 @@
 Carved out of ``_rfecv_fit``'s post-loop tail. Three responsibilities:
 
 1. SFFS swap pass (``self.swap_top_k``) and best-score refresh.
-2. Write the public ``self.n_features_in_`` / ``self.feature_names_in_``
-   / ``self.estimators_`` / ``self.feature_importances_`` /
-   ``self.selected_features_`` / ``self.cv_results_`` slots; call
-   ``self.select_optimal_nfeatures_`` to pick the final ``support_``.
-3. Glue must_include into ``self.support_``; expand
-   ``self.feature_groups`` for all-or-nothing group decisions; stamp
-   ``self.signature``; cache the resolved column list for ``transform``.
+2. Write the public ``self.n_features_in_`` / ``self.feature_names_in_`` / ``self.estimators_`` / ``self.feature_importances_`` / ``self.selected_features_`` /
+   ``self.cv_results_`` slots; call ``self.select_optimal_nfeatures_`` to pick the final ``support_``.
+3. Glue must_include into ``self.support_``; expand ``self.feature_groups`` for all-or-nothing group decisions; stamp ``self.signature``; cache the resolved
+   column list for ``transform``.
 
-Re-imported at the parent's module bottom so historical
-``from ._fit import _finalize_fit_results`` keeps resolving
-transparently.
+Re-imported at the parent's module bottom so historical ``from ._fit import _finalize_fit_results`` keeps resolving transparently.
 """
 from __future__ import annotations
 
@@ -62,7 +57,7 @@ def _finalize_fit_results(
     signature,
 ):
     """Run the SFFS swap pass + write the public RFECV result slots."""
-    best_nfeatures, best_score = _run_sffs_swap_stage(
+    _run_sffs_swap_stage(
         self,
         X=X, y=y, X_estimator=X_estimator, col_pos=col_pos, estimator=estimator, cv=cv, scoring=scoring,
         best_nfeatures=best_nfeatures, best_score=best_score,
@@ -113,13 +108,12 @@ def _finalize_fit_results(
     _expand_support_by_feature_groups(self, verbose)
     _refresh_ranking_after_support_edits(self)
 
-    # Refresh the params slot with POST-fit values before storing: fit resolves some params in place
-    # (``scoring=None -> make_scorer(...)``, ``force_parallel`` thread pinning on the wrapped estimator),
-    # so the entry-time params fingerprint would never match the NEXT fit's ``get_params`` and identical
-    # refits would never skip. The data slots (shapes/hashes/columns) stay as computed at fit entry.
-    from ._fit_init import _current_params_signature
+    # Refresh the params slot with POST-fit values before storing: fit resolves some params in place (``scoring=None -> make_scorer(...)``, ``force_parallel`` thread
+    # pinning on the wrapped estimator), so the entry-time params fingerprint would never match the NEXT fit's ``get_params`` and identical refits would never skip.
+    # The data slots (shapes/hashes/columns) stay as computed at fit entry.
+    from ._fit_init import with_post_fit_params
 
-    self.signature = (*signature[:-1], _current_params_signature(self))
+    self.signature = with_post_fit_params(self, signature)
 
     # Cache resolved column list so transform() avoids per-call reconstruction.
     self._selected_cols_cache = None
@@ -158,17 +152,12 @@ def _run_sffs_swap_stage(
     evaluated_scores_std: dict,
     verbose: Any,
     ndigits: int,
-) -> tuple[int, float]:
-    """Run the optional SFFS swap pass and return the (possibly refreshed) ``(best_nfeatures, best_score)``."""
-    # SFFS swap pass: greedy 1-in / 1-out tweak around the current best.
-    # ``_sffs_swap_pass`` does NOT honour fit_params / val_cv / early stopping.
-    # E2: when val_cv is set AND the estimator actually
-    # uses early stopping (CB / LGB / XGB), the bare cross_val_score used in
-    # _sffs_swap_pass trains to convergence with no ES, so any accepted swap
-    # may be an artifact of letting the swap-in feature overfit relative to
-    # the ES-bounded best subset. Skip swap on those configurations.
-    # Estimators like LR don't use val_cv even when early_stopping_val_nsplits
-    # is set - the gate must check BOTH the knob AND the estimator type.
+) -> None:
+    """Run the optional SFFS swap pass in place; the final subset is chosen later by ``select_optimal_nfeatures_`` from the updated score dicts."""
+    # SFFS swap pass: greedy 1-in / 1-out tweak around the current best. ``_sffs_swap_pass`` does NOT honour fit_params / val_cv / early stopping.
+    # E2: when val_cv is set AND the estimator actually uses early stopping (CB / LGB / XGB), the bare cross_val_score used in _sffs_swap_pass trains to convergence
+    # with no ES, so any accepted swap may be an artifact of letting the swap-in feature overfit relative to the ES-bounded best subset. Skip swap on those
+    # configurations. Estimators like LR don't use val_cv even when early_stopping_val_nsplits is set - the gate must check BOTH the knob AND the estimator type.
     # Opt-out via self.swap_top_k_allow_no_es=True for benchmarking.
     _val_cv_knob_set = bool(getattr(self, "early_stopping_val_nsplits", None))
     try:
@@ -198,15 +187,6 @@ def _run_sffs_swap_stage(
                 evaluated_scores_std=evaluated_scores_std,
                 verbose=verbose, ndigits=ndigits,
             )
-            # After the swap pass best_nfeatures may have changed. Pick the argmax over FINITE means only:
-            # ``max(d, key=d.get)`` with a NaN entry returns an arbitrary key (NaN comparisons are all False), which
-            # could mask a genuinely-better swapped subset and silently discard the swap improvement.
-            _finite_means = {n: v for n, v in evaluated_scores_mean.items() if v is not None and not np.isnan(v)}
-            if _finite_means:
-                new_best_nf = max(_finite_means, key=lambda k: _finite_means[k])
-                if _finite_means[new_best_nf] > best_score:
-                    best_nfeatures = new_best_nf
-                    best_score = _finite_means[new_best_nf]
         except Exception as _swap_exc:
             _restore_in_place(selected_features_per_nfeatures, _snap_sel)
             _restore_in_place(evaluated_scores_mean, _snap_mean)
@@ -221,7 +201,6 @@ def _run_sffs_swap_stage(
                 "Set swap_top_k_allow_no_es=True to override.",
                 self.swap_top_k,
             )
-    return best_nfeatures, best_score
 
 
 def _add_per_fold_cv_results(self: Any, checked_nfeatures: list) -> None:
@@ -285,11 +264,9 @@ def _glue_must_include_into_support(self: Any, must_include_resolved: Any) -> No
             self.support_ = support_mask
             self.n_features_ = int(np.sum(self.support_))
         else:
-            # Integer indices OR an EMPTY support_ (the optimiser selected nothing - e.g. must_include covers
-            # the whole search universe, or only nfeatures==0 was evaluable). The pinned features are ALWAYS
-            # in the final selection, so seed support_ with their indices. Previously an empty support_ was
-            # skipped by a ``len(support_)>0`` gate, silently DROPPING the pins and leaving n_features_=0 with
-            # a shape-inconsistent (length-0) support_ despite must_include being requested.
+            # Integer indices OR an EMPTY support_ (the optimiser selected nothing - e.g. must_include covers the whole search universe, or only nfeatures==0 was evaluable).
+            # The pinned features are ALWAYS in the final selection, so seed support_ with their indices. Previously an empty support_ was skipped by a ``len(support_)>0``
+            # gate, silently DROPPING the pins and leaving n_features_=0 with a shape-inconsistent (length-0) support_ despite must_include being requested.
             existing = [int(i) for i in self.support_] if len(self.support_) > 0 else []
             merged = list(idx_must) + [i for i in existing if i not in idx_must]
             self.support_ = np.asarray(merged, dtype=int)

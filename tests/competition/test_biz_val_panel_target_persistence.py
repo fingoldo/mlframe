@@ -2,14 +2,10 @@
 
 COMPETITION/EXPLORATORY USE ONLY -- see ``mlframe.competition`` package docstring.
 
-The win: given a candidate grouping key + within-group ordering key,
-``check_target_persistence`` should clearly distinguish a genuinely persistent
-panel (target rarely flips within a group's ordered sequence) from a control panel
-where the same grouping key carries no real panel structure (target within a group
-is effectively random). When persistence is high, the (leak-prone) lag/lead-target
-features should carry strong signal about the current row's target -- demonstrating
-why the trick was informative on Kaggle, even though it must never be shipped as a
-production feature.
+The win: given a candidate grouping key + within-group ordering key, ``check_target_persistence`` should clearly distinguish a genuinely persistent panel
+(target rarely flips within a group's ordered sequence) from a control panel where the same grouping key carries no real panel structure (target within a group
+is effectively random). When persistence is high, the (leak-prone) lag/lead-target features should carry strong signal about the current row's target --
+demonstrating why the trick was informative on Kaggle, even though it must never be shipped as a production feature.
 """
 
 from __future__ import annotations
@@ -74,8 +70,7 @@ def test_biz_val_check_target_persistence_distinguishes_persistent_from_control(
     assert abs(result_control.lag1_autocorrelation) < 0.15, f"control-panel lag-1 autocorr should be near zero, got {result_control.lag1_autocorrelation:.4f}"
     assert result_control.is_persistent is False
 
-    # the diagnostic must separate the two scenarios by a wide, real margin -- not just cross an
-    # arbitrary threshold by noise.
+    # the diagnostic must separate the two scenarios by a wide, real margin -- not just cross an arbitrary threshold by noise.
     assert result_persistent.lag1_autocorrelation - result_control.lag1_autocorrelation > 0.6
     assert result_control.flip_rate - result_persistent.flip_rate > 0.25
 
@@ -137,8 +132,7 @@ def test_lag_lead_target_within_group_shapes_and_edges():
     assert lag.shape == y.shape
     assert lead.shape == y.shape
 
-    # group 1 sorted by order: idx with order 0,1,2 -> y values 20,30,10 (rows 1,2,0)
-    # so row0 (order=2, 3rd in seq) should have lag = y of order=1 row (30.0)
+    # group 1 sorted by order: idx with order 0,1,2 -> y values 20,30,10 (rows 1,2,0) so row0 (order=2, 3rd in seq) should have lag = y of order=1 row (30.0)
     assert lag[0] == 30.0
     assert np.isnan(lag[1])  # first in its group's sequence
     assert lead[1] == 30.0  # next in sequence after row1 (order=1) is row2... wait check via order

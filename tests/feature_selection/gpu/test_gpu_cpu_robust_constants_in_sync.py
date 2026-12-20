@@ -1,12 +1,10 @@
 """Drift guard: the GPU robust-axis constants must equal the CPU reference.
 
-The GPU heavy-tail / robust-scale batched ports (_gpu_resident_fe._GPU_ROBUST_AXIS_*) redeclare the
-thresholds that the CPU reference (_hermite_robust._ROBUST_AXIS_*) owns. They are intentionally NOT
-single-sourced via import (the GPU module deliberately avoids a top-level hermite_fe import -- a cycle the
-lazy in-function imports work around). This test is the cheap substitute: if anyone retunes the CPU
-thresholds without mirroring them on the GPU side (or vice-versa), the GPU heavy-tail verdict silently
-diverges from the CPU one -> selection drift on the default-on GPU routing / basis-MI path. Flagged by the
-code-quality + effectiveness critique agents (2026-06-22).
+The GPU heavy-tail / robust-scale batched ports (_gpu_resident_fe._GPU_ROBUST_AXIS_*) redeclare the thresholds that the CPU reference
+(_hermite_robust._ROBUST_AXIS_*) owns. They are intentionally NOT single-sourced via import (the GPU module deliberately avoids a top-level hermite_fe import --
+a cycle the lazy in-function imports work around). This test is the cheap substitute: if anyone retunes the CPU thresholds without mirroring them on the GPU
+side (or vice-versa), the GPU heavy-tail verdict silently diverges from the CPU one -> selection drift on the default-on GPU routing / basis-MI path. Flagged by
+the code-quality + effectiveness critique agents (2026-06-22).
 """
 
 from __future__ import annotations

@@ -1,8 +1,7 @@
 """Regression: uniform discretization on a denormal-tiny but positive range must not emit a
-garbage code. ``rev_bin_width = n_bins / (max-min)`` overflows to inf when the range is a
-subnormal, so ``(v-min)*inf`` is NaN at ``v == min`` (0*inf); NaN passed both the ``< 0`` and
-``> hi`` clip guards (comparisons are False on NaN) and cast to a garbage ordinal (INT_MIN in a
-wide dtype), silently poisoning the MI/SU histograms.
+garbage code. ``rev_bin_width = n_bins / (max-min)`` overflows to inf when the range is a subnormal, so ``(v-min)*inf`` is NaN at ``v == min`` (0*inf); NaN
+passed both the ``< 0`` and ``> hi`` clip guards (comparisons are False on NaN) and cast to a garbage ordinal (INT_MIN in a wide dtype), silently poisoning the
+MI/SU histograms.
 """
 
 from __future__ import annotations

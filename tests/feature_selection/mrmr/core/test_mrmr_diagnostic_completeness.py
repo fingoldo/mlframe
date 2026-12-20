@@ -2,23 +2,17 @@
 
 W2 -- PROVENANCE SELF-AUDIT ACCESSOR ``get_unlabeled_recipe_kinds()``
 --------------------------------------------------------------------
-Lists every SURVIVING engineered recipe.kind whose provenance origin resolved to
-``engineered_unknown``. After commit 205baa86 (~20 sibling FE families now
-labeled) a normal fit should surface ONLY the deliberate ``factorize`` set; any
-OTHER kind appearing is an UNREGISTERED family -- the guardrail firing. Turns
+Lists every SURVIVING engineered recipe.kind whose provenance origin resolved to ``engineered_unknown``. After commit 205baa86 (~20 sibling FE families now
+labeled) a normal fit should surface ONLY the deliberate ``factorize`` set; any OTHER kind appearing is an UNREGISTERED family -- the guardrail firing. Turns
 "did we forget to register a kind?" into a measured list.
 
 W6 -- REJECTION-LEDGER EXTENSION TO THE 2 ABS-MAD FLOOR SITES
 ------------------------------------------------------------
-The ``fe_rejection_ledger_`` instrumented the pair-search gates but left the two
-``med + k*MAD`` abs-floor sites (``_orthogonal_cluster_basis_fe`` +
-``_mi_greedy_fe``) uninstrumented, so ``explain_selection()`` could not finger an
-abs-floor kill. Both now call ``record_fe_rejection`` (gate
-``marginal_uplift_floor``) at the drop site. The shared ``_unified_fe_gate``
-local-MI floor (class-closure sibling) gained the same ``reject_sink`` plumbing.
+The ``fe_rejection_ledger_`` instrumented the pair-search gates but left the two ``med + k*MAD`` abs-floor sites (``_orthogonal_cluster_basis_fe`` +
+``_mi_greedy_fe``) uninstrumented, so ``explain_selection()`` could not finger an abs-floor kill. Both now call ``record_fe_rejection`` (gate
+``marginal_uplift_floor``) at the drop site. The shared ``_unified_fe_gate`` local-MI floor (class-closure sibling) gained the same ``reject_sink`` plumbing.
 
-PURE ADDITIVE: no gate-logic change, selection byte-identical. Default-ON.
-NEVER xfail.
+PURE ADDITIVE: no gate-logic change, selection byte-identical. Default-ON. NEVER xfail.
 """
 
 from __future__ import annotations
@@ -116,8 +110,7 @@ def test_w2_accessor_flags_an_unregistered_kind():
 
 
 def test_w2_accessor_excludes_screened_out_nonsurvivors():
-    """Only SURVIVORS (support_rank >= 0) count; a screened-out unknown
-    (rank -1) is NOT reported (it never reached support_)."""
+    """Only SURVIVORS (support_rank >= 0) count; a screened-out unknown (rank -1) is NOT reported (it never reached support_)."""
     s = _ProvStub()
     s._produced_recipes_ = [_Recipe("dropped_z", "brand_new_unregistered_family")]
     s._engineered_recipes_ = []
@@ -151,9 +144,8 @@ class _Sink:
 
 
 def _lone_signal_pool(n=600, seed=0):
-    """One strong engineered signal among many noise candidates: the #2/#3
-    self-gating regime where the med+k*MAD abs floor binds (kills the noise
-    candidates that clear the relative-uplift gate on a near-zero baseline)."""
+    """One strong engineered signal among many noise candidates: the #2/#3 self-gating regime where the med+k*MAD abs floor binds (kills the noise candidates that
+    clear the relative-uplift gate on a near-zero baseline)."""
     rng = np.random.default_rng(seed)
     # Raw seed columns -- weak/noise so uplift inflates on a tiny baseline.
     raw = pd.DataFrame({f"r{i}": rng.normal(size=n) for i in range(4)})
@@ -163,9 +155,8 @@ def _lone_signal_pool(n=600, seed=0):
 
 
 def test_w6_mi_greedy_floor_records_abs_floor_kill():
-    """unit + biz_value: on the lone-signal pool, the mi_greedy abs-MAD floor
-    records killed candidates with gate=marginal_uplift_floor + negative margin,
-    and the kill set is exactly the candidates below the absolute floor."""
+    """unit + biz_value: on the lone-signal pool, the mi_greedy abs-MAD floor records killed candidates with gate=marginal_uplift_floor + negative margin, and the kill
+    set is exactly the candidates below the absolute floor."""
     raw, y = _lone_signal_pool()
     sink = _Sink()
     X_aug, _scores = greedy_mi_fe_construct(
@@ -190,8 +181,7 @@ def test_w6_cluster_basis_floor_records_abs_floor_kill():
     """unit: the cluster-basis abs-MAD floor records its kills too."""
     rng = np.random.default_rng(1)
     n = 800
-    # 20 correlated noise columns (>=16 baselines -> noise_floor engages) +
-    # one real cluster carrying signal.
+    # 20 correlated noise columns (>=16 baselines -> noise_floor engages) + one real cluster carrying signal.
     base = rng.normal(size=n)
     cols = {f"c{i}": base + 0.05 * rng.normal(size=n) for i in range(20)}
     X = pd.DataFrame(cols)
@@ -225,8 +215,7 @@ def test_w6_cluster_basis_floor_records_abs_floor_kill():
 
 
 def test_w6_unified_local_mi_gate_records_floor_kill():
-    """class-closure: the shared _unified_fe_gate local-MI floor records its
-    abs-MAD kills via the same gate name; selection byte-identical."""
+    """class-closure: the shared _unified_fe_gate local-MI floor records its abs-MAD kills via the same gate name; selection byte-identical."""
     rng = np.random.default_rng(2)
     n = 500
     raw = pd.DataFrame({f"r{i}": rng.normal(size=n) for i in range(5)})

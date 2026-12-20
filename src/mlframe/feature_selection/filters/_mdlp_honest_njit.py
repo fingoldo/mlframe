@@ -4,10 +4,8 @@ Used by the screen floor and the empty-support fallback when the binning strateg
 ``_honest_mdlp_null``). Only continuous candidate columns are re-binned on each permutation; low-cardinality and
 other target-free columns keep their observed codes, which is exact because their binning does not read the target.
 
-The recursion is the depth-first form of the production level-order driver (``_mdlp_recurse_validated_bfs``). Each node's
-permutation seed depends only on the root seed, the depth and the split index, so traversal order does not change the
-decisions. The per-node permutation test is a serial twin of ``_mdlp_permutation_batch_njit``: a nested parallel kernel
-inside the outer ``prange`` crashed, so only the outer loop over permutations is parallel.
+The cut search is ``mdlp_weighted_cuts_presorted``, the njit form of the production weighted-cell search (``mdlp_weighted_splits``): each node's permutation seed depends only on
+the root seed, the depth and the best cell, so traversal order does not change the decisions. Only the outer loop over permutations is parallel.
 """
 
 from __future__ import annotations
@@ -22,48 +20,15 @@ from .supervised_binning import _mdlp_best_split_inc_njit as _mdlp_best_split_nj
 
 
 from ._numba_utils import (  # noqa: F401 -- helpers hosted in _numba_utils_cross_module for the cross-module njit invariant
-    _accept_split_serial,
     _analytic_p_value,
     _codes_from_cuts,
     _compact_labels,
     _gammaincc_nb,
     _mdlp_cuts_presorted,
-    _mdlp_dfs,
     _mi_codes,
     _n_unique_codes,
-    _presorted_dedup,
     _supervised_edges,
 )
-
-
-@njit(cache=True, nogil=True)
-def _sorted_dedup(x: np.ndarray, y: np.ndarray):
-    """Sort by (x, y) with two stable passes, then drop adjacent exact duplicates (same as ``_dedupe_xy``)."""
-    o1 = np.argsort(y, kind="mergesort")
-    x1 = x[o1]
-    y1 = y[o1]
-    o2 = np.argsort(x1, kind="mergesort")
-    xs = x1[o2]
-    ys = y1[o2]
-    n = xs.shape[0]
-    if n <= 1:
-        return xs, ys
-    keep = np.empty(n, dtype=np.bool_)
-    keep[0] = True
-    cnt = 1
-    for i in range(1, n):
-        keep[i] = (xs[i] != xs[i - 1]) or (ys[i] != ys[i - 1])
-        if keep[i]:
-            cnt += 1
-    xd = np.empty(cnt, dtype=np.float64)  # Intentional float64: MDLP cut search at the production binning width (cut points must match supervised_binning)
-    yd = np.empty(cnt, dtype=np.int64)
-    j = 0
-    for i in range(n):
-        if keep[i]:
-            xd[j] = xs[i]
-            yd[j] = ys[i]
-            j += 1
-    return xd, yd
 
 
 @njit(cache=True, nogil=True)
@@ -81,15 +46,7 @@ def mdlp_inner_cuts(
 ) -> np.ndarray:
     """Inner cut points of one column against one target (the production ``edges_fayyad_irani`` output, sorted)."""
     sorter = np.argsort(x)
-    xs = x[sorter]
-    ys = y[sorter]
-    xd, yd = _sorted_dedup(xs, ys)
-    # Intentional float64: MDLP cut search at the production binning width (cut points must match supervised_binning)
-    out = np.empty(max(1, xd.shape[0]), dtype=np.float64)
-    n_out = np.zeros(1, dtype=np.int64)
-    _mdlp_dfs(xd, yd, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell, out, n_out)
-    cuts: np.ndarray = out[: n_out[0]].copy()
-    cuts.sort()
+    cuts: np.ndarray = _mdlp_cuts_presorted(x[sorter], y[sorter], n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell)
     return cuts
 
 
@@ -136,7 +93,7 @@ def honest_null_columns(
     plain = np.zeros((n_perm_rows, k), dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     corrected = np.zeros((n_perm_rows, k), dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     # x never changes between permutations: sort every continuous column once, so each (permutation, column) cut search only gathers the
-    # permuted labels in that order instead of re-sorting the column three times (argsort + the two stable passes of the dedup).
+    # permuted labels in that order instead of re-sorting the column for every search.
     order = _presort_columns(raw_cont)
     for b in prange(n_perm_rows):
         rp = perms[b]

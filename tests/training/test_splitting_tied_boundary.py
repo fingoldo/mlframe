@@ -1,15 +1,11 @@
 """Regression: row-based timestamp split must not leak a timestamp across splits.
 
-Multi-entity panels share one timestamp across many rows (one row per entity per
-tick). Positional slicing of the time-sorted index can cut THROUGH such a tied
-block, leaving the same timestamp value in BOTH train and val (or val and test) --
-a time leak: the model is validated/tested on a timestamp it also trained on.
+Multi-entity panels share one timestamp across many rows (one row per entity per tick). Positional slicing of the time-sorted index can cut THROUGH such a tied
+block, leaving the same timestamp value in BOTH train and val (or val and test) -- a time leak: the model is validated/tested on a timestamp it also trained on.
 
-CLAUDE.md invariant: a TIME split must guarantee train timestamps strictly precede
-val/test (no future->past leakage; here, no SAME-tick co-membership either).
+CLAUDE.md invariant: a TIME split must guarantee train timestamps strictly precede val/test (no future->past leakage; here, no SAME-tick co-membership either).
 
-Pre-fix these tests fail (shared timestamp across adjacent time-ordered splits);
-post-fix boundary-tied rows snap to the later split so precedence is strict.
+Pre-fix these tests fail (shared timestamp across adjacent time-ordered splits); post-fix boundary-tied rows snap to the later split so precedence is strict.
 """
 
 from __future__ import annotations
@@ -27,8 +23,7 @@ def _panel_ts(n_ticks: int, per_tick: int) -> pd.Series:
 
 
 def test_no_timestamp_shared_across_train_val_test_forward():
-    # 7 rows per tick, 33 ticks -> n=231; default cut int(231*0.2)=46 lands
-    # mid-way through a tied block pre-fix.
+    # 7 rows per tick, 33 ticks -> n=231; default cut int(231*0.2)=46 lands mid-way through a tied block pre-fix.
     """No timestamp shared across train val test forward."""
     ts = _panel_ts(33, 7)
     df = pd.DataFrame({"x": np.arange(len(ts))})
@@ -74,8 +69,7 @@ def test_no_timestamp_shared_backward_placement():
 
 
 def test_distinct_timestamps_unaffected():
-    # Sanity: when every row has a distinct timestamp, the de-leak is a no-op
-    # and sizes match the plain sequential split.
+    # Sanity: when every row has a distinct timestamp, the de-leak is a no-op and sizes match the plain sequential split.
     """Distinct timestamps unaffected."""
     n = 200
     ts = pd.Series(pd.date_range("2020-01-01", periods=n, freq="h"))

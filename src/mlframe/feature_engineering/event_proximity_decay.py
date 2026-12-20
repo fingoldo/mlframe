@@ -3,9 +3,8 @@
 Source: 5th_m5-forecasting-accuracy.md -- "I created features from the remaining days for the event...
 values in this column refer to the 'strength' of the proximity of the event limited to 30... sum of all
 these 'forces'." A per-event linear-decay kernel (``max(0, cap - |days_to_event|)``) turns a sparse set of
-known event dates into a smooth, distance-aware signal a model can use even on days AWAY from the event
-itself (a pre/post-event ramp), rather than a single sparse binary "is-event-day" indicator. Generalizes
-beyond calendar events to any known reference-date set (holidays, corporate actions, scheduled maintenance).
+known event dates into a smooth, distance-aware signal a model can use even on days AWAY from the event itself (a pre/post-event ramp), rather than a single
+sparse binary "is-event-day" indicator. Generalizes beyond calendar events to any known reference-date set (holidays, corporate actions, scheduled maintenance).
 """
 from __future__ import annotations
 
@@ -33,16 +32,13 @@ def event_proximity_decay_features(
         Known event reference dates/days, same dtype family as ``dates``.
     cap
         Decay cap: a row's strength for an event is ``max(0, cap - |days_to_event|)``, zero beyond
-        ``cap`` days from the event in either direction. Used symmetrically unless ``cap_before``/
-        ``cap_after`` are given.
+        ``cap`` days from the event in either direction. Used symmetrically unless ``cap_before``/ ``cap_after`` are given.
     column_prefix
         Output column-name prefix.
     cap_before
-        Opt-in: decay cap applied to rows BEFORE the event (anticipation/ramp-up leg). When either
-        ``cap_before`` or ``cap_after`` is given, the other defaults to ``cap`` -- letting the pre-event
-        buildup and post-event falloff decay at different rates (e.g. a promotion's demand ramps up over
-        weeks but decays within days once it ends). ``None`` (default, both) reproduces the exact
-        symmetric behavior above -- bit-identical to omitting these parameters.
+        Opt-in: decay cap applied to rows BEFORE the event (anticipation/ramp-up leg). When either ``cap_before`` or ``cap_after`` is given, the other defaults to
+        ``cap`` -- letting the pre-event buildup and post-event falloff decay at different rates (e.g. a promotion's demand ramps up over weeks but decays within days
+        once it ends). ``None`` (default, both) reproduces the exact symmetric behavior above -- bit-identical to omitting these parameters.
     cap_after
         Opt-in: decay cap applied to rows AT/AFTER the event (post-event falloff leg). See ``cap_before``.
 

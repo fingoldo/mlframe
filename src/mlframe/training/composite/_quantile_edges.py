@@ -1,10 +1,9 @@
 """Quantile bin edges that keep every value of a discrete axis in its own bin.
 
-``np.unique(np.quantile(v, linspace(0, 1, n_bins + 1)))`` is the usual tie-safe edge set, but on a discrete axis with few
-values it merges values: a binary 0/1 base yields edges ``[0, 1]``, i.e. ONE bin, so a per-bin median residual degenerates
-to the global median and a regime map shows one row. A production run hit this on ``has_explicit_budget`` and warned that
-the residual granularity collapsed. When the axis has at most ``n_bins`` distinct values each value gets its own bin, with
-boundaries at the midpoints between consecutive values.
+``np.unique(np.quantile(v, linspace(0, 1, n_bins + 1)))`` is the usual tie-safe edge set, but on a discrete axis with few values it merges values: a binary 0/1
+base yields edges ``[0, 1]``, i.e. ONE bin, so a per-bin median residual degenerates to the global median and a regime map shows one row. A production run hit
+this on ``has_explicit_budget`` and warned that the residual granularity collapsed. When the axis has at most ``n_bins`` distinct values each value gets its own
+bin, with boundaries at the midpoints between consecutive values.
 """
 
 from __future__ import annotations

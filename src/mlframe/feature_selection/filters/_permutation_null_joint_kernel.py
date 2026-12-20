@@ -51,6 +51,77 @@ void perm_joint_counts(const {XT}* __restrict__ x, const {YT}* __restrict__ yp, 
 _KERNELS: dict = {}
 _LOCK = threading.Lock()
 
+# Version 2: a block owns one candidate and up to G shuffles, so a candidate's codes are read once per G shuffles instead of once per shuffle, with the G tables side by side in shared memory
+# (row c * pb + p0 + g of the output is table g, so the block's G rows are one contiguous run); with one-byte codes on both sides and n a multiple of 4 a thread reads four rows of the candidate
+# and of each shuffle as one 32-bit word and adds them as byte lanes (x + y < max_jc <= 256 per lane, no carry). The counts are integers: identical to version 1 whatever the order.
+_SRC_V2 = r"""
+extern "C" __global__
+void perm_joint_counts_v2(const {XT}* __restrict__ x, const {YT}* __restrict__ yp, const long long n, const int pb, const int max_jc, int* __restrict__ counts) {
+    extern __shared__ int table[];
+    const int c = blockIdx.x;
+    const int p0 = blockIdx.y * G;
+    const int gn = min(G, pb - p0);
+    const {XT}* xc = x + (long long)c * n;
+    const {YT}* yr = yp + (long long)p0 * n;
+    for (int i = threadIdx.x; i < gn * max_jc; i += blockDim.x) table[i] = 0;
+    __syncthreads();
+    long long r0 = 0;
+#if VEC
+    const long long n4 = n >> 2;
+    const unsigned int* xw = (const unsigned int*)xc;
+    for (long long w = threadIdx.x; w < n4; w += blockDim.x) {
+        const unsigned int xv = xw[w];
+#pragma unroll
+        for (int g = 0; g < G; ++g) {
+            if (g < gn) {
+                const unsigned int s = xv + ((const unsigned int*)(yr + (long long)g * n))[w];
+                int* t = table + g * max_jc;
+                atomicAdd(&t[s & 0xffu], 1);
+                atomicAdd(&t[(s >> 8) & 0xffu], 1);
+                atomicAdd(&t[(s >> 16) & 0xffu], 1);
+                atomicAdd(&t[s >> 24], 1);
+            }
+        }
+    }
+    r0 = n4 << 2;
+#endif
+    for (long long r = r0 + threadIdx.x; r < n; r += blockDim.x) {
+        const int xv = (int)xc[r];
+#pragma unroll
+        for (int g = 0; g < G; ++g) {
+            if (g < gn) atomicAdd(&table[g * max_jc + xv + (int)yr[(long long)g * n + r]], 1);
+        }
+    }
+    __syncthreads();
+    int* out = counts + ((long long)c * pb + p0) * (long long)max_jc;
+    for (int i = threadIdx.x; i < gn * max_jc; i += blockDim.x) out[i] = table[i];
+}
+"""
+# shuffles a block, 240 candidates x 100000 rows x 25 shuffles, 36 cells (GTX 1050 Ti, byte-vector loads): G 2 7.24, G 4 7.15, G 8 7.42, G 16 8.84 ms;
+# version 1 18.84 ms, version 2 with scalar loads 14.84 ms (G 8): the 4-row loads carry most of the gain
+# (nvprof: v1 occupancy 0.996, DRAM 30.0 GB/s, stall_memory_dependency 79 percent, the shared atomics; v2 at 38 registers had 0.74 occupancy, the cap at 32 registers
+# compiles it to 30: 7.31 -> 7.05 ms, same tables)
+_G_MAX = 4
+_KERNELS_V2: dict = {}
+
+
+def v2_enabled() -> bool:
+    """Whether :func:`perm_joint_counts` runs version 2 (``MLFRAME_PERM_JOINT_V2=0`` keeps the block per (candidate, shuffle) kernel)."""
+    import os
+
+    return os.environ.get("MLFRAME_PERM_JOINT_V2", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def _get_kernel_v2(cp: Any, xt: str, yt: str, g: int, vec: bool) -> Any:
+    """Compile (once per code types, shuffles a block and load width) the version 2 kernel."""
+    key = (xt, yt, g, vec)
+    with _LOCK:
+        kern = _KERNELS_V2.get(key)
+        if kern is None:
+            src = _SRC_V2.replace("{XT}", xt).replace("{YT}", yt)
+            kern = _KERNELS_V2[key] = cp.RawKernel(src, "perm_joint_counts_v2", options=(f"-DG={g}", f"-DVEC={int(vec)}", "--maxrregcount=32"))
+    return kern
+
 
 def _c_type(dtype: Any) -> str:
     """The CUDA type of an integer code array, or ``long long`` for a type this kernel has no spelling for (the caller widens first)."""
@@ -83,8 +154,16 @@ def perm_joint_counts(cp: Any, x_codes: Any, yp: Any, max_jc: int) -> Any:
         x = x.astype(cp.int64)
     if yt == "long long" and y.dtype != cp.int64:
         y = y.astype(cp.int64)
-    kern = _get_kernel(cp, xt, yt)
     counts = cp.empty(cc * pb * int(max_jc), dtype=cp.int32)
+    if v2_enabled():
+        g = max(1, min(_G_MAX, pb, _SHARED_TABLE_BYTES // (int(max_jc) * 4)))
+        g = 1 << (g.bit_length() - 1)  # a power of two: few compiled instances
+        vec = x.dtype.itemsize == 1 and y.dtype.itemsize == 1 and int(max_jc) <= 256 and n % 4 == 0
+        kern = _get_kernel_v2(cp, xt, yt, g, vec)
+        threads = block_size_for(kern, dyn_smem=g * int(max_jc) * 4, work_items=(n // 4 if vec else n), pow2=True, max_width=1024)
+        kern((cc, (pb + g - 1) // g), (threads,), (x, y, np.int64(n), np.int32(pb), np.int32(max_jc), counts), shared_mem=g * int(max_jc) * 4)
+        return counts.reshape(cc * pb, int(max_jc))
+    kern = _get_kernel(cp, xt, yt)
     threads = block_size_for(kern, dyn_smem=int(max_jc) * 4, work_items=n, pow2=True, max_width=1024)
     kern((cc, pb), (threads,), (x, y, np.int64(n), np.int32(pb), np.int32(max_jc), counts), shared_mem=int(max_jc) * 4)
     return counts.reshape(cc * pb, int(max_jc))

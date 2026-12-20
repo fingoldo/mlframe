@@ -1,40 +1,30 @@
 """Temporal leak-safe grouped aggregations (Layer 92, 2026-06-01).
 
 Layer 87 ships whole-fold grouped aggregations: ``group_mean(value | entity)``
-computed over EVERY train row. For time-series / transaction data this peeks at
-the future - the per-entity mean used to score an early row already contains
-that entity's LATER rows. The model trains on a statistic it can never compute
-at inference time (you don't know a user's future spend when scoring today),
-so the train-CV score is inflated and the forward holdout collapses. Every
-Kaggle time-series winner instead uses expanding / rolling-window aggregations
-keyed on a time column, which by construction only see the past.
+computed over EVERY train row. For time-series / transaction data this peeks at the future - the per-entity mean used to score an early row already contains
+that entity's LATER rows. The model trains on a statistic it can never compute at inference time (you don't know a user's future spend when scoring today), so
+the train-CV score is inflated and the forward holdout collapses. Every Kaggle time-series winner instead uses expanding / rolling-window aggregations keyed on
+a time column, which by construction only see the past.
 
 This module provides three leak-safe temporal FE families:
 
-* ``generate_expanding_agg_features`` - sort by ``time_col`` within entity,
-  compute the EXPANDING stat over rows strictly BEFORE the current one
-  (``expanding(mean/std/count/min/max).shift(1)``). Row 0 of each entity has no
-  history and falls back to the global prior.
-* ``generate_rolling_window_agg_features`` - rolling TIME-window stat (pandas
-  rolling on a datetime index), shifted by one row to exclude the current.
-* ``generate_lag_features`` - the entity's value at ``t - lag`` (autoregressive
-  signal); unseen / out-of-history positions fall back to the global prior.
+* ``generate_expanding_agg_features`` - sort by ``time_col`` within entity, compute the EXPANDING stat over rows strictly BEFORE the current one
+  (``expanding(mean/std/count/min/max).shift(1)``). Row 0 of each entity has no history and falls back to the global prior.
+* ``generate_rolling_window_agg_features`` - rolling TIME-window stat (pandas rolling on a datetime index), shifted by one row to exclude the current.
+* ``generate_lag_features`` - the entity's value at ``t - lag`` (autoregressive signal); unseen / out-of-history positions fall back to the global prior.
 
 Recipe-based replay (CRITICAL leak-safety contract)
 ----------------------------------------------------
 
-At fit time each recipe stores the per-entity SORTED history snapshot
-(timestamps + values) observed on the TRAIN fold. At transform time a test row
-computes its expanding / rolling / lag statistic against the TRAIN history only
-(all train rows whose timestamp is strictly earlier than the test row), then,
-within the test frame, against earlier test rows of the same entity. This means
+At fit time each recipe stores the per-entity SORTED history snapshot (timestamps + values) observed on the TRAIN fold. At transform time a test row computes
+its expanding / rolling / lag statistic against the TRAIN history only (all train rows whose timestamp is strictly earlier than the test row), then, within the
+test frame, against earlier test rows of the same entity. This means
 ``transform(X_test)``:
 
 * never peeks at a test row's own future (leak-free within the test set), and
 * never leaks train labels (the history carries values, never ``y``).
 
-The ``y`` array is consumed ONLY by the MI gate in :func:`hybrid_temporal_agg_fe`
-to rank candidates; the recipes carry no ``y`` reference.
+The ``y`` array is consumed ONLY by the MI gate in :func:`hybrid_temporal_agg_fe` to rank candidates; the recipes carry no ``y`` reference.
 
 MEMORY: this family is OPT-IN (``fe_temporal_agg_enable=False`` by default) precisely because the leak-safety contract
 requires each recipe to persist the FULL per-entity train history (timestamps + values) - O(n_train) per value column,
@@ -57,7 +47,7 @@ _STAT_DTYPE = np.float64
 import pandas as pd
 
 from mlframe._welford_njit import welford_push, welford_std
-from mlframe.utils.log_throttle import log_throttle
+from mlframe.feature_selection.filters._y_encoding import encode_y_for_classif_mi
 
 logger = logging.getLogger(__name__)
 
@@ -78,9 +68,8 @@ __all__ = [
     "hybrid_temporal_agg_fe",
 ]
 
-# Rolling time-window family lives in its own sibling module (kept the parent under the 1k LOC
-# ceiling); re-exported here so existing callers of ``mlframe.feature_selection.filters._temporal_agg_fe``
-# see no change.
+# Rolling time-window family lives in its own sibling module (kept the parent under the 1k LOC ceiling); re-exported here so existing callers of
+# ``mlframe.feature_selection.filters._temporal_agg_fe`` see no change.
 from ._temporal_agg_fe_rolling import (
     apply_temporal_rolling,
     build_temporal_rolling_recipe,
@@ -116,14 +105,12 @@ def engineered_name_lag(value_col: str, entity_col: str, lag: int) -> str:
 # ---------------------------------------------------------------------------
 
 def _entity_key_series(X: pd.DataFrame, entity_cols: Sequence[str]) -> pd.Series:
-    """Collapse one or more entity columns into a single str key per row,
-    index-aligned with X. Multi-column keys join with a NUL separator that
-    cannot appear in normal string casts."""
-    # Route each entity column through the canonical group token (int<->float drift safe): a bare ``.astype(str)``
-    # makes fit-int ``1`` -> "1" and predict-float ``1.0`` -> "1.0" DIFFERENT keys, so an entity id that arrives as
-    # int64 at fit and float64 at inference (a NaN elsewhere promoting the column, a Parquet round-trip) misses every
-    # ``history`` entry and silently routes every test row to the global prior - the temporal feature becomes a dead
-    # constant at serving. group_key_strings collapses integral int/float to the same token (per-unique, still fast).
+    """Collapse one or more entity columns into a single str key per row, index-aligned with X. Multi-column keys join with a NUL separator that cannot appear in
+    normal string casts."""
+    # Route each entity column through the canonical group token (int<->float drift safe): a bare ``.astype(str)`` makes fit-int ``1`` -> "1" and predict-float
+    # ``1.0`` -> "1.0" DIFFERENT keys, so an entity id that arrives as int64 at fit and float64 at inference (a NaN elsewhere promoting the column, a Parquet
+    # round-trip) misses every ``history`` entry and silently routes every test row to the global prior - the temporal feature becomes a dead constant at serving.
+    # group_key_strings collapses integral int/float to the same token (per-unique, still fast).
     from ._internals import group_key_strings
 
     if len(entity_cols) == 1:
@@ -164,20 +151,15 @@ def _validate(X, entity_cols, value_cols, time_col, fn_name):
     return entity_cols, value_cols
 
 def _stable_time_order(time_vals: np.ndarray) -> np.ndarray:
-    """Mergesort (stable) argsort over a time column. Stability guarantees a
-    deterministic order for ties so fit / transform agree row-for-row."""
+    """Mergesort (stable) argsort over a time column. Stability guarantees a deterministic order for ties so fit / transform agree row-for-row."""
     return np.argsort(time_vals, kind="mergesort")
 
 def _group_row_slices(codes_sorted: np.ndarray, n_codes: int) -> list[np.ndarray]:
-    """Return, for each dense group code 0..n_codes-1, the array of row indices
-    (into the time-sorted arrays) belonging to that group, in time order.
+    """Return, for each dense group code 0..n_codes-1, the array of row indices (into the time-sorted arrays) belonging to that group, in time order.
 
-    Replaces the O(N * cardinality) ``codes_sorted == g_code`` boolean-mask
-    rescan (one full-array scan per group) with a single stable argsort + split
-    on group boundaries: O(N log N) total. A STABLE sort over the group codes
-    preserves the existing within-group time order (rows were sorted by time
-    before factorize), so the per-group row order is bit-identical to the mask
-    path's ``codes_sorted == g`` selection."""
+    Replaces the O(N * cardinality) ``codes_sorted == g_code`` boolean-mask rescan (one full-array scan per group) with a single stable argsort + split on group
+    boundaries: O(N log N) total. A STABLE sort over the group codes preserves the existing within-group time order (rows were sorted by time before factorize), so
+    the per-group row order is bit-identical to the mask path's ``codes_sorted == g`` selection."""
     if codes_sorted.size == 0 or n_codes == 0:
         return []
     perm = stable_argsort_codes(codes_sorted, int(n_codes))
@@ -199,7 +181,8 @@ def _group_row_slices(codes_sorted: np.ndarray, n_codes: int) -> list[np.ndarray
 def _tie_block_first_njit(times_sorted, group_codes, n_groups):
     """For every row of the (entity, time)-sorted stream, the stream index of the FIRST row of its tie block (rows of one entity sharing the same timestamp).
 
-    The positional fit kernels read the state BEFORE a row; reading it at the first row of the tie block instead gives a strict-in-time past, the same contract the replay keeps."""
+    The positional fit kernels read the state BEFORE a row; reading it at the first row of the tie block instead gives a strict-in-time past, the same contract the replay keeps.
+    """
     n = times_sorted.size
     first = np.empty(n, dtype=np.int64)
     blk = np.zeros(n_groups, dtype=np.int64)
@@ -266,13 +249,10 @@ def _expanding_stat_past_only_njit(sorted_vals, group_codes, stat_code, n_groups
 def _expanding_stat_past_only(
     sorted_vals: np.ndarray, group_codes: np.ndarray, stat: str,
 ) -> np.ndarray:
-    """Compute the EXPANDING ``stat`` over rows strictly BEFORE the current
-    row, within each entity, given values already in (entity, time) order.
+    """Compute the EXPANDING ``stat`` over rows strictly BEFORE the current row, within each entity, given values already in (entity, time) order.
 
-    ``group_codes`` is a dense per-entity integer code aligned with
-    ``sorted_vals`` (also already in the sorted order). Returns an array the
-    same length as ``sorted_vals``; the first row of each entity (no history)
-    is left as NaN for the caller to fill with the global prior.
+    ``group_codes`` is a dense per-entity integer code aligned with ``sorted_vals`` (also already in the sorted order). Returns an array the same length as
+    ``sorted_vals``; the first row of each entity (no history) is left as NaN for the caller to fill with the global prior.
 
     Delegates to :func:`_expanding_stat_past_only_njit` (dict accumulators -> dense code arrays; ~200-500x over the
     Python loop, bit-identical incl NaN). Empty input returns an empty float array.
@@ -294,9 +274,8 @@ def generate_expanding_agg_features(
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
     """Leak-safe expanding aggregations: per-entity stat over the strict past.
 
-    Returns ``(enc_df, raw_recipes)`` where each recipe carries the per-entity
-    sorted (time, value) history so :func:`apply_temporal_expanding` can replay
-    a test frame against the TRAIN history only.
+    Returns ``(enc_df, raw_recipes)`` where each recipe carries the per-entity sorted (time, value) history so :func:`apply_temporal_expanding` can replay a test
+    frame against the TRAIN history only.
     """
     entity_cols, value_cols = _validate(
         X, entity_cols, value_cols, time_col, "generate_expanding_agg_features",
@@ -314,9 +293,8 @@ def generate_expanding_agg_features(
     inv_order[order] = np.arange(order.size)
     key_sorted = key[order]
     codes_sorted, _uniq = pd.factorize(key_sorted, sort=False)
-    # n_codes / times_ord / the row-slice split depend only on (entity_cols, time_col), never value_col;
-    # hoist out of the value_col loop instead of recomputing (incl. the O(N log N) argsort inside
-    # _group_row_slices) for every value column.
+    # n_codes / times_ord / the row-slice split depend only on (entity_cols, time_col), never value_col; hoist out of the value_col loop instead of recomputing (incl.
+    # the O(N log N) argsort inside _group_row_slices) for every value column.
     n_codes = int(codes_sorted.max()) + 1 if codes_sorted.size else 0
     times_ord = time_vals[order]
     row_slices = _group_row_slices(codes_sorted, n_codes)
@@ -388,15 +366,13 @@ def _reduce(arr: np.ndarray, stat: str) -> float:
 
 @numba.njit(cache=True, nogil=True)
 def _lag_ring_buffer_njit(sorted_vals, group_codes, lags_arr, n_groups):
-    """Single pass emitting EVERY requested lag via a per-entity ring buffer of size ``max(lags_arr)``, replacing
-    an independent per-lag rescan of the identical per-entity sequence (the previous per-lag Python loop redid
-    the ``g = int(codes_sorted[i])`` walk + buffer bookkeeping from scratch once per lag).
+    """Single pass emitting EVERY requested lag via a per-entity ring buffer of size ``max(lags_arr)``, replacing an independent per-lag rescan of the identical
+    per-entity sequence (the previous per-lag Python loop redid the ``g = int(codes_sorted[i])`` walk + buffer bookkeeping from scratch once per lag).
 
     ``out[k, i]`` is the group's value ``lags_arr[k]`` observations before row ``i`` (in time order), matching
     the reference per-entity growing list's ``buf[-lag]`` (read BEFORE the current row is appended) exactly:
-    at row i, entity g has seen ``cnt[g]`` prior values, sitting at ring position ``(cnt[g]-lag) % max_lag``
-    whenever ``cnt[g] >= lag`` (else NaN, no such predecessor yet). Since every requested lag is <= max_lag,
-    that position is always still resident in the ring."""
+    at row i, entity g has seen ``cnt[g]`` prior values, sitting at ring position ``(cnt[g]-lag) % max_lag`` whenever ``cnt[g] >= lag`` (else NaN, no such
+    predecessor yet). Since every requested lag is <= max_lag, that position is always still resident in the ring."""
     n = sorted_vals.size
     n_lags = lags_arr.size
     max_lag = 1
@@ -404,16 +380,26 @@ def _lag_ring_buffer_njit(sorted_vals, group_codes, lags_arr, n_groups):
         if lags_arr[k] > max_lag:
             max_lag = lags_arr[k]
     out = np.full((n_lags, n), np.nan, dtype=np.float64)  # Intentional float64: numba kernel body buffer or scalar (crit helper cannot run inside njit)
-    ring = np.zeros((n_groups, max_lag), dtype=np.float64)  # Intentional float64: numba kernel body buffer or scalar (crit helper cannot run inside njit)
+    # Each entity's ring holds min(max_lag, its row count) slots in one flat buffer (a dense (n_groups, max_lag) ring is n_groups * max_lag * 8 bytes
+    # even when most entities have a few rows). A lag read at row i satisfies lag <= c < count, so it is always inside that entity's ring.
     cnt = np.zeros(n_groups, dtype=np.int64)
+    for i in range(n):
+        cnt[group_codes[i]] += 1
+    size = np.minimum(cnt, max_lag)
+    start = np.zeros(n_groups + 1, dtype=np.int64)
+    for g in range(n_groups):
+        start[g + 1] = start[g] + size[g]
+    ring = np.zeros(start[n_groups], dtype=np.float64)  # Intentional float64: numba kernel body buffer or scalar (crit helper cannot run inside njit)
+    cnt[:] = 0
     for i in range(n):
         g = group_codes[i]
         c = cnt[g]
+        s = size[g]
         for k in range(n_lags):
             lag = lags_arr[k]
             if c >= lag:
-                out[k, i] = ring[g, (c - lag) % max_lag]
-        ring[g, c % max_lag] = sorted_vals[i]
+                out[k, i] = ring[start[g] + (c - lag) % s]
+        ring[start[g] + c % s] = sorted_vals[i]
         cnt[g] = c + 1
     return out
 
@@ -425,9 +411,8 @@ def generate_lag_features(
     time_col: str,
     lags: Sequence[int] = (1, 2, 3),
 ) -> tuple[pd.DataFrame, dict[str, dict]]:
-    """Leak-safe lag features: the entity's value at ``t - lag`` (in sorted
-    time order). Positions with no ``lag``-th predecessor fall back to the
-    global prior. Returns ``(enc_df, raw_recipes)``.
+    """Leak-safe lag features: the entity's value at ``t - lag`` (in sorted time order). Positions with no ``lag``-th predecessor fall back to the global prior.
+    Returns ``(enc_df, raw_recipes)``.
     """
     entity_cols, value_cols = _validate(
         X, entity_cols, value_cols, time_col, "generate_lag_features",
@@ -448,8 +433,7 @@ def generate_lag_features(
     codes_sorted, _ = pd.factorize(key_sorted, sort=False)
     codes_sorted_i64 = np.ascontiguousarray(codes_sorted, dtype=np.int64)
     ent_label = entity_cols[0] if len(entity_cols) == 1 else "+".join(entity_cols)
-    # n_codes / the row-slice split depend only on (entity_cols, time_col), never value_col; hoist out
-    # of the value_col loop instead of recomputing per value column.
+    # n_codes / the row-slice split depend only on (entity_cols, time_col), never value_col; hoist out of the value_col loop instead of recomputing per value column.
     n_codes = int(codes_sorted.max()) + 1 if codes_sorted.size else 0
     row_slices = _group_row_slices(codes_sorted, n_codes)
     lags_arr = np.asarray(lags, dtype=np.int64)
@@ -470,9 +454,8 @@ def generate_lag_features(
                 "v": vals_sorted[rows].astype(_STAT_DTYPE).tolist(),
                 "is_datetime": bool(_is_datetime_like(t_list)),
             }
-        # One pass over the time-sorted sequence emits EVERY requested lag via a max(lags)-sized per-entity ring
-        # buffer, instead of an independent per-lag rescan of the same per-entity sequence (3x fewer row-visits
-        # at the default 3 lags).
+        # One pass over the time-sorted sequence emits EVERY requested lag via a max(lags)-sized per-entity ring buffer, instead of an independent per-lag rescan of the
+        # same per-entity sequence (3x fewer row-visits at the default 3 lags).
         lag_outputs = _lag_ring_buffer_njit(vals_sorted, codes_sorted_i64, lags_arr, max(n_codes, 1))
         for k, lag in enumerate(lags):
             res_sorted = np.where(np.isfinite(lag_outputs[k][tie_first]), lag_outputs[k][tie_first], prior)
@@ -545,8 +528,7 @@ def build_temporal_lag_recipe(
     )
 
 # ---------------------------------------------------------------------------
-# Replay (transform-time). Reads only X; computes against the stored TRAIN
-# history plus earlier rows within the test frame itself.
+# Replay (transform-time). Reads only X; computes against the stored TRAIN history plus earlier rows within the test frame itself.
 # ---------------------------------------------------------------------------
 
 def _coerce_replay_frame(X, entity_cols, value_col, time_col, recipe_name):
@@ -596,10 +578,8 @@ def _expanding_readout(
 
 
 def apply_temporal_expanding(X_test: pd.DataFrame, recipe_extra: dict) -> np.ndarray:
-    """Replay an expanding stat for each test row against the stored TRAIN
-    history (all earlier-timestamped train rows of the same entity) PLUS
-    earlier rows of the same entity within the test frame - never the row's
-    own future."""
+    """Replay an expanding stat for each test row against the stored TRAIN history (all earlier-timestamped train rows of the same entity) PLUS earlier rows of the
+    same entity within the test frame - never the row's own future."""
     entity_cols = list(recipe_extra["entity_cols"])
     value_col = recipe_extra["value_col"]
     time_col = recipe_extra["time_col"]
@@ -617,13 +597,11 @@ def apply_temporal_expanding(X_test: pd.DataFrame, recipe_extra: dict) -> np.nda
     # ~1.6e18 exceeds float64's 2^53 exact-integer range, so a float cast loses ~hundreds of ns at the boundary).
     _is_dt = _is_datetime_like(times)
     times_num = times.astype("datetime64[ns]").astype(np.int64) if _is_dt else np.asarray(times, dtype=_STAT_DTYPE)
-    # Running per-entity accumulators (count / sum / Welford-M2 / min / max). Train history is MERGED into the
-    # time-ordered stream via a per-entity pointer: before scoring a test row at time t, only train rows STRICTLY
-    # EARLIER than t are folded in. The previous implementation seeded the accumulator with the entity's ENTIRE train
-    # history up front, so a test row whose timestamp fell inside the train time range saw FUTURE train values - a
-    # look-ahead leak / train-serve skew (fit never lets an expanding row see same-entity rows at a later time). This
-    # matches apply_temporal_rolling's strict ``all_t < t`` contract. Each row stays O(1): O(N) total. mean uses
-    # sum/count, std uses Welford-M2 (reduction-order delta ~1e-9, never selection-altering).
+    # Running per-entity accumulators (count / sum / Welford-M2 / min / max). Train history is MERGED into the time-ordered stream via a per-entity pointer: before
+    # scoring a test row at time t, only train rows STRICTLY EARLIER than t are folded in. The previous implementation seeded the accumulator with the entity's ENTIRE
+    # train history up front, so a test row whose timestamp fell inside the train time range saw FUTURE train values - a look-ahead leak / train-serve skew (fit never
+    # lets an expanding row see same-entity rows at a later time). This matches apply_temporal_rolling's strict ``all_t < t`` contract. Each row stays O(1): O(N)
+    # total. mean uses sum/count, std uses Welford-M2 (reduction-order delta ~1e-9, never selection-altering).
     acc_n: dict[str, int] = {}
     acc_sum: dict[str, float] = {}
     acc_mean: dict[str, float] = {}
@@ -657,9 +635,8 @@ def apply_temporal_expanding(X_test: pd.DataFrame, recipe_extra: dict) -> np.nda
         _hv = np.asarray(h.get("v", []), dtype=_STAT_DTYPE)
         _ht = np.asarray(h.get("t", []))
         if _ht.size != _hv.size:
-            # Legacy / hand-built recipe without stored train timestamps: fall back to the historical positional
-            # seed-all (times = -inf so every train row folds before the first test row). Leak-safe only under the
-            # old non-overlapping assumption; recipes produced by generate_expanding_agg_features carry "t".
+            # Legacy / hand-built recipe without stored train timestamps: fall back to the historical positional seed-all (times = -inf so every train row folds before the
+            # first test row). Leak-safe only under the old non-overlapping assumption; recipes produced by generate_expanding_agg_features carry "t".
             _ht = np.full(_hv.size, -np.inf, dtype=_STAT_DTYPE)
         elif _ht.size and not np.all(_ht[1:] >= _ht[:-1]):
             _o = np.argsort(_ht, kind="mergesort")
@@ -710,9 +687,8 @@ def _reduce_expanding(arr: np.ndarray, stat: str) -> float:
     return _reduce(arr, stat)
 
 def apply_temporal_lag(X_test: pd.DataFrame, recipe_extra: dict) -> np.ndarray:
-    """Replay a lag feature: the entity's value ``lag`` positions earlier in
-    the merged (train history ++ within-test) time order. Falls back to the
-    global prior when there is no such predecessor."""
+    """Replay a lag feature: the entity's value ``lag`` positions earlier in the merged (train history ++ within-test) time order. Falls back to the global prior when
+    there is no such predecessor."""
     entity_cols = list(recipe_extra["entity_cols"])
     value_col = recipe_extra["value_col"]
     time_col = recipe_extra["time_col"]
@@ -727,11 +703,10 @@ def apply_temporal_lag(X_test: pd.DataFrame, recipe_extra: dict) -> np.ndarray:
     n = len(X_test)
     out = np.full(n, prior, dtype=_STAT_DTYPE)
     order = _stable_time_order(times_num)
-    # Per-entity time-sorted train history + a merge pointer, so a test row's positional lag counts ONLY train rows
-    # STRICTLY EARLIER in time (plus earlier within-test rows). The previous implementation pre-seeded the buffer with
-    # the entity's ENTIRE train history regardless of the test row's timestamp, so a test row inside the train time
-    # range saw FUTURE train values in its positional history - a look-ahead leak / train-serve skew. Train values
-    # (finite or not) are appended in time order to preserve the positional-lag semantics of the fit side.
+    # Per-entity time-sorted train history + a merge pointer, so a test row's positional lag counts ONLY train rows STRICTLY EARLIER in time (plus earlier within-test
+    # rows). The previous implementation pre-seeded the buffer with the entity's ENTIRE train history regardless of the test row's timestamp, so a test row inside the
+    # train time range saw FUTURE train values in its positional history - a look-ahead leak / train-serve skew. Train values (finite or not) are appended in time
+    # order to preserve the positional-lag semantics of the fit side.
     h_sorted: dict[str, tuple] = {}
     h_pos: dict[str, int] = {}
     buffers: dict[str, list] = {}
@@ -745,9 +720,8 @@ def apply_temporal_lag(X_test: pd.DataFrame, recipe_extra: dict) -> np.ndarray:
         _v = np.asarray(h.get("v", []), dtype=_STAT_DTYPE)
         _t = np.asarray(h.get("t", []))
         if _t.size != _v.size:
-            # Legacy / hand-built recipe without stored train timestamps: positional seed-all (times = -inf so the
-            # whole train buffer folds before the first test row), the historical behaviour. Recipes produced by
-            # generate_lag_features carry "t".
+            # Legacy / hand-built recipe without stored train timestamps: positional seed-all (times = -inf so the whole train buffer folds before the first test row), the
+            # historical behaviour. Recipes produced by generate_lag_features carry "t".
             _t = np.full(_v.size, -np.inf, dtype=_STAT_DTYPE)
         elif _t.size and not np.all(_t[1:] >= _t[:-1]):
             _o = np.argsort(_t, kind="mergesort")
@@ -806,14 +780,11 @@ def hybrid_temporal_agg_fe(
 ) -> tuple[pd.DataFrame, list[str], list[EngineeredRecipe], pd.DataFrame]:
     """End-to-end leak-safe temporal FE pipeline.
 
-    1. Materialise expanding (always), rolling (if ``windows``), and lag
-       features.
-    2. Score each candidate by ``MI(feature; y)`` (Layer 60 binned-MI
-       primitive) and keep the top ``top_k`` above ``min_mi``.
+    1. Materialise expanding (always), rolling (if ``windows``), and lag features.
+    2. Score each candidate by ``MI(feature; y)`` (Layer 60 binned-MI primitive) and keep the top ``top_k`` above ``min_mi``.
     3. Append survivors to X; return ``(X_aug, appended, recipes, scores)``.
 
-    ``y`` is consumed only by the MI gate; the recipes carry no y reference, so
-    transform-time replay is leak-free.
+    ``y`` is consumed only by the MI gate; the recipes carry no y reference, so transform-time replay is leak-free.
     """
     if not isinstance(X, pd.DataFrame):
         raise TypeError(f"hybrid_temporal_agg_fe: X must be a pandas DataFrame; got " f"{type(X).__name__}")
@@ -846,16 +817,7 @@ def hybrid_temporal_agg_fe(
     if enc_df.empty:
         return X, [], [], pd.DataFrame()
 
-    y_arr = np.asarray(y)
-    if not np.issubdtype(y_arr.dtype, np.integer):
-        # Continuous y must be quantile-binned, never int-truncated: astype(int64) collapses 0.7->0 and destroys the MI gate for regression targets.
-        if y_arr.dtype.kind in "fc" and int(np.unique(y_arr).size) > 32:
-            try:
-                y_arr = np.asarray(pd.qcut(y_arr, q=10, labels=False, duplicates="drop"))
-            except Exception as e:
-                log_throttle(logger, "temporal_agg_target_qcut_failed", logging.WARNING, "temporal_agg: decile-binning the continuous target failed (%s: %s); one class per distinct value", type(e).__name__, e)
-        _, y_arr = np.unique(y_arr, return_inverse=True)
-    y_bin = y_arr.astype(np.int64)
+    y_bin = encode_y_for_classif_mi(np.asarray(y))  # shared continuous-target guard: quantile-bins, never int-truncates
 
     rows = [{"engineered_col": col, "mi": _mi_score(enc_df[col].to_numpy(), y_bin, n_bins)} for col in enc_df.columns]
     scores = pd.DataFrame(rows).sort_values("mi", ascending=False, kind="mergesort").reset_index(drop=True)

@@ -1,11 +1,10 @@
 """Group-aware feature selection for the LTR ranker suite.
 
-For learning-to-rank, relevance is a PER-QUERY notion, so pooled (pointwise) MI is misleading: a feature that is
-constant within a query but whose level tracks the query's overall relevance gets HIGH pooled MI yet carries ZERO
-within-query ranking signal. These tests use exactly that adversarial "query-confounded" synthetic to PROVE the
-group-aware path is required: pointwise MRMR picks the useless confounder, group-aware MRMR picks the real
-within-query signal, and a ranker trained on the group-aware selection wins on NDCG. (A test that passes on the
-pointwise path would be a bad test -- the point is that pointwise FAILS here.)
+For learning-to-rank, relevance is a PER-QUERY notion, so pooled (pointwise) MI is misleading: a feature that is constant within a query but whose level tracks
+the query's overall relevance gets HIGH pooled MI yet carries ZERO within-query ranking signal. These tests use exactly that adversarial "query-confounded"
+synthetic to PROVE the group-aware path is required: pointwise MRMR picks the useless confounder, group-aware MRMR picks the real within-query signal, and a
+ranker trained on the group-aware selection wins on NDCG. (A test that passes on the pointwise path would be a bad test -- the point is that pointwise FAILS
+here.)
 """
 
 from __future__ import annotations
@@ -105,9 +104,8 @@ def test_max_features_zero_selects_nothing():
 
 
 def test_biz_val_group_aware_fs_beats_pointwise_on_ndcg():
-    """A ranker trained on the GROUP-AWARE-selected features achieves much higher NDCG@10 than one trained on the
-    POINTWISE-selected features -- the pointwise pick (within-query-constant confounder) cannot order docs inside a
-    query. Floor +0.10 NDCG (measured gap is larger)."""
+    """A ranker trained on the GROUP-AWARE-selected features achieves much higher NDCG@10 than one trained on the POINTWISE-selected features -- the pointwise pick
+    (within-query-constant confounder) cannot order docs inside a query. Floor +0.10 NDCG (measured gap is larger)."""
     pytest.importorskip("catboost")
     from catboost import CatBoostRanker, Pool
     from mlframe.training.ranking._ranker_fs import group_aware_mrmr_select

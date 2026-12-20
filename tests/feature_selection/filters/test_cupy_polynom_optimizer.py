@@ -1,9 +1,8 @@
 """Correctness tests for ``_cupy_polynom_optimizer.run_cupy_kernel_search`` (mrmr_audit_2026-07-20
 test_coverage.md #13). This GPU-resident device twin of ``_numba_polynom_optimizer`` shipped with zero
-tests. The triage flagged a real reachable bug: when ``elitism_k >= batch_size``, ``n_perturb =
-batch_size - elitism_k - max(1, batch_size // 4)`` goes negative, and ``rng.integers(0, elitism_k,
-size=n_perturb)`` raises ``ValueError`` on a negative size on the very first generation -- fixed by
-clamping ``elitism_k`` below ``batch_size`` and floor-clamping ``n_perturb`` at 0."""
+tests. The triage flagged a real reachable bug: when ``elitism_k >= batch_size``, ``n_perturb = batch_size - elitism_k - max(1, batch_size // 4)`` goes
+negative, and ``rng.integers(0, elitism_k, size=n_perturb)`` raises ``ValueError`` on a negative size on the very first generation -- fixed by clamping
+``elitism_k`` below ``batch_size`` and floor-clamping ``n_perturb`` at 0."""
 
 from __future__ import annotations
 
@@ -31,8 +30,7 @@ def _hermite_eval():
 
 
 def _make_signal(n=2000, seed=0, n_classes=4):
-    """x_a, x_b standardised; y is a discretised strong function of x_a*x_b (mirrors the numba
-    optimizer's own synthetic-signal fixture)."""
+    """x_a, x_b standardised; y is a discretised strong function of x_a*x_b (mirrors the numba optimizer's own synthetic-signal fixture)."""
     rng = np.random.default_rng(seed)
     x_a = rng.standard_normal(n)
     x_b = rng.standard_normal(n)

@@ -1,15 +1,13 @@
 """Per-round full-metric-suite capture callbacks for boosters (lgb / xgb / cb).
 
-Each callback re-predicts the val set at the current boosting round via the booster's NATIVE per-iteration
-prediction (``num_iteration`` / ``iteration_range`` / ``ntree_end``), feeds ``(y_val, val_score)`` to
-``mlframe.metrics.compute_all_metrics`` for the model's ``target_type``, and accumulates the resulting
-``{metric_name -> float}`` dict into ``iteration_metrics_[round]``. The trajectory feeds meta-learning /
-HPO-from-early-observation (predict final holdout from the first K rounds, prune bad configs early).
+Each callback re-predicts the val set at the current boosting round via the booster's NATIVE per-iteration prediction (``num_iteration`` / ``iteration_range`` /
+``ntree_end``), feeds ``(y_val, val_score)`` to ``mlframe.metrics.compute_all_metrics`` for the model's ``target_type``, and accumulates the resulting
+``{metric_name -> float}`` dict into ``iteration_metrics_[round]``. The trajectory feeds meta-learning / HPO-from-early-observation (predict final holdout from
+the first K rounds, prune bad configs early).
 
-Re-predicting val every round is the cost driver, so capture is STRIDE-sampled: only every ``stride``-th round is
-captured, plus the final round (and the round count starts at the first round so round 0 is always present). The
-shim wires these only when ``capture_iteration_metrics`` is enabled (default OFF for boosters -- see
-``TrainingBehaviorConfig``). Mirrors the wiring pattern of ``monotonic_decline``'s booster callbacks.
+Re-predicting val every round is the cost driver, so capture is STRIDE-sampled: only every ``stride``-th round is captured, plus the final round (and the round
+count starts at the first round so round 0 is always present). The shim wires these only when ``capture_iteration_metrics`` is enabled (default OFF for boosters
+-- see ``TrainingBehaviorConfig``). Mirrors the wiring pattern of ``monotonic_decline``'s booster callbacks.
 
 The raw ``X_val`` is required for prediction: lgb / cb val carriers (binned Dataset / Pool) and the xgb val DMatrix
 can be predicted directly, but lgb's binned Dataset cannot, so the lgb callback holds the raw ``X_val`` frame.
@@ -47,9 +45,8 @@ def _store(iteration_metrics: dict, round_idx: int, y_true, y_score, target_type
 class LGBIterationMetricsCallback:
     """LightGBM callback: capture the full val metric suite every ``stride`` rounds.
 
-    LightGBM's binned val Dataset cannot be re-predicted, so the raw ``X_val`` frame is held here and scored via
-    ``env.model.predict(X_val, num_iteration=round+1)``. ``order`` runs after metric eval (mirrors the native ES
-    callback ordering) so the round index matches the booster's recorded history.
+    LightGBM's binned val Dataset cannot be re-predicted, so the raw ``X_val`` frame is held here and scored via ``env.model.predict(X_val,
+    num_iteration=round+1)``. ``order`` runs after metric eval (mirrors the native ES callback ordering) so the round index matches the booster's recorded history.
     """
 
     order = 35
@@ -79,9 +76,8 @@ def make_xgb_iteration_metrics_callback(
 ) -> Optional[Any]:
     """Build an XGBoost ``TrainingCallback`` capturing the full val metric suite every ``stride`` rounds.
 
-    Factory so ``xgboost`` is imported lazily (module stays importable without xgboost). The val DMatrix ``dval``
-    can be predicted directly via ``model.predict(dval, iteration_range=(0, epoch+1))``. Returns ``None`` when
-    xgboost is unavailable. The callback exposes ``iteration_metrics_`` after fit.
+    Factory so ``xgboost`` is imported lazily (module stays importable without xgboost). The val DMatrix ``dval`` can be predicted directly via
+    ``model.predict(dval, iteration_range=(0, epoch+1))``. Returns ``None`` when xgboost is unavailable. The callback exposes ``iteration_metrics_`` after fit.
     """
     try:
         import xgboost as xgb
@@ -131,10 +127,9 @@ def make_xgb_iteration_metrics_callback(
 class CBIterationMetricsCallback:
     """CatBoost callback: capture the full val metric suite every ``stride`` iterations.
 
-    CatBoost calls ``after_iteration(info)`` per iteration; ``info.iteration`` is the (1-based) round. The val
-    ``Pool`` is held here so the current-round score comes from ``model.predict(pool, ntree_end=info.iteration)``
-    (probabilities via ``prediction_type``). When the build does not expose the model on ``info`` the callback
-    degrades to no capture for that round rather than raising.
+    CatBoost calls ``after_iteration(info)`` per iteration; ``info.iteration`` is the (1-based) round. The val ``Pool`` is held here so the current-round score
+    comes from ``model.predict(pool, ntree_end=info.iteration)`` (probabilities via ``prediction_type``). When the build does not expose the model on ``info`` the
+    callback degrades to no capture for that round rather than raising.
     """
 
     def __init__(self, val_pool, y_val, target_type: str, *, stride: int = 1, n_classes: Optional[int] = None) -> None:
@@ -180,16 +175,13 @@ class CBIterationMetricsCallback:
         return True
 
     def _predict(self, model, ntree_end: int) -> Optional[Any]:
-        """Score ``self.val_pool`` through round ``ntree_end``, collapsing binary probabilities to the positive
-        class column. Returns ``None`` (rather than raising) on any predict failure so a single bad round is
-        skipped instead of aborting training."""
+        """Score ``self.val_pool`` through round ``ntree_end``, collapsing binary probabilities to the positive class column. Returns ``None`` (rather than raising) on any
+        predict failure so a single bad round is skipped instead of aborting training."""
         try:
-            # "regression" in target_type wrongly matches only literal regression target-type strings --
-            # any OTHER non-classification target (e.g. "learning_to_rank") falls through to
-            # predict_proba, which a ranker doesn't expose, raising AttributeError that the broad except
-            # below silently swallows (debug-only log), leaving iteration_metrics_ permanently empty.
-            # predict_proba is the one that needs an explicit allow-list, not predict: only genuine
-            # classification targets have calibrated class probabilities to collapse.
+            # "regression" in target_type wrongly matches only literal regression target-type strings -- any OTHER non-classification target (e.g. "learning_to_rank") falls
+            # through to predict_proba, which a ranker doesn't expose, raising AttributeError that the broad except below silently swallows (debug-only log), leaving
+            # iteration_metrics_ permanently empty. predict_proba is the one that needs an explicit allow-list, not predict: only genuine classification targets have
+            # calibrated class probabilities to collapse.
             is_classification = self.target_type in ("binary_classification", "multiclass_classification", "multilabel_classification")
             if not is_classification:
                 return model.predict(self.val_pool, ntree_end=ntree_end)

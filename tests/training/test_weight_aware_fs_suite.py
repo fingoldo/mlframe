@@ -1,24 +1,22 @@
 """Weight-aware feature selection through ``train_mlframe_models_suite``.
 
 ``FeatureSelectionConfig.use_sample_weights_in_fs`` is the only knob that makes FS weight-aware: when True the suite stamps
-``_mlframe_use_sample_weights_in_fs_=True`` on every MRMR / RFECV instance, and ``_passthrough_cols_fit_transform`` forwards the
-active suite-level ``sample_weight`` into ``MRMR.fit``. MRMR consumes it by resampling rows with replacement proportional to the
-weights (``_maybe_resample_for_sample_weight``) before MI screening, so a heavily-weighted minority slice can flip which feature
-the selector keeps. Prior coverage only stamped/checked the marker at the unit level; nothing ran the suite end-to-end with a
-``sample_weight``-producing extractor and asserted (a) the weights actually reach ``MRMR.fit`` only under the flag, (b) they
-change the selection, and (c) the FS-cache reuse invariant (flag=False -> exactly one MRMR fit per target across weight schemas).
-The flag was inert because the per-strategy ``clone()`` stripped the setattr-applied ``_mlframe_use_sample_weights_in_fs_``
-marker; it is now re-asserted on the clone so ``_passthrough_cols_fit_transform`` forwards the weights.
+``_mlframe_use_sample_weights_in_fs_=True`` on every MRMR / RFECV instance, and ``_passthrough_cols_fit_transform`` forwards the active suite-level
+``sample_weight`` into ``MRMR.fit``. MRMR consumes it by resampling rows with replacement proportional to the weights (``_maybe_resample_for_sample_weight``)
+before MI screening, so a heavily-weighted minority slice can flip which feature the selector keeps. Prior coverage only stamped/checked the marker at the unit
+level; nothing ran the suite end-to-end with a ``sample_weight``-producing extractor and asserted (a) the weights actually reach ``MRMR.fit`` only under the
+flag, (b) they change the selection, and (c) the FS-cache reuse invariant (flag=False -> exactly one MRMR fit per target across weight schemas). The flag was
+inert because the per-strategy ``clone()`` stripped the setattr-applied ``_mlframe_use_sample_weights_in_fs_`` marker; it is now re-asserted on the clone so
+``_passthrough_cols_fit_transform`` forwards the weights.
 
 Design of the discriminating synthetic
 ---------------------------------------
 Two disjoint subpopulations in one frame:
   * 80% of rows ("A-driven"): y is a clean linear function of feature ``A``; ``B`` is pure noise there.
   * 20% of rows ("B-driven"): y is a clean linear function of feature ``B``; ``A`` is pure noise there.
-Under UNIFORM weighting the A-slice (4x larger) dominates the MI screen, so MRMR keeps ``A``. The extractor emits a ``weighted``
-schema that puts a large weight on the 20% B-slice and a tiny weight on the 80% A-slice; when those weights reach MRMR's
-resample step the effective sample is dominated by B-rows, so the weighted MI screen keeps ``B`` instead. flag=False -> A wins
-(weights ignored); flag=True -> B wins (weights honoured).
+Under UNIFORM weighting the A-slice (4x larger) dominates the MI screen, so MRMR keeps ``A``. The extractor emits a ``weighted`` schema that puts a large weight
+on the 20% B-slice and a tiny weight on the 80% A-slice; when those weights reach MRMR's resample step the effective sample is dominated by B-rows, so the
+weighted MI screen keeps ``B`` instead. flag=False -> A wins (weights ignored); flag=True -> B wins (weights honoured).
 
 The selection-content assertions (A vs B) are the business signal but are selection-noise-sensitive, so they are paired with a
 robust mechanism pin: a monkeypatch spy on ``MRMR.fit`` that records, per call, whether ``sample_weight is not None``. The spy is
@@ -54,9 +52,8 @@ def _make_two_subpop_frame(seed: int = _SEED) -> pd.DataFrame:
     Crucially A and B are independent noise on the OTHER slice, so the MI screen's verdict depends entirely on which slice
     dominates the (possibly weighted) sample -- exactly the lever ``use_sample_weights_in_fs`` controls.
 
-    ``seed`` is per-test-distinct so the process-global ``_PRE_PIPELINE_CACHE`` (keyed by train_df content signature) never
-    collides across tests in the same session; without this a later test's identical-content frame would hit the cache and
-    skip the MRMR.fit the spy must observe.
+    ``seed`` is per-test-distinct so the process-global ``_PRE_PIPELINE_CACHE`` (keyed by train_df content signature) never collides across tests in the same
+    session; without this a later test's identical-content frame would hit the cache and skip the MRMR.fit the spy must observe.
     """
     rng = np.random.default_rng(seed)
     n = _N_A + _N_B
@@ -90,9 +87,8 @@ def _make_two_subpop_frame(seed: int = _SEED) -> pd.DataFrame:
 class _WeightedSubpopExtractor(SimpleFeaturesAndTargetsExtractor):
     """Regression extractor that emits the requested weight schemas, up-weighting the B-slice for the 'weighted' schema.
 
-    The base ``SimpleFeaturesAndTargetsExtractor`` only knows 'uniform' / 'recency'; here we override ``transform`` to inject a
-    'weighted' array tied to the ``_is_b_slice`` marker column. ``_is_b_slice`` is added to ``columns_to_drop`` so it never
-    reaches the models or the selector as a feature.
+    The base ``SimpleFeaturesAndTargetsExtractor`` only knows 'uniform' / 'recency'; here we override ``transform`` to inject a 'weighted' array tied to the
+    ``_is_b_slice`` marker column. ``_is_b_slice`` is added to ``columns_to_drop`` so it never reaches the models or the selector as a feature.
     """
 
     def __init__(self, weight_schemas):
@@ -119,12 +115,10 @@ class _WeightedSubpopExtractor(SimpleFeaturesAndTargetsExtractor):
 def _mrmr_fs_config(use_sample_weights_in_fs: bool, *, selection_quality: bool = False) -> FeatureSelectionConfig:
     """Tiny simple-mode MRMR config; deterministic seed; CPU-only.
 
-    ``selection_quality=True`` turns ``mdlp_fast_mode`` back OFF. The speed knobs were added for the tests that
-    only check sample_weight forwarding, but this helper is shared with the three tests that assert WHICH feature
-    gets selected -- and under fast mode the MRMR screen returns 0 features on this fixture and falls back to a
-    pick whose own warning says the support carries no signal, so those assertions were reading noise. Measured
-    on the flag_true case: fast mode fails, exact mode passes in 116s, affordable where the answer has to be
-    real. ``fe_max_steps=0`` stays on either way -- no test in this file checks FE quality."""
+    ``selection_quality=True`` turns ``mdlp_fast_mode`` back OFF. The speed knobs were added for the tests that only check sample_weight forwarding, but this helper
+    is shared with the three tests that assert WHICH feature gets selected -- and under fast mode the MRMR screen returns 0 features on this fixture and falls back
+    to a pick whose own warning says the support carries no signal, so those assertions were reading noise. Measured on the flag_true case: fast mode fails, exact
+    mode passes in 116s, affordable where the answer has to be real. ``fe_max_steps=0`` stays on either way -- no test in this file checks FE quality."""
     return FeatureSelectionConfig(use_sample_weights_in_fs=use_sample_weights_in_fs, mrmr={'verbose': 0, 'max_runtime_mins': 1, 'n_workers': 1, 'quantization_nbins': 5, 'use_simple_mode': True, 'random_seed': _SEED, 'binning_kwargs': {'mdlp_fast_mode': not selection_quality}, 'fe_max_steps': 0})
 
 
@@ -192,9 +186,8 @@ def _union_selected(records):
 def _top_ranked(records):
     """First (highest-relevance) feature of the last MRMR fit that selected anything, or None.
 
-    ``get_feature_names_out`` returns features in MRMR's relevance ranking; at small n both informative features
-    (A and B) survive selection so the weight-aware signal is the RANK flip (A-first uniform vs B-first weighted),
-    not the selection-set difference."""
+    ``get_feature_names_out`` returns features in MRMR's relevance ranking; at small n both informative features (A and B) survive selection so the weight-aware
+    signal is the RANK flip (A-first uniform vs B-first weighted), not the selection-set difference."""
     for r in reversed(records):
         if r["selected"]:
             return r["selected"][0]
@@ -206,9 +199,8 @@ class TestWeightAwareFeatureSelectionSuite:
     """End-to-end weight-aware FS through ``train_mlframe_models_suite``."""
 
     def test_flag_false_ignores_weights_and_selects_majority_feature_A(self, temp_data_dir, common_init_params, fast_iterations, monkeypatch):
-        """flag=False: ``sample_weight`` must NOT reach MRMR.fit (spy records all-None) and the uniform MI screen, dominated
-        by the 80% A-slice, must keep ``A``. The spy's sw-None pin is the robust sensor; the A-in-selection check is the
-        business signal."""
+        """flag=False: ``sample_weight`` must NOT reach MRMR.fit (spy records all-None) and the uniform MI screen, dominated by the 80% A-slice, must keep ``A``. The spy's
+        sw-None pin is the robust sensor; the A-in-selection check is the business signal."""
         df = _make_two_subpop_frame(seed=_SEED + 1)
         records = _install_mrmr_fit_spy(monkeypatch)
 
@@ -231,9 +223,8 @@ class TestWeightAwareFeatureSelectionSuite:
             assert "A" in selected, f"uniform-weighted FS should keep majority feature A, got {sorted(selected)}"
 
     def test_flag_true_honours_weights_and_selects_minority_feature_B(self, temp_data_dir, common_init_params, fast_iterations, monkeypatch):
-        """flag=True with the 'weighted' schema up-weighting the 20% B-slice: ``sample_weight`` MUST reach MRMR.fit on the
-        weighted schema (spy records sw-not-None at least once) and the weight-aware MI screen, now dominated by B-rows,
-        must keep ``B``."""
+        """flag=True with the 'weighted' schema up-weighting the 20% B-slice: ``sample_weight`` MUST reach MRMR.fit on the weighted schema (spy records sw-not-None at
+        least once) and the weight-aware MI screen, now dominated by B-rows, must keep ``B``."""
         df = _make_two_subpop_frame(seed=_SEED + 2)
         records = _install_mrmr_fit_spy(monkeypatch)
 
@@ -248,9 +239,8 @@ class TestWeightAwareFeatureSelectionSuite:
 
         assert TargetTypes.REGRESSION in models
         assert len(records) >= 1, "MRMR.fit was never called -- FS did not run"
-        # Mechanism pin (load-bearing, correct behaviour): under the flag, the weighted schema's weights reach MRMR.fit.
-        # The per-strategy ``clone()`` strips the setattr-applied marker; it is re-asserted on the clone so _wants_sw
-        # stays True and ``sample_weight`` is forwarded into MRMR.fit.
+        # Mechanism pin (load-bearing, correct behaviour): under the flag, the weighted schema's weights reach MRMR.fit. The per-strategy ``clone()`` strips the
+        # setattr-applied marker; it is re-asserted on the clone so _wants_sw stays True and ``sample_weight`` is forwarded into MRMR.fit.
         assert any(r["sw_not_none"] for r in records), "use_sample_weights_in_fs=True but sample_weight never reached MRMR.fit"
         # Business signal: the up-weighted B-slice flips the selection to B.
         selected = _union_selected(records)
@@ -258,10 +248,9 @@ class TestWeightAwareFeatureSelectionSuite:
             assert "B" in selected, f"weight-aware FS should flip selection to up-weighted minority feature B, got {sorted(selected)}"
 
     def test_weights_change_which_feature_is_selected(self, temp_data_dir, common_init_params, fast_iterations, monkeypatch):
-        """Two statistically-equivalent frames (same generative process, distinct seeds), two suite runs differing ONLY in
-        the flag: the top-ranked feature must flip (A-first under uniform vs B-first under weighted). A stable-across-flag
-        ranking means weights are inert. Distinct seeds also keep the process-global pre-pipeline cache from letting the
-        second run skip MRMR.fit on identical content."""
+        """Two statistically-equivalent frames (same generative process, distinct seeds), two suite runs differing ONLY in the flag: the top-ranked feature must flip
+        (A-first under uniform vs B-first under weighted). A stable-across-flag ranking means weights are inert. Distinct seeds also keep the process-global
+        pre-pipeline cache from letting the second run skip MRMR.fit on identical content."""
         df_off = _make_two_subpop_frame(seed=_SEED + 3)
         df_on = _make_two_subpop_frame(seed=_SEED + 30)
 
@@ -303,10 +292,9 @@ class TestWeightAwareFeatureSelectionSuite:
             assert top_on == "B", f"weighted FS should rank up-weighted minority B first, got {top_on!r}"
 
     def test_flag_false_reuses_single_fs_fit_across_weight_schemas(self, temp_data_dir, common_init_params, fast_iterations, monkeypatch):
-        """FS-cache reuse invariant. flag=False is the default-OFF contract: FS is computed ONCE per target and reused across
-        weight schemas. With two schemas in one run ('uniform','weighted') exactly ONE real MRMR fit must occur for the single
-        target -- the second schema hits the FS cache. A second fit would mean the cache key spuriously folds the weight schema
-        even though weights are weight-blind here."""
+        """FS-cache reuse invariant. flag=False is the default-OFF contract: FS is computed ONCE per target and reused across weight schemas. With two schemas in one run
+        ('uniform','weighted') exactly ONE real MRMR fit must occur for the single target -- the second schema hits the FS cache. A second fit would mean the cache key
+        spuriously folds the weight schema even though weights are weight-blind here."""
         df = _make_two_subpop_frame(seed=_SEED + 4)
         records = _install_mrmr_fit_spy(monkeypatch)
 
@@ -331,9 +319,8 @@ class TestWeightAwareFeatureSelectionSuite:
 
 @pytest.mark.parametrize("use_flag", [False, True])
 def test_weight_aware_fs_marker_reaches_selector_via_suite(use_flag, temp_data_dir, common_init_params, fast_iterations, monkeypatch):
-    """Fast representative covering both flag values: the spy confirms ``sample_weight`` is forwarded to MRMR.fit iff the flag
-    is True. Tiny single-schema run so it stays well under the per-test budget; the heavy selection-content assertions live in
-    the slow class above."""
+    """Fast representative covering both flag values: the spy confirms ``sample_weight`` is forwarded to MRMR.fit iff the flag is True. Tiny single-schema run so it
+    stays well under the per-test budget; the heavy selection-content assertions live in the slow class above."""
     # Per-param distinct seed so the two parametrisations never share a process-global pre-pipeline cache entry.
     df = _make_two_subpop_frame(seed=_SEED + (50 if use_flag else 5))
     records = _install_mrmr_fit_spy(monkeypatch)

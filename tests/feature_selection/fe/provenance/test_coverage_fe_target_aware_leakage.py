@@ -1,16 +1,13 @@
 """Leakage discipline for the TARGET-AWARE supervised-bin FE family.
 
-``target_aware_group_bin`` is the one numeric FE family that READS y at fit (it places
-per-group bin edges that maximise ``I(bin; y)`` within each group). It is the highest-risk
-leakage surface, and the contract is subtle:
+``target_aware_group_bin`` is the one numeric FE family that READS y at fit (it places per-group bin edges that maximise ``I(bin; y)`` within each group). It is
+the highest-risk leakage surface, and the contract is subtle:
 
-* At FIT, the engineered column is the OUT-OF-FOLD bin index (K-fold): the bin a row lands
-  in was fit on the OTHER folds, so the row never saw its own y. This is what makes the
-  in-fold MI score honest.
+* At FIT, the engineered column is the OUT-OF-FOLD bin index (K-fold): the bin a row lands in was fit on the OTHER folds, so the row never saw its own y. This
+  is what makes the in-fold MI score honest.
 * The PERSISTED recipe stores only the all-rows-refit per-group edges (a pure function of X)
   + a pooled global fallback for unseen groups -- NOT the OOF assignment, and NO y vector.
-* REPLAY (transform) reads only X: each row's value is digitised against its group's FROZEN
-  edges; an unseen group falls back to the frozen global edges.
+* REPLAY (transform) reads only X: each row's value is digitised against its group's FROZEN edges; an unseen group falls back to the frozen global edges.
 
 This file pins:
 1. The frozen recipe carries no y reference (extra holds only edges + scalars).
@@ -46,8 +43,7 @@ def fit_data():
     rng = np.random.default_rng(13)
     n = 1500
     grp = rng.choice(np.array(["g0", "g1", "g2"]), size=n)
-    # Within-group, x relates to y differently per group (so target-aware edges
-    # genuinely differ from a global split).
+    # Within-group, x relates to y differently per group (so target-aware edges genuinely differ from a global split).
     x = rng.normal(size=n)
     shift = {"g0": 0.0, "g1": 1.5, "g2": -1.5}
     logit = x + np.array([shift[g] for g in grp]) + rng.normal(scale=0.3, size=n)
@@ -113,9 +109,8 @@ def test_replay_invariant_to_y_in_scope(fit_recipe, fit_data):
 
 
 def test_replay_reuses_frozen_group_edges_on_new_data(fit_recipe, fit_data):
-    """A held-out frame digitises against the FROZEN per-group edges. Building a
-    second recipe from the same payload and replaying on a fresh frame yields the
-    same bins as digitising manually with the stored edges."""
+    """A held-out frame digitises against the FROZEN per-group edges. Building a second recipe from the same payload and replaying on a fresh frame yields the same
+    bins as digitising manually with the stored edges."""
     _X, _y = fit_data
     _name, payload, rec, _enc_df = fit_recipe
     rng = np.random.default_rng(77)
@@ -143,10 +138,9 @@ def test_unseen_group_falls_back_to_global_edges(fit_recipe, fit_data):
 
 
 def test_oof_fit_column_differs_from_naive_allrows_replay(fit_recipe, fit_data):
-    """The fit-time OOF column must NOT equal the all-rows-refit replay on the SAME
-    frame -- if they were identical, the fit value would have been computed from the
-    row's own fold (in-fold), i.e. the leakage the OOF discipline exists to prevent.
-    They share edges but differ because OOF rows are binned on OTHER folds' edges."""
+    """The fit-time OOF column must NOT equal the all-rows-refit replay on the SAME frame -- if they were identical, the fit value would have been computed from the
+    row's own fold (in-fold), i.e. the leakage the OOF discipline exists to prevent. They share edges but differ because OOF rows are binned on OTHER folds'
+    edges."""
     X, _y = fit_data
     name, _payload, rec, enc_df = fit_recipe
     oof_col = enc_df[name].to_numpy()

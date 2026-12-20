@@ -1,38 +1,28 @@
 """Joint hyperparameter optimization for a composite target.
 
-``optimize_composite`` searches JOINTLY over (transform choice, inner-estimator
-hyperparameters) to minimise leakage-free CV (or purged-CV) out-of-sample error,
+``optimize_composite`` searches JOINTLY over (transform choice, inner-estimator hyperparameters) to minimise leakage-free CV (or purged-CV) out-of-sample error,
 returning the best ``(transform_name, inner_params, selection_score)`` plus a
 :class:`CompositeTargetEstimator` re-fitted on ALL rows with the winning config.
 
-Why joint search: the best transform and the best inner depth are coupled -- a
-log-residual base may favour a shallow tree while a raw-diff base needs depth to
-recover curvature. Optimising the two independently (pick transform by MI, then
-tune the inner) misses the interaction and ships a sub-optimal pair. Each trial's
-CV error is leakage-free per FOLD (transform applied on the fit fold, inverted on
-the score fold), so the winner is the pair that predicts ``y`` best out of sample.
+Why joint search: the best transform and the best inner depth are coupled -- a log-residual base may favour a shallow tree while a raw-diff base needs depth to
+recover curvature. Optimising the two independently (pick transform by MI, then tune the inner) misses the interaction and ships a sub-optimal pair. Each
+trial's CV error is leakage-free per FOLD (transform applied on the fit fold, inverted on the score fold), so the winner is the pair that predicts ``y`` best
+out of sample.
 
-IMPORTANT -- ``selection_score`` is a SELECTION score, NOT an unbiased OOS estimate.
-It is the CV error of the WINNING trial, i.e. the minimum over ``n_trials`` noisy
-CV estimates. Taking the min (argmax of goodness) over many noisy estimates is
-optimistically biased downward ("winner's curse" / selection bias): the reported
-number is systematically better than the true generalisation error of the chosen
-config. There is NO nested CV here to de-bias it. To report an HONEST OOS number,
-re-estimate the returned ``estimator`` on a DISJOINT holdout the search never saw
-(or wrap ``optimize_composite`` in an outer CV loop for full nested CV).
+IMPORTANT -- ``selection_score`` is a SELECTION score, NOT an unbiased OOS estimate. It is the CV error of the WINNING trial, i.e. the minimum over ``n_trials``
+noisy CV estimates. Taking the min (argmax of goodness) over many noisy estimates is optimistically biased downward ("winner's curse" / selection bias): the
+reported number is systematically better than the true generalisation error of the chosen config. There is NO nested CV here to de-bias it. To report an HONEST
+OOS number, re-estimate the returned ``estimator`` on a DISJOINT holdout the search never saw (or wrap ``optimize_composite`` in an outer CV loop for full
+nested CV).
 
 Backend: uses Optuna when importable (TPE over a mixed categorical/numeric space);
-falls back to a self-contained random search when Optuna is absent -- never a hard
-dependency. Both honour ``n_trials`` exactly and use the SAME objective, so results
-are comparable and the fallback is a drop-in.
+falls back to a self-contained random search when Optuna is absent -- never a hard dependency. Both honour ``n_trials`` exactly and use the SAME objective, so
+results are comparable and the fallback is a drop-in.
 
-Leakage safety: every trial scores via K-fold (or a caller-supplied splitter); the
-inner estimator and the transform parameters are fit on the train fold ONLY and the
-transform is inverted to original ``y`` scale before scoring the held-out fold.
-When ``time_ordering`` is given the default splitter becomes
+Leakage safety: every trial scores via K-fold (or a caller-supplied splitter); the inner estimator and the transform parameters are fit on the train fold ONLY
+and the transform is inverted to original ``y`` scale before scoring the held-out fold. When ``time_ordering`` is given the default splitter becomes
 :class:`PurgedTimeSeriesSplit` so overlapping-label / autocorrelated series are
-scored honestly. Frames are never copied (see CLAUDE.md memory rules): folds are
-taken by frame-native ``.iloc`` / ``.filter`` on integer indices.
+scored honestly. Frames are never copied (see CLAUDE.md memory rules): folds are taken by frame-native ``.iloc`` / ``.filter`` on integer indices.
 """
 
 from __future__ import annotations
@@ -78,11 +68,9 @@ __all__ = [
 class HPOSpace:
     """A single inner hyperparameter's search range.
 
-    ``kind`` is one of ``"int"`` / ``"float"`` / ``"categorical"``. ``low`` /
-    ``high`` bound numeric params (``log=True`` samples geometrically -- right
-    for learning-rate / regularisation scales); ``choices`` lists categorical
-    options. Mirrors the minimal subset of the Optuna ``suggest_*`` API so the
-    same :class:`HPOSpace` drives both backends.
+    ``kind`` is one of ``"int"`` / ``"float"`` / ``"categorical"``. ``low`` / ``high`` bound numeric params (``log=True`` samples geometrically -- right for
+    learning-rate / regularisation scales); ``choices`` lists categorical options. Mirrors the minimal subset of the Optuna ``suggest_*`` API so the same
+    :class:`HPOSpace` drives both backends.
     """
 
     kind: str
@@ -120,9 +108,8 @@ class HPOSpace:
     def enumerate_values(self) -> Optional[list[Any]]:
         """Finite value list for grid enumeration, or None when continuous.
 
-        A ``categorical`` yields its choices; a non-log ``int`` yields the full
-        inclusive integer range. ``float`` and log-scaled ``int`` are continuous
-        (no exhaustive grid) and return None, forcing the random fallback.
+        A ``categorical`` yields its choices; a non-log ``int`` yields the full inclusive integer range. ``float`` and log-scaled ``int`` are continuous (no exhaustive
+        grid) and return None, forcing the random fallback.
         """
         if self.kind == "categorical":
             return list(self.choices)
@@ -135,21 +122,13 @@ class HPOSpace:
 class PruningStats:
     """ROI of Optuna pruning for one :func:`optimize_composite` call.
 
-    Pruning (``pruner=`` on :func:`optimize_composite`) abandons an unpromising
-    trial mid-CV, but ``optuna.TrialPruned`` alone gives no visibility into
-    whether that actually saved meaningful compute -- a user deciding whether
-    the selection-quality risk (documented on ``optimize_composite``'s
-    ``pruner`` param) is worth taking needs the ROI number, not just a trial
-    count. Wall-clock is measured per trial (start of the objective to the
-    point it returns or raises ``TrialPruned``); ``estimated_wallclock_saved_seconds``
-    compares each pruned trial's actual elapsed time against the MEDIAN
-    completed-trial duration (robust to a couple of unusually fast/slow
-    trials) -- i.e. "how much of a full trial's typical cost did abandoning
-    this one early avoid", summed over every pruned trial. Zero (not
-    negative) is floored per-trial: a pruned trial that happened to run
-    LONGER than the completed-trial median (rare, but possible when a slow
-    fold is evaluated before the prune check) contributes no "saving", never
-    a negative one.
+    Pruning (``pruner=`` on :func:`optimize_composite`) abandons an unpromising trial mid-CV, but ``optuna.TrialPruned`` alone gives no visibility into whether that
+    actually saved meaningful compute -- a user deciding whether the selection-quality risk (documented on ``optimize_composite``'s ``pruner`` param) is worth
+    taking needs the ROI number, not just a trial count. Wall-clock is measured per trial (start of the objective to the point it returns or raises
+    ``TrialPruned``); ``estimated_wallclock_saved_seconds`` compares each pruned trial's actual elapsed time against the MEDIAN completed-trial duration (robust to
+    a couple of unusually fast/slow trials) -- i.e. "how much of a full trial's typical cost did abandoning this one early avoid", summed over every pruned trial.
+    Zero (not negative) is floored per-trial: a pruned trial that happened to run LONGER than the completed-trial median (rare, but possible when a slow fold is
+    evaluated before the prune check) contributes no "saving", never a negative one.
     """
 
     n_trials_completed: int
@@ -167,31 +146,22 @@ class PruningStats:
 class CompositeHPOResult:
     """Outcome of :func:`optimize_composite`.
 
-    ``estimator`` is a :class:`CompositeTargetEstimator` already fitted on all
-    rows with the winning ``(transform, inner_params)`` pair, ready to predict.
-    ``selection_score`` is the CV error of the WINNING trial (lower is better).
-    It is a SELECTION score, NOT an unbiased OOS estimate: it is the minimum over
-    ``n_trials`` noisy CV estimates and is therefore optimistically biased
-    (winner's curse). For an honest generalisation number, re-score ``estimator``
-    on a disjoint holdout the search never saw. ``trials`` records every evaluated
-    ``(transform, params, score)`` for audit.
+    ``estimator`` is a :class:`CompositeTargetEstimator` already fitted on all rows with the winning ``(transform, inner_params)`` pair, ready to predict.
+    ``selection_score`` is the CV error of the WINNING trial (lower is better). It is a SELECTION score, NOT an unbiased OOS estimate: it is the minimum over
+    ``n_trials`` noisy CV estimates and is therefore optimistically biased (winner's curse). For an honest generalisation number, re-score ``estimator`` on a
+    disjoint holdout the search never saw. ``trials`` records every evaluated ``(transform, params, score)`` for audit.
 
-    ``cv_score`` is retained as a read-only backward-compatible alias of
-    ``selection_score`` (older callers); prefer ``selection_score`` in new code so
-    the optimistic-bias caveat is visible at the call site.
+    ``cv_score`` is retained as a read-only backward-compatible alias of ``selection_score`` (older callers); prefer ``selection_score`` in new code so the
+    optimistic-bias caveat is visible at the call site.
 
-    ``trial_oof_pool`` is populated only when ``optimize_composite`` was called
-    with ``collect_oof_pool=True``: a list of ``(n_rows,)`` leakage-free OOF
-    prediction arrays, one per trial in ``trials`` order (``NaN`` where a fold
-    failed) -- a free, diverse stacking-pool harvested from hyperparameter
-    search that would otherwise be discarded. ``None`` when not collected. A trial the Optuna pruner stopped is in neither ``trials`` nor the pool,
-    so pool positions index ``trials``, not ``study.trials``.
+    ``trial_oof_pool`` is populated only when ``optimize_composite`` was called with ``collect_oof_pool=True``: a list of ``(n_rows,)`` leakage-free OOF prediction
+    arrays, one per trial in ``trials`` order (``NaN`` where a fold failed) -- a free, diverse stacking-pool harvested from hyperparameter search that would
+    otherwise be discarded. ``None`` when not collected. A trial the Optuna pruner stopped is in neither ``trials`` nor the pool, so pool positions index
+    ``trials``, not ``study.trials``.
 
-    ``pruning_stats`` is populated whenever the Optuna backend ran with a
-    ``pruner`` (any value other than the default ``None``): the actual ROI of
-    pruning for this call (trials completed vs. pruned, and an estimated
-    wall-clock time saved) -- see :class:`PruningStats`. ``None`` on the
-    random-search fallback or when no pruner was requested.
+    ``pruning_stats`` is populated whenever the Optuna backend ran with a ``pruner`` (any value other than the default ``None``): the actual ROI of pruning for this
+    call (trials completed vs. pruned, and an estimated wall-clock time saved) -- see :class:`PruningStats`. ``None`` on the random-search fallback or when no
+    pruner was requested.
     """
 
     transform: str
@@ -206,9 +176,8 @@ class CompositeHPOResult:
 
     @property
     def cv_score(self) -> float:
-        """Deprecated alias of :attr:`selection_score` (a selection score, not an
-        unbiased OOS estimate). Kept so existing ``result.cv_score`` callers keep
-        working; new code should read ``selection_score`` and honor its caveat."""
+        """Deprecated alias of :attr:`selection_score` (a selection score, not an unbiased OOS estimate). Kept so existing ``result.cv_score`` callers keep working; new
+        code should read ``selection_score`` and honor its caveat."""
         warnings.warn(
             "CompositeHPOResult.cv_score is deprecated; read selection_score (a selection score, not an unbiased OOS estimate)",
             DeprecationWarning,
@@ -217,12 +186,9 @@ class CompositeHPOResult:
         return self.selection_score
 
     def select_ensemble_from_pool(self, y: Any, **kwargs: Any) -> Any:
-        """Convenience wiring: run ``stepwise_ensemble_selection`` directly over
-        ``trial_oof_pool``, returning a ready-to-use combined OOF prediction +
-        kept-trial indices -- see :func:`mlframe.training.composite.hpo_ensembling.
-        select_oof_pool_ensemble` for the full contract (requires
-        ``collect_oof_pool=True`` at search time). Lazily imported to avoid a
-        module-load-time cycle with :mod:`mlframe.models.ensembling.selection`."""
+        """Convenience wiring: run ``stepwise_ensemble_selection`` directly over ``trial_oof_pool``, returning a ready-to-use combined OOF prediction + kept-trial indices
+        -- see :func:`mlframe.training.composite.hpo_ensembling. select_oof_pool_ensemble` for the full contract (requires ``collect_oof_pool=True`` at search time).
+        Lazily imported to avoid a module-load-time cycle with :mod:`mlframe.models.ensembling.selection`."""
         from .hpo_ensembling import select_oof_pool_ensemble
 
         return select_oof_pool_ensemble(self, y, **kwargs)
@@ -232,9 +198,8 @@ class CompositeHPOResult:
 # Internals
 # ----------------------------------------------------------------------
 
-# ``_rmse`` is imported from the leaf ``_hpo_metrics`` module at the top of this file (not
-# defined here) so this sibling and ``hpo_ensembling`` can both import the default scorer
-# without a module-level import cycle.
+# ``_rmse`` is imported from the leaf ``_hpo_metrics`` module at the top of this file (not defined here) so this sibling and ``hpo_ensembling`` can both import
+# the default scorer without a module-level import cycle.
 
 
 _iloc_rows = take_rows
@@ -243,10 +208,8 @@ _iloc_rows = take_rows
 def _default_inner_spaces(inner: Any) -> Optional[dict[str, HPOSpace]]:
     """Best-effort default search space for a tree/boosting inner estimator.
 
-    Probes the estimator's params for the common depth / n_estimators /
-    learning_rate / regularisation knobs and builds a small space for the ones
-    it exposes. Callers wanting full control pass ``inner_spaces`` explicitly.
-    Returns None when the estimator's params cannot be probed (distinct from an empty space).
+    Probes the estimator's params for the common depth / n_estimators / learning_rate / regularisation knobs and builds a small space for the ones it exposes.
+    Callers wanting full control pass ``inner_spaces`` explicitly. Returns None when the estimator's params cannot be probed (distinct from an empty space).
     """
     try:
         params = inner.get_params()
@@ -298,27 +261,18 @@ def _cv_score_candidate(
 ) -> Any:
     """Mean leakage-free CV OOS error for one candidate.
 
-    For each fold the composite (transform params + inner estimator) is fit on
-    the train rows ONLY and scored on the held-out rows in original ``y`` scale.
-    A fold that raises (degenerate domain, singular inner) contributes ``inf``
-    so the candidate is penalised, never aborting the whole search.
+    For each fold the composite (transform params + inner estimator) is fit on the train rows ONLY and scored on the held-out rows in original ``y`` scale. A fold
+    that raises (degenerate domain, singular inner) contributes ``inf`` so the candidate is penalised, never aborting the whole search.
 
-    ``collect_oof=True`` additionally builds this candidate's full-length OOF
-    prediction array (each row's prediction from the fold where it was held
-    out; ``NaN`` where a fold failed) and returns ``(score, oof)`` instead of
-    just ``score`` -- the array a caller can harvest as a free, leakage-free
-    stacking-pool member from every HPO trial, not just the winner.
+    ``collect_oof=True`` additionally builds this candidate's full-length OOF prediction array (each row's prediction from the fold where it was held out; ``NaN``
+    where a fold failed) and returns ``(score, oof)`` instead of just ``score`` -- the array a caller can harvest as a free, leakage-free stacking-pool member from
+    every HPO trial, not just the winner.
 
-    ``trial`` (an Optuna trial, when the Optuna backend + pruner are active)
-    turns this into a PRUNABLE evaluation: after each fold the running mean
-    score-so-far is reported via ``trial.report(score, step=fold_index)`` and
-    ``trial.should_prune()`` is checked -- an unpromising candidate is abandoned
-    mid-CV (raising ``optuna.TrialPruned``) instead of paying for every
-    remaining fold, the same "stop unpromising trials early" MedianPruner
-    pattern Optuna applies to per-boosting-round curves, applied here at the
-    coarser per-CV-fold granularity this black-box ``evaluate`` interface
-    actually has visibility into (the inner estimator's own boosting rounds
-    are opaque to this harness -- it only sees one final score per fold).
+    ``trial`` (an Optuna trial, when the Optuna backend + pruner are active) turns this into a PRUNABLE evaluation: after each fold the running mean score-so-far is
+    reported via ``trial.report(score, step=fold_index)`` and ``trial.should_prune()`` is checked -- an unpromising candidate is abandoned mid-CV (raising
+    ``optuna.TrialPruned``) instead of paying for every remaining fold, the same "stop unpromising trials early" MedianPruner pattern Optuna applies to
+    per-boosting-round curves, applied here at the coarser per-CV-fold granularity this black-box ``evaluate`` interface actually has visibility into (the inner
+    estimator's own boosting rounds are opaque to this harness -- it only sees one final score per fold).
     """
     fold_scores: list[float] = []
     oof: Optional[np.ndarray] = np.full(y.shape[0], np.nan, dtype=np.float64) if collect_oof else None
@@ -370,17 +324,13 @@ def _resolve_splits(
     """Materialise the list of (train_idx, test_idx) folds ONCE.
 
     Precedence: an explicit ``cv`` splitter object (anything with ``.split``)
-    wins; else when ``time_ordering`` is given a :class:`PurgedTimeSeriesSplit`
-    on the time-sorted row order is used (honest temporal OOS); else a plain
-    integer ``cv`` (or default 5) drives a contiguous KFold. Folds are computed
-    once and reused across every trial so all candidates see identical splits.
+    wins; else when ``time_ordering`` is given a :class:`PurgedTimeSeriesSplit` on the time-sorted row order is used (honest temporal OOS); else a plain integer
+    ``cv`` (or default 5) drives a contiguous KFold. Folds are computed once and reused across every trial so all candidates see identical splits.
 
     Caveat: the default integer-``cv`` KFold is CONTIGUOUS with NO shuffle -- each
-    fold is a solid block of consecutive rows. For ordered-but-non-temporal data
-    (rows sorted by an id, a category, or any non-random key that is NOT a time
-    axis) this concentrates whole regions in single folds and gives a biased CV
-    estimate; pass an explicit shuffled ``cv`` (e.g. ``KFold(shuffle=True)``) for
-    such data, or a ``time_ordering`` when the order really is temporal.
+    fold is a solid block of consecutive rows. For ordered-but-non-temporal data (rows sorted by an id, a category, or any non-random key that is NOT a time axis)
+    this concentrates whole regions in single folds and gives a biased CV estimate; pass an explicit shuffled ``cv`` (e.g. ``KFold(shuffle=True)``) for such data,
+    or a ``time_ordering`` when the order really is temporal.
     """
     if cv is not None and hasattr(cv, "split"):
         return [(np.asarray(tr), np.asarray(te)) for tr, te in cv.split(X)]
@@ -487,76 +437,50 @@ def optimize_composite(
     base_column
         Column the transform residualises against (passed to the composite).
     transform_candidates
-        Transform names to search over (e.g. ``("diff", "log_residual",
-        "ratio")``); the optimizer picks the one that minimises CV OOS error.
+        Transform names to search over (e.g. ``("diff", "log_residual", "ratio")``); the optimizer picks the one that minimises CV OOS error.
     inner_factory
-        Zero-arg callable returning a FRESH inner estimator. Called once per
-        candidate so trials never share fitted state.
+        Zero-arg callable returning a FRESH inner estimator. Called once per candidate so trials never share fitted state.
     n_trials
-        Exact number of (transform, params) candidates evaluated. Honoured by
-        BOTH backends.
+        Exact number of (transform, params) candidates evaluated. Honoured by BOTH backends.
     cv
-        Either an int (number of KFold folds) or any sklearn-style splitter with
-        ``.split(X)``. When ``time_ordering`` is given and ``cv`` is an int, a
-        purged time-series splitter is used instead.
+        Either an int (number of KFold folds) or any sklearn-style splitter with ``.split(X)``. When ``time_ordering`` is given and ``cv`` is an int, a purged
+        time-series splitter is used instead.
     scorer
         ``scorer(y_true, y_pred) -> float`` where LOWER is better. Default RMSE.
     inner_spaces
-        Mapping of inner-param name -> :class:`HPOSpace`. ``None`` auto-derives a
-        small space from the inner estimator's params (depth / n_estimators /
-        learning_rate / min_samples_leaf where present).
+        Mapping of inner-param name -> :class:`HPOSpace`. ``None`` auto-derives a small space from the inner estimator's params (depth / n_estimators / learning_rate /
+        min_samples_leaf where present).
     time_ordering
         Optional per-row timestamp / sort key; triggers purged-CV scoring.
     random_state
         Seed for the random-search fallback and the Optuna sampler.
     prefer_optuna
-        When True (default) use Optuna if importable; set False to force the
-        random-search fallback (used by the fallback unit test).
+        When True (default) use Optuna if importable; set False to force the random-search fallback (used by the fallback unit test).
     collect_oof_pool
-        When True, every trial's leakage-free OOF prediction array is retained
-        and returned on ``CompositeHPOResult.trial_oof_pool`` -- a free, diverse
-        stacking-pool harvested from the search (not just the winner). Off by
-        default since it holds ``n_trials`` extra ``(n_rows,)`` float64 arrays
-        in memory; opt in only when you intend to use them for stacking.
+        When True, every trial's leakage-free OOF prediction array is retained and returned on ``CompositeHPOResult.trial_oof_pool`` -- a free, diverse stacking-pool
+        harvested from the search (not just the winner). Off by default since it holds ``n_trials`` extra ``(n_rows,)`` float64 arrays in memory; opt in only when you
+        intend to use them for stacking.
     pruner
-        Optuna backend only (ignored by the random-search fallback). ``None``
-        (default -- disabled) runs every trial to completion. Pass ``"auto"``
-        for ``optuna.pruners.MedianPruner()``, or any ``optuna.pruners.*``
-        instance for a different policy (e.g. ``HyperbandPruner()``).
-        NOT a default-on wasted-work elimination: a wall-time A/B
-        (``_benchmarks/bench_hpo_pruner.py``, 40 trials, n=3000, cv=6) measured
-        the default ``MedianPruner`` cutting wall time ~45% (3045ms -> 1671ms,
-        12/40 trials completed) but WORSENING the reported ``selection_score``
-        (0.564 -> 1.510) in that scenario -- pruning compares a candidate's
-        running per-fold mean against OTHER candidates' running means at the
-        SAME fold step, which is only a fair comparison when per-fold score
-        variance is homogeneous across candidates; here different
-        (transform, depth) pairs have genuinely different per-fold noise
-        profiles, so an early bad fold can prune a candidate that would have
-        recovered by fold 6. This is exactly the "no tradeoff optimizations"
-        case (CLAUDE.md) -- a real speed win that risks the actual selection
-        quality the whole search exists to protect -- so it ships opt-in with
-        the honest numbers, never as an unvalidated default.
-        Whenever a pruner IS given, the actual ROI (trials completed vs.
-        pruned, estimated wall-clock time saved) is reported back on
-        ``CompositeHPOResult.pruning_stats`` -- see :class:`PruningStats`.
+        Optuna backend only (ignored by the random-search fallback). ``None`` (default -- disabled) runs every trial to completion. Pass ``"auto"`` for
+        ``optuna.pruners.MedianPruner()``, or any ``optuna.pruners.*`` instance for a different policy (e.g. ``HyperbandPruner()``). NOT a default-on wasted-work
+        elimination: a wall-time A/B (``_benchmarks/bench_hpo_pruner.py``, 40 trials, n=3000, cv=6) measured the default ``MedianPruner`` cutting wall time ~45% (3045ms
+        -> 1671ms, 12/40 trials completed) but WORSENING the reported ``selection_score`` (0.564 -> 1.510) in that scenario -- pruning compares a candidate's running
+        per-fold mean against OTHER candidates' running means at the SAME fold step, which is only a fair comparison when per-fold score variance is homogeneous across
+        candidates; here different (transform, depth) pairs have genuinely different per-fold noise profiles, so an early bad fold can prune a candidate that would have
+        recovered by fold 6. This is exactly the "no tradeoff optimizations" case (CLAUDE.md) -- a real speed win that risks the actual selection quality the whole
+        search exists to protect -- so it ships opt-in with the honest numbers, never as an unvalidated default. Whenever a pruner IS given, the actual ROI (trials
+        completed vs. pruned, estimated wall-clock time saved) is reported back on ``CompositeHPOResult.pruning_stats`` -- see :class:`PruningStats`.
     conditional_inner_space_fn
-        Optuna backend only. ``(trial, transform_name) -> {param_name: value}``,
-        called INSTEAD of the flat ``inner_spaces`` dict when given -- Optuna's
-        native "define-by-run" pattern: the callback samples params directly off
-        ``trial`` (``trial.suggest_categorical``/``suggest_int``/``suggest_float``)
-        and can branch on values it already sampled (e.g. only suggest
-        ``num_leaves`` when ``boosting_type != "dart"``), unlike the static
-        ``inner_spaces`` mapping which samples every param unconditionally on
-        every trial. ``None`` (default) keeps the existing flat-space behaviour.
+        Optuna backend only. ``(trial, transform_name) -> {param_name: value}``, called INSTEAD of the flat ``inner_spaces`` dict when given -- Optuna's native
+        "define-by-run" pattern: the callback samples params directly off ``trial`` (``trial.suggest_categorical``/``suggest_int``/``suggest_float``) and can branch on
+        values it already sampled (e.g. only suggest ``num_leaves`` when ``boosting_type != "dart"``), unlike the static ``inner_spaces`` mapping which samples every
+        param unconditionally on every trial. ``None`` (default) keeps the existing flat-space behaviour.
 
     Returns
     -------
     CompositeHPOResult
-        Winning transform + inner params + ``selection_score`` (the winning
-        trial's CV error -- a SELECTION score, optimistically biased by the
-        min-over-trials selection; re-score on a disjoint holdout for an honest
-        OOS number) + an all-rows-fitted composite estimator + the full trial log.
+        Winning transform + inner params + ``selection_score`` (the winning trial's CV error -- a SELECTION score, optimistically biased by the min-over-trials
+        selection; re-score on a disjoint holdout for an honest OOS number) + an all-rows-fitted composite estimator + the full trial log.
     """
     if n_trials < 1:
         raise ValueError(f"n_trials must be >= 1, got {n_trials}")
@@ -622,13 +546,10 @@ def _run_search(
 ) -> tuple[str, str, dict[str, Any], float, Optional[PruningStats]]:
     """Drive the chosen backend; return (backend, transform, params, score, pruning_stats).
 
-    Both backends call the SAME ``evaluate`` objective so the fallback is a
-    drop-in for Optuna and the two are directly comparable. ``pruner`` and
-    ``conditional_inner_space_fn`` are Optuna-only and silently ignored by the
-    random-search fallback (which has no trial object / running-score signal to
-    prune on, and samples via a plain ``random.Random`` rather than Optuna's
-    trial API that define-by-run conditioning depends on) -- ``pruning_stats``
-    is always ``None`` on that path.
+    Both backends call the SAME ``evaluate`` objective so the fallback is a drop-in for Optuna and the two are directly comparable. ``pruner`` and
+    ``conditional_inner_space_fn`` are Optuna-only and silently ignored by the random-search fallback (which has no trial object / running-score signal to prune on,
+    and samples via a plain ``random.Random`` rather than Optuna's trial API that define-by-run conditioning depends on) -- ``pruning_stats`` is always ``None`` on
+    that path.
     """
     optuna = None
     if prefer_optuna:
@@ -666,29 +587,25 @@ def _search_optuna(
                 params = conditional_inner_space_fn(trial, transform_name)
             else:
                 params = {name: sp.suggest(trial, name) for name, sp in inner_spaces.items()}
-            # Stash the RESOLVED param dict as a user attr rather than reading it back off ``trial.params`` after the
-            # fact: under a conditional space, ``trial.params`` records every ``trial.suggest_*`` call made while
-            # branching (e.g. a "use_leaf_bonus" gate variable), which are not themselves valid estimator kwargs and
-            # would otherwise leak into ``best_params`` and break ``inner.set_params(**best_params)`` downstream.
+            # Stash the RESOLVED param dict as a user attr rather than reading it back off ``trial.params`` after the fact: under a conditional space, ``trial.params``
+            # records every ``trial.suggest_*`` call made while branching (e.g. a "use_leaf_bonus" gate variable), which are not themselves valid estimator kwargs and would
+            # otherwise leak into ``best_params`` and break ``inner.set_params(**best_params)`` downstream.
             trial.set_user_attr("resolved_params", dict(params))
             trial.set_user_attr("resolved_transform", transform_name)
             return evaluate(transform_name, params, trial=trial)
         finally:
-            # Recorded unconditionally (both COMPLETE and PRUNED exit via this ``finally``) so
-            # ``PruningStats`` can compare completed-trial cost against actually-abandoned cost after the study
-            # finishes -- reading it back off ``study.trials`` user_attrs since a pruned trial's stack unwinds
-            # through Optuna's own exception handling before this function's caller sees it.
+            # Recorded unconditionally (both COMPLETE and PRUNED exit via this ``finally``) so ``PruningStats`` can compare completed-trial cost against actually-abandoned
+            # cost after the study finishes -- reading it back off ``study.trials`` user_attrs since a pruned trial's stack unwinds through Optuna's own exception handling
+            # before this function's caller sees it.
             trial.set_user_attr("_elapsed_seconds", time.perf_counter() - t0)
 
     sampler = optuna.samplers.TPESampler(seed=random_state)
     if pruner == "auto":
         resolved_pruner = optuna.pruners.MedianPruner()
     elif pruner is None:
-        # optuna.create_study(pruner=None) does NOT disable pruning -- Optuna itself treats None as "use its own
-        # default" (MedianPruner), silently ignoring the caller's intent to opt out. NopPruner is the actual
-        # no-op; without this translation ``pruner=None`` would pass through as a no-op wish that Optuna quietly
-        # overrides, which a biz_value test caught directly (a completed-trial count that should have matched
-        # n_trials exactly under "no pruning" came back short).
+        # optuna.create_study(pruner=None) does NOT disable pruning -- Optuna itself treats None as "use its own default" (MedianPruner), silently ignoring the caller's
+        # intent to opt out. NopPruner is the actual no-op; without this translation ``pruner=None`` would pass through as a no-op wish that Optuna quietly overrides,
+        # which a biz_value test caught directly (a completed-trial count that should have matched n_trials exactly under "no pruning" came back short).
         resolved_pruner = optuna.pruners.NopPruner()
     else:
         resolved_pruner = pruner
@@ -697,9 +614,8 @@ def _search_optuna(
     best = study.best_trial
     best_transform = str(best.user_attrs["resolved_transform"])
     best_params = dict(best.user_attrs["resolved_params"])
-    # Only surface pruning_stats when the caller actually requested a pruner (pruner is not None); a plain
-    # NopPruner run (the default) has nothing to report and every trial's elapsed time was tracked for nothing --
-    # skip building the object rather than returning an all-zero-savings stats block that implies pruning ran.
+    # Only surface pruning_stats when the caller actually requested a pruner (pruner is not None); a plain NopPruner run (the default) has nothing to report and every
+    # trial's elapsed time was tracked for nothing -- skip building the object rather than returning an all-zero-savings stats block that implies pruning ran.
     pruning_stats = _pruning_stats_from_study(optuna, study) if pruner is not None else None
     return "optuna", best_transform, best_params, float(best.value), pruning_stats
 
@@ -707,10 +623,9 @@ def _search_optuna(
 def _pruning_stats_from_study(optuna: Any, study: Any) -> Optional[PruningStats]:
     """Build :class:`PruningStats` from a finished study's trial states + recorded per-trial elapsed times.
 
-    Returns ``None`` only if the study somehow logged no trials at all (defensive; ``optimize`` always runs
-    ``n_trials`` >= 1). A study with zero PRUNED trials still returns a real (all-zero-savings) ``PruningStats``
-    rather than ``None`` -- the caller (``optimize_composite``) already gates whether to expose this at all via
-    whether a non-``NopPruner`` was requested, and "pruner was on but pruned nothing" is itself a useful ROI datum.
+    Returns ``None`` only if the study somehow logged no trials at all (defensive; ``optimize`` always runs ``n_trials`` >= 1). A study with zero PRUNED trials
+    still returns a real (all-zero-savings) ``PruningStats`` rather than ``None`` -- the caller (``optimize_composite``) already gates whether to expose this at all
+    via whether a non-``NopPruner`` was requested, and "pruner was on but pruned nothing" is itself a useful ROI datum.
     """
     completed = [t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE]
     pruned = [t for t in study.trials if t.state == optuna.trial.TrialState.PRUNED]
@@ -744,12 +659,9 @@ def _search_random(
 ) -> tuple[str, str, dict[str, Any], float]:
     """Self-contained search -- the no-Optuna fallback.
 
-    When the full joint (transform x inner-params) grid is finite and fits the
-    ``n_trials`` budget, every grid point is evaluated exactly once (any leftover
-    budget is spent on random draws), so the search cannot return worse than any
-    config in its own space. When the grid is continuous or larger than the
-    budget, it falls back to ``n_trials`` seeded random draws. Either way it runs
-    exactly ``n_trials`` evaluations, a faithful drop-in for the Optuna path.
+    When the full joint (transform x inner-params) grid is finite and fits the ``n_trials`` budget, every grid point is evaluated exactly once (any leftover budget
+    is spent on random draws), so the search cannot return worse than any config in its own space. When the grid is continuous or larger than the budget, it falls
+    back to ``n_trials`` seeded random draws. Either way it runs exactly ``n_trials`` evaluations, a faithful drop-in for the Optuna path.
     """
     rng = random.Random(random_state)  # nosec B311 - non-crypto sampling/jitter, not used for tokens/secrets
     best_score = float("inf")
@@ -792,9 +704,8 @@ def _enumerate_grid(
     return grid
 
 
-# Re-exported from the sibling ``hpo_ensembling`` module (new-code-goes-in-focused-submodules) so
-# ``from mlframe.training.composite.hpo import select_oof_pool_ensemble`` works without callers needing to
-# know about the split. ``hpo_ensembling`` no longer imports anything back from this module at runtime
-# (its scorer default comes from the leaf ``_hpo_metrics`` module both siblings share), so this stays a
-# one-directional edge; kept at the bottom purely for readability (re-export next to the rest of __all__).
+# Re-exported from the sibling ``hpo_ensembling`` module (new-code-goes-in-focused-submodules) so ``from mlframe.training.composite.hpo import
+# select_oof_pool_ensemble`` works without callers needing to know about the split. ``hpo_ensembling`` no longer imports anything back from this module at runtime
+# (its scorer default comes from the leaf ``_hpo_metrics`` module both siblings share), so this stays a one-directional edge; kept at the bottom purely for
+# readability (re-export next to the rest of __all__).
 from .hpo_ensembling import OOFPoolSelectionResult, select_oof_pool_ensemble

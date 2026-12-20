@@ -1,14 +1,12 @@
 """Bench: per-fold cost of ``_build_tiny_model`` (lazy import + fresh estimator construction).
 
-``_tiny_cv_rmse_*`` calls ``_build_tiny_model`` once per (fold, spec) to get a fresh, unfitted regressor. The lead
-asked whether constructing a fresh estimator + paying the lazy ``import`` each fold is an actionable hotspot worth
-caching/pooling. This bench measures the warm per-call cost (the ``import`` is cached after first touch, so steady
-state is just the estimator ``__init__`` + kwargs dict build).
+``_tiny_cv_rmse_*`` calls ``_build_tiny_model`` once per (fold, spec) to get a fresh, unfitted regressor. The lead asked whether constructing a fresh
+estimator + paying the lazy ``import`` each fold is an actionable hotspot worth caching/pooling. This bench measures the warm per-call cost (the ``import`` is
+cached after first touch, so steady state is just the estimator ``__init__`` + kwargs dict build).
 
-Verdict driver: the per-call cost is negligible vs the fold FIT (which is milliseconds-to-seconds), so pooling /
-reusing estimator instances across folds would buy nothing AND would be UNSAFE -- a reused fitted estimator would
-leak state across folds / specs (sklearn estimators are not guaranteed re-fit-clean for every param set). A fresh
-instance per fold is the correct contract, and it is already effectively free.
+Verdict driver: the per-call cost is negligible vs the fold FIT (which is milliseconds-to-seconds), so pooling / reusing estimator instances across folds would
+buy nothing AND would be UNSAFE -- a reused fitted estimator would leak state across folds / specs (sklearn estimators are not guaranteed re-fit-clean for every
+param set). A fresh instance per fold is the correct contract, and it is already effectively free.
 
 Run:
     python src/mlframe/training/composite/discovery/_benchmarks/bench_build_tiny_model_per_fold.py

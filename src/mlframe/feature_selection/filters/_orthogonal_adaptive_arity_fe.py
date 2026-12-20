@@ -1,48 +1,34 @@
 """Layer 78: ADAPTIVE-ARITY cross-basis FE.
 
-Layers 22 (pair) / 56 (triplet) / 77 (quadruplet) each fix the cross-basis
-arity at construction time. The user has to know in advance whether the
-signal is 2-way, 3-way, or 4-way to pick the right module. For real-world
-data the arity of the dominant interaction is unknown - some signals are
-genuinely bilinear, others 3-way XOR, others 4-way.
+Layers 22 (pair) / 56 (triplet) / 77 (quadruplet) each fix the cross-basis arity at construction time. The user has to know in advance whether the signal is
+2-way, 3-way, or 4-way to pick the right module. For real-world data the arity of the dominant interaction is unknown - some signals are genuinely bilinear,
+others 3-way XOR, others 4-way.
 
-Layer 78 (adaptive arity) tries arity 2..max_arity for each seed tuple
-and emits ONLY the winning arity per source set. Concretely, for the
-source columns (x1, x2, x3, x4) we evaluate
+Layer 78 (adaptive arity) tries arity 2..max_arity for each seed tuple and emits ONLY the winning arity per source set. Concretely, for the source columns (x1,
+x2, x3, x4) we evaluate
 
     arity-2 cells: He_a(x1)*He_b(x2), He_a(x1)*He_b(x3), ...   (all C(4,2) pairs)
     arity-3 cells: He_a(x1)*He_b(x2)*He_c(x3), ...             (all C(4,3) triplets)
     arity-4 cell : He_a(x1)*He_b(x2)*He_c(x3)*He_d(x4)         (the C(4,4) quadruplet)
 
-For each tuple at arity k we keep it ONLY if its MI strictly beats the
-MI of every (k-1)-subset of the same tuple ("the lower-arity prefix
-already explains it" check). The emit list collapses to exactly the
-arity at which the new product carries information the smaller products
-do not.
+For each tuple at arity k we keep it ONLY if its MI strictly beats the MI of every (k-1)-subset of the same tuple ("the lower-arity prefix already explains it"
+check). The emit list collapses to exactly the arity at which the new product carries information the smaller products do not.
 
 Why this matters
 ----------------
 
-* Caller does not have to pick arity by hand; the right arity surfaces
-  per source set.
-* For a 2-way XOR target ``y = sign(x1*x2)`` the adaptive path emits
-  the He_1(x1)*He_1(x2) pair and prunes the (x1,x2,x3)/(x1,x2,x3,x4)
-  cells whose MI does NOT beat the pair's MI - the pair already
-  carries the signal.
-* For a 3-way XOR target ``y = sign(x1*x2*x3)`` no pair beats the
-  triplet (each pair has zero marginal MI). The triplet is emitted
-  and the quadruplet x1*x2*x3*x4 is pruned because its MI does not
-  exceed the (x1,x2,x3) triplet's MI - the 4th leg is noise.
-* For a 4-way XOR target ``y = sign(x1*x2*x3*x4)`` no triplet beats
-  the quadruplet (each triplet has zero marginal MI). The quadruplet
-  is the winner.
+* Caller does not have to pick arity by hand; the right arity surfaces per source set.
+* For a 2-way XOR target ``y = sign(x1*x2)`` the adaptive path emits the He_1(x1)*He_1(x2) pair and prunes the (x1,x2,x3)/(x1,x2,x3,x4) cells whose MI does NOT
+  beat the pair's MI - the pair already carries the signal.
+* For a 3-way XOR target ``y = sign(x1*x2*x3)`` no pair beats the triplet (each pair has zero marginal MI). The triplet is emitted and the quadruplet
+  x1*x2*x3*x4 is pruned because its MI does not exceed the (x1,x2,x3) triplet's MI - the 4th leg is noise.
+* For a 4-way XOR target ``y = sign(x1*x2*x3*x4)`` no triplet beats the quadruplet (each triplet has zero marginal MI). The quadruplet is the winner.
 
 Cost guard
 ----------
 
-Arity enumeration is O(sum_{k=2..max_arity} C(seed_k, k) * deg^k).
-With defaults max_arity=3, seed_k=4, max_degree=1 we evaluate
-C(4,2)+C(4,3)=6+4=10 candidates - bounded.
+Arity enumeration is O(sum_{k=2..max_arity} C(seed_k, k) * deg^k). With defaults max_arity=3, seed_k=4, max_degree=1 we evaluate C(4,2)+C(4,3)=6+4=10
+candidates - bounded.
 
 Recipe parity
 -------------
@@ -51,8 +37,7 @@ Recipe parity
 * arity-3 winners reuse the Layer 56 ``orth_triplet_cross`` recipe.
 * arity-4 winners reuse the Layer 77 ``orth_quadruplet_cross`` recipe.
 
-No new recipe kind needed: the per-arity sibling modules already pin the
-replay path.
+No new recipe kind needed: the per-arity sibling modules already pin the replay path.
 """
 from __future__ import annotations
 
@@ -83,6 +68,7 @@ from ._orthogonal_univariate_fe import (
     cached_raw_mi_baseline,
 )
 from mlframe.utils.log_throttle import log_throttle
+from ._oom_retry import oom_resilient, reraise_oom
 
 logger = logging.getLogger(__name__)
 
@@ -108,9 +94,8 @@ def _adaptive_eng_col_name(
     """Stable name shared with the per-arity modules:
     ``"{c1}*{c2}*...__He{d1}_He{d2}_..."``.
 
-    Matches the Layer 22 / 56 / 77 naming convention so the existing
-    parsers (``score_*_cross_basis_by_mi_uplift``) and recipe builders
-    can be reused without changes.
+    Matches the Layer 22 / 56 / 77 naming convention so the existing parsers (``score_*_cross_basis_by_mi_uplift``) and recipe builders can be reused without
+    changes.
     """
     code = _BASIS_CODE.get(basis, basis)
     star = "*".join(cols)
@@ -120,9 +105,8 @@ def _adaptive_eng_col_name(
 def _coerce_y_classif(y) -> np.ndarray:
     """Match _mi_classif_batch contract: dense int64 labels.
 
-    Non-integer y is densified via ``np.unique(return_inverse=...)`` rather than
-    truncated with ``.astype(int64)`` - plain truncation merges distinct labels
-    and destroys continuous-y signal (everything in [0, 1) collapses to 0)."""
+    Non-integer y is densified via ``np.unique(return_inverse=...)`` rather than truncated with ``.astype(int64)`` - plain truncation merges distinct labels and
+    destroys continuous-y signal (everything in [0, 1) collapses to 0)."""
     y_arr = np.asarray(y).ravel()
     if np.issubdtype(y_arr.dtype, np.integer):
         return y_arr.astype(np.int64, copy=False)
@@ -131,18 +115,13 @@ def _coerce_y_classif(y) -> np.ndarray:
 
 def _select_arity_winners(tuple_best: dict, max_arity: int) -> dict:
     """Pass 2: arity 2 candidates plus every higher-arity tuple whose best MI strictly beats all of its (k-1)-subsets."""
-    # Pass 2: for each arity k >= 3, prune tuples whose best MI does not
-    # strictly exceed the max best MI over its (k-1)-subsets.
-    # Track which tuples win at SOME arity so the lower-arity prefix that
-    # is dominated by a higher-arity winner can still be reported.
-    # Adaptive contract: emit the arity at which MI is best AND lower
-    # arity does not already match. Concretely we emit a tuple at arity k
-    # iff (a) MI(k) > max MI(k-1 subsets), AND (b) the tuple is not
-    # itself a strict subset of a higher-arity winner that ALSO beats it.
+    # Pass 2: for each arity k >= 3, prune tuples whose best MI does not strictly exceed the max best MI over its (k-1)-subsets. Track which tuples win at SOME arity
+    # so the lower-arity prefix that is dominated by a higher-arity winner can still be reported.
+    # Adaptive contract: emit the arity at which MI is best AND lower arity does not already match. Concretely we emit a tuple at arity k iff (a) MI(k) > max MI(k-1
+    # subsets), AND (b) the tuple is not itself a strict subset of a higher-arity winner that ALSO beats it.
     # (b) is automatic when (a) holds at the higher arity.
     winners: dict[frozenset, tuple[int, float, tuple[int, ...], str, np.ndarray]] = {}
-    # arity 2: always candidates (no lower arity to compare against). We
-    # still gate on absolute MI > 0 to skip degenerate / constant cells.
+    # arity 2: always candidates (no lower arity to compare against). We still gate on absolute MI > 0 to skip degenerate / constant cells.
     for key, (mi_val, degs, name, prod) in tuple_best[2].items():
         if mi_val > 0.0:
             winners[key] = (2, mi_val, degs, name, prod)
@@ -170,11 +149,10 @@ def _best_cell_per_tuple(eval_results: dict, X: pd.DataFrame, y_arr: np.ndarray,
     for k in range(2, max_arity + 1):
         if not eval_results[k]:
             continue
-        # DEVICE-BORN (STRICT-resident): rebuild this arity's product matrix on the GPU from the small operand
-        # columns and score via the resident plug-in MI, collapsing the host cols_block upload at :311. The prune
-        # logic below compares MI VALUES across tuples/arities - all from the SAME estimator (device or host),
-        # so the comparison is internally consistent either way. None (-> host batch) on no-cupy / non-strict /
-        # cupy failure / unsupported basis. Selection-equivalent (device Clenshaw vs host forward ~1e-12).
+        # DEVICE-BORN (STRICT-resident): rebuild this arity's product matrix on the GPU from the small operand columns and score via the resident plug-in MI, collapsing
+        # the host cols_block upload at :311. The prune logic below compares MI VALUES across tuples/arities - all from the SAME estimator (device or host), so the
+        # comparison is internally consistent either way. None (-> host batch) on no-cupy / non-strict / cupy failure / unsupported basis. Selection-equivalent (device
+        # Clenshaw vs host forward ~1e-12).
         mi_block = _adaptive_arity_mi_resident_block(X, y_arr, eval_results[k], basis=basis, nbins=nbins)
         if mi_block is None:
             cols_block = stack_columns([r[3] for r in eval_results[k]]).astype(_crit_np_dtype(), copy=False)
@@ -196,9 +174,7 @@ def _enumerate_arity_cells(valid_src: list, leg_cache: dict, basis_per_col: dict
             combos = [(*c, d) for c in combos for d in range(1, max_d + 1)]
         return combos
 
-    # Pass 1: enumerate every (tuple, degree-combo) cell at every arity,
-    # evaluate the product, compute MI in batch, find the best degree
-    # combo per tuple.
+    # Pass 1: enumerate every (tuple, degree-combo) cell at every arity, evaluate the product, compute MI in batch, find the best degree combo per tuple.
     eval_results: dict[int, list[tuple[tuple[str, ...], tuple[int, ...], str, np.ndarray]]] = {k: [] for k in range(2, max_arity + 1)}
     for k in range(2, max_arity + 1):
         if len(valid_src) < k:
@@ -209,8 +185,7 @@ def _enumerate_arity_cells(valid_src: list, leg_cache: dict, basis_per_col: dict
                 prod = leg_cache[(tup[0], degs[0])].copy()
                 for leg_idx in range(1, k):
                     prod = prod * leg_cache[(tup[leg_idx], degs[leg_idx])]
-                # Per-leg basis for the name; arity-uniform basis code in the
-                # name (matches Layer 22 / 56 / 77 stable naming convention).
+                # Per-leg basis for the name; arity-uniform basis code in the name (matches Layer 22 / 56 / 77 stable naming convention).
                 name_basis = basis_per_col[tup[0]]
                 name = _adaptive_eng_col_name(tup, name_basis, degs)
                 eval_results[k].append((tup, degs, name, prod))
@@ -227,20 +202,15 @@ def generate_adaptive_arity_cross_basis(
     basis: str = "hermite",
     nbins: int = 10,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Enumerate arity-2..max_arity cross-basis products over
-    ``source_cols`` and keep ONLY the tuples whose MI strictly beats the
-    MI of every lower-arity (k-1)-subset of the same tuple.
+    """Enumerate arity-2..max_arity cross-basis products over ``source_cols`` and keep ONLY the tuples whose MI strictly beats the MI of every lower-arity (k-1)-subset
+    of the same tuple.
 
     For each candidate tuple at arity k:
 
-    1. Evaluate every ``(deg_1, ..., deg_k)`` in ``[1..max_degree]^k``
-       cell as ``prod_i basis(x_i)^{deg_i}``.
-    2. Take the MAX MI across all degree combinations for the tuple
-       (the tuple "wins" via its best degree assignment).
-    3. Compare that to the MAX MI of every (k-1)-subset of the tuple
-       evaluated the same way at arity k-1. If the arity-k MI strictly
-       exceeds the max over (k-1)-subsets, KEEP the arity-k best cell;
-       otherwise PRUNE the arity-k tuple.
+    1. Evaluate every ``(deg_1, ..., deg_k)`` in ``[1..max_degree]^k`` cell as ``prod_i basis(x_i)^{deg_i}``.
+    2. Take the MAX MI across all degree combinations for the tuple (the tuple "wins" via its best degree assignment).
+    3. Compare that to the MAX MI of every (k-1)-subset of the tuple evaluated the same way at arity k-1. If the arity-k MI strictly exceeds the max over
+       (k-1)-subsets, KEEP the arity-k best cell; otherwise PRUNE the arity-k tuple.
 
     Parameters
     ----------
@@ -251,14 +221,11 @@ def generate_adaptive_arity_cross_basis(
     source_cols : sequence of str
         Pool of source columns to enumerate cross-products over.
     max_arity : int
-        Maximum arity. Default 3 keeps C(seed_k,2)+C(seed_k,3) bounded.
-        max_arity in {2, 3, 4} is supported.
+        Maximum arity. Default 3 keeps C(seed_k,2)+C(seed_k,3) bounded. max_arity in {2, 3, 4} is supported.
     max_degree : int
-        Max per-leg degree. Default 1 - He_1^k IS the dominant
-        multiplicative k-way signal for every XOR-family target.
+        Max per-leg degree. Default 1 - He_1^k IS the dominant multiplicative k-way signal for every XOR-family target.
     basis : {'hermite', 'legendre', 'chebyshev', 'laguerre', 'auto'}
-        Polynomial basis. 'auto' routes per-column via
-        ``basis_route_by_moments``.
+        Polynomial basis. 'auto' routes per-column via ``basis_route_by_moments``.
     nbins : int
         Quantisation bins for ``_mi_classif_batch``.
 
@@ -267,10 +234,8 @@ def generate_adaptive_arity_cross_basis(
     eng_X : DataFrame of the kept engineered columns (one per winning
         tuple at its winning arity), index aligned to ``X``.
     score_df : DataFrame with columns
-        ``[engineered_col, source_cols, arity, baseline_mi,
-        engineered_mi, uplift]`` sorted by uplift descending. Includes
-        ONLY the winning tuples (lower-arity prefixes that won are
-        listed; tuples whose MI did not beat their prefix are pruned).
+        ``[engineered_col, source_cols, arity, baseline_mi, engineered_mi, uplift]`` sorted by uplift descending. Includes ONLY the winning tuples (lower-arity prefixes
+        that won are listed; tuples whose MI did not beat their prefix are pruned).
     """
     if max_arity < 2:
         raise ValueError(f"max_arity must be >= 2, got {max_arity}")
@@ -302,13 +267,9 @@ def generate_adaptive_arity_cross_basis(
     winners = _select_arity_winners(tuple_best, max_arity)
 
     # Now collapse to ONE winner per maximal signal set. Two-way pruning:
-    # (a) a HIGHER-arity winner with strictly larger MI eclipses every
-    #     proper SUBSET winner - "the triplet already explains the pair";
-    # (b) a LOWER-arity winner with strictly larger MI eclipses every
-    #     proper SUPERSET winner - "the pair already explains the
-    #     quadruplet, the extra legs are noise".
-    # We process winners by MI descending so each high-MI cell eclipses
-    # both directions before we evaluate lower-MI candidates.
+    # (a) a HIGHER-arity winner with strictly larger MI eclipses every proper SUBSET winner - "the triplet already explains the pair";
+    # (b) a LOWER-arity winner with strictly larger MI eclipses every proper SUPERSET winner - "the pair already explains the quadruplet, the extra legs are noise".
+    # We process winners by MI descending so each high-MI cell eclipses both directions before we evaluate lower-MI candidates.
     eclipsed: set[frozenset] = set()
     _emit_arity_winners(winners, eclipsed)
 
@@ -321,9 +282,8 @@ def generate_adaptive_arity_cross_basis(
         score_df = score_df.sort_values("uplift", ascending=False).reset_index(drop=True)
     else:
         score_df = pd.DataFrame(columns=_ADAPTIVE_SCORE_EMPTY_COLS)
-    # Carry the per-column basis-routing decision already made above (line ~200) via .attrs (not a return-tuple
-    # change - keeps the public 2-tuple contract) so downstream callers (score_adaptive_arity_cross_basis ->
-    # hybrid_orth_mi_adaptive_arity_fe_with_recipes._route_basis) can reuse it instead of re-deriving
+    # Carry the per-column basis-routing decision already made above (line ~200) via .attrs (not a return-tuple change - keeps the public 2-tuple contract) so
+    # downstream callers (score_adaptive_arity_cross_basis -> hybrid_orth_mi_adaptive_arity_fe_with_recipes._route_basis) can reuse it instead of re-deriving
     # basis_route_by_moments per LEG of every winning recipe.
     eng_X.attrs["basis_per_col"] = basis_per_col
     return eng_X, score_df
@@ -342,9 +302,8 @@ def _emit_arity_winners(winners, eclipsed):
                 if sub_key in winners and sub_key not in eclipsed:
                     if winners[sub_key][1] < mi_val:
                         eclipsed.add(sub_key)
-        # Eclipse proper SUPERSETS (sup_k > k) with strictly smaller MI.
-        # Enumerate stored winners at higher arities and test set
-        # containment; cheaper than enumerating C(N, sup_k) supersets.
+        # Eclipse proper SUPERSETS (sup_k > k) with strictly smaller MI. Enumerate stored winners at higher arities and test set containment; cheaper than enumerating
+        # C(N, sup_k) supersets.
         for sup_key, (sup_k, sup_mi, _sd, _sn, _sp) in winners.items():
             if sup_key is key or sup_key in eclipsed:
                 continue
@@ -386,8 +345,7 @@ def _emit_kept_arity_winners(winners, eclipsed, valid_src, tuple_best, out_cols,
     for key, (k, mi_val, degs, name, _prod) in winners.items():
         if key in eclipsed:
             continue
-        # Recover the original tuple ORDER (sorted by valid_src order so
-        # the name matches across calls deterministically).
+        # Recover the original tuple ORDER (sorted by valid_src order so the name matches across calls deterministically).
         tup = tuple(c for c in valid_src if c in key)
         baseline_mi = 0.0
         for sub_k in range(2, k):
@@ -406,9 +364,8 @@ def _emit_kept_arity_winners(winners, eclipsed, valid_src, tuple_best, out_cols,
         })
 
 def _adaptive_device_col_specs(eng_columns, raw_cols):
-    """Per-column device leg specs aligned 1:1 with ``eng_columns`` for the adaptive-arity family (VARIABLE
-    arity, 2..4 legs), recovering ``(col, degree)`` per leg from each ``"{c1}*{c2}*...__{d1}_{d2}_..."`` name.
-    ``None`` if ANY column does not resolve (legs not all raw / deg-count mismatch / unparsable token)."""
+    """Per-column device leg specs aligned 1:1 with ``eng_columns`` for the adaptive-arity family (VARIABLE arity, 2..4 legs), recovering ``(col, degree)`` per leg
+    from each ``"{c1}*{c2}*...__{d1}_{d2}_..."`` name. ``None`` if ANY column does not resolve (legs not all raw / deg-count mismatch / unparsable token)."""
     from ._orthogonal_univariate_fe._gpu_resident_cross_basis import _parse_code_deg
 
     specs = []
@@ -432,14 +389,14 @@ def _adaptive_device_col_specs(eng_columns, raw_cols):
         specs.append({"legs": [(legs[i], degs[i]) for i in range(len(legs))]})
     return specs
 
+@oom_resilient
 def _adaptive_arity_mi_resident_block(X, y_arr, eval_results_k, *, basis: str, nbins: int):
     """DEVICE-BORN MI of one arity's candidate product matrix for ``generate_adaptive_arity_cross_basis``.
 
-    ``eval_results_k`` is the host list of ``(tup, degs, name, prod)`` for this arity. Rebuilds each tuple's
-    ``prod_i basis(x_i)_deg_i`` ON the device from the small operand columns (collapsing the host cols_block
-    upload at :311) and scores per-column MI with the SAME percentile-edge resident plug-in MI. Returns a host
-    (m,) double MI array in ``eval_results_k`` order, OR ``None`` on no-cupy / non-strict / cupy failure /
-    unsupported basis so the caller falls back to the exact host ``_mi_classif_batch``."""
+    ``eval_results_k`` is the host list of ``(tup, degs, name, prod)`` for this arity. Rebuilds each tuple's ``prod_i basis(x_i)_deg_i`` ON the device from the
+    small operand columns (collapsing the host cols_block upload at :311) and scores per-column MI with the SAME percentile-edge resident plug-in MI. Returns a host
+    (m,) double MI array in ``eval_results_k`` order, OR ``None`` on no-cupy / non-strict / cupy failure / unsupported basis so the caller falls back to the exact
+    host ``_mi_classif_batch``."""
     from ._orthogonal_univariate_fe._orth_pair_cross_fe import _crossbasis_device_born_on
 
     if not _crossbasis_device_born_on() or not eval_results_k:
@@ -453,6 +410,7 @@ def _adaptive_arity_mi_resident_block(X, y_arr, eval_results_k, *, basis: str, n
         specs = [{"legs": [(tup[i], int(degs[i])) for i in range(len(tup))]} for (tup, degs, _name, _prod) in eval_results_k]
         return _product_mi_blocked(cp, X, specs, y_arr, nbins, basis)
     except Exception as _gpu_exc:
+        reraise_oom(_gpu_exc)
         log_throttle(logger, "adaptive_arity_resident_block_failed", logging.WARNING, "adaptive-arity GPU-resident MI failed (%s: %s); the host _mi_classif_batch scores the cells", type(_gpu_exc).__name__, _gpu_exc)
         return None
 
@@ -464,9 +422,8 @@ def score_adaptive_arity_cross_basis(
     nbins: int = 10,
     basis: str = "auto",
 ) -> pd.DataFrame:
-    """Score every engineered adaptive-arity column against y. Mirrors
-    the per-arity ``score_*_cross_basis_by_mi_uplift`` helpers but the
-    baseline is the BEST individual raw leg MI, matching Layer 56/77.
+    """Score every engineered adaptive-arity column against y. Mirrors the per-arity ``score_*_cross_basis_by_mi_uplift`` helpers but the baseline is the BEST
+    individual raw leg MI, matching Layer 56/77.
 
     ``basis`` mirrors the generation call so the DEVICE-BORN STRICT-resident scorer re-routes each leg to the
     SAME basis the host generator used. Unused on the host default path.
@@ -536,12 +493,9 @@ def hybrid_orth_mi_adaptive_arity_fe(
     adaptive_min_abs_mi_frac: float = 0.1,
     nbins: int = 10,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Two-stage hybrid: (1) univariate Layer 21 ``hybrid_orth_mi_fe``,
-    then (2) adaptive-arity cross-basis on the top-N raw source columns.
+    """Two-stage hybrid: (1) univariate Layer 21 ``hybrid_orth_mi_fe``, then (2) adaptive-arity cross-basis on the top-N raw source columns.
 
-    Stage 2 evaluates arity 2..max_arity per seed tuple and keeps the
-    winning arity per maximal signal set (see
-    ``generate_adaptive_arity_cross_basis``).
+    Stage 2 evaluates arity 2..max_arity per seed tuple and keeps the winning arity per maximal signal set (see ``generate_adaptive_arity_cross_basis``).
 
     Parameters
     ----------
@@ -556,8 +510,7 @@ def hybrid_orth_mi_adaptive_arity_fe(
     top_count : int
         How many adaptive winners to append after the univariate winners.
     adaptive_min_uplift, adaptive_min_abs_mi_frac : float
-        Two-gate thresholds for the adaptive stage. Compared against the
-        BEST individual leg MI as the baseline.
+        Two-gate thresholds for the adaptive stage. Compared against the BEST individual leg MI as the baseline.
 
     Returns
     -------
@@ -573,23 +526,18 @@ def hybrid_orth_mi_adaptive_arity_fe(
         min_abs_mi_frac=min_abs_mi_frac, nbins=nbins,
     )
 
-    # Build the seed pool. Same caveat as Layer 56/77: on pure k-way XOR
-    # every leg has zero univariate MI, so a raw-MI top-k cut would drop
-    # signal legs. When the caller passes ``cols``, respect that order;
-    # only fall back to raw-MI ranking when ``cols=None`` AND input
-    # width > seed_k.
+    # Build the seed pool. Same caveat as Layer 56/77: on pure k-way XOR every leg has zero univariate MI, so a raw-MI top-k cut would drop signal legs. When the
+    # caller passes ``cols``, respect that order; only fall back to raw-MI ranking when ``cols=None`` AND input width > seed_k.
     raw_cols_all = [c for c in (cols or X.columns) if c in X.columns and pd.api.types.is_numeric_dtype(X[c])]
     seed_sources: list[str] = []
     if len(raw_cols_all) >= 2:
         if cols is not None:
             seed_sources = list(raw_cols_all[: int(seed_k)])
         else:
-            # Stage 1 (hybrid_orth_mi_fe, just above) already computed a full raw-column MI batch
-            # internally (score_features_by_mi_uplift's raw_mi_map) and surfaced it per-source in
-            # uni_scores["baseline_mi"] (one row per emitted engineered col, grouped by source_col).
-            # Reuse it instead of a second full _mi_classif_batch pass; only recompute for any raw
-            # column uni_scores doesn't cover (e.g. skipped - all-NaN / int-as-cat / dedup'd source),
-            # which keeps this exactly selection-equivalent to the old always-recompute path.
+            # Stage 1 (hybrid_orth_mi_fe, just above) already computed a full raw-column MI batch internally (score_features_by_mi_uplift's raw_mi_map) and surfaced it
+            # per-source in uni_scores["baseline_mi"] (one row per emitted engineered col, grouped by source_col). Reuse it instead of a second full _mi_classif_batch pass;
+            # only recompute for any raw column uni_scores doesn't cover (e.g. skipped - all-NaN / int-as-cat / dedup'd source), which keeps this exactly selection-equivalent
+            # to the old always-recompute path.
             _baseline_map: dict = {}
             if not uni_scores.empty:
                 _baseline_map = uni_scores.groupby("source_col")["baseline_mi"].first().to_dict()
@@ -598,8 +546,7 @@ def hybrid_orth_mi_adaptive_arity_fe(
                 y_arr = _coerce_y_classif(y)
                 from ._fe_usability_signal import _crit_np_dtype
                 _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
-                # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope(); inside a
-                # scope, shares this residual MI batch with sibling opt-in layers.
+                # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope(); inside a scope, shares this residual MI batch with sibling opt-in layers.
                 _baseline_map.update(cached_raw_mi_baseline(_missing, X[_missing].to_numpy(dtype=_dt), y_arr, nbins=nbins))
             raw_mi_arr = np.array([float(_baseline_map.get(c, 0.0)) for c in raw_cols_all])
             order = np.argsort(-raw_mi_arr, kind="stable")  # plug-in MI is quantised, so ties are real: break them by position, reproducibly
@@ -618,9 +565,7 @@ def hybrid_orth_mi_adaptive_arity_fe(
     if eng_X.empty or scores.empty:
         return X_aug_uni, uni_scores, pd.DataFrame(columns=_ADAPTIVE_SCORE_EMPTY_COLS)
 
-    # Two-gate selection mirrors Layer 22 / 56 / 77. Re-score against the
-    # RAW seed pool so the baseline reflects single-leg MI rather than
-    # lower-arity-product MI.
+    # Two-gate selection mirrors Layer 22 / 56 / 77. Re-score against the RAW seed pool so the baseline reflects single-leg MI rather than lower-arity-product MI.
     raw_X_seed = X[seed_sources]
     reranked = score_adaptive_arity_cross_basis(
         raw_X_seed, eng_X, y, nbins=nbins, basis=basis,
@@ -664,9 +609,8 @@ def _adaptive_recipe_for_name(name: str, X: pd.DataFrame, _route_basis: Callable
                 name,
             )
             return None
-        # freeze the fit-time basis-preprocess params (mirrors the
-        # canonical Layer-21 hybrid_orth_mi_fe_with_recipes fix); recomputing on the FULL fit-time
-        # source column is safe/exact - it reproduces, not refits, the fit-time params.
+        # freeze the fit-time basis-preprocess params (mirrors the canonical Layer-21 hybrid_orth_mi_fe_with_recipes fix); recomputing on the FULL fit-time source column
+        # is safe/exact - it reproduces, not refits, the fit-time params.
         _pp = None
         try:
             _col_full = np.asarray(X[legs[0]].to_numpy(), dtype=np.float64)  # Intentional float64: the params the replay applies must be the ones the fit-time values used (float64 basis axis)
@@ -694,9 +638,8 @@ def _adaptive_recipe_for_name(name: str, X: pd.DataFrame, _route_basis: Callable
             return None
         basis_a = _route_basis(legs[0])
         basis_b = _route_basis(legs[1])
-        # Route through the builder (which freezes preprocess params via _freeze_preprocess_params) with
-        # each leg's frozen fit-time basis-preprocess params, so transform() replays - not refits - the
-        # per-leg axis. The prior inline EngineeredRecipe(...) omitted them -> refit-at-replay leak.
+        # Route through the builder (which freezes preprocess params via _freeze_preprocess_params) with each leg's frozen fit-time basis-preprocess params, so
+        # transform() replays - not refits - the per-leg axis. The prior inline EngineeredRecipe(...) omitted them -> refit-at-replay leak.
         from .engineered_recipes import build_orth_pair_cross_recipe
         return build_orth_pair_cross_recipe(
             name=name, src_a_name=legs[0], src_b_name=legs[1],
@@ -777,11 +720,9 @@ def hybrid_orth_mi_adaptive_arity_fe_with_recipes(
     adaptive_min_abs_mi_frac: float = 0.1,
     nbins: int = 10,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_adaptive_arity_fe` plus a flat list of
-    recipes so ``MRMR.transform`` can replay each engineered column.
+    """Same as :func:`hybrid_orth_mi_adaptive_arity_fe` plus a flat list of recipes so ``MRMR.transform`` can replay each engineered column.
 
-    Per-arity recipes are routed to the existing Layer 22 / 56 / 77
-    builders. No new recipe kind is introduced.
+    Per-arity recipes are routed to the existing Layer 22 / 56 / 77 builders. No new recipe kind is introduced.
     """
     X_aug, uni_scores, adaptive_scores = hybrid_orth_mi_adaptive_arity_fe(
         X, y, cols=cols, degrees=degrees, basis=basis,
@@ -807,11 +748,9 @@ def hybrid_orth_mi_adaptive_arity_fe_with_recipes(
             x = X[col].to_numpy(dtype=_crit_np_dtype())  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
             return basis_route_by_moments(x)
         except (KeyError, TypeError, ValueError) as exc:
-            # A per-COLUMN event, so there is no spam risk in warning: the frozen basis is replayed by
-            # ``transform()``, so recording "hermite" for a column the fit actually routed elsewhere is a
-            # train/serve skew. Unlike the correctness-preserving GPU-resident fallback elsewhere in this file,
-            # this one changes WHICH basis is frozen. Narrowed to the column-read failures so a bug inside
-            # ``basis_route_by_moments`` propagates instead of being laundered into a default.
+            # A per-COLUMN event, so there is no spam risk in warning: the frozen basis is replayed by ``transform()``, so recording "hermite" for a column the fit actually
+            # routed elsewhere is a train/serve skew. Unlike the correctness-preserving GPU-resident fallback elsewhere in this file, this one changes WHICH basis is frozen.
+            # Narrowed to the column-read failures so a bug inside ``basis_route_by_moments`` propagates instead of being laundered into a default.
             logger.warning(
                 "_route_basis: could not route column %r (%s: %s); freezing 'hermite' into the recipe. transform() will replay THAT basis, "
                 "so train-time and serve-time features for this leg will differ if the fit used another one.",
@@ -821,10 +760,9 @@ def hybrid_orth_mi_adaptive_arity_fe_with_recipes(
             )
             return "hermite"
 
-    # Freeze the fit-time basis-preprocess params for one leg so ``transform()`` REPLAYS the frozen z-score/
-    # min-max axis instead of REFITTING it on the (possibly row-sliced / shifted) test frame - a leak. Dedup
-    # by (leg, basis, deg) across the whole recipe set (a leg recurs across arities). Mirrors the arity==1
-    # freeze; returns None (refit-at-replay fallback) on any read/eval failure, logged once.
+    # Freeze the fit-time basis-preprocess params for one leg so ``transform()`` REPLAYS the frozen z-score/ min-max axis instead of REFITTING it on the (possibly
+    # row-sliced / shifted) test frame - a leak. Dedup by (leg, basis, deg) across the whole recipe set (a leg recurs across arities). Mirrors the arity==1 freeze;
+    # returns None (refit-at-replay fallback) on any read/eval failure, logged once.
     _pp_cache: dict = {}
 
     def _freeze_leg_pp(leg_name, basis, deg):

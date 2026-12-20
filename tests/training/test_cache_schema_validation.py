@@ -2,18 +2,12 @@
 
 Background
 ----------
-The suite caches trained models on disk. Older cached models can become
-schema-incompatible with the current preprocessing (e.g. a column that
-used to be numeric is now Polars `Categorical`). Loading such a model
-and calling `predict_proba` produces a cryptic
-``CatBoostError: Unsupported data type Categorical for a numerical feature column``
-deep inside CatBoost's pyx layer.
+The suite caches trained models on disk. Older cached models can become schema-incompatible with the current preprocessing (e.g. a column that used to be
+numeric is now Polars `Categorical`). Loading such a model and calling `predict_proba` produces a cryptic ``CatBoostError: Unsupported data type Categorical for
+a numerical feature column`` deep inside CatBoost's pyx layer.
 
-The detector — `_validate_cached_model_schema` — runs as a pre-flight
-check right after load and returns a human-readable reason string if
-the cached model's feature_names / cat_features don't match the current
-DataFrame. A non-None return causes the suite to invalidate the cache
-and retrain.
+The detector — `_validate_cached_model_schema` — runs as a pre-flight check right after load and returns a human-readable reason string if the cached model's
+feature_names / cat_features don't match the current DataFrame. A non-None return causes the suite to invalidate the cache and retrain.
 """
 
 from __future__ import annotations
@@ -30,8 +24,7 @@ from mlframe.training.train_eval import (
 )
 
 # ---------------------------------------------------------------------------
-# Fakes — we don't need a real CatBoost/XGB instance, just objects that
-# expose the attributes the validator introspects.
+# Fakes — we don't need a real CatBoost/XGB instance, just objects that expose the attributes the validator introspects.
 # ---------------------------------------------------------------------------
 
 
@@ -43,8 +36,7 @@ class _FakeSklearnModel:
 
 
 class _FakeCatBoost:
-    """Minimal CatBoost-shaped model: exposes `feature_names_` and
-    `_get_cat_feature_indices()`. Enough to drive the validator."""
+    """Minimal CatBoost-shaped model: exposes `feature_names_` and `_get_cat_feature_indices()`. Enough to drive the validator."""
 
     def __init__(self, feature_names, cat_feature_indices):
         self.feature_names_ = list(feature_names)
@@ -107,15 +99,13 @@ class TestExtractPolarsCatColumns:
 class TestFeatureNamesCheck:
     """Groups tests covering feature names check."""
     def test_none_model_returns_none(self):
-        # Loaded model wrapper where the inner `model` is None: validator has
-        # nothing to check → returns None (no mismatch).
+        # Loaded model wrapper where the inner `model` is None: validator has nothing to check → returns None (no mismatch).
         """None model returns none."""
         wrap = SimpleNamespace(model=None)
         assert _validate_cached_model_schema(wrap, pl.DataFrame({"a": [1]})) is None
 
     def test_model_without_feature_names_returns_none(self):
-        # Plain object with no feature_names_*: validator cannot conclude
-        # mismatch, returns None rather than false-positive invalidation.
+        # Plain object with no feature_names_*: validator cannot conclude mismatch, returns None rather than false-positive invalidation.
         """Model without feature names returns none."""
         wrap = SimpleNamespace(model=object(), pre_pipeline=None)
         assert _validate_cached_model_schema(wrap, pl.DataFrame({"a": [1]})) is None
@@ -156,9 +146,8 @@ class TestFeatureNamesCheck:
 
 
 class TestCatBoostCatFeaturesCheck:
-    """Reproduce the production bug: a Polars Categorical column in the
-    current df that the saved CatBoost model never learned as a
-    cat_feature (was a numeric column at train time).
+    """Reproduce the production bug: a Polars Categorical column in the current df that the saved CatBoost model never learned as a cat_feature (was a numeric column
+    at train time).
     """
 
     def test_matching_cat_features_returns_none(self):
@@ -175,8 +164,7 @@ class TestCatBoostCatFeaturesCheck:
         assert _validate_cached_model_schema(_wrap(m), df) is None
 
     def test_new_categorical_not_in_saved_model(self):
-        # Saved model had cat_features=['b'] only. Now column 'c' is also
-        # Polars Categorical — CatBoost would crash at predict_proba.
+        # Saved model had cat_features=['b'] only. Now column 'c' is also Polars Categorical — CatBoost would crash at predict_proba.
         """New categorical not in saved model."""
         m = _FakeCatBoost(feature_names=["a", "b", "c"], cat_feature_indices=[1])
         df = pl.DataFrame(
@@ -192,12 +180,9 @@ class TestCatBoostCatFeaturesCheck:
         assert "'c'" in reason
 
     def test_saved_cat_features_dropped_from_current(self):
-        # Saved model expected 'b' to be categorical. Current df has 'b' as
-        # non-Categorical (e.g. numeric). This is the OPPOSITE mismatch —
-        # the validator allows it because the feature-name check already
-        # catches this scenario if columns differ, and if the columns match
-        # but dtype narrowed, the backend can still handle it (numeric
-        # where cat was expected tends to be tolerated more gracefully).
+        # Saved model expected 'b' to be categorical. Current df has 'b' as non-Categorical (e.g. numeric). This is the OPPOSITE mismatch — the validator allows it
+        # because the feature-name check already catches this scenario if columns differ, and if the columns match but dtype narrowed, the backend can still handle it
+        # (numeric where cat was expected tends to be tolerated more gracefully).
         """Saved cat features dropped from current."""
         m = _FakeCatBoost(feature_names=["a", "b"], cat_feature_indices=[1])
         df = pl.DataFrame(
@@ -206,17 +191,13 @@ class TestCatBoostCatFeaturesCheck:
                 "b": pl.Series("b", [10, 20], dtype=pl.Int32),
             }
         )
-        # Columns match exactly; no *new* Polars Categorical column appears.
-        # The validator intentionally does not flag this direction.
+        # Columns match exactly; no *new* Polars Categorical column appears. The validator intentionally does not flag this direction.
         assert _validate_cached_model_schema(_wrap(m), df) is None
 
     def test_cat_indices_out_of_range_flags_mismatch(self):
-        # Pathological saved model where _get_cat_feature_indices yields
-        # indices past feature_names_. The index-range guard silently
-        # drops those, leaving the resolvable cat set empty — equivalent
-        # to "saved model has no cat_features". Since the current df DOES
-        # have a Polars Categorical column, predict would still crash,
-        # so the validator correctly flags mismatch.
+        # Pathological saved model where _get_cat_feature_indices yields indices past feature_names_. The index-range guard silently drops those, leaving the resolvable
+        # cat set empty — equivalent to "saved model has no cat_features". Since the current df DOES have a Polars Categorical column, predict would still crash, so the
+        # validator correctly flags mismatch.
         """Cat indices out of range flags mismatch."""
         m = _FakeCatBoost(feature_names=["a", "b"], cat_feature_indices=[99])
         df = pl.DataFrame(
@@ -231,8 +212,7 @@ class TestCatBoostCatFeaturesCheck:
         assert "'b'" in reason
 
     def test_saved_model_without_cat_features_and_no_polars_cats(self):
-        # Saved model has no cat_features AND current df has no Polars
-        # Categoricals — perfectly compatible, no mismatch.
+        # Saved model has no cat_features AND current df has no Polars Categoricals — perfectly compatible, no mismatch.
         """Saved model without cat features and no polars cats."""
         m = _FakeCatBoost(feature_names=["a", "b"], cat_feature_indices=[])
         df = pl.DataFrame(
@@ -244,9 +224,8 @@ class TestCatBoostCatFeaturesCheck:
         assert _validate_cached_model_schema(_wrap(m), df) is None
 
     def test_pandas_df_does_not_false_positive(self):
-        # Current df is pandas with a category-dtype column. CatBoost's
-        # Polars fastpath is not engaged for pandas dfs, so the validator
-        # must not flag this as a mismatch based on Polars Categoricals.
+        # Current df is pandas with a category-dtype column. CatBoost's Polars fastpath is not engaged for pandas dfs, so the validator must not flag this as a mismatch
+        # based on Polars Categoricals.
         """Pandas df does not false positive."""
         m = _FakeCatBoost(feature_names=["a", "b"], cat_feature_indices=[1])
         df = pd.DataFrame({"a": [1.0], "b": pd.Categorical(["x"])})

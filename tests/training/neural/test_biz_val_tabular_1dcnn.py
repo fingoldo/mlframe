@@ -1,11 +1,10 @@
 """biz_value test for ``training.neural.tabular_1dcnn.Tabular1DCNNRegressor``.
 
 Source: 2nd_mechanisms-of-action-moa-prediction.md -- reshapes tabular features along a meaningful axis and
-applies a 1D convolution to capture LOCAL higher-order interactions a plain MLP treats as unstructured. On a
-synthetic with "pathway" groups of correlated features where the target depends on a LOCAL pairwise product
-within each group, correlation-ordered 1D-CNN should out-perform a comparably-sized plain MLP at the same
-training budget, since the CNN's local kernel forces it to learn compact reusable local patterns instead of
-an unstructured full-pairwise weight matrix.
+applies a 1D convolution to capture LOCAL higher-order interactions a plain MLP treats as unstructured. On a synthetic with "pathway" groups of correlated
+features where the target depends on a LOCAL pairwise product within each group, correlation-ordered 1D-CNN should out-perform a comparably-sized plain MLP at
+the same training budget, since the CNN's local kernel forces it to learn compact reusable local patterns instead of an unstructured full-pairwise weight
+matrix.
 """
 
 from __future__ import annotations
@@ -75,9 +74,8 @@ def test_biz_val_1dcnn_beats_mlp_on_local_pathway_interactions():
 
 
 def _make_pathway_local_interaction_labels(n: int, n_pathways: int, pathway_size: int, seed: int):
-    """Same "pathway" structure as the regression fixture, but the target is the SIGN of the local
-    within-pathway product summed across pathways, turned into a binary label -- a plain MLP still has
-    to discover the same local structure without the 1D-CNN's forced local kernel window.
+    """Same "pathway" structure as the regression fixture, but the target is the SIGN of the local within-pathway product summed across pathways, turned into a binary
+    label -- a plain MLP still has to discover the same local structure without the 1D-CNN's forced local kernel window.
     """
     rng = np.random.default_rng(seed)
     n_features = n_pathways * pathway_size

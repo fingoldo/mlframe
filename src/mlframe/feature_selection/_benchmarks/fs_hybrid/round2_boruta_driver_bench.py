@@ -1,9 +1,8 @@
 """Round-2 BorutaShap R2b-5 (driver) + R2b-6 (cluster pre-merge).
 
-R2b-5: is the SHAP per-trial importance driver worth its cost? The round-1 importance shootout flagged SHAP
-as the worst+slowest signal. Here we run BorutaShap with importance_measure='gini' vs 'Shap' across the full
-6-scenario x 2-seed bed and compare downstream honest-holdout AUC, accepted-noise, and fit time. If gini ties
-or beats SHAP while being much faster, gini is the most-accurate-then-fastest default driver (CLAUDE.md S6).
+R2b-5: is the SHAP per-trial importance driver worth its cost? The round-1 importance shootout flagged SHAP as the worst+slowest signal. Here we run BorutaShap
+with importance_measure='gini' vs 'Shap' across the full 6-scenario x 2-seed bed and compare downstream honest-holdout AUC, accepted-noise, and fit time. If
+gini ties or beats SHAP while being much faster, gini is the most-accurate-then-fastest default driver (CLAUDE.md S6).
 
 R2b-6: collapse raw-correlation clusters to one representative BEFORE the shadow gate, run gini-Boruta on the
 representatives, then re-expand accepted reps to their members. Targets the redundant scenarios where copies

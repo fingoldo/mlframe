@@ -1,20 +1,15 @@
-"""Sensor test for the ``_target_distribution_analyzer`` monolith split
-(Wave 6a).
+"""Sensor test for the ``_target_distribution_analyzer`` monolith split (Wave 6a).
 
-The parent ``mlframe.training.targets._target_distribution_analyzer`` was carved into
-four new siblings:
+The parent ``mlframe.training.targets._target_distribution_analyzer`` was carved into four new siblings:
 
 - ``_target_distribution_analyzer_stats`` (moment + autocorr helpers)
-- ``_target_distribution_analyzer_modes`` (multi-modal + variance-ratio +
-  type classifier)
+- ``_target_distribution_analyzer_modes`` (multi-modal + variance-ratio + type classifier)
 - ``_target_distribution_analyzer_target_fn`` (``analyze_target_distribution``)
-- ``_target_distribution_analyzer_features`` (FeatureDistributionReport +
-  ``analyze_feature_distribution`` + helpers)
+- ``_target_distribution_analyzer_features`` (FeatureDistributionReport + ``analyze_feature_distribution`` + helpers)
 
 This sensor pins:
 
-1. Identity preserved: every re-exported symbol on the parent is the SAME
-   object as on the sibling.
+1. Identity preserved: every re-exported symbol on the parent is the SAME object as on the sibling.
 2. Facade LOC budget: parent stays under 750 lines per the carve plan.
 3. Smoke: at least one call routed through the parent re-export per sibling.
 """

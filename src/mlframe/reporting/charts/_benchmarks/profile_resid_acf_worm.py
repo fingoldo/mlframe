@@ -2,16 +2,13 @@
 
 Run: ``python -m mlframe.reporting.charts._benchmarks.profile_resid_acf_worm``
 
-RESID_ACF computes the residual ACF via the FFT autocovariance. The series is tail-capped to
-``_acf.MAX_ACF_SERIES`` (200k) before the FFT, so the cost is bounded regardless of n: at n=1e6 the
-dominant work is the residual ``np.isfinite`` mask + the two rfft/irfft over the 200k tail, both O(cap).
+RESID_ACF computes the residual ACF via the FFT autocovariance. The series is tail-capped to ``_acf.MAX_ACF_SERIES`` (200k) before the FFT, so the cost is
+bounded regardless of n: at n=1e6 the dominant work is the residual ``np.isfinite`` mask + the two rfft/irfft over the 200k tail, both O(cap).
 
-WORM sorts the residuals (O(n log n)) then decimates to <=2000 plotted points keeping the tails. The
-``scipy.stats.norm.ppf`` is evaluated only on the <=2000 KEPT plotting positions, not the full n -- the
-ppf-over-full-n was the panel's biggest cost (61 ms cumulative at 1e6), and the caller plots only the
-kept points, so decimating before the ppf is a free ~5x on the panel (100 ms -> 20 ms at 1e6; 558 ms ->
-147 ms at 5e6). The remaining cost is the single O(n log n) ``np.sort`` of the residuals, irreducible
-for QQ order statistics.
+WORM sorts the residuals (O(n log n)) then decimates to <=2000 plotted points keeping the tails. The ``scipy.stats.norm.ppf`` is evaluated only on the <=2000
+KEPT plotting positions, not the full n -- the ppf-over-full-n was the panel's biggest cost (61 ms cumulative at 1e6), and the caller plots only the kept
+points, so decimating before the ppf is a free ~5x on the panel (100 ms -> 20 ms at 1e6; 558 ms -> 147 ms at 5e6). The remaining cost is the single O(n log n)
+``np.sort`` of the residuals, irreducible for QQ order statistics.
 
 Conclusion (numbers below): RESID_ACF is bounded by the 200k FFT cap (<100ms at any n, capped). WORM is
 the one O(n log n) residual sort after the ppf-decimation fix. No further actionable speedup -- the sort

@@ -1,9 +1,7 @@
 """biz_value: GPD tail extrapolation beats the empirical quantile on heavy tails.
 
-On a genuinely heavy-tailed residual distribution the empirical quantile of a
-finite sample SATURATES at the largest observed value and under-estimates the
-true 0.999 quantile. The POT/GPD extrapolation in ``TailCompositeEstimator``
-extends beyond the sample max and lands measurably closer to the true tail.
+On a genuinely heavy-tailed residual distribution the empirical quantile of a finite sample SATURATES at the largest observed value and under-estimates the true
+0.999 quantile. The POT/GPD extrapolation in ``TailCompositeEstimator`` extends beyond the sample max and lands measurably closer to the true tail.
 """
 
 from __future__ import annotations
@@ -44,12 +42,10 @@ def test_biz_val_extremes_gpd_beats_empirical_999_pareto():
 
     At q=0.9999 with n=5000 the empirical quantile is past the sample's reliable
     resolution: only ~0-1 points lie beyond, so it saturates near the sample max
-    and badly under-shoots the true tail (measured rel-err ~0.54). The GPD
-    extrapolates past the max (measured rel-err ~0.26, a ~2.07x win). Floored at
-    1.5x, averaged over 12 seeds to absorb the high tail-estimation variance.
+    and badly under-shoots the true tail (measured rel-err ~0.54). The GPD extrapolates past the max (measured rel-err ~0.26, a ~2.07x win). Floored at 1.5x,
+    averaged over 12 seeds to absorb the high tail-estimation variance.
     """
-    # Pareto(b) survival 1-F(x) = x**-b for x>=1; b=1.5 -> heavy tail. True
-    # q-quantile = (1-q)**(-1/b).
+    # Pareto(b) survival 1-F(x) = x**-b for x>=1; b=1.5 -> heavy tail. True q-quantile = (1-q)**(-1/b).
     b = 1.5
     q = 0.9999
     true_q = (1.0 - q) ** (-1.0 / b)
@@ -85,8 +81,7 @@ def test_biz_val_extremes_gpd_beats_empirical_999_pareto():
 def test_biz_val_extremes_gpd_exceeds_sample_max():
     """The GPD 0.999 quantile can exceed the largest observed residual.
 
-    This is the core EVT advantage the empirical quantile structurally cannot
-    deliver (it is capped at the sample max).
+    This is the core EVT advantage the empirical quantile structurally cannot deliver (it is capped at the sample max).
     """
     rng = np.random.default_rng(11)
     n = 3000

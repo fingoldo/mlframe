@@ -1,16 +1,14 @@
 """Bench: FE-GPU batch executor free_blocks=True vs False.
 
-The executor calls cp.get_default_memory_pool().free_all_blocks() after each VRAM column-chunk when
-free_blocks=True (the default), forcing a real cudaFree + a fresh cudaMalloc on the next chunk instead of
-cupy pool reuse - a genuine per-chunk cost, paid many times per fit and concurrently across devices under
+The executor calls cp.get_default_memory_pool().free_all_blocks() after each VRAM column-chunk when free_blocks=True (the default), forcing a real cudaFree + a
+fresh cudaMalloc on the next chunk instead of cupy pool reuse - a genuine per-chunk cost, paid many times per fit and concurrently across devices under
 multi_gpu_fe_batch_mi's ThreadPoolExecutor.
 
-This bench measures the isolated per-chunk malloc/free churn both ways. It does NOT flip the default: the
-flip is gated on a VRAM-safety leg that this single-GPU bench cannot supply - with free_blocks=False the
-retained pool blocks on one thread's device are invisible to another thread's per-dispatch cushion check
-(fe_gpu_has_vram_cushion), so pool retention on device A could starve device B's next cudaMalloc. Flip the
-default only if BOTH (1) the wall improves end-to-end AND (2) ensure_fe_gpu_pool_limit provably bounds
-retained VRAM under total-cushion on every device concurrently; otherwise gate free_blocks=(n_devices>1).
+This bench measures the isolated per-chunk malloc/free churn both ways. It does NOT flip the default: the flip is gated on a VRAM-safety leg that this
+single-GPU bench cannot supply - with free_blocks=False the retained pool blocks on one thread's device are invisible to another thread's per-dispatch cushion
+check (fe_gpu_has_vram_cushion), so pool retention on device A could starve device B's next cudaMalloc. Flip the default only if BOTH (1) the wall improves
+end-to-end AND (2) ensure_fe_gpu_pool_limit provably bounds retained VRAM under total-cushion on every device concurrently; otherwise gate
+free_blocks=(n_devices>1).
 
 Requires a CUDA device (cupy). Skips cleanly otherwise.
 

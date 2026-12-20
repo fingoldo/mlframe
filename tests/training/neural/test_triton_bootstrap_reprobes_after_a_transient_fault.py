@@ -1,11 +1,9 @@
 """An unexpected Triton-bootstrap failure must not disable Triton for the whole process on one fault.
 
-`ensure_triton_loaded` caches its verdict in `_triton_loaded`, and `is_triton_available` just delegates, so
-whatever the bootstrap concludes is final. Two outcomes were reaching that cache: "no candidate
-libtriton.pyd was found", which is genuinely permanent, and "something raised while looking" -- a file lock
-on the .pyd from a concurrent install, a transient OSError walking a network-mounted site-packages -- which
-is not. Latching the second pinned every Triton-dependent neural path to its eager fallback for the rest of
-the process, the same shape as the `_select_mi_backend` regression this repo documents.
+`ensure_triton_loaded` caches its verdict in `_triton_loaded`, and `is_triton_available` just delegates, so whatever the bootstrap concludes is final. Two
+outcomes were reaching that cache: "no candidate libtriton.pyd was found", which is genuinely permanent, and "something raised while looking" -- a file lock on
+the .pyd from a concurrent install, a transient OSError walking a network-mounted site-packages -- which is not. Latching the second pinned every
+Triton-dependent neural path to its eager fallback for the rest of the process, the same shape as the `_select_mi_backend` regression this repo documents.
 """
 
 from __future__ import annotations

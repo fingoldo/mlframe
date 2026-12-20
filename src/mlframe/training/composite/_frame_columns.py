@@ -1,9 +1,8 @@
 """One column-name read for the polars/pandas frames the composite path accepts.
 
-Three modules carried their own ``_frame_columns``. Two returned a list; the third returned a SET, because
-its caller does membership tests and wants them O(1). That difference is real, so the shared helper returns
-the list and the set-wanting caller wraps it -- collapsing all three into one return type would have changed
-either the ordering the list callers rely on or the membership cost the set caller was written for.
+Three modules carried their own ``_frame_columns``. Two returned a list; the third returned a SET, because its caller does membership tests and wants them O(1).
+That difference is real, so the shared helper returns the list and the set-wanting caller wraps it -- collapsing all three into one return type would have
+changed either the ordering the list callers rely on or the membership cost the set caller was written for.
 
 What is worth sharing is the read itself: ``getattr(df, "columns", None)`` and the decision that a
 frame-like object exposing no ``columns`` yields empty rather than raising.

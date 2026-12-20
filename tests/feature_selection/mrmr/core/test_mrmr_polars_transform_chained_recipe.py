@@ -1,20 +1,15 @@
 """Regression: MRMR.transform on a polars frame must resolve a CHAINED engineered recipe
 (one whose ``src_names`` reference another recipe's OUTPUT name, not a raw input column).
 
-Pre-fix, ``_append_engineered``'s polars/ndarray branch replayed every recipe with a single
-best-effort pass that validated ``r.src_names`` against the raw input columns only -- it had no
-multi-pass topological resolution, so ANY recipe chained on a sibling recipe's output raised
-``RuntimeError: ... references source column(s) [...] missing from input X`` even though the
-source was perfectly reconstructable (the pandas branch already does this multi-pass replay).
+Pre-fix, ``_append_engineered``'s polars/ndarray branch replayed every recipe with a single best-effort pass that validated ``r.src_names`` against the raw
+input columns only -- it had no multi-pass topological resolution, so ANY recipe chained on a sibling recipe's output raised ``RuntimeError: ... references
+source column(s) [...] missing from input X`` even though the source was perfectly reconstructable (the pandas branch already does this multi-pass replay).
 
-Confirmed live (2026-07): ``CompositeCrossTargetEnsemble``'s k-fold OOF refit passes the suite's
-polars ``train_df`` through ``MRMR.transform``, so on a real 4.1M-row wellbore fit where MRMR
-selected a chained ``add(add(neg(A),abs(B)),mul(reciproc(C),abs(D)))`` recipe (fe_max_steps=2
-default), EVERY k-fold refit attempt AND the ``CompositeMoE`` expert evaluation failed for the
-whole target with this exact error text -- silently disabling the honest-OOF ensemble weighting
-and MoE gate. Fixed by bridging polars input to the project's sanctioned zero-copy
-``get_pandas_view_of_polars_df`` view before recipe replay, reusing the SAME multi-pass
-resolution the pandas branch already has (see ``_mrmr_validate_transform.py``).
+Confirmed live (2026-07): ``CompositeCrossTargetEnsemble``'s k-fold OOF refit passes the suite's polars ``train_df`` through ``MRMR.transform``, so on a real
+4.1M-row wellbore fit where MRMR selected a chained ``add(add(neg(A),abs(B)),mul(reciproc(C),abs(D)))`` recipe (fe_max_steps=2 default), EVERY k-fold refit
+attempt AND the ``CompositeMoE`` expert evaluation failed for the whole target with this exact error text -- silently disabling the honest-OOF ensemble
+weighting and MoE gate. Fixed by bridging polars input to the project's sanctioned zero-copy ``get_pandas_view_of_polars_df`` view before recipe replay, reusing
+the SAME multi-pass resolution the pandas branch already has (see ``_mrmr_validate_transform.py``).
 """
 
 import numpy as np
@@ -36,8 +31,7 @@ def _fitted_mrmr(names, support, recipes):
 
 
 def _build_chained_recipes():
-    # Two leaf recipes over raw columns, mirroring the production shape
-    # add(neg(A), abs(B)) and mul(reciproc(C), abs(D)).
+    # Two leaf recipes over raw columns, mirroring the production shape add(neg(A), abs(B)) and mul(reciproc(C), abs(D)).
     """Build chained recipes."""
     recipe_a = EngineeredRecipe(
         name="add(neg(A),abs(B))",

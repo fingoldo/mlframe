@@ -1,12 +1,10 @@
 """G3 regression (2026-06-22): GPU FE K-chunk width is KTC-tuned via a VRAM fraction, default-safe.
 
-The K-chunk width that bounds the resident candidate-MI working set was governed by a hardcoded
-0.25 * free_VRAM fraction. Per ``feedback_use_kernel_tuning_cache_for_gpu`` that fraction is now
-looked up per-host from the kernel_tuning_cache (wider = fewer launches on high-VRAM cards), with the
-conservative 0.25 as the source-code fallback. These tests pin:
+The K-chunk width that bounds the resident candidate-MI working set was governed by a hardcoded 0.25 * free_VRAM fraction. Per
+``feedback_use_kernel_tuning_cache_for_gpu`` that fraction is now looked up per-host from the kernel_tuning_cache (wider = fewer launches on high-VRAM cards),
+with the conservative 0.25 as the source-code fallback. These tests pin:
 
-* the default fraction reproduces the legacy 0.25 chunk-width math byte-for-byte (no regression on the
-  un-tuned / no-cache-entry path);
+* the default fraction reproduces the legacy 0.25 chunk-width math byte-for-byte (no regression on the un-tuned / no-cache-entry path);
 * the fraction resolver clamps/falls back safely (never zeros the budget, never exceeds 90% VRAM);
 * the tuner spec is registered;
 * (GPU) the candidate MI is selection-INVARIANT across fractions (chunk width is per-column-independent),

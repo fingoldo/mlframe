@@ -1,21 +1,18 @@
 """Spectral seriation: reorder a similarity / correlation matrix to surface block structure.
 
-From PZAD «многомерный анализ» (slide 39): a raw correlation heatmap
-``plt.imshow(df.corr())`` is unreadable because the features are in arbitrary order;
-reordering rows/columns by a spectral score (the lecture uses ``svds(cr, k=1)`` +
-``argsort``) groups correlated blocks together so the structure becomes visible.
+From PZAD «многомерный анализ» (slide 39): a raw correlation heatmap ``plt.imshow(df.corr())`` is unreadable because the features are in arbitrary order;
+reordering rows/columns by a spectral score (the lecture uses ``svds(cr, k=1)`` + ``argsort``) groups correlated blocks together so the structure becomes
+visible.
 
-This is reusable beyond plotting: the same permutation groups a feature-redundancy /
-similarity matrix into blocks, which is useful for feature clustering, block-diagonal
-detection, and ordering a DCD / co-occurrence matrix for inspection.
+This is reusable beyond plotting: the same permutation groups a feature-redundancy / similarity matrix into blocks, which is useful for feature clustering,
+block-diagonal detection, and ordering a DCD / co-occurrence matrix for inspection.
 
 Two orderings:
 - ``method='fiedler'`` (default): the Fiedler vector — eigenvector of the graph
   Laplacian for the 2nd-smallest eigenvalue of the affinity ``|M|``. The principled
   seriation ordering; minimizes the sum of |i-j| over strongly-connected pairs.
-- ``method='svd'``: the lecture's leading-singular-vector order. Cheaper, but for an
-  all-positive similarity the leading (Perron) vector separates blocks less cleanly
-  than the Fiedler vector; kept for parity with the lecture.
+- ``method='svd'``: the lecture's leading-singular-vector order. Cheaper, but for an all-positive similarity the leading (Perron) vector separates blocks less
+  cleanly than the Fiedler vector; kept for parity with the lecture.
 """
 
 from __future__ import annotations
@@ -23,6 +20,7 @@ from __future__ import annotations
 import logging
 
 import numpy as np
+from mlframe._finite import all_finite
 
 logger = logging.getLogger(__name__)
 
@@ -49,11 +47,9 @@ def spectral_seriation(M: np.ndarray, *, method: str = "fiedler") -> np.ndarray:
     M = np.ascontiguousarray(M, dtype=np.float64)
     if M.ndim != 2 or M.shape[0] != M.shape[1]:
         raise ValueError(f"spectral_seriation: M must be square 2-D, got shape {M.shape}.")
-    if not np.all(np.isfinite(M)):
-        # A NaN/Inf entry propagates into the Laplacian and surfaces as an opaque
-        # numpy.linalg.LinAlgError: Eigenvalues did not converge deep inside np.linalg.eigh, which doesn't
-        # name the actual problem and could equally be a genuine numerical-convergence failure on a valid
-        # matrix.
+    if not all_finite(M):
+        # A NaN/Inf entry propagates into the Laplacian and surfaces as an opaque numpy.linalg.LinAlgError: Eigenvalues did not converge deep inside np.linalg.eigh, which
+        # doesn't name the actual problem and could equally be a genuine numerical-convergence failure on a valid matrix.
         raise ValueError("spectral_seriation: M contains NaN/Inf entries.")
     n = M.shape[0]
     if n <= 2:
@@ -79,8 +75,7 @@ def spectral_seriation(M: np.ndarray, *, method: str = "fiedler") -> np.ndarray:
 def seriate(M: np.ndarray, *, method: str = "fiedler", perm: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Reorder ``M`` by spectral seriation. Returns ``(M_reordered, perm)``.
 
-    Pass a precomputed ``perm`` to apply the same ordering to another matrix (e.g. reorder both a correlation
-    matrix and its p-value matrix consistently).
+    Pass a precomputed ``perm`` to apply the same ordering to another matrix (e.g. reorder both a correlation matrix and its p-value matrix consistently).
     """
     M = np.ascontiguousarray(M, dtype=np.float64)
     if perm is None:

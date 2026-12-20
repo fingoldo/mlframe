@@ -1,11 +1,10 @@
 """GPU twin of ``_unary_credit_stats.apply_form``: every unary form of a column in one fused launch.
 
-``apply_form`` evaluates one form on the host and replaces its non-finite outputs by the form's ``fill``. The twin evaluates the whole list of
-forms on the device in one kernel: each thread writes one ``(form, row)`` cell of the ``(K, n)`` output from registers, with the family code
-and the fitted parameters (median, scale, fill) read per form. The ``rankgauss`` form is an interpolation of its stored table: its knots and
-values are padded to one ``(K, L)`` pair, and the kernel finds the segment by a binary search, with the end values outside the table as
-``np.interp`` gives them. NaN follows numpy: ``np.maximum`` propagates a NaN, so the clamps below test for it explicitly (``fmax`` in CUDA
-would drop it).
+``apply_form`` evaluates one form on the host and replaces its non-finite outputs by the form's ``fill``. The twin evaluates the whole list of forms on the
+device in one kernel: each thread writes one ``(form, row)`` cell of the ``(K, n)`` output from registers, with the family code and the fitted parameters
+(median, scale, fill) read per form. The ``rankgauss`` form is an interpolation of its stored table: its knots and values are padded to one ``(K, L)`` pair, and
+the kernel finds the segment by a binary search, with the end values outside the table as ``np.interp`` gives them. NaN follows numpy: ``np.maximum`` propagates
+a NaN, so the clamps below test for it explicitly (``fmax`` in CUDA would drop it).
 
 Type-generic source: ``{REAL}`` is the value type, one compiled module per type. Selection equivalence is the bar; the parity test checks
 every family against the host function on both REAL types.

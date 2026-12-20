@@ -1,11 +1,10 @@
 """DEVICE-BORN / resident-operand parity for the four ``_orth_mi_backends.py:311`` H2D sub-families (2026-06-30).
 
-The orth-univariate uplift scorer, the unified-gate noise floor, the conditional-gate prune, and the
-pairwise-modular scan each scored a fit-constant / device-reconstructible matrix that, under STRICT residency,
-was ``cp.asarray``-uploaded fresh at ``_orth_mi_backends.py:311``. These tests pin the SELECTION-EQUIVALENCE
-hard gate per sub-family: with the resident / device-born family route OFF (host STRICT path) vs ON, the
-per-column MI -- and every selection / floor / ranking built on it -- is byte-identical (the resident route only
-removes the redundant upload / rebuilds the SAME matrix on device; the estimator is unchanged).
+The orth-univariate uplift scorer, the unified-gate noise floor, the conditional-gate prune, and the pairwise-modular scan each scored a fit-constant /
+device-reconstructible matrix that, under STRICT residency, was ``cp.asarray``-uploaded fresh at ``_orth_mi_backends.py:311``. These tests pin the
+SELECTION-EQUIVALENCE hard gate per sub-family: with the resident / device-born family route OFF (host STRICT path) vs ON, the per-column MI -- and every
+selection / floor / ranking built on it -- is byte-identical (the resident route only removes the redundant upload / rebuilds the SAME matrix on device; the
+estimator is unchanged).
 
 * SF1a/1b  ``score_features_by_mi_uplift``  -- raw baseline (class B) + poly engineered matrix (device-born A).
 * SF2      ``_pairwise_modular_fe``         -- residue grid + combiner baseline + permutation null (device-born A).
@@ -154,25 +153,19 @@ def test_sf2_residue_grid_device_born_byte_identical(monkeypatch):
 
 
 def test_sf2_combiner_baseline_and_residue_mi_byte_identical(monkeypatch):
-    """The REAL bug this pinned (found 2026-07-16, not a test artifact): ``_mi_classif_batch_numba``'s
-    ``_orth_mi_gpu_enabled`` gate returns True unconditionally whenever ``MLFRAME_CMI_GPU=1`` (a diagnostic
-    full-GPU-coverage flag, not shape-gated), silently routing to the EDGE-binned GPU FE-batcher
-    (``multi_gpu_fe_batch_mi``) even when the caller explicitly requested ``rank_binning=True`` and the
-    outer STRICT/rank-resident gate (``fe_gpu_strict_enabled``, which DOES apply the
-    ``_STRICT_MIN_CALL_WORK=1_000_000`` shape floor) declined at this test's n=50000/p=1 shape -- silently
-    swapping RANK binning for EDGE binning, ~6%% MI divergence on the tie-heavy integer combiner. Fixed by
-    threading ``rank_binning`` into ``_mi_classif_batch_numba`` so it skips the edge-binned GPU branch
-    whenever rank binning was requested, regardless of ``_orth_mi_gpu_enabled``'s own (shape-blind) verdict.
-    A second, independent bug in the SAME dependency chain: numba's default (non-stable) argsort inside
-    ``_quantile_bin_njit`` broke tie order differently from cupy's (stable) argsort -- fixed by pinning
-    ``kind="mergesort"`` there (see that function's docstring).
+    """The REAL bug this pinned (found 2026-07-16, not a test artifact): ``_mi_classif_batch_numba``'s ``_orth_mi_gpu_enabled`` gate returns True unconditionally
+    whenever ``MLFRAME_CMI_GPU=1`` (a diagnostic full-GPU-coverage flag, not shape-gated), silently routing to the EDGE-binned GPU FE-batcher
+    (``multi_gpu_fe_batch_mi``) even when the caller explicitly requested ``rank_binning=True`` and the outer STRICT/rank-resident gate (``fe_gpu_strict_enabled``,
+    which DOES apply the ``_STRICT_MIN_CALL_WORK=1_000_000`` shape floor) declined at this test's n=50000/p=1 shape -- silently swapping RANK binning for EDGE
+    binning, ~6%% MI divergence on the tie-heavy integer combiner. Fixed by threading ``rank_binning`` into ``_mi_classif_batch_numba`` so it skips the edge-binned
+    GPU branch whenever rank binning was requested, regardless of ``_orth_mi_gpu_enabled``'s own (shape-blind) verdict. A second, independent bug in the SAME
+    dependency chain: numba's default (non-stable) argsort inside ``_quantile_bin_njit`` broke tie order differently from cupy's (stable) argsort -- fixed by
+    pinning ``kind="mergesort"`` there (see that function's docstring).
 
-    What remains here, POST-fix, is genuine float64 FP-reduction-order noise between the CPU njit and GPU
-    cupy accumulation order (~2e-13 relative, e.g. 0.0009076343653791308 vs 0.0009076343653793286) -- the
-    SAME class of divergence every other CPU/GPU parity claim in this codebase documents as acceptable
-    (~1e-9, "selection-equivalent" not literal bit-identity); ``==`` was simply too strict for a claim no
-    other part of the codebase actually holds to bit-for-bit. ``rtol=1e-9`` comfortably covers this while
-    still catching a real algorithmic divergence (the fixed bug was ~6%%, four orders of magnitude above)."""
+    What remains here, POST-fix, is genuine float64 FP-reduction-order noise between the CPU njit and GPU cupy accumulation order (~2e-13 relative, e.g.
+    0.0009076343653791308 vs 0.0009076343653793286) -- the SAME class of divergence every other CPU/GPU parity claim in this codebase documents as acceptable
+    (~1e-9, "selection-equivalent" not literal bit-identity); ``==`` was simply too strict for a claim no other part of the codebase actually holds to bit-for-bit.
+    ``rtol=1e-9`` comfortably covers this while still catching a real algorithmic divergence (the fixed bug was ~6%%, four orders of magnitude above)."""
     _strict(monkeypatch)
     from mlframe.feature_selection.filters._pairwise_modular_fe import _mi, _residue_mi
     from mlframe.feature_selection.filters._pairwise_modular_resident import combiner_mi_resident
@@ -193,9 +186,8 @@ def test_sf2_combiner_baseline_and_residue_mi_byte_identical(monkeypatch):
 
 
 def test_sf2_perm_null_device_born_byte_identical(monkeypatch):
-    """Same rank_binning fix as the combiner test above (this call path shares
-    ``_mi_classif_batch_numba``); the residual float64 FP-reorder noise (~2e-13 relative here too) gets the
-    same ``rtol=1e-9`` tolerance -- see that test's docstring for the full root-cause writeup."""
+    """Same rank_binning fix as the combiner test above (this call path shares ``_mi_classif_batch_numba``); the residual float64 FP-reorder noise (~2e-13 relative
+    here too) gets the same ``rtol=1e-9`` tolerance -- see that test's docstring for the full root-cause writeup."""
     _strict(monkeypatch)
     from mlframe.feature_selection.filters._pairwise_modular_fe import _perm_null_hi
 

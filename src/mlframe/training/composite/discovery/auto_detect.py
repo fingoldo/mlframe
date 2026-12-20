@@ -15,9 +15,8 @@ from .screening import _is_numeric_column
 
 
 def _col_as_ndarray(df: Any, c: str) -> np.ndarray:
-    """Column ``c`` of ``df`` (polars or pandas) as an ndarray -- polars ``Series.to_numpy()`` already returns
-    an ndarray directly, pandas needs the explicit ``.to_numpy()`` call. Shared by the group- and
-    categorical-column candidate scanners below."""
+    """Column ``c`` of ``df`` (polars or pandas) as an ndarray -- polars ``Series.to_numpy()`` already returns an ndarray directly, pandas needs the explicit
+    ``.to_numpy()`` call. Shared by the group- and categorical-column candidate scanners below."""
     if _is_polars_df(df):
         return np.asarray(df.get_column(c).to_numpy())
     return np.asarray(df[c].to_numpy())
@@ -61,10 +60,8 @@ def detect_time_column_candidates(
             dtype_str = get_dtype(col).lower()
             series = get_col(col)
         except Exception as _e:
-            # Pre-fix `continue` silently dropped cols where dtype / series
-            # access raised, so operators wondered why a hoped-for time_col
-            # never picked. DEBUG level (not WARN) because skipping IS the
-            # right action - we just want the trail when it matters.
+            # Pre-fix `continue` silently dropped cols where dtype / series access raised, so operators wondered why a hoped-for time_col never picked. DEBUG level (not WARN)
+            # because skipping IS the right action - we just want the trail when it matters.
             import logging as _logging
             _logging.getLogger(__name__).debug(
                 "detect_time_column_candidates: skipping col=%r: %s", col, _e,
@@ -82,10 +79,8 @@ def _time_column_accessors(df: Any, candidate_columns: Sequence[str] | None):
     if _is_polars_df(df):
         if candidate_columns is None:
             candidate_columns = list(df.columns)
-        # ``_is_polars_df`` already ensured polars is importable, so we
-        # can reference the module-level ``pl`` symbol directly. The
-        # prior local re-import was dead code that obscured the
-        # dependency from static analysers.
+        # ``_is_polars_df`` already ensured polars is importable, so we can reference the module-level ``pl`` symbol directly. The prior local re-import was dead code
+        # that obscured the dependency from static analysers.
         def get_col(c):
             """Polars column accessor for the scan loop below."""
             return df.get_column(c)
@@ -119,9 +114,8 @@ def _time_column_info(series: Any, dtype_str: str) -> dict[str, Any] | None:
     if is_datetime:
         info["score"] = 100.0
         return info
-    # Numeric: check monotonicity. ``series.to_numpy()`` (polars/pandas)
-    # already returns an ndarray, no extra np.asarray wrap needed; the
-    # subsequent astype is copy=False so dtype-match becomes a no-op.
+    # Numeric: check monotonicity. ``series.to_numpy()`` (polars/pandas) already returns an ndarray, no extra np.asarray wrap needed; the subsequent astype is
+    # copy=False so dtype-match becomes a no-op.
     try:
         if hasattr(series, "to_numpy"):
             arr = series.to_numpy()
@@ -205,8 +199,7 @@ def detect_group_column_candidates(
     """
     if _is_polars_df(df):
         if candidate_columns is None:
-            # Same rule as the other polars candidate path (non-numeric + low-cardinality integers, temporal excluded), in one helper
-            # so the two cannot drift (audit 35-F40).
+            # Same rule as the other polars candidate path (non-numeric + low-cardinality integers, temporal excluded), in one helper so the two cannot drift (audit 35-F40).
             candidate_columns = _polars_default_cat_candidates(df, max_unique)
     elif isinstance(df, pd.DataFrame):
         if candidate_columns is None:
@@ -232,11 +225,8 @@ def detect_group_column_candidates(
                 continue
             uniq, counts = np.unique(arr[mask_finite] if mask_finite is not None else arr, return_counts=True)
         except Exception as _e:
-            # Same shape as detect_time_column_candidates above: silent skip
-            # blinds operators to "why didn't group_col pick this?"; DEBUG
-            # log keeps the trail without WARN-spamming on normal scans.
-            # Also catches ``np.unique`` raising on object columns whose values
-            # are themselves unhashable (e.g. embedding vectors stored as one
+            # Same shape as detect_time_column_candidates above: silent skip blinds operators to "why didn't group_col pick this?"; DEBUG log keeps the trail without
+            # WARN-spamming on normal scans. Also catches ``np.unique`` raising on object columns whose values are themselves unhashable (e.g. embedding vectors stored as one
             # ndarray per row) -- those are not valid group keys either way.
             import logging as _logging
             _logging.getLogger(__name__).debug(
@@ -268,15 +258,12 @@ def detect_group_column_candidates(
 
 
 # ----------------------------------------------------------------------
-# detect_cat_columns: symmetric sibling of detect_group_column_candidates,
-# calibrated for FHC target-encoding (target_mean / WoE) rather than
+# detect_cat_columns: symmetric sibling of detect_group_column_candidates, calibrated for FHC target-encoding (target_mean / WoE) rather than
 # linear_residual_grouped.
 #
-# Where group-column detection wants UNIFORM group sizes (linear_residual_grouped
-# needs balanced groups to fit per-group affine residuals reliably), category
-# detection wants ENOUGH SAMPLES PER LEVEL (FHC encoders need >=
-# min_samples_per_cat samples per category to estimate a stable target
-# mean / log-odds without high variance). The thresholds differ:
+# Where group-column detection wants UNIFORM group sizes (linear_residual_grouped needs balanced groups to fit per-group affine residuals reliably), category
+# detection wants ENOUGH SAMPLES PER LEVEL (FHC encoders need >= min_samples_per_cat samples per category to estimate a stable target mean / log-odds without high
+# variance). The thresholds differ:
 #
 #   detect_group_column_candidates: min_unique=3, max_unique=500,
 #     min_size_ratio=0.01 (uniform), score = 1/(1+size_cv) * min(n_unique, 50)
@@ -290,33 +277,24 @@ def detect_group_column_candidates(
 _CAT_DETECT_DEFAULT_MIN_UNIQUE: int = 2
 _CAT_DETECT_DEFAULT_MAX_UNIQUE: int = 1000
 _CAT_DETECT_DEFAULT_MIN_SAMPLES_PER_CAT: int = 20
-# Cardinality at which the info-bonus peaks (the "sweet spot" the docstring
-# promises to reward over both extremes). 40 sits squarely in the 10-100 band
-# where FHC target-encoding has both enough levels to carry signal and enough
-# samples/level to estimate stable target means. Tunable per dataset.
+# Cardinality at which the info-bonus peaks (the "sweet spot" the docstring promises to reward over both extremes). 40 sits squarely in the 10-100 band where FHC
+# target-encoding has both enough levels to carry signal and enough samples/level to estimate stable target means. Tunable per dataset.
 _CAT_DETECT_DEFAULT_SWEET_SPOT_PEAK: float = 40.0
 
 
 def _cat_info_bonus(n_unique: int, sweet_spot_peak: float) -> float:
     """Unimodal cardinality bonus peaking at ``sweet_spot_peak`` distinct levels.
 
-    The previous ``n_unique / (log1p(n_unique) + 1)`` was monotone-INCREASING,
-    so an ID-like high-cardinality int column (e.g. 500
-    levels that barely clear ``min_samples_per_cat``) scored a far larger bonus
-    than a clean 10-50 category column -- the exact opposite of the documented
-    intent ("rewards 10-100 categories more than 2 or 500"). With coverage held
-    equal it ranked ID-like columns FIRST.
+    The previous ``n_unique / (log1p(n_unique) + 1)`` was monotone-INCREASING, so an ID-like high-cardinality int column (e.g. 500 levels that barely clear
+    ``min_samples_per_cat``) scored a far larger bonus than a clean 10-50 category column -- the exact opposite of the documented intent ("rewards 10-100 categories
+    more than 2 or 500"). With coverage held equal it ranked ID-like columns FIRST.
 
-    The corrected shape is a log-scale unimodal curve ``x * exp(1 - x)`` where
-    ``x = log1p(n_unique) / log1p(sweet_spot_peak)``. It rises from ``min_unique``
-    to a single maximum of 1.0 at ``n_unique == sweet_spot_peak`` and decays for
-    larger cardinalities, so genuine moderate-cardinality categoricals outrank
-    both binary columns and ID-like high-cardinality columns. Bounded in (0, 1],
-    which also keeps the multiplicative ``coverage_top10`` factor meaningful
-    instead of being swamped by an unbounded bonus.
+    The corrected shape is a log-scale unimodal curve ``x * exp(1 - x)`` where ``x = log1p(n_unique) / log1p(sweet_spot_peak)``. It rises from ``min_unique`` to a
+    single maximum of 1.0 at ``n_unique == sweet_spot_peak`` and decays for larger cardinalities, so genuine moderate-cardinality categoricals outrank both binary
+    columns and ID-like high-cardinality columns. Bounded in (0, 1], which also keeps the multiplicative ``coverage_top10`` factor meaningful instead of being
+    swamped by an unbounded bonus.
 
-    Monotone increasing on ``2..sweet_spot_peak`` (preserves the established
-    ``bonus(5) > bonus(2)`` contract), strictly decreasing beyond the peak.
+    Monotone increasing on ``2..sweet_spot_peak`` (preserves the established ``bonus(5) > bonus(2)`` contract), strictly decreasing beyond the peak.
     """
     peak = max(float(sweet_spot_peak), 1.0)
     x = float(np.log1p(n_unique)) / float(np.log1p(peak))
@@ -348,8 +326,7 @@ def _polars_default_cat_candidates(df, max_unique):
 
 def _pandas_default_cat_candidates(df, max_unique):
     """Default categorical candidates for a pandas frame: non-float columns (string, bool, low-cardinality int), minus temporal dtypes."""
-    # Default: non-float columns -- string, bool, low-cardinality int
-    # (the int-as-cat heuristic from project_mlframe_int_as_cat_detector).
+    # Default: non-float columns -- string, bool, low-cardinality int (the int-as-cat heuristic from project_mlframe_int_as_cat_detector).
     return [
         c for c in df.columns
         if not pd.api.types.is_float_dtype(df[c])
@@ -374,55 +351,43 @@ def detect_cat_columns(
     min_samples_per_cat: int = _CAT_DETECT_DEFAULT_MIN_SAMPLES_PER_CAT,
     sweet_spot_peak: float = _CAT_DETECT_DEFAULT_SWEET_SPOT_PEAK,
 ) -> list[tuple[str, dict[str, Any]]]:
-    """Scan ``df`` for columns that look like categorical features (suitable for
-    FHC target_mean / WoE / CatBoostEncoder).
+    """Scan ``df`` for columns that look like categorical features (suitable for FHC target_mean / WoE / CatBoostEncoder).
 
-    Distinct from ``detect_group_column_candidates`` (which targets uniform
-    grouping for linear_residual_grouped); the calibration here favors columns
-    where the per-category sample count is sufficient for stable target-encoding
-    statistics, not for balanced groups.
+    Distinct from ``detect_group_column_candidates`` (which targets uniform grouping for linear_residual_grouped); the calibration here favors columns where the
+    per-category sample count is sufficient for stable target-encoding statistics, not for balanced groups.
 
     Parameters
     ----------
     df : pl.DataFrame | pd.DataFrame
     candidate_columns : sequence of str, optional
-        Columns to consider. Defaults to all non-float columns (str / bool /
-        low-card int).
+        Columns to consider. Defaults to all non-float columns (str / bool / low-card int).
     min_unique : int, default 2
         Minimum distinct values (binary indicators are valid categoricals).
     max_unique : int, default 1000
-        Above this cardinality, FHC encoding produces too many sparse buckets
-        and is usually dominated by hash / embedding methods instead.
+        Above this cardinality, FHC encoding produces too many sparse buckets and is usually dominated by hash / embedding methods instead.
     min_samples_per_cat : int, default 20
-        Absolute minimum samples for the SMALLEST category. FHC stability is
-        dominated by per-category count, not by relative balance.
+        Absolute minimum samples for the SMALLEST category. FHC stability is dominated by per-category count, not by relative balance.
     sweet_spot_peak : float, default 40
-        Cardinality at which the (unimodal) info-bonus peaks. Columns whose
-        ``n_unique`` is near this value get the strongest cardinality bonus;
-        binary columns and ID-like high-cardinality columns are both down-
-        weighted. Keep it inside the FHC-friendly 10-100 band.
+        Cardinality at which the (unimodal) info-bonus peaks. Columns whose ``n_unique`` is near this value get the strongest cardinality bonus; binary columns and
+        ID-like high-cardinality columns are both down-weighted. Keep it inside the FHC-friendly 10-100 band.
 
     Returns
     -------
-    List of ``(column_name, info_dict)`` sorted by score descending. ``info_dict``
-    carries:
+    List of ``(column_name, info_dict)`` sorted by score descending. ``info_dict`` carries:
     - ``n_unique``: int
     - ``min_per_cat``: int, rows in the rarest category
     - ``max_per_cat``: int, rows in the most-common category
-    - ``coverage_top10``: float, fraction of rows covered by the 10 most common
-      categories (high coverage = lots of signal concentrated in few levels).
+    - ``coverage_top10``: float, fraction of rows covered by the 10 most common categories (high coverage = lots of signal concentrated in few levels).
     - ``score``: float, composite ranking (higher = better categorical candidate)
 
-    Empty list when no column meets the thresholds. Safe for both pl.DataFrame
-    and pd.DataFrame.
+    Empty list when no column meets the thresholds. Safe for both pl.DataFrame and pd.DataFrame.
     """
     if _is_polars_df(df):
         if candidate_columns is None:
             candidate_columns = _polars_default_cat_candidates(df, max_unique)
     elif isinstance(df, pd.DataFrame):
         if candidate_columns is None:
-            # Default: non-float columns -- string, bool, low-cardinality int
-            # (the int-as-cat heuristic from project_mlframe_int_as_cat_detector).
+            # Default: non-float columns -- string, bool, low-cardinality int (the int-as-cat heuristic from project_mlframe_int_as_cat_detector).
             candidate_columns = _pandas_default_cat_candidates(df, max_unique)
     else:
         raise TypeError(f"detect_cat_columns: unsupported df type {type(df).__name__}")
@@ -457,16 +422,12 @@ def detect_cat_columns(
         if min_per_cat < min_samples_per_cat:
             continue
 
-        # Coverage by the top-10 categories: high coverage means few categories
-        # carry most rows, giving FHC encoders strong signal-to-noise.
+        # Coverage by the top-10 categories: high coverage means few categories carry most rows, giving FHC encoders strong signal-to-noise.
         top10_count = int(np.sort(counts)[-10:].sum())
         coverage_top10 = top10_count / max(1, len(arr_clean))
 
-        # Score: favor moderate n_unique (too few -> low info; too many ->
-        # sparse / ID-like) weighted by coverage. ``_cat_info_bonus`` is a
-        # UNIMODAL log-scale curve peaking at ``sweet_spot_peak`` levels, so a
-        # clean 10-100 category column outranks both binary columns and ID-like
-        # high-cardinality columns.
+        # Score: favor moderate n_unique (too few -> low info; too many -> sparse / ID-like) weighted by coverage. ``_cat_info_bonus`` is a UNIMODAL log-scale curve
+        # peaking at ``sweet_spot_peak`` levels, so a clean 10-100 category column outranks both binary columns and ID-like high-cardinality columns.
         info_bonus = _cat_info_bonus(n_unique, sweet_spot_peak)
         score = coverage_top10 * info_bonus
 

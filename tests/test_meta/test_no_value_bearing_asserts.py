@@ -1,13 +1,11 @@
 """No new guard that checks a VALUE may ride on an ``assert`` in ``src/mlframe``.
 
-``python -O`` deletes every ``assert``. A guard that only narrows a type for mypy loses nothing when it goes; a guard
-that checks a bound, a sum, a membership or a shape loses the only thing enforcing it, and the code after it runs on
-a value it was never allowed to see. ``py_ci_shared.value_bearing_asserts`` keeps ``assert x is not None`` and a
-bare name legal and flags the rest, ``isinstance`` included: under ``-O`` that vanishes too.
+``python -O`` deletes every ``assert``. A guard that only narrows a type for mypy loses nothing when it goes; a guard that checks a bound, a sum, a membership
+or a shape loses the only thing enforcing it, and the code after it runs on a value it was never allowed to see. ``py_ci_shared.value_bearing_asserts`` keeps
+``assert x is not None`` and a bare name legal and flags the rest, ``isinstance`` included: under ``-O`` that vanishes too.
 
-The tree already holds such asserts, recorded in ``_value_bearing_asserts_baseline.json`` as debt keyed
-``file::expression`` so a moved line does not churn it. The baseline only shrinks: converting one to an explicit
-``raise`` makes its entry stale, and a stale entry fails until it is removed.
+The tree already holds such asserts, recorded in ``_value_bearing_asserts_baseline.json`` as debt keyed ``file::expression`` so a moved line does not churn it.
+The baseline only shrinks: converting one to an explicit ``raise`` makes its entry stale, and a stale entry fails until it is removed.
 """
 
 from __future__ import annotations

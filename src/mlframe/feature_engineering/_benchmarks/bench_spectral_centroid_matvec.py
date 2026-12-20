@@ -3,9 +3,8 @@
 OLD: (spec * k[None, :]).sum(axis=1)  -> materializes a (rows, n_freq) temporary, then reduces.
 NEW: spec @ k                          -> BLAS gemv, no temporary.
 
-Both compute Sum_j spec[r, j] * k[j]. Bit-identity is NOT guaranteed (BLAS uses a
-different/pairwise summation order than np.sum), but the divergence is FP reduction-order
-(~1e-12 relative), well below any selection-altering threshold for an FE feature.
+Both compute Sum_j spec[r, j] * k[j]. Bit-identity is NOT guaranteed (BLAS uses a different/pairwise summation order than np.sum), but the divergence is FP
+reduction-order (~1e-12 relative), well below any selection-altering threshold for an FE feature.
 
 Run: CUDA_VISIBLE_DEVICES="" python bench_spectral_centroid_matvec.py
 """

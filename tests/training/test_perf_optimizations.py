@@ -102,10 +102,8 @@ class TestAdaptiveCleanRam:
             """Fake clean."""
             fired["n"] += 1
 
-        # ``maybe_clean_ram_and_gpu`` calls ``should_clean_ram`` /
-        # ``clean_ram_and_gpu`` / ``get_process_rss_mb`` from its own module
-        # scope (``mlframe.training._ram_helpers``); patching the
-        # ``training.utils`` re-export is invisible to it.
+        # ``maybe_clean_ram_and_gpu`` calls ``should_clean_ram`` / ``clean_ram_and_gpu`` / ``get_process_rss_mb`` from its own module scope
+        # (``mlframe.training._ram_helpers``); patching the ``training.utils`` re-export is invisible to it.
         import mlframe.training._ram_helpers as rh
 
         monkeypatch.setattr(rh, "clean_ram_and_gpu", _fake_clean)
@@ -186,11 +184,9 @@ class TestSkipPandasConversion:
     def test_pandas_conversion_when_mixed_models(self, temp_data_dir, common_init_params, monkeypatch):
         """cb+ridge -> ridge must receive a pandas DataFrame at fit time.
 
-        Post-2026-04-21 Fix 1: upfront ``_convert_dfs_to_pandas`` is no
-        longer called for cb+ridge — ridge's strategy branch lazily
-        converts via ``get_pandas_view_of_polars_df`` just before its fit.
-        We assert that the conversion happened at least once (via the
-        lazy path) so ridge receives pandas, not Polars.
+        Post-2026-04-21 Fix 1: upfront ``_convert_dfs_to_pandas`` is no longer called for cb+ridge — ridge's strategy branch lazily converts via
+        ``get_pandas_view_of_polars_df`` just before its fit. We assert that the conversion happened at least once (via the lazy path) so ridge receives pandas, not
+        Polars.
         """
         pytest.importorskip("catboost")
         from .shared import SimpleFeaturesAndTargetsExtractor
@@ -199,9 +195,8 @@ class TestSkipPandasConversion:
         import mlframe.training.utils as utils_mod
 
         counter = {"lazy": 0, "upfront": 0}
-        # ``get_pandas_view_of_polars_df`` lives in ``training.utils`` and is
-        # lazy-imported inside ``_phase_helpers_fit_split``; patch the source
-        # module so the lazy-import bind sees the spy. ``_convert_dfs_to_pandas`` is called from ``_phase_helpers``, so that module is patched.
+        # ``get_pandas_view_of_polars_df`` lives in ``training.utils`` and is lazy-imported inside ``_phase_helpers_fit_split``; patch the source module so the
+        # lazy-import bind sees the spy. ``_convert_dfs_to_pandas`` is called from ``_phase_helpers``, so that module is patched.
         orig_lazy = utils_mod.get_pandas_view_of_polars_df
         orig_upfront = _phase_helpers._convert_dfs_to_pandas
 
@@ -220,12 +215,9 @@ class TestSkipPandasConversion:
 
         df = _make_simple_polars_df()
         fte = SimpleFeaturesAndTargetsExtractor(target_column="target", regression=False)
-        # category_encoders >= 2.6 ships __sklearn_tags__ that calls super().__sklearn_tags__(); on
-        # certain category_encoders/sklearn combos (Python 3.9 ubuntu CI runner) the MRO super() target
-        # lacks that method and CatBoostEncoder.fit raises AttributeError: 'super' object has no
-        # attribute '__sklearn_tags__' (upstream incompat, not anything mlframe owns -- see the
-        # identical guard in test_fe_audit_fixes.py). ridge is non-native-cat, so it routes through the
-        # encoder here.
+        # category_encoders >= 2.6 ships __sklearn_tags__ that calls super().__sklearn_tags__(); on certain category_encoders/sklearn combos (Python 3.9 ubuntu CI runner)
+        # the MRO super() target lacks that method and CatBoostEncoder.fit raises AttributeError: 'super' object has no attribute '__sklearn_tags__' (upstream incompat,
+        # not anything mlframe owns -- see the identical guard in test_fe_audit_fixes.py). ridge is non-native-cat, so it routes through the encoder here.
         skip_if_catboost_encoder_tags_broken()
         train_mlframe_models_suite(
             df=df,
@@ -259,8 +251,7 @@ class TestShowcaseVerboseGate:
             lambda self, df, tbt: called.update(n=called["n"] + 1),
         )
 
-        # Can't easily run full pipeline; verify verbose attribute behavior via direct guard.
-        # The extractor.py:440-442 guard: `if self.verbose >= 2`.
+        # Can't easily run full pipeline; verify verbose attribute behavior via direct guard. The extractor.py:440-442 guard: `if self.verbose >= 2`.
         class _FTE:
             """Groups tests covering f t e."""
             verbose = 1
@@ -321,14 +312,12 @@ class TestArrowLargeStringCompat:
     """Arrow large_string compat matrix for Polars-native tree models.
 
     Motivation: XGBoost's arrow bridge raised KeyError(DataType(large_string))
-    for pl.Utf8 before the precast was added. CatBoost/HGB have different
-    Arrow bridges but the same surface risk when Polars evolves String
-    dtype semantics. These tests pin the contract across all three.
+    for pl.Utf8 before the precast was added. CatBoost/HGB have different Arrow bridges but the same surface risk when Polars evolves String dtype semantics. These
+    tests pin the contract across all three.
     """
 
     def _assert_lib_versions_logged(self):
-        """Record library versions on stdout so failures across upgrades are
-        traceable from CI logs without running git-bisect."""
+        """Record library versions on stdout so failures across upgrades are traceable from CI logs without running git-bisect."""
         import sys
 
         try:
@@ -342,8 +331,7 @@ class TestArrowLargeStringCompat:
 
     @pytest.mark.parametrize("model_name", ["cb", "hgb", "xgb"])
     def test_polars_native_models_handle_utf8_and_string_dtypes(self, model_name, temp_data_dir, common_init_params):
-        """All Polars-native strategies must survive pl.Utf8 AND pl.String (same dtype
-        under the hood in Polars >= 0.19; large_string is the tripwire for XGBoost)."""
+        """All Polars-native strategies must survive pl.Utf8 AND pl.String (same dtype under the hood in Polars >= 0.19; large_string is the tripwire for XGBoost)."""
         pytest.importorskip({"cb": "catboost", "xgb": "xgboost", "hgb": "sklearn"}[model_name])
         from .shared import SimpleFeaturesAndTargetsExtractor
         from mlframe.training.core import train_mlframe_models_suite
@@ -507,8 +495,7 @@ class TestParallelMetricsEquivalence:
             verbose=0,
             output_config=OutputConfig(data_dir=temp_data_dir),
         )
-        # Reproducibility check — metrics should match across identical runs.
-        # If parallel execution introduced nondeterminism, this would fail.
+        # Reproducibility check — metrics should match across identical runs. If parallel execution introduced nondeterminism, this would fail.
         from mlframe.training.configs import TargetTypes
 
         m1 = models1[TargetTypes.BINARY_CLASSIFICATION]["target"][0]

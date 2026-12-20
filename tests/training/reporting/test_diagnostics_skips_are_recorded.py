@@ -61,9 +61,8 @@ def test_the_interaction_budget_skip_is_recorded(monkeypatch):
 
 
 def test_a_panel_skip_and_a_diagnostic_skip_share_one_shape(monkeypatch):
-    """The production crash: the panel grid wrote ``charts["skipped"]`` as a LIST, then the interaction-strength skip
-    assigned name -> reason into it as a DICT and raised TypeError, ending a 2 h 33 min suite run at a late report.
-    Both writers now go through one helper, so the order they run in cannot matter."""
+    """The production crash: the panel grid wrote ``charts["skipped"]`` as a LIST, then the interaction-strength skip assigned name -> reason into it as a DICT and
+    raised TypeError, ending a 2 h 33 min suite run at a late report. Both writers now go through one helper, so the order they run in cannot matter."""
     import numpy as np
     import pandas as pd
 

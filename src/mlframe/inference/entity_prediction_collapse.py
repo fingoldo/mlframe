@@ -1,12 +1,10 @@
 """``collapse_predictions_by_group``: broadcast a group-level prediction statistic back to every row.
 
 Source: 6th_ieee-cis-fraud-detection.md -- "Take all predictions from a customer based on our UID6, and
-combine the predictions to a single value so that all transactions of a customer have the same value... take
-90% quantile of the predictions." Individual per-row predictions for the same entity can disagree even when
-within-entity consistency is known to matter more than per-row independence (e.g. fraud risk genuinely is a
-property of the CUSTOMER, not the individual transaction) -- collapsing to a group statistic (mean, or a
-high quantile to bias toward the entity's worst-observed risk) and broadcasting it back removes that
-inconsistency.
+combine the predictions to a single value so that all transactions of a customer have the same value... take 90% quantile of the predictions." Individual
+per-row predictions for the same entity can disagree even when within-entity consistency is known to matter more than per-row independence (e.g. fraud risk
+genuinely is a property of the CUSTOMER, not the individual transaction) -- collapsing to a group statistic (mean, or a high quantile to bias toward the
+entity's worst-observed risk) and broadcasting it back removes that inconsistency.
 """
 from __future__ import annotations
 
@@ -23,9 +21,8 @@ def _weighted_quantile_by_group_numba(
 ) -> np.ndarray:
     """Single O(n) pass over rows pre-sorted by (group, value) computing a weighted quantile per group.
 
-    Uses the midpoint weighted-quantile definition: point ``i``'s cumulative position is
-    ``(cumw_i - w_i / 2) / total_w``, and the result linearly interpolates between the two points straddling
-    ``q`` (matches ``np.quantile``'s unweighted linear interpolation when all weights are equal).
+    Uses the midpoint weighted-quantile definition: point ``i``'s cumulative position is ``(cumw_i - w_i / 2) / total_w``, and the result linearly interpolates
+    between the two points straddling ``q`` (matches ``np.quantile``'s unweighted linear interpolation when all weights are equal).
     """
     result = np.empty(n_groups, dtype=np.float64)
     found = np.zeros(n_groups, dtype=np.bool_)
@@ -56,8 +53,7 @@ def _weighted_quantile_by_group_numba(
             prev_val[g] = sorted_val[i]
             prev_pos[g] = pos
 
-    # q above the last midpoint: the quantile is the largest value of the group (25-F1). Without this the slot kept
-    # np.empty garbage.
+    # q above the last midpoint: the quantile is the largest value of the group (25-F1). Without this the slot kept np.empty garbage.
     for g in range(n_groups):
         if not found[g]:
             result[g] = prev_val[g]
@@ -81,10 +77,9 @@ def collapse_predictions_by_group(
         Used only when ``stat="quantile"`` (e.g. ``0.9`` matches the source's own choice -- biases toward
         the entity's higher-risk transactions rather than averaging them away).
     weights
-        Optional ``(n,)`` non-negative per-row reliability/recency weight. When given, the group statistic is
-        computed as a weighted mean/quantile instead of an unweighted one -- e.g. weight a recent prediction
-        higher than a stale one for the same entity so it dominates the group aggregate. ``None`` (the
-        default) reproduces the original unweighted behavior bit-for-bit; this parameter is strictly opt-in.
+        Optional ``(n,)`` non-negative per-row reliability/recency weight. When given, the group statistic is computed as a weighted mean/quantile instead of an
+        unweighted one -- e.g. weight a recent prediction higher than a stale one for the same entity so it dominates the group aggregate. ``None`` (the default)
+        reproduces the original unweighted behavior bit-for-bit; this parameter is strictly opt-in.
 
     Returns
     -------
@@ -105,10 +100,9 @@ def collapse_predictions_by_group(
         if stat == "mean":
             group_stat = grouped.transform("mean")
         else:
-            # transform(lambda s: s.quantile(q)) invokes one Python-level callback PER GROUP (each paying its
-            # own DataFrame/Index construction overhead) -- measured at 27s/50000 groups vs 81ms for the "mean"
-            # path. pandas' GroupBy.quantile() is a single vectorized, C-level pass computing every group's
-            # quantile at once; map the (small) per-group result back onto every row instead.
+            # transform(lambda s: s.quantile(q)) invokes one Python-level callback PER GROUP (each paying its own DataFrame/Index construction overhead) -- measured at
+            # 27s/50000 groups vs 81ms for the "mean" path. pandas' GroupBy.quantile() is a single vectorized, C-level pass computing every group's quantile at once; map the
+            # (small) per-group result back onto every row instead.
             per_group_quantile = grouped.quantile(quantile)
             group_stat = df["group"].map(per_group_quantile)
         return np.asarray(group_stat.to_numpy())

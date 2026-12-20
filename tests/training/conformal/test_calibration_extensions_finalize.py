@@ -2,15 +2,13 @@
 
 Covers three previously-isolated, direct-import-only utilities now reachable via config:
     - ``threshold_optimizer.optimize_decision_threshold`` -> ``TrainingBehaviorConfig.auto_optimize_threshold``
-    - ``confidence_shrinkage.compute_oof_confidence``/``apply_confidence_shrinkage`` ->
-      ``RegressionCalibrationConfig.apply_confidence_shrinkage``
+    - ``confidence_shrinkage.compute_oof_confidence``/``apply_confidence_shrinkage`` -> ``RegressionCalibrationConfig.apply_confidence_shrinkage``
     - ``isotonic_risk.isotonic_overfit_risk`` -> ``TrainingBehaviorConfig.check_isotonic_overfit_risk``
 
-Each new flag defaulted to False/None through 2026-07-11; the corresponding metadata key was absent (and,
-for confidence shrinkage, predictions untouched) when omitted. As of 2026-07-12 all three flags default to
-True/sensible values (see ``DEFAULTS_CHANGELOG.md``) -- the default-behavior regression tests below assert
-the NEW default-on metadata keys are present, and a separate explicit-opt-out test per flag still covers the
-old bit-identical no-op path for callers who explicitly disable it.
+Each new flag defaulted to False/None through 2026-07-11; the corresponding metadata key was absent (and, for confidence shrinkage, predictions untouched) when
+omitted. As of 2026-07-12 all three flags default to True/sensible values (see ``DEFAULTS_CHANGELOG.md``) -- the default-behavior regression tests below assert
+the NEW default-on metadata keys are present, and a separate explicit-opt-out test per flag still covers the old bit-identical no-op path for callers who
+explicitly disable it.
 """
 
 from __future__ import annotations
@@ -51,10 +49,9 @@ def _binary_ctx(cp, ct, behavior_config=None):
 
 def test_isotonic_overfit_risk_check_flags_noisy_fit():
     """A calib slice with one label flip per point (pure noise) trips the overfit-risk flag."""
-    # segment_ratio_threshold=1e-9 guarantees any real isotonic fit (>=1 breakpoint) trips ``flagged`` --
-    # deterministic way to exercise the flagged/remediation-eligible branch, since pure-noise labels can
-    # legitimately PAVA-pool into very few segments (segment_ratio is not reliably "high" just because the
-    # labels are random).
+    # segment_ratio_threshold=1e-9 guarantees any real isotonic fit (>=1 breakpoint) trips ``flagged`` -- deterministic way to exercise the
+    # flagged/remediation-eligible branch, since pure-noise labels can legitimately PAVA-pool into very few segments (segment_ratio is not reliably "high" just
+    # because the labels are random).
     rng = np.random.default_rng(0)
     n = 400
     p = np.sort(rng.uniform(0, 1, size=n))
@@ -302,8 +299,7 @@ def test_e2e_auto_optimize_threshold_reachable_via_config(tmp_path):
 
 
 def test_e2e_default_config_populates_new_calibration_extension_keys(tmp_path):
-    """Default suite run (all new flags left at their post-2026-07-12 True default) now populates BOTH new
-    metadata keys without the caller opting in explicitly."""
+    """Default suite run (all new flags left at their post-2026-07-12 True default) now populates BOTH new metadata keys without the caller opting in explicitly."""
     pytest.importorskip("xgboost")
     from mlframe.training.configs import TrainingBehaviorConfig
 

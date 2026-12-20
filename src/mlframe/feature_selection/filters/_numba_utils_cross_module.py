@@ -9,44 +9,8 @@ import math
 import numpy as np
 from numba import njit, prange
 
-from ._numba_utils_shuffle import shuffle_labels_into
-
-
-@njit(cache=True, nogil=True)
-def _accept_split_serial(
-    x_i: np.ndarray, y_i: np.ndarray, n_classes: int, gain: float, min_split_size: int, n_permutations: int, base_seed: int, alpha: float
-) -> bool:
-    """Per-node permutation test (serial twin of ``_mdlp_permutation_batch_njit``): accept when the observed gain exceeds the
-    ``ceil((1 - alpha) * B) - 1`` order statistic of the null gains, seeded per permutation.
-
-    The draws are ``shuffle_labels_into`` seeded ``base_seed + p``, the same call ``_mdlp_permutation_batch_njit`` makes, so the two stay draw-for-draw identical by construction and no
-    thread-local numba RNG is touched."""
-    ni = x_i.shape[0]
-    q_idx = min(math.ceil((1.0 - alpha) * n_permutations) - 1, n_permutations - 1)
-    q_idx = max(0, q_idx)
-    # gain > sorted_null[q_idx] holds exactly when at most (n_permutations - 1 - q_idx) draws reach the gain, so the scan stops as soon as
-    # that many draws have reached it: the decision is the same as sorting all draws, and each draw is seeded on its own.
-    max_reach = n_permutations - 1 - q_idx
-    reach = 0
-    y_perm = np.empty(ni, dtype=np.int64)
-    for p in range(n_permutations):
-        shuffle_labels_into(y_i, y_perm, base_seed + p)
-        _, g, _, _, _ = _mdlp_best_split_njit(x_i, y_perm, n_classes, min_split_size)
-        if g >= gain:
-            reach += 1
-            if reach > max_reach:
-                return False
-    return True
-
-
-@njit(cache=True, nogil=True)
-def _analytic_p_value(mi: float, n: int, n_classes: int) -> float:
-    """G-test tail of a 2 x n_classes table (df = n_classes - 1), as ``analytic_mi_null`` computes it."""
-    df = n_classes - 1
-    if df <= 0 or n <= 0 or mi <= 0.0:
-        return 1.0
-    p = _gammaincc_nb(0.5 * df, 0.5 * 2.0 * float(n) * mi)
-    return min(1.0, max(0.0, float(p)))
+from ._numba_utils_gamma import _analytic_p_value, _gammaincc_nb  # noqa: F401 -- re-exported: importers and patch targets keep this path
+from mlframe._numba_lcg import umuladd
 
 
 @njit(cache=True, nogil=True)
@@ -152,18 +116,16 @@ def _conditional_shuffle_within_strata(
 
     Preserves ``P(X2 | Y)`` - so each marginal ``I(X2; Y)`` is
     unchanged under the shuffle, but the conditional ``I(X1; X2 | Y)``
-    is broken. The orchestrator combines this with three-MI calls
-    above to compute II_perm under the conditional null.
+    is broken. The orchestrator combines this with three-MI calls above to compute II_perm under the conditional null.
 
     The Fisher-Yates RNG is a seeded inline LCG (same PCG-style step as ``_count_nfailed_joint_indep_prange``) so the permutation is reproducible at a fixed
     ``base_seed`` and never touches numpy's process-global RNG.
     """
     n = len(classes_y)
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(1))
     # For each Y class, gather positions and Fisher-Yates within the slice.
     for c in range(n_y_classes):
-        # Collect indices manually (numba doesn't support boolean masks
-        # for in-place writes the same way numpy does).
+        # Collect indices manually (numba doesn't support boolean masks for in-place writes the same way numpy does).
         positions = np.empty(n, dtype=np.int64)
         pos_count = 0
         for i in range(n):
@@ -172,7 +134,7 @@ def _conditional_shuffle_within_strata(
                 pos_count += 1
         # Fisher-Yates shuffle within the stratum
         for idx in range(pos_count - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             j = int(state >> np.uint64(33)) % (idx + 1)
             a = positions[idx]
             b = positions[j]
@@ -183,9 +145,8 @@ def _conditional_shuffle_within_strata(
 
 @njit(nogil=True, cache=True)
 def _count_candidates_njit(x_sorted: np.ndarray, y_sorted: np.ndarray, min_split_size: int) -> int:
-    """Count class-boundary candidate cut points a node's scan actually considers (mirrors the skip
-    conditions inside ``_mdlp_best_split_njit`` exactly, without doing the entropy work) - needed for
-    the Bonferroni multiplicity correction on the analytic significance path."""
+    """Count class-boundary candidate cut points a node's scan actually considers (mirrors the skip conditions inside ``_mdlp_best_split_njit`` exactly, without doing
+    the entropy work) - needed for the Bonferroni multiplicity correction on the analytic significance path."""
     n = x_sorted.shape[0]
     count = 0
     for i in range(n - 1):
@@ -202,15 +163,9 @@ def _count_candidates_njit(x_sorted: np.ndarray, y_sorted: np.ndarray, min_split
 
 
 @njit(cache=True, nogil=True)
-def _cuts_tie_free(xs, ys, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell, root_crit):
-    """``_mdlp_cuts_presorted`` for a column without tied values: the sorted points are already the deduplicated (x, y) pairs, so nothing is copied, and
-    the cut buffer holds the most cuts a tree of ``max_depth`` can accept instead of one slot per row."""
-    out = np.empty(min(xs.shape[0], (1 << max_depth)) + 1, dtype=np.float64)  # Intentional float64: MDLP cut points at the production binning width
-    n_out = np.zeros(1, dtype=np.int64)
-    _mdlp_dfs(xs, ys, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell, out, n_out, root_crit)
-    cuts = out[: n_out[0]].copy()
-    cuts.sort()
-    return cuts
+def _cuts_tie_free(xs, ys, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell):
+    """``_mdlp_cuts_presorted`` for a column without tied values: the production weighted-cell search, which tests every node, the root included, with its own null."""
+    return mdlp_weighted_cuts_presorted(xs, ys, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell)
 
 
 @njit(cache=True, nogil=True)
@@ -257,7 +212,7 @@ def _full_conditional_shuffle_ipf(
     ``base_seed`` and never touches numpy's process-global RNG.
     """
     n = len(classes_y)
-    state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(1)
+    state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(1))
     for cx1 in range(n_x1_classes):
         for cy in range(n_y_classes):
             # Gather indices in this (X1, Y) stratum
@@ -269,51 +224,13 @@ def _full_conditional_shuffle_ipf(
                     pos_count += 1
             # Fisher-Yates within stratum
             for idx in range(pos_count - 1, 0, -1):
-                state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+                state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
                 j = int(state >> np.uint64(33)) % (idx + 1)
                 a = positions[idx]
                 b = positions[j]
                 tmp = classes_x2_safe[a]
                 classes_x2_safe[a] = classes_x2_safe[b]
                 classes_x2_safe[b] = tmp
-
-
-@njit(cache=True, nogil=True)
-def _gammaincc_nb(a: float, x: float) -> float:
-    """Regularised upper incomplete gamma Q(a, x); the chi-square survival is Q(df/2, g/2). Matches scipy to ~3e-14."""
-    if x <= 0.0:
-        return 1.0
-    gln = math.lgamma(a)
-    if x < a + 1.0:
-        ap = a
-        s = 1.0 / a
-        d = s
-        for _ in range(10000):
-            ap += 1.0
-            d *= x / ap
-            s += d
-            if abs(d) < abs(s) * 1e-16:
-                break
-        return 1.0 - s * math.exp(-x + a * math.log(x) - gln)
-    b = x + 1.0 - a
-    c = 1.0 / 1e-300
-    d = 1.0 / b
-    h = d
-    for i in range(1, 10000):
-        an = -i * (i - a)
-        b += 2.0
-        d = an * d + b
-        if abs(d) < 1e-300:
-            d = 1e-300
-        c = b + an / c
-        if abs(c) < 1e-300:
-            c = 1e-300
-        d = 1.0 / d
-        de = d * c
-        h *= de
-        if abs(de - 1.0) < 1e-16:
-            break
-    return math.exp(-x + a * math.log(x) - gln)
 
 
 @njit(cache=True, nogil=True)
@@ -329,96 +246,9 @@ def _mdlp_cuts_presorted(
     analytic_min_n: int,
     analytic_min_cell: float,
 ) -> np.ndarray:
-    """``mdlp_inner_cuts`` on a column presorted by x (see ``_presorted_dedup``); same cuts."""
-    xd, yd = _presorted_dedup(xs, ys, n_classes_total)
-    # Intentional float64: MDLP cut search at the production binning width (cut points must match supervised_binning)
-    out = np.empty(max(1, xd.shape[0]), dtype=np.float64)
-    n_out = np.zeros(1, dtype=np.int64)
-    _mdlp_dfs(xd, yd, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell, out, n_out)
-    cuts: np.ndarray = out[: n_out[0]].copy()
-    cuts.sort()
+    """``mdlp_inner_cuts`` on a column presorted by x: the production default binning (``mdlp_weighted_splits``, duplicates kept as cell weights), so the honest null re-bins every permuted target exactly as the fit's categorisation does."""
+    cuts: np.ndarray = mdlp_weighted_cuts_presorted(xs, ys, n_classes_total, min_split_size, max_depth, alpha, n_permutations, seed, analytic_min_n, analytic_min_cell)
     return cuts
-
-
-@njit(cache=True, nogil=True)
-def _mdlp_dfs(
-    xs: np.ndarray,
-    ys: np.ndarray,
-    n_classes_total: int,
-    min_split_size: int,
-    max_depth: int,
-    alpha: float,
-    n_permutations: int,
-    seed: int,
-    analytic_min_n: int,
-    analytic_min_cell: float,
-    out: np.ndarray,
-    n_out: np.ndarray,
-    root_crit: float = np.nan,
-) -> None:
-    """Validated split search on sorted, deduplicated (x, y), iterative (explicit stack of index ranges): numba cannot cache a recursive
-    function, and every process would otherwise recompile the search. Node decisions are those of the depth-first recursion: a node's
-    permutation seed depends only on the root seed, its depth and its split index, and the child labels are rank-compacted within the
-    node exactly as before.
-
-    ``root_crit`` (finite) replaces the permutation test of the root node by ``best_gain > root_crit``: for a column without tied values the null
-    gain of a random labelling depends only on the labels' class counts, so the caller draws one large null sample for all columns."""
-    n_total = xs.shape[0]
-    cap = 2 * max_depth + 8  # DFS pops one range and pushes two children one level deeper: the stack never holds more than max_depth + 2 ranges
-    st_s = np.empty(cap, dtype=np.int64)
-    st_e = np.empty(cap, dtype=np.int64)
-    st_d = np.empty(cap, dtype=np.int64)
-    top = 0
-    st_s[0] = 0
-    st_e[0] = n_total
-    st_d[0] = 0
-    top = 1
-    while top > 0:
-        top -= 1
-        s = st_s[top]
-        e = st_e[top]
-        depth = st_d[top]
-        x = xs[s:e]
-        n = e - s
-        if n < 2 * min_split_size or depth >= max_depth:
-            continue
-        if n_classes_total == 2:
-            # Two classes: the labels are already 0 / 1, a node holding one class is the split kernel's h_full <= 0 exit, and the kernel counts the candidates the analytic path needs,
-            # so neither the label compaction nor the separate candidate pass is run.
-            y_c = ys[s:e]
-            n_classes_full = 2
-            best_idx, best_gain, _h, _nl, _nr, n_cand_fused = _mdlp_best_split_binary_counted_njit(x, y_c, min_split_size)
-        else:
-            y_c, n_classes_full = _compact_labels(ys[s:e], n_classes_total)
-            if n_classes_full <= 1:
-                continue
-            best_idx, best_gain, _h, _nl, _nr = _mdlp_best_split_njit(x, y_c, n_classes_full, min_split_size)
-            n_cand_fused = -1
-        if best_idx < 0 or best_gain <= 0.0:
-            continue
-        best_split = 0.5 * (x[best_idx] + x[best_idx + 1])
-        node_seed = seed + depth * 7919 + best_idx
-        if n >= analytic_min_n and (float(n) / max(1.0, 2.0 * n_classes_full)) >= analytic_min_cell:
-            n_candidates = n_cand_fused if n_cand_fused >= 0 else _count_candidates_njit(x, y_c, min_split_size)
-            p_value = min(1.0, _analytic_p_value(best_gain, n, n_classes_full) * max(1, n_candidates))
-            accepted = p_value < alpha
-        elif depth == 0 and root_crit == root_crit:
-            accepted = best_gain > root_crit
-        else:
-            accepted = _accept_split_serial(x, y_c, n_classes_full, best_gain, min_split_size, n_permutations, node_seed, alpha)
-        if not accepted:
-            continue
-        out[n_out[0]] = best_split
-        n_out[0] += 1
-        left_end = best_idx + 1
-        st_s[top] = s
-        st_e[top] = s + left_end
-        st_d[top] = depth + 1
-        top += 1
-        st_s[top] = s + left_end
-        st_e[top] = e
-        st_d[top] = depth + 1
-        top += 1
 
 
 @njit(cache=True, nogil=True)
@@ -480,7 +310,8 @@ def corrected_mi_best(
     codes_p: np.ndarray, nb_p: np.ndarray, fixed_codes: np.ndarray, fixed_nbins: np.ndarray, cols: np.ndarray, yc: np.ndarray, ny: int, ky_eff: float, n_eff: int, rows: np.ndarray,
 ) -> float:
     """Largest Miller-Madow corrected plug-in MI with ``yc`` over the columns ``cols``, parallel over columns: a column below ``codes_p.shape[1]`` is read from ``codes_p`` (the codes re-binned on a
-    permuted target), any other from ``fixed_codes`` (columns binned without the target); both are read at ``rows`` (``yc`` is the target at those rows); ``0`` when none is positive."""
+    permuted target), any other from ``fixed_codes`` (columns binned without the target); both are read at ``rows`` (``yc`` is the target at those rows); ``0`` when none is positive.
+    """
     k = cols.shape[0]
     corr = np.zeros(k, dtype=np.float64)  # Intentional float64: statistic vector (MI / null max / p-value inputs), exact permutation ties
     for t in prange(k):
@@ -504,38 +335,6 @@ def corrected_mi_best(
     return best
 
 
-@njit(cache=True, nogil=True)
-def _presorted_dedup(xs: np.ndarray, ys: np.ndarray, n_classes_total: int):
-    """``_sorted_dedup`` for a column already sorted by x, ``ys`` the labels in that sorted order. Within each run of equal x the distinct
-    labels are emitted ascending, which is the (x, y) order and duplicate removal of the two stable passes, without sorting: only the
-    labels change between permutations, the order of x does not. Runs are found by comparing neighbours, so nothing per column is stored."""
-    n = xs.shape[0]
-    xd = np.empty(n, dtype=xs.dtype)
-    yd = np.empty(n, dtype=np.int64)
-    seen = np.zeros(n_classes_total, dtype=np.bool_)
-    m = 0
-    a = 0
-    while a < n:
-        e = a + 1
-        while e < n and xs[e] == xs[a]:
-            e += 1
-        if e - a == 1:
-            xd[m] = xs[a]
-            yd[m] = ys[a]
-            m += 1
-        else:
-            for i in range(a, e):
-                seen[ys[i]] = True
-            for c in range(n_classes_total):
-                if seen[c]:
-                    xd[m] = xs[a]
-                    yd[m] = c
-                    m += 1
-                    seen[c] = False
-        a = e
-    return xd[:m], yd[:m]
-
-
 @njit(nogil=True, cache=True)
 def _relevance_mi_1var_fused(
     factors_data: np.ndarray,
@@ -546,32 +345,25 @@ def _relevance_mi_1var_fused(
 ) -> tuple:
     """Fused single-variable raw MI I(X_ix; Y) + occupied-x-bin count in ONE O(n) pass.
 
-    Returns ``(mi, bx)`` (``(offending value, -1)`` for a code outside ``[0, nb_x)``, ``(offending value, -2)`` for a class label outside ``[0, len(freqs_y))``) where ``mi`` is BIT-IDENTICAL to
-    ``compute_mi_from_classes(*merge_vars(factors_data, [ix], ...)[:2], classes_y, freqs_y)``
-    and ``bx`` equals the pruned ``len(freqs_x)`` (occupied x-bins) that
-    ``merge_vars`` returns - exactly the two quantities the ANALYTIC-null branch of
-    ``mi_direct`` consumes (``_ax_freqs.shape[0]`` and the MI). The legacy path built the
-    length-n ``classes_x`` relabel array via ``merge_vars`` (one O(n) accumulate pass plus a
-    second O(n) lookup-remap pass when any x-bin is empty) and then walked all n samples AGAIN
-    inside ``compute_mi_from_classes`` to build the joint histogram - and the analytic branch
-    DISCARDS ``classes_x`` entirely (it needs only ``len(freqs_x)`` and the MI scalar). This
-    kernel builds the ``(nb_x, K_y)`` joint histogram directly from ``factors_data[:, ix]`` and
-    ``classes_y`` in a SINGLE row pass, then derives ``freqs_x`` from the row sums - eliminating
-    the separate ``merge_vars(x)`` pass + its ``final_classes``/lookup allocations. Mirrors the
-    ``joint_freqs_2var`` / ``joint_entropy_2var`` pruned-fast-path wins on the DCD pairwise path.
+    Returns ``(mi, bx)`` (``(offending value, -1)`` for a code outside ``[0, nb_x)``, ``(offending value, -2)`` for a class label outside ``[0, len(freqs_y))``)
+    where ``mi`` is BIT-IDENTICAL to ``compute_mi_from_classes(*merge_vars(factors_data, [ix], ...)[:2], classes_y, freqs_y)`` and ``bx`` equals the pruned
+    ``len(freqs_x)`` (occupied x-bins) that ``merge_vars`` returns - exactly the two quantities the ANALYTIC-null branch of ``mi_direct`` consumes
+    (``_ax_freqs.shape[0]`` and the MI). The legacy path built the length-n ``classes_x`` relabel array via ``merge_vars`` (one O(n) accumulate pass plus a second
+    O(n) lookup-remap pass when any x-bin is empty) and then walked all n samples AGAIN inside ``compute_mi_from_classes`` to build the joint histogram - and the
+    analytic branch DISCARDS ``classes_x`` entirely (it needs only ``len(freqs_x)`` and the MI scalar). This kernel builds the ``(nb_x, K_y)`` joint histogram
+    directly from ``factors_data[:, ix]`` and ``classes_y`` in a SINGLE row pass, then derives ``freqs_x`` from the row sums - eliminating the separate
+    ``merge_vars(x)`` pass + its ``final_classes``/lookup allocations. Mirrors the ``joint_freqs_2var`` / ``joint_entropy_2var`` pruned-fast-path wins on the DCD
+    pairwise path.
 
     BIT-IDENTITY to ``compute_mi_from_classes(merge_vars(...))`` (raw MI, no SU/MM):
-      * ``merge_vars`` renumbers OCCUPIED x-bins densely in ASCENDING original-bin order, so
-        ``compute_mi_from_classes`` visits x-classes ``i in range(len(freqs_x))`` in that same
-        ascending order. Iterating ``i in range(nb_x)`` here and SKIPPING empty rows
-        (``rowcount == 0``) visits the identical occupied bins in the identical order.
-      * ``prob_x = rowcount / n`` reproduces ``merge_vars``'s ``freqs / n_rows`` (int64 count,
-        true division); ``prob_y = freqs_y[j]`` is passed through unchanged; and
-        ``jf = jc * inv_n`` with ``inv_n = 1.0 / n`` matches ``compute_mi_from_classes`` exactly
+      * ``merge_vars`` renumbers OCCUPIED x-bins densely in ASCENDING original-bin order, so ``compute_mi_from_classes`` visits x-classes ``i in range(len(freqs_x))``
+        in that same ascending order. Iterating ``i in range(nb_x)`` here and SKIPPING empty rows (``rowcount == 0``) visits the identical occupied bins in the
+        identical order.
+      * ``prob_x = rowcount / n`` reproduces ``merge_vars``'s ``freqs / n_rows`` (int64 count, true division); ``prob_y = freqs_y[j]`` is passed through unchanged;
+        and ``jf = jc * inv_n`` with ``inv_n = 1.0 / n`` matches ``compute_mi_from_classes`` exactly
         - same operands, same order, so the ``jf*log(jf/(prob_x*prob_y))`` terms accumulate
         bit-for-bit.
-      * Empty x-bins (and empty joint cells) contribute nothing to MI in EITHER path, so pruning
-        vs skipping is numerically inert.
+      * Empty x-bins (and empty joint cells) contribute nothing to MI in EITHER path, so pruning vs skipping is numerically inert.
     """
     n = factors_data.shape[0]
     K_y = len(freqs_y)
@@ -797,7 +589,8 @@ def quantile_codes_block(v: np.ndarray, n_bins: int, codes: np.ndarray, nx: np.n
 def quantile_bin_block(v: np.ndarray, n_bins: int, codes: np.ndarray, two_class: bool = True) -> None:
     """Fill ``codes[j]`` (an integer matrix) for every row ``j`` of the finite block ``v`` ``(columns, n)`` exactly as the CMI-greedy ``_quantile_bin`` does for a finite column.
 
-    The edges are numpy's linear-interpolation quantiles with the repeated ones dropped; a column with at most two distinct edges collapses to one class, or (``two_class``) to the two-class indicator ``x >= edges[1]``; without ``two_class`` a two-edge column is all zeros, as in the cluster hierarchy's quantiser."""
+    The edges are numpy's linear-interpolation quantiles with the repeated ones dropped; a column with at most two distinct edges collapses to one class, or (``two_class``) to the two-class indicator ``x >= edges[1]``; without ``two_class`` a two-edge column is all zeros, as in the cluster hierarchy's quantiser.
+    """
     k = v.shape[0]
     n = v.shape[1]
     step = 1.0 / n_bins
@@ -878,7 +671,8 @@ def _joint_entropy_codes(a: np.ndarray, b: np.ndarray, a_max: int, b_max: int) -
 def cmi_columns_given_support(codes: np.ndarray, z: np.ndarray, yz: np.ndarray, h_z: float, k_z: int, h_yz: float, k_yz: int, out: np.ndarray) -> None:
     """``out[j]`` = the Miller-Madow corrected ``CMI(codes[j]; y | z)`` of every row of ``codes`` ``(columns, n)``, where ``yz`` is the dense joint id of ``(y, z)``.
 
-    The entropies, cell counts and their combination follow ``_cmi_from_binned`` operation for operation; a column whose histogram passes the span cap gets ``-1``."""
+    The entropies, cell counts and their combination follow ``_cmi_from_binned`` operation for operation; a column whose histogram passes the span cap gets ``-1``.
+    """
     kk = codes.shape[0]
     n = codes.shape[1]
     z_max = 0
@@ -932,15 +726,15 @@ def stratified_cmi_null(x: np.ndarray, y: np.ndarray, s: np.ndarray, sources: np
     return out
 
 
-from .supervised_binning import _mdlp_best_split_binary_counted_njit
-from .supervised_binning import _mdlp_best_split_inc_njit as _mdlp_best_split_njit
+from .supervised_binning import _mdlp_best_split_inc_njit as _mdlp_best_split_njit  # noqa: F401 -- re-exported for _mdlp_honest_bycol_hashed_pipeline (njit imports go through the family)
+from ._numba_utils_mdlp_weighted import mdlp_weighted_cuts_presorted
 
 # --- Root decision of the MDLP tree for binary labels, read off the int8 label stream (``honest_null_columns_bycol``) -------------------------------------------------------------------
 #
 # A tree is built for every (column, permutation) of the honest null. On a permuted label the root split is almost never accepted, and the general route pays for that decision with a
-# deduplicated copy of the sorted values (8 bytes per row) and labels (8 bytes per row) before it scans them. The decision needs only the labels: the candidate cut points are the class
-# boundaries of the sorted points, and the sorted values enter only through the runs of tied values, which are few and fixed per column. ``root_decision_binary`` rebuilds the deduplicated label
-# stream in an int8 buffer (the working set shrinks from megabytes to the size of an L2 cache) and applies the root test of ``_mdlp_dfs`` to it with the same arithmetic. It answers only when
+# copy of the sorted values (8 bytes per row) and labels (8 bytes per row) before it scans them. The decision needs only the labels: the candidate cut points are the class
+# boundaries of the sorted points, and the sorted values enter only through the runs of tied values, which are few and fixed per column. ``root_decision_binary`` rebuilds the weighted-cell label
+# stream in an int8 buffer (the working set shrinks from megabytes to the size of an L2 cache) and applies the root test of the weighted-cell search to it with the same arithmetic. It answers only when
 # the root is judged by the analytic test; otherwise it returns UNDECIDED and the caller takes the general route, which is also the route for an accepted root (it needs the cut and the children).
 
 
@@ -971,3 +765,29 @@ def _pool_max(pick, ycp, ny, ky_eff, pool_dep, pool_rc, pool_nb, pool_kxe, n_eff
         mi = _mi_codes_njit(pool_rc[t, m], pool_nb[t, m], ycp, ny)
         res = max(res, mi - (pool_kxe[t, m] - 1.0) * (ky_eff - 1.0) / (2.0 * n_eff))
     return res
+
+
+@njit(cache=True, nogil=True)
+def _mi_of_hist(hist: np.ndarray, m: int) -> float:
+    """Plug-in MI (nats) of the ``(bins, classes)`` count table ``hist`` of ``m`` rows, summed as ``_plugin_mi_classif_njit`` sums it."""
+    n_bins, n_classes = hist.shape
+    hist_x = np.zeros(n_bins, dtype=np.int64)
+    hist_y = np.zeros(n_classes, dtype=np.int64)
+    for bb in range(n_bins):
+        for c in range(n_classes):
+            hist_x[bb] += hist[bb, c]
+            hist_y[c] += hist[bb, c]
+    log_n = math.log(m)
+    mi = 0.0
+    for bb in range(n_bins):
+        if hist_x[bb] == 0:
+            continue
+        log_hx = math.log(hist_x[bb])
+        for c in range(n_classes):
+            n_xy = hist[bb, c]
+            if n_xy == 0 or hist_y[c] == 0:
+                continue
+            mi += (n_xy / m) * (math.log(n_xy) + log_n - log_hx - math.log(hist_y[c]))
+    if mi < 0.0:
+        mi = 0.0
+    return mi

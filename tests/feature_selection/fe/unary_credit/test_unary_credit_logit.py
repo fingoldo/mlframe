@@ -70,20 +70,34 @@ def test_unusable_targets_credit_nothing():
 
 @pytest.mark.parametrize("case,expected", [("log", "log"), ("sin", "sin")])
 def test_the_host_and_the_device_null_name_the_same_form(case, expected, monkeypatch):
-    """The bootstrap null runs on the device kernel or on its njit twin as the kernel-tuning entry says: both name the generating form and credit nothing on the noise column, and each branch really ran."""
+    """The bootstrap null runs in the fused device kernel or in its njit twin as the kernel-tuning entry says: both name the generating form and credit nothing on the noise column, and each branch really
+    ran (the device one without falling back to the host)."""
     cp = pytest.importorskip("cupy")
     if cp.cuda.runtime.getDeviceCount() < 1:
         pytest.skip("no CUDA device")
     X, y = _binary(case)
-    device_calls = []
-    original = _unary_credit_logit.try_loglik_device
-    monkeypatch.setattr(_unary_credit_logit, "try_loglik_device", lambda *a, **k: device_calls.append(1) or original(*a, **k))
+    ran = []
+    host_kernel, device_kernel = _unary_credit_logit.loglik_host, _unary_credit_logit.try_loglik_device
+
+    def host_spy(*args, **kwargs):
+        """The njit twin, recording that a null batch ran on the host."""
+        ran.append("host")
+        return host_kernel(*args, **kwargs)
+
+    def device_spy(*args, **kwargs):
+        """The fused device kernel, recording that a null batch ran on the device."""
+        ran.append("device")
+        return device_kernel(*args, **kwargs)
+
+    monkeypatch.setattr(_unary_credit_logit, "loglik_host", host_spy)
+    monkeypatch.setattr(_unary_credit_logit, "try_loglik_device", device_spy)
     monkeypatch.setattr(_unary_credit_logit, "backend_choice", lambda n, k, **_k: "cpu")
     host = credit_columns_binary(X, y, seed=0)
-    assert device_calls == []
+    assert ran and set(ran) == {"host"}
+    ran.clear()
     monkeypatch.setattr(_unary_credit_logit, "backend_choice", lambda n, k, **_k: "cuda")
     device = credit_columns_binary(X, y, seed=0)
-    assert device_calls
+    assert ran and set(ran) == {"device"}
     for verdicts in (host, device):
         assert verdicts[0].form is not None and verdicts[0].form.name == expected, verdicts[0]
         assert verdicts[1].form is None
@@ -98,21 +112,21 @@ def test_the_switch_off_variable_keeps_the_null_on_the_host(monkeypatch):
 def test_a_second_pass_runs_only_when_the_first_one_credited_something(monkeypatch):
     """With nothing credited the design of every column of the second pass equals the first one's, so the pass is not run: one discovery test per column on a control, and more when a form is credited."""
     calls = []
-    original = _unary_credit_logit._test_column
+    original = _unary_credit_logit._credit_tests
 
-    def counting(*args, **kwargs):
-        """The wrapped function, counted."""
-        calls.append(1)
-        return original(*args, **kwargs)
+    def counting(probes, y):
+        """The wrapped batch of tests, counting the column tests it carries."""
+        calls.append(len(probes))
+        return original(probes, y)
 
-    monkeypatch.setattr(_unary_credit_logit, "_test_column", counting)
+    monkeypatch.setattr(_unary_credit_logit, "_credit_tests", counting)
     X, y = _binary("linear")
     assert [v.form for v in credit_columns_binary(X, y, seed=1)] == [None, None]
-    assert len(calls) == 2
+    assert sum(calls) == 2
     calls.clear()
     X, y = _binary("log")
     assert credit_columns_binary(X, y, seed=0)[0].form is not None
-    assert len(calls) > 2
+    assert sum(calls) > 2
 
 
 def test_an_unchanged_second_credit_call_of_a_fit_is_not_tested_again(monkeypatch):

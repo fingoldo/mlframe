@@ -1,8 +1,7 @@
 """Regression tests for the discretization findings of the mrmr audit fix wave.
 
-Pins the uniform NaN-sentinel dtype auto-widen (the sentinel at code n_bins must not wrap negative when
-n_bins == dtype.max+1), the row-chunk VRAM budget honoring the widened output code width, and adds the
-missing optimal_bin_edges coverage.
+Pins the uniform NaN-sentinel dtype auto-widen (the sentinel at code n_bins must not wrap negative when n_bins == dtype.max+1), the row-chunk VRAM budget
+honoring the widened output code width, and adds the missing optimal_bin_edges coverage.
 """
 
 from __future__ import annotations
@@ -12,8 +11,7 @@ import pytest
 
 
 def test_discretize_uniform_nan_sentinel_no_overflow_at_int8_boundary():
-    """discretize_array(method='uniform', n_bins=128) must widen past int8 so the NaN sentinel (code 128) is
-    stored as 128, not wrapped to -128 by an int8 cast."""
+    """discretize_array(method='uniform', n_bins=128) must widen past int8 so the NaN sentinel (code 128) is stored as 128, not wrapped to -128 by an int8 cast."""
     from mlframe.feature_selection.filters.discretization import discretize_array
 
     arr = np.array([1.0, np.nan, 100.0], dtype=np.float64)

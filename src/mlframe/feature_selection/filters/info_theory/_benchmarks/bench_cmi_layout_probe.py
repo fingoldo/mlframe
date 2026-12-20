@@ -1,11 +1,8 @@
 """Probe: is the per-candidate melt gated by STRIDED column access?
 
-factors_data is (n, nfeat) C-contiguous, so reading column xi strides nfeat*4 bytes.
-The batched-GPU coalesced idea (#1) only helps on CPU if converting those strided
-column reads to contiguous reads wins. Time the pruned loop on the real C-order matrix
-vs an F-order (column-contiguous) copy of the SAME data. If F-order is dramatically
-faster, a batched/relayout kernel is worth building; if ~flat, the melt is not
-column-stride-bound and the batched lever is REJECTED.
+factors_data is (n, nfeat) C-contiguous, so reading column xi strides nfeat*4 bytes. The batched-GPU coalesced idea (#1) only helps on CPU if converting those
+strided column reads to contiguous reads wins. Time the pruned loop on the real C-order matrix vs an F-order (column-contiguous) copy of the SAME data. If
+F-order is dramatically faster, a batched/relayout kernel is worth building; if ~flat, the melt is not column-stride-bound and the batched lever is REJECTED.
 """
 from __future__ import annotations
 import time

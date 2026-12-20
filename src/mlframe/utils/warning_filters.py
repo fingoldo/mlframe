@@ -1,14 +1,12 @@
 """Warning suppression that is safe to use from worker threads.
 
-``warnings.catch_warnings()`` snapshots and restores a PROCESS-GLOBAL filter list. Two joblib ``backend="threading"``
-workers running the same block overlap: one thread's ``__exit__`` restores the snapshot it took before the other
-entered, so the other's suppression disappears mid-computation (warning spam), or an "ignore" leaks past its block and
-hides a genuine warning - a numpy ``RuntimeWarning`` over a silent NaN - in unrelated caller code.
+``warnings.catch_warnings()`` snapshots and restores a PROCESS-GLOBAL filter list. Two joblib ``backend="threading"`` workers running the same block overlap:
+one thread's ``__exit__`` restores the snapshot it took before the other entered, so the other's suppression disappears mid-computation (warning spam), or an
+"ignore" leaks past its block and hides a genuine warning - a numpy ``RuntimeWarning`` over a silent NaN - in unrelated caller code.
 
-The filters here are installed ONCE and never removed, so nothing races a restore. That is only acceptable because each
-one is narrow: a specific message, or a category plus the module it may be silenced for. A blanket "ignore this whole
-category" must not be installed this way; for numpy's own floating-point warnings use ``np.errstate``, which is
-thread-local.
+The filters here are installed ONCE and never removed, so nothing races a restore. That is only acceptable because each one is narrow: a specific message, or a
+category plus the module it may be silenced for. A blanket "ignore this whole category" must not be installed this way; for numpy's own floating-point warnings
+use ``np.errstate``, which is thread-local.
 """
 
 from __future__ import annotations

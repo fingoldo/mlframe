@@ -56,9 +56,8 @@ def test_config_jitter_returns_nonneg_variance():
 
 
 def test_oof_shap_parallel_folds_match_serial():
-    """Parallelising the out-of-fold model fits must be byte-identical to the serial path: seeds are
-    pre-drawn in fold order, so each fold sees the SAME seed regardless of which thread finishes first.
-    A correctness guard for the wide-data OOF-SHAP speedup."""
+    """Parallelising the out-of-fold model fits must be byte-identical to the serial path: seeds are pre-drawn in fold order, so each fold sees the SAME seed
+    regardless of which thread finishes first. A correctness guard for the wide-data OOF-SHAP speedup."""
     import pandas as pd
 
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_explain import compute_shap_matrix, make_default_estimator
@@ -79,10 +78,8 @@ def test_oof_shap_parallel_folds_match_serial():
 
 
 def test_compute_shap_matrix_n_estimators_cap_is_clamp():
-    """Iter19 unit: ``n_estimators_cap`` clamps the per-fold booster's tree count via
-    ``min(template_n_estimators, cap)``. Behaviour-test by asserting the fitted boosters carry the
-    expected tree count and the produced phi has the right shape -- no implementation-string
-    inspection."""
+    """Iter19 unit: ``n_estimators_cap`` clamps the per-fold booster's tree count via ``min(template_n_estimators, cap)``. Behaviour-test by asserting the fitted
+    boosters carry the expected tree count and the produced phi has the right shape -- no implementation-string inspection."""
     import pandas as pd
     from unittest.mock import patch
 
@@ -142,8 +139,7 @@ def test_facade_oof_shap_n_estimators_passes_to_compute_shap_matrix():
     import pandas as pd
     from unittest.mock import patch
 
-    # The facade lazy-imports ``compute_shap_matrix`` from ``_shap_proxy_explain`` inside ``fit``;
-    # patch it on the SOURCE module so the lazy import picks up the spy.
+    # The facade lazy-imports ``compute_shap_matrix`` from ``_shap_proxy_explain`` inside ``fit``; patch it on the SOURCE module so the lazy import picks up the spy.
     from mlframe.feature_selection.shap_proxied_fs import _shap_proxy_explain as explain_module
     from mlframe.feature_selection.shap_proxied_fs import ShapProxiedFS
 

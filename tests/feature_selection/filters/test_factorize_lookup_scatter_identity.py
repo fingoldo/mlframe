@@ -1,12 +1,8 @@
-"""Identity regression for the njit single-pass scatter in
-``_build_factorize_lookup`` (``_cat_kway_materialize``).
+"""Identity regression for the njit single-pass scatter in ``_build_factorize_lookup`` (``_cat_kway_materialize``).
 
-Pins that the njit population kernel ``_scatter_factorize_lookup`` produces a
-lookup table BIT-IDENTICAL to the prior numpy fancy-index form
-(``lookup[a + b*nbins_a] = post_prune_class``, last-write-wins in row order)
-across uniform / skewed / unequal-cardinality / unseen-code data. A future
-"just inline numpy again" or a row-order change in the kernel would flip the
-last-write-wins tie on duplicate codes and fail here.
+Pins that the njit population kernel ``_scatter_factorize_lookup`` produces a lookup table BIT-IDENTICAL to the prior numpy fancy-index form (``lookup[a +
+b*nbins_a] = post_prune_class``, last-write-wins in row order) across uniform / skewed / unequal-cardinality / unseen-code data. A future "just inline numpy
+again" or a row-order change in the kernel would flip the last-write-wins tie on duplicate codes and fail here.
 """
 
 from __future__ import annotations
@@ -76,8 +72,7 @@ def test_build_factorize_lookup_unseen_codes_preserved():
 
 
 def test_scatter_last_write_wins_on_duplicate_codes():
-    # Two rows share code (a=2,b=3) but carry different post-prune classes;
-    # numpy fancy-index and the njit loop both keep the LAST row's value.
+    # Two rows share code (a=2,b=3) but carry different post-prune classes; numpy fancy-index and the njit loop both keep the LAST row's value.
     """Scatter last write wins on duplicate codes."""
     fd = np.array([[2, 3], [2, 3], [4, 1]], dtype=np.int32)
     cls = np.array([5, 9, 1], dtype=np.int32)  # row1 (=9) must win for code 2+3*10

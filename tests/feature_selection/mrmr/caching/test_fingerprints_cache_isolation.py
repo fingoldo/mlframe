@@ -1,15 +1,12 @@
 """Regression: ``_replay_fitted_state`` must hand a cache-replayed MRMR its OWN copy of every mutable fitted
-attribute, and public learned-index arrays must be writeable so a replayed instance behaves identically to a
-cold-fit one.
+attribute, and public learned-index arrays must be writeable so a replayed instance behaves identically to a cold-fit one.
 
 Two bugs, both confirmed at runtime against the pre-fix code in ``_mrmr_fingerprints.py``:
 
-D1 -- the replay deep-copied ONLY dict/list/set and froze ndarrays; EVERY OTHER type (pandas DataFrame
-``fe_provenance_`` / ``fe_rejection_ledger_``, the ``CatFEState`` dataclass ``_cat_fe_state_``, ``friend_graph_``,
-the dict-of-arrays ``_stability_replay_state_``) was SHALLOW-assigned from the cached source. Since
-``MRMR._FIT_CACHE[key]`` stores the LIVE first-fitted instance, an in-place mutation on a replayed instance's
-DataFrame / dataclass silently corrupted the cached source and every later replay. Pre-fix the ``is`` identity
-``tgt.fe_provenance_ is src.fe_provenance_`` HELD; post-fix it must not.
+D1 -- the replay deep-copied ONLY dict/list/set and froze ndarrays; EVERY OTHER type (pandas DataFrame ``fe_provenance_`` / ``fe_rejection_ledger_``, the
+``CatFEState`` dataclass ``_cat_fe_state_``, ``friend_graph_``, the dict-of-arrays ``_stability_replay_state_``) was SHALLOW-assigned from the cached source.
+Since ``MRMR._FIT_CACHE[key]`` stores the LIVE first-fitted instance, an in-place mutation on a replayed instance's DataFrame / dataclass silently corrupted the
+cached source and every later replay. Pre-fix the ``is`` identity ``tgt.fe_provenance_ is src.fe_provenance_`` HELD; post-fix it must not.
 
 D7 -- replayed instances got ``support_`` frozen read-only (``writeable=False``) while a cold-fit instance's
 ``support_`` is writeable, so downstream in-place mutation raised a cache-state-dependent ValueError. Post-fix a
@@ -63,9 +60,8 @@ def _isolated_cache():
 def _fit_src_then_replay(X, y):
     """Fit the cache SOURCE (cold) then a second identical fit that hits ``_FIT_CACHE`` and replays from it.
 
-    Returns ``(src, replayed)``. ``src`` is the live instance stored in the cache; ``replayed`` inherited its
-    fitted state via ``_replay_fitted_state``. Skips when the second fit did not actually take the replay path
-    (e.g. the in-object identity shortcut fired instead), so the test only asserts on a genuine cache replay.
+    Returns ``(src, replayed)``. ``src`` is the live instance stored in the cache; ``replayed`` inherited its fitted state via ``_replay_fitted_state``. Skips when
+    the second fit did not actually take the replay path (e.g. the in-object identity shortcut fired instead), so the test only asserts on a genuine cache replay.
     """
     src = _cold_fit(X, y)
     assert len(MRMR._FIT_CACHE) >= 1, "source fit did not populate _FIT_CACHE"

@@ -2,14 +2,10 @@
 
 Covers the "magic correction" grid search:
 
-* a positive-signal scenario mirroring the source trick ("revolving loan >0.4,
-  boost by 0.8") — a genuine systematic miscalibration confined to one
-  subgroup+prediction-range combination — the grid search must find a
-  correction and improve held-out AUC.
-* a companion honest-negative scenario with no genuine subgroup
-  miscalibration, proving the grid search does not fabricate a meaningful
-  correction out of CV noise (near-no-op, no material held-out improvement) —
-  the overfitting-risk the tracker entry explicitly warns about.
+* a positive-signal scenario mirroring the source trick ("revolving loan >0.4, boost by 0.8") — a genuine systematic miscalibration confined to one
+  subgroup+prediction-range combination — the grid search must find a correction and improve held-out AUC.
+* a companion honest-negative scenario with no genuine subgroup miscalibration, proving the grid search does not fabricate a meaningful correction out of CV
+  noise (near-no-op, no material held-out improvement) — the overfitting-risk the tracker entry explicitly warns about.
 """
 
 from __future__ import annotations
@@ -24,10 +20,9 @@ from mlframe.competition.threshold_range_rescaler import ThresholdRangeRescaler
 def _make_subgroup_miscalibrated_dataset(n: int, seed: int):
     """Predictions systematically over-shoot for "revolving_loan" subjects once pred > 0.4.
 
-    True labels are generated from a latent score; for the revolving-loan subgroup, the model's
-    raw predicted probability is inflated above 0.4 (an over-confident systematic bias), exactly
-    mirroring the "correct predictions > 0.4 for revolving loan, boost by 0.8" source trick (here
-    the boost needed is a *reduction*, i.e. a multiplier < 1.0, since the model over-predicts).
+    True labels are generated from a latent score; for the revolving-loan subgroup, the model's raw predicted probability is inflated above 0.4 (an over-confident
+    systematic bias), exactly mirroring the "correct predictions > 0.4 for revolving loan, boost by 0.8" source trick (here the boost needed is a *reduction*, i.e.
+    a multiplier < 1.0, since the model over-predicts).
     """
     rng = np.random.default_rng(seed)
     is_revolving = rng.random(n) < 0.35
@@ -80,9 +75,8 @@ def test_biz_val_threshold_range_rescaler_finds_and_applies_subgroup_correction(
 
 
 def test_biz_val_threshold_range_rescaler_noop_when_no_genuine_subgroup_miscalibration():
-    """Honest negative control: no subgroup miscalibration exists, so the CV-selected correction
-    must be a near no-op (or none at all), demonstrating the grid search does not fabricate a
-    "magic number" fix out of CV noise -- the exact overfitting risk the source idea warns about.
+    """Honest negative control: no subgroup miscalibration exists, so the CV-selected correction must be a near no-op (or none at all), demonstrating the grid search
+    does not fabricate a "magic number" fix out of CV noise -- the exact overfitting risk the source idea warns about.
     """
     rng = np.random.default_rng(7)
     n = 6000

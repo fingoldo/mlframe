@@ -1,8 +1,7 @@
 """CascadeSelectSelector on a bare ndarray must select the same columns as on the equivalent DataFrame.
 
-The adapter wraps an ndarray in a frame with synthetic ``x{i}`` names for ``cascade_select``, which then returns
-those NAMES, while ``_finalize`` resolves an ndarray fit's selection by POSITION. The names went straight into
-``mask[list(selected)]`` and fit raised ``IndexError: only integers, slices ...``.
+The adapter wraps an ndarray in a frame with synthetic ``x{i}`` names for ``cascade_select``, which then returns those NAMES, while ``_finalize`` resolves an
+ndarray fit's selection by POSITION. The names went straight into ``mask[list(selected)]`` and fit raised ``IndexError: only integers, slices ...``.
 """
 
 from __future__ import annotations

@@ -130,13 +130,10 @@ def test_multi_target_ensemble_preserves_row_count(K):
     """Regression (fuzz c0000): multi_target_regression (N, K) member predictions must be
     reshaped ROW-PRESERVING (-> (N, K)) before ensembling, NOT flattened to (N*K, 1).
 
-    _process_single_ensemble_method (regression branch) used ``p.reshape(-1, 1)``, which on a
-    (N, K) multi-target prediction yields (N*K, 1). ensemble_probabilistic_predictions then saw
-    N*K "rows" and returned an ensembled output + confident_indices spanning [0, N*K) -- which
-    IndexError'd when indexing the per-row test_idx / *_target arrays (size N). The fix uses
-    ``p.reshape(p.shape[0], -1)`` (bit-identical (N,)->(N,1) for single-target; (N,K)->(N,K) for
-    multi-target). The fuzz combo c0000 (cb / multi_target_regression / ensembles) is the
-    end-to-end regression; this guards the underlying shape contract.
+    _process_single_ensemble_method (regression branch) used ``p.reshape(-1, 1)``, which on a (N, K) multi-target prediction yields (N*K, 1).
+    ensemble_probabilistic_predictions then saw N*K "rows" and returned an ensembled output + confident_indices spanning [0, N*K) -- which IndexError'd when
+    indexing the per-row test_idx / *_target arrays (size N). The fix uses ``p.reshape(p.shape[0], -1)`` (bit-identical (N,)->(N,1) for single-target; (N,K)->(N,K)
+    for multi-target). The fuzz combo c0000 (cb / multi_target_regression / ensembles) is the end-to-end regression; this guards the underlying shape contract.
     """
     N, M = 40, 3
     rng = np.random.default_rng(0)
@@ -196,9 +193,8 @@ def test_outlier_prediction_excluded():
 
 @given(is_regression=st.booleans())
 def test_build_predictive_kwargs_with_none(is_regression):
-    """build_predictive_kwargs should return a dict with exactly the expected schema for the
-    regression / classification branch. Pre-fix the test only asserted ``isinstance(result, dict)``
-    which would pass for any empty or extra-key dict."""
+    """build_predictive_kwargs should return a dict with exactly the expected schema for the regression / classification branch. Pre-fix the test only asserted
+    ``isinstance(result, dict)`` which would pass for any empty or extra-key dict."""
     result = build_predictive_kwargs(None, None, None, is_regression)
     assert isinstance(result, dict)
     if is_regression:
@@ -385,9 +381,8 @@ def test_harmonic_mean_smaller_than_arithmetic():
 def _create_mock_model_result(n_samples=50, n_classes=3):
     """Create a mock model result object for testing score_ensemble.
 
-    Stamps ``oof_probs`` as a real ndarray so the multi-level guard added in Fix 1 doesn't reject the mock --
-    without an explicit ndarray, MagicMock auto-fabricates the attribute as a sub-MagicMock and the guard sees
-    "missing OOF" on every member (numpy isinstance check on a MagicMock returns False).
+    Stamps ``oof_probs`` as a real ndarray so the multi-level guard added in Fix 1 doesn't reject the mock -- without an explicit ndarray, MagicMock auto-fabricates
+    the attribute as a sub-MagicMock and the guard sees "missing OOF" on every member (numpy isinstance check on a MagicMock returns False).
     """
     mock = MagicMock()
     mock.train_probs = np.random.rand(n_samples, n_classes).astype(np.float32)
@@ -455,10 +450,9 @@ def test_score_ensemble_ensembling_levels(max_level):
         )
 
     assert isinstance(result, dict)
-    # The patch must actually INTERCEPT. `isinstance(result, dict)` passes whether or not the ensembling path
-    # ever reached the trainer -- and the production call site imports it lazily
-    # (`from mlframe.training import train_and_evaluate_model` inside the function), so replacing that with a
-    # direct sibling import would make this facade patch intercept nothing while every test here stayed green.
+    # The patch must actually INTERCEPT. `isinstance(result, dict)` passes whether or not the ensembling path ever reached the trainer -- and the production call site
+    # imports it lazily (`from mlframe.training import train_and_evaluate_model` inside the function), so replacing that with a direct sibling import would make this
+    # facade patch intercept nothing while every test here stayed green.
     assert _mock_train.called, "the ensembling path never called train_and_evaluate_model; the patch intercepted nothing"
     # Should have entries for each method and level
     max_level * 2  # 2 methods * max_level levels
@@ -504,10 +498,9 @@ def test_score_ensemble_regression_ensembling_levels(max_level):
         )
 
     assert isinstance(result, dict)
-    # The patch must actually INTERCEPT. `isinstance(result, dict)` passes whether or not the ensembling path
-    # ever reached the trainer -- and the production call site imports it lazily
-    # (`from mlframe.training import train_and_evaluate_model` inside the function), so replacing that with a
-    # direct sibling import would make this facade patch intercept nothing while every test here stayed green.
+    # The patch must actually INTERCEPT. `isinstance(result, dict)` passes whether or not the ensembling path ever reached the trainer -- and the production call site
+    # imports it lazily (`from mlframe.training import train_and_evaluate_model` inside the function), so replacing that with a direct sibling import would make this
+    # facade patch intercept nothing while every test here stayed green.
     assert _mock_train.called, "the ensembling path never called train_and_evaluate_model; the patch intercepted nothing"
     assert len(result) >= max_level
 
@@ -581,10 +574,9 @@ def test_score_ensemble_uncertainty_quantile_values(uncertainty_quantile):
         )
 
     assert isinstance(result, dict)
-    # The patch must actually INTERCEPT. `isinstance(result, dict)` passes whether or not the ensembling path
-    # ever reached the trainer -- and the production call site imports it lazily
-    # (`from mlframe.training import train_and_evaluate_model` inside the function), so replacing that with a
-    # direct sibling import would make this facade patch intercept nothing while every test here stayed green.
+    # The patch must actually INTERCEPT. `isinstance(result, dict)` passes whether or not the ensembling path ever reached the trainer -- and the production call site
+    # imports it lazily (`from mlframe.training import train_and_evaluate_model` inside the function), so replacing that with a direct sibling import would make this
+    # facade patch intercept nothing while every test here stayed green.
     assert _mock_train.called, "the ensembling path never called train_and_evaluate_model; the patch intercepted nothing"
     # With uncertainty_quantile > 0, we get additional "conf" entries
     if uncertainty_quantile > 0:
@@ -628,10 +620,9 @@ def test_score_ensemble_mae_std_thresholds(max_mae, max_std):
         )
 
     assert isinstance(result, dict)
-    # The patch must actually INTERCEPT. `isinstance(result, dict)` passes whether or not the ensembling path
-    # ever reached the trainer -- and the production call site imports it lazily
-    # (`from mlframe.training import train_and_evaluate_model` inside the function), so replacing that with a
-    # direct sibling import would make this facade patch intercept nothing while every test here stayed green.
+    # The patch must actually INTERCEPT. `isinstance(result, dict)` passes whether or not the ensembling path ever reached the trainer -- and the production call site
+    # imports it lazily (`from mlframe.training import train_and_evaluate_model` inside the function), so replacing that with a direct sibling import would make this
+    # facade patch intercept nothing while every test here stayed green.
     assert _mock_train.called, "the ensembling path never called train_and_evaluate_model; the patch intercepted nothing"
 
 
@@ -669,10 +660,9 @@ def test_score_ensemble_ensure_prob_limits():
             )
 
         assert isinstance(result, dict)
-    # The patch must actually INTERCEPT. `isinstance(result, dict)` passes whether or not the ensembling path
-    # ever reached the trainer -- and the production call site imports it lazily
-    # (`from mlframe.training import train_and_evaluate_model` inside the function), so replacing that with a
-    # direct sibling import would make this facade patch intercept nothing while every test here stayed green.
+    # The patch must actually INTERCEPT. `isinstance(result, dict)` passes whether or not the ensembling path ever reached the trainer -- and the production call site
+    # imports it lazily (`from mlframe.training import train_and_evaluate_model` inside the function), so replacing that with a direct sibling import would make this
+    # facade patch intercept nothing while every test here stayed green.
     assert _mock_train.called, "the ensembling path never called train_and_evaluate_model; the patch intercepted nothing"
 
 
@@ -709,8 +699,7 @@ def test_score_ensemble_normalize_stds_by_mean_preds():
         )
 
     assert isinstance(result, dict)
-    # The patch must actually INTERCEPT. `isinstance(result, dict)` passes whether or not the ensembling path
-    # ever reached the trainer -- and the production call site imports it lazily
-    # (`from mlframe.training import train_and_evaluate_model` inside the function), so replacing that with a
-    # direct sibling import would make this facade patch intercept nothing while every test here stayed green.
+    # The patch must actually INTERCEPT. `isinstance(result, dict)` passes whether or not the ensembling path ever reached the trainer -- and the production call site
+    # imports it lazily (`from mlframe.training import train_and_evaluate_model` inside the function), so replacing that with a direct sibling import would make this
+    # facade patch intercept nothing while every test here stayed green.
     assert _mock_train.called, "the ensembling path never called train_and_evaluate_model; the patch intercepted nothing"

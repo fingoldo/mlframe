@@ -1,14 +1,10 @@
-"""OPT-A (2026-06-07): byte-identity of the ``parallel=True`` column-prange twins of the
-FE materialise + searchsorted kernels vs their serial ``nogil`` originals.
+"""OPT-A (2026-06-07): byte-identity of the ``parallel=True`` column-prange twins of the FE materialise + searchsorted kernels vs their serial ``nogil`` originals.
 
-On the SERIAL-MAIN-THREAD FE path (``len(X) < 50000`` -> ``check_prospective_fe_pairs`` runs
-with NO joblib threading nest) the FE pipeline may dispatch to the parallel twins so the
-embarrassingly-parallel per-column work spreads across cores. The twins MUST produce the
-EXACT SAME bytes as the serial kernels (each column is reduced independently, so the result
-is thread-count-invariant) -- any drift would flip the float ``>=`` noise-gate and change
-feature selection. These tests assert that bit-identity directly on the kernels, plus that
-the joblib (>=50000-row) path keeps the serial variant (parallel dispatch is gated OFF when
-``serial_main_thread`` is False).
+On the SERIAL-MAIN-THREAD FE path (``len(X) < 50000`` -> ``check_prospective_fe_pairs`` runs with NO joblib threading nest) the FE pipeline may dispatch to the
+parallel twins so the embarrassingly-parallel per-column work spreads across cores. The twins MUST produce the EXACT SAME bytes as the serial kernels (each
+column is reduced independently, so the result is thread-count-invariant) -- any drift would flip the float ``>=`` noise-gate and change feature selection.
+These tests assert that bit-identity directly on the kernels, plus that the joblib (>=50000-row) path keeps the serial variant (parallel dispatch is gated OFF
+when ``serial_main_thread`` is False).
 """
 
 from __future__ import annotations
@@ -60,13 +56,11 @@ def test_materialise_parallel_eq_serial(n_rows, K, n_operands, with_nan, with_in
 
 @pytest.mark.parametrize("n_rows,K,n_operands", [(400, 18, 6), (1500, 36, 8)])
 def test_materialise_output_always_finite_under_nan_inf_overflow(n_rows, K, n_operands):
-    """The materialise kernel MUST emit a finite buffer even when inputs carry NaN/inf or the op
-    overflows -- this is the invariant the discretiser's ``assume_finite=True`` fast path now depends on
-    (the FE-chunk caller passes assume_finite=True trusting this kernel scrubbed inline, skipping its own
-    ``np.isnan().any()`` guard). If a future op is added without the trailing ``nan_to_num`` scrub, an
-    inf/NaN would silently reach ``_quantile_edges_2d_njit`` and corrupt the bin edges. Feed NaN, inf, and
-    float32-overflowing magnitudes (mul/div -> inf) across all 9 ops and assert every output bit is finite
-    on BOTH the serial and parallel kernels."""
+    """The materialise kernel MUST emit a finite buffer even when inputs carry NaN/inf or the op overflows -- this is the invariant the discretiser's
+    ``assume_finite=True`` fast path now depends on (the FE-chunk caller passes assume_finite=True trusting this kernel scrubbed inline, skipping its own
+    ``np.isnan().any()`` guard). If a future op is added without the trailing ``nan_to_num`` scrub, an inf/NaN would silently reach ``_quantile_edges_2d_njit`` and
+    corrupt the bin edges. Feed NaN, inf, and float32-overflowing magnitudes (mul/div -> inf) across all 9 ops and assert every output bit is finite on BOTH the
+    serial and parallel kernels."""
     from mlframe.feature_selection.filters._feature_engineering_pairs import (
         _materialise_chunk_njit,
         _materialise_chunk_njit_parallel,
@@ -128,8 +122,7 @@ def test_searchsorted_parallel_eq_serial_with_nan():
 
 
 def test_discretize_2d_quantile_batch_parallel_flag_byte_identical():
-    """The public ``discretize_2d_quantile_batch(parallel=True)`` produces byte-identical
-    codes to ``parallel=False`` (the dispatch must not perturb output)."""
+    """The public ``discretize_2d_quantile_batch(parallel=True)`` produces byte-identical codes to ``parallel=False`` (the dispatch must not perturb output)."""
     from mlframe.feature_selection.filters.discretization import discretize_2d_quantile_batch
 
     rng = np.random.default_rng(3)
@@ -143,10 +136,9 @@ def test_discretize_2d_quantile_batch_parallel_flag_byte_identical():
 @pytest.mark.parametrize("dtype_in", [np.float32, np.float64])
 @pytest.mark.parametrize("n_rows,K", [(7, 4), (256, 64), (2407, 600)])
 def test_discretize_2d_quantile_batch_assume_finite_byte_identical(n_rows, K, dtype_in, parallel):
-    """``assume_finite=True`` skips the per-call ``np.isnan(arr2d).any()`` scan; on a NaN-free
-    buffer (the FE-chunk caller scrubs with nan_to_num right before the call) the default path's
-    scan returns False and runs the SAME ``_quantile_edges_2d_njit`` branch, so the codes MUST be
-    byte-identical. Pins the wasted-work removal (iter44) so a future change cannot perturb output."""
+    """``assume_finite=True`` skips the per-call ``np.isnan(arr2d).any()`` scan; on a NaN-free buffer (the FE-chunk caller scrubs with nan_to_num right before the
+    call) the default path's scan returns False and runs the SAME ``_quantile_edges_2d_njit`` branch, so the codes MUST be byte-identical. Pins the wasted-work
+    removal (iter44) so a future change cannot perturb output."""
     from mlframe.feature_selection.filters.discretization import discretize_2d_quantile_batch
 
     rng = np.random.default_rng(101 + n_rows + K)
@@ -157,9 +149,8 @@ def test_discretize_2d_quantile_batch_assume_finite_byte_identical(n_rows, K, dt
 
 
 def test_discretize_2d_quantile_batch_default_still_nan_aware():
-    """The DEFAULT (``assume_finite=False``) path keeps the NaN guard: a NaN-bearing buffer routes
-    through ``np.nanpercentile`` so a NaN column does not collapse to a constant. Pins that the
-    iter44 fast path did NOT remove the safety net from the default."""
+    """The DEFAULT (``assume_finite=False``) path keeps the NaN guard: a NaN-bearing buffer routes through ``np.nanpercentile`` so a NaN column does not collapse to a
+    constant. Pins that the iter44 fast path did NOT remove the safety net from the default."""
     from mlframe.feature_selection.filters.discretization import discretize_2d_quantile_batch
 
     rng = np.random.default_rng(202)
@@ -173,13 +164,10 @@ def test_discretize_2d_quantile_batch_default_still_nan_aware():
 
 
 def test_dispatch_predicate_gates_on_serial_main_thread():
-    """The OPT-A dispatch predicate MUST return False on the joblib path
-    (``serial_main_thread`` False) regardless of column count OR the per-host tuned cache --
-    nesting a numba prange inside the threading layer deadlocks. On the main-thread path the
-    parallel-vs-serial choice is DELEGATED to the per-host kernel_tuning_cache, whose crossover
-    is tuned per machine; that crossover is therefore asserted only against the deterministic
-    fallback heuristic, never against the tuned predicate output (which legitimately varies by
-    host -- e.g. a host whose sweep finds the prange twin faster even at tiny column counts)."""
+    """The OPT-A dispatch predicate MUST return False on the joblib path (``serial_main_thread`` False) regardless of column count OR the per-host tuned cache --
+    nesting a numba prange inside the threading layer deadlocks. On the main-thread path the parallel-vs-serial choice is DELEGATED to the per-host
+    kernel_tuning_cache, whose crossover is tuned per machine; that crossover is therefore asserted only against the deterministic fallback heuristic, never against
+    the tuned predicate output (which legitimately varies by host -- e.g. a host whose sweep finds the prange twin faster even at tiny column counts)."""
     from mlframe.feature_selection.filters._feature_engineering_pairs import (
         _fe_use_parallel_kernels,
         _fe_parallelism_fallback_choice,
@@ -188,8 +176,7 @@ def test_dispatch_predicate_gates_on_serial_main_thread():
     # INVARIANT (the deadlock guard): joblib path -> never parallel, for ANY column count or cache state.
     for n in (8, 256, 4096, 100_000):
         assert _fe_use_parallel_kernels(n, serial_main_thread=False) is False
-    # main-thread path: a bool delegated to the per-host tuned kernel_tuning_cache (do not hardcode
-    # the tuned crossover -- it varies by host).
+    # main-thread path: a bool delegated to the per-host tuned kernel_tuning_cache (do not hardcode the tuned crossover -- it varies by host).
     assert isinstance(_fe_use_parallel_kernels(4096, serial_main_thread=True), bool)
     # the DETERMINISTIC fallback crossover (used when the cache is cold / fails): >= 256 cols -> parallel.
     assert _fe_parallelism_fallback_choice(8) == "serial"

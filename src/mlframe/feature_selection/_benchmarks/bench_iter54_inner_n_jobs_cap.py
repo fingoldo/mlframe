@@ -1,9 +1,8 @@
 """Iter54 A/B: ``inner_n_jobs_cap=False`` (new default, xgboost decides) vs ``True`` (legacy
 ``n_cores // outer`` cap inside OOF-SHAP / reval / refine / trust-guard parallel pools).
 
-iter53 verified the legacy cap costs 8-9% e2e at width 4000+10000 on 8-core boxes. iter54 ships the
-flip + re-measures at C3 / C4. The two runs MUST produce the same chosen subset (and the same honest
-loss given the same seed) -- the cap only affects xgboost's internal thread pool sizing.
+iter53 verified the legacy cap costs 8-9% e2e at width 4000+10000 on 8-core boxes. iter54 ships the flip + re-measures at C3 / C4. The two runs MUST produce the
+same chosen subset (and the same honest loss given the same seed) -- the cap only affects xgboost's internal thread pool sizing.
 
 Run::
 
@@ -107,9 +106,8 @@ def main(argv=None):
             t_data = time.perf_counter()
             X, y, roles = make_dataset(cfg)
             print(f"[{name}] dataset shape={X.shape} in {time.perf_counter()-t_data:.1f}s", flush=True)
-            # Run cap_off (NEW default) first so any JIT warmup is amortised against the slower legacy
-            # path. Then cap_on. iter53 used the same warm-then-warm ordering so reported deltas are
-            # the steady-state perf gap, not first-fit JIT cost.
+            # Run cap_off (NEW default) first so any JIT warmup is amortised against the slower legacy path. Then cap_on. iter53 used the same warm-then-warm ordering so
+            # reported deltas are the steady-state perf gap, not first-fit JIT cost.
             r_off = run_one(name, cfg, inner_n_jobs_cap=False, X=X, y=y, roles=roles)
             r_on = run_one(name, cfg, inner_n_jobs_cap=True, X=X, y=y, roles=roles)
             overall[name] = dict(cap_off=r_off, cap_on=r_on)

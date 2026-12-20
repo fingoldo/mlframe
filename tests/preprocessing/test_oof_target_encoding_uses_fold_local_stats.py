@@ -1,14 +1,12 @@
 """The out-of-fold target encoder blended in a prior computed over the FULL training labels.
 
-`global_mean = y_train.mean()` was computed once, outside the fold loop, and then used inside it twice: as the
-shrinkage prior and as the unseen-category fallback. So a held-out row's own label informed its own encoded
-value through both. For a singleton category -- no entry in the fold's stats -- the row simply received the mean
-of every train label including its own, making the encoding 100% own-label contaminated.
+`global_mean = y_train.mean()` was computed once, outside the fold loop, and then used inside it twice: as the shrinkage prior and as the unseen-category
+fallback. So a held-out row's own label informed its own encoded value through both. For a singleton category -- no entry in the fold's stats -- the row simply
+received the mean of every train label including its own, making the encoding 100% own-label contaminated.
 
-The contamination weight is only `1/n_train`, but it is systematically aligned with the row's own label, so it
-does not average out: it shows up as a positive correlation between `train_encoded` and `y_train` that a model
-fitted on those rows will read as signal. That is precisely what the out-of-fold path exists to prevent, and the
-docstring states outright that "a row's own label never informs its own encoded value".
+The contamination weight is only `1/n_train`, but it is systematically aligned with the row's own label, so it does not average out: it shows up as a positive
+correlation between `train_encoded` and `y_train` that a model fitted on those rows will read as signal. That is precisely what the out-of-fold path exists to
+prevent, and the docstring states outright that "a row's own label never informs its own encoded value".
 """
 
 from __future__ import annotations

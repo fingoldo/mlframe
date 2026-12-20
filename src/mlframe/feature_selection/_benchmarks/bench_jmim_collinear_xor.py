@@ -2,14 +2,11 @@
 
 Designed per the MRMR research survey (docs/MRMR_RESEARCH.md):
 
-    "Bench: synthetic XOR + 10 collinear noise reflections of one
-    informative feature; current Fleuret will reject the second XOR
-    component; JMI keeps it."
+    "Bench: synthetic XOR + 10 collinear noise reflections of one informative feature; current Fleuret will reject the second XOR component; JMI keeps it."
 
 Test scenario:
   * x_a, x_b: two informative binary features whose XOR drives y.
-  * z_1..z_10: 10 noisy reflections of x_a (high correlation, low MI to y
-    individually because the signal lives in the (x_a, x_b) pair).
+  * z_1..z_10: 10 noisy reflections of x_a (high correlation, low MI to y individually because the signal lives in the (x_a, x_b) pair).
   * Noise features: rng.standard_normal columns that have no signal at all.
 
 What we expect to see:
@@ -17,17 +14,13 @@ What we expect to see:
     because once x_a is picked, the 10 z_k near-duplicates make every
     candidate look 'redundant via at least one Z'. The second XOR
     component (x_b) gets rejected.
-  * JMIM (Bennasar 2015) -- ``min_j I(X_b, X_j; Y)`` uses the JOINT
-    information; the (x_b, x_a) joint carries the full XOR signal so
-    JMIM keeps x_b.
+  * JMIM (Bennasar 2015) -- ``min_j I(X_b, X_j; Y)`` uses the JOINT information; the (x_b, x_a) joint carries the full XOR signal so JMIM keeps x_b.
 
-The bench dumps the selected feature ranking under both modes and the
-JMIM gain spread on the contested xor partner.
+The bench dumps the selected feature ranking under both modes and the JMIM gain spread on the contested xor partner.
 
 Reference: Brown, G. et al. (2012), "A Unifying Framework for Information
-Theoretic Feature Selection", JMLR 13:27-66. Bennasar, M., Hua, Y.,
-Setchi, R. (2015), "Feature selection using Joint Mutual Information
-Maximisation", Expert Syst. Appl. 42(22):8520-8532.
+Theoretic Feature Selection", JMLR 13:27-66. Bennasar, M., Hua, Y., Setchi, R. (2015), "Feature selection using Joint Mutual Information Maximisation", Expert
+Syst. Appl. 42(22):8520-8532.
 
 Run::
 
@@ -81,8 +74,7 @@ def make_xor_collinear_dataset(n: int = 4000, n_collinear: int = 10, n_pure_nois
         "x_a": x_a + noise_level * rng.standard_normal(n),
         "x_b": x_b + noise_level * rng.standard_normal(n),
     }
-    # 10 noisy reflections of x_a: highly correlated to x_a, individually
-    # carry near-zero MI to y because y is the XOR (independent of x_a alone).
+    # 10 noisy reflections of x_a: highly correlated to x_a, individually carry near-zero MI to y because y is the XOR (independent of x_a alone).
     for k in range(int(n_collinear)):
         cols[f"z_a_{k+1}"] = x_a + (0.3 + 0.05 * k) * rng.standard_normal(n)
     # Pure noise.

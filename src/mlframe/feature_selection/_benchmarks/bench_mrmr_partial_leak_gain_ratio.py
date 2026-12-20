@@ -1,9 +1,8 @@
 """Measured proof that an MRMR gain-ratio leak audit CANNOT separate a partial look-ahead leak from a strong legit feature.
 
-The "layer-17 gain-ratio audit" (top-leak gain / top-legit gain >= 2x) detects a DIRECT corr~1 leak that dominates every legit
-feature. The open question was whether the same gain-ratio idea, returned, could flag a PARTIAL look-ahead leak (lead1 = s_{t+1}
-in an AR(1) series, corr~0.7 to y, tying lag1 by AR symmetry). This bench answers it: NO, and the reason is structural, not a
-threshold-calibration miss.
+The "layer-17 gain-ratio audit" (top-leak gain / top-legit gain >= 2x) detects a DIRECT corr~1 leak that dominates every legit feature. The open question was
+whether the same gain-ratio idea, returned, could flag a PARTIAL look-ahead leak (lead1 = s_{t+1} in an AR(1) series, corr~0.7 to y, tying lag1 by AR symmetry).
+This bench answers it: NO, and the reason is structural, not a threshold-calibration miss.
 
 Two fixtures, identical marginal corr-to-y (~0.7):
 
@@ -16,12 +15,11 @@ ratio HIGH and the LEGIT's ratio LOW (or a single threshold cleanly between them
   lead1 (LEAK)   ratio ~0.7-1.5  (often <1: redundancy with lag1 pushes lead1's MRMR gain BELOW lag1's)
   strong (LEGIT) ratio ~3.3-3.7  (no redundant twin -> full marginal -> dominates)
 
-So gain-dominance is the signature of a GOOD feature, and a partial leak that is redundant with a legit lag is gain-SUPPRESSED.
-No threshold separates them in the required direction; any threshold low enough to flag lead1 (<0.7) false-flags every strong
-legit feature (ratio ~3.5). MRMR is time-agnostic: lead1 and strong are indistinguishable by gain. The leak route that DOES work
-is the correlation-based RFECV leakage_corr_threshold (tightened below the leak's corr), which is a separate, temporal-metadata-free
-heuristic with its own precision cost (it equally drops a corr~0.7 strong legit feature). Verdict: REJECTED (no clean gain-based
-discriminator); kept as a runnable negative result.
+So gain-dominance is the signature of a GOOD feature, and a partial leak that is redundant with a legit lag is gain-SUPPRESSED. No threshold separates them in
+the required direction; any threshold low enough to flag lead1 (<0.7) false-flags every strong legit feature (ratio ~3.5). MRMR is time-agnostic: lead1 and
+strong are indistinguishable by gain. The leak route that DOES work is the correlation-based RFECV leakage_corr_threshold (tightened below the leak's corr),
+which is a separate, temporal-metadata-free heuristic with its own precision cost (it equally drops a corr~0.7 strong legit feature). Verdict: REJECTED (no
+clean gain-based discriminator); kept as a runnable negative result.
 
 Run:
     CUDA_VISIBLE_DEVICES="" NUMBA_DISABLE_CUDA=1 PYTHONPATH=src python -m mlframe.feature_selection._benchmarks.bench_mrmr_partial_leak_gain_ratio

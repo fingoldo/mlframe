@@ -1,12 +1,10 @@
 """Meta-test: a bounded eviction may drop a cache entry, never a pending obligation.
 
-``_DEFERRED_HOST_FILL`` in ``_gpu_resident_fe.py`` recorded host buffers that still had to be filled from the GPU. It
-was capped at 8 with a FIFO ``popitem(last=False)``, and its reader, ``ensure_host_codes_filled``, did
-``if h is None: return``. The FE pair scoring runs more than 8 threads, each registering a buffer and then waiting
-on the numba kernel lock, so the oldest registrations were evicted and never filled. The CPU kernel read the
-uninitialised buffers as bin codes: access violations on Windows, or MI computed on garbage. The lock gates did not
-look at it (the name does not end in ``_CACHE``), and nothing distinguished "evicting a cache entry" from
-"cancelling work".
+``_DEFERRED_HOST_FILL`` in ``_gpu_resident_fe.py`` recorded host buffers that still had to be filled from the GPU. It was capped at 8 with a FIFO
+``popitem(last=False)``, and its reader, ``ensure_host_codes_filled``, did ``if h is None: return``. The FE pair scoring runs more than 8 threads, each
+registering a buffer and then waiting on the numba kernel lock, so the oldest registrations were evicted and never filled. The CPU kernel read the uninitialised
+buffers as bin codes: access violations on Windows, or MI computed on garbage. The lock gates did not look at it (the name does not end in ``_CACHE``), and
+nothing distinguished "evicting a cache entry" from "cancelling work".
 
 Three checks:
 

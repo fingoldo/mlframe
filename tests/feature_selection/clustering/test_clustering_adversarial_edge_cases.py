@@ -1,13 +1,10 @@
 """Adversarial / edge-case battery for the clustering primitives (2026-06-03).
 
-Earlier benchmarks used benign Gaussian fixtures. This file throws degenerate
-and hostile inputs at the low-level clustering primitives and asserts GRACEFUL,
-FINITE, DETERMINISTIC behaviour. Failures here are real prod bugs to fix, not
-test problems.
+Earlier benchmarks used benign Gaussian fixtures. This file throws degenerate and hostile inputs at the low-level clustering primitives and asserts GRACEFUL,
+FINITE, DETERMINISTIC behaviour. Failures here are real prod bugs to fix, not test problems.
 
 Targets: _standardize_align, compute_cluster_aggregate, pair_su (SU/VI/auto),
-and the aggregate combiners under constants / NaN / Inf / n<=3 / perfect dups /
-mixed-sign clusters / rank-deficiency.
+and the aggregate combiners under constants / NaN / Inf / n<=3 / perfect dups / mixed-sign clusters / rank-deficiency.
 """
 
 from __future__ import annotations
@@ -65,15 +62,12 @@ class TestStandardizeAlign:
         assert float(np.std(Z.mean(axis=1))) > 0.5
 
     def test_nan_input_does_not_silently_emit_nan_aggregate(self):
-        # _standardize_align itself does not fill NaN; document that callers must.
-        # The canonical aggregate path (compute_cluster_aggregate) fills first;
-        # here we assert the raw helper's NaN propagation so a future caller that
-        # forgets to fill is caught by this contract test.
+        # _standardize_align itself does not fill NaN; document that callers must. The canonical aggregate path (compute_cluster_aggregate) fills first; here we assert
+        # the raw helper's NaN propagation so a future caller that forgets to fill is caught by this contract test.
         """Nan input does not silently emit nan aggregate."""
         M = np.array([[1.0, 2.0], [np.nan, 3.0], [3.0, 4.0]])
         Z, *_ = _standardize_align(M, 0)
-        # Either it stays finite (guarded) OR NaN propagates; pin current behaviour.
-        # If this assertion flips, a guard was added -> update the contract.
+        # Either it stays finite (guarded) OR NaN propagates; pin current behaviour. If this assertion flips, a guard was added -> update the contract.
         assert not _finite(Z), "if _standardize_align now NaN-guards, update callers/test"
 
 

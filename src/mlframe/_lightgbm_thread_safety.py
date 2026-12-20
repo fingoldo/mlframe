@@ -1,11 +1,10 @@
 """One host thread at a time inside LightGBM's native code, process-wide.
 
-A production Jupyter kernel died three times out of three with a Windows access violation and a heap corruption
-(0xc0000374) while composite discovery trained tiny LightGBM models from 16 threads. Serialising only the dataset
-construction did not stop it, and a local run reproduced the crash with 4 threads in the WAIC tie-break: one thread in
-``Booster.__init__``, one in ``Booster.update``, one in ``predict``. Discovery runs LightGBM from nine thread pools and
-through three different entry points (the native API, two dataset caches, the sklearn wrapper), so the guard sits on
-LightGBM's own native entry points rather than on each call site.
+A production Jupyter kernel died three times out of three with a Windows access violation and a heap corruption (0xc0000374) while composite discovery trained
+tiny LightGBM models from 16 threads. Serialising only the dataset construction did not stop it, and a local run reproduced the crash with 4 threads in the WAIC
+tie-break: one thread in ``Booster.__init__``, one in ``Booster.update``, one in ``predict``. Discovery runs LightGBM from nine thread pools and through three
+different entry points (the native API, two dataset caches, the sklearn wrapper), so the guard sits on LightGBM's own native entry points rather than on each
+call site.
 
 The lock is re-entrant (``lgb.train`` constructs its datasets from inside ``Booster.__init__``) and costs nothing when
 only one thread uses LightGBM, which is how mlframe trains its main models. Parallel speed comes from worker PROCESSES

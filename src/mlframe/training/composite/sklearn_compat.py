@@ -29,27 +29,19 @@ Two integration shapes are offered, both built on the existing
    ``winsor_y``) no base is needed and the transformer is row-order
    independent.
 
-Why both. The wrapper (path 1) is strictly more capable -- it does per-row
-domain checks, train-envelope clip, grouped / multi-base transforms, and
-inner-model attribute delegation. The TTR transformer (path 2) is a
-compatibility shim for codebases standardised on
-``TransformedTargetRegressor``; it deliberately exposes ONLY the
-target-side forward / inverse (no feature transform), and is a no-op on the
-feature matrix (``transform(X) -> X`` with a :meth:`get_feature_names_out`
+Why both. The wrapper (path 1) is strictly more capable -- it does per-row domain checks, train-envelope clip, grouped / multi-base transforms, and inner-model
+attribute delegation. The TTR transformer (path 2) is a compatibility shim for codebases standardised on ``TransformedTargetRegressor``; it deliberately exposes
+ONLY the target-side forward / inverse (no feature transform), and is a no-op on the feature matrix (``transform(X) -> X`` with a :meth:`get_feature_names_out`
 passthrough), so dropping it into a feature ``Pipeline`` is harmless.
 
 Design notes
 ------------
-- No frame copies on the hot path: the only read of ``X`` is the narrow
-  single-column ``_extract_base`` pull (one ndarray, never ``to_pandas``
-  on the whole frame), matching the wrapper's RAM discipline.
-- ``func`` / ``inverse_func`` are exposed as BOUND METHODS (picklable;
-  resolve the captured base + fitted params off ``self``) rather than
-  closures, so a TTR holding the transformer round-trips through pickle.
-- ``sklearn.clone`` is honoured: every constructor argument is stored
-  verbatim as an attribute with no transformation, and the transform is a
-  name (string), never a callable, so a cloned transformer re-derives the
-  same forward / inverse from the registry.
+- No frame copies on the hot path: the only read of ``X`` is the narrow single-column ``_extract_base`` pull (one ndarray, never ``to_pandas`` on the whole
+  frame), matching the wrapper's RAM discipline.
+- ``func`` / ``inverse_func`` are exposed as BOUND METHODS (picklable; resolve the captured base + fitted params off ``self``) rather than closures, so a TTR
+  holding the transformer round-trips through pickle.
+- ``sklearn.clone`` is honoured: every constructor argument is stored verbatim as an attribute with no transformation, and the transform is a name (string),
+  never a callable, so a cloned transformer re-derives the same forward / inverse from the registry.
 """
 from __future__ import annotations
 
@@ -95,40 +87,30 @@ def make_composite_regressor(
 ) -> CompositeTargetEstimator:
     """Return a ready :class:`CompositeTargetEstimator` usable as a Pipeline final step.
 
-    A thin, discoverable factory over the wrapper constructor: callers who
-    only want "wrap this regressor in transform ``T`` over base column ``b``"
-    should not have to remember the wrapper's full parameter list. The
-    returned estimator is a fully-formed sklearn regressor -- it can be the
-    final step of a :class:`sklearn.pipeline.Pipeline`, the ``estimator`` of
-    a grid search, or wrapped again by an ensemble.
+    A thin, discoverable factory over the wrapper constructor: callers who only want "wrap this regressor in transform ``T`` over base column ``b``" should not have
+    to remember the wrapper's full parameter list. The returned estimator is a fully-formed sklearn regressor -- it can be the final step of a
+    :class:`sklearn.pipeline.Pipeline`, the ``estimator`` of a grid search, or wrapped again by an ensemble.
 
     Parameters
     ----------
     inner
-        Any sklearn-compatible regressor (``fit(X, y)`` / ``predict(X)``).
-        Cloned at the wrapper's ``fit`` time; the prototype stays unfitted.
+        Any sklearn-compatible regressor (``fit(X, y)`` / ``predict(X)``). Cloned at the wrapper's ``fit`` time; the prototype stays unfitted.
     transform_name
         One of :func:`list_transforms`. The forward / inverse applied to ``y``.
     base_column
-        Column of ``X`` carrying the base feature. Required for base
-        transforms (``requires_base=True``); leave ``""`` for unary
-        transforms (``cbrt_y`` etc.). When ``base_columns`` is given it wins.
+        Column of ``X`` carrying the base feature. Required for base transforms (``requires_base=True``); leave ``""`` for unary transforms (``cbrt_y`` etc.). When
+        ``base_columns`` is given it wins.
     base_columns
-        Multi-column base path (``linear_residual_multi``). Overrides
-        ``base_column`` when set.
+        Multi-column base path (``linear_residual_multi``). Overrides ``base_column`` when set.
     group_column
-        Column carrying group labels for grouped transforms
-        (``linear_residual_grouped``). None for ungrouped transforms.
+        Column carrying group labels for grouped transforms (``linear_residual_grouped``). None for ungrouped transforms.
     fallback_predict
-        Per-row inverse-failure strategy: ``"y_train_median"`` (default) or
-        ``"nan"``.
+        Per-row inverse-failure strategy: ``"y_train_median"`` (default) or ``"nan"``.
     drop_invalid_rows
         Drop fit-time domain-violating rows (default True) vs raise.
     **estimator_kwargs
-        Forwarded verbatim to :class:`CompositeTargetEstimator` (e.g.
-        ``monotone_constraints=``, ``auto_variance_stabilise=``,
-        ``recurrence_continuation=``). Lets advanced knobs through without
-        re-listing them here.
+        Forwarded verbatim to :class:`CompositeTargetEstimator` (e.g. ``monotone_constraints=``, ``auto_variance_stabilise=``, ``recurrence_continuation=``). Lets
+        advanced knobs through without re-listing them here.
 
     Returns
     -------
@@ -138,14 +120,11 @@ def make_composite_regressor(
     Raises
     ------
     UnknownTransformError
-        If ``transform_name`` is not in the registry (validated eagerly so
-        a typo fails at construction, not deep inside a Pipeline ``fit``).
+        If ``transform_name`` is not in the registry (validated eagerly so a typo fails at construction, not deep inside a Pipeline ``fit``).
     ValueError
         If a base transform is requested with no base column / columns.
     """
-    # Eager registry lookup: surface a bad transform name at construction
-    # time (clear traceback) rather than deferring to the wrapper's fit deep
-    # inside a Pipeline.
+    # Eager registry lookup: surface a bad transform name at construction time (clear traceback) rather than deferring to the wrapper's fit deep inside a Pipeline.
     transform = get_transform(transform_name)
     has_base = bool(base_column or base_columns)
     if transform.requires_base and not has_base:
@@ -180,38 +159,28 @@ class CompositeTargetTransformer(TransformerMixin, BaseEstimator):
     :attr:`func` / :attr:`inverse_func` bound methods via the
     ``func=`` / ``inverse_func=`` arguments of TTR.
 
-    The transformer fits the transform's parameters on the target it is
-    handed and captures the per-row ``base`` array (for base transforms)
-    so the forward / inverse can be applied with ONLY ``y`` thereafter --
-    exactly the calling convention TTR uses (it never passes ``X`` to the
-    target transformer). Because the base is captured positionally, the
-    forward / inverse are exact only while the row order / count match the
-    fit; TTR honours this (it forwards the same ``y`` it received). For
-    unary transforms (``requires_base=False``) no base is captured and the
-    transformer is row-order independent.
+    The transformer fits the transform's parameters on the target it is handed and captures the per-row ``base`` array (for base transforms) so the forward /
+    inverse can be applied with ONLY ``y`` thereafter -- exactly the calling convention TTR uses (it never passes ``X`` to the target transformer). Because the base
+    is captured positionally, the forward / inverse are exact only while the row order / count match the fit; TTR honours this (it forwards the same ``y`` it
+    received). For unary transforms (``requires_base=False``) no base is captured and the transformer is row-order independent.
 
     Parameters
     ----------
     transform_name
         One of :func:`list_transforms`.
     base_column
-        Column of ``X`` to pull the per-row base from at fit (base
-        transforms only). Mutually-usable with ``base`` (an explicit array);
-        if both are absent for a base transform, :meth:`fit` raises.
+        Column of ``X`` to pull the per-row base from at fit (base transforms only). Mutually-usable with ``base`` (an explicit array); if both are absent for a base
+        transform, :meth:`fit` raises.
     base_columns
         Multi-column base path (``linear_residual_multi``).
     feature_names_out
-        Optional feature-name passthrough for :meth:`get_feature_names_out`
-        when this transformer is (harmlessly) placed in a FEATURE pipeline.
-        ``None`` echoes the input names (identity feature transform).
+        Optional feature-name passthrough for :meth:`get_feature_names_out` when this transformer is (harmlessly) placed in a FEATURE pipeline. ``None`` echoes the
+        input names (identity feature transform).
 
     Notes
     -----
-    This is a TARGET transformer: :meth:`transform` / :meth:`inverse_transform`
-    operate on ``y``-shaped arrays, not on the feature matrix. As a feature
-    transformer it is the identity (``transform`` returns its input
-    unchanged when handed a 2-D feature matrix is NOT supported -- use it
-    only on the target side / via TTR).
+    This is a TARGET transformer: :meth:`transform` / :meth:`inverse_transform` operate on ``y``-shaped arrays, not on the feature matrix. As a feature transformer
+    it is the identity (``transform`` returns its input unchanged when handed a 2-D feature matrix is NOT supported -- use it only on the target side / via TTR).
     """
 
     def __init__(
@@ -234,12 +203,9 @@ class CompositeTargetTransformer(TransformerMixin, BaseEstimator):
     def fit(self, y: Any, X: Any = None) -> "CompositeTargetTransformer":
         """Fit the transform params on ``y``; capture the base for replay.
 
-        Signature is ``fit(y, X=None)`` rather than the feature-side
-        ``fit(X, y)`` because this is a TARGET transformer: TTR calls
-        ``transformer.fit(y)`` with the target as the first positional. To
-        also support capturing a base column from a feature frame, pass the
-        frame as the second positional (``fit(y, X)``) or set ``base=`` /
-        ``base_column=`` ahead of time.
+        Signature is ``fit(y, X=None)`` rather than the feature-side ``fit(X, y)`` because this is a TARGET transformer: TTR calls ``transformer.fit(y)`` with the
+        target as the first positional. To also support capturing a base column from a feature frame, pass the frame as the second positional (``fit(y, X)``) or set
+        ``base=`` / ``base_column=`` ahead of time.
         """
         transform = get_transform(self.transform_name)
         y_arr = _to_1d_numpy(y)
@@ -279,10 +245,8 @@ class CompositeTargetTransformer(TransformerMixin, BaseEstimator):
         out = call_transform(transform, "inverse", t_arr, base_arr, self.fitted_params_)
         return np.asarray(out, dtype=np.float64).reshape(-1)
 
-    # ---- func / inverse_func pair for TransformedTargetRegressor -----
-    # Exposed as bound-method PROPERTIES so a TTR built with
-    # ``func=tr.func, inverse_func=tr.inverse_func`` is picklable (the bound
-    # method resolves the captured base + params off ``self``; no closure).
+    # ---- func / inverse_func pair for TransformedTargetRegressor ----- Exposed as bound-method PROPERTIES so a TTR built with ``func=tr.func,
+    # inverse_func=tr.inverse_func`` is picklable (the bound method resolves the captured base + params off ``self``; no closure).
 
     @property
     def func(self):
@@ -299,10 +263,8 @@ class CompositeTargetTransformer(TransformerMixin, BaseEstimator):
     def get_feature_names_out(self, input_features: Any = None) -> np.ndarray:
         """Passthrough feature names (identity feature transform).
 
-        Returns the configured ``feature_names_out`` if set, else echoes
-        ``input_features``, else a single synthetic name. This lets the
-        transformer sit (harmlessly, as a no-op on features) inside a
-        ``ColumnTransformer`` / ``Pipeline`` that introspects feature names.
+        Returns the configured ``feature_names_out`` if set, else echoes ``input_features``, else a single synthetic name. This lets the transformer sit (harmlessly, as
+        a no-op on features) inside a ``ColumnTransformer`` / ``Pipeline`` that introspects feature names.
         """
         if self.feature_names_out is not None:
             return np.asarray(list(self.feature_names_out), dtype=object)
@@ -314,8 +276,7 @@ class CompositeTargetTransformer(TransformerMixin, BaseEstimator):
 
     def _fitted_transform_name(self) -> str:
         """Fit-frozen ``transform_name_`` when available (clone-safe), else the constructor arg for pre-fit introspection."""
-        # Prefer the fit-frozen name (clone safety) but fall back to the
-        # constructor arg so a not-yet-fitted introspection still resolves.
+        # Prefer the fit-frozen name (clone safety) but fall back to the constructor arg so a not-yet-fitted introspection still resolves.
         return getattr(self, "transform_name_", self.transform_name)
 
     def _resolve_base(self, X: Any, n: int) -> np.ndarray:
@@ -329,9 +290,8 @@ class CompositeTargetTransformer(TransformerMixin, BaseEstimator):
             if X is None:
                 raise ValueError("CompositeTargetTransformer: base_columns set but no X passed to fit; " "call fit(y, X) or pass base=<array>.")
             mat = _extract_base_matrix(X, list(self.base_columns))
-            # Multi-base fit stores its own K-col base; collapse to the first column
-            # for the single-array replay contract (the multi-base transform reads
-            # the full matrix via params, not via the replayed base, for inverse).
+            # Multi-base fit stores its own K-col base; collapse to the first column for the single-array replay contract (the multi-base transform reads the full matrix via
+            # params, not via the replayed base, for inverse).
             return mat[:, 0]
         if self.base_column:
             if X is None:
@@ -346,15 +306,12 @@ class CompositeTargetTransformer(TransformerMixin, BaseEstimator):
     def _replay_base(self, n: int) -> np.ndarray:
         """Return the captured base for a forward / inverse over ``n`` rows.
 
-        Exact when ``n`` matches the fit-time row count (the TTR contract).
-        A length mismatch means the caller broke the positional-replay
-        invariant (reordered / subset the target); we raise rather than
-        silently mis-align base to y.
+        Exact when ``n`` matches the fit-time row count (the TTR contract). A length mismatch means the caller broke the positional-replay invariant (reordered / subset
+        the target); we raise rather than silently mis-align base to y.
         """
         base_arr = getattr(self, "base_", None)
         if base_arr is None:
-            # Unary transform: forward / inverse ignore base. Hand a finite
-            # placeholder of the right length so domain checks see no NaN.
+            # Unary transform: forward / inverse ignore base. Hand a finite placeholder of the right length so domain checks see no NaN.
             return np.zeros(n, dtype=np.float64)
         if base_arr.shape[0] != n:
             raise ValueError(
@@ -366,13 +323,10 @@ class CompositeTargetTransformer(TransformerMixin, BaseEstimator):
             )
         return np.asarray(base_arr)
 
-    # sklearn tag: this transformer is stateless w.r.t. the FEATURE matrix
-    # (it transforms the target), so it must not be subjected to the
-    # feature-X validation sklearn runs on standard transformers.
-    # sklearn >=1.6 replaced _more_tags()/_get_tags() with __sklearn_tags__(); the old
-    # dict-returning method above is silently ignored by current sklearn, so mirror its
-    # intent (requires_y, no_validation) on the new Tags dataclass. "stateless" has no
-    # direct equivalent in the new schema and is dropped.
+    # sklearn tag: this transformer is stateless w.r.t. the FEATURE matrix (it transforms the target), so it must not be subjected to the feature-X validation sklearn
+    # runs on standard transformers. sklearn >=1.6 replaced _more_tags()/_get_tags() with __sklearn_tags__(); the old dict-returning method above is silently ignored
+    # by current sklearn, so mirror its intent (requires_y, no_validation) on the new Tags dataclass. "stateless" has no direct equivalent in the new schema and is
+    # dropped.
     def __sklearn_tags__(self):
         tags = super().__sklearn_tags__()
         tags.target_tags.required = True

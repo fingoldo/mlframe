@@ -1,22 +1,18 @@
 """biz_value: the honest-holdout OOS RMSE gate rejects MI-inflated-but-harmful composite specs.
 
-MI is monotone-invariant and bias-inflated: on the additive DGP ``y = base + 30*x0 + N(0,1)`` with
-``base ~ U(0, 1000)``, the ``ratio`` transform ``T = y / base = 1 + (30*x0 + noise) / base`` divides
-the signal by a base that gets arbitrarily small, so T's tail rows explode and the tiny T-model
-learns ~nothing -- yet mi_gain is strongly POSITIVE (measured +0.556: MI(y, x0) is drowned by the
-base's dominance while T still exposes x0). The inverse ``y = T_hat * base`` then re-amplifies the
-mis-fit T (measured honest y-RMSE 131.7 vs raw-y tiny baseline 10.5). The ``screening="mi"`` path
-has no other OOS predictive gate, so pre-fix this spec shipped.
+MI is monotone-invariant and bias-inflated: on the additive DGP ``y = base + 30*x0 + N(0,1)`` with ``base ~ U(0, 1000)``, the ``ratio`` transform ``T = y / base
+= 1 + (30*x0 + noise) / base`` divides the signal by a base that gets arbitrarily small, so T's tail rows explode and the tiny T-model learns ~nothing -- yet
+mi_gain is strongly POSITIVE (measured +0.556: MI(y, x0) is drowned by the base's dominance while T still exposes x0). The inverse ``y = T_hat * base`` then
+re-amplifies the mis-fit T (measured honest y-RMSE 131.7 vs raw-y tiny baseline 10.5). The ``screening="mi"`` path has no other OOS predictive gate, so pre-fix
+this spec shipped.
 
-Rejected scenario note (measure-first): the multiplicative DGP ``y = base*(1+0.2*x0+0.1*x1)+N(0,1)``
-with ``base = exp(N(0,1.5))`` was tried first as the harmful case, but there ratio is GENUINELY
-helpful OOS (measured spec RMSE 1.21 vs raw 2.60 -- the raw tiny tree cannot fit the multiplicative
-coupling), so it is not a valid trap fixture; the additive frame above is.
+Rejected scenario note (measure-first): the multiplicative DGP ``y = base*(1+0.2*x0+0.1*x1)+N(0,1)`` with ``base = exp(N(0,1.5))`` was tried first as the
+harmful case, but there ratio is GENUINELY helpful OOS (measured spec RMSE 1.21 vs raw 2.60 -- the raw tiny tree cannot fit the multiplicative coupling), so it
+is not a valid trap fixture; the additive frame above is.
 
 Pins:
 * the harmful ratio pair (positive in-screen mi_gain) is REJECTED by the honest RMSE gate;
-* a genuinely helpful ``linear_residual`` on the same dominant additive base SURVIVES and carries a
-  positive ``honest_holdout_rmse_gain``;
+* a genuinely helpful ``linear_residual`` on the same dominant additive base SURVIVES and carries a positive ``honest_holdout_rmse_gain``;
 * the gate is a no-op when disabled and when the honest holdout is absent.
 """
 
@@ -174,9 +170,8 @@ if __name__ == "__main__":
 class _PartlyCollapsingTransform:
     """A stand-in transform whose forward is the identity and whose inverse is NaN on a fixed 40% of the eval rows.
 
-    That is the unseen-base tail shape the y-scale gates exist to catch: perfect where it inverts, no prediction at all
-    where it does not. The estimator fills such a row with the train median, so a gate that drops the row instead is
-    scoring a predictor nobody deploys (DSC-08).
+    That is the unseen-base tail shape the y-scale gates exist to catch: perfect where it inverts, no prediction at all where it does not. The estimator fills such
+    a row with the train median, so a gate that drops the row instead is scoring a predictor nobody deploys (DSC-08).
     """
 
     name = "partly_collapsing"

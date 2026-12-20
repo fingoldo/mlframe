@@ -87,9 +87,8 @@ def _recall(scores, operands, m):
 
 
 def test_second_moment_beats_marginal_on_leaky_pure_interaction_raw_and_codes():
-    """At realistic leakage (L=0.1) the second-moment propensity recovers the planted pure-interaction
-    operands into the top-250 FAR better than marginal MI -- on raw values AND on quantile bin-codes
-    (the bin-code path is what the wide-frame wiring uses, so its recall must hold too)."""
+    """At realistic leakage (L=0.1) the second-moment propensity recovers the planted pure-interaction operands into the top-250 FAR better than marginal MI -- on raw
+    values AND on quantile bin-codes (the bin-code path is what the wide-frame wiring uses, so its recall must hold too)."""
     raw_2m, code_2m, marg = [], [], []
     for seed in (0, 1, 2):
         X, y, ops = _make_frame(P, seed, leak=0.1)
@@ -138,9 +137,8 @@ def test_top_k_deterministic_and_noop_when_k_exceeds_pool():
 
 
 def test_nominal_multiclass_is_relabel_invariant():
-    """A nominal multiclass target must NOT have its arbitrary class CODES squared (that made the kept set
-    depend on the integer assigned to each class -- critique bug #2, 2026-06-19). The one-hot relabel-
-    invariant score gives the SAME ranking under any relabeling of the classes."""
+    """A nominal multiclass target must NOT have its arbitrary class CODES squared (that made the kept set depend on the integer assigned to each class -- critique bug
+    #2, 2026-06-19). The one-hot relabel-invariant score gives the SAME ranking under any relabeling of the classes."""
     rng = np.random.default_rng(0)
     n, p = 6000, 400
     X = rng.standard_normal((n, p))
@@ -153,10 +151,9 @@ def test_nominal_multiclass_is_relabel_invariant():
     cls = (2 * (s1 > 0) + (s2 > 0)).astype(int)  # 0..3, nominal
     operands = {ia, ib, ic, idd}
 
-    # Recall of the operands must be STABLE across relabelings -- the bug (squaring class codes) made it swing
-    # 0.12-0.88 (std 0.25) with the arbitrary integer per class. The one-hot score uses only the PARTITION
-    # 1[y==c], never the label value, so recall is invariant (up to float summation-order noise on boundary
-    # ties). recall = fraction of the 4 operands in the top-250.
+    # Recall of the operands must be STABLE across relabelings -- the bug (squaring class codes) made it swing 0.12-0.88 (std 0.25) with the arbitrary integer per
+    # class. The one-hot score uses only the PARTITION 1[y==c], never the label value, so recall is invariant (up to float summation-order noise on boundary ties).
+    # recall = fraction of the 4 operands in the top-250.
     def _recall_top(y_):
         """Recall top."""
         top = set(np.argsort(second_moment_propensity(X, y_))[::-1][:250])
@@ -233,9 +230,8 @@ def _score_tolerance() -> "tuple[float, float]":
     ],
 )
 def test_kernel_variants_match_per_class_loop_reference(backend, nclasses):
-    """Every dispatcher backend (numpy/numba/cupy GEMM) must reproduce the original per-class-loop
-    reference score to float precision AND give the identical descending ranking -- the kernel
-    optimization is a pure speedup, never a behavior change. cupy/numba skip cleanly if unavailable."""
+    """Every dispatcher backend (numpy/numba/cupy GEMM) must reproduce the original per-class-loop reference score to float precision AND give the identical descending
+    ranking -- the kernel optimization is a pure speedup, never a behavior change. cupy/numba skip cleanly if unavailable."""
     if backend == "cupy":
         pytest.importorskip("cupy")
     if backend == "numba":
@@ -271,10 +267,9 @@ def test_second_moment_uses_kernel_and_matches_loop_end_to_end():
 
 
 def test_fused_recall_floor_at_realistic_leakage():
-    """The fused criterion (2nd-moment + marginal + gbm split-frequency rank-fusion) must recover the
-    planted pure-pair operands into the top-250 at L=0.1 at least as well as plain 2nd-moment, and clear a
-    real floor. LightGBM is required for the gbm ingredient -- skip cleanly if absent (then fusion degrades
-    to 2nd-moment+marginal and the >= comparison still holds)."""
+    """The fused criterion (2nd-moment + marginal + gbm split-frequency rank-fusion) must recover the planted pure-pair operands into the top-250 at L=0.1 at least as
+    well as plain 2nd-moment, and clear a real floor. LightGBM is required for the gbm ingredient -- skip cleanly if absent (then fusion degrades to
+    2nd-moment+marginal and the >= comparison still holds)."""
     sm_r, fz_r = [], []
     for seed in (0, 1, 2):
         X, y, ops = _make_frame(P, seed, leak=0.1)
@@ -298,9 +293,8 @@ def test_fused_criterion_routes_through_top_k():
 
 
 def test_auto_picks_fused_when_small():
-    """The default "auto" criterion escalates to the high-recall ``fused`` when one LightGBM fit over the
-    candidate columns is predicted affordable (small/moderate p). Predictor is monkeypatched so the gate is
-    deterministic and fast -- no real fit is run."""
+    """The default "auto" criterion escalates to the high-recall ``fused`` when one LightGBM fit over the candidate columns is predicted affordable (small/moderate p).
+    Predictor is monkeypatched so the gate is deterministic and fast -- no real fit is run."""
     import mlframe.feature_selection.filters._fe_interaction_prerank as m
     import mlframe.feature_selection.filters._fe_interaction_prerank_kernels as k
 
@@ -337,9 +331,8 @@ def test_auto_picks_second_moment_when_wide():
 
 
 def test_budget_from_max_runtime_mins_honored():
-    """The threaded ``budget_seconds`` (derived from MRMR's max_runtime_mins * 60) bounds the auto gate: a
-    fixed predicted fit time flips fused<->second_moment as the budget crosses it. Predictor monkeypatched
-    so the only varying input is the budget."""
+    """The threaded ``budget_seconds`` (derived from MRMR's max_runtime_mins * 60) bounds the auto gate: a fixed predicted fit time flips fused<->second_moment as the
+    budget crosses it. Predictor monkeypatched so the only varying input is the budget."""
     import mlframe.feature_selection.filters._fe_interaction_prerank as m
     import mlframe.feature_selection.filters._fe_interaction_prerank_kernels as k
 
@@ -360,9 +353,8 @@ def test_budget_from_max_runtime_mins_honored():
 
 
 def test_explicit_zero_budget_forces_cheap_path():
-    """P0/Low-4 (2026-06-19): an EXPLICIT non-positive budget (max_runtime_mins=0 -> 0s) means 'no time' and
-    must force the cheap second_moment, NOT collapse to the soft default and run the expensive gbm fit. Only
-    budget_seconds=None falls back to the soft default."""
+    """P0/Low-4 (2026-06-19): an EXPLICIT non-positive budget (max_runtime_mins=0 -> 0s) means 'no time' and must force the cheap second_moment, NOT collapse to the
+    soft default and run the expensive gbm fit. Only budget_seconds=None falls back to the soft default."""
     import mlframe.feature_selection.filters._fe_interaction_prerank as m
     import mlframe.feature_selection.filters._fe_interaction_prerank_kernels as k
 
@@ -404,15 +396,13 @@ def test_gate_is_hw_calibrated_not_magic_constant():
 
 
 def test_auto_recall_matches_fused_small_and_second_moment_wide():
-    """auto must DELIVER the recall of the criterion it selects: fused recall (~0.92) when it picks fused on a
-    small frame, second_moment recall (~0.88) when it picks second_moment on a wide frame. Predictor is
-    monkeypatched to force each branch deterministically (no real wide fit).
+    """auto must DELIVER the recall of the criterion it selects: fused recall (~0.92) when it picks fused on a small frame, second_moment recall (~0.88) when it picks
+    second_moment on a wide frame. Predictor is monkeypatched to force each branch deterministically (no real wide fit).
 
-    This pins CODE-PATH equivalence (auto's dispatch reproduces the explicit-criterion selection exactly, on
-    whatever data it's handed) rather than a statistical recall claim -- the property holds by construction
-    for any single seed, so one seed per regime is as conclusive as three; only the seed count was cut (not
-    N/P/top_k, which stay at the file's real recall-bearing scale) to avoid paying for 3 redundant real
-    LightGBM fits (the ``fused`` branch) that don't add coverage.
+    This pins CODE-PATH equivalence (auto's dispatch reproduces the explicit-criterion selection exactly, on whatever data it's handed) rather than a statistical
+    recall claim -- the property holds by construction for any single seed, so one seed per regime is as conclusive as three; only the seed count was cut (not
+    N/P/top_k, which stay at the file's real recall-bearing scale) to avoid paying for 3 redundant real LightGBM fits (the ``fused`` branch) that don't add
+    coverage.
     """
     import mlframe.feature_selection.filters._fe_interaction_prerank as m
     import mlframe.feature_selection.filters._fe_interaction_prerank_kernels as k
@@ -440,15 +430,12 @@ def test_auto_recall_matches_fused_small_and_second_moment_wide():
 
 
 def test_high_card_nominal_target_not_squared_relabel_invariant():
-    """Low-3 (2026-06-19): a >64-class NOMINAL (integer-coded) target must NOT take the continuous moment path
-    (which squares arbitrary codes); it is one-hot-bucketed to the top-64 classes and stays relabel-invariant.
-    Only a genuine FLOAT regression target takes the moment path."""
+    """Low-3 (2026-06-19): a >64-class NOMINAL (integer-coded) target must NOT take the continuous moment path (which squares arbitrary codes); it is one-hot-bucketed
+    to the top-64 classes and stays relabel-invariant. Only a genuine FLOAT regression target takes the moment path."""
     rng = np.random.default_rng(0)
-    # n bumped 6000->15000 (2026-08-21): CI (py3.9, likely a different BLAS/summation-order than
-    # local) measured Jaccard 0.87 against the 0.9 floor -- under the "wild 0.12-0.88 swing" the
-    # squared-codes bug this test guards against produces, so not that regression, but close enough
-    # to the floor that ordinary cross-platform float-summation noise at the top-100 cutoff boundary
-    # can tip it under. More rows narrows that boundary-tie noise without touching what's tested.
+    # n bumped 6000->15000 (2026-08-21): CI (py3.9, likely a different BLAS/summation-order than local) measured Jaccard 0.87 against the 0.9 floor -- under the "wild
+    # 0.12-0.88 swing" the squared-codes bug this test guards against produces, so not that regression, but close enough to the floor that ordinary cross-platform
+    # float-summation noise at the top-100 cutoff boundary can tip it under. More rows narrows that boundary-tie noise without touching what's tested.
     n, p = 15_000, 300
     X = rng.standard_normal((n, p))
     ia, ib = 10, 200

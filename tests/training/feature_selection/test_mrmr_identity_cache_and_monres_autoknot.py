@@ -101,11 +101,8 @@ class TestMRMRIdentityCache:
         """When prior fit was identity AND ``mrmr_skip_when_prior_was_identity=True``, the second fit on the SAME X with a different y returns identity output in O(microseconds), not O(seconds).
 
         Note: requires ``mrmr_identity_cache_include_y=False`` to test the
-        "skip regardless of y" path. With the new default
-        ``mrmr_identity_cache_include_y=True`` the cache key would compose
-        (X_fp, y_fp); a different y would miss the cache and a real fit
-        would run. The y-inclusion case is covered by
-        ``TestIdentityCacheYFingerprintOption`` below.
+        "skip regardless of y" path. With the new default ``mrmr_identity_cache_include_y=True`` the cache key would compose (X_fp, y_fp); a different y would miss the
+        cache and a real fit would run. The y-inclusion case is covered by ``TestIdentityCacheYFingerprintOption`` below.
         """
         rng = np.random.default_rng(7)
         n = 500
@@ -124,17 +121,15 @@ class TestMRMRIdentityCache:
             verbose=0,
             mrmr_skip_when_prior_was_identity=True,
             mrmr_identity_cache_include_y=False,  # override new default to test X-only-fp short-circuit
-            # Disable the y-correlation safety gate so the X-only short-circuit fires regardless of y.
-            # y1/y2 are independent normals (~0 corr); with the default gate (0.5) an uncorrelated target
-            # is deliberately refused (that safety behaviour is covered separately). This test exercises
-            # the pure X-fingerprint short-circuit performance path, which the 0.0 threshold selects.
+            # Disable the y-correlation safety gate so the X-only short-circuit fires regardless of y. y1/y2 are independent normals (~0 corr); with the default gate (0.5) an
+            # uncorrelated target is deliberately refused (that safety behaviour is covered separately). This test exercises the pure X-fingerprint short-circuit performance
+            # path, which the 0.0 threshold selects.
             mrmr_identity_cache_ycorr_threshold=0.0,
         )
         # Pre-populate cache as if a previous fit returned identity, under the key this selector would look up.
         _MRMR_IDENTITY_FP_CACHE[_mrmr_identity_cache_key(m, X, y2)] = True
-        # The shortcut exists to skip ``_fit_impl`` entirely, so assert it is never entered rather than
-        # timing the call. A 0.5s budget is a claim about the host: the nightly coverage job traces every
-        # line, and a contended worker multiplies per-call overhead severalfold, on code that is correct.
+        # The shortcut exists to skip ``_fit_impl`` entirely, so assert it is never entered rather than timing the call. A 0.5s budget is a claim about the host: the
+        # nightly coverage job traces every line, and a contended worker multiplies per-call overhead severalfold, on code that is correct.
         entered = []
         real_fit_impl = type(m)._fit_impl
 
@@ -198,20 +193,15 @@ class TestMonresAutoKnotTuning:
 
 
 class TestIdentityCacheCellContentDifferentiation:
-    """The X-fingerprint now hashes column NAMES + n_rows + dtypes PLUS a
-    10-cell evenly-spaced content sample per column, so two frames with
-    identical schema but different cell values produce DIFFERENT
-    fingerprints. The schema-only behaviour was a documented earlier
-    trade-off that allowed legitimate same-X-different-y re-fits to hit
-    the cache slot wrongly; the content-sample addition closes that
-    leak. Pre-change docstring at ``_mrmr_compute_x_fingerprint``:
+    """The X-fingerprint now hashes column NAMES + n_rows + dtypes PLUS a 10-cell evenly-spaced content sample per column, so two frames with identical schema but
+    different cell values produce DIFFERENT fingerprints. The schema-only behaviour was a documented earlier trade-off that allowed legitimate same-X-different-y
+    re-fits to hit the cache slot wrongly; the content-sample addition closes that leak. Pre-change docstring at ``_mrmr_compute_x_fingerprint``:
     "10 evenly-spaced positions, rounded float repr, O(1) per column".
     """
 
     def test_same_structure_different_values_DO_NOT_collide(self) -> None:
-        """Two DataFrames with identical schema but different cell values
-        MUST produce DIFFERENT X-fingerprints. The 10-cell content sample
-        in ``_mrmr_compute_x_fingerprint`` differentiates them."""
+        """Two DataFrames with identical schema but different cell values MUST produce DIFFERENT X-fingerprints. The 10-cell content sample in
+        ``_mrmr_compute_x_fingerprint`` differentiates them."""
         df_a = pd.DataFrame(
             {
                 "a": np.array([1.0, 2.0, 3.0], dtype=np.float32),
@@ -230,17 +220,13 @@ class TestIdentityCacheCellContentDifferentiation:
 
 
 class TestIdentityCacheYFingerprintOption:
-    """``mrmr_identity_cache_include_y=True`` (the post-2026-05-20 default)
-    adds a y-fingerprint to the cache key so legitimately distinct
-    targets on same X get separate slots. The earlier default was
-    ``False`` (schema-only collision was allowed); flipped to ``True``
-    after the cell-content-sample upgrade because it became cheap to
-    discriminate."""
+    """``mrmr_identity_cache_include_y=True`` (the post-2026-05-20 default) adds a y-fingerprint to the cache key so legitimately distinct targets on same X get
+    separate slots. The earlier default was ``False`` (schema-only collision was allowed); flipped to ``True`` after the cell-content-sample upgrade because it
+    became cheap to discriminate."""
 
     def test_default_y_inclusion_on(self) -> None:
-        """Default was flipped True 2026-05-20 -- y now contributes to
-        the cache key by default to prevent same-X-different-y
-        cache hits returning stale identity output."""
+        """Default was flipped True 2026-05-20 -- y now contributes to the cache key by default to prevent same-X-different-y cache hits returning stale identity
+        output."""
         m = MRMR()
         assert m.mrmr_identity_cache_include_y is True
 
@@ -311,11 +297,8 @@ class TestIdentityCacheThreadSafe:
             assert k in _MRMR_IDENTITY_FP_CACHE
 
     def test_lock_serialises_same_key_read_modify_write(self) -> None:
-        """MEDIUM#10 2026-05-18: REAL contention test - 8 threads x 1000
-        iterations all doing read-modify-write on the SAME key under the
-        lock. Without the lock, racing read-then-write would lose
-        updates and the final count would be < 8000. With the lock, the
-        critical section is atomic and the final count equals 8000.
+        """MEDIUM#10 2026-05-18: REAL contention test - 8 threads x 1000 iterations all doing read-modify-write on the SAME key under the lock. Without the lock, racing
+        read-then-write would lose updates and the final count would be < 8000. With the lock, the critical section is atomic and the final count equals 8000.
         """
         import threading
 

@@ -165,8 +165,7 @@ def test_init_sig_cache_weakkey_clears_on_class_gc():
 def test_init_sig_cache_no_id_recycle_collision():
     """Two distinct classes that share an id() (after GC) must NOT cross-cache.
 
-    This is the bug the WeakKeyDictionary fix prevents: id()-keyed caching could
-    return the wrong signature if a recycled id collided with a newly-built shim class.
+    This is the bug the WeakKeyDictionary fix prevents: id()-keyed caching could return the wrong signature if a recycled id collided with a newly-built shim class.
     """
     import gc
     from mlframe.training.core._phase_train_one_target import _cached_init_params

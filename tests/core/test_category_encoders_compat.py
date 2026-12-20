@@ -1,10 +1,8 @@
 """Tests for ``mlframe.core.category_encoders_compat.ensure_category_encoders_sklearn_tags_shim``.
 
-Previously had zero test coverage despite being a fragile, version-gated monkeypatch of category-encoders'
-sklearn tag machinery, called from two production sites (feature_selection/optbinning.py and
-training/core/_setup_helpers.py). Exercises the actual installed category_encoders/sklearn on this machine
-(not mocked) end-to-end, plus the idempotency and version-gating logic via monkeypatching the module's
-private ``_PATCHED`` flag and ``sklearn.__version__``.
+Previously had zero test coverage despite being a fragile, version-gated monkeypatch of category-encoders' sklearn tag machinery, called from two production
+sites (feature_selection/optbinning.py and training/core/_setup_helpers.py). Exercises the actual installed category_encoders/sklearn on this machine (not
+mocked) end-to-end, plus the idempotency and version-gating logic via monkeypatching the module's private ``_PATCHED`` flag and ``sklearn.__version__``.
 """
 
 from __future__ import annotations
@@ -90,9 +88,8 @@ class TestVersionGating:
 
 
 class TestPatchingBehaviorOnThisEnvironment:
-    """Exercises the real patch path against whatever category_encoders/sklearn versions are actually
-    installed here -- skips itself when the installed category-encoders already natively defines
-    __sklearn_tags__ (the shim documents itself as a no-op in that case)."""
+    """Exercises the real patch path against whatever category_encoders/sklearn versions are actually installed here -- skips itself when the installed
+    category-encoders already natively defines __sklearn_tags__ (the shim documents itself as a no-op in that case)."""
 
     def _already_native(self) -> bool:
         """True when the installed category-encoders defines __sklearn_tags__ natively (shim would no-op)."""
@@ -101,9 +98,8 @@ class TestPatchingBehaviorOnThisEnvironment:
         return "__sklearn_tags__" in vars(ce_utils.BaseEncoder)
 
     def test_patches_base_encoder_when_not_already_native(self):
-        """After a real call (sklearn>=1.6 assumed on this dev/CI environment), BaseEncoder gains its own
-        __sklearn_tags__ in __dict__ -- unless the installed category-encoders already provides it, in
-        which case the shim is correctly a no-op and this assertion is skipped."""
+        """After a real call (sklearn>=1.6 assumed on this dev/CI environment), BaseEncoder gains its own __sklearn_tags__ in __dict__ -- unless the installed
+        category-encoders already provides it, in which case the shim is correctly a no-op and this assertion is skipped."""
         if self._already_native():
             pytest.skip("installed category-encoders already defines __sklearn_tags__ natively")
         major, minor = (int(p) for p in sklearn.__version__.split(".")[:2])
@@ -115,9 +111,8 @@ class TestPatchingBehaviorOnThisEnvironment:
         assert "__sklearn_tags__" in vars(ce_utils.BaseEncoder)
 
     def test_fit_transform_does_not_raise_attributeerror(self):
-        """The concrete regression this shim exists to fix: fit_transform on a category-encoders encoder
-        must not raise AttributeError about a missing __sklearn_tags__ on the broken cooperative super()
-        chain, regardless of whether the shim was needed (idempotent either way)."""
+        """The concrete regression this shim exists to fix: fit_transform on a category-encoders encoder must not raise AttributeError about a missing __sklearn_tags__ on
+        the broken cooperative super() chain, regardless of whether the shim was needed (idempotent either way)."""
         cec.ensure_category_encoders_sklearn_tags_shim()
         df, y = _make_df()
         enc = category_encoders.OneHotEncoder(cols=["cat_a"])
@@ -176,15 +171,13 @@ class TestMissingCategoryEncoders:
             return real_import(name, *a, **kw)
 
         monkeypatch.setattr(importlib, "import_module", _raise_for_ce_utils)
-        # ensure_category_encoders_sklearn_tags_shim uses `import category_encoders.utils as ce_utils`
-        # (a plain import statement, not importlib.import_module) -- simulate absence the way Python's
-        # import system actually resolves it: remove the submodule from sys.modules and block re-import
-        # via a meta path finder raising ImportError for exactly this dotted name.
+        # ensure_category_encoders_sklearn_tags_shim uses `import category_encoders.utils as ce_utils` (a plain import statement, not importlib.import_module) -- simulate
+        # absence the way Python's import system actually resolves it: remove the submodule from sys.modules and block re-import via a meta path finder raising
+        # ImportError for exactly this dotted name.
         import sys
 
         class _BlockCEUtils:
-            """Meta-path finder that raises ImportError only for category_encoders.utils, leaving every
-            other import (including category_encoders itself) untouched."""
+            """Meta-path finder that raises ImportError only for category_encoders.utils, leaving every other import (including category_encoders itself) untouched."""
 
             def find_module(self, fullname, path=None):
                 """Claim ownership of category_encoders.utils so its find/load raises; return None otherwise."""

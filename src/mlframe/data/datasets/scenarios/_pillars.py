@@ -1,8 +1,7 @@
 """The four pillars of the feature-selection tests as beds: the published compound, pure noise, parity and conjunction.
 
-Each builder reproduces one pillar's canonical instance from the test modules it was taken from, so a method's
-behaviour here is the behaviour those tests were written to pin down, measured on a bed the arms were not
-tuned against.
+Each builder reproduces one pillar's canonical instance from the test modules it was taken from, so a method's behaviour here is the behaviour those tests were
+written to pin down, measured on a bed the arms were not tuned against.
 
 What is carried over and what is not, stated per pillar because the difference decides what a bed can say:
 
@@ -11,17 +10,13 @@ What is carried over and what is not, stated per pillar because the difference d
   term ``f / 5`` is omitted: the bed's labels are drawn through the calibrated link, which already carries
   irreducible noise. Calibration bisects the link scale to the library's default ceiling, as the Friedman
   beds do, so the structure is the published one and the difficulty is the library's.
-* **Pure noise.** Nine marginal kinds of eight columns each, against an independent binary target. The
-  originals are per-kind frames; here they share one frame, so a method's false discoveries are counted
-  across shapes at once. The original's two extra columns in the categorical and id-like frames are already
-  present as normal columns in the mix, so they are not repeated. The AR(1) and random-walk noise of the
-  four-pillar report is carried by the two temporal beds (``pillar_noise_ar1``, ``pillar_noise_random_walk``), whose
-  columns and target share one serially dependent family.
-* **Three-way parity.** The same family as ``xor3``, at the test module's width of one hundred noise columns,
-  so the bed differs from ``xor3`` by width alone.
-* **Conjunction.** ``A, B, C`` Bernoulli(1/2), the logit ``-1.5 + 2.5 A + 3 A B C`` and one hundred probes, plus
-  fifty proxies per operand. Each proxy is a derived child of its operand at correlation 0.7, so it is a decoy
-  with no path to the label except through its operand.
+* **Pure noise.** Nine marginal kinds of eight columns each, against an independent binary target. The originals are per-kind frames; here they share one frame,
+  so a method's false discoveries are counted across shapes at once. The original's two extra columns in the categorical and id-like frames are already present as
+  normal columns in the mix, so they are not repeated. The AR(1) and random-walk noise of the four-pillar report is carried by the two temporal beds
+  (``pillar_noise_ar1``, ``pillar_noise_random_walk``), whose columns and target share one serially dependent family.
+* **Three-way parity.** The same family as ``xor3``, at the test module's width of one hundred noise columns, so the bed differs from ``xor3`` by width alone.
+* **Conjunction.** ``A, B, C`` Bernoulli(1/2), the logit ``-1.5 + 2.5 A + 3 A B C`` and one hundred probes, plus fifty proxies per operand. Each proxy is a
+  derived child of its operand at correlation 0.7, so it is a decoy with no path to the label except through its operand.
 """
 
 from __future__ import annotations
@@ -177,9 +172,8 @@ def _proxy_weight(rho: float = PROXY_RHO, operand_sd: float = 0.5) -> float:
 def pillar_conjunction_spec(n_noise: int = 100, n_samples: int = 50_000, ceiling: float = 0.85, seed: int = 0) -> DatasetSpec:
     """Return the conjunction pillar: ``logit = -1.5 + 2.5 A + 3 A B C``, fifty proxies per operand, and one hundred probes.
 
-    Each proxy is a derived copy of its operand with correlation 0.7, so the decoys are real structure in the graph: a
-    proxy is a child of its operand and of nothing else. At this width a fixed-K method takes a budget that the fifty
-    proxies of A nearly exhaust, which is the mechanism the bed is built to test.
+    Each proxy is a derived copy of its operand with correlation 0.7, so the decoys are real structure in the graph: a proxy is a child of its operand and of
+    nothing else. At this width a fixed-K method takes a budget that the fifty proxies of A nearly exhaust, which is the mechanism the bed is built to test.
     """
     binary = tuple(FeatureSpec(name=name, family="bernoulli", params={"p": 0.5}, standardize=False) for name in ("A", "B", "C"))
     proxies = tuple(FeatureSpec(name=f"dec{op}_{k}") for op in ("A", "B", "C") for k in range(N_PROXY))

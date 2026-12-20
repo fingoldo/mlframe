@@ -1,9 +1,8 @@
 """Unit: drift-aware rediscovery wiring (``check_and_rediscover`` + the ``on_drift`` hook, G5).
 
-Synthetic drift: the deployed estimator was fit on ``y = base + 0.5*feat``; the drifted stream
-shifts the base distribution and flips the residual relationship, so the monitor alarms. The
-helper must then probe the prior discovery specs and, on a REDISCOVER verdict, run a full
-``discovery.fit`` on the new frame automatically.
+Synthetic drift: the deployed estimator was fit on ``y = base + 0.5*feat``; the drifted stream shifts the base distribution and flips the residual relationship,
+so the monitor alarms. The helper must then probe the prior discovery specs and, on a REDISCOVER verdict, run a full ``discovery.fit`` on the new frame
+automatically.
 """
 
 from __future__ import annotations

@@ -1,11 +1,9 @@
 """biz_value test for ``evaluation.AdversarialValidator``.
 
-The win (via the facade's two composed halves): (1) diagnostic -- when train is a mixture of a majority
-regime and a minority regime that test is drawn entirely from, the adversarial classifier should detect
-strong train/test separability (AUC well above chance) and correctly flag the shifted feature as the top
-importance; (2) fold selection -- validating on the facade's "most test-like" fold should track true test
-performance far more closely than a random validation fold, exactly mirroring
-``build_test_like_validation_fold``'s own biz_value test but exercised through the unified class API.
+The win (via the facade's two composed halves): (1) diagnostic -- when train is a mixture of a majority regime and a minority regime that test is drawn entirely
+from, the adversarial classifier should detect strong train/test separability (AUC well above chance) and correctly flag the shifted feature as the top
+importance; (2) fold selection -- validating on the facade's "most test-like" fold should track true test performance far more closely than a random validation
+fold, exactly mirroring ``build_test_like_validation_fold``'s own biz_value test but exercised through the unified class API.
 """
 
 from __future__ import annotations

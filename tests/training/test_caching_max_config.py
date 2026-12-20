@@ -1,9 +1,7 @@
 """Regression tests for ``TrainingBehaviorConfig.pre_pipeline_cache_max`` (P1).
 
-Pre-fix the cache cap was a hard-coded ``_PRE_PIPELINE_CACHE_MAX = 2``
-constant in ``_pipeline_helpers.py``. Post-fix it lives on the public
-``TrainingBehaviorConfig`` so long-running services with bigger model
-rosters can resize without monkey-patching.
+Pre-fix the cache cap was a hard-coded ``_PRE_PIPELINE_CACHE_MAX = 2`` constant in ``_pipeline_helpers.py``. Post-fix it lives on the public
+``TrainingBehaviorConfig`` so long-running services with bigger model rosters can resize without monkey-patching.
 """
 
 from __future__ import annotations

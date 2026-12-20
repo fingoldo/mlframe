@@ -1,17 +1,12 @@
 """Regression test: the polynom-pair-FE loky workers must be CPU-ONLY.
 
-Root cause (2026-07-05 wellbore diag, 4 GB GTX 1050 Ti): the >=16-pair parallel
-branch of ``run_polynom_pair_fe`` fanned the per-pair search out to loky worker
-PROCESSES. Each worker imported cupy and grabbed its own ~250 MB CUDA context;
-16 contexts (~3.3 GB) nearly filled the card, the workers then blocked on GPU
-allocations, the joblib parent sleep-polled at ~1 core, and the pair search
-STALLED ~2h (seconds-to-minutes expected).
+Root cause (2026-07-05 wellbore diag, 4 GB GTX 1050 Ti): the >=16-pair parallel branch of ``run_polynom_pair_fe`` fanned the per-pair search out to loky worker
+PROCESSES. Each worker imported cupy and grabbed its own ~250 MB CUDA context; 16 contexts (~3.3 GB) nearly filled the card, the workers then blocked on GPU
+allocations, the joblib parent sleep-polled at ~1 core, and the pair search STALLED ~2h (seconds-to-minutes expected).
 
-The fix forces the loky workers CPU-only via a worker ``initializer`` that sets
-``CUDA_VISIBLE_DEVICES=""`` before any cupy import, so no per-worker CUDA context
-is created. These tests pin that mechanism; they FAIL on the pre-fix code, which
-passed ``backend="loky"`` (a bare string) with no initializer (workers touched
-the GPU).
+The fix forces the loky workers CPU-only via a worker ``initializer`` that sets ``CUDA_VISIBLE_DEVICES=""`` before any cupy import, so no per-worker CUDA
+context is created. These tests pin that mechanism; they FAIL on the pre-fix code, which passed ``backend="loky"`` (a bare string) with no initializer (workers
+touched the GPU).
 """
 
 import os
@@ -44,13 +39,10 @@ def test_worker_initializer_disables_cuda():
 def test_pair_search_parallel_uses_cpu_only_loky_backend(monkeypatch):
     """>=16 pairs -> parallel branch must build a LokyBackend with the CUDA-disabling initializer.
 
-    Pre-fix code passed ``backend="loky"`` (str) with no initializer -> this test
-    fails (captured backend is a str, has no initializer to check).
+    Pre-fix code passed ``backend="loky"`` (str) with no initializer -> this test fails (captured backend is a str, has no initializer to check).
 
-    The spy returns an EMPTY result list (not an exception) so the run completes normally: raising here
-    would be caught by ``run_polynom_pair_fe``'s own try/except loky-dispatch-failure fallback
-    (2026-07-10 fix) and silently re-dispatched to the serial path, defeating the capture instead of
-    signalling it.
+    The spy returns an EMPTY result list (not an exception) so the run completes normally: raising here would be caught by ``run_polynom_pair_fe``'s own try/except
+    loky-dispatch-failure fallback (2026-07-10 fix) and silently re-dispatched to the serial path, defeating the capture instead of signalling it.
     """
     captured = {}
 
@@ -72,8 +64,7 @@ def test_pair_search_parallel_uses_cpu_only_loky_backend(monkeypatch):
     cols = list(X.columns)
     classes_y = (rng.random(n) > 0.5).astype(np.int64)
 
-    # >=16 prospective pairs so the parallel branch (threshold=16 inside
-    # run_polynom_pair_fe) fires. C(8,2)=28 pairs.
+    # >=16 prospective pairs so the parallel branch (threshold=16 inside run_polynom_pair_fe) fires. C(8,2)=28 pairs.
     pairs = [(i, j) for i in range(n_cols) for j in range(i + 1, n_cols)]
     assert len(pairs) >= 16
     prospective_pairs = {((i, j), 0.5): None for (i, j) in pairs}

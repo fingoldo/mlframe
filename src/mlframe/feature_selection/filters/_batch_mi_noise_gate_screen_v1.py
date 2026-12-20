@@ -62,19 +62,14 @@ def batch_mi_with_noise_gate_cupy_v1(
 ) -> np.ndarray:
     """CuPy GPU twin of ``batch_mi_with_noise_gate``. BIT-IDENTICAL.
 
-    PRIOR (v1) kernel - kept per the keep-all-kernel-versions rule so it can be
-    re-benched on bigger GPUs. SUPERSEDED on small/consumer cards by
+    PRIOR (v1) kernel - kept per the keep-all-kernel-versions rule so it can be re-benched on bigger GPUs. SUPERSEDED on small/consumer cards by
     ``batch_mi_with_noise_gate_cupy`` (GPU-resident, O(1) transfers per batch).
 
-    bench-note (GTX 1050 Ti, 4GB Pascal cc6.1, n=2407 K=2000 nperm=3): this v1
-    does 1 H2D + 1 D2H PER permutation (cp.asarray(shuffled) + cp.asnumpy(flat)),
-    so a self-profile of MRMR.fit spent 82.7% wall-time here at ~18% GPU-util -
-    transfer/sync-bound. The resident rewrite collapses that to O(1) transfers.
+    bench-note (GTX 1050 Ti, 4GB Pascal cc6.1, n=2407 K=2000 nperm=3): this v1 does 1 H2D + 1 D2H PER permutation (cp.asarray(shuffled) + cp.asnumpy(flat)), so a
+    self-profile of MRMR.fit spent 82.7% wall-time here at ~18% GPU-util - transfer/sync-bound. The resident rewrite collapses that to O(1) transfers.
 
-    GPU work: for the original y and each CPU-shuffled y, compute the joint
-    histogram ``(nbins_k, K_y)`` for every candidate column via a single batched
-    ``cupy.bincount`` over the flattened ``(col_code * K_y + y_code)`` index. The
-    MI is reduced from those INTEGER counts on the CPU via ``_mi_from_counts_cpu``
+    GPU work: for the original y and each CPU-shuffled y, compute the joint histogram ``(nbins_k, K_y)`` for every candidate column via a single batched
+    ``cupy.bincount`` over the flattened ``(col_code * K_y + y_code)`` index. The MI is reduced from those INTEGER counts on the CPU via ``_mi_from_counts_cpu``
     (bit-exact). Raises ``RuntimeError`` if cupy is unavailable.
     """
     if not cupy_available():
@@ -91,35 +86,29 @@ def batch_mi_with_noise_gate_cupy_v1(
     K_y = int(freqs_y.shape[0])
     nbins_arr = np.asarray(factors_nbins, dtype=np.int64)
 
-    # Move the discretized frame to device ONCE (int32). The per-column joint
-    # code is ``col_code * K_y + y_code``; flattening the whole frame lets a
-    # single bincount per shuffled-y collect all columns at once.
+    # Move the discretized frame to device ONCE (int32). The per-column joint code is ``col_code * K_y + y_code``; flattening the whole frame lets a single bincount
+    # per shuffled-y collect all columns at once.
     d_disc = cp.asarray(np.ascontiguousarray(disc_2d, dtype=np.int32))  # (n, K)
     # Column-block offsets so column k occupies counts[k] = bins [off[k], off[k]+nb_k*K_y).
     per_col_size = nbins_arr * K_y  # (K,) joint size per column
     offsets = np.zeros(K + 1, dtype=np.int64)
     offsets[1:] = np.cumsum(per_col_size)
     total_size = int(offsets[K])
-    # PER-CELL INDEX dtype (parallel to the resident kernel): v1 scores ONE y at a time, so
-    # d_base / d_idx are bounded by ``total_size - 1`` - int32 HALVES these (n, K) buffers vs int64 when
-    # that fits (gated -> bit-identical, the bincount indices are the same values). Kept for re-bench
-    # parity with the resident kernel.
+    # PER-CELL INDEX dtype (parallel to the resident kernel): v1 scores ONE y at a time, so d_base / d_idx are bounded by ``total_size - 1`` - int32 HALVES these (n,
+    # K) buffers vs int64 when that fits (gated -> bit-identical, the bincount indices are the same values). Kept for re-bench parity with the resident kernel.
     idx_dtype = cp.int32 if total_size <= 2_147_483_647 else cp.int64
     d_offsets = cp.asarray(offsets[:K].reshape(1, K)).astype(idx_dtype)  # (1, K) broadcastable
 
     # Column index of each cell, broadcast (n, K).
     # global_index[r, k] = offsets[k] + disc[r,k]*K_y + y_code[r]
-    # We build the per-(r,k) base ``offsets[k] + disc[r,k]*K_y`` once, then add
-    # the y-code (which changes per shuffle) before each bincount.
+    # We build the per-(r,k) base ``offsets[k] + disc[r,k]*K_y`` once, then add the y-code (which changes per shuffle) before each bincount.
     d_base = d_offsets + d_disc.astype(idx_dtype) * cp.asarray(K_y, dtype=idx_dtype)  # (n, K) idx_dtype
 
     def _joint_counts_for(y_codes_host: np.ndarray) -> np.ndarray:
-        """Return a host list of (nbins_k, K_y) int64 count matrices for all K cols
-        against ``y_codes_host`` (length n)."""
+        """Return a host list of (nbins_k, K_y) int64 count matrices for all K cols against ``y_codes_host`` (length n)."""
         d_y = cp.asarray(np.ascontiguousarray(y_codes_host, dtype=np.int64)).reshape(n, 1).astype(idx_dtype)
         d_idx = (d_base + d_y).reshape(-1)  # (n*K,) flat global indices (idx_dtype; <= total_size-1)
-        # OPT-D: known-size bincount (skip cupy.bincount's host-sync validations);
-        # byte-identical counts. ``total_size`` is exact, ``d_idx`` non-negative by construction.
+        # OPT-D: known-size bincount (skip cupy.bincount's host-sync validations); byte-identical counts. ``total_size`` is exact, ``d_idx`` non-negative by construction.
         flat = _cupy_bincount_known_size(d_idx, total_size)
         return np.asarray(cp.asnumpy(flat))  # (total_size,) int64 on host
 
@@ -133,8 +122,7 @@ def batch_mi_with_noise_gate_cupy_v1(
         return gate_from_mi_auto(original_mi, [], 0, min_nonzero_confidence)
 
     cy_safe = np.asarray(classes_y_safe)
-    # bench-attempt-rejected (2026-06-07): perm-reduction early-exit (see cupy-v2 path) -
-    # BYTE-IDENTICAL but no scene wall win; keep full reduction + _gate_from_mi.
+    # bench-attempt-rejected (2026-06-07): perm-reduction early-exit (see cupy-v2 path) - BYTE-IDENTICAL but no scene wall win; keep full reduction + _gate_from_mi.
     perm_mis = []
     for i in range(npermutations):
         shuffled = _fisher_yates_shuffle(cy_safe, np.uint64(base_seed), i)

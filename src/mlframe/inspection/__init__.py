@@ -1,7 +1,6 @@
 """Model-agnostic interpretation utilities (PZAD interpretability lecture).
 
-Mirrors ``sklearn.inspection`` for the post-hoc, model-agnostic interpretation primitives that are genuinely
-absent from sklearn. Currently:
+Mirrors ``sklearn.inspection`` for the post-hoc, model-agnostic interpretation primitives that are genuinely absent from sklearn. Currently:
 
     interaction - Friedman & Popescu's H-statistic: how much of a feature PAIR's joint effect on a trained
                   model is non-additive interaction (built on the suite's existing PDP machinery).

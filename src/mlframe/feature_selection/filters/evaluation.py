@@ -18,15 +18,12 @@ from ._numba_utils import _EVALUATE_GAIN_DISK_CACHE  # noqa: F401 -- re-exported
 from .gpu import mi_direct_gpu
 from .info_theory import (
     entropy, merge_vars, mi,
-    # SU normalization dispatcher. ``cmi_or_csu`` reads a thread-local
-    # toggle set by ``MRMR.fit`` when ``mi_normalization='su'``; legacy path
-    # (toggle off) is one extra Python call ahead of njit kernels.
+    # SU normalization dispatcher. ``cmi_or_csu`` reads a thread-local toggle set by ``MRMR.fit`` when ``mi_normalization='su'``; legacy path (toggle off) is one
+    # extra Python call ahead of njit kernels.
     use_su_normalization, use_mi_miller_madow,
-    # JMIM aggregator + BUR weight thread-local toggles
-    # used in evaluate_gain / evaluate_candidate.
+    # JMIM aggregator + BUR weight thread-local toggles used in evaluate_gain / evaluate_candidate.
     use_jmim_aggregator, get_bur_lambda,
-    # setters for re-publishing the toggles into
-    # joblib worker threads.
+    # setters for re-publishing the toggles into joblib worker threads.
     get_relaxmrmr_alpha, get_pid_synergy_bonus, get_cmi_perm_stop, get_cpt_test,
 )
 from .permutation import mi_direct
@@ -49,10 +46,9 @@ def jmim_exponent_discount_only() -> bool:
     """``MLFRAME_JMIM_EXPONENT_DISCOUNT_ONLY``, read on every call."""
     return env_flag("MLFRAME_JMIM_EXPONENT_DISCOUNT_ONLY")
 
-# Observability sink for the JMIM joint-MI cache (see _evaluate_candidates_inner).
-# Each completed JMIM-mode candidate-evaluation appends {"size", "hits"}. Bounded so a long
-# fit cannot grow it without limit. Read by tests / benches to confirm the cache engages;
-# carries no algorithmic meaning and is safe to clear() at any time.
+# Observability sink for the JMIM joint-MI cache (see _evaluate_candidates_inner). Each completed JMIM-mode candidate-evaluation appends {"size", "hits"}. Bounded
+# so a long fit cannot grow it without limit. Read by tests / benches to confirm the cache engages; carries no algorithmic meaning and is safe to clear() at any
+# time.
 from collections import deque as _deque
 _JMIM_CACHE_STATS: "_deque" = _deque(maxlen=4096)
 
@@ -80,7 +76,8 @@ def mrmr_null_signif_alpha() -> float:
 
 def _materialize_var(factors_data, var_idx, factors_nbins, dtype=np.int32):
     """Densely-encode one variable index (or multi-index tuple/array) into a 1-D int column plus its effective cardinality K, via ``merge_vars`` (handles joints + bin
-    pruning identically to the MI kernels). Used only by the research knobs (RelaxMRMR / PID / CMI-perm) whose standalone kernels take materialized columns, not indices."""
+    pruning identically to the MI kernels). Used only by the research knobs (RelaxMRMR / PID / CMI-perm) whose standalone kernels take materialized columns, not indices.
+    """
     idx = np.asarray(var_idx if hasattr(var_idx, "__len__") else [var_idx], dtype=np.int64)
     classes, _freqs, nclasses = merge_vars(
         factors_data=factors_data, vars_indices=idx, var_is_nominal=None,
@@ -120,9 +117,8 @@ def _su_normalize_relevance(direct_gain: float, X, y, factors_data, factors_nbin
         if _denom_su > 1e-12:
             return float(2.0 * direct_gain / _denom_su)
     except Exception:
-        # SU denominator unavailable (degenerate joint) -> keep the raw debiased relevance. Log at DEBUG so a
-        # GENUINE merge_vars/entropy bug (not just a degenerate joint) is diagnosable instead of silently
-        # masked - a swallowed bug here can quietly change which features/interactions get selected.
+        # SU denominator unavailable (degenerate joint) -> keep the raw debiased relevance. Log at DEBUG so a GENUINE merge_vars/entropy bug (not just a degenerate joint)
+        # is diagnosable instead of silently masked - a swallowed bug here can quietly change which features/interactions get selected.
         log_throttle(
             logger, "evaluation_su_normalization_failed", logging.WARNING,
             "evaluation: SU normalization failed; using the raw debiased gain, which is on a different scale than SU-normalised candidates.", exc_info=True,
@@ -130,9 +126,8 @@ def _su_normalize_relevance(direct_gain: float, X, y, factors_data, factors_nbin
     return direct_gain
 
 
-# Candidate bookkeeping helpers (get_candidate_name / should_skip_candidate / handle_best_candidate)
-# carved to _evaluation_candidate.py to keep this file under the 1k-LOC gate; re-imported so every
-# ``from .evaluation import ...`` call site is unchanged.
+# Candidate bookkeeping helpers (get_candidate_name / should_skip_candidate / handle_best_candidate) carved to _evaluation_candidate.py to keep this file under
+# the 1k-LOC gate; re-imported so every ``from .evaluation import ...`` call site is unchanged.
 from ._evaluation_candidate import get_candidate_name, handle_best_candidate, should_skip_candidate  # noqa: F401  (re-export for external callers)
 
 from ._numba_utils_typed_containers import new_unicode_f64_dict
@@ -147,10 +142,9 @@ _GATE_FAILED_MSG = (
 def _exclude_ungated_candidate(cand_idx, partial_gains: dict, expected_gains) -> float:
     """Take a candidate an enabled gate could not evaluate out of this round's ranking; returns its new gain, 0.0.
 
-    The gate either replaces the gain with a score on another scale (RelaxMRMR) or is the test that must pass for the
-    candidate to count at all (the permutation gates). Swallowing its failure left THIS candidate on the raw scale,
-    un-tested, beside candidates that were gated - one greedy ranking over mixed scales. A candidate that could not be
-    checked is not admitted by a check.
+    The gate either replaces the gain with a score on another scale (RelaxMRMR) or is the test that must pass for the candidate to count at all (the permutation
+    gates). Swallowing its failure left THIS candidate on the raw scale, un-tested, beside candidates that were gated - one greedy ranking over mixed scales. A
+    candidate that could not be checked is not admitted by a check.
     """
     if cand_idx in partial_gains:
         _g, _k = partial_gains[cand_idx]
@@ -168,13 +162,9 @@ def _group_leak_without_synergy(X, y, factors_data, factors_nbins, dtype) -> boo
 
 def _apply_bur_bonus(current_gain, direct_gain, selected_vars, factors_data, X, factors_nbins, dtype, cand_idx, partial_gains, expected_gains):
     """Add the BUR additive bonus to ``current_gain`` (and republish it into ``partial_gains``/``expected_gains``) when enabled; returns the updated gain."""
-    # BUR additive bonus (Gao 2022). Off by default
-    # (``bur_lambda`` thread-local = 0.0). When enabled, adds
-    # ``lambda * (I(X; Y) - max_j I(X; X_j))`` to the post-Fleuret score.
-    # ``direct_gain`` already holds ``I(X; Y)``; max-correlation to selected
-    # is computed once per candidate. Cheap because no new MI estimator —
-    # reuses existing ``mi`` njit on multi-index slices. Floored at zero so
-    # a fully-redundant candidate gets zero bonus, not a penalty.
+    # BUR additive bonus (Gao 2022). Off by default (``bur_lambda`` thread-local = 0.0). When enabled, adds ``lambda * (I(X; Y) - max_j I(X; X_j))`` to the
+    # post-Fleuret score. ``direct_gain`` already holds ``I(X; Y)``; max-correlation to selected is computed once per candidate. Cheap because no new MI estimator —
+    # reuses existing ``mi`` njit on multi-index slices. Floored at zero so a fully-redundant candidate gets zero bonus, not a penalty.
     _bur_lambda = get_bur_lambda()
     if _bur_lambda > 0.0 and direct_gain > 0 and selected_vars:
         try:
@@ -185,34 +175,23 @@ def _apply_bur_bonus(current_gain, direct_gain, selected_vars, factors_data, X, 
             if cand_idx in partial_gains:
                 _g, _k = partial_gains[cand_idx]
                 partial_gains[cand_idx] = (float(_g) + bonus, _k)
-            # Publish the BUR-
-            # bonus-inflated gain into ``expected_gains[cand_idx]``
-            # unconditionally. Pre-fix the publish was gated on
+            # Publish the BUR-bonus-inflated gain into ``expected_gains[cand_idx]`` unconditionally. Pre-fix the publish was gated on
             # ``if expected_gains[cand_idx]:`` which:
             #   - raised KeyError on the dict-path stopped_early branch
             #     (line 575-577 only sets expected_gains when fully
             #     evaluated - on stopped_early it stays absent)
             #   - returned 0 (falsy) on the ndarray-path stopped_early
             #     branch, skipping the publish
-            # In both cases ``partial_gains[cand_idx]`` and ``current_gain``
-            # carried the BUR bonus but the dense ranking vector
-            # ``expected_gains`` did not - the confirmation loop's
-            # lexsort then ranked the BUR-bonus winner BELOW peers
-            # whose ``expected_gains`` entries reflected pre-bonus
-            # scores. The bare ``except Exception: pass`` silently
-            # masked the KeyError on dict-path. Drop both the gate
-            # and the bare-except so BUR actually affects ranking and
-            # programming errors surface.
+            # In both cases ``partial_gains[cand_idx]`` and ``current_gain`` carried the BUR bonus but the dense ranking vector ``expected_gains`` did not - the confirmation
+            # loop's lexsort then ranked the BUR-bonus winner BELOW peers whose ``expected_gains`` entries reflected pre-bonus scores. The bare ``except Exception: pass``
+            # silently masked the KeyError on dict-path. Drop both the gate and the bare-except so BUR actually affects ranking and programming errors surface.
             expected_gains[cand_idx] = current_gain
         except (KeyError, IndexError) as _bur_publish_exc:
-            # ``expected_gains`` is preallocated by ``screen_predictors``
-            # before any candidate evaluation, so a missing slot here
-            # would indicate a true invariant break - re-raise.
+            # ``expected_gains`` is preallocated by ``screen_predictors`` before any candidate evaluation, so a missing slot here would indicate a true invariant break -
+            # re-raise.
             raise RuntimeError(f"BUR publish failed for cand_idx={cand_idx}: {_bur_publish_exc!r}") from _bur_publish_exc
         except Exception as _bur_exc:
-            # Real numerical / mi-kernel failures (degenerate joints,
-            # all-NaN slices) stay best-effort: warn and continue rather
-            # than aborting the whole screen.
+            # Real numerical / mi-kernel failures (degenerate joints, all-NaN slices) stay best-effort: warn and continue rather than aborting the whole screen.
             log_throttle(logger, "evaluation_bur_bonus_failed", logging.WARNING, "BUR bonus computation failed silently: %r", _bur_exc)
     return current_gain
 
@@ -222,15 +201,10 @@ def _force_conditional_eval(
     factors_data: np.ndarray, factors_nbins: np.ndarray, dtype: type,
 ) -> bool:
     """True when a zero-direct-gain candidate must still be evaluated for conditional (synergy) gain."""
-    # Synergy candidates can have direct_gain == 0 (pure XOR, parity, etc.: the
-    # marginal MI is zero by construction but the conditional MI given an
-    # already-selected variable surfaces the synergy). When the fleuret-style
-    # complex mode is active (``selected_vars`` non-empty AND
-    # ``use_simple_mode=False``) we MUST still evaluate the conditional gain -
-    # gating on ``direct_gain > 0`` skips exactly the synergy class the
-    # algorithm is supposed to find. The simple-mode path (no conditional MI)
-    # still short-circuits on zero direct gain since there's nothing else to
-    # compute.
+    # Synergy candidates can have direct_gain == 0 (pure XOR, parity, etc.: the marginal MI is zero by construction but the conditional MI given an already-selected
+    # variable surfaces the synergy). When the fleuret-style complex mode is active (``selected_vars`` non-empty AND ``use_simple_mode=False``) we MUST still evaluate
+    # the conditional gain - gating on ``direct_gain > 0`` skips exactly the synergy class the algorithm is supposed to find. The simple-mode path (no conditional MI)
+    # still short-circuits on zero direct gain since there's nothing else to compute.
     _force_cond = selected_vars and not use_simple_mode and str(mrmr_relevance_algo) == "fleuret"
     # A between-group leak (zero within-group relevance, positive global MI) must not take the synergy exemption: its conditional
     # term comes from the between-group structure, not from a within-group partner. A pure synergy operand has zero global MI too.
@@ -255,33 +229,25 @@ def _conditional_gain_step(
     # predictor plus noise has real value zero - I(X; Y | Z) alone still gives significant impact. Summing I(X, Z) over Zs reveals it shares all
     # knowledge with the rest and has no value alone, but that requires all real factors already in S; otherwise 'connected-to-all' trash dominates.
     # Solution: compute sum(X, Z) not only when adding Z, but repeat for all Zs once a new X is added - some Zs may become useless after.
-    # P2 FIX: the (current_gain, last_checked_k) cross-step resume is only VALID
-    # when newly-selected vars APPEND to the end of the combination sequence - true at the
-    # default max_veteranes_interactions_order == 1 (a new singleton appends at the tail), but
-    # NOT at order >= 2, where growing selected_vars inserts the new singleton in the MIDDLE of
-    # the global k-sequence. Resuming from a stale last_checked_k then SKIPS measuring the new
-    # var's redundancy against the candidate, so a feature fully redundant with the
-    # most-recently-selected var could survive. For order >= 2 evaluate from scratch (re-min over
-    # ALL combinations incl. the new ones); order == 1 keeps the byte-identical resume optimisation.
-    # S-F4: the early-exit + resume below assume the stored partial gain is a running MIN (a monotone lower
-    # bound). That holds for the standard MRMR min-redundancy objective, but NOT when
-    # ``extra_knowledge_multipler > 0``: evaluate_gain then flips to positive_mode = MAX over Z of the
-    # extra-knowledge term, so a later Z (or a newly-selected var) can yield a HIGHER score. The
-    # ``_stored_gain <= best_gain -> return`` would wrongly prune a candidate whose best synergy is with a
-    # newly-added var, and positive_mode is reset each entry (not persisted across resume calls). Re-evaluate
-    # from scratch on the extra-knowledge path (perf cost only; the knob is off by default, -1.0). No-op on
-    # the default path, which keeps the byte-identical resume optimisation.
+    # P2 FIX: the (current_gain, last_checked_k) cross-step resume is only VALID when newly-selected vars APPEND to the end of the combination sequence - true at the
+    # default max_veteranes_interactions_order == 1 (a new singleton appends at the tail), but NOT at order >= 2, where growing selected_vars inserts the new
+    # singleton in the MIDDLE of the global k-sequence. Resuming from a stale last_checked_k then SKIPS measuring the new var's redundancy against the candidate, so a
+    # feature fully redundant with the most-recently-selected var could survive. For order >= 2 evaluate from scratch (re-min over ALL combinations incl. the new
+    # ones); order == 1 keeps the byte-identical resume optimisation.
+    # S-F4: the early-exit + resume below assume the stored partial gain is a running MIN (a monotone lower bound). That holds for the standard MRMR min-redundancy
+    # objective, but NOT when ``extra_knowledge_multipler > 0``: evaluate_gain then flips to positive_mode = MAX over Z of the extra-knowledge term, so a later Z (or
+    # a newly-selected var) can yield a HIGHER score. The ``_stored_gain <= best_gain -> return`` would wrongly prune a candidate whose best synergy is with a
+    # newly-added var, and positive_mode is reset each entry (not persisted across resume calls). Re-evaluate from scratch on the extra-knowledge path (perf cost
+    # only; the knob is off by default, -1.0). No-op on the default path, which keeps the byte-identical resume optimisation.
     if cand_idx in partial_gains and not (extra_knowledge_multipler > 0):
         _stored_gain, _stored_k = partial_gains[cand_idx]
-        # EARLY-EXIT is safe at ANY interactions_order: the stored partial gain is a running MIN
-        # over the combinations checked so far, so the FINAL gain (min over MORE combinations) can
-        # only be <= it. If the partial is already <= best_gain this candidate cannot win -> return.
+        # EARLY-EXIT is safe at ANY interactions_order: the stored partial gain is a running MIN over the combinations checked so far, so the FINAL gain (min over MORE
+        # combinations) can only be <= it. If the partial is already <= best_gain this candidate cannot win -> return.
         if best_gain is not None and (_stored_gain <= best_gain):
             return _stored_gain, sink_reasons, True
-        # RESUME (continue from last_checked_k) is only valid at order < 2, where a newly-selected
-        # var APPENDS at the tail of the combination sequence. At order >= 2 the new singleton
-        # inserts in the MIDDLE, so a stale last_checked_k would skip measuring its redundancy
-        # against the candidate -> re-evaluate from scratch (re-min over ALL combinations).
+        # RESUME (continue from last_checked_k) is only valid at order < 2, where a newly-selected var APPENDS at the tail of the combination sequence. At order >= 2 the
+        # new singleton inserts in the MIDDLE, so a stale last_checked_k would skip measuring its redundancy against the candidate -> re-evaluate from scratch (re-min
+        # over ALL combinations).
         if max_veteranes_interactions_order < 2:
             current_gain, last_checked_k = _stored_gain, _stored_k
         else:
@@ -291,15 +257,10 @@ def _conditional_gain_step(
         current_gain = LARGE_CONST
         last_checked_k = -1
 
-    # The @njit evaluate_gain types the JMIM-cache ``in`` check
-    # unconditionally (even when use_jmim is off), so it needs a REAL numba
-    # typed dict + a real counter array, never None. Callers that do not
-    # thread a shared cache (e.g. the serial/parallel _confirm_predictor
-    # path) leave these None; self-provision a fresh per-call typed dict +
-    # zeroed counter here so the kernel always type-checks. A fresh local
-    # dict gives within-call memoisation only (the cross-round reuse needs
-    # the driver to thread a shared dict, mirroring cached_cond_MIs) and is
-    # purely local => never leaks onto an instance / breaks pickle.
+    # The @njit evaluate_gain types the JMIM-cache ``in`` check unconditionally (even when use_jmim is off), so it needs a REAL numba typed dict + a real counter
+    # array, never None. Callers that do not thread a shared cache (e.g. the serial/parallel _confirm_predictor path) leave these None; self-provision a fresh
+    # per-call typed dict + zeroed counter here so the kernel always type-checks. A fresh local dict gives within-call memoisation only (the cross-round reuse needs
+    # the driver to thread a shared dict, mirroring cached_cond_MIs) and is purely local => never leaks onto an instance / breaks pickle.
     if cached_jmim_MIs is None:
         cached_jmim_MIs = new_unicode_f64_dict()
     if jmim_hit_counter is None:
@@ -315,15 +276,11 @@ def _conditional_gain_step(
         best_gain=best_gain,
         factors_data=factors_data,
         factors_nbins=factors_nbins,
-        # np.array(...), not the raw list: evaluate_gain is @njit and this function's own
-        # docstring/type hint already say `selected_vars: np.ndarray` -- a plain Python
-        # list slipping through here as-is gets numba's "reflected list" typing (silently
-        # accepted, no error, since numba infers from the runtime value not the type hint),
-        # which fires a NumbaPendingDeprecationWarning on every call (152 occurrences in one
-        # CI run's warning summary) and will stop working once numba removes reflected-list
-        # support. `selected_vars` (the plain list) is still used unconverted below for its
-        # own O(1)-membership-set/iteration needs -- this only converts the copy fed to the
-        # njit kernel.
+        # np.array(...), not the raw list: evaluate_gain is @njit and this function's own docstring/type hint already say `selected_vars: np.ndarray` -- a plain Python
+        # list slipping through here as-is gets numba's "reflected list" typing (silently accepted, no error, since numba infers from the runtime value not the type
+        # hint), which fires a NumbaPendingDeprecationWarning on every call (152 occurrences in one CI run's warning summary) and will stop working once numba removes
+        # reflected-list support. `selected_vars` (the plain list) is still used unconverted below for its own O(1)-membership-set/iteration needs -- this only converts
+        # the copy fed to the njit kernel.
         selected_vars=np.array(selected_vars, dtype=np.int64) if selected_vars else np.empty(0, dtype=np.int64),
         mrmr_relevance_algo=mrmr_relevance_algo,
         mrmr_redundancy_algo=mrmr_redundancy_algo,
@@ -367,14 +324,11 @@ def _apply_relax_gate(
             from ._relaxmrmr_3d import relax_mrmr_score
 
             (x_col, k_x), (y_col, k_y), (sel_cols, sel_nbins) = knob_columns()
-            # y_col/k_y and every selected column's materialize_var result depend only on (y,
-            # factors_data, factors_nbins, dtype, selected_vars) - NOT on the candidate X - and
-            # selected_vars is stable across the caller's per-candidate workload loop within one
-            # greedy iteration, so the caller (_evaluate_candidates_inner) hoists and passes these
-            # once per iteration instead of every candidate rebuilding them from scratch. Falls back
-            # to the identical inline computation when called standalone (e.g. unit tests / direct
-            # callers) that don't pass the precomputed values.
-            # The hoisted path has already range-checked y and the selected set for this round; the standalone fallback above has not.
+            # y_col/k_y and every selected column's materialize_var result depend only on (y, factors_data, factors_nbins, dtype, selected_vars) - NOT on the candidate X -
+            # and selected_vars is stable across the caller's per-candidate workload loop within one greedy iteration, so the caller (_evaluate_candidates_inner) hoists and
+            # passes these once per iteration instead of every candidate rebuilding them from scratch. Falls back to the identical inline computation when called standalone
+            # (e.g. unit tests / direct callers) that don't pass the precomputed values. The hoisted path has already range-checked y and the selected set for this round; the
+            # standalone fallback above has not.
             _prechecked = bool(knob_cols_cache.get("hoisted"))
             current_gain = float(relax_mrmr_score(x_col, sel_cols, y_col, k_x, sel_nbins, k_y, alpha=_relax_alpha, selected_prechecked=_prechecked))
             if cand_idx in partial_gains:
@@ -473,8 +427,7 @@ def evaluate_candidate(
             current_gain = direct_gain
             expected_gains[cand_idx] = current_gain
     else:
-        # Float (not int) so the no-gain return stays type-consistent with the float
-        # ``direct_gain`` path. The empirical-null debiasing can drive ``direct_gain`` to
+        # Float (not int) so the no-gain return stays type-consistent with the float ``direct_gain`` path. The empirical-null debiasing can drive ``direct_gain`` to
         # exactly 0.0, which now routes a non-synergy candidate through this branch.
         current_gain = 0.0
 
@@ -500,11 +453,10 @@ def evaluate_candidate(
     # concurrency audit: cmi_perm_stop / cpt_test below previously seeded their permutation null
     # SOLELY from ``cand_idx`` (identical across every greedy round for the same candidate). ``selected_vars``
     # - the conditioning set the candidate is actually being tested against - grows every round, so the SAME
-    # candidate re-evaluated against a DIFFERENT (larger) conditioning set drew the IDENTICAL row permutation
-    # every time, understating the true null variance the stopping/p-value decision relies on. Folding a stable
-    # hash of the current ``selected_vars`` content into the seed makes each round's null draw independent of
-    # the others for the same candidate. ``random_seed`` is now also threaded in end-to-end (screen_predictors ->
-    # confirm_predictor -> evaluate_candidate), so the ``random_seed=`` knob actually moves this component's draws.
+    # candidate re-evaluated against a DIFFERENT (larger) conditioning set drew the IDENTICAL row permutation every time, understating the true null variance the
+    # stopping/p-value decision relies on. Folding a stable hash of the current ``selected_vars`` content into the seed makes each round's null draw independent of
+    # the others for the same candidate. ``random_seed`` is now also threaded in end-to-end (screen_predictors -> confirm_predictor -> evaluate_candidate), so the
+    # ``random_seed=`` knob actually moves this component's draws.
     _cmi_cpt_seed = hash(((int(random_seed) if random_seed is not None else 0), int(cand_idx), tuple(sorted(int(v) for v in selected_vars)))) & 0xFFFFFFFF  # audit-exempt: salted_hash_seed -- hash of an int tuple is not salted (only str/bytes are), so the seed is stable
     current_gain = _apply_cmi_perm_stop(current_gain, cand_idx, selected_vars, partial_gains, expected_gains, _knob_columns, _cmi_cpt_seed)
 
@@ -527,12 +479,11 @@ def _evaluate_candidate_candidate_any_good_target(X, cached_confident_MIs, y, fa
         # cached_confident_MIs stores (bootstrapped_gain, confidence) tuples (see confirm_candidate); take the gain. WITHIN one screen_predictors() round, a
         # candidate only lands in cached_confident_MIs AFTER permutation confirmation, at which point its cand_idx is in added_/failed_candidates and
         # should_skip_candidate filters it out before re-entry here. ACROSS rounds this branch is legitimately reachable (seed_caches cross-round threading):
-        # added_/failed_candidates are round-local (their cand_idx indexing is not stable across rounds, since the candidate pool changes shape), so a candidate
-        # confirmed in an earlier round is correctly re-scored here on a later round rather than treated as already-decided. This is proven equivalent by
-        # controlled A/B (seed_caches with vs without cached_confident_MIs threaded: identical selection on the canonical signal/noise fixture) - the
-        # bootstrapped gain still passes the same SU floor-scaling the else-path applies (it is already permutation-confirmed, so it does NOT re-enter the
-        # null-debiasing/significance gate - re-applying that would double-penalise). DEBUG, not WARNING: this is the expected steady-state path for a
-        # multi-round fit, not an anomaly to investigate.
+        # added_/failed_candidates are round-local (their cand_idx indexing is not stable across rounds, since the candidate pool changes shape), so a candidate confirmed
+        # in an earlier round is correctly re-scored here on a later round rather than treated as already-decided. This is proven equivalent by controlled A/B
+        # (seed_caches with vs without cached_confident_MIs threaded: identical selection on the canonical signal/noise fixture) - the bootstrapped gain still passes the
+        # same SU floor-scaling the else-path applies (it is already permutation-confirmed, so it does NOT re-enter the null-debiasing/significance gate - re-applying
+        # that would double-penalise). DEBUG, not WARNING: this is the expected steady-state path for a multi-round fit, not an anomaly to investigate.
         logger.debug(
             "evaluate_candidate: confirmed candidate %s re-entered the cached_confident_MIs branch on a later round; "
             "scoring it through the SU floor-scaling guard.", X,
@@ -559,27 +510,23 @@ def _evaluate_candidate_candidate_any_good_target(X, cached_confident_MIs, y, fa
         elif X in cached_MIs:
             direct_gain = cached_MIs[X]
         else:
-            # XOR-synergy regression fix: use UNANIMOUS-rejection baseline (require ALL perms to beat observed before rejecting). The prior
-            # ``min_nonzero_confidence=1.0`` hardcode + the ``max_failed = max(1, ...)`` floor at permutation.py:348 combined to require ZERO of
-            # ``baseline_npermutations`` (default 2) perms meet/exceed observed - one chance perm killed genuine synergy candidates. For order-2+ tuples with
-            # high joint cardinality (5x5=25 cells), the null distribution has heavy tails and 1/2 perms beating observed is COMMON for legitimately-significant
-            # XOR- family candidates. The middle ground: ``max_failed=npermutations`` means the screen rejects ONLY when ALL baseline perms beat observed. This
-            # kills obvious-noise candidates (where nearly every shuffle matches observed because there's no signal) while letting genuinely-significant
-            # candidates (where most shuffles fall short) through to the strict confirmation test at ``full_npermutations``. Empirically this gives ~30%
-            # baseline reject rate on all-noise and >90% pass rate on signal/synergy.
+            # XOR-synergy regression fix: use UNANIMOUS-rejection baseline (require ALL perms to beat observed before rejecting). The prior ``min_nonzero_confidence=1.0``
+            # hardcode + the ``max_failed = max(1, ...)`` floor at permutation.py:348 combined to require ZERO of ``baseline_npermutations`` (default 2) perms meet/exceed
+            # observed - one chance perm killed genuine synergy candidates. For order-2+ tuples with high joint cardinality (5x5=25 cells), the null distribution has heavy
+            # tails and 1/2 perms beating observed is COMMON for legitimately-significant XOR- family candidates. The middle ground: ``max_failed=npermutations`` means the
+            # screen rejects ONLY when ALL baseline perms beat observed. This kills obvious-noise candidates (where nearly every shuffle matches observed because there's no
+            # signal) while letting genuinely-significant candidates (where most shuffles fall short) through to the strict confirmation test at ``full_npermutations``.
+            # Empirically this gives ~30% baseline reject rate on all-noise and >90% pass rate on signal/synergy.
             _bnp = max(2, int(baseline_npermutations))
-            # The relevance null must MOVE with random_seed. Left at mi_direct's default the baseline drew the
-            # identical permutation for every seed, so a caller varying random_seed to probe selection stability
-            # got a null that never changed - the one component that was supposed to vary. Derived per candidate
-            # so two candidates in the same fit do not share a draw, mirroring the CMI component's own seed.
+            # The relevance null must MOVE with random_seed. Left at mi_direct's default the baseline drew the identical permutation for every seed, so a caller varying
+            # random_seed to probe selection stability got a null that never changed - the one component that was supposed to vary. Derived per candidate so two candidates in
+            # the same fit do not share a draw, mirroring the CMI component's own seed.
             _baseline_seed = hash(((int(random_seed) if random_seed is not None else 0), int(cand_idx))) & 0xFFFFFFFF  # audit-exempt: salted_hash_seed -- hash of an int tuple is not salted (only str/bytes are), so the seed is stable
             if use_gpu:
-                # Wrapped in try/except: this call previously had NO exception handling, unlike
-                # every sibling GPU dispatch point in this codebase (_cmi_cuda.py's circuit breaker, mi_direct's
-                # own internal GPU fastpath try/except) - a single CUDA fault here (driver hiccup, transient OOM,
-                # a poisoned context from an EARLIER unrelated GPU call) would propagate all the way up and crash
-                # the whole MRMR.fit(), not just degrade to CPU for this one candidate. Falls back to the exact
-                # CPU path (same args as the ``else`` branch below) on any failure.
+                # Wrapped in try/except: this call previously had NO exception handling, unlike every sibling GPU dispatch point in this codebase (_cmi_cuda.py's circuit breaker,
+                # mi_direct's own internal GPU fastpath try/except) - a single CUDA fault here (driver hiccup, transient OOM, a poisoned context from an EARLIER unrelated GPU
+                # call) would propagate all the way up and crash the whole MRMR.fit(), not just degrade to CPU for this one candidate. Falls back to the exact CPU path (same args
+                # as the ``else`` branch below) on any failure.
                 try:
                     direct_gain, _, null_mean, p_value = mi_direct_gpu(
                         factors_data,
@@ -595,10 +542,8 @@ def _evaluate_candidate_candidate_any_good_target(X, cached_confident_MIs, y, fa
                         npermutations=_bnp,
                         dtype=dtype,
                         return_null_mean=True,
-                        # Forwarded exactly as both CPU branches below do. Without it `mi_direct_gpu` seeds its
-                        # CuPy permutation Generator from OS entropy, so `null_mean` -- which is subtracted from
-                        # the score that drives selection -- moves run to run and the selected feature set is
-                        # non-deterministic on a CUDA host with `random_seed` pinned.
+                        # Forwarded exactly as both CPU branches below do. Without it `mi_direct_gpu` seeds its CuPy permutation Generator from OS entropy, so `null_mean` -- which is
+                        # subtracted from the score that drives selection -- moves run to run and the selected feature set is non-deterministic on a CUDA host with `random_seed` pinned.
                         base_seed=_baseline_seed,
                     )
                 except Exception as _gpu_exc:
@@ -622,10 +567,9 @@ def _evaluate_candidate_candidate_any_good_target(X, cached_confident_MIs, y, fa
                         return_null_mean=True,
                         base_seed=_baseline_seed,
                     )
-                # SAME significance-gated relevance debiasing as the CPU branch below (audit5-P1). Without it the
-                # GPU path returned RAW plug-in MI, inflating high-cardinality / heavy-tailed / monotone-datetime
-                # / engineered columns above genuine lower-cardinality signal, AND making selection
-                # hardware-dependent (GPU-present hosts selected differently from CPU-only ones).
+                # SAME significance-gated relevance debiasing as the CPU branch below (audit5-P1). Without it the GPU path returned RAW plug-in MI, inflating high-cardinality /
+                # heavy-tailed / monotone-datetime / engineered columns above genuine lower-cardinality signal, AND making selection hardware-dependent (GPU-present hosts
+                # selected differently from CPU-only ones).
                 if p_value >= mrmr_null_signif_alpha():
                     direct_gain = max(0.0, direct_gain - null_mean)
             else:
@@ -655,12 +599,11 @@ def _evaluate_candidate_candidate_any_good_target(X, cached_confident_MIs, y, fa
                 # textbook level (0.05), not a fixture-tuned fraction, and the selection is stable across a wide alpha band because real signal clears p ~ 0 and noise sits at p ~ 1.
                 if p_value >= mrmr_null_signif_alpha():
                     direct_gain = max(0.0, direct_gain - null_mean)
-            # SU-NORMALIZE THE MARGINAL RELEVANCE under mi_normalization='su'. The conditional/redundancy term already uses
-            # conditional_symmetric_uncertainty, but the marginal relevance (the value the min_relevance_gain floor compares against,
-            # and the first-pick score) was left as RAW MI - so a high-cardinality noise column whose raw MI clears the entropy-relative
-            # floor (e.g. 80-level hi_* with MI ~0.11 > 0.16*H(y)=0.111) was admitted even though its SU ~0.044 sits far below. Scale the
-            # debiased relevance by the SU denominator 2/(H(X)+H(Y)) so the floor sees the cardinality-scrubbed score, matching the unit
-            # SU definition. Done only when direct_gain > 0 (a zero stays zero) and the SU toggle is on; legacy path is byte-identical.
+            # SU-NORMALIZE THE MARGINAL RELEVANCE under mi_normalization='su'. The conditional/redundancy term already uses conditional_symmetric_uncertainty, but the
+            # marginal relevance (the value the min_relevance_gain floor compares against, and the first-pick score) was left as RAW MI - so a high-cardinality noise column
+            # whose raw MI clears the entropy-relative floor (e.g. 80-level hi_* with MI ~0.11 > 0.16*H(y)=0.111) was admitted even though its SU ~0.044 sits far below. Scale
+            # the debiased relevance by the SU denominator 2/(H(X)+H(Y)) so the floor sees the cardinality-scrubbed score, matching the unit SU definition. Done only when
+            # direct_gain > 0 (a zero stays zero) and the SU toggle is on; legacy path is byte-identical.
             direct_gain = _su_normalize_relevance(direct_gain, X, y, factors_data, factors_nbins, dtype, freqs_y=freqs_y)
             cached_MIs[X] = direct_gain
     return direct_gain
@@ -738,12 +681,10 @@ def _evaluate_candidate_mi_distinguishable_its_conditional(_cpt_active, selected
     return current_gain
 
 
-# Tier E carve: the candidate-evaluation driver cluster (the batched-GPU cond-MI
-# cache pre-fill + the thread-worker entry points) was moved verbatim to ``_evaluation_driver.py``
-# to bring this module under the 1k-LOC ceiling. Re-exported at the BOTTOM so the sibling's
-# top-level ``from .evaluation import evaluate_candidate, handle_best_candidate, _JMIM_CACHE_STATS``
-# resolves against the already-executed parent body (no circular-import hazard), and the public
-# API of ``mlframe.feature_selection.filters.evaluation`` stays byte-for-byte unchanged.
+# Tier E carve: the candidate-evaluation driver cluster (the batched-GPU cond-MI cache pre-fill + the thread-worker entry points) was moved verbatim to
+# ``_evaluation_driver.py`` to bring this module under the 1k-LOC ceiling. Re-exported at the BOTTOM so the sibling's top-level ``from .evaluation import
+# evaluate_candidate, handle_best_candidate, _JMIM_CACHE_STATS`` resolves against the already-executed parent body (no circular-import hazard), and the public API
+# of ``mlframe.feature_selection.filters.evaluation`` stays byte-for-byte unchanged.
 from ._evaluation_driver import (
     _prefill_cond_MIs_gpu,  # noqa: F401 - re-exported for _confirm_predictor.py
     evaluate_candidates,  # noqa: F401 - re-exported for _mrmr_class.py / mrmr/__init__.py / _confirm_predictor.py / _legacy.py

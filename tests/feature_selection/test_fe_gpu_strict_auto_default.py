@@ -1,9 +1,8 @@
 """Size-gated AUTO default for MLFRAME_FE_GPU_STRICT.
 
-STRICT GPU-resident FE is measured selection-equivalent to the CPU path once n is large (convergence by ~50k) and
-~2.5x faster there. The three-state gate: explicit "1"/"0" force on/off; UNSET (or "auto") engages STRICT only when
-the current fit's row count (set via ``set_auto_fit_n``) is at/above ``MLFRAME_FE_GPU_STRICT_AUTO_MIN_N`` AND a CUDA
-device is usable. Small-n and no-GPU stay on the exact CPU path (byte-identical legacy).
+STRICT GPU-resident FE is measured selection-equivalent to the CPU path once n is large (convergence by ~50k) and ~2.5x faster there. The three-state gate:
+explicit "1"/"0" force on/off; UNSET (or "auto") engages STRICT only when the current fit's row count (set via ``set_auto_fit_n``) is at/above
+``MLFRAME_FE_GPU_STRICT_AUTO_MIN_N`` AND a CUDA device is usable. Small-n and no-GPU stay on the exact CPU path (byte-identical legacy).
 """
 
 import pytest
@@ -117,10 +116,9 @@ def test_clear_resets_context(monkeypatch):
 
 
 # --------------------------------------------------------------------------------------------------
-# Per-call shape gate (2026-07-09 fix). Before this, AUTO forced EVERY dispatch to STRICT for the
-# rest of a >=100k-row fit, including trivially small late-round calls (e.g. p=2 remaining candidates)
-# -- exactly the shape the per-host KTC crossover exists to route back to CPU. Passing n/p additionally
-# requires n*p >= _STRICT_MIN_CALL_WORK before STRICT engages for THAT call.
+# Per-call shape gate (2026-07-09 fix). Before this, AUTO forced EVERY dispatch to STRICT for the rest of a >=100k-row fit, including trivially small late-round
+# calls (e.g. p=2 remaining candidates) -- exactly the shape the per-host KTC crossover exists to route back to CPU. Passing n/p additionally requires n*p >=
+# _STRICT_MIN_CALL_WORK before STRICT engages for THAT call.
 # --------------------------------------------------------------------------------------------------
 
 
@@ -169,12 +167,11 @@ def test_call_work_floor_boundary_matches_constant(monkeypatch):
 
 
 # --------------------------------------------------------------------------------------------------
-# Column-aware fit-level AUTO gate (2026-07-11 fix). The row-only _auto_min_n() threshold (100k) ignored
-# column count entirely -- a wide-but-under-100k-rows fit (real production shape: 79,237 rows x 544 cols,
-# ~43M total elements) stayed on the exact CPU path purely for sitting under an arbitrary row mark, despite
-# clearing the SAME n*p/p work floor a per-call dispatch would need by 40x+. set_auto_fit_n now accepts an
-# optional column count; the AUTO gate engages when EITHER the pure row-count rule holds (unchanged) OR the
-# fit is at/above the validated ~50k convergence floor AND its total (n, p) work clears the per-call floor.
+# Column-aware fit-level AUTO gate (2026-07-11 fix). The row-only _auto_min_n() threshold (100k) ignored column count entirely -- a wide-but-under-100k-rows fit
+# (real production shape: 79,237 rows x 544 cols, ~43M total elements) stayed on the exact CPU path purely for sitting under an arbitrary row mark, despite
+# clearing the SAME n*p/p work floor a per-call dispatch would need by 40x+. set_auto_fit_n now accepts an optional column count; the AUTO gate engages when
+# EITHER the pure row-count rule holds (unchanged) OR the fit is at/above the validated ~50k convergence floor AND its total (n, p) work clears the per-call
+# floor.
 # --------------------------------------------------------------------------------------------------
 
 

@@ -1,8 +1,7 @@
 """RUX-67: both backends must draw the confusion margins as real bar axes, not one of them as tick-label text.
 
-matplotlib built true marginal axes via a subgridspec while plotly folded the same numbers into the tick label
-strings, so one spec produced two visibly different figures -- and only one of them let a reader compare two class
-supports by BAR LENGTH, which is the whole reason the margins are on the figure.
+matplotlib built true marginal axes via a subgridspec while plotly folded the same numbers into the tick label strings, so one spec produced two visibly
+different figures -- and only one of them let a reader compare two class supports by BAR LENGTH, which is the whole reason the margins are on the figure.
 """
 
 from __future__ import annotations

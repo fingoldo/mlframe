@@ -1,6 +1,7 @@
 """False-accept / power study.  usage: exp9_fa.py n target R B seed0
 Family per selector = best over the K=5 base pairs (top plain-mul MI) of: 1-D grid (G=9), closed-form 1-param (ols), closed-form 2-param (ols2), 2-D grid (7x7).
-Delta_s = MI(best shifted candidate) - MI(best preset combo).  Nulls: y-permutation (whole selection re-run) and conditional permutation (within strata of preset-best bin)."""
+Delta_s = MI(best shifted candidate) - MI(best preset combo).  Nulls: y-permutation (whole selection re-run) and conditional permutation (within strata of preset-best bin).
+"""
 
 import functools
 import json

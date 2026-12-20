@@ -1,12 +1,9 @@
-"""Measurement-only bench for joblib site 3: ``_screen_predictors.py:620``'s
-``Parallel(n_jobs=n_workers, backend="threading")`` pool dispatching ``evaluate_candidates``
-(``_evaluation_driver.py:186``) over per-round candidate workloads.
+"""Measurement-only bench for joblib site 3: ``_screen_predictors._screen_predictors_step1_block``'s ``Parallel(n_jobs=n_workers, backend="threading")`` pool dispatching
+``evaluate_candidates`` (``_evaluation_driver.py:186``) over per-round candidate workloads.
 
-Calls the REAL ``screen_predictors`` entry point end-to-end (not a toy stand-in) at
-n_workers=1/2/4, sweeping column count (candidate-pool size) around the realistic
-wellbore-100k initial-column count (~519) at a reduced row count for benchable wall
-time, plus a smaller "one round" scale matching ``tests/feature_selection/test_perf_regression.py``'s
-n=1000/m=10 baseline fixture.
+Calls the REAL ``screen_predictors`` entry point end-to-end (not a toy stand-in) at n_workers=1/2/4, sweeping column count (candidate-pool size) around the
+realistic wellbore-100k initial-column count (~519) at a reduced row count for benchable wall time, plus a smaller "one round" scale matching
+``tests/feature_selection/test_perf_regression.py``'s n=1000/m=10 baseline fixture.
 
 Run: PYTHONPATH=src CUDA_VISIBLE_DEVICES="" python src/mlframe/feature_selection/filters/_benchmarks/bench_joblib_njobs_site3_screen_threading_pool.py
 """

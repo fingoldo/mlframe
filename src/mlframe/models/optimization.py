@@ -35,17 +35,11 @@ from ._optimization_shared import (
     plot_search_state,  # noqa: F401
 )
 
-# _ETRWithStd + MBHOptimizer (~600 lines: ctor param
-# checks, RNG discipline, init sampling, suggest_candidate/submit_evaluations)
-# moved to sibling file _optimization_search.py to drop this file below the
-# 1k-line monolith threshold. Re-imported below so
-# optimize_finite_onedimensional_search_space (further down this file) and
-# existing external callers
-# (`from mlframe.models.optimization import MBHOptimizer`) keep working. The
-# import itself moves to the BOTTOM of this file (after plot_search_state,
-# which the sibling imports back) to avoid a circular partial-import; the one
-# call site below (optimize_finite_onedimensional_search_space) only needs the
-# name resolved by the time it's CALLED, not when it's defined.
+# _ETRWithStd + MBHOptimizer (~600 lines: ctor param checks, RNG discipline, init sampling, suggest_candidate/submit_evaluations) moved to sibling file
+# _optimization_search.py to drop this file below the 1k-line monolith threshold. Re-imported below so optimize_finite_onedimensional_search_space (further down
+# this file) and existing external callers (`from mlframe.models.optimization import MBHOptimizer`) keep working. The import itself moves to the BOTTOM of this
+# file (after plot_search_state, which the sibling imports back) to avoid a circular partial-import; the one call site below
+# (optimize_finite_onedimensional_search_space) only needs the name resolved by the time it's CALLED, not when it's defined.
 
 
 def optimize_finite_onedimensional_search_space(
@@ -98,10 +92,9 @@ def optimize_finite_onedimensional_search_space(
     Once F's values in a few points are computed, surrogate is fit and used to predict F in its entire definition range. Then, the most promising points (
     having the highest predicted values) can be checked directly.
 
-    As surrogate models, can use quantile regressions (namely, one of modern gradient boosting libs that implement it), as they can have a notion of uncertainty.
-    Do we REALLY need only models capable of uncertainty estimates?
-    To internally estimate wellness of surrogate self.model, compares it to the best of the dummy regressors (on the test set).
-    Also allows for early stopping (do we require it? is it useful at all here?).
+    As surrogate models, can use quantile regressions (namely, one of modern gradient boosting libs that implement it), as they can have a notion of uncertainty. Do
+    we REALLY need only models capable of uncertainty estimates? To internally estimate wellness of surrogate self.model, compares it to the best of the dummy
+    regressors (on the test set). Also allows for early stopping (do we require it? is it useful at all here?).
 
     Uses exploration/exploitation modes (controlled by exploitation_probability parameter):
         at exploration step:
@@ -195,6 +188,8 @@ def optimize_finite_onedimensional_search_space(
         if stop:
             break
 
+    if plotting == OptimizationProgressPlotting.Final:
+        optimizer.plot_final()
     return (optimizer.best_candidate, optimizer.best_evaluation), optimizer.evaluated_candidates
 
 
@@ -202,9 +197,8 @@ def _resolve_next_candidate(optimizer: MBHOptimizer, verbose: int) -> tuple:
     """Ask the optimizer for the next candidate; returns ``(candidate, quit_search)`` with the not-ready fallback applied."""
     next_candidate = optimizer.suggest_candidate()
     if next_candidate is NOT_READY:
-        # Surrogate not yet trainable (no evaluations submitted, or all known targets identical).
-        # This is transient, NOT exhaustion -- fall back to any still-unchecked search-space point so
-        # the search keeps producing evaluations instead of terminating early (silent truncation).
+        # Surrogate not yet trainable (no evaluations submitted, or all known targets identical). This is transient, NOT exhaustion -- fall back to any still-unchecked
+        # search-space point so the search keeps producing evaluations instead of terminating early (silent truncation).
         checked = set(optimizer.known_candidates.tolist()) | set(optimizer.suggested_candidates.keys())
         fallback = next((c for c in np.asarray(optimizer.search_space).tolist() if c not in checked), None)
         if fallback is None:
@@ -277,10 +271,8 @@ def _exit_condition_reached(
     return False, ran_out_of_time
 
 
-# _ETRWithStd + MBHOptimizer (~600 lines) moved to sibling file
-# _optimization_search.py to drop this file below the 1k-line monolith threshold; both this module and
-# the sibling import their shared constants/enums/helpers (including plot_search_state) from the leaf
-# ._optimization_shared module instead of from each other, which is what actually avoids the circular
-# partial-import (see that module's docstring). Re-exported here so existing callers
-# (`from mlframe.models.optimization import MBHOptimizer`) keep working.
+# _ETRWithStd + MBHOptimizer (~600 lines) moved to sibling file _optimization_search.py to drop this file below the 1k-line monolith threshold; both this module
+# and the sibling import their shared constants/enums/helpers (including plot_search_state) from the leaf ._optimization_shared module instead of from each other,
+# which is what actually avoids the circular partial-import (see that module's docstring). Re-exported here so existing callers (`from mlframe.models.optimization
+# import MBHOptimizer`) keep working.
 from ._optimization_search import _ETRWithStd, MBHOptimizer  # noqa: F401

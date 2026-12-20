@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from mlframe._finite import all_finite
 
 
 def _standardise(x_tr: np.ndarray, x_va: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
@@ -58,7 +59,8 @@ def cv_loss_columns_device(columns: "list[np.ndarray]", y: np.ndarray, classific
     ``None`` when the batched route does not apply (regression, more than two classes, no usable device, a fold with one class, a fit that does not converge) and the columns are scored one by one.
 
     The fit is the scaled L2 logistic fit of :func:`_direct_cv_loss` (inverse strength 1, intercept unpenalised) run by ``logistic_cv_newton``: one block per column, the train standardization, the Newton
-    iteration to the step tolerance 1e-9 and the validation log-loss all inside the kernel, one launch a fold (about 30 small fits of 100000 rows each took 0.2 s through the host pool)."""
+    iteration to the step tolerance 1e-9 and the validation log-loss all inside the kernel, one launch a fold (about 30 small fits of 100000 rows each took 0.2 s through the host pool).
+    """
     if not classification or not columns:
         return None
     try:
@@ -85,7 +87,7 @@ def cv_loss_columns_device(columns: "list[np.ndarray]", y: np.ndarray, classific
         cols: list = []
         for i, c in enumerate(columns):
             x = _scrub(np.asarray(c, dtype=np.float64)).reshape(-1)  # Intentional float64: the retention gates score float64 columns
-            if x.shape[0] != n or not np.isfinite(x).all() or float(np.std(x)) <= 1e-12:
+            if x.shape[0] != n or not all_finite(x) or float(np.std(x)) <= 1e-12:
                 continue
             usable.append(i)
             cols.append(x)
@@ -126,7 +128,7 @@ def cv_loss(design: np.ndarray, y: np.ndarray, classification: bool, n_folds: in
     x = _scrub(np.asarray(design, dtype=np.float64))  # Intentional float64: the retention gates score float64 columns
     if x.ndim == 1:
         x = x.reshape(-1, 1)
-    if not np.isfinite(x).all() or float(np.std(x)) <= 1e-12:
+    if not all_finite(x) or float(np.std(x)) <= 1e-12:
         return float("inf")
     splits = list(KFold(n_splits=n_folds, shuffle=True, random_state=seed).split(x))
     direct = _direct_cv_loss(x, y, y_enc, classification, _n_classes, splits)

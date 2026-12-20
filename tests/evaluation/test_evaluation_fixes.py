@@ -1,11 +1,9 @@
-"""Regression tests for audits/full_audit_2026-07-21/evaluation.md findings F1-F10, P1a, and proposals
-PR1/PR2/PR4/PR5/PR6/PR7.
+"""Regression tests for audits/full_audit_2026-07-21/evaluation.md findings F1-F10, P1a, and proposals PR1/PR2/PR4/PR5/PR6/PR7.
 
-F8/PR3 (splitting evaluate_estimators into named helpers) was assessed and deferred: it is a 327-line,
-25-parameter, 5-nesting-level function-complexity concern, not a file-size violation (reports.py itself is
-well under the project's 1k-LOC file gate) -- a full extraction carries real regression risk disproportionate
-to a P2 architecture observation with no independent functional bug (F1's rename already makes the concrete
-pos_label bug structurally fixed). No code change; documented here, not silently dropped.
+F8/PR3 (splitting evaluate_estimators into named helpers) was assessed and deferred: it is a 327-line, 25-parameter, 5-nesting-level function-complexity
+concern, not a file-size violation (reports.py itself is well under the project's 1k-LOC file gate) -- a full extraction carries real regression risk
+disproportionate to a P2 architecture observation with no independent functional bug (F1's rename already makes the concrete pos_label bug structurally fixed).
+No code change; documented here, not silently dropped.
 """
 
 from __future__ import annotations
@@ -22,12 +20,10 @@ import pytest
 
 
 def test_f1_pos_label_not_clobbered_across_estimators():
-    """Control-vs-paired comparison: an IDENTICALLY-CONFIGURED estimator evaluated ALONE (where
-    `pos_label` can never be clobbered -- the calibration loop only runs once) must produce the EXACT
-    same classification_report_dict as when evaluated as the SECOND of two estimators. Pre-fix, the
-    first estimator's `for pos_label in range(nclasses):` calibration loop left `pos_label` at
-    `nclasses - 1` (=1) by the time the second estimator's own preds were computed, silently
-    overriding the caller's requested `pos_label=0` for every estimator after the first."""
+    """Control-vs-paired comparison: an IDENTICALLY-CONFIGURED estimator evaluated ALONE (where `pos_label` can never be clobbered -- the calibration loop only runs
+    once) must produce the EXACT same classification_report_dict as when evaluated as the SECOND of two estimators. Pre-fix, the first estimator's `for pos_label in
+    range(nclasses):` calibration loop left `pos_label` at `nclasses - 1` (=1) by the time the second estimator's own preds were computed, silently overriding the
+    caller's requested `pos_label=0` for every estimator after the first."""
     from sklearn.linear_model import LogisticRegression
 
     from mlframe.evaluation.reports import evaluate_estimators
@@ -70,9 +66,8 @@ def test_f1_pos_label_not_clobbered_across_estimators():
 
 
 def test_classification_thresholds_does_not_crash_for_a_classifier():
-    """classification_thresholds is documented (and used by the regressor branch) as a plain list of
-    per-class representative values; the classifier branch fed that list directly to Series.map(),
-    which requires a dict/callable/Series, crashing with TypeError: 'list' object is not callable."""
+    """classification_thresholds is documented (and used by the regressor branch) as a plain list of per-class representative values; the classifier branch fed that
+    list directly to Series.map(), which requires a dict/callable/Series, crashing with TypeError: 'list' object is not callable."""
     from sklearn.linear_model import LogisticRegression
 
     from mlframe.evaluation.reports import evaluate_estimators
@@ -106,11 +101,10 @@ def test_classification_thresholds_does_not_crash_for_a_classifier():
 def test_f2_optimize_group_blend_weight_two_disjoint_groups_applies_cumulatively(monkeypatch):
     """Spy on label_correlation_rerank to confirm the SECOND group's CV search reranks BOTH groups
     (previously-tuned group A included), not just group B in isolation."""
-    # importlib.import_module (not `import X.Y as alias` / `from X import Y as alias`) -- mlframe.evaluation's
-    # own __init__.py imports the FUNCTION `label_correlation_rerank` and binds it as the PACKAGE attribute
-    # `mlframe.evaluation.label_correlation_rerank`, shadowing the submodule at that same attribute path (both
-    # `import a.b.c as x` and `from a.b import c` resolve via attribute traversal, which sees the function, not
-    # the module -- only sys.modules / importlib.import_module reach the real submodule object).
+    # importlib.import_module (not `import X.Y as alias` / `from X import Y as alias`) -- mlframe.evaluation's own __init__.py imports the FUNCTION
+    # `label_correlation_rerank` and binds it as the PACKAGE attribute `mlframe.evaluation.label_correlation_rerank`, shadowing the submodule at that same attribute
+    # path (both `import a.b.c as x` and `from a.b import c` resolve via attribute traversal, which sees the function, not the module -- only sys.modules /
+    # importlib.import_module reach the real submodule object).
     import importlib
 
     lcr_mod = importlib.import_module("mlframe.evaluation.label_correlation_rerank")
@@ -206,8 +200,7 @@ def test_f3_stable_sort_makes_verification_resort_a_true_identity():
 
     rng = np.random.default_rng(0)
     n = 600
-    # Heavy ties in time_col (only 15 distinct days over 600 rows) -- the identity-critical case for the
-    # auto_remediate verification re-check's internal re-sort.
+    # Heavy ties in time_col (only 15 distinct days over 600 rows) -- the identity-critical case for the auto_remediate verification re-check's internal re-sort.
     time_col_vals = rng.integers(0, 15, size=n)
     n_cats = 10
     cat_rate = rng.uniform(0.5, 5.0, n_cats)
@@ -225,17 +218,15 @@ def test_f3_stable_sort_makes_verification_resort_a_true_identity():
     )
     assert "remediated_feature" in result
     assert len(result["remediated_feature"]) == n
-    # remediation_verified must be a genuine bool (the re-check ran without an index-misalignment crash
-    # or silently-corrupted verification), and re-running the SAME detector with the leakage-safe
-    # remediated_feature substituted must no longer detect the original leak.
+    # remediation_verified must be a genuine bool (the re-check ran without an index-misalignment crash or silently-corrupted verification), and re-running the SAME
+    # detector with the leakage-safe remediated_feature substituted must no longer detect the original leak.
     assert isinstance(result["remediation_verified"], bool)
     assert result["remediation_verified"] is True
 
 
 # ---------------------------------------------------------------------------
-# COMPETITION_EVALUATION-3 (2026-08-05 audit): leaky_row_ranges' (min, max+1) collapse only reflects the
-# actual leaked rows when df is already time-sorted; on unsorted input it silently spans nearly the whole
-# dataset instead.
+# COMPETITION_EVALUATION-3 (2026-08-05 audit): leaky_row_ranges' (min, max+1) collapse only reflects the actual leaked rows when df is already time-sorted; on
+# unsorted input it silently spans nearly the whole dataset instead.
 # ---------------------------------------------------------------------------
 
 
@@ -244,14 +235,11 @@ def test_competition_evaluation_3_leaky_row_positions_are_exact_not_a_wide_range
     validation rows, not a (min, max+1) range that silently spans everything in between on unsorted input.
 
     Fixture: categories are narrow, non-repeating, time-clustered slices (each category appears only in
-    one 10-row chronological window and never again), and the original df row order is a random permutation
-    of chronological order. A full-dataset target-mean encoder ("leaky") then achieves near-perfect in-sample
-    R^2 for every fold, while the honest per-fold encoder (fit only on strictly-prior rows) has NEVER seen
-    any validation row's category before, so it falls back to the global mean (near-zero signal) --
-    guaranteeing every fold is flagged. Each flagged fold's true leaked-row COUNT (~33-34, one np.array_split
-    chunk of 200 rows / 6) is far smaller than the SPAN a naive (min, max+1) collapse would report (~180-197,
-    confirmed via direct reproduction of the pre-fix formula below) -- pinning that the fix reports the exact
-    count, not an inflated range.
+    one 10-row chronological window and never again), and the original df row order is a random permutation of chronological order. A full-dataset target-mean
+    encoder ("leaky") then achieves near-perfect in-sample R^2 for every fold, while the honest per-fold encoder (fit only on strictly-prior rows) has NEVER seen
+    any validation row's category before, so it falls back to the global mean (near-zero signal) -- guaranteeing every fold is flagged. Each flagged fold's true
+    leaked-row COUNT (~33-34, one np.array_split chunk of 200 rows / 6) is far smaller than the SPAN a naive (min, max+1) collapse would report (~180-197, confirmed
+    via direct reproduction of the pre-fix formula below) -- pinning that the fix reports the exact count, not an inflated range.
     """
     from sklearn.linear_model import LinearRegression
 
@@ -327,8 +315,7 @@ def test_competition_evaluation_6_empty_frames_return_empty_correctly_columned_f
 
 
 def test_competition_evaluation_7_empty_subgroup_cols_returns_empty_ranking():
-    """rank_subpopulation_drift_severity(subgroup_cols=[]) must return an empty ranking instead of
-    raising KeyError: 'drift_severity_score'."""
+    """rank_subpopulation_drift_severity(subgroup_cols=[]) must return an empty ranking instead of raising KeyError: 'drift_severity_score'."""
     from mlframe.evaluation.subpopulation_drift import rank_subpopulation_drift_severity
 
     train_df = pd.DataFrame({"grp": ["a", "b", "a"]})
@@ -339,8 +326,7 @@ def test_competition_evaluation_7_empty_subgroup_cols_returns_empty_ranking():
 
 
 def test_competition_evaluation_8_empty_candidates_returns_empty_ranking():
-    """rank_subgroup_feature_overfit_risk(candidates=[]) must return an empty ranking instead of
-    raising KeyError: 'risk_score'."""
+    """rank_subgroup_feature_overfit_risk(candidates=[]) must return an empty ranking instead of raising KeyError: 'risk_score'."""
     from mlframe.evaluation.subgroup_feature_overfit_risk import rank_subgroup_feature_overfit_risk
 
     train_df = pd.DataFrame({"grp": ["a", "b", "a"]})
@@ -522,8 +508,7 @@ def test_f7_continuous_baseline_not_truncated(monkeypatch):
     assert captured_baselines, "Pool.set_baseline was never called -- the CatBoost+baseline_model branch wasn't exercised"
     baseline = captured_baselines[0]
     assert baseline.dtype == np.float64
-    # A truncated (pre-fix) baseline collapses every fractional value in (0, 1) to 0 -- assert real
-    # fractional values survived.
+    # A truncated (pre-fix) baseline collapses every fractional value in (0, 1) to 0 -- assert real fractional values survived.
     assert np.any((baseline > 0) & (baseline < 1)), f"baseline was truncated to integers: {baseline}"
 
 

@@ -1,10 +1,9 @@
 """The shared target encoder must keep non-integral float labels distinct (mrmr_audit_2026-09-14 RO-4 / IMPL-4).
 
-Nineteen FE sites discretised a float target inline with ``if <distinct count> <= 32: y = y.astype(np.int64)``, treating
-"few distinct floats" as "integral labels". That truncates ``{0.0, 0.5, 1.0, 1.5}`` to two classes and collapses a target
-of levels inside ``[0, 1)`` to ONE class, so every MI score against it reads ~0 and the family silently emits nothing.
-All nineteen now route through ``encode_y_for_classif_mi``; these pin the property they depend on, and each truncation
-case asserts the old cast really did fail, so the test cannot pass for a reason unrelated to the fix.
+Nineteen FE sites discretised a float target inline with ``if <distinct count> <= 32: y = y.astype(np.int64)``, treating "few distinct floats" as "integral
+labels". That truncates ``{0.0, 0.5, 1.0, 1.5}`` to two classes and collapses a target of levels inside ``[0, 1)`` to ONE class, so every MI score against it
+reads ~0 and the family silently emits nothing. All nineteen now route through ``encode_y_for_classif_mi``; these pin the property they depend on, and each
+truncation case asserts the old cast really did fail, so the test cannot pass for a reason unrelated to the fix.
 """
 
 import numpy as np

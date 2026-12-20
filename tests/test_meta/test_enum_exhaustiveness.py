@@ -1,16 +1,12 @@
-"""Meta-test — for every ``Literal[...]`` / ``StrEnum`` field on a Pydantic
-config in ``mlframe.training.configs``, every enumerable value must appear
-at least once in the production corpus.
+"""Meta-test — for every ``Literal[...]`` / ``StrEnum`` field on a Pydantic config in ``mlframe.training.configs``, every enumerable value must appear at least
+once in the production corpus.
 
-Catches the failure mode where a new enum variant is added to a config
-field but the dispatch code that branches on it isn't updated — the
-variant becomes an "accept-the-input-but-do-nothing" sink. Symptoms:
-``cfg.strategy="stacking"`` silently falls into the auto path because
-no branch matches "stacking".
+Catches the failure mode where a new enum variant is added to a config field but the dispatch code that branches on it isn't updated — the variant becomes an
+"accept-the-input-but-do-nothing" sink. Symptoms:
+``cfg.strategy="stacking"`` silently falls into the auto path because no branch matches "stacking".
 
 Heuristic: collect every Literal/Enum-typed field, walk its allowed
-values, grep production corpus (excluding configs.py + tests + docs).
-A literal whose only mention is the field declaration itself flags.
+values, grep production corpus (excluding configs.py + tests + docs). A literal whose only mention is the field declaration itself flags.
 """
 
 from __future__ import annotations
@@ -28,9 +24,7 @@ from mlframe.training import configs as configs_module
 
 MLFRAME_DIR = Path(mlframe.__file__).resolve().parent
 
-# Hard whitelist of (Class.field, value) pairs intentionally accepted-
-# but-not-dispatched-on (e.g. listed for forward-compat with a planned
-# future strategy).
+# Hard whitelist of (Class.field, value) pairs intentionally accepted-but-not-dispatched-on (e.g. listed for forward-compat with a planned future strategy).
 _KNOWN_UNDISPATCHED: set[tuple[str, str]] = set()
 
 
@@ -50,9 +44,7 @@ def _consumer_corpus() -> str:
 
 
 def _enumerable_values(annotation) -> list:
-    """Extract ``Literal[...]`` member values, walking ``Optional[...]`` /
-    ``Union[...]`` wrappers. Returns [] for non-enumerable annotations.
-    """
+    """Extract ``Literal[...]`` member values, walking ``Optional[...]`` / ``Union[...]`` wrappers. Returns [] for non-enumerable annotations."""
     if get_origin(annotation) is Literal:
         return list(get_args(annotation))
     # Optional[Literal[...]] / Union[Literal[...], None] / etc.
@@ -73,12 +65,10 @@ def _enumerable_values(annotation) -> list:
 def _enum_literal_fields() -> list[tuple[type[BaseModel], str, list]]:
     """Every Literal/Enum-typed field across every config class."""
     out: list[tuple[type[BaseModel], str, list]] = []
-    # ``configs.py`` was split into sibling modules, each config class living in its sibling and re-exported
-    # from ``mlframe.training.configs``. The contract applies to the whole re-exported surface, so membership
-    # is decided by the package a class comes from rather than by a list of sibling names. The previous form
-    # listed eight modules by hand; the package has since gained ``_model_configs_behavior`` and
-    # ``_model_configs_ensembling``, whose 5 config classes were dropped silently -- no skip, no warning, the
-    # test reporting green over a shrunken corpus while an undispatched Literal in any of them shipped.
+    # ``configs.py`` was split into sibling modules, each config class living in its sibling and re-exported from ``mlframe.training.configs``. The contract applies
+    # to the whole re-exported surface, so membership is decided by the package a class comes from rather than by a list of sibling names. The previous form listed
+    # eight modules by hand; the package has since gained ``_model_configs_behavior`` and ``_model_configs_ensembling``, whose 5 config classes were dropped silently
+    # -- no skip, no warning, the test reporting green over a shrunken corpus while an undispatched Literal in any of them shipped.
     _package_prefix = f"{configs_module.__package__}."
     foreign: list[str] = []
     for _, obj in inspect.getmembers(configs_module, inspect.isclass):
@@ -89,9 +79,7 @@ def _enum_literal_fields() -> list[tuple[type[BaseModel], str, list]]:
             continue
         for field_name, info in obj.model_fields.items():
             values = _enumerable_values(info.annotation)
-            # Only String-enum / Literal[str, ...] fields (we can't grep
-            # for integer literals — too many false positives). Skip
-            # numeric enums.
+            # Only String-enum / Literal[str, ...] fields (we can't grep for integer literals — too many false positives). Skip numeric enums.
             string_values = [v for v in values if isinstance(v, str)]
             if string_values:
                 out.append((obj, field_name, string_values))
@@ -117,9 +105,7 @@ def test_every_enum_value_is_dispatched_on():
             qualified = f"{cls.__name__}.{field_name}"
             if (qualified, value) in _KNOWN_UNDISPATCHED:
                 continue
-            # Look for the literal value as a string in the corpus.
-            # Quoted ``"value"`` or ``'value'`` — exact match avoids
-            # partial collisions (e.g. "auto" vs "automatic").
+            # Look for the literal value as a string in the corpus. Quoted ``"value"`` or ``'value'`` — exact match avoids partial collisions (e.g. "auto" vs "automatic").
             quoted = (f'"{value}"', f"'{value}'")
             if any(q in corpus for q in quoted):
                 continue

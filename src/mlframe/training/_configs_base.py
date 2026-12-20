@@ -1,22 +1,14 @@
-"""Leaf module: shared constants + ``TargetTypes`` enum + ``BaseConfig`` for
-``mlframe.training.configs``.
+"""Leaf module: shared constants + ``TargetTypes`` enum + ``BaseConfig`` for ``mlframe.training.configs``.
 
-Split out from ``configs.py`` so the sibling config modules
-(``_preprocessing_configs``, ``_model_configs``,
-``_training_runtime_configs``, ``_composite_target_discovery_config``,
-``_reporting_configs``) can import their shared dependencies from a leaf
-module instead of from ``configs.py``.
+Split out from ``configs.py`` so the sibling config modules (``_preprocessing_configs``, ``_model_configs``, ``_training_runtime_configs``,
+``_composite_target_discovery_config``, ``_reporting_configs``) can import their shared dependencies from a leaf module instead of from ``configs.py``.
 
-That dodges the otherwise-unavoidable ``configs -> sibling -> configs``
-import-cycle that ``tests/test_meta/test_no_import_cycles.py`` flags as a
-hard fail: the parent has to import each sibling at the bottom (to re-export
-the moved classes), and previously each sibling had to import ``BaseConfig``
+That dodges the otherwise-unavoidable ``configs -> sibling -> configs`` import-cycle that ``tests/test_meta/test_no_import_cycles.py`` flags as a hard fail: the
+parent has to import each sibling at the bottom (to re-export the moved classes), and previously each sibling had to import ``BaseConfig``
 + the constants from the parent at the top.
 
-Everything here is bit-for-bit identical to the pre-split definitions in
-``configs.py``; the parent re-exports each name so historical
-``from mlframe.training.configs import TargetTypes`` (and the other moved
-names) imports continue to resolve.
+Everything here is bit-for-bit identical to the pre-split definitions in ``configs.py``; the parent re-exports each name so historical ``from
+mlframe.training.configs import TargetTypes`` (and the other moved names) imports continue to resolve.
 """
 from __future__ import annotations
 
@@ -25,10 +17,8 @@ import sys
 if sys.version_info >= (3, 11):
     from enum import StrEnum
 else:
-    # Polyfill for Python 3.9 / 3.10 (StrEnum landed in 3.11). The (str, Enum)
-    # MRO gives the same equality + hashability + string-coercion behaviour
-    # downstream code relies on (e.g. models.get(str_key) hash-matches
-    # models.get(enum_key)).
+    # Polyfill for Python 3.9 / 3.10 (StrEnum landed in 3.11). The (str, Enum) MRO gives the same equality + hashability + string-coercion behaviour downstream code
+    # relies on (e.g. models.get(str_key) hash-matches models.get(enum_key)).
     from enum import Enum
 
     class StrEnum(str, Enum):
@@ -86,27 +76,18 @@ class TargetTypes(StrEnum):
     BINARY_CLASSIFICATION : str
         Binary classification task type for two-class targets.
     MULTICLASS_CLASSIFICATION : str
-        K>2 single-label classification (exclusive labels via softmax).
-        Target shape is (N,) integer in {0, ..., K-1}.
+        K>2 single-label classification (exclusive labels via softmax). Target shape is (N,) integer in {0, ..., K-1}.
     MULTILABEL_CLASSIFICATION : str
-        K>=1 independent binary outputs (per-label sigmoid).
-        Target shape is (N, K) binary matrix.
+        K>=1 independent binary outputs (per-label sigmoid). Target shape is (N, K) binary matrix.
     LEARNING_TO_RANK : str
-        Pairwise / listwise ranking with per-row group_id. Targets are
-        per-document graded relevance (graded 0..K) or binary clicks
-        (0/1). Output is a per-row score; ordering within each query
-        group is what matters. CB / XGB / LGB have native rankers
-        (CatBoostRanker / XGBRanker / LGBMRanker); HGB / Linear are
-        not supported and skipped with NotImplementedError.
+        Pairwise / listwise ranking with per-row group_id. Targets are per-document graded relevance (graded 0..K) or binary clicks (0/1). Output is a per-row score;
+        ordering within each query group is what matters. CB / XGB / LGB have native rankers (CatBoostRanker / XGBRanker / LGBMRanker); HGB / Linear are not supported
+        and skipped with NotImplementedError.
     QUANTILE_REGRESSION : str
-        Predict K conditional quantiles instead of a single
-        conditional mean. Target shape (N,); model output shape (N, K)
-        where K = len(alphas). Use cases: prediction intervals,
-        risk modelling, time-series uncertainty quantification.
-        CatBoost (MultiQuantile) and XGBoost (>=2.0, quantile_alpha)
-        support single-fit multi-quantile natively; LGB/HGB/Linear
-        fan out to K independent fits via _QuantileMultiOutputWrapper;
-        MLP / Recurrent use a K-output head + summed pinball loss.
+        Predict K conditional quantiles instead of a single conditional mean. Target shape (N,); model output shape (N, K) where K = len(alphas). Use cases: prediction
+        intervals, risk modelling, time-series uncertainty quantification. CatBoost (MultiQuantile) and XGBoost (>=2.0, quantile_alpha) support single-fit
+        multi-quantile natively; LGB/HGB/Linear fan out to K independent fits via _QuantileMultiOutputWrapper; MLP / Recurrent use a K-output head + summed pinball
+        loss.
     """
 
     REGRESSION = "regression"
@@ -115,24 +96,18 @@ class TargetTypes(StrEnum):
     MULTILABEL_CLASSIFICATION = "multilabel_classification"
     LEARNING_TO_RANK = "learning_to_rank"
     QUANTILE_REGRESSION = "quantile_regression"
-    # F-24: K independent continuous targets sharing a trunk.
-    # Target shape ``(N, K)`` float. Output shape ``(N, K)``: column k is the
-    # point prediction for target k. MLP / sklearn / Ridge / RandomForest /
-    # CatBoost (loss_function="MultiRMSE") have native support; LightGBM
-    # needs sklearn.multioutput.MultiOutputRegressor wrap. The MLP path
-    # already lands here via F-24 commit 2d300944 (PytorchLightningRegressor
-    # auto-detects (N, K>=2) y); full suite-side dispatch + per-target
-    # reporting + ensemble strategy is in `docs/multi_target_regression_design.md`.
+    # F-24: K independent continuous targets sharing a trunk. Target shape ``(N, K)`` float. Output shape ``(N, K)``: column k is the point prediction for target k.
+    # MLP / sklearn / Ridge / RandomForest / CatBoost (loss_function="MultiRMSE") have native support; LightGBM needs sklearn.multioutput.MultiOutputRegressor wrap.
+    # The MLP path already lands here via F-24 commit 2d300944 (PytorchLightningRegressor auto-detects (N, K>=2) y); full suite-side dispatch + per-target reporting +
+    # ensemble strategy is in `docs/multi_target_regression_design.md`.
     MULTI_TARGET_REGRESSION = "multi_target_regression"
 
     @property
     def is_classification(self) -> bool:
-        """True for binary, multiclass, and multilabel; False for regression
-        and ranking.
+        """True for binary, multiclass, and multilabel; False for regression and ranking.
 
-        Use this instead of `target_type == BINARY_CLASSIFICATION` so new
-        classification flavours route correctly without touching every
-        call site (8 sites previously hardcoded the binary equality check).
+        Use this instead of `target_type == BINARY_CLASSIFICATION` so new classification flavours route correctly without touching every call site (8 sites previously
+        hardcoded the binary equality check).
         """
         return self in (
             TargetTypes.BINARY_CLASSIFICATION,
@@ -142,25 +117,20 @@ class TargetTypes(StrEnum):
 
     @property
     def is_regression(self) -> bool:
-        """True for plain REGRESSION (single continuous target). For
-        MULTI_TARGET_REGRESSION (K independent continuous targets) use
-        ``is_multi_target_regression`` -- both are "regression flavours"
-        but require different output-shape handling at most call sites."""
+        """True for plain REGRESSION (single continuous target). For MULTI_TARGET_REGRESSION (K independent continuous targets) use ``is_multi_target_regression`` -- both
+        are "regression flavours" but require different output-shape handling at most call sites."""
         return self == TargetTypes.REGRESSION
 
     @property
     def is_multi_target_regression(self) -> bool:
-        """True only for ``MULTI_TARGET_REGRESSION``. Output shape (N, K)
-        with K independent continuous targets sharing a trunk. Branches
-        that gate on ``is_regression`` must add an explicit
-        ``is_multi_target_regression`` branch when MTR is in scope."""
+        """True only for ``MULTI_TARGET_REGRESSION``. Output shape (N, K) with K independent continuous targets sharing a trunk. Branches that gate on ``is_regression``
+        must add an explicit ``is_multi_target_regression`` branch when MTR is in scope."""
         return self == TargetTypes.MULTI_TARGET_REGRESSION
 
     @property
     def is_any_regression(self) -> bool:
-        """True for any regression flavour: REGRESSION, MULTI_TARGET_REGRESSION,
-        QUANTILE_REGRESSION. Convenience predicate for sites that route
-        per regression-vs-classification dichotomy regardless of shape."""
+        """True for any regression flavour: REGRESSION, MULTI_TARGET_REGRESSION, QUANTILE_REGRESSION. Convenience predicate for sites that route per
+        regression-vs-classification dichotomy regardless of shape."""
         return self in (
             TargetTypes.REGRESSION,
             TargetTypes.MULTI_TARGET_REGRESSION,
@@ -186,11 +156,8 @@ class TargetTypes(StrEnum):
     def is_ranking(self) -> bool:
         """True only for ``LEARNING_TO_RANK``.
 
-        LTR is its own class -- neither classification nor regression.
-        Ranking outputs are scores (not probabilities, not real-valued
-        regression targets), evaluated per-query (NDCG/MAP/MRR).
-        Sites that branch on classification-vs-regression must add an
-        explicit LTR branch when LTR is in scope.
+        LTR is its own class -- neither classification nor regression. Ranking outputs are scores (not probabilities, not real-valued regression targets), evaluated
+        per-query (NDCG/MAP/MRR). Sites that branch on classification-vs-regression must add an explicit LTR branch when LTR is in scope.
         """
         return self == TargetTypes.LEARNING_TO_RANK
 
@@ -198,11 +165,8 @@ class TargetTypes(StrEnum):
     def is_multi_output(self) -> bool:
         """True when model output is (N, K) with K>=2 logically.
 
-        Convenience predicate for ``[:, 1]`` slicing sites that should
-        bail out / dispatch differently for multi-* targets. LTR is NOT
-        multi-output (output is a single score per row). MULTI_TARGET_REGRESSION
-        and QUANTILE_REGRESSION both produce (N, K) outputs and are
-        included so existing multi-output gates fire on them too.
+        Convenience predicate for ``[:, 1]`` slicing sites that should bail out / dispatch differently for multi-* targets. LTR is NOT multi-output (output is a single
+        score per row). MULTI_TARGET_REGRESSION and QUANTILE_REGRESSION both produce (N, K) outputs and are included so existing multi-output gates fire on them too.
         """
         return self in (
             TargetTypes.MULTICLASS_CLASSIFICATION,
@@ -215,11 +179,8 @@ class TargetTypes(StrEnum):
     def is_quantile(self) -> bool:
         """True only for ``QUANTILE_REGRESSION``.
 
-        Quantile-regression output is (N, K) where K = len(alphas) and
-        each column is a conditional-quantile estimate. NOT classification
-        (no class probabilities), NOT plain regression (no single point
-        prediction); branches that gate on regression vs classification
-        must add an explicit QR branch when QR is in scope.
+        Quantile-regression output is (N, K) where K = len(alphas) and each column is a conditional-quantile estimate. NOT classification (no class probabilities), NOT
+        plain regression (no single point prediction); branches that gate on regression vs classification must add an explicit QR branch when QR is in scope.
         """
         return self == TargetTypes.QUANTILE_REGRESSION
 

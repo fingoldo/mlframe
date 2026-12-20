@@ -1,11 +1,9 @@
 """Regression: the cupy/CUDA teardown-race guard must not crash from within its own hooks.
 
-During interpreter finalization Python clears every global name in a module's own namespace,
-including an imported ``sys`` -- if a hook installed onto ``sys.excepthook``/``sys.unraisablehook``
-re-references the module-global name ``sys`` internally (rather than a pre-bound reference
-captured before finalization began), the hook itself raises ``AttributeError: 'NoneType' object
-has no attribute 'is_finalizing'`` instead of quietly swallowing the cosmetic cupy teardown error
-it was installed to suppress -- observed live as an "Error in sys.excepthook" spam loop.
+During interpreter finalization Python clears every global name in a module's own namespace, including an imported ``sys`` -- if a hook installed onto
+``sys.excepthook``/``sys.unraisablehook`` re-references the module-global name ``sys`` internally (rather than a pre-bound reference captured before
+finalization began), the hook itself raises ``AttributeError: 'NoneType' object has no attribute 'is_finalizing'`` instead of quietly swallowing the cosmetic
+cupy teardown error it was installed to suppress -- observed live as an "Error in sys.excepthook" spam loop.
 """
 
 from __future__ import annotations
@@ -40,9 +38,8 @@ def test_is_cuda_teardown_error_rejects_none():
 
 
 def test_excepthook_survives_sys_name_cleared_during_finalization(monkeypatch):
-    """The exact bug: with the module-global name ``sys`` set to None (simulating interpreter
-    finalization clearing this module's namespace) and the interpreter genuinely finalizing, the
-    hook must swallow the known cupy teardown error without raising AttributeError itself."""
+    """The exact bug: with the module-global name ``sys`` set to None (simulating interpreter finalization clearing this module's namespace) and the interpreter
+    genuinely finalizing, the hook must swallow the known cupy teardown error without raising AttributeError itself."""
     monkeypatch.setattr(guard, "_is_finalizing", lambda: True)
     monkeypatch.setattr(guard, "sys", None)
     exc = _FakeCUDADriverError("CUDA_ERROR_ILLEGAL_ADDRESS: an illegal memory access was encountered")

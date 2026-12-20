@@ -1,6 +1,5 @@
-"""Shared tiny formatting/coercion helpers for the composite-training report modules
-(_value_report.py, _moe_gate.py, _regime_headroom.py): independently duplicated across those
-modules, consolidated here so a fix can't silently drift out of sync across copies.
+"""Shared tiny formatting/coercion helpers for the composite-training report modules (_value_report.py, _moe_gate.py, _regime_headroom.py): independently
+duplicated across those modules, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 
@@ -44,10 +43,9 @@ def factorize(group_ids: Any) -> tuple[np.ndarray, list]:
         codes, uniq = pd.factorize(np.asarray(group_ids), sort=False)
         return np.asarray(codes, dtype=np.int64), list(uniq)
     arr = np.asarray(group_ids)
-    # NaN / null labels must map to code -1, matching the pandas branch's documented contract -- plain
-    # np.unique(..., return_inverse=True) gives NaN its own real code instead (NaN sorts to the end of a
-    # float array and forms its own unique group), which would silently treat a NaN group as real data in
-    # this fallback-only (no-pandas) path.
+    # NaN / null labels must map to code -1, matching the pandas branch's documented contract -- plain np.unique(..., return_inverse=True) gives NaN its own real code
+    # instead (NaN sorts to the end of a float array and forms its own unique group), which would silently treat a NaN group as real data in this fallback-only
+    # (no-pandas) path.
     if arr.dtype.kind == "f":
         nan_mask = np.isnan(arr)
     elif arr.dtype.kind in ("U", "S", "O"):

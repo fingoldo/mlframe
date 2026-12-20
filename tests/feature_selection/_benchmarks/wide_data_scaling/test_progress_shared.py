@@ -1,10 +1,8 @@
-"""FS_BENCHMARKS_C-1 (2026-08-05 audit): ``ck()`` (the shared progress-log checkpoint helper for the
-wide_data_scaling H1/H2 bench family) hardcodes an absolute path (``D:/Temp/synergy_scale_bench/
-progress.txt``) with no directory-existence check. ``open(path, "a")`` creates a missing FILE but raises
-``FileNotFoundError`` if the parent DIRECTORY tree does not exist -- and since ``ck()`` is called as the
-very first action of both ``h1_bench.py`` and ``h2_bench.py`` (before any real sweep work), a missing
-``D:/Temp/synergy_scale_bench/`` directory aborted the whole multi-minute sweep before a single result was
-produced, on any machine/session where that directory hadn't already been created.
+"""FS_BENCHMARKS_C-1 (2026-08-05 audit): ``ck()`` (the shared progress-log checkpoint helper for the wide_data_scaling H1/H2 bench family) hardcodes an absolute
+path (``D:/Temp/synergy_scale_bench/ progress.txt``) with no directory-existence check. ``open(path, "a")`` creates a missing FILE but raises
+``FileNotFoundError`` if the parent DIRECTORY tree does not exist -- and since ``ck()`` is called as the very first action of both ``h1_bench.py`` and
+``h2_bench.py`` (before any real sweep work), a missing ``D:/Temp/synergy_scale_bench/`` directory aborted the whole multi-minute sweep before a single result
+was produced, on any machine/session where that directory hadn't already been created.
 """
 
 from __future__ import annotations

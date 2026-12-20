@@ -1,10 +1,9 @@
 """A/B bench for the all-finite single-sort fast path in compute_nunique_modes_quantiles_numpy (iter73, @200k).
 
-The fast path replaces an independent np.unique (full sort) + np.nanquantile (full partition) with ONE np.sort that
-derives sorted-unique values + counts AND the median_unbiased quantiles. Gated on all-finite, 1-D, median_unbiased
-input (np.unique collapses all-NaN to one entry; a sort keeps each NaN distinct, so the fast path would change
-nunique/modes -- hence the no-NaN gate). nunique/modes/ncrossings are exactly identical; quantiles carry a ~1e-16 ULP
-delta (FP order in the linear interpolation), far below any selection-altering threshold.
+The fast path replaces an independent np.unique (full sort) + np.nanquantile (full partition) with ONE np.sort that derives sorted-unique values + counts AND
+the median_unbiased quantiles. Gated on all-finite, 1-D, median_unbiased input (np.unique collapses all-NaN to one entry; a sort keeps each NaN distinct, so the
+fast path would change nunique/modes -- hence the no-NaN gate). nunique/modes/ncrossings are exactly identical; quantiles carry a ~1e-16 ULP delta (FP order in
+the linear interpolation), far below any selection-altering threshold.
 
 Run:
     python -m mlframe.feature_engineering._benchmarks.bench_nunique_modes_quantiles_fused_iter73

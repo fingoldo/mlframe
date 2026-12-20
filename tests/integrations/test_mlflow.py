@@ -1,8 +1,6 @@
-"""Regression tests for audits/full_audit_2026-07-21/core_infra_b.md's mlflow.py findings
-(B4/B5/B6, PR2/P2/P5).
+"""Regression tests for audits/full_audit_2026-07-21/core_infra_b.md's mlflow.py findings (B4/B5/B6, PR2/P2/P5).
 
-Closes B5's zero-test-coverage gap: this file previously did not exist at all
-(``tests/integrations/`` was an empty/absent directory).
+Closes B5's zero-test-coverage gap: this file previously did not exist at all (``tests/integrations/`` was an empty/absent directory).
 """
 
 from __future__ import annotations
@@ -64,8 +62,7 @@ def test_flatten_and_log_can_both_run_on_the_same_cr_object():
 
     with patch("mlframe.integrations.mlflow.mlflow") as mock_mlflow:
         log_classification_report_to_mlflow(cr, step=0)
-        # accuracy must still have been logged -- pre-fix, flatten's .pop() would have already
-        # removed it from cr, so this second call would silently skip logging it.
+        # accuracy must still have been logged -- pre-fix, flatten's .pop() would have already removed it from cr, so this second call would silently skip logging it.
         logged_names = {c.args[0] for c in mock_mlflow.log_metric.call_args_list}
         assert "accuracy" in logged_names
 
@@ -226,9 +223,8 @@ def test_get_or_create_mlflow_run_reraises_unrelated_errors():
 
 
 def test_get_or_create_mlflow_run_reraised_exception_has_scrubbed_message():
-    """X_SECURITY_ROBUSTNESS-4: the RE-RAISED exception's own message must be scrubbed of tracking-server
-    userinfo credentials, not just the log line -- a bare `raise` of the original exception would leak the
-    credential to any outer handler that logs str(e) on the propagated exception."""
+    """X_SECURITY_ROBUSTNESS-4: the RE-RAISED exception's own message must be scrubbed of tracking-server userinfo credentials, not just the log line -- a bare `raise`
+    of the original exception would leak the credential to any outer handler that logs str(e) on the propagated exception."""
     import pytest
 
     with patch("mlframe.integrations.mlflow.mlflow") as mock_mlflow:

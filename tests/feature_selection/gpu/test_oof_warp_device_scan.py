@@ -6,6 +6,17 @@ import pytest
 
 cp = pytest.importorskip("cupy")
 
+
+def _cuda_usable() -> bool:
+    """Whether a CUDA device is visible: with ``device=True`` the scan then runs on it, and a fallback to the host pool is a failure."""
+    try:
+        return int(cp.cuda.runtime.getDeviceCount()) > 0
+    except Exception:
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _cuda_usable(), reason="no usable CUDA device")
+
 from mlframe.feature_selection.filters import _oof_warp_fe as warp
 from mlframe.feature_selection.filters._fe_frame_ops import fe_stack_rows
 
@@ -27,11 +38,10 @@ def _frame(n: int = 8000, classes: int = 2) -> "tuple[pd.DataFrame, np.ndarray]"
 
 
 def _scan_both(X: pd.DataFrame, y: np.ndarray, **kw) -> "tuple[list, list]":
-    """The host pool's and the device scan's candidates; skipped when the device scan did not run."""
+    """The host pool's and the device scan's candidates; the forced device scan must have run on the device."""
     host = warp.warp_candidates(X, y, list(X.columns), device=False, **kw)
     dev = warp.warp_candidates(X, y, list(X.columns), device=True, **kw)
-    if not dev or any(c["scored_on"] != "device" for c in dev):
-        pytest.skip("the device warp scan is not available on this host")
+    assert dev and all(c["scored_on"] == "device" for c in dev), "the forced device warp scan fell back to the host pool"
     assert host and all(c["scored_on"] == "host" for c in host)
     return host, dev
 
@@ -137,3 +147,128 @@ def test_device_scan_through_the_frame_store_equals_the_upload_and_sends_less(mo
     _assert_same(plain, again)
     assert sent[0] == 0, "the frame's columns were uploaded again"
     store.clear_frame_store()
+
+
+def test_pointwise_table_kernel_equals_the_elementwise_chain():
+    """The one-kernel pointwise MI table equals the where/log/divide chain it replaced, bit for bit, with a mask and empty cells."""
+    import cupy as cp
+    import numpy as np
+
+    from mlframe.feature_selection.filters import _oof_warp_gpu as W
+
+    rng = np.random.default_rng(0)
+    codes = cp.asarray(rng.integers(0, 6, (5, 4000)).astype(np.int32))
+    y = cp.asarray(rng.integers(0, 3, 4000).astype(np.int32))
+    mask = cp.asarray(rng.random(4000) > 0.3)
+    n_cols, n_codes, ky = 5, 6, 3
+    dump = n_cols * n_codes * ky
+    key = (cp.arange(n_cols, dtype=cp.int32)[:, None] * n_codes + codes) * ky + y[None, :]
+    key = cp.where(mask, key, dump)
+    joint = cp.bincount(key.ravel(), minlength=dump + 1)[:dump].reshape(n_cols, n_codes, ky).astype(cp.float64)
+    px, py = joint.sum(axis=2, keepdims=True), joint.sum(axis=1, keepdims=True)
+    n = joint.sum(axis=(1, 2), keepdims=True)
+    den = px * py
+    table = cp.where(joint > 0, cp.log(cp.where(joint > 0, joint * n, 1.0) / cp.where(den > 0, den, 1.0)), 0.0)
+    want = cp.concatenate([table.ravel(), cp.zeros(1, dtype=cp.float64)])[key]
+    assert bool((W._pointwise(cp, codes, y, n_codes, ky, mask) == want).all())
+
+
+def test_float32_frame_columns_reach_the_scan_without_a_stacked_copy(monkeypatch):
+    """A frame whose columns hold the scan's dtype hands its column views to the device scan (no stacked copy), with the statistics a stacked copy gives."""
+    from mlframe.feature_selection.filters import _fe_frame_ops as ops
+
+    X, y = _frame()
+    stacked: list = []
+    real_stack = ops.fe_stack_rows
+
+    def spy(columns, dtype):
+        """The real stack, remembering that it ran."""
+        stacked.append(len(columns))
+        return real_stack(columns, dtype)
+
+    monkeypatch.setattr(ops, "fe_stack_rows", spy)
+    views = warp.warp_candidates(X, y, list(X.columns), device=True)
+    assert views and all(c["scored_on"] == "device" for c in views), "the forced device warp scan fell back to the host pool"
+    assert stacked == []
+    real_values = ops.fe_column_values
+    monkeypatch.setattr(
+        ops, "fe_column_values", lambda F, c: real_values(F, c).astype(np.float64)
+    )  # float64 views: the scan dtype differs, so they are stacked (an exact round trip)
+    copies = warp.warp_candidates(X, y, list(X.columns), device=True)
+    assert stacked
+    assert [(c["col"], c["cls"]) for c in views] == [(c["col"], c["cls"]) for c in copies]
+    assert views and _STATS
+    for a, b in zip(views, copies):
+        for k in _STATS:
+            assert a[k] == b[k], k
+
+
+def test_device_scan_repeats_bit_for_bit_without_host_synced_counts(monkeypatch):
+    """Two identical device scans give the same bits, and no pass goes through ``cupy.bincount`` (which reads the key max on the host every call).
+
+    The fold-table sums used to be double atomics, whose last bits changed from call to call; the warp edges moved with them and the gain jittered near 1e-5."""
+    X, y = _frame(20000)
+    calls = []
+    real = cp.bincount
+    monkeypatch.setattr(cp, "bincount", lambda *a, **k: calls.append(1) or real(*a, **k))
+    first = warp.warp_candidates(X, y, list(X.columns), device=True)
+    assert first and all(c["scored_on"] == "device" for c in first), "the forced device warp scan fell back to the host pool"
+    second = warp.warp_candidates(X, y, list(X.columns), device=True)
+    assert not calls
+    assert _STATS
+    for k in _STATS:
+        assert [c[k] for c in first] == [c[k] for c in second], k
+
+
+def test_device_blocks_fill_the_room_they_are_given(monkeypatch):
+    """Under a fixed room the scan's column blocks peak inside it and use a fair share of it.
+
+    The block figure was 96 bytes x (targets // 2 + 1) x slack 3 per element against a measured peak of 61: inside the fit 1000 columns went through about 63 blocks per call, a stream
+    of small launches that kept the card near 44% for the whole stage."""
+    from cupy.cuda import memory_hook
+
+    from mlframe.feature_selection.filters import _device_sort_safe, _oof_warp_gpu
+
+    class Peak(memory_hook.MemoryHook):
+        """Peak device bytes the default pool hands out while active, above what it held at the start.
+
+        Read from the pool at every allocation, not summed per allocation: a sort's allocations are carved from the room ``sort_room`` reserved in the pool (the first
+        piece at the room's own address), so a per-pointer sum counted the room and its pieces both and never took the room off again."""
+
+        name = "peak"
+
+        def __init__(self):
+            """No bytes held yet above the pool's current use."""
+            self.pool = cp.get_default_memory_pool()
+            self.base = int(self.pool.used_bytes())
+            self.peak = 0
+
+        def malloc_postprocess(self, device_id, size, mem_size, mem_ptr, pmem_id):
+            """Raise the peak to the pool's bytes in use."""
+            self.peak = max(self.peak, int(self.pool.used_bytes()) - self.base)
+
+    rng = np.random.default_rng(5)
+    n, k = 20000, 96
+    X = pd.DataFrame(rng.standard_normal((n, k)).astype(np.float32), columns=[f"c{j}" for j in range(k)])
+    y = (np.sin(3.0 * X["c0"].to_numpy()) + 0.3 * rng.standard_normal(n) > 0).astype(np.int64)
+    room = 24 * n * 100
+    monkeypatch.setattr(_device_sort_safe, "device_room", lambda cp_: room)
+    widths = []
+    real = _oof_warp_gpu._block_stats
+
+    def spy(cp_, xr, *a, **kw):
+        """Record the block width, then score the block."""
+        widths.append(int(xr.shape[0]))
+        return real(cp_, xr, *a, **kw)
+
+    monkeypatch.setattr(_oof_warp_gpu, "_block_stats", spy)
+    warp.warp_candidates(X, y, list(X.columns), device=True)  # warm: kernels compiled, caches filled
+    assert widths, "the forced device warp scan scored no block on the device"
+    widths.clear()
+    cp.get_default_memory_pool().free_all_blocks()
+    hook = Peak()
+    with hook:
+        warp.warp_candidates(X, y, list(X.columns), device=True)
+    assert widths and max(widths) < k
+    assert hook.peak <= room
+    assert hook.peak >= room // 4, (hook.peak, room, widths)

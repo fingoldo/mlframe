@@ -1,10 +1,8 @@
 """Wave-18 sensors: hash() randomization vs cross-process reproducibility.
 
-Python's builtin ``hash(str)`` / ``hash(tuple_of_strings)`` is salted per
-process when ``PYTHONHASHSEED`` is unset (the default). Any cache key /
-seed / signature built on it that PROMISES cross-process or cross-run
-stability silently breaks: two separate Python processes get different
-``hash(target_name)`` values.
+Python's builtin ``hash(str)`` / ``hash(tuple_of_strings)`` is salted per process when ``PYTHONHASHSEED`` is unset (the default). Any cache key / seed /
+signature built on it that PROMISES cross-process or cross-run stability silently breaks: two separate Python processes get different ``hash(target_name)``
+values.
 
 Two fix sites this wave:
 
@@ -23,13 +21,10 @@ Two fix sites this wave:
    the same data produced different ``_seed`` -> different
    stability-selection / fold randomisation -> different ``support_``.
 
-Both fixes route through ``hashlib.blake2b(name.encode(), digest_size=4)``
-which is bit-stable across processes.
+Both fixes route through ``hashlib.blake2b(name.encode(), digest_size=4)`` which is bit-stable across processes.
 
-The sensor pattern is process-isolation: launch a fresh ``subprocess.run``
-that imports the helper, computes the seed for a fixed name, prints it;
-do this twice and assert equality. The previous (broken) form would
-print different values because PYTHONHASHSEED is fresh per subprocess.
+The sensor pattern is process-isolation: launch a fresh ``subprocess.run`` that imports the helper, computes the seed for a fixed name, prints it; do this twice
+and assert equality. The previous (broken) form would print different values because PYTHONHASHSEED is fresh per subprocess.
 """
 
 from __future__ import annotations
@@ -39,20 +34,15 @@ import sys
 
 
 def _run_once(target_name: str) -> int:
-    """Launch a fresh Python subprocess, compute ``_per_target_seed(42, name)``,
-    return the integer. Each call uses a DIFFERENT PYTHONHASHSEED (the
-    default), so two calls of this with the same name would have returned
-    different values under the pre-fix code.
+    """Launch a fresh Python subprocess, compute ``_per_target_seed(42, name)``, return the integer. Each call uses a DIFFERENT PYTHONHASHSEED (the default), so two
+    calls of this with the same name would have returned different values under the pre-fix code.
 
-    Resolve the mlframe package via the parent's import so the subprocess
-    finds it regardless of how pytest set up sys.path (editable install,
-    src-layout, etc.).
+    Resolve the mlframe package via the parent's import so the subprocess finds it regardless of how pytest set up sys.path (editable install, src-layout, etc.).
     """
     import mlframe as _mlframe
     import pathlib
 
-    # ``mlframe.__file__`` -> ``.../src/mlframe/__init__.py``; the package
-    # root (``src/``) is two parents up.
+    # ``mlframe.__file__`` -> ``.../src/mlframe/__init__.py``; the package root (``src/``) is two parents up.
     _src_root = pathlib.Path(_mlframe.__file__).resolve().parent.parent
     code = (
         "import sys\n"
@@ -62,10 +52,9 @@ def _run_once(target_name: str) -> int:
     )
     proc = subprocess.run(  # nosec B603 -- fixed local argv (sys.executable/git + literal args), no shell, no untrusted input
         [sys.executable, "-c", code],
-        # Each fresh subprocess cold-imports mlframe (heavy numba-JIT chain via _dummy_baseline_compute);
-        # 30s is too tight under suite contention (-n workers + parallel sessions) where the cold import alone
-        # can exceed it, while the test runs comfortably (~2min total) in isolation. Generous budget so the
-        # sensor measures seed STABILITY, not import wall-clock.
+        # Each fresh subprocess cold-imports mlframe (heavy numba-JIT chain via _dummy_baseline_compute); 30s is too tight under suite contention (-n workers + parallel
+        # sessions) where the cold import alone can exceed it, while the test runs comfortably (~2min total) in isolation. Generous budget so the sensor measures seed
+        # STABILITY, not import wall-clock.
         capture_output=True,
         text=True,
         timeout=180,
@@ -75,8 +64,7 @@ def _run_once(target_name: str) -> int:
 
 
 def test_per_target_seed_stable_across_subprocesses():
-    """Two fresh subprocesses computing the seed for the same target name
-    MUST agree. Pre-fix used builtin hash() which is per-process salted."""
+    """Two fresh subprocesses computing the seed for the same target name MUST agree. Pre-fix used builtin hash() which is per-process salted."""
     seed1 = _run_once("churn")
     seed2 = _run_once("churn")
     assert seed1 == seed2, (
@@ -91,15 +79,12 @@ def test_per_target_seed_stable_across_subprocesses():
 
 
 def test_per_target_seed_no_hash_call_in_source():
-    """Source-level guard: the function MUST NOT use builtin hash() any
-    more. Future refactors that re-introduce it silently break the
-    docstring promise."""
+    """Source-level guard: the function MUST NOT use builtin hash() any more. Future refactors that re-introduce it silently break the docstring promise."""
     import pathlib
     import mlframe as _mlframe
 
     src = (pathlib.Path(_mlframe.__file__).resolve().parent / "training" / "baselines" / "_dummy_baseline_compute.py").read_text(encoding="utf-8")
-    # AST-walk so docstrings don't show up as code. Walk the function body's
-    # statements and search for any `Name(id="hash")` Call (the builtin).
+    # AST-walk so docstrings don't show up as code. Walk the function body's statements and search for any `Name(id="hash")` Call (the builtin).
     import ast
 
     tree = ast.parse(src)

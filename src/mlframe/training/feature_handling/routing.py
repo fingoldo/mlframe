@@ -1,12 +1,9 @@
 """
 Sparse / dense routing decision: per-model output kind.
 
-Round-3 plan §4 sparse/dense matrix + CC5: ``scipy.sparse.hstack`` of
-TF-IDF (sparse) + transformer (dense) + numeric (dense) at 7M rows
-allocates **143 GB** if everything densifies. Two-track concat is
-mandatory for sparse-aware models; dim-reduction (TruncatedSVD) is
-auto-applied with a WARN for dense-only models when a handler emits
->512 sparse cols.
+Round-3 plan §4 sparse/dense matrix + CC5: ``scipy.sparse.hstack`` of TF-IDF (sparse) + transformer (dense) + numeric (dense) at 7M rows allocates **143 GB** if
+everything densifies. Two-track concat is mandatory for sparse-aware models; dim-reduction (TruncatedSVD) is auto-applied with a WARN for dense-only models when
+a handler emits >512 sparse cols.
 
 Public surface:
 
@@ -31,32 +28,27 @@ from typing import FrozenSet
 logger = logging.getLogger(__name__)
 
 
-# Models with native sparse-matrix support. CB, XGB, LGB take sparse
-# via Pool / DMatrix / Dataset; sklearn linear / SGD also accept it
-# via the standard sparse handling.
+# Models with native sparse-matrix support. CB, XGB, LGB take sparse via Pool / DMatrix / Dataset; sklearn linear / SGD also accept it via the standard sparse
+# handling.
 SPARSE_AWARE_MODELS: FrozenSet[str] = frozenset({"cb", "xgb", "lgb", "linear", "ridge", "sgd"})
 
-# Dense-only consumers. HGB cannot ingest sparse; RF deprecated sparse
-# in 1.0+; NGB / MLP / recurrent / TabNet always operate on dense.
+# Dense-only consumers. HGB cannot ingest sparse; RF deprecated sparse in 1.0+; NGB / MLP / recurrent / TabNet always operate on dense.
 DENSE_ONLY_MODELS: FrozenSet[str] = frozenset({"hgb", "rf", "ngb", "mlp", "recurrent", "tabnet"})
 
 # Default trigger threshold for auto-SVD on dense-only models.
 DEFAULT_SVD_TRIGGER_NCOLS: int = 512
 
-# HGB-specific cap on TF-IDF max_features. Above this the densified
-# matrix at 7M rows blows out RAM regardless of SVD.
+# HGB-specific cap on TF-IDF max_features. Above this the densified matrix at 7M rows blows out RAM regardless of SVD.
 HGB_TFIDF_MAX_FEATURES_CAP: int = 500
 
 
 def accepts_sparse(model_kind: str) -> bool:
-    """Returns True iff the model accepts ``scipy.sparse`` matrices
-    natively. Round-3 plan §4 sparse/dense compatibility table."""
+    """Returns True iff the model accepts ``scipy.sparse`` matrices natively. Round-3 plan §4 sparse/dense compatibility table."""
     return model_kind in SPARSE_AWARE_MODELS
 
 
 def is_dense_only(model_kind: str) -> bool:
-    """Returns True iff the model requires ``.toarray()`` densification
-    of any sparse handler output."""
+    """Returns True iff the model requires ``.toarray()`` densification of any sparse handler output."""
     return model_kind in DENSE_ONLY_MODELS
 
 
@@ -65,17 +57,13 @@ def should_apply_svd(
     n_sparse_cols: int,
     threshold: int = DEFAULT_SVD_TRIGGER_NCOLS,
 ) -> bool:
-    """Decide whether to auto-apply TruncatedSVD before feeding the
-    sparse handler output into a dense-only model.
+    """Decide whether to auto-apply TruncatedSVD before feeding the sparse handler output into a dense-only model.
 
     Returns True iff:
       * ``model_kind`` is dense-only (otherwise sparse passes through);
-      * ``n_sparse_cols`` exceeds ``threshold`` (default 512;
-        configurable via per-handler ``svd_dim`` or
-        ``svd_globals.default_dim``).
+      * ``n_sparse_cols`` exceeds ``threshold`` (default 512; configurable via per-handler ``svd_dim`` or ``svd_globals.default_dim``).
 
-    Round-3 user-confirmed: this is auto-apply WITH WARNING, not
-    hard-error. The warning surfaces the rationale + override path.
+    Round-3 user-confirmed: this is auto-apply WITH WARNING, not hard-error. The warning surfaces the rationale + override path.
     """
     return is_dense_only(model_kind) and n_sparse_cols > threshold
 
@@ -86,10 +74,8 @@ def hgb_max_features_cap(
     cap: int = HGB_TFIDF_MAX_FEATURES_CAP,
     allow_high: bool = False,
 ) -> int:
-    """HGB-specific TF-IDF cap. Round-3 A18 fix: the previous silent
-    cap was a footgun -- user sets 5000, gets 500, performance drops,
-    no log line. This now WARNs + caps explicitly. ``allow_high=True``
-    skips the cap (escape hatch).
+    """HGB-specific TF-IDF cap. Round-3 A18 fix: the previous silent cap was a footgun -- user sets 5000, gets 500, performance drops, no log line. This now WARNs +
+    caps explicitly. ``allow_high=True`` skips the cap (escape hatch).
     """
     if model_kind != "hgb":
         return requested_max_features
@@ -118,8 +104,7 @@ def emit_svd_warning(
     threshold: int = DEFAULT_SVD_TRIGGER_NCOLS,
 ) -> None:
     """Standardised WARN for the auto-SVD path. Round-3 user-confirmed:
-    surface the trigger, the action, and the override knob in one
-    line so users see why the SVD applied and how to disable it.
+    surface the trigger, the action, and the override knob in one line so users see why the SVD applied and how to disable it.
     """
     estimated_dense_gb = (n_sparse_cols * 4 * 1_000_000) / 1e9  # rough at 1M rows fp32
     logger.warning(

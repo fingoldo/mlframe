@@ -1,10 +1,9 @@
 """Graceful-degradation harness for every reporting composer / builder.
 
-Each composer is fed a battery of degenerate inputs (single-class y, zero-variance scores, tiny n, all-NaN/inf,
-mixed-NaN, empty arrays, huge K, single constant bin, absent class) and must, for each: NOT raise, return a
-``FigureSpec`` (or the documented ``None``/result contract), AND render through BOTH MatplotlibRenderer and
-PlotlyRenderer without error. A degenerate panel must be an honest ``AnnotationPanelSpec`` placeholder, never a
-misleading/empty chart and never a divide-by-zero / index-OOB crash.
+Each composer is fed a battery of degenerate inputs (single-class y, zero-variance scores, tiny n, all-NaN/inf, mixed-NaN, empty arrays, huge K, single constant
+bin, absent class) and must, for each: NOT raise, return a ``FigureSpec`` (or the documented ``None``/result contract), AND render through BOTH
+MatplotlibRenderer and PlotlyRenderer without error. A degenerate panel must be an honest ``AnnotationPanelSpec`` placeholder, never a misleading/empty chart
+and never a divide-by-zero / index-OOB crash.
 """
 
 from __future__ import annotations

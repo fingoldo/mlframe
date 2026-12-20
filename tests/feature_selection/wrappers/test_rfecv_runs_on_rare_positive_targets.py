@@ -1,13 +1,11 @@
 """RFECV refused to run whenever the minority class was smaller than the requested fold count.
 
-A rare-positive target is the normal case for a feature selector, not an error: at a 1% positive rate on 1000
-rows there are about ten positives, and after the outer train/val/test split the inner CV sees fewer than the
-requested five per fold. The wrapper raised rather than adapting, so RFECV simply did not work on imbalanced
-targets.
+A rare-positive target is the normal case for a feature selector, not an error: at a 1% positive rate on 1000 rows there are about ten positives, and after the
+outer train/val/test split the inner CV sees fewer than the requested five per fold. The wrapper raised rather than adapting, so RFECV simply did not work on
+imbalanced targets.
 
-The fuzz harness had papered over exactly this with a canonicalisation rule -- `if target_type ==
-"binary_classification" and imbalance_ratio != "balanced": return None` -- so no combo ever exercised RFECV
-against a rare-positive target and the suite stayed green indefinitely. The harness's own contract forbids that
+The fuzz harness had papered over exactly this with a canonicalisation rule -- `if target_type == "binary_classification" and imbalance_ratio != "balanced":
+return None` -- so no combo ever exercised RFECV against a rare-positive target and the suite stayed green indefinitely. The harness's own contract forbids that
 shape: "If you catch yourself writing a canon rule whose justification references a CrashID ... STOP. Find the
 prod fix." The rule is deleted here alongside the fix.
 """

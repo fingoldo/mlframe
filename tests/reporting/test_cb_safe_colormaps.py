@@ -108,10 +108,9 @@ class TestRendererCBDefault:
         PlotlyRenderer()._heatmap(fig, self._spec(), 1, 1)
         heatmaps = [t for t in fig.data if t.type == "heatmap"]
         assert heatmaps, "no heatmap trace emitted"
-        # plotly normalises a named scale into an explicit (stop, color) list on the trace; compare against the
-        # same normalisation of the CB-safe name (Viridis) and assert it is NOT the generic Blues placeholder.
-        # HEATMAP_GENERIC is a sentinel token now, not a colormap name, so the thing to contrast against is the
-        # literal Blues it used to be spelled as -- which a builder can finally ask for and actually receive.
+        # plotly normalises a named scale into an explicit (stop, color) list on the trace; compare against the same normalisation of the CB-safe name (Viridis) and
+        # assert it is NOT the generic Blues placeholder. HEATMAP_GENERIC is a sentinel token now, not a colormap name, so the thing to contrast against is the literal
+        # Blues it used to be spelled as -- which a builder can finally ask for and actually receive.
         viridis = go.Heatmap(colorscale=_mpl_to_plotly_cmap(HEATMAP_CMAP)).colorscale
         blues = go.Heatmap(colorscale=_mpl_to_plotly_cmap("Blues")).colorscale
         assert heatmaps[0].colorscale == viridis
@@ -122,9 +121,8 @@ class TestChartCmapsHavePlotlyMapping:
     """Every matplotlib colormap the charts request must resolve to a NON-Viridis plotly scale (i.e. the mapping exists),
     so the plotly HTML matches the matplotlib PNG instead of silently falling back to Viridis."""
 
-    # The set of cmap names passed via colormap=/cmap= across charts/*.py + the heatmap defaults; keep in sync with the charts.
-    # "tab10" (engineered_separability.py) resolves to a list, not a string -- excluded from the string-equality
-    # checks below and covered separately by TestTab10ResolvesToADiscreteColorscale.
+    # The set of cmap names passed via colormap=/cmap= across charts/*.py + the heatmap defaults; keep in sync with the charts. "tab10" (engineered_separability.py)
+    # resolves to a list, not a string -- excluded from the string-equality checks below and covered separately by TestTab10ResolvesToADiscreteColorscale.
     CHART_CMAPS = ("Reds", "Blues", "RdYlGn_r", "RdBu_r", "viridis", "RdYlGn", "coolwarm")
 
     def test_each_chart_cmap_maps_to_non_viridis(self):
@@ -179,11 +177,10 @@ class TestChartCmapsHavePlotlyMapping:
 
 
 class TestTab10ResolvesToADiscreteColorscale:
-    """Production log: 79 occurrences of "Unknown colormap 'tab10'; falling back to plotly 'Viridis'" in one
-    training run (engineered_separability.py's class-separation chart requests colormap="tab10"). tab10 is a
-    FIXED 10-color qualitative palette (matplotlib ListedColormap), not a gradient -- routing it through the
-    continuous 'Viridis' scale loses that discreteness (adjacent classes can render as similar shades). Must
-    resolve to a hard-banded step colorscale built from mlframe's own CB-safe LINE_PALETTE, with no warning."""
+    """Production log: 79 occurrences of "Unknown colormap 'tab10'; falling back to plotly 'Viridis'" in one training run (engineered_separability.py's
+    class-separation chart requests colormap="tab10"). tab10 is a FIXED 10-color qualitative palette (matplotlib ListedColormap), not a gradient -- routing it
+    through the continuous 'Viridis' scale loses that discreteness (adjacent classes can render as similar shades). Must resolve to a hard-banded step colorscale
+    built from mlframe's own CB-safe LINE_PALETTE, with no warning."""
 
     def test_tab10_no_longer_warns_or_falls_back_to_viridis(self, caplog):
         """The exact production warning must not fire for tab10 any more."""
@@ -222,9 +219,8 @@ class TestTab10ResolvesToADiscreteColorscale:
         assert reversed_colors == list(reversed(forward_colors))
 
     def test_tab20_is_not_silently_aliased_to_tab10(self):
-        """tab20 was deliberately dropped from LINE_PALETTE (colourblind-accessibility reason, see
-        TestLinePaletteUnchanged) -- it must keep falling back to Viridis with a warning, not silently
-        reuse the tab10 bands for a request asking for twice as many distinct colors."""
+        """tab20 was deliberately dropped from LINE_PALETTE (colourblind-accessibility reason, see TestLinePaletteUnchanged) -- it must keep falling back to Viridis with a
+        warning, not silently reuse the tab10 bands for a request asking for twice as many distinct colors."""
         assert _mpl_to_plotly_cmap("tab20") == "Viridis"
 
 
@@ -237,9 +233,8 @@ class TestLinePaletteUnchanged:
     def test_palette_is_tab10_only(self):
         """The tab20 lightness variants are deliberately gone.
 
-        Under simulated deuteranopia/protanopia a tab10 hue and its tab20 lighter twin separate by as little as 2.8
-        (the worst tab10-only pair is 14.6), so classes 0 and 10 read as one colour. Past 10 series ``line_style``
-        varies the dash per palette wrap instead, which no colour vision deficiency can erase.
+        Under simulated deuteranopia/protanopia a tab10 hue and its tab20 lighter twin separate by as little as 2.8 (the worst tab10-only pair is 14.6), so classes 0
+        and 10 read as one colour. Past 10 series ``line_style`` varies the dash per palette wrap instead, which no colour vision deficiency can erase.
         """
         assert LINE_PALETTE == _TAB10
         assert not set(LINE_PALETTE) & set(_TAB20_EXT)

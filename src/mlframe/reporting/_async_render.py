@@ -291,11 +291,10 @@ _MAIN_HIDE_LOCK = threading.RLock()
 def _workers_do_not_reimport_main() -> Iterator[None]:
     """Spawn-start workers without letting them re-execute the caller's ``__main__`` script.
 
-    ``spawn`` re-imports the parent's main module in every child. A script without an ``if __name__ == "__main__":`` guard would then
-    re-run the whole suite inside each worker (and Python aborts that with "attempt has been made to start a new process before the
-    current process has finished its bootstrapping phase", after the child has already redone the work up to that point). The render
-    tasks only reference ``mlframe`` functions, so the workers have no need of ``__main__``; its ``__file__`` / ``__spec__`` are hidden
-    for the moment the workers start, which is when ``multiprocessing`` snapshots them.
+    ``spawn`` re-imports the parent's main module in every child. A script without an ``if __name__ == "__main__":`` guard would then re-run the whole suite inside
+    each worker (and Python aborts that with "attempt has been made to start a new process before the current process has finished its bootstrapping phase", after
+    the child has already redone the work up to that point). The render tasks only reference ``mlframe`` functions, so the workers have no need of ``__main__``; its
+    ``__file__`` / ``__spec__`` are hidden for the moment the workers start, which is when ``multiprocessing`` snapshots them.
     """
     # Process-global state: the suite thread and the dispatcher thread can both launch, and an unserialised second entry would "save" the
     # already-hidden values and later restore None over the real ones.
@@ -456,11 +455,10 @@ class ReportRenderQueue:
     ) -> Future:
         """Queue ``fn(*args, **kwargs)`` and return a future for its value.
 
-        ``name`` labels the artifact in failure messages. ``after_pending`` starts the task only after everything submitted
-        earlier has finished. ``on_done`` runs later on the thread that calls ``join``/``close`` (never on a worker), so it
-        may safely touch caller-owned structures such as a metadata dict. ndarray arguments are handed over per the backend.
-        ``payload_bytes`` is the size of arrays nested inside container arguments (a spec), which the byte cap cannot see on its own.
-        The call blocks while the queue is over its byte/task caps.
+        ``name`` labels the artifact in failure messages. ``after_pending`` starts the task only after everything submitted earlier has finished. ``on_done`` runs later
+        on the thread that calls ``join``/``close`` (never on a worker), so it may safely touch caller-owned structures such as a metadata dict. ndarray arguments are
+        handed over per the backend. ``payload_bytes`` is the size of arrays nested inside container arguments (a spec), which the byte cap cannot see on its own. The
+        call blocks while the queue is over its byte/task caps.
         """
         label = name if name else getattr(fn, "__name__", "task")
         proxy: Future = Future()

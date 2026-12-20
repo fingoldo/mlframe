@@ -1,28 +1,22 @@
-"""Coverage sweep + regression for ``MRMR.fit/transform`` across four
-under-exercised end-to-end paths: classification (binary + multiclass),
-categorical features (Categorical + object/string), wide data (p~=299), and
-NaN handling.
+"""Coverage sweep + regression for ``MRMR.fit/transform`` across four under-exercised end-to-end paths: classification (binary + multiclass), categorical features
+(Categorical + object/string), wide data (p~=299), and NaN handling.
 
 REGRESSION (the load-bearing test in this file):
-``test_regression_categorical_factorize_replay_not_constant`` pins the FS-side
-analog of the 4b299e25 neural ``_apply_cat_codes`` bug. A cat-interaction
-``factorize`` recipe built over STRING / Categorical source columns was
-replayed at ``transform`` time by routing the raw string values through
-``astype(np.int64)`` in ``_coerce_to_int_with_nan_handling`` -- which raises
-and fell through to an all-zero clip fallback. Every test row therefore got
-code ``0``, so the engineered cell-code column collapsed to a CONSTANT at
-serving time: the whole cat-synergy feature (the strongest signal) was silently
-destroyed -- a train/serve skew. The fix stamps the fit-time
-``raw_value -> code`` map (``cat_code_maps``) onto each cat-FE recipe so
-``transform`` reproduces the discretiser's codes.
+``test_regression_categorical_factorize_replay_not_constant`` pins the FS-side analog of the 4b299e25 neural ``_apply_cat_codes`` bug. A cat-interaction
+``factorize`` recipe built over STRING / Categorical source columns was replayed at ``transform`` time by routing the raw string values through
+``astype(np.int64)`` in ``_coerce_to_int_with_nan_handling`` -- which raises and fell through to an all-zero clip fallback. Every test row therefore got code
+``0``, so the engineered cell-code column collapsed to a CONSTANT at serving time: the whole cat-synergy feature (the strongest signal) was silently destroyed
+-- a train/serve skew. The fix stamps the fit-time ``raw_value -> code`` map (``cat_code_maps``) onto each cat-FE recipe so ``transform`` reproduces the
+discretiser's codes.
 
-The other three tests are coverage pins (they passed before the fix and lock
-the behaviour going forward).
+The other three tests are coverage pins (they passed before the fix and lock the behaviour going forward).
 """
 
 from __future__ import annotations
 
 import warnings
+
+import re
 
 import numpy as np
 import pandas as pd
@@ -44,8 +38,7 @@ _FACTORIZE_PATH = {"fe_cat_pair_enable": False, "fe_composite_group_agg_enable":
 
 
 def _xor_cat_frame(seed, n, as_categorical):
-    """Two cat columns whose (a==b) synergy drives y -> forces a cat-FE
-    ``factorize`` interaction recipe. Built as Categorical or object/string."""
+    """Two cat columns whose (a==b) synergy drives y -> forces a cat-FE ``factorize`` interaction recipe. Built as Categorical or object/string."""
     rng = np.random.default_rng(seed)
     a = rng.integers(0, 3, size=n)
     b = rng.integers(0, 3, size=n)
@@ -73,19 +66,16 @@ def _xor_cat_frame(seed, n, as_categorical):
 
 @pytest.mark.parametrize("as_categorical", [True, False], ids=["Categorical", "object_string"])
 def test_regression_categorical_factorize_replay_not_constant(as_categorical):
-    """A cat-interaction ``factorize`` (or ``target_encoding``) feature replayed
-    on a raw string / Categorical frame must NOT collapse to a constant column,
-    and the same value-pair must map to the same code on disjoint holdout data.
+    """A cat-interaction ``factorize`` (or ``target_encoding``) feature replayed on a raw string / Categorical frame must NOT collapse to a constant column, and the
+    same value-pair must map to the same code on disjoint holdout data.
 
-    Pre-fix: ``transform`` returned an all-zero (constant) column -> the
-    selected synergy feature was destroyed at serving time."""
+    Pre-fix: ``transform`` returned an all-zero (constant) column -> the selected synergy feature was destroyed at serving time."""
     df_tr, y_tr = _xor_cat_frame(7, 4000, as_categorical)
     sel = MRMR(verbose=0, random_state=42, fe_max_steps=1, **_FACTORIZE_PATH)
     sel.fit(df_tr, y_tr)
 
     recipes = [r for r in getattr(sel, "_engineered_recipes_", []) if r.kind in ("factorize", "target_encoding")]
-    # The XOR fixture is designed so the (cat_a, cat_b) pair carries all signal;
-    # the cat-FE step must surface it. If it didn't, this fixture / config drifted.
+    # The XOR fixture is designed so the (cat_a, cat_b) pair carries all signal; the cat-FE step must surface it. If it didn't, this fixture / config drifted.
     assert recipes, "cat-FE produced no factorize/target_encoding recipe -- fixture or config drift"
     r = recipes[0]
 
@@ -127,8 +117,7 @@ def test_regression_categorical_factorize_replay_not_constant(as_categorical):
 
 def test_build_category_code_map_reproduces_discretiser_codes():
     """``build_category_code_map`` must reproduce ``categorize_dataset``'s codes:
-    ``.cat.codes`` (category order) for Categorical, ``pd.factorize`` (first-
-    appearance) for object/string. This is the unit under the e2e regression."""
+    ``.cat.codes`` (category order) for Categorical, ``pd.factorize`` (first-appearance) for object/string. This is the unit under the e2e regression."""
     from mlframe.feature_selection.filters.engineered_recipes._recipe_extract import (
         build_category_code_map,
     )
@@ -157,10 +146,8 @@ def test_build_category_code_map_reproduces_discretiser_codes():
     ids=lambda v: v if isinstance(v, str) else "",
 )
 def test_category_code_map_replay_matches_categorize_dataset_exactly(ser, label):
-    """The map-driven replay must produce codes BIT-IDENTICAL to what
-    ``categorize_dataset`` assigns at fit time, INCLUDING the NaN +1 shift
-    (NaN-present columns: real cats -> base+1, NaN -> 0). A +1 / order skew here
-    would silently mis-key the factorize lookup for NaN-bearing categoricals."""
+    """The map-driven replay must produce codes BIT-IDENTICAL to what ``categorize_dataset`` assigns at fit time, INCLUDING the NaN +1 shift (NaN-present columns: real
+    cats -> base+1, NaN -> 0). A +1 / order skew here would silently mis-key the factorize lookup for NaN-bearing categoricals."""
     from mlframe.feature_selection.filters.discretization import categorize_dataset
     from mlframe.feature_selection.filters.engineered_recipes._recipe_extract import (
         build_category_code_map,
@@ -180,24 +167,18 @@ def test_category_code_map_replay_matches_categorize_dataset_exactly(ser, label)
 # ---------------------------------------------------------------------------
 # COMBINED path (CRITIC 2026-06-11): block-NaN-shift for the NaN-free partner.
 #
-# ``categorize_dataset`` factorises ALL categorical columns as ONE 2-D block and
-# applies the NaN ``+1`` shift to the WHOLE block when ANY column in it has a
-# NaN. So a NaN-FREE categorical paired with a NaN-bearing one ALSO gets its
-# codes shifted ``+1`` at fit time. The per-column ``build_category_code_map``
-# decided the shift on the column's OWN NaN presence -> for the NaN-free partner
-# it returned the unshifted base (``0..K-1``) while fit assigned ``1..K``: every
-# code off-by-one at transform -- the SAME train/serve skew the factorize-replay
-# fix targeted, for the mixed-block case the original sweep never exercised (its
-# cat fixtures were either all NaN-free or had NaN in BOTH cat columns).
+# ``categorize_dataset`` factorises ALL categorical columns as ONE 2-D block and applies the NaN ``+1`` shift to the WHOLE block when ANY column in it has a NaN.
+# So a NaN-FREE categorical paired with a NaN-bearing one ALSO gets its codes shifted ``+1`` at fit time. The per-column ``build_category_code_map`` decided the
+# shift on the column's OWN NaN presence -> for the NaN-free partner it returned the unshifted base (``0..K-1``) while fit assigned ``1..K``: every code
+# off-by-one at transform -- the SAME train/serve skew the factorize-replay fix targeted, for the mixed-block case the original sweep never exercised (its cat
+# fixtures were either all NaN-free or had NaN in BOTH cat columns).
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("as_categorical", [True, False], ids=["Categorical", "object_string"])
 def test_block_nan_shift_applies_to_nanfree_partner_column(as_categorical):
-    """A NaN-FREE categorical paired in the same block with a NaN-bearing one
-    must get its codes block-shifted ``+1`` (matching ``categorize_dataset``),
-    so the replay map is BIT-EXACT with the fit-time codes. Pre-fix the
-    per-column path left the NaN-free partner unshifted -> off-by-one."""
+    """A NaN-FREE categorical paired in the same block with a NaN-bearing one must get its codes block-shifted ``+1`` (matching ``categorize_dataset``), so the replay
+    map is BIT-EXACT with the fit-time codes. Pre-fix the per-column path left the NaN-free partner unshifted -> off-by-one."""
     from mlframe.feature_selection.filters.discretization import categorize_dataset
     from mlframe.feature_selection.filters.engineered_recipes._recipe_extract import (
         build_category_code_map,
@@ -246,10 +227,8 @@ def test_block_nan_shift_applies_to_nanfree_partner_column(as_categorical):
 
 
 def _combined_frame(seed, n, n_classes, p_numeric, nan_in_cat_b=False):
-    """COMBINED fixture: numeric (signal x0,x5 + many noise) + object cat_a
-    (NaN-bearing) + Categorical cat_b (NaN-free at fit) + an (a==b) cat synergy
-    that drives part of a classification target. Wide-ish numeric block + NaN in
-    BOTH a numeric and a categorical source -- the four paths interacting."""
+    """COMBINED fixture: numeric (signal x0,x5 + many noise) + object cat_a (NaN-bearing) + Categorical cat_b (NaN-free at fit) + an (a==b) cat synergy that drives
+    part of a classification target. Wide-ish numeric block + NaN in BOTH a numeric and a categorical source -- the four paths interacting."""
     rng = np.random.default_rng(seed)
     Xn = rng.normal(size=(n, p_numeric))
     a = rng.integers(0, 3, size=n)
@@ -275,15 +254,12 @@ def _combined_frame(seed, n, n_classes, p_numeric, nan_in_cat_b=False):
 
 @pytest.mark.parametrize("n_classes", [2, 4], ids=["binary", "multiclass"])
 def test_combined_cat_nan_wide_clf_no_serve_skew(n_classes):
-    """The four paths TOGETHER: classification (binary + multiclass) over a wide
-    numeric block + object/Categorical cat sources with NaN in BOTH a numeric and
-    a categorical feature + an (a==b) cat-interaction. The engineered cat feature
-    must NOT all-zero/collapse at transform, the NaN-free Categorical partner must
-    NOT be off-by-one skewed, and NaN must not silently break selection.
+    """The four paths TOGETHER: classification (binary + multiclass) over a wide numeric block + object/Categorical cat sources with NaN in BOTH a numeric and a
+    categorical feature + an (a==b) cat-interaction. The engineered cat feature must NOT all-zero/collapse at transform, the NaN-free Categorical partner must NOT
+    be off-by-one skewed, and NaN must not silently break selection.
 
-    Pre-fix (block-NaN-shift bug): the NaN-free partner cat_b got codes
-    ``0..K-1`` from the per-column map while fit assigned ``1..K`` -> the
-    (cat_a, cat_b) lookup mis-keyed at serving -> train/serve skew."""
+    Pre-fix (block-NaN-shift bug): the NaN-free partner cat_b got codes ``0..K-1`` from the per-column map while fit assigned ``1..K`` -> the (cat_a, cat_b) lookup
+    mis-keyed at serving -> train/serve skew."""
     df_tr, y_tr = _combined_frame(7, 6000, n_classes, p_numeric=120)
     sel = MRMR(verbose=0, random_state=42, fe_max_steps=1, **_FACTORIZE_PATH)
     sel.fit(df_tr, y_tr)
@@ -297,9 +273,8 @@ def test_combined_cat_nan_wide_clf_no_serve_skew(n_classes):
     r = recipes[0]
     assert "cat_code_maps" in r.extra, "missing cat_code_maps replay table"
 
-    # The NaN-free Categorical partner cat_b must be block-shifted to 1..K (the
-    # NaN in cat_a shifts the whole block). A min code of 0 here == the pre-fix
-    # off-by-one (partner left unshifted).
+    # The NaN-free Categorical partner cat_b must be block-shifted to 1..K (the NaN in cat_a shifts the whole block). A min code of 0 here == the pre-fix off-by-one
+    # (partner left unshifted).
     map_b = r.extra["cat_code_maps"].get("cat_b")
     assert map_b, "cat_b code map absent"
     assert (
@@ -311,15 +286,13 @@ def test_combined_cat_nan_wide_clf_no_serve_skew(n_classes):
     col_tr = np.asarray(out_tr[r.name].to_numpy())
     assert len(np.unique(col_tr)) > 1, f"engineered '{r.name}' collapsed to constant"
 
-    # Train mapping: value-pair -> code (skip NaN-bearing cat_a rows: their cell
-    # is a legitimately distinct NaN bin, still deterministic).
+    # Train mapping: value-pair -> code (skip NaN-bearing cat_a rows: their cell is a legitimately distinct NaN bin, still deterministic).
     pairs_tr = list(zip(df_tr["cat_a"].astype(str), df_tr["cat_b"].astype(str)))
     pair_to_code: dict = {}
     for p, c in zip(pairs_tr, col_tr):
         pair_to_code.setdefault(p, c)
 
-    # Disjoint holdout (train/serve split) must reuse the SAME mapping with zero
-    # skew -- this is the assertion that fails pre-fix on the NaN-free partner.
+    # Disjoint holdout (train/serve split) must reuse the SAME mapping with zero skew -- this is the assertion that fails pre-fix on the NaN-free partner.
     df_te, _ = _combined_frame(99, 3000, n_classes, p_numeric=120)
     out_te = sel.transform(df_te)
     col_te = np.asarray(out_te[r.name].to_numpy())
@@ -333,17 +306,18 @@ def test_combined_cat_nan_wide_clf_no_serve_skew(n_classes):
 
 
 def test_combined_nan_does_not_break_numeric_relevance():
-    """In the combined load the NaN-bearing NUMERIC signal column must still be
-    selectable (NaN routed to its own bin, not silently propagated into MI as a
-    garbage value that destroys relevance)."""
+    """In the combined load the NaN-bearing NUMERIC signal column must still be selectable (NaN routed to its own bin, not silently propagated into MI as a garbage
+    value that destroys relevance)."""
     df_tr, y_tr = _combined_frame(11, 5000, 2, p_numeric=60)
     sel = MRMR(verbose=0, random_state=42, fe_max_steps=1)
     sel.fit(df_tr, y_tr)
     fni = list(sel.feature_names_in_)
     sel_names = {fni[i] for i in sel.support_ if i < len(fni)}
-    # At least one planted signal (numeric x0/x5 or the cat interaction) survives.
-    engineered = {r.name for r in getattr(sel, "_engineered_recipes_", [])}
-    assert (sel_names & {"x0", "x5"}) or (sel_names & engineered), f"combined NaN load destroyed all planted signal; selected {sel_names}"
+    # At least one planted numeric signal survives, raw or as an operand of an engineered output column (``add(sin(x0),(x0__add__x5))``): with the raws subsumed
+    # by such compounds the raw support is only ``cat_a``. The engineered names are matched by operand token; comparing them with the raw support names never matched.
+    engineered = [str(r.name) for r in getattr(sel, "_engineered_recipes_", [])]
+    carried = {tok for name in engineered for tok in re.split(r"[(),|*\s]+|__", name)} & {"x0", "x5"}
+    assert (sel_names & {"x0", "x5"}) or carried, f"combined NaN load destroyed all planted signal; selected {sel_names}, engineered {engineered}"
     out = sel.transform(df_tr)
     # Raw NaN preserved on x0 (separate_bin keeps it for NaN-aware models).
     if "x0" in out.columns:
@@ -353,13 +327,9 @@ def test_combined_nan_does_not_break_numeric_relevance():
 def test_nan_in_cat_at_serve_not_fit_and_vice_versa():
     """Edge: NaN handling vs the +1 code shift across train/serve asymmetry.
 
-    (1) Categorical with NaN at SERVE but not at FIT: fit had no NaN -> codes are
-        UNSHIFTED (0..K-1) and the map has no NaN key; a transform-time NaN is
-        genuinely unseen and resolves via ``unknown_strategy`` (clip -> sentinel
-        bin), never crashing nor silently aliasing a real category to code 0.
-    (2) NaN at FIT but not at SERVE: codes are +1 shifted; a serve row with a
-        real category must map to its shifted (>=1) code, reproducing fit
-        BIT-EXACTLY."""
+    (1) Categorical with NaN at SERVE but not at FIT: fit had no NaN -> codes are UNSHIFTED (0..K-1) and the map has no NaN key; a transform-time NaN is genuinely
+        unseen and resolves via ``unknown_strategy`` (clip -> sentinel bin), never crashing nor silently aliasing a real category to code 0.
+    (2) NaN at FIT but not at SERVE: codes are +1 shifted; a serve row with a real category must map to its shifted (>=1) code, reproducing fit BIT-EXACTLY."""
     from mlframe.feature_selection.filters.discretization import categorize_dataset
     from mlframe.feature_selection.filters.engineered_recipes._recipe_extract import (
         build_category_code_map,
@@ -378,8 +348,7 @@ def test_nan_in_cat_at_serve_not_fit_and_vice_versa():
     # Fit-row replay bit-exact.
     replay_fit = _coerce_to_int_with_nan_handling(np.asarray(fit_vals.to_numpy(), dtype=object), nb, "r", "c", "clip", m)
     assert np.array_equal(fit_codes, replay_fit)
-    # Serve row carries a NaN unseen at fit -> resolves to sentinel bin (no crash,
-    # not silently code 0 == the real category 'x').
+    # Serve row carries a NaN unseen at fit -> resolves to sentinel bin (no crash, not silently code 0 == the real category 'x').
     serve_vals = np.asarray(["x", None, "z"], dtype=object)
     replay_serve = _coerce_to_int_with_nan_handling(serve_vals, nb, "r", "c", "clip", m)
     assert replay_serve[0] == m["x"], "real category 'x' must keep its fit code"
@@ -409,8 +378,7 @@ def test_nan_in_cat_at_serve_not_fit_and_vice_versa():
 
 @pytest.mark.parametrize("n_classes", [2, 4], ids=["binary", "multiclass"])
 def test_classification_recovers_signal_and_uses_classif_path(n_classes):
-    """MRMR on a discrete-label classification target must recover the planted
-    linear signal in the top of ``support_`` (binary AND multiclass)."""
+    """MRMR on a discrete-label classification target must recover the planted linear signal in the top of ``support_`` (binary AND multiclass)."""
     rng = np.random.default_rng(0)
     n, p = 1500, 8
     X = rng.normal(size=(n, p))
@@ -437,8 +405,7 @@ def test_classification_recovers_signal_and_uses_classif_path(n_classes):
 
 
 def test_wide_p299_recovers_planted_signal_bounded():
-    """p=299 wide path must complete and recover the strong planted signal
-    {x0, x5, x100}; the p^2 pair enumeration must stay bounded (no OOM/blowup)."""
+    """p=299 wide path must complete and recover the strong planted signal {x0, x5, x100}; the p^2 pair enumeration must stay bounded (no OOM/blowup)."""
     rng = np.random.default_rng(0)
     n, p = 2000, 299
     X = rng.normal(size=(n, p))
@@ -458,9 +425,8 @@ def test_wide_p299_recovers_planted_signal_bounded():
 
 
 def test_nan_in_features_recovered_and_preserved_in_transform():
-    """A NaN-heavy SIGNAL feature must still be recovered (NaN not silently
-    propagated into MI as garbage), and ``transform`` must PRESERVE raw NaN for
-    downstream NaN-aware models (separate_bin default)."""
+    """A NaN-heavy SIGNAL feature must still be recovered (NaN not silently propagated into MI as garbage), and ``transform`` must PRESERVE raw NaN for downstream
+    NaN-aware models (separate_bin default)."""
     rng = np.random.default_rng(0)
     n, p = 2000, 6
     X = rng.normal(size=(n, p))
@@ -480,8 +446,7 @@ def test_nan_in_features_recovered_and_preserved_in_transform():
 
 
 def test_nan_in_target_raises():
-    """NaN in a float target must raise (MI degrades silently on NaN), matching
-    the sibling selectors' policy -- never silently propagate."""
+    """NaN in a float target must raise (MI degrades silently on NaN), matching the sibling selectors' policy -- never silently propagate."""
     rng = np.random.default_rng(0)
     n, p = 800, 5
     X = rng.normal(size=(n, p))

@@ -1,17 +1,13 @@
 """``RegimeSplitEnsemble``: one model per market/operating regime, combined by routing or averaging.
 
 Source: G-Research Crypto Forecasting 9th place -- "3 different LightGBM models that were trained for
-different market conditions. Up market, down market and relatively more stable market. Then I get the
-average of them." Generalizes the "train separate models per condition" pattern (also echoed by the LTFS
-finhack2 segment-specific modeling): a single global model trained across regimes with genuinely different
-underlying dynamics is forced to compromise, often fitting none of them well; per-regime specialists avoid
-that compromise.
+different market conditions. Up market, down market and relatively more stable market. Then I get the average of them." Generalizes the "train separate models
+per condition" pattern (also echoed by the LTFS finhack2 segment-specific modeling): a single global model trained across regimes with genuinely different
+underlying dynamics is forced to compromise, often fitting none of them well; per-regime specialists avoid that compromise.
 
-Leakage discipline: ``regime_fn`` must be a deterministic function of ``X`` alone (e.g. a rolling trend sign
-or volatility bucket computed from PAST data only) -- never derived from the target or from future
-information. Both ``fit`` and ``predict`` call the SAME ``regime_fn``, so there is no separate "regime
-router" model to train or leak through; this is the direct way to avoid the regime-label-leakage risk the
-source idea's own critique calls out.
+Leakage discipline: ``regime_fn`` must be a deterministic function of ``X`` alone (e.g. a rolling trend sign or volatility bucket computed from PAST data only)
+-- never derived from the target or from future information. Both ``fit`` and ``predict`` call the SAME ``regime_fn``, so there is no separate "regime router"
+model to train or leak through; this is the direct way to avoid the regime-label-leakage risk the source idea's own critique calls out.
 """
 from __future__ import annotations
 
@@ -32,25 +28,20 @@ class RegimeSplitEnsemble(RegressorMixin, BaseEstimator):
     Parameters
     ----------
     estimator_factory
-        Zero-arg callable returning a fresh unfitted estimator, called once per detected regime plus once
-        more for the fallback global model (trained on all rows, used for regimes seen at predict time but
-        absent from training).
+        Zero-arg callable returning a fresh unfitted estimator, called once per detected regime plus once more for the fallback global model (trained on all rows, used
+        for regimes seen at predict time but absent from training).
     regime_fn
-        ``callable(X) -> (n,) array`` of regime labels, a deterministic function of ``X`` alone (see module
-        docstring's leakage note).
+        ``callable(X) -> (n,) array`` of regime labels, a deterministic function of ``X`` alone (see module docstring's leakage note).
     combine
-        ``"route"`` (default): each row is predicted by its OWN regime's model (the fallback global model
-        for a regime unseen at fit time). ``"average"``: every row is predicted by ALL regime models and
-        averaged (the source technique's literal mechanism -- can help when regime detection is itself noisy
-        and a wrong-regime model still carries some signal). ``"blend"``: every row is predicted by a
-        confidence-weighted mix of the regime models, per ``regime_proba_fn`` -- smooths the prediction
-        surface near regime boundaries where hard routing (``"route"``) causes a discontinuous jump as a
-        row crosses the threshold from one regime's model to another's. Requires ``regime_proba_fn``.
+        ``"route"`` (default): each row is predicted by its OWN regime's model (the fallback global model for a regime unseen at fit time). ``"average"``: every row is
+        predicted by ALL regime models and averaged (the source technique's literal mechanism -- can help when regime detection is itself noisy and a wrong-regime model
+        still carries some signal). ``"blend"``: every row is predicted by a confidence-weighted mix of the regime models, per ``regime_proba_fn`` -- smooths the
+        prediction surface near regime boundaries where hard routing (``"route"``) causes a discontinuous jump as a row crosses the threshold from one regime's model to
+        another's. Requires ``regime_proba_fn``.
     regime_proba_fn
-        Only used when ``combine="blend"``. ``callable(X) -> {regime_label: (n,) weight array}``, a
-        deterministic function of ``X`` alone (same leakage discipline as ``regime_fn``). Weights need not
-        sum to 1 per row -- they are renormalized over the regimes with a fitted model; rows with zero total
-        weight over known regimes fall back to the global model.
+        Only used when ``combine="blend"``. ``callable(X) -> {regime_label: (n,) weight array}``, a deterministic function of ``X`` alone (same leakage discipline as
+        ``regime_fn``). Weights need not sum to 1 per row -- they are renormalized over the regimes with a fitted model; rows with zero total weight over known regimes
+        fall back to the global model.
 
     Attributes
     ----------

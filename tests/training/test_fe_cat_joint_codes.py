@@ -1,12 +1,9 @@
 """Regression: ``prepare_df_for_catboost`` must produce categorical codes
-that are stable across train/val/test splits. Pre-fix every frame got an
-independent ``astype("category")`` cast, so ``train.cat.codes[i]`` for
-value ``"A"`` could equal ``val.cat.codes[i]`` for value ``"B"`` - the
-two splits used different code <-> label maps.
+that are stable across train/val/test splits. Pre-fix every frame got an independent ``astype("category")`` cast, so ``train.cat.codes[i]`` for value ``"A"``
+could equal ``val.cat.codes[i]`` for value ``"B"`` - the two splits used different code <-> label maps.
 
 Fix: compute joint category union from ``train + val`` (held-out test must
-use ``strict=False`` semantics with missing categories -> NaN), then cast
-each split with that fixed dtype.
+use ``strict=False`` semantics with missing categories -> NaN), then cast each split with that fixed dtype.
 """
 
 from __future__ import annotations
@@ -50,26 +47,21 @@ def test_cat_codes_consistent_across_train_val_test():
     assert code_for(train, "A") == code_for(test, "A"), "code for 'A' differs between train and test"
     assert code_for(train, "B") == code_for(val, "B"), "code for 'B' differs between train and val"
 
-    # Test row holding 'D' (unseen at union-construction time) must land
-    # as a NaN/-1 code, not collide with another category.
+    # Test row holding 'D' (unseen at union-construction time) must land as a NaN/-1 code, not collide with another category.
     d_pos = (test["x"].isna()).tolist()
     assert any(d_pos), "test row with unseen 'D' should map to NaN under strict=False semantics"
 
 
 def test_cat_codes_naive_per_split_cast_drifts():
-    """Sanity probe: when each split is cast independently and the splits
-    have DIFFERENT visible category SETS, the per-split codes for the
-    overlapping value diverge - exactly the bug fix #3 addresses.
+    """Sanity probe: when each split is cast independently and the splits have DIFFERENT visible category SETS, the per-split codes for the overlapping value diverge -
+    exactly the bug fix #3 addresses.
     """
-    # Train sees {A, B}; val sees {A, C}. Independent ``astype('category')``
-    # builds two different category arrays, so code for 'A' differs.
+    # Train sees {A, B}; val sees {A, C}. Independent ``astype('category')`` builds two different category arrays, so code for 'A' differs.
     train = pd.DataFrame({"x": ["A", "B", "A", "B"]}).astype({"x": "category"})
     val = pd.DataFrame({"x": ["A", "C", "C", "A"]}).astype({"x": "category"})
     int(train["x"].cat.codes.iloc[0])
     int(val["x"].cat.codes.iloc[0])
-    # train: categories=[A, B] -> A->0; val: categories=[A, C] -> A->0.
-    # If the codes happen to coincide here, the inverse case ("B"/"C")
-    # demonstrates the divergence:
+    # train: categories=[A, B] -> A->0; val: categories=[A, C] -> A->0. If the codes happen to coincide here, the inverse case ("B"/"C") demonstrates the divergence:
     train_code_for_B = int(train["x"].cat.codes.iloc[1])  # B in train is code 1
     val_code_for_C = int(val["x"].cat.codes.iloc[1])  # C in val is code 1
     assert (

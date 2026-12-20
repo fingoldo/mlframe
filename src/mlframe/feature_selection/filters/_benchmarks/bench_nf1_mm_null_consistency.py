@@ -1,8 +1,7 @@
 """Bench/demonstration for critique N-F1: with Miller-Madow active, the permutation null must use MM too.
 
-Shows the debiasing inconsistency the fix removes: with an MM observed relevance, a PLUG-IN null mean (the pre-fix
-null) yields a different max(0, observed - null_mean) than the consistent MM null -- the plug-in null over/under-
-subtracts because the two legs carry different bias magnitudes. Run:
+Shows the debiasing inconsistency the fix removes: with an MM observed relevance, a PLUG-IN null mean (the pre-fix null) yields a different max(0, observed -
+null_mean) than the consistent MM null -- the plug-in null over/under-subtracts because the two legs carry different bias magnitudes. Run:
   python -m mlframe.feature_selection.filters._benchmarks.bench_nf1_mm_null_consistency
 """
 import numpy as np

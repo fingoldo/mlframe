@@ -1,9 +1,8 @@
 """Which selector constructors get a generated strict-parameter model, and how their enum-like parameters are constrained.
 
 Each ``SelectorSpec`` names a selector class; ``_generate`` renders ``<key>.py`` next to this file from that class's signature with
-``pyutilz.dev.signature_models``, so the config models cannot drift from the constructors (``tests/training/test_fs_params_in_sync.py``
-fails when they do). Enum-like parameters are constrained with the selectors' OWN accepted-value tuples, imported here, so the allowed
-values have one source.
+``pyutilz.dev.signature_models``, so the config models cannot drift from the constructors (``tests/training/test_fs_params_in_sync.py`` fails when they do).
+Enum-like parameters are constrained with the selectors' OWN accepted-value tuples, imported here, so the allowed values have one source.
 
 This module is only imported by the generator and the sync test: the generated modules do not import the selectors, so building a
 ``FeatureSelectionConfig`` stays cheap.
@@ -62,7 +61,14 @@ SPECS: Tuple[SelectorSpec, ...] = (
                  overrides={"dcd_tau_cluster": 'Union[float, Literal["auto"]]'}),
     SelectorSpec("rfecv", "RFECVParams", "mlframe.feature_selection.wrappers", "RFECV", exclude=("estimator",), enums=_rfecv_enums),
     SelectorSpec("boruta_shap", "BorutaShapParams", "mlframe.feature_selection.boruta_shap", "BorutaShap"),
-    SelectorSpec("shap_proxied_fs", "ShapProxiedFSParams", "mlframe.feature_selection.shap_proxied_fs", "ShapProxiedFS"),
+    SelectorSpec(
+        "shap_proxied_fs",
+        "ShapProxiedFSParams",
+        "mlframe.feature_selection.shap_proxied_fs",
+        "ShapProxiedFS",
+        # the default is the shared policy constant, imported rather than restated (the duplicated-literal gate holds one source of truth)
+        named_defaults={"trust_guard_fidelity_weights": ("mlframe._shap_policy_constants", "DEFAULT_TRUST_GUARD_FIDELITY_WEIGHTS")},
+    ),
     SelectorSpec("ace", "ACEParams", "mlframe.feature_selection.ace", "ACESelector", enums=lambda: {"importance": ("native", "permutation")}),
     SelectorSpec("forward_select", "ForwardSelectParams", "mlframe.feature_selection.functional_adapters", "ForwardSelectSelector"),
     SelectorSpec("greedy_backward_elimination", "GreedyBackwardEliminationParams", "mlframe.feature_selection.functional_adapters", "GreedyBackwardEliminationSelector"),

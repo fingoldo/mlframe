@@ -74,8 +74,7 @@ def test_every_input_discovery_reads_is_keyed_or_declared_irrelevant():
 
 
 def test_the_lookup_inputs_move_the_key(tmp_path):
-    """The frame's content, the target column and the feature list each change the key (the digest's inputs are covered in
-    test_cache_store_identity.py)."""
+    """The frame's content, the target column and the feature list each change the key (the digest's inputs are covered in test_cache_store_identity.py)."""
     from mlframe.training.configs import CompositeTargetDiscoveryConfig
     from mlframe.training.core._phase_composite_discovery_gates import _discovery_cache_lookup, discovery_inputs_digest
 

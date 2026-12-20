@@ -1,6 +1,5 @@
-"""Paired interleaved A/B for is_variable_truly_continuous @200k.
-NEW = current cleaning._get_nunique. OLD = the exact np.unique impl, monkeypatched in.
-Alternates OLD/NEW back-to-back across N trials; reports paired wins + min/median so shared-machine noise cancels.
+"""Paired interleaved A/B for is_variable_truly_continuous @200k. NEW = current cleaning._get_nunique. OLD = the exact np.unique impl, monkeypatched in. Alternates
+OLD/NEW back-to-back across N trials; reports paired wins + min/median so shared-machine noise cancels.
 """
 import time
 import scipy.stats  # noqa: F401

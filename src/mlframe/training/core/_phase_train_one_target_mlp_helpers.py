@@ -1,23 +1,18 @@
 """MLP-specific helpers carved from ``_phase_train_one_target_body``.
 
-Module-level, closure-free helpers used by the per-target training body for
-the MLP extreme-AR + group-aware protections. Lifted verbatim so behavioural
-equivalence is preserved by construction; the parent re-imports from this
-sibling at module-load time.
+Module-level, closure-free helpers used by the per-target training body for the MLP extreme-AR + group-aware protections. Lifted verbatim so behavioural
+equivalence is preserved by construction; the parent re-imports from this sibling at module-load time.
 
 Contents:
 
 - ``_get_per_group_pattern`` / ``_identify_per_group_columns`` -- compiled-
   regex cache + matcher used to find ``group_*_(mean|std|min|max)`` columns
   that the MLP must drop on extreme-AR + group-aware splits.
-- ``_drop_columns_for_mlp`` -- polars / pandas-agnostic column drop returning
-  a new frame; safe on ``None`` and on missing-column requests.
-- ``_apply_mlp_extreme_ar_weight_decay_bump`` -- walks the MLP estimator
-  nesting and bumps ``optimizer_kwargs['weight_decay']``; swaps Adam -> AdamW
-  when prior optimizer ignored weight_decay.
-- ``_apply_mlp_extreme_ar_output_activation`` -- sets
-  ``network_params['output_activation']='tanh_train_range'`` so the regression
-  head is bounded around the y-train midpoint.
+- ``_drop_columns_for_mlp`` -- polars / pandas-agnostic column drop returning a new frame; safe on ``None`` and on missing-column requests.
+- ``_apply_mlp_extreme_ar_weight_decay_bump`` -- walks the MLP estimator nesting and bumps ``optimizer_kwargs['weight_decay']``; swaps Adam -> AdamW when prior
+  optimizer ignored weight_decay.
+- ``_apply_mlp_extreme_ar_output_activation`` -- sets ``network_params['output_activation']='tanh_train_range'`` so the regression head is bounded around the
+  y-train midpoint.
 """
 from __future__ import annotations
 
@@ -193,17 +188,12 @@ def extreme_ar_skip_decision(
     Pure / side-effect-free so it is unit-testable without the suite.
 
     Returns ``(skip, extreme_ar_fired)``:
-      * ``extreme_ar_fired`` -- the RAW-target extreme-AR + group-aware
-        signal (group_aware AND lag1 >= threshold). The MLP uses this for
-        its weight_decay / output-activation protections even when the hard
-        skip is off. Always ``False`` for a composite target (the stored
-        distribution report is the RAW target's; a composite bounds the
-        variance the signal warns about, so it does not apply).
-      * ``skip`` -- True iff the fit should be skipped: the signal fired
-        AND skipping is enabled AND ``model_name`` is in ``skip_models``.
+      * ``extreme_ar_fired`` -- the RAW-target extreme-AR + group-aware signal (group_aware AND lag1 >= threshold). The MLP uses this for its weight_decay /
+        output-activation protections even when the hard skip is off. Always ``False`` for a composite target (the stored distribution report is the RAW target's; a
+        composite bounds the variance the signal warns about, so it does not apply).
+      * ``skip`` -- True iff the fit should be skipped: the signal fired AND skipping is enabled AND ``model_name`` is in ``skip_models``.
 
-    Composite targets are NEVER skipped: residual/diff/linres targets bound
-    the variance and are exactly where neural nets belong.
+    Composite targets are NEVER skipped: residual/diff/linres targets bound the variance and are exactly where neural nets belong.
     """
     from ..composite.transforms import is_composite_target
 

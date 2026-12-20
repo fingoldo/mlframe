@@ -1,15 +1,10 @@
-"""``analyze_target_distribution`` carved out of
-``mlframe.training._target_distribution_analyzer``.
+"""``analyze_target_distribution`` carved out of ``mlframe.training._target_distribution_analyzer``.
 
-The function consumes statistical helpers from
-``_target_distribution_analyzer_stats`` + classifier helpers from
-``_target_distribution_analyzer_modes``, plus the ``TargetDistributionReport``
-dataclass + the detection threshold constants at the parent's top.
+The function consumes statistical helpers from ``_target_distribution_analyzer_stats`` + classifier helpers from ``_target_distribution_analyzer_modes``, plus
+the ``TargetDistributionReport`` dataclass + the detection threshold constants at the parent's top.
 
-Bound back into the parent's namespace via re-export at the parent's
-module bottom so historical
-``from mlframe.training._target_distribution_analyzer import analyze_target_distribution``
-resolves transparently.
+Bound back into the parent's namespace via re-export at the parent's module bottom so historical ``from mlframe.training._target_distribution_analyzer import
+analyze_target_distribution`` resolves transparently.
 """
 
 from __future__ import annotations
@@ -57,9 +52,8 @@ def _labelled_share_too_low_for_autocorr(n_labelled: int, n_total: int) -> "floa
 def _apply_heavy_tail_huber_overrides(kurt: float, knob_overrides: dict, stamp_prov, huber_delta: float) -> None:
     """Robust (Huber-family) loss overrides for a heavy-tailed regression target, skipped above the Huber ceiling.
 
-    Above the ceiling a bounded-influence loss stops carrying gradient (``delta*sign(r)`` vanishes when most rows sit
-    near zero), which is why ``loss_recommendation`` reverts to RMSE there. Recommending Huber past it put this
-    analyzer in direct contradiction with the component that sets the objective.
+    Above the ceiling a bounded-influence loss stops carrying gradient (``delta*sign(r)`` vanishes when most rows sit near zero), which is why
+    ``loss_recommendation`` reverts to RMSE there. Recommending Huber past it put this analyzer in direct contradiction with the component that sets the objective.
 
     CatBoost is included: leaving it out meant a CatBoost-only run received no target-side loss recommendation at all
     while the three overrides that WERE emitted went to backends the run did not contain.
@@ -95,11 +89,9 @@ def _detect_strong_ar(
 ) -> None:
     """Global lag-autocorr when time-ordered, else per-group lag-autocorr; forces MLP layernorm off if strong.
 
-    Per-group autocorr: row order encodes time within each group but not across groups (per-customer time series /
-    per-subject EEG / depth-sorted per-asset logs) -- global lag-1 looks low because group boundaries inject
-    discontinuities, but within each group there IS a strong AR signal. A prod log had depth-sorted rows within
-    hundreds of groups; global lag-1 wasn't measured (no timestamps, so has_time_axis=False) and the MLP
-    use_layernorm recommendation never fired.
+    Per-group autocorr: row order encodes time within each group but not across groups (per-customer time series / per-subject EEG / depth-sorted per-asset logs) --
+    global lag-1 looks low because group boundaries inject discontinuities, but within each group there IS a strong AR signal. A prod log had depth-sorted rows
+    within hundreds of groups; global lag-1 wasn't measured (no timestamps, so has_time_axis=False) and the MLP use_layernorm recommendation never fired.
 
     Autocorrelation needs neighbouring rows to be neighbours: with many unlabelled rows dropped, lag 1 of the
     compacted series spans unknown gaps, so the estimate is not measured at all below a labelled-share floor.
@@ -111,8 +103,7 @@ def _detect_strong_ar(
         diagnostics["autocorr_skipped_labelled_share"] = _autocorr_gate
     elif has_time_axis:
         # E5.1: scan lags 1/2/3/5 and take the strongest |autocorr|. Long-memory
-        # series can hit lag-2/3 strongly with weak lag-1 -- both shapes feed
-        # the same MLP-LayerNorm collapse mode the AR detector exists to flag.
+        # series can hit lag-2/3 strongly with weak lag-1 -- both shapes feed the same MLP-LayerNorm collapse mode the AR detector exists to flag.
         ar, ar_lag = _max_abs_lag_autocorr(y_for_stats)
         ar_source = f"global_lag{ar_lag}" if ar_lag else "global"
         diagnostics["lag1_autocorr"] = _lag_autocorr(y_for_stats, lag=1)
@@ -123,14 +114,10 @@ def _detect_strong_ar(
         if gids_arr.size == y.size:
             # Apply the same finite-mask filter as y_for_stats.
             _gids_finite = gids_arr[finite] if finite.size == y.size else gids_arr
-            # E5 ordering-check addition: warn when within-group
-            # sequence is destroyed by post-FTE shuffling. The per-group AR
-            # detector assumes rows of the same group are contiguous AND in
-            # their natural order (depth- or time-ordered for sequence-style
-            # data; per-customer time logs). When the suite caller shuffles BEFORE
-            # passing to analyze_target_distribution, the within-group
-            # autocorr drops to ~0 and the detector silently false-negatives
-            # the same prod-relevant pathology it exists to catch.
+            # E5 ordering-check addition: warn when within-group sequence is destroyed by post-FTE shuffling. The per-group AR detector assumes rows of the same group are
+            # contiguous AND in their natural order (depth- or time-ordered for sequence-style data; per-customer time logs). When the suite caller shuffles BEFORE passing to
+            # analyze_target_distribution, the within-group autocorr drops to ~0 and the detector silently false-negatives the same prod-relevant pathology it exists to
+            # catch.
             _ordered = _check_within_group_ordering(_gids_finite)
             diagnostics["group_ordering_check"] = bool(_ordered)
             if not _ordered:
@@ -148,9 +135,8 @@ def _detect_strong_ar(
             diagnostics["lag1_autocorr_per_group_groups_skipped"] = float(_n_groups_skipped)
     if math.isfinite(ar) and abs(ar) > _STRONG_AR_PEARSON_LAG1:
         pathologies.append(f"strong_AR_target(max_abs_autocorr={ar:.3f}, source={ar_source})")
-        # Real prod root cause: MLP with per-row layernorm collapses
-        # under strong AR because the layer destroys inter-row absolute-
-        # scale signal that AR depends on. Force layernorm OFF.
+        # Real prod root cause: MLP with per-row layernorm collapses under strong AR because the layer destroys inter-row absolute-scale signal that AR depends on. Force
+        # layernorm OFF.
         knob_overrides.setdefault("mlp_kwargs", {})
         mlp_np = knob_overrides["mlp_kwargs"].setdefault("network_params", {})
         mlp_np["use_layernorm"] = False
@@ -162,7 +148,8 @@ def _near_constant_target_detail(mu: float, sigma: float, y_for_stats: np.ndarra
 
     A zero-mean target has no meaningful relative std, and substituting the ABSOLUTE std for it was wrong in both directions: daily returns with mean ~0 and std 8e-4 were labelled
     degenerate and every other detector was skipped, while a zero-mean target at std 1e6 could never trip the gate even when it was genuinely constant. The printed name did not match
-    the printed quantity either. So the ratio is reported only when there is a mean to divide by, and a SCALE-FREE test is used otherwise, recorded under its own key."""
+    the printed quantity either. So the ratio is reported only when there is a mean to divide by, and a SCALE-FREE test is used otherwise, recorded under its own key.
+    """
     if abs(mu) > 1e-9:
         rel_std = abs(sigma) / abs(mu)
         diagnostics["rel_std"] = rel_std
@@ -180,7 +167,8 @@ def _regression_shape_and_dependence_pathologies(y_for_stats, y, n, finite, has_
 
     Heavy tail + skewness share the standardised deviations z = (y - mu) / sigma. ``mu`` / ``sigma`` are already computed and sigma > 0 is guaranteed here (the near-constant gate returned
     early otherwise), so z is computed ONCE and both the excess kurtosis (mean(z^4) - 3) and skewness (mean(z^3)) derive from it instead of calling the two standalone helpers, which each
-    recompute np.mean + np.std and re-materialise z (2.3x on the moment pair at n=300k). Bit-identical: same mu / sigma, same z, same chained-multiplication products as the helpers."""
+    recompute np.mean + np.std and re-materialise z (2.3x on the moment pair at n=300k). Bit-identical: same mu / sigma, same z, same chained-multiplication products as the helpers.
+    """
     from mlframe.training.targets._target_distribution_analyzer_classif import _group_ids_pathologies, _tail_shape_pathologies
 
     z = (y_for_stats - mu) / sigma
@@ -212,26 +200,21 @@ def analyze_target_distribution(
     target_type: Literal["regression", "classification", "auto"] = "auto",
     has_time_axis: bool = True,
 ) -> TargetDistributionReport:
-    """Inspect target distribution + optionally group_ids; return a report
-    of detected pathologies and recommended hyperparameter overrides.
+    """Inspect target distribution + optionally group_ids; return a report of detected pathologies and recommended hyperparameter overrides.
 
     Parameters
     ----------
     y
         Target array, 1-D. NaNs are dropped before analysis.
     X
-        Optional feature matrix; reserved for future feature-side detectors
-        (currently unused at this scope).
+        Optional feature matrix; reserved for future feature-side detectors (currently unused at this scope).
     group_ids
-        Optional 1-D array of group identifiers; enables the clustered-target
-        detector. Skipped if None or all-same-group.
+        Optional 1-D array of group identifiers; enables the clustered-target detector. Skipped if None or all-same-group.
     target_type
         "regression" / "classification" / "auto" (heuristic from dtype + uniques).
     has_time_axis
-        Whether row order encodes a temporal sequence. When True, lag-1
-        autocorrelation is meaningful (the typical AR-prod scenario). When False
-        the AR detector is skipped to avoid spurious "strong AR" hits on
-        randomly shuffled rows.
+        Whether row order encodes a temporal sequence. When True, lag-1 autocorrelation is meaningful (the typical AR-prod scenario). When False the AR detector is
+        skipped to avoid spurious "strong AR" hits on randomly shuffled rows.
 
     Returns
     -------
@@ -239,10 +222,8 @@ def analyze_target_distribution(
     """
     y = np.asarray(y).reshape(-1)
 
-    # target_type must be resolved BEFORE any numeric cast: a classification target
-    # can legitimately carry string/object class labels (a standard sklearn pattern),
-    # and unconditionally casting to float64 here crashes on them regardless of an
-    # explicit target_type="classification".
+    # target_type must be resolved BEFORE any numeric cast: a classification target can legitimately carry string/object class labels (a standard sklearn pattern),
+    # and unconditionally casting to float64 here crashes on them regardless of an explicit target_type="classification".
     ttype: Literal["regression", "classification"]
     if target_type == "auto":
         ttype = _classify_target_type(y)
@@ -255,8 +236,7 @@ def analyze_target_distribution(
         if not np.all(finite):
             y_for_stats = y_for_stats[finite]
     else:
-        # Classification: drop missing entries without requiring the whole array to
-        # be finite-float (string/object class labels have no notion of "finite").
+        # Classification: drop missing entries without requiring the whole array to be finite-float (string/object class labels have no notion of "finite").
         if y.dtype.kind == "f":
             keep = np.isfinite(y)
         else:
@@ -310,8 +290,7 @@ def analyze_target_distribution(
     else:  # classification
         if n < 30:
             return _report("classification", ["insufficient_samples_n<30"])
-        # Class frequency table. Use y_for_stats (missing-dropped), not the raw y, so a
-        # numeric target with NaN doesn't get NaN counted as its own spurious class.
+        # Class frequency table. Use y_for_stats (missing-dropped), not the raw y, so a numeric target with NaN doesn't get NaN counted as its own spurious class.
         classes, counts = np.unique(y_for_stats, return_counts=True)
         n_classes = int(classes.size)
         diagnostics["n_classes"] = float(n_classes)

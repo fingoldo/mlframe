@@ -1,19 +1,16 @@
 """Model-agnostic conformal prediction intervals + coverage for the suite finalize phase.
 
-The training suite ships only point predictions; this module turns a fitted regressor
-plus a held-out calibration set into distribution-free prediction intervals with a
-finite-sample marginal-coverage guarantee, and measures achieved coverage on the test
-split. It is model-agnostic (reads only predictions + residuals), so it works for any
-ordinary estimator; ``CompositeTargetEstimator`` keeps its own richer methods.
+The training suite ships only point predictions; this module turns a fitted regressor plus a held-out calibration set into distribution-free prediction
+intervals with a finite-sample marginal-coverage guarantee, and measures achieved coverage on the test split. It is model-agnostic (reads only predictions +
+residuals), so it works for any ordinary estimator; ``CompositeTargetEstimator`` keeps its own richer methods.
 
 Two calibration sources with DIFFERENT guarantees (kept honest, never conflated):
 - disjoint calibration slice + the shipped model  -> split-conformal, marginal coverage >= 1-alpha.
 - out-of-fold residuals (no held-out slice spent) -> CV+/Jackknife+ flavour, weaker >= 1-2alpha worst case.
 
-Validity also depends on exchangeability, which non-iid splits break; ``infer_split_structure``
-tags the structure so the caller dispatches the right variant (split / online / Mondrian).
-This first increment implements the regression iid + CV+ paths and the structure tag;
-temporal/grouped carving + classification sets are layered on top in later steps.
+Validity also depends on exchangeability, which non-iid splits break; ``infer_split_structure`` tags the structure so the caller dispatches the right variant
+(split / online / Mondrian). This first increment implements the regression iid + CV+ paths and the structure tag; temporal/grouped carving + classification
+sets are layered on top in later steps.
 
 Reuses ``composite.conformal.conformal_quantile`` (the finite-sample radius), the conditional
 sigma-model helpers, and ``metrics.quantile`` coverage metrics -- no re-implementation.
@@ -40,10 +37,9 @@ def infer_split_structure(
 ) -> SplitStructure:
     """Map ``TrainingSplitConfig`` flags to a structure tag driving slice carving + conformal variant.
 
-    A temporal signal (a ``time_column`` or a forward-walk ``cv_strategy``) combined with grouping
-    (``use_groups``/``wholeday_splitting``) is ``temporal_grouped``; either alone is ``temporal`` /
-    ``grouped``. ``bucket_stratify`` without temporal/group structure is ``stratified``. The default
-    (no structure) is ``iid`` -> plain split-conformal is valid.
+    A temporal signal (a ``time_column`` or a forward-walk ``cv_strategy``) combined with grouping (``use_groups``/``wholeday_splitting``) is ``temporal_grouped``;
+    either alone is ``temporal`` / ``grouped``. ``bucket_stratify`` without temporal/group structure is ``stratified``. The default (no structure) is ``iid`` ->
+    plain split-conformal is valid.
     """
     temporal = bool(time_column or str(cv_strategy or "").lower() in ("timeseries", "purged"))
     grouped = bool(use_groups or wholeday_splitting)
@@ -61,9 +57,8 @@ def infer_split_structure(
 def conformal_supports_split_guarantee(structure: SplitStructure) -> bool:
     """True only for structures where plain split-conformal's exchangeability holds at the row level.
 
-    ``iid`` and ``stratified`` (class-conditional handled by Mondrian-by-class downstream, but the
-    pooled marginal guarantee still holds) qualify; ``temporal*``/``grouped`` need online / Mondrian
-    variants and return False so the caller does not silently ship invalid marginal coverage.
+    ``iid`` and ``stratified`` (class-conditional handled by Mondrian-by-class downstream, but the pooled marginal guarantee still holds) qualify;
+    ``temporal*``/``grouped`` need online / Mondrian variants and return False so the caller does not silently ship invalid marginal coverage.
     """
     return structure in ("iid", "stratified")
 
@@ -78,9 +73,8 @@ def split_conformal_intervals(
 ) -> dict[float, tuple[np.ndarray, np.ndarray]]:
     """Split-conformal intervals per ``alpha`` from calibration residuals.
 
-    ``score="absolute"`` -> constant-width band ``pred +- q``. ``score="normalized"`` ->
-    locally-adaptive width ``pred +- q * sigma_hat(pred)`` (restores conditional coverage on
-    heteroscedastic targets); requires ``y_pred_cal`` to fit the bin-conditional residual scale.
+    ``score="absolute"`` -> constant-width band ``pred +- q``. ``score="normalized"`` -> locally-adaptive width ``pred +- q * sigma_hat(pred)`` (restores
+    conditional coverage on heteroscedastic targets); requires ``y_pred_cal`` to fit the bin-conditional residual scale.
     """
     from .composite.conformal import conformal_quantile
 
@@ -168,9 +162,8 @@ def conformal_classification_report(
     """Split-conformal prediction SETS for classification with finite-sample marginal coverage >= 1-alpha.
 
     ``score="lac"`` (least-ambiguous): nonconformity = ``1 - p(true|x)`` -> smallest sets. ``score="aps"``
-    (adaptive): cumulative sorted-softmax mass up to the true label -> better conditional coverage, larger
-    sets. Calibrated on the disjoint calib slice; coverage = fraction of test rows whose true label is in
-    the predicted set, plus mean set size (efficiency). Reuses the standalone ``conformal_set_threshold``.
+    (adaptive): cumulative sorted-softmax mass up to the true label -> better conditional coverage, larger sets. Calibrated on the disjoint calib slice; coverage =
+    fraction of test rows whose true label is in the predicted set, plus mean set size (efficiency). Reuses the standalone ``conformal_set_threshold``.
     """
     from .composite.conformal_classification import conformal_set_threshold
 
@@ -199,8 +192,7 @@ def conformal_classification_report(
     else:
         cal_scores = 1.0 - cp[np.arange(cp.shape[0]), cal_true]
 
-    # APS test-side sort/cumsum is alpha-invariant (depends only on tp), so hoist it
-    # above the alpha loop and reuse; only the threshold + comparison vary with alpha.
+    # APS test-side sort/cumsum is alpha-invariant (depends only on tp), so hoist it above the alpha loop and reuse; only the threshold + comparison vary with alpha.
     if score == "aps":
         aps_order = np.argsort(-tp, axis=1)
         aps_csum = np.cumsum(np.take_along_axis(tp, aps_order, axis=1), axis=1)
@@ -249,9 +241,8 @@ def conformal_regression_report(
 ) -> dict[str, Any]:
     """Orchestrate: build intervals (split-conformal if a calib slice is given, else CV+) + coverage.
 
-    Returns a metadata-ready dict; the slice-vs-OOF choice fixes the guarantee label so a reader
-    never mistakes the weaker CV+ bound for split-conformal. Falls back to absolute score when the
-    normalized sigma model is not computable (no ``y_pred_cal``).
+    Returns a metadata-ready dict; the slice-vs-OOF choice fixes the guarantee label so a reader never mistakes the weaker CV+ bound for split-conformal. Falls back
+    to absolute score when the normalized sigma model is not computable (no ``y_pred_cal``).
     """
     if residuals_cal is not None and size_of(residuals_cal) > 0:
         eff_score = score if (score == "normalized" and y_pred_cal is not None) else "absolute"

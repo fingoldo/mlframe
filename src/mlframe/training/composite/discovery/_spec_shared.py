@@ -1,7 +1,5 @@
-"""Shared spec-inspection helpers for the discovery/ honest-gate family (_honest_holdout,
-_honest_oof_select, _honest_rmse_gate, _yscale_holdout_gate): small utilities independently
-duplicated across those modules, consolidated here so a fix can't silently drift out of sync
-across copies.
+"""Shared spec-inspection helpers for the discovery/ honest-gate family (_honest_holdout, _honest_oof_select, _honest_rmse_gate, _yscale_holdout_gate): small
+utilities independently duplicated across those modules, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 

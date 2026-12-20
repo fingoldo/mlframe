@@ -1,9 +1,7 @@
 """Bit-identity + unit tests for the batched per-fold linear_residual OLS solver.
 
-``_linear_residual_fit_batched`` solves K independent single-base OLS systems in
-one vectorised pass (closed-form normal equations); it MUST be bit-identical to
-applying the scalar reference ``_linear_residual_fit_closed`` per fold -- INCLUDING
-the degenerate zero-variance fold, the ``n<2`` fold, and the empty fold.
+``_linear_residual_fit_batched`` solves K independent single-base OLS systems in one vectorised pass (closed-form normal equations); it MUST be bit-identical to
+applying the scalar reference ``_linear_residual_fit_closed`` per fold -- INCLUDING the degenerate zero-variance fold, the ``n<2`` fold, and the empty fold.
 """
 
 from __future__ import annotations

@@ -1,18 +1,14 @@
 """``recency_weighted_rolling_mean``: fixed-window rolling aggregate with within-window recency weighting.
 
 Source: bestpractice_feature-engineering-general.md-style recency-weighted window features. mlframe already has
-two adjacent but distinct primitives: ``feature_engineering.ewma_multi_alpha_features`` (exponential decay over
-the FULL history, no fixed window) and ``feature_engineering.recency_aggregation.per_group_recency_weighted_mean``
-(recency weighting, but over the FULL within-group history -- one value per group, not a sliding per-row
-window). Neither combines a FIXED-SIZE sliding window with within-window recency weights, computed PER ROW
-as-of that row (leakage-safe: only observations up to and including the current row are ever used). This module
-is that missing combination, reusing the existing ``mlframe.core.recency_weights`` weight-vector math rather
-than reimplementing the decay schemes.
+two adjacent but distinct primitives: ``feature_engineering.ewma_multi_alpha_features`` (exponential decay over the FULL history, no fixed window) and
+``feature_engineering.recency_aggregation.per_group_recency_weighted_mean`` (recency weighting, but over the FULL within-group history -- one value per group,
+not a sliding per-row window). Neither combines a FIXED-SIZE sliding window with within-window recency weights, computed PER ROW as-of that row (leakage-safe:
+only observations up to and including the current row are ever used). This module is that missing combination, reusing the existing
+``mlframe.core.recency_weights`` weight-vector math rather than reimplementing the decay schemes.
 
-NaN handling: neither ``values`` nor the weighted-mean/std computation checks for NaN anywhere. A NaN inside a
-row's trailing window silently poisons that row's weighted ``num``/``den`` accumulation to NaN (an honest
-failure -- the output is NaN, not silently wrong -- but undocumented until this note. Impute/drop NaNs in ``values`` before calling if that propagation
-isn't wanted.
+NaN handling: NaN observations are skipped in both the numerator and the denominator of the weighted
+mean/std accumulation, so they do not poison the row. A row whose whole trailing window is NaN yields NaN.
 """
 from __future__ import annotations
 
@@ -30,19 +26,15 @@ _SCHEME_CODES = {name: code for code, name in enumerate(SCHEMES)}
 def _rolling_recency_weighted_mean_sorted(v_sorted: np.ndarray, starts: np.ndarray, ends: np.ndarray, window: int, scheme_code: int, param: float) -> np.ndarray:
     """Per-row recency-weighted mean over a trailing ``window`` of within-group-sorted values.
 
-    ``v_sorted`` is group-contiguous and oldest-first sorted WITHIN each group. For each row, only the
-    ``min(window, rows_seen_so_far)`` most recent observations UP TO AND INCLUDING that row are used --
-    leakage-safe by construction (never looks ahead).
+    ``v_sorted`` is group-contiguous and oldest-first sorted WITHIN each group. For each row, only the ``min(window, rows_seen_so_far)`` most recent observations UP
+    TO AND INCLUDING that row are used -- leakage-safe by construction (never looks ahead).
 
-    The ``"exp"`` scheme (``scheme_code == 1``) gets a dedicated fast path: profiled (``_benchmarks/
-    bench_recency_weighted_rolling.py``, n_entities=20000/rows_per_entity=200/window=20 -- 4M rows), the
-    generic loop's ``param**i`` call for every (row, window-position) pair -- 80M ``pow()`` calls -- was the
-    dominant cost. ``param**i`` for consecutive integer ``i`` is a geometric sequence (``w_i = w_{i-1} *
-    param``), so it is computed via one running multiply per step instead of a fresh ``pow()`` call, measured
-    ~1.4x faster wall time (2321ms -> 1636ms at the same shape). NOT bit-identical to the ``pow()`` path --
-    verified max-abs-diff ~4.4e-16 (machine-epsilon FP-reorder, `pow()`'s repeated-squaring vs sequential
-    multiply round differently in the last bit), well within the project's documented ~1e-9 FP-reorder
-    tolerance. ``"poly"``/``"power"`` keep the generic ``pow()`` path -- their exponent is the FIXED ``param``
+    The ``"exp"`` scheme (``scheme_code == 1``) gets a dedicated fast path: profiled (``_benchmarks/ bench_recency_weighted_rolling.py``,
+    n_entities=20000/rows_per_entity=200/window=20 -- 4M rows), the generic loop's ``param**i`` call for every (row, window-position) pair -- 80M ``pow()`` calls --
+    was the dominant cost. ``param**i`` for consecutive integer ``i`` is a geometric sequence (``w_i = w_{i-1} * param``), so it is computed via one running
+    multiply per step instead of a fresh ``pow()`` call, measured ~1.4x faster wall time (2321ms -> 1636ms at the same shape). NOT bit-identical to the ``pow()``
+    path -- verified max-abs-diff ~4.4e-16 (machine-epsilon FP-reorder, `pow()`'s repeated-squaring vs sequential multiply round differently in the last bit), well
+    within the project's documented ~1e-9 FP-reorder tolerance. ``"poly"``/``"power"`` keep the generic ``pow()`` path -- their exponent is the FIXED ``param``
     applied to a value that changes every step, not an integer step count, so no equivalent recurrence exists.
     """
     n = v_sorted.shape[0]
@@ -89,9 +81,8 @@ def recency_weighted_rolling_mean(
 ) -> np.ndarray:
     """Per-row, per-group trailing-``window`` mean with within-window recency weighting.
 
-    At ``param`` equal to the scheme's identity value (poly: 0, exp: 1, power: 0) this is bit-identical to a
-    plain uniform rolling mean of size ``window``, so opting into recency weighting never changes behaviour
-    until a non-identity parameter is chosen (mirrors ``per_group_recency_weighted_mean``'s own guarantee).
+    At ``param`` equal to the scheme's identity value (poly: 0, exp: 1, power: 0) this is bit-identical to a plain uniform rolling mean of size ``window``, so
+    opting into recency weighting never changes behaviour until a non-identity parameter is chosen (mirrors ``per_group_recency_weighted_mean``'s own guarantee).
 
     Parameters
     ----------
@@ -151,10 +142,9 @@ def _positional_weight(scheme_code: int, m: int, pos: int, param: float) -> floa
 
 @njit(fastmath=False, cache=True)
 def _rolling_recency_weighted_std_sorted(v_sorted: np.ndarray, starts: np.ndarray, ends: np.ndarray, window: int, scheme_code: int, param: float) -> np.ndarray:
-    """Per-row recency-weighted (population) std over a trailing ``window``, same group-sorted contract as
-    ``_rolling_recency_weighted_mean_sorted``. Two-pass weighted variance: weighted mean first, then
-    ``sum(w_i * (x_i - weighted_mean)^2) / sum(w_i)``, both passes sharing the same per-row weight vector so
-    the ``"exp"`` running-multiply recurrence applies to both passes without re-deriving weights.
+    """Per-row recency-weighted (population) std over a trailing ``window``, same group-sorted contract as ``_rolling_recency_weighted_mean_sorted``. Two-pass weighted
+    variance: weighted mean first, then ``sum(w_i * (x_i - weighted_mean)^2) / sum(w_i)``, both passes sharing the same per-row weight vector so the ``"exp"``
+    running-multiply recurrence applies to both passes without re-deriving weights.
     """
     n = v_sorted.shape[0]
     out = np.empty(n, dtype=np.float64)

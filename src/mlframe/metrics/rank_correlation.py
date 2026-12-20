@@ -1,15 +1,11 @@
 """Batched rank-correlation utilities.
 
-Vectorised replacements for the canonical "scipy.stats.spearmanr in a
-Python loop" pattern that dominates per-row CV-style computations
-(rolling correlation over N windows, per-row cross-correlation, etc.).
+Vectorised replacements for the canonical "scipy.stats.spearmanr in a Python loop" pattern that dominates per-row CV-style computations (rolling correlation
+over N windows, per-row cross-correlation, etc.).
 
-A real-world profile attributed 54% of total
-feature-build time to ``spearmanr`` called 19K times in a Python loop;
-this module's ``spearmanr_batched`` runs the same workload in seconds
-via either a numpy-vectorised rank+Pearson reduction or a numba
-parallel kernel (auto-picked by ``spearmanr_batched_dispatch`` based
-on N and the optional kernel-tuning cache).
+A real-world profile attributed 54% of total feature-build time to ``spearmanr`` called 19K times in a Python loop; this module's ``spearmanr_batched`` runs the
+same workload in seconds via either a numpy-vectorised rank+Pearson reduction or a numba parallel kernel (auto-picked by ``spearmanr_batched_dispatch`` based on
+N and the optional kernel-tuning cache).
 
 Public API:
     * :func:`spearmanr_batched` -- numpy-vectorised; baseline, low
@@ -20,8 +16,7 @@ Public API:
       from a small bench-once-then-cache table per (N, W) regime;
       THIS IS THE DEFAULT entry point external callers should use.
 
-All three return ``rho`` shape ``(N,)`` and handle the standard edge
-cases (constant rows / NaN inputs -> rho=NaN, ties via average-rank).
+All three return ``rho`` shape ``(N,)`` and handle the standard edge cases (constant rows / NaN inputs -> rho=NaN, ties via average-rank).
 """
 from __future__ import annotations
 
@@ -49,10 +44,8 @@ def _spearmanr_batched_numpy(
     Parameters
     ----------
     X, Y : ndarray, shape ``(N, W)``
-        Per-row sample pairs. Each row of X is correlated with the
-        corresponding row of Y. NaN inputs propagate as NaN in the
-        output (the row's rho becomes NaN); rows with zero rank
-        variance (all-equal) also yield NaN.
+        Per-row sample pairs. Each row of X is correlated with the corresponding row of Y. NaN inputs propagate as NaN in the output (the row's rho becomes NaN); rows
+        with zero rank variance (all-equal) also yield NaN.
 
     Returns
     -------
@@ -94,9 +87,8 @@ if _HAS_NUMBA:
     def _average_rank_inplace(x: np.ndarray, out: np.ndarray) -> bool:
         """Compute average-rank of x (length W) into ``out`` (length W).
 
-        Handles ties via the average-rank convention so the resulting
-        correlation matches ``scipy.stats.spearmanr``. Returns False if
-        any NaN was encountered (caller should NaN the row's rho).
+        Handles ties via the average-rank convention so the resulting correlation matches ``scipy.stats.spearmanr``. Returns False if any NaN was encountered (caller
+        should NaN the row's rho).
         """
         n = x.shape[0]
         # Quick NaN check.
@@ -127,14 +119,11 @@ if _HAS_NUMBA:
         n = x.shape[0]
         if n < 2:
             return np.nan
-        # A `return` inside a `prange` loop is a sequential early-exit Numba cannot parallelize (the
-        # loop must run to completion to know whether ANY thread would have returned) -- it silently
-        # falls back to serial execution for this whole loop, contradicting the "2-way prange" claim
-        # below. A reduction (OR-ing a per-iteration bad flag) is fully parallelizable: every iteration
-        # is independent and the reduction is associative/commutative, exactly what prange requires.
-        # `has_nan = 1` (plain assignment) inside prange is NOT a reduction Numba's parallel-accumulator
-        # detection recognizes -- each thread can keep a private copy and the write is silently lost.
-        # `+=` on a scalar IS a recognized reduction pattern, so count instead of flag.
+        # A `return` inside a `prange` loop is a sequential early-exit Numba cannot parallelize (the loop must run to completion to know whether ANY thread would have
+        # returned) -- it silently falls back to serial execution for this whole loop, contradicting the "2-way prange" claim below. A reduction (OR-ing a per-iteration
+        # bad flag) is fully parallelizable: every iteration is independent and the reduction is associative/commutative, exactly what prange requires. `has_nan = 1`
+        # (plain assignment) inside prange is NOT a reduction Numba's parallel-accumulator detection recognizes -- each thread can keep a private copy and the write is
+        # silently lost. `+=` on a scalar IS a recognized reduction pattern, so count instead of flag.
         n_bad = 0
         for i in prange(n):
             if x[i] != x[i] or y[i] != y[i]:
@@ -168,8 +157,7 @@ if _HAS_NUMBA:
     def _spearmanr_batched_njit(
         X: np.ndarray, Y: np.ndarray, rho: np.ndarray,
     ) -> None:
-        """@njit parallel batched Spearman. Writes into pre-allocated
-        ``rho`` (shape ``(N,)``)."""
+        """@njit parallel batched Spearman. Writes into pre-allocated ``rho`` (shape ``(N,)``)."""
         N = X.shape[0]
         W = X.shape[1]
         for i in prange(N):
@@ -211,8 +199,7 @@ def spearmanr_batched(X: np.ndarray, Y: np.ndarray) -> np.ndarray:
 def spearmanr_batched_numba(X: np.ndarray, Y: np.ndarray) -> np.ndarray:
     """Numba-parallel batched Spearman.
 
-    Raises ImportError when numba is not installed; callers wanting a
-    soft fallback should use :func:`spearmanr_batched_dispatch`.
+    Raises ImportError when numba is not installed; callers wanting a soft fallback should use :func:`spearmanr_batched_dispatch`.
     """
     if not _HAS_NUMBA:
         raise ImportError("spearmanr_batched_numba requires numba; install it or use " "spearmanr_batched (numpy path).")
@@ -227,11 +214,8 @@ def spearmanr_batched_numba(X: np.ndarray, Y: np.ndarray) -> np.ndarray:
     return rho
 
 
-# Dispatch threshold: numpy beats numba below this row count due to
-# numba's per-call JIT-dispatch overhead (~few ms even on a warm
-# cache). Above this, numba's parallel inner loops win. Calibrated on
-# Win11 / numba 0.58 / 16-thread Ryzen; tune via
-# ``set_spearmanr_dispatch_threshold`` (or via the kernel_tuning_cache
+# Dispatch threshold: numpy beats numba below this row count due to numba's per-call JIT-dispatch overhead (~few ms even on a warm cache). Above this, numba's
+# parallel inner loops win. Calibrated on Win11 / numba 0.58 / 16-thread Ryzen; tune via ``set_spearmanr_dispatch_threshold`` (or via the kernel_tuning_cache
 # upstream when wired in).
 _DISPATCH_NUMBA_MIN_ROWS = 5_000
 
@@ -247,11 +231,8 @@ def spearmanr_batched_dispatch(
 ) -> np.ndarray:
     """Auto-pick the faster batched-Spearman implementation.
 
-    The numpy path uses ``scipy.stats.rankdata(axis=1)`` plus a few
-    vectorised reductions: very low overhead but does not parallelise
-    across rows. The numba path parallelises rank + Pearson reduction
-    via prange so it scales near-linearly with thread count on large
-    N.
+    The numpy path uses ``scipy.stats.rankdata(axis=1)`` plus a few vectorised reductions: very low overhead but does not parallelise across rows. The numba path
+    parallelises rank + Pearson reduction via prange so it scales near-linearly with thread count on large N.
 
     Crossover (calibrated) at ``_DISPATCH_NUMBA_MIN_ROWS``.
     """

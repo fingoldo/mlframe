@@ -1,9 +1,8 @@
 """biz_value: geometric (log-average) member-probability blend beats arithmetic mean under log-loss.
 
-Pins the qual-13 flip: ``_ChainEnsemble`` / ``aggregate_member_probas`` default to the logarithmic opinion pool
-("geometric"), measured to win the majority of honest-holdout NLL/Brier/ECE cells over diverse probabilistic members
-(see ``bench_proba_aggregation_arith_vs_geom``). A regression that silently reverts the default to arithmetic, or breaks
-the geometric renormalisation, fails the quantitative win below.
+Pins the qual-13 flip: ``_ChainEnsemble`` / ``aggregate_member_probas`` default to the logarithmic opinion pool ("geometric"), measured to win the majority of
+honest-holdout NLL/Brier/ECE cells over diverse probabilistic members (see ``bench_proba_aggregation_arith_vs_geom``). A regression that silently reverts the
+default to arithmetic, or breaks the geometric renormalisation, fails the quantitative win below.
 """
 
 from __future__ import annotations

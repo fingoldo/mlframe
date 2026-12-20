@@ -1,9 +1,8 @@
 """A prewarp whose held-out validation raises must be REJECTED, not accepted (mrmr_audit_2026-09-14 NUM-14).
 
-``_prewarp_generalises`` exists to prove, on held-out rows, that an ALS operand warp generalises; an
-overfit-on-noise warp otherwise gets engineered and absorbs a genuine feature. On ANY exception it returned
-``True`` ("accept the warp") at debug level -- promoting an unvalidated operand exactly when the check
-could not run. It now rejects and warns.
+``_prewarp_generalises`` exists to prove, on held-out rows, that an ALS operand warp generalises; an overfit-on-noise warp otherwise gets engineered and absorbs
+a genuine feature. On ANY exception it returned ``True`` ("accept the warp") at debug level -- promoting an unvalidated operand exactly when the check could not
+run. It now rejects and warns.
 """
 
 import logging

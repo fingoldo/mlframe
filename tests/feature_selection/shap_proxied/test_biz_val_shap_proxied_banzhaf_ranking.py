@@ -4,15 +4,12 @@ Wang & Jia (AISTATS 2023) prove Banzhaf is the most noise-robust semivalue -- it
 theory, churn less across seeds than mean|phi| under proxy-loss noise. Measured on THIS pipeline the
 opposite holds (see ``test_biz_val_banzhaf_ranking_seed_stability_low_snr``'s docstring for the two
 discriminating experiments that ruled out MSR sampling noise and bed-width as the cause): mean|phi|
-is more seed-stable here, because it is read off an already fold-averaged OOF-SHAP phi matrix while
-MSR-Banzhaf layers its own fresh per-seed coalition-sampling randomness on top of the same phi. This
-is a genuine negative result for the stability claim, not an implementation bug -- the feature ships
-opt-in with the default staying "mean_abs_phi" regardless (gt_03 sec 7's own acceptance rule never
-required a stability win to ship). These tests pin: (1) the measured (not hypothesized) seed-stability
-relationship, (2) no regression on clean high-SNR data, (3) MSR-vs-exact numerical agreement on a
-small enumerable game (this DOES hold -- the estimator itself is correct, only the stability-under-
-pipeline-composition claim doesn't), plus unit-level guarantees on ``banzhaf_msr`` (dummy feature,
-batched-vs-sequential bit identity, clone round-trip, validator rejection).
+is more seed-stable here, because it is read off an already fold-averaged OOF-SHAP phi matrix while MSR-Banzhaf layers its own fresh per-seed coalition-sampling
+randomness on top of the same phi. This is a genuine negative result for the stability claim, not an implementation bug -- the feature ships opt-in with the
+default staying "mean_abs_phi" regardless (gt_03 sec 7's own acceptance rule never required a stability win to ship). These tests pin: (1) the measured (not
+hypothesized) seed-stability relationship, (2) no regression on clean high-SNR data, (3) MSR-vs-exact numerical agreement on a small enumerable game (this DOES
+hold -- the estimator itself is correct, only the stability-under-pipeline-composition claim doesn't), plus unit-level guarantees on ``banzhaf_msr`` (dummy
+feature, batched-vs-sequential bit identity, clone round-trip, validator rejection).
 """
 
 from __future__ import annotations
@@ -62,26 +59,21 @@ def _make_high_snr_fixture(seed=0, n=2000, p=500, n_informative=10, snr=25.0):
 @pytest.mark.slow
 @pytest.mark.timeout(perf_time_budget(900))
 def test_biz_val_banzhaf_ranking_seed_stability_low_snr():
-    """Measures the seed-to-seed stability (mean pairwise Jaccard of ``selected_features_`` across 4
-    seeds) of both prescreen rankings on a low-SNR bed.
+    """Measures the seed-to-seed stability (mean pairwise Jaccard of ``selected_features_`` across 4 seeds) of both prescreen rankings on a low-SNR bed.
 
-    The plan's THEORY (Wang & Jia AISTATS 2023: Banzhaf is the most noise-robust semivalue) predicts
-    banzhaf should win here. Measured on this pipeline it does NOT: banzhaf's Jaccard on fixture seed 0 (0.34 at
-    re-measure; 0.41-0.43 originally) is BELOW mean_abs_phi's (0.57 / ~0.53), not above by the plan's +0.05 margin -- but on fixture seeds 1 and 2 the
-    gap is -0.151 and +0.071, so the direction is fixture noise (see the assertion comment). Two discriminating
-    experiments ruled out the obvious confounds rather than accepting the failure at face value: (1)
-    raising ``banzhaf_n_coalitions`` 4096 -> 16384 (4x) moved the number only 0.413 -> 0.427 -- real but
-    far too small to close a 0.11 gap by simply reducing the MSR estimator's own Monte-Carlo variance;
+    The plan's THEORY (Wang & Jia AISTATS 2023: Banzhaf is the most noise-robust semivalue) predicts banzhaf should win here. Measured on this pipeline it does NOT:
+    banzhaf's Jaccard on fixture seed 0 (0.34 at re-measure; 0.41-0.43 originally) is BELOW mean_abs_phi's (0.57 / ~0.53), not above by the plan's +0.05 margin --
+    but on fixture seeds 1 and 2 the gap is -0.151 and +0.071, so the direction is fixture noise (see the assertion comment). Two discriminating experiments ruled
+    out the obvious confounds rather than accepting the failure at face value: (1) raising ``banzhaf_n_coalitions`` 4096 -> 16384 (4x) moved the number only 0.413
+    -> 0.427 -- real but far too small to close a 0.11 gap by simply reducing the MSR estimator's own Monte-Carlo variance;
     (2) shrinking the bed from p=500 (98% noise) to p=100 (90% noise) did not flip the direction either
     (mean_abs_phi 0.699 vs banzhaf 0.568) -- so this is not an artifact of extreme width/noise ratio.
     The likely structural cause: mean|phi| is read directly off the already-averaged OOF-SHAP phi
-    matrix (variance-reduced for free by that ensemble/fold averaging), while MSR-Banzhaf layers an
-    ADDITIONAL independent per-seed Monte-Carlo coalition sample on top of the same phi -- so even
-    though Banzhaf is the most robust semivalue to a FIXED level of v(S) noise, here it is not an
+    matrix (variance-reduced for free by that ensemble/fold averaging), while MSR-Banzhaf layers an ADDITIONAL independent per-seed Monte-Carlo coalition sample on
+    top of the same phi -- so even though Banzhaf is the most robust semivalue to a FIXED level of v(S) noise, here it is not an
     apples-to-apples comparison: it introduces its own fresh seed-dependent randomness that mean|phi|
-    does not pay. This is a genuine negative result, not a bug -- the feature ships opt-in regardless
-    (default stays "mean_abs_phi" per gt_03 sec 7's own acceptance rule), so this test pins the
-    measured direction honestly instead of asserting the plan's unconfirmed hypothesis.
+    does not pay. This is a genuine negative result, not a bug -- the feature ships opt-in regardless (default stays "mean_abs_phi" per gt_03 sec 7's own acceptance
+    rule), so this test pins the measured direction honestly instead of asserting the plan's unconfirmed hypothesis.
     """
     # n=1000, p=250 (was n=2000, p=500): one ShapProxiedFS fit at the old size measured 174 s (cProfile, 8 fits per test, 281 honest-loss
     # retrains), which exceeds the CI budget. The assertions are relative (Jaccard gap, floor, rescue bound), not pinned to the old values.
@@ -130,8 +122,7 @@ def test_biz_val_banzhaf_ranking_seed_stability_low_snr():
 @pytest.mark.slow
 @pytest.mark.timeout(perf_time_budget(900))
 def test_biz_val_banzhaf_ranking_no_regression_high_snr():
-    """No-regression bed: on clean high-SNR data both rankings recall all informatives, and downstream
-    AUC differs by at most 0.005."""
+    """No-regression bed: on clean high-SNR data both rankings recall all informatives, and downstream AUC differs by at most 0.005."""
     from sklearn.metrics import roc_auc_score
     from sklearn.model_selection import train_test_split
     from xgboost import XGBClassifier
@@ -188,12 +179,10 @@ def _exact_banzhaf(phi, base, y, metric_code, is_rmse):
 @pytest.mark.slow
 @pytest.mark.timeout(perf_time_budget(900))
 def test_biz_val_banzhaf_estimator_matches_exact_small_p():
-    """MSR-Banzhaf at m=4096 must Spearman-correlate >= 0.95 with the exact 2^9-enumeration Banzhaf
-    value on a P=10 small game, and the top-5 sets must agree in >= 4/5 members. Uses a smooth
-    (no-exact-zero, no-tied) weight spread across all 10 features -- an exact hard 0-weight subset
-    (a genuine dummy feature) makes its true Banzhaf value EXACTLY 0 for every member of that subset,
-    which forces spurious ties in the exact ranking unrelated to estimator accuracy; that degenerate
-    case is covered separately by ``test_banzhaf_msr_dummy_feature_zero_beta``."""
+    """MSR-Banzhaf at m=4096 must Spearman-correlate >= 0.95 with the exact 2^9-enumeration Banzhaf value on a P=10 small game, and the top-5 sets must agree in >= 4/5
+    members. Uses a smooth (no-exact-zero, no-tied) weight spread across all 10 features -- an exact hard 0-weight subset (a genuine dummy feature) makes its true
+    Banzhaf value EXACTLY 0 for every member of that subset, which forces spurious ties in the exact ranking unrelated to estimator accuracy; that degenerate case
+    is covered separately by ``test_banzhaf_msr_dummy_feature_zero_beta``."""
     rng = np.random.default_rng(0)
     n_samples, n_features = 1500, 10
     weights = rng.uniform(0.05, 2.0, size=n_features)
@@ -214,11 +203,9 @@ def test_biz_val_banzhaf_estimator_matches_exact_small_p():
 
 
 def test_banzhaf_msr_dummy_feature_zero_beta():
-    """A dummy feature (all-zero phi column) contributes nothing to any coalition's margin, so its TRUE
-    beta is exactly 0; the MSR *estimate* still carries Monte Carlo sampling noise (different random
-    in/out coalition draws average different noisy losses even when the marginal contribution is
-    identically 0), so the estimate is checked against its own reported ``beta_stderr`` (within 5
-    standard errors of 0) rather than an absolute near-zero tolerance."""
+    """A dummy feature (all-zero phi column) contributes nothing to any coalition's margin, so its TRUE beta is exactly 0; the MSR *estimate* still carries Monte Carlo
+    sampling noise (different random in/out coalition draws average different noisy losses even when the marginal contribution is identically 0), so the estimate is
+    checked against its own reported ``beta_stderr`` (within 5 standard errors of 0) rather than an absolute near-zero tolerance."""
     rng = np.random.default_rng(0)
     n_samples, n_features = 500, 8
     phi = rng.normal(0, 0.3, size=(n_samples, n_features))

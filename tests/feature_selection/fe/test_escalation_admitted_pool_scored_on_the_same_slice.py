@@ -1,10 +1,9 @@
 """The escalation S5 gate must compare marginal MIs estimated on one row set (mrmr_audit_2026-09-14 FE_STEP-3).
 
-With ``fe_check_pairs_subsample_n`` active, FE auto-escalation decides on a row subsample. It sliced the already-admitted support's VALUES
-to that subsample but kept each column's marginal MI from the FULL frame, then put those next to survivor MIs estimated on the subsample
-in one redundancy-gate pool. Plug-in MI is biased upward by roughly (k_x - 1)(k_y - 1) / 2n, so the subsample estimates run higher: the
-admitted support looked weaker than it is relative to the candidates, and the gate's bar (a fraction of the weakest admitted MI) was set
-from the wrong scale, in the direction that admits more candidates.
+With ``fe_check_pairs_subsample_n`` active, FE auto-escalation decides on a row subsample. It sliced the already-admitted support's VALUES to that subsample but
+kept each column's marginal MI from the FULL frame, then put those next to survivor MIs estimated on the subsample in one redundancy-gate pool. Plug-in MI is
+biased upward by roughly (k_x - 1)(k_y - 1) / 2n, so the subsample estimates run higher: the admitted support looked weaker than it is relative to the
+candidates, and the gate's bar (a fraction of the weakest admitted MI) was set from the wrong scale, in the direction that admits more candidates.
 """
 
 from __future__ import annotations

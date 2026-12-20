@@ -1,9 +1,8 @@
 """The parallel AP-bootstrap kernel must agree with the numpy resample loop it replaced.
 
-``bootstrap_ap_ci`` used to run one Python iteration per resample. The resamples are independent, so they now
-go through a ``prange`` kernel a chunk at a time -- but the draw stays in numpy and stays chunked, which is
-what keeps a given seed producing the same interval. These tests pin both halves: the two paths agree, and
-the RNG is still consumed in the same order (a changed order would move the interval without any error).
+``bootstrap_ap_ci`` used to run one Python iteration per resample. The resamples are independent, so they now go through a ``prange`` kernel a chunk at a time
+-- but the draw stays in numpy and stays chunked, which is what keeps a given seed producing the same interval. These tests pin both halves: the two paths
+agree, and the RNG is still consumed in the same order (a changed order would move the interval without any error).
 """
 
 from __future__ import annotations
@@ -28,10 +27,9 @@ def _fixture(n: int, seed: int):
 def test_the_kernel_and_the_numpy_loop_return_the_same_interval(n, monkeypatch):
     """Same seed, same rows: the compiled path must not move the AP or either bound.
 
-    Agreement is to floating-point reassociation, not bit-identity: the kernel accumulates the
-    precision-weighted mass in one pass where numpy took a dot product over two cumulative sums. The rank
-    order of the summation is the same, so the gap is at the 1e-15 level -- far below anything that moves a
-    percentile, which the bound comparison below is what actually pins.
+    Agreement is to floating-point reassociation, not bit-identity: the kernel accumulates the precision-weighted mass in one pass where numpy took a dot product
+    over two cumulative sums. The rank order of the summation is the same, so the gap is at the 1e-15 level -- far below anything that moves a percentile, which the
+    bound comparison below is what actually pins.
     """
     y, score = _fixture(n, seed=11)
 
@@ -58,9 +56,8 @@ def test_the_same_seed_still_reproduces_the_same_interval():
 def test_a_resample_with_no_positive_is_dropped_rather_than_scored_zero():
     """A degenerate resample must not be counted as AP=0, which would drag the lower bound down.
 
-    Reached with a single positive row: some resamples draw it zero times, and the kernel writes NaN for those
-    so the caller drops them. Scoring them 0.0 instead would put the lower bound near zero on any rare-positive
-    panel -- a silently wrong interval rather than a visible failure.
+    Reached with a single positive row: some resamples draw it zero times, and the kernel writes NaN for those so the caller drops them. Scoring them 0.0 instead
+    would put the lower bound near zero on any rare-positive panel -- a silently wrong interval rather than a visible failure.
     """
     n = 4000
     rng = np.random.default_rng(5)

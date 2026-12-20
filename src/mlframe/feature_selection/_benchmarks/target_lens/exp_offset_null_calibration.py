@@ -1,8 +1,7 @@
 """Null calibration of the mix-offset held-out gate: ``y`` is independent of ``X``, so the gate should accept the offset no more often than its level.
 
-Each draw builds a frame of independent columns and a target that is pure noise, runs the same ``TargetOffsetRegressor`` decision
-(selector with the mix on, HGB gate), and counts how often an offset is accepted. The false-accept rate is reported with its
-binomial standard error against ``offset_alpha``.
+Each draw builds a frame of independent columns and a target that is pure noise, runs the same ``TargetOffsetRegressor`` decision (selector with the mix on, HGB
+gate), and counts how often an offset is accepted. The false-accept rate is reported with its binomial standard error against ``offset_alpha``.
 
 Usage: ``python -m mlframe.feature_selection._benchmarks.target_lens.exp_offset_null_calibration [draws] [n_train]``.
 """

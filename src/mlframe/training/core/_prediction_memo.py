@@ -1,9 +1,8 @@
 """Predictions of one model on one frame, computed once per composite post-processing phase.
 
-The wrap pass predicts every composite on val and test; the cross-target ensemble report then predicts the ensemble on
-the same frames, the MoE gate predicts that ensemble and the raw model on val again, and the refit pre-screen predicts
-each component on val once more. Each call also re-runs the shim's pre-pipeline over the whole frame. Within the phase
-the models are fitted and the frames fixed, so a prediction is memoised on (model, frame) and handed back on the next
+The wrap pass predicts every composite on val and test; the cross-target ensemble report then predicts the ensemble on the same frames, the MoE gate predicts
+that ensemble and the raw model on val again, and the refit pre-screen predicts each component on val once more. Each call also re-runs the shim's pre-pipeline
+over the whole frame. Within the phase the models are fitted and the frames fixed, so a prediction is memoised on (model, frame) and handed back on the next
 request.
 
 Entries hold strong references to the model and the frame, so an ``id()`` cannot be reused by another object while the
@@ -73,10 +72,9 @@ def memo_predict(model: Any, frame: Any) -> np.ndarray:
 def memo_transform(pipeline: Any, frame: Any, compute: Callable[[], Any], tag: str = "") -> Any:
     """``compute()`` - a fitted pipeline's transform of ``frame`` - served from the active memo for a repeated (pipeline, frame).
 
-    Every wrapper predict re-applied its inner pre-pipeline to the whole frame, and the report, the MoE gate and the refit
-    pre-screen predicted the same wrappers on the same frames: one frame went through one fitted pipeline seven times in a
-    suite run. ``tag`` separates variants of the same pair (a grouped wrapper drops its group column first). The transformed
-    frame is shared, not copied: its readers only select columns from it.
+    Every wrapper predict re-applied its inner pre-pipeline to the whole frame, and the report, the MoE gate and the refit pre-screen predicted the same wrappers on
+    the same frames: one frame went through one fitted pipeline seven times in a suite run. ``tag`` separates variants of the same pair (a grouped wrapper drops its
+    group column first). The transformed frame is shared, not copied: its readers only select columns from it.
     """
     memo = _ACTIVE
     if memo is None or pipeline is None:

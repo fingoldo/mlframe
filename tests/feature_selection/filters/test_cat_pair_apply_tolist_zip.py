@@ -1,12 +1,9 @@
 """Identity pin for the .tolist()+zip per-row replay of apply_cat_pair_cross.
 
-The transform-time replay keeps the per-row ``mapping.get((si, sj))`` dict lookup (a prior
-factorize-fold dedup was bench-rejected at 0.9x), but iterates via ``zip(cats_i.tolist(),
-cats_j.tolist())`` instead of indexed ``cats_i[r]`` / ``cats_j[r]`` -- removing the per-row numpy
-__getitem__ boxing (~1.17-1.22x, bench_cat_pair_cross_replay_dedup). This pins it bit-identical to
-the original indexed per-row loop across raw + target encodings, including unseen-pair fallbacks
-(sentinel for raw, global_mean for target). ``_cat_pair_fe`` is a general (non-MRMR) FE filter, so
-the test lives here, not under tests/.../mrmr/.
+The transform-time replay keeps the per-row ``mapping.get((si, sj))`` dict lookup (a prior factorize-fold dedup was bench-rejected at 0.9x), but iterates via
+``zip(cats_i.tolist(), cats_j.tolist())`` instead of indexed ``cats_i[r]`` / ``cats_j[r]`` -- removing the per-row numpy __getitem__ boxing (~1.17-1.22x,
+bench_cat_pair_cross_replay_dedup). This pins it bit-identical to the original indexed per-row loop across raw + target encodings, including unseen-pair
+fallbacks (sentinel for raw, global_mean for target). ``_cat_pair_fe`` is a general (non-MRMR) FE filter, so the test lives here, not under tests/.../mrmr/.
 """
 
 import numpy as np

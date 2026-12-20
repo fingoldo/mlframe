@@ -1,10 +1,8 @@
 """biz_value: the production ensemble-flavour chooser ranks by discrimination (roc_auc) first.
 
-Default lives in ``training/core/_ensemble_chooser.py::_CLASSIFICATION_METRICS`` and is REPLAYED
-verbatim at predict time (``predict._resolve_chosen_flavour``). bench_ensemble_chooser_rank_metric
-shows ranking flavours by OOF ROC-AUC beats calibration(ICE)-first on honest held-out test ROC-AUC
-in 21/21 synthetic cells (mean +0.0024). These tests pin that the REAL chooser picks the
-higher-AUC flavour when discrimination and calibration disagree, and that the pre-flip ICE-first
+Default lives in ``training/core/_ensemble_chooser.py::_CLASSIFICATION_METRICS`` and is REPLAYED verbatim at predict time (``predict._resolve_chosen_flavour``).
+bench_ensemble_chooser_rank_metric shows ranking flavours by OOF ROC-AUC beats calibration(ICE)-first on honest held-out test ROC-AUC in 21/21 synthetic cells
+(mean +0.0024). These tests pin that the REAL chooser picks the higher-AUC flavour when discrimination and calibration disagree, and that the pre-flip ICE-first
 order would have picked the worse-discriminating one.
 """
 

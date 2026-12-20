@@ -1,20 +1,16 @@
-"""Tests for ``mlframe.metrics.core.fast_roc_curve`` -- our own-implementation replacement for
-``sklearn.metrics.roc_curve``.
+"""Tests for ``mlframe.metrics.core.fast_roc_curve`` -- our own-implementation replacement for ``sklearn.metrics.roc_curve``.
 
 Three-part coverage per the project rule for new features:
   * unit edge cases (empty, single-class, all-ties, perfect separation, sample_weight, {-1,1} labels);
-  * an sklearn-equivalence test over random + tie-heavy datasets (the one place a sklearn import is legitimate),
-    including ``np.trapz(tpr, fpr) ~= fast_roc_auc``;
-  * a cProfile smoke on a large input (see ``test_fast_roc_curve_large_profile``); profiling numbers are recorded
-    in the module docstring below.
+  * an sklearn-equivalence test over random + tie-heavy datasets (the one place a sklearn import is legitimate), including ``np.trapz(tpr, fpr) ~= fast_roc_auc``;
+  * a cProfile smoke on a large input (see ``test_fast_roc_curve_large_profile``); profiling numbers are recorded in the module docstring below.
 
 cProfile (n=1_000_000, continuous scores, this host, 3.14 CPython, GPU-argsort path active):
-    steady-state ~115 ms/call. Dominant cost is the shared descending argsort in ``_argsort_desc_for_metrics``
-    (here the cupy GPU radix sort + D2H copy, exactly the sort every AUC kernel already pays); the njit sweep
-    ``_roc_curve_kernel`` is a single O(n) pass and is NOT the hotspot. The largest mlframe-side pure-Python cost
-    is ``_roc_optimal_idxs`` (~32 ms cumtime: two O(n) ``np.diff`` passes over the ~n distinct-score vertices),
-    already vectorised numpy -- no actionable further optimisation without changing sklearn-equivalent output.
-    The sort is at the algorithmic floor (see ``fast_roc_auc`` docstring's rejected sort-fusion benches).
+    steady-state ~115 ms/call. Dominant cost is the shared descending argsort in ``_argsort_desc_for_metrics`` (here the cupy GPU radix sort + D2H copy, exactly the
+    sort every AUC kernel already pays); the njit sweep ``_roc_curve_kernel`` is a single O(n) pass and is NOT the hotspot. The largest mlframe-side pure-Python
+    cost is ``_roc_optimal_idxs`` (~32 ms cumtime: two O(n) ``np.diff`` passes over the ~n distinct-score vertices), already vectorised numpy -- no actionable
+    further optimisation without changing sklearn-equivalent output. The sort is at the algorithmic floor (see ``fast_roc_auc`` docstring's rejected sort-fusion
+    benches).
 """
 
 from __future__ import annotations

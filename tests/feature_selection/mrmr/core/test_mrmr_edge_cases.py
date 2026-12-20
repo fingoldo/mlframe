@@ -22,9 +22,8 @@ from mlframe.feature_selection.filters import (
 class TestMRMREdgeCases:
     """Test MRMR edge cases and error handling."""
 
-    # PR-11 dedup: test_single_feature and test_all_noise_features migrated
-    # to test_selectors_shared.py::TestSharedTrivialInputs (parametrized
-    # over both RFECV and MRMR).
+    # PR-11 dedup: test_single_feature and test_all_noise_features migrated to test_selectors_shared.py::TestSharedTrivialInputs (parametrized over both RFECV and
+    # MRMR).
 
     def test_constant_feature(self):
         """Test MRMR with constant feature."""
@@ -60,8 +59,7 @@ class TestMRMREdgeCases:
         # Should complete and select features
         assert mrmr.n_features_ > 0
 
-    # PR-11 dedup: test_ndarray_input migrated to
-    # test_selectors_shared.py::TestSharedInputTypes::test_numpy_array_input.
+    # PR-11 dedup: test_ndarray_input migrated to test_selectors_shared.py::TestSharedInputTypes::test_numpy_array_input.
 
     def test_skip_retraining_param_survives_fit_unmutated(self, simple_classification_data):
         """skip_retraining_on_same_content=True fits, and fit leaves the constructor parameter unchanged (the sklearn contract)."""
@@ -72,9 +70,7 @@ class TestMRMREdgeCases:
         assert mrmr.n_features_ >= 1
 
     def test_target_container_normalization(self):
-        """MRMR target normalization accepts numpy, pandas and polars
-        carriers. The pre-fix code handled only numpy and pandas-like
-        ``.values``."""
+        """MRMR target normalization accepts numpy, pandas and polars carriers. The pre-fix code handled only numpy and pandas-like ``.values``."""
         pl = pytest.importorskip("polars")
         from mlframe.feature_selection.filters.mrmr import _target_to_numpy_values
 
@@ -107,10 +103,8 @@ class TestMRMREdgeCases:
     def test_target_containers_fit(self, x_backend, target_backend):
         """Regression: Polars target carriers have no ``.values`` attr.
 
-        The suite path ``FeatureSelectionConfig(use_mrmr_fs=True)`` passes a
-        Polars target through sklearn's supervised ``fit_transform`` call.
-        MRMR must normalize that target via ``to_numpy`` rather than assuming
-        pandas-like ``y.values``.
+        The suite path ``FeatureSelectionConfig(use_mrmr_fs=True)`` passes a Polars target through sklearn's supervised ``fit_transform`` call. MRMR must normalize that
+        target via ``to_numpy`` rather than assuming pandas-like ``y.values``.
         """
         pl = pytest.importorskip("polars")
         from mlframe.feature_selection.filters import CatFEConfig
@@ -153,9 +147,8 @@ class TestMRMREdgeCases:
     def test_no_features_selected_transform(self):
         """Test MRMR transform when no features are selected (empty selection).
 
-        This tests the edge case where MRMR finds no useful features due to
-        very strict thresholds. The transform should still work without errors.
-        Regression test for IndexError with empty numpy array indexing.
+        This tests the edge case where MRMR finds no useful features due to very strict thresholds. The transform should still work without errors. Regression test for
+        IndexError with empty numpy array indexing.
         """
         rng = np.random.default_rng(42)
         # Create data where features have zero correlation with target
@@ -178,8 +171,7 @@ class TestMRMREdgeCases:
         # Transform should work even when no RAW features survive the strict thresholds.
         X_transformed = mrmr.transform(X)
 
-        # Completed without IndexError; rows preserved and column count == n_features_
-        # (engineered features may still be produced even when no raw column is kept).
+        # Completed without IndexError; rows preserved and column count == n_features_ (engineered features may still be produced even when no raw column is kept).
         assert hasattr(mrmr, "n_features_")
         assert X_transformed.shape[0] == X.shape[0]
         assert X_transformed.shape[1] == mrmr.n_features_
@@ -188,8 +180,7 @@ class TestMRMREdgeCases:
     def test_perfect_feature_detection(self):
         """Test MRMR detects a feature with perfect correlation to target.
 
-        When one feature is perfectly correlated with the target, MRMR
-        should identify and select it.
+        When one feature is perfectly correlated with the target, MRMR should identify and select it.
         """
         rng = np.random.default_rng(42)
         n = 500

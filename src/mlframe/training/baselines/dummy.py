@@ -1,55 +1,36 @@
 """Pre-training Dummy-baseline report.
 
-Runs once per (target_type, target_name) AFTER ``BaselineDiagnostics`` and
-BEFORE the per-model training loop. Computes a tabular comparison of
-trivial / dummy baselines on val + test, picks the strongest by a
-target-type-specific primary metric, and emits one overlay plot for the
-strongest baseline only.
+Runs once per (target_type, target_name) AFTER ``BaselineDiagnostics`` and BEFORE the per-model training loop. Computes a tabular comparison of trivial / dummy
+baselines on val + test, picks the strongest by a target-type-specific primary metric, and emits one overlay plot for the strongest baseline only.
 
 Sit-alongside relationship with ``baseline_diagnostics.BaselineDiagnostics``:
-that module answers "is the target predictable from these features at
-all?" via LightGBM quick-fit + feature ablation; this module answers "is
-the task even hard?" via comparison to trivial reference predictors.
+that module answers "is the target predictable from these features at all?" via LightGBM quick-fit + feature ablation; this module answers "is the task even
+hard?" via comparison to trivial reference predictors.
 
 Design contract (per plan v3 -- 21 defenses D1-D21):
 - Default INFO output: <= 2 lines per target (verdict + plot path).
 - Full per-baseline table at DEBUG level.
-- Suite-end summary with cross-target verdict + 4 canonical UPPERCASE
-  WARN tokens (``BEST_MODEL_BELOW_DUMMY``, ``ALL_BASELINES_BELOW_RANDOM``,
+- Suite-end summary with cross-target verdict + 4 canonical UPPERCASE WARN tokens (``BEST_MODEL_BELOW_DUMMY``, ``ALL_BASELINES_BELOW_RANDOM``,
   ``TS_BEATS_TREES``, ``PARTIAL_FAILURE``).
-- All per-cell metrics in their own try/except -> NaN row on failure
-  (D1).
-- Strongest-pick gated on non-degeneracy + paired-bootstrap robustness
-  (D2).
-- LTR group sanity gate (D3); per-output multi-output regression (D4);
-  log_loss as headline classification metric, not AUC (D5); suite-end
-  summary integration via ``compute_suite_end_summary`` (D6).
-- Promoted IMPORTANT defenses D7-D17 (per-target phase qualifier,
-  object-dtype gate, n_finite header, n<10 sample-noise gate, slugified
-  paths, plot suppression on <2 finite, deterministic per-target seed,
-  schema_version, NaN->None serialization, bootstrap CI when n<2000,
-  statsmodels deferred import).
-- Promoted v3 inline doc/safety items D18-D21 (plot uniqueness trace,
-  alpha=0.5<->median note, sklearn>=1.0 assert, hash recipe).
+- All per-cell metrics in their own try/except -> NaN row on failure (D1).
+- Strongest-pick gated on non-degeneracy + paired-bootstrap robustness (D2).
+- LTR group sanity gate (D3); per-output multi-output regression (D4); log_loss as headline classification metric, not AUC (D5); suite-end summary integration
+  via ``compute_suite_end_summary`` (D6).
+- Promoted IMPORTANT defenses D7-D17 (per-target phase qualifier, object-dtype gate, n_finite header, n<10 sample-noise gate, slugified paths, plot suppression
+  on <2 finite, deterministic per-target seed, schema_version, NaN->None serialization, bootstrap CI when n<2000, statsmodels deferred import).
+- Promoted v3 inline doc/safety items D18-D21 (plot uniqueness trace, alpha=0.5<->median note, sklearn>=1.0 assert, hash recipe).
 
-Pure w.r.t. ``(target_type, train_y, val_y, test_y, timestamps,
-group_ids, cat_features_chosen)`` -- see ``_baseline_inputs_hash`` for
-sweep-orchestrator memoization.
+Pure w.r.t. ``(target_type, train_y, val_y, test_y, timestamps, group_ids, cat_features_chosen)`` -- see ``_baseline_inputs_hash`` for sweep-orchestrator
+memoization.
 
 Quantile-regression scope note
 ------------------------------
-For ``target_type="quantile_regression"`` the dispatcher routes through
-the regression path: it emits the constant-prediction baselines (mean,
-median, quantile_p25, quantile_p75, per_group_mean, plus TS naive when
-timestamps are monotonic) measured by RMSE/MAE. That gives the operator
-a constant-prediction *floor* against which the multi-alpha quantile
-regressor's pinball loss is informative even without explicit per-alpha
-empirical-quantile rows. Per-alpha empirical-quantile baselines paired with
-mean-pinball-loss-across-alpha as primary metric (plan v3 catalog) require
-multi-output prediction plumbing -- predictions become (N, K) instead of
-(N,) -- and are deferred until that plumbing is added. The alpha=0.5 row
-in such a future expansion would be identical-by-construction to the
-``median`` baseline already emitted (D19 self-consistency note).
+For ``target_type="quantile_regression"`` the dispatcher routes through the regression path: it emits the constant-prediction baselines (mean, median,
+quantile_p25, quantile_p75, per_group_mean, plus TS naive when timestamps are monotonic) measured by RMSE/MAE. That gives the operator a constant-prediction
+*floor* against which the multi-alpha quantile regressor's pinball loss is informative even without explicit per-alpha empirical-quantile rows. Per-alpha
+empirical-quantile baselines paired with mean-pinball-loss-across-alpha as primary metric (plan v3 catalog) require multi-output prediction plumbing --
+predictions become (N, K) instead of (N,) -- and are deferred until that plumbing is added. The alpha=0.5 row in such a future expansion would be
+identical-by-construction to the ``median`` baseline already emitted (D19 self-consistency note).
 """
 
 from __future__ import annotations
@@ -62,9 +43,7 @@ from typing import Any, Sequence
 import numpy as np
 import pandas as pd
 
-# Hard sklearn requirement check. mlframe ships sklearn >= 1.0; the
-# check is defensive against constrained environments / future
-# loosened pins.
+# Hard sklearn requirement check. mlframe ships sklearn >= 1.0; the check is defensive against constrained environments / future loosened pins.
 import sklearn
 if sklearn.__version__ < "1.0":
     raise RuntimeError(f"mlframe.training.baselines.dummy requires sklearn >= 1.0 for " f"mean_pinball_loss; got {sklearn.__version__}")
@@ -76,11 +55,9 @@ from ._dummy_baseline_compute import (
     _per_target_seed,
 )
 
-# Numba @njit kernels live in ``_dummy_numba_kernels.py``; re-imported below
-# so historical in-module call sites (the bootstrap path, the within-group
-# rank helper, the multilabel macro log-loss) keep resolving identity-equal.
-# The ``_NUMBA_AVAILABLE`` flag comes from the sibling -- it reflects whether
-# ``import numba`` succeeded there (optional dep).
+# Numba @njit kernels live in ``_dummy_numba_kernels.py``; re-imported below so historical in-module call sites (the bootstrap path, the within-group rank helper,
+# the multilabel macro log-loss) keep resolving identity-equal. The ``_NUMBA_AVAILABLE`` flag comes from the sibling -- it reflects whether ``import numba``
+# succeeded there (optional dep).
 from ._dummy_numba_kernels import _NUMBA_AVAILABLE
 
 if _NUMBA_AVAILABLE:
@@ -104,28 +81,19 @@ logger = logging.getLogger(__name__)
 def _warmup_numba_kernels(verbose: bool = False, include_feature_selection: bool = True, include_heavy_libs=None) -> None:
     """Trigger numba JIT compilation of all dummy_baselines kernels.
 
-    Pre-warms ``_numba_macro_log_loss``, ``_numba_micro_log_loss``,
-    ``_numba_within_group_descending_rank``, and the four bootstrap
-    kernels (RMSE/MAE x paired/CI) plus the two log-loss kernels by
-    invoking each on a 100-row synthetic input. Subsequent first real
-    calls skip the 6-10s JIT cold-start that would otherwise dominate
-    the multi_output_regression first-target wall time.
+    Pre-warms ``_numba_macro_log_loss``, ``_numba_micro_log_loss``, ``_numba_within_group_descending_rank``, and the four bootstrap kernels (RMSE/MAE x paired/CI)
+    plus the two log-loss kernels by invoking each on a 100-row synthetic input. Subsequent first real calls skip the 6-10s JIT cold-start that would otherwise
+    dominate the multi_output_regression first-target wall time.
 
     Idempotent: numba caches compilations process-wide, so calling
     this multiple times is essentially free after the first.
 
-    Re-entrancy guard: this function calls
-    ``metrics.core.prewarm_numba_cache`` (forward), and that function
-    calls back into us (reverse). Without the ``_in_progress`` sentinel
-    the pair mutually recurses past the stack limit before either
-    try/except sees the failure (observed 2026-05-20 on S: full-suite
-    run). The flag is set on the function itself so it's process-local
-    and visible from both sides.
+    Re-entrancy guard: this function calls ``metrics.core.prewarm_numba_cache`` (forward), and that function calls back into us (reverse). Without the
+    ``_in_progress`` sentinel the pair mutually recurses past the stack limit before either try/except sees the failure (observed 2026-05-20 on S: full-suite run).
+    The flag is set on the function itself so it's process-local and visible from both sides.
 
     Cost: ~2-5 seconds on the first call (one-time JIT compilation per
-    kernel). Subsequent calls are <10ms. Returns silently on numba
-    unavailable; logs at DEBUG by default (set ``verbose=True`` for
-    INFO).
+    kernel). Subsequent calls are <10ms. Returns silently on numba unavailable; logs at DEBUG by default (set ``verbose=True`` for INFO).
     """
     if not _NUMBA_AVAILABLE:
         return
@@ -178,18 +146,12 @@ def _warmup_numba_kernels_body(verbose: bool = False, include_feature_selection:
             e,
         )
 
-    # Also warm the full metric / calibration / classification-report
-    # kernel set. Pre-fix only the bootstrap subset above was warmed;
-    # ``fast_calibration_report`` and its 10+ inner kernels JIT-compiled
-    # lazily inside ``report_probabilistic_model_perf`` on the first
-    # binary_classification fit, charging 10-16s of compile cost to the
-    # training-phase profile attribution. Surfaced by the 500k binary_class
-    # x lgb fuzz profile: 27.2s cold-cache vs 10.1s warm-cache
-    # for the same combo + seed, the 17.1s delta sitting almost entirely
-    # in numba.dispatcher._compile_for_args under fast_calibration_report.
-    # The kernels all have cache=True via NUMBA_NJIT_PARAMS so the warmup
-    # populates the on-disk ``__pycache__/*.nbc`` files for ALL subsequent
-    # processes too. Best-effort; failures fall back to lazy compile.
+    # Also warm the full metric / calibration / classification-report kernel set. Pre-fix only the bootstrap subset above was warmed; ``fast_calibration_report`` and
+    # its 10+ inner kernels JIT-compiled lazily inside ``report_probabilistic_model_perf`` on the first binary_classification fit, charging 10-16s of compile cost to
+    # the training-phase profile attribution. Surfaced by the 500k binary_class x lgb fuzz profile: 27.2s cold-cache vs 10.1s warm-cache for the same combo + seed,
+    # the 17.1s delta sitting almost entirely in numba.dispatcher._compile_for_args under fast_calibration_report. The kernels all have cache=True via
+    # NUMBA_NJIT_PARAMS so the warmup populates the on-disk ``__pycache__/*.nbc`` files for ALL subsequent processes too. Best-effort; failures fall back to lazy
+    # compile.
     try:
         from ...metrics.core import prewarm_numba_cache as _prewarm_metric_kernels
         _t1 = _time.time()
@@ -205,9 +167,8 @@ def _warmup_numba_kernels_body(verbose: bool = False, include_feature_selection:
             _exc,
         )
 
-# ``BaselineReport`` NamedTuple + ``SCHEMA_VERSION`` moved to
-# ``_dummy_report_type.py``; re-imported below so historical
-# ``from .dummy import BaselineReport`` resolves.
+# ``BaselineReport`` NamedTuple + ``SCHEMA_VERSION`` moved to ``_dummy_report_type.py``; re-imported below so historical ``from .dummy import BaselineReport``
+# resolves.
 from ._dummy_report_type import BaselineReport, SCHEMA_VERSION
 def _baseline_inputs_hash(
     target_type: str,
@@ -220,11 +181,9 @@ def _baseline_inputs_hash(
     """SHA256 of the inputs that determine baseline output.
 
     Use from a hyperparam-sweep orchestrator to memoize across runs:
-    ``compute_dummy_baselines`` is pure w.r.t. these inputs (the fitted
-    cat_features pick is determined inside, deterministic per-input).
+    ``compute_dummy_baselines`` is pure w.r.t. these inputs (the fitted cat_features pick is determined inside, deterministic per-input).
 
-    Documented in the module docstring; not called by
-    ``compute_dummy_baselines`` itself (the contract is caller-side).
+    Documented in the module docstring; not called by ``compute_dummy_baselines`` itself (the contract is caller-side).
     """
     h = hashlib.sha256()
     h.update(str(target_type).encode())
@@ -301,9 +260,8 @@ def _has_signal(target_type: str, y_ref: np.ndarray, n_min: int = 10) -> tuple[b
 # ---------------------------------------------------------------------
 
 
-# Timestamp / period / monotonicity helpers moved to
-# ``_dummy_timeseries.py``; re-exported below so the orchestrator continues
-# to call them via the same names. See sibling for SSOT.
+# Timestamp / period / monotonicity helpers moved to ``_dummy_timeseries.py``; re-exported below so the orchestrator continues to call them via the same names.
+# See sibling for SSOT.
 from ._dummy_timeseries import (  # noqa: F401
     _normalize_timestamps,
     _is_temporally_monotonic,
@@ -349,10 +307,8 @@ def compute_dummy_baselines(
 ) -> BaselineReport:
     """Compute dummy baselines for one (target_type, target_name).
 
-    Public entry point. Routes to per-target dispatcher, computes
-    per-cell metrics in isolated try/except, picks strongest with
-    non-degeneracy + paired-bootstrap robustness gates, optionally
-    saves overlay plot for strongest baseline.
+    Public entry point. Routes to per-target dispatcher, computes per-cell metrics in isolated try/except, picks strongest with non-degeneracy + paired-bootstrap
+    robustness gates, optionally saves overlay plot for strongest baseline.
     """
     import time as _time
     t0 = _time.time()
@@ -385,10 +341,8 @@ def compute_dummy_baselines(
         )
         return _empty_report(target_type, target_name, t0, reason="both-splits-uninformative")
 
-    # Multi-output regression. For 2D y in regression / quantile_regression,
-    # run the dispatcher per output and aggregate per-output strongest +
-    # cross-output normalized strongest. Headline emission stays one verdict
-    # block per target (not K verdicts).
+    # Multi-output regression. For 2D y in regression / quantile_regression, run the dispatcher per output and aggregate per-output strongest + cross-output
+    # normalized strongest. Headline emission stays one verdict block per target (not K verdicts).
     if target_type in ("regression", "quantile_regression") and train_y_arr.ndim == 2 and train_y_arr.shape[1] > 1:
         return _compute_multi_output_regression(
             target_type=target_type,
@@ -440,9 +394,8 @@ def compute_dummy_baselines(
     _apply_paired_bootstrap(target_type, target_name, strongest, primary_metric, table, val_preds, test_preds, val_y_arr, test_y_arr, extras, config, n_val_finite, n_test_finite)
     _apply_bootstrap_ci(target_type, target_name, strongest, primary_metric, val_preds, test_preds, val_y_arr, test_y_arr, extras, config, n_val_finite, n_test_finite)
 
-    # The standard report_model_perf pipeline (gated by config.plot_strongest) already
-    # produces per-model scatter + residual + calibration charts, so the dedicated overlay
-    # PNG is off by default; it renders only when the operator opts into config.overlay_plot.
+    # The standard report_model_perf pipeline (gated by config.plot_strongest) already produces per-model scatter + residual + calibration charts, so the dedicated
+    # overlay PNG is off by default; it renders only when the operator opts into config.overlay_plot.
     plot_path = None
 
     _attach_strongest_baseline_preds(strongest, val_preds, test_preds, extras)
@@ -467,16 +420,10 @@ def compute_dummy_baselines(
 
 def _attach_strongest_baseline_preds(strongest, val_preds, test_preds, extras):
     """Put the strongest baseline's val and test predictions into extras for the renderer."""
-    # Expose strongest-baseline val/test predictions via
-    # ``extras`` so a downstream consumer (core.py, between
-    # dummy-baselines computation and the per-target model-training
-    # loop) can render the "best-baseline-overlay" pre-training chart
-    # the user repeatedly asked for. We keep the prediction arrays
-    # OUT of ``BaselineReport``'s top-level fields (they'd bloat
-    # JSON serialization of metadata.pkl) and store them in extras
-    # under explicit keys that the renderer reads by name. Memory
-    # cost: 2 x n_split float arrays per target, freed once the
-    # renderer consumes them.
+    # Expose strongest-baseline val/test predictions via ``extras`` so a downstream consumer (core.py, between dummy-baselines computation and the per-target
+    # model-training loop) can render the "best-baseline-overlay" pre-training chart the user repeatedly asked for. We keep the prediction arrays OUT of
+    # ``BaselineReport``'s top-level fields (they'd bloat JSON serialization of metadata.pkl) and store them in extras under explicit keys that the renderer reads by
+    # name. Memory cost: 2 x n_split float arrays per target, freed once the renderer consumes them.
     if strongest is not None:
         sv = val_preds.get(strongest)
         st = test_preds.get(strongest)
@@ -503,8 +450,7 @@ def _dispatch_baselines(
     extras: dict[str, Any] = {}
 
     if target_type == "quantile_regression" and quantile_alphas is not None:
-        # Per-alpha empirical-quantile baselines + pinball-loss metric.
-        # Falls back to regression path when quantile_alphas not provided.
+        # Per-alpha empirical-quantile baselines + pinball-loss metric. Falls back to regression path when quantile_alphas not provided.
         val_preds, test_preds, extras = _compute_quantile_baselines(
             target_name, train_y_arr, val_y_arr, test_y_arr,
             list(quantile_alphas), config,
@@ -528,14 +474,11 @@ def _dispatch_baselines(
         ])
         unique_classes = np.unique(all_y[~pd.isna(all_y)] if all_y.dtype.kind in "fc" else all_y)
         n_classes = max(2, len(unique_classes))
-        # Label-encode to positions 0..K-1 against the sorted class union. The classification
-        # baselines assume positional labels: ``np.bincount(train_y, minlength=K)`` (returns
-        # max(label)+1 wide for non-0-indexed labels -> phantom class-0 column -> wrong-width
-        # (N, K) prob matrices) and ``log_loss(y, p, labels=np.arange(K))`` in the metrics table
-        # (raises when a raw label like 3 is not in {0,1,2} -> every classification metric NaN).
-        # Integer multiclass targets are NOT label-encoded upstream (only string/object are), so
-        # {1,2,3} / {10,20,30} reach here raw. searchsorted is identity for already-0..K-1 labels,
-        # so the common path is bit-identical; only non-contiguous / non-0-based labels are remapped.
+        # Label-encode to positions 0..K-1 against the sorted class union. The classification baselines assume positional labels: ``np.bincount(train_y, minlength=K)``
+        # (returns max(label)+1 wide for non-0-indexed labels -> phantom class-0 column -> wrong-width (N, K) prob matrices) and ``log_loss(y, p, labels=np.arange(K))``
+        # in the metrics table (raises when a raw label like 3 is not in {0,1,2} -> every classification metric NaN). Integer multiclass targets are NOT label-encoded
+        # upstream (only string/object are), so {1,2,3} / {10,20,30} reach here raw. searchsorted is identity for already-0..K-1 labels, so the common path is
+        # bit-identical; only non-contiguous / non-0-based labels are remapped.
         _cls_sorted = unique_classes
         if len(_cls_sorted) and not np.array_equal(_cls_sorted, np.arange(len(_cls_sorted))):
             def _enc(_y):
@@ -579,12 +522,9 @@ def _apply_paired_bootstrap(
     val_y_arr: np.ndarray | None, test_y_arr: np.ndarray | None, extras: dict, config: Any, n_val_finite: int, n_test_finite: int,
 ) -> None:
     """Annotate ``extras`` with the paired-bootstrap result vs the runner-up (and the TIE flag)."""
-    # Paired-bootstrap robustness: compute delta vs runner-up + 95% CI +
-    # P(strongest beats runner-up). Below `strongest_min_beat_runner_up_prob`
-    # the strongest is annotated as TIE and the overlay plot is skipped.
-    # Gated on the same n-threshold as bootstrap CI -- at large n the
-    # point-estimate signal-to-noise is high enough that paired bootstrap
-    # is just expensive ceremony (~3-4s on n=10^5).
+    # Paired-bootstrap robustness: compute delta vs runner-up + 95% CI + P(strongest beats runner-up). Below `strongest_min_beat_runner_up_prob` the strongest is
+    # annotated as TIE and the overlay plot is skipped. Gated on the same n-threshold as bootstrap CI -- at large n the point-estimate signal-to-noise is high enough
+    # that paired bootstrap is just expensive ceremony (~3-4s on n=10^5).
     n_ref_for_paired = min(
         n_val_finite if n_val_finite > 0 else 10_000_000,
         n_test_finite if n_test_finite > 0 else 10_000_000,
@@ -613,10 +553,8 @@ def _apply_bootstrap_ci(
     val_y_arr: np.ndarray | None, test_y_arr: np.ndarray | None, extras: dict, config: Any, n_val_finite: int, n_test_finite: int,
 ) -> None:
     """Store the bootstrap CI of the strongest baseline in ``extras`` for small evaluation splits."""
-    # Bootstrap CI for strongest baseline when min(n_val, n_test) < 2000.
-    # Below that threshold the noise floor on RMSE / log_loss / NDCG is non-
-    # trivial (>1%), so a CI grounds the verdict line. Above 2000, point
-    # estimate is accurate to <1% and CI is suppressed to keep output compact.
+    # Bootstrap CI for strongest baseline when min(n_val, n_test) < 2000. Below that threshold the noise floor on RMSE / log_loss / NDCG is non-trivial (>1%), so a CI
+    # grounds the verdict line. Above 2000, point estimate is accurate to <1% and CI is suppressed to keep output compact.
     n_ref_for_ci = min(
         n_val_finite if n_val_finite > 0 else 10_000_000,
         n_test_finite if n_test_finite > 0 else 10_000_000,
@@ -664,9 +602,8 @@ def _maybe_overlay_plot(
 # ---------------------------------------------------------------------
 
 
-# Multilabel / LTR / target-coercion helpers moved to
-# ``_dummy_compute_helpers.py``; re-exported below so the orchestrator
-# continues to call them via the same names. See sibling for SSOT.
+# Multilabel / LTR / target-coercion helpers moved to ``_dummy_compute_helpers.py``; re-exported below so the orchestrator continues to call them via the same
+# names. See sibling for SSOT.
 from ._dummy_compute_helpers import (  # noqa: F401
     _compute_multilabel_baselines,
     _compute_ltr_baselines,
@@ -674,9 +611,8 @@ from ._dummy_compute_helpers import (  # noqa: F401
     _coerce_y,
     _empty_report,
 )
-# Metrics-table compute + strongest-pick + overlay-plot moved to
-# ``_dummy_metrics_pick_plot.py``; re-exported below so the orchestrator
-# continues to call them via the same names. See sibling for SSOT.
+# Metrics-table compute + strongest-pick + overlay-plot moved to ``_dummy_metrics_pick_plot.py``; re-exported below so the orchestrator continues to call them via
+# the same names. See sibling for SSOT.
 from ._dummy_metrics_pick_plot import (  # noqa: F401
     _compute_metrics_table,
     _pick_strongest,
@@ -684,9 +620,8 @@ from ._dummy_metrics_pick_plot import (  # noqa: F401
     _safe_metric_for_title,
 )
 
-# Bootstrap CIs + paired-bootstrap robustness moved to ``_dummy_bootstrap.py``;
-# re-exported below so the orchestrator continues to call them via the same
-# names. See sibling for SSOT.
+# Bootstrap CIs + paired-bootstrap robustness moved to ``_dummy_bootstrap.py``; re-exported below so the orchestrator continues to call them via the same names.
+# See sibling for SSOT.
 from ._dummy_bootstrap import (  # noqa: F401
     _paired_bootstrap_vs_runner_up,
     _vectorized_bootstrap_logloss_samples,
@@ -711,11 +646,8 @@ def _compute_multi_output_regression(
 ) -> BaselineReport:
     """Multi-output regression dispatcher.
 
-    Runs ``compute_dummy_baselines`` per output (K independent calls), then
-    aggregates a per-output strongest-pick block + cross-output normalized
-    strongest-pick (mean of ``RMSE / std(y_train_per_target)``). Output 0
-    is used for the overlay plot; outputs 1..K-1 plots suppressed (one-
-    plot-per-target invariant).
+    Runs ``compute_dummy_baselines`` per output (K independent calls), then aggregates a per-output strongest-pick block + cross-output normalized strongest-pick
+    (mean of ``RMSE / std(y_train_per_target)``). Output 0 is used for the overlay plot; outputs 1..K-1 plots suppressed (one-plot-per-target invariant).
     """
     import time as _time
     K = train_y_arr.shape[1]
@@ -745,11 +677,8 @@ def _compute_multi_output_regression(
             try:
                 primary_value = float(sub_rep.table.loc[sub_rep.strongest, sub_rep.primary_metric])
             except (KeyError, ValueError, TypeError) as _lookup_err:
-                # Surface the silent NaN substitution: pre-fix this swallowed bare
-                # Exception, NaN flowed into per_output_strongest -> cross-output
-                # "mean normalized RMSE" aggregator silently averaged NaN with real
-                # values. Operator reads the cross-output number without knowing one
-                # of the K outputs was faked.
+                # Surface the silent NaN substitution: pre-fix this swallowed bare Exception, NaN flowed into per_output_strongest -> cross-output "mean normalized RMSE"
+                # aggregator silently averaged NaN with real values. Operator reads the cross-output number without knowing one of the K outputs was faked.
                 log_throttle(
                     logger,
                     "dummy_baselines_multi_output_lookup_failed",
@@ -772,8 +701,7 @@ def _compute_multi_output_regression(
                 "normalized": normalized,
             })
 
-    # Cross-output normalized strongest-pick: pick the baseline whose mean
-    # normalized RMSE across outputs is lowest.
+    # Cross-output normalized strongest-pick: pick the baseline whose mean normalized RMSE across outputs is lowest.
     cross_output: dict[str, Any] | None = None
     if per_output_strongest:
         # Aggregate per-baseline mean normalized RMSE across all sub-reports.
@@ -800,8 +728,7 @@ def _compute_multi_output_regression(
                     "mean_normalized": mean_norms[best_name],
                 }
 
-    # Build a primary table from output-0 (representative). Strongest /
-    # primary_metric / plot_path inherit from sub_reports[0].
+    # Build a primary table from output-0 (representative). Strongest / primary_metric / plot_path inherit from sub_reports[0].
     rep0 = sub_reports[0] if sub_reports else None
     extras = {
         "n_outputs": K,
@@ -825,9 +752,8 @@ def _compute_multi_output_regression(
     )
 
 
-# Suite-end summary + verdict-table formatting moved to
-# ``_dummy_summary_format.py``; re-exported below so the orchestrator and
-# caller-side imports continue to resolve. See sibling for SSOT.
+# Suite-end summary + verdict-table formatting moved to ``_dummy_summary_format.py``; re-exported below so the orchestrator and caller-side imports continue to
+# resolve. See sibling for SSOT.
 from ._dummy_summary_format import (
     format_suite_end_summary,
     format_unified_target_verdict_table,

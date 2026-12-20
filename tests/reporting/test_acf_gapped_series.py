@@ -1,9 +1,8 @@
 """The ACF must not close the gaps a holed series leaves.
 
-CHARTS_A-18 / C-12: four builders read ROW ORDER as time. Dropping a non-finite row closed the gap it left, so lag
-k stopped meaning k steps of the caller's grid and started meaning "k surviving observations" -- biasing the
-autocorrelation toward zero, increasingly so at higher lags. The estimator is pairwise-complete now: holes stay
-holes and the autocovariance is normalised by the pairs actually observed at each lag.
+CHARTS_A-18 / C-12: four builders read ROW ORDER as time. Dropping a non-finite row closed the gap it left, so lag k stopped meaning k steps of the caller's
+grid and started meaning "k surviving observations" -- biasing the autocorrelation toward zero, increasingly so at higher lags. The estimator is
+pairwise-complete now: holes stay holes and the autocovariance is normalised by the pairs actually observed at each lag.
 """
 
 from __future__ import annotations

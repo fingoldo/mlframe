@@ -1,6 +1,5 @@
-"""``CompositeTargetDiscovery.fit_with_stability_check`` -- carved out of ``discovery/__init__.py``
-to keep the facade file under its 750-LOC budget (see ``test_composite_discovery_facade.py``).
-Bound onto the class at the bottom of ``discovery/__init__.py`` (same pattern as ``_auto_base`` /
+"""``CompositeTargetDiscovery.fit_with_stability_check`` -- carved out of ``discovery/__init__.py`` to keep the facade file under its 750-LOC budget (see
+``test_composite_discovery_facade.py``). Bound onto the class at the bottom of ``discovery/__init__.py`` (same pattern as ``_auto_base`` /
 ``_tiny_model_rerank`` / ``fit`` / ``_filter_features`` / ``fit_stacked*``).
 """
 from __future__ import annotations
@@ -68,36 +67,22 @@ def fit_with_stability_check(
 
     Decorrelation rationale
     -----------------------
-    Two defects made the pre-fix "bootstrap" runs near-duplicates rather
-    than independent replicates, so the gate barely filtered anything:
+    Two defects made the pre-fix "bootstrap" runs near-duplicates rather than independent replicates, so the gate barely filtered anything:
 
-    1. **Seed-stride collision.** The per-run stride was
-       ``base_seed + i*7919``. The inner multi-seed sweep
-       (``_screening_tiny._tiny_cv_rmse_*_multiseed``) strides the SAME
-       7919 as ``base_random_state + s_idx*7919``. So run ``i``'s reseed
-       landed exactly on run ``i-1``'s second inner seed -> the
-       "independent" runs shared their CV draws on a 7919-aligned ladder,
-       correlating the very replicates the gate assumes are independent.
-       Fixed by deriving each run's master seed via the sha256-based
+    1. **Seed-stride collision.** The per-run stride was ``base_seed + i*7919``. The inner multi-seed sweep (``_screening_tiny._tiny_cv_rmse_*_multiseed``) strides
+       the SAME 7919 as ``base_random_state + s_idx*7919``. So run ``i``'s reseed landed exactly on run ``i-1``'s second inner seed -> the "independent" runs shared
+       their CV draws on a 7919-aligned ladder, correlating the very replicates the gate assumes are independent. Fixed by deriving each run's master seed via the
+       sha256-based
        :func:`derive_seeds` (no arithmetic relationship to the inner
        ``*7919`` ladder), which cannot collide with the multi-seed stride.
-    2. **No row subsample.** Every run reused the *identical* ``train_idx``,
-       so the only variation was the seed -- a spec found on one sample was
-       almost always re-found on the same sample. Meinshausen-Buhlmann
-       stability selection draws each replicate on a random subsample of
-       the rows; we now draw a ``subsample_fraction`` (default 0.5) slice of
-       ``train_idx`` per run with a per-run-seeded RNG. ``val_idx`` /
-       ``test_idx`` are passed through untouched (never resampled -- fit
-       only ever reads ``train_idx`` rows). Set ``subsample_fraction=1.0``
-       to recover the legacy reseed-only behaviour.
+    2. **No row subsample.** Every run reused the *identical* ``train_idx``, so the only variation was the seed -- a spec found on one sample was almost always
+       re-found on the same sample. Meinshausen-Buhlmann stability selection draws each replicate on a random subsample of the rows; we now draw a
+       ``subsample_fraction`` (default 0.5) slice of ``train_idx`` per run with a per-run-seeded RNG. ``val_idx`` / ``test_idx`` are passed through untouched (never
+       resampled -- fit only ever reads ``train_idx`` rows). Set ``subsample_fraction=1.0`` to recover the legacy reseed-only behaviour.
 
-    Perf note: the decorrelation additions are a per-call ``derive_seeds``
-    (n_runs sha256 hashes) plus one ``np.random.choice(replace=False)+sort``
-    per run. Measured ~400 us total for 5 runs at n_train=400 and ~16 ms for
-    a single 50% draw at n_train=400k -- negligible vs one ``fit()`` (MI
-    screening + tiny-model CV over the whole sample, seconds). No actionable
-    speedup; the draw is intrinsically O(n_train) and is the cheapest part of
-    each replicate.
+    Perf note: the decorrelation additions are a per-call ``derive_seeds`` (n_runs sha256 hashes) plus one ``np.random.choice(replace=False)+sort`` per run.
+    Measured ~400 us total for 5 runs at n_train=400 and ~16 ms for a single 50% draw at n_train=400k -- negligible vs one ``fit()`` (MI screening + tiny-model CV
+    over the whole sample, seconds). No actionable speedup; the draw is intrinsically O(n_train) and is the cheapest part of each replicate.
     """
     if n_bootstrap_runs <= 1:
         return self.fit(df, target_col, feature_cols, train_idx, val_idx, test_idx, time_ordering=time_ordering, val_df=val_df, val_y=val_y)
@@ -107,27 +92,22 @@ def fit_with_stability_check(
     _saved_cfg = self.config
     self.config = self.config.model_copy()
     base_seed = int(self.config.random_state)
-    # Decorrelate run seeds from the inner multi-seed ``*7919`` ladder
-    # (defect 1 above): sha256-derive one master seed per run keyed on the
-    # base seed + run index, so no run's reseed can land on another run's
-    # inner CV seed. Masked to int32 to stay a valid numpy/config seed.
+    # Decorrelate run seeds from the inner multi-seed ``*7919`` ladder (defect 1 above): sha256-derive one master seed per run keyed on the base seed + run index, so
+    # no run's reseed can land on another run's inner CV seed. Masked to int32 to stay a valid numpy/config seed.
     _run_seeds = derive_seeds(base_seed, [f"stability_run_{i}" for i in range(int(n_bootstrap_runs))])
     train_idx = np.asarray(train_idx)
     _frac = float(subsample_fraction)
     keep_counter: Counter = Counter()
     spec_by_name: dict[str, CompositeSpec] = {}
-    # Group-aware resampling: on grouped data resample whole GROUPS (leave-wells-out), not rows -- a row draw puts a
-    # group's rows in both the replicate and its complement, so a spec that only memorised per-group levels looks
-    # stable and the stability check leaks the very overfit it exists to catch. No group key -> the row draw below,
-    # bit-identical to the prior behaviour. Reuses the same helpers as ``stability_select_specs``.
+    # Group-aware resampling: on grouped data resample whole GROUPS (leave-wells-out), not rows -- a row draw puts a group's rows in both the replicate and its
+    # complement, so a spec that only memorised per-group levels looks stable and the stability check leaks the very overfit it exists to catch. No group key -> the
+    # row draw below, bit-identical to the prior behaviour. Reuses the same helpers as ``stability_select_specs``.
     _group_labels_train = _stability_group_labels(self, df, train_idx)
-    # Carve the honest holdout ONCE for the whole sweep (shared across replicates). Per-replicate
-    # carves each drew a fresh 20% of that run's subsample, so every replicate's holdout landed
-    # inside other replicates' screening pools -- no row set stayed "never touched" sweep-wide,
-    # and each run paid a redundant carve. Now the holdout is fixed up front, every replicate
-    # subsamples the SCREEN pool only, and ``carve_screening_holdout`` reuses the shared indices
-    # (see ``_stability_shared_holdout_idx`` in ``_honest_holdout``). Seeded by the base seed,
-    # group-aware when a key resolves -- identical carve semantics to a single fit.
+    # Carve the honest holdout ONCE for the whole sweep (shared across replicates). Per-replicate carves each drew a fresh 20% of that run's subsample, so every
+    # replicate's holdout landed inside other replicates' screening pools -- no row set stayed "never touched" sweep-wide, and each run paid a redundant carve. Now
+    # the holdout is fixed up front, every replicate subsamples the SCREEN pool only, and ``carve_screening_holdout`` reuses the shared indices (see
+    # ``_stability_shared_holdout_idx`` in ``_honest_holdout``). Seeded by the base seed, group-aware when a key resolves -- identical carve semantics to a single
+    # fit.
     from ._honest_holdout import split_screening_holdout
     _screen_pool, _shared_holdout = split_screening_holdout(
         train_idx,
@@ -137,18 +117,14 @@ def fit_with_stability_check(
     )
     self._stability_shared_holdout_idx = _shared_holdout if _shared_holdout is not None else np.empty(0, dtype=train_idx.dtype)
     _pool_n = int(_screen_pool.size)
-    # M-B subsample size is ``subsample_fraction`` of the CALLER's original ``train_idx`` (the
-    # documented public contract: "a subsample_fraction slice of train_idx"), capped at the
-    # screen-pool size (the shared holdout carve above removed ``honest_holdout_frac`` of
-    # train_idx up front, so the pool can never supply more rows than it holds). A prior version
-    # computed this fraction against the ALREADY-reduced pool instead of the original train_idx,
-    # silently shrinking every replicate by an extra ~honest_holdout_frac (e.g. frac=0.5 on 400
-    # rows drew 160, not the documented round(0.5*400)=200) -- fixed here; see
+    # M-B subsample size is ``subsample_fraction`` of the CALLER's original ``train_idx`` (the documented public contract: "a subsample_fraction slice of train_idx"),
+    # capped at the screen-pool size (the shared holdout carve above removed ``honest_holdout_frac`` of train_idx up front, so the pool can never supply more rows
+    # than it holds). A prior version computed this fraction against the ALREADY-reduced pool instead of the original train_idx, silently shrinking every replicate by
+    # an extra ~honest_holdout_frac (e.g. frac=0.5 on 400 rows drew 160, not the documented round(0.5*400)=200) -- fixed here; see
     # test_m3_runs_use_distinct_row_subsamples. frac=1.0 ("legacy full-sample opt-out") is capped
-    # to the full screen pool (NOT bit-identical to the original train_idx): a real subsample of
-    # 100% cannot also include the shared honest holdout without leaking it into every replicate's
-    # training data, so the opt-out's true ceiling is "everything except the shared holdout", not
-    # "everything" -- see test_m3_legacy_full_sample_opt_out's updated assertion.
+    # to the full screen pool (NOT bit-identical to the original train_idx): a real subsample of 100% cannot also include the shared honest holdout without leaking it
+    # into every replicate's training data, so the opt-out's true ceiling is "everything except the shared holdout", not "everything" -- see
+    # test_m3_legacy_full_sample_opt_out's updated assertion.
     _pool_sub_n = min(max(2, round(_frac * train_idx.size)), _pool_n)
     _group_labels_pool = None
     if _group_labels_train is not None:
@@ -158,10 +134,8 @@ def fit_with_stability_check(
         for i in range(int(n_bootstrap_runs)):
             _run_seed = int(_run_seeds[f"stability_run_{i}"]) & 0x7FFFFFFF
             self.config.random_state = _run_seed
-            # Per-run subsample (defect 2 above) drawn from the SCREEN POOL (never the shared
-            # holdout): a dedicated RNG seeded from the decorrelated run seed keeps the draw
-            # reproducible per base seed while making each run a genuinely different population.
-            # Sorted to preserve any time/order semantics train_idx carried.
+            # Per-run subsample (defect 2 above) drawn from the SCREEN POOL (never the shared holdout): a dedicated RNG seeded from the decorrelated run seed keeps the draw
+            # reproducible per base seed while making each run a genuinely different population. Sorted to preserve any time/order semantics train_idx carried.
             _run_train_idx = _stability_run_train_idx(_screen_pool, _group_labels_pool, _frac, _run_seed, _pool_sub_n)
             try:
                 self.fit(df, target_col, feature_cols, _run_train_idx, val_idx, test_idx, time_ordering=time_ordering, val_df=val_df, val_y=val_y)
@@ -178,8 +152,7 @@ def fit_with_stability_check(
                 keep_counter[spec.name] += 1
                 spec_by_name.setdefault(spec.name, spec)
     finally:
-        # Restore the caller's original config and drop the shared-holdout marker so later
-        # standalone ``fit`` calls carve normally.
+        # Restore the caller's original config and drop the shared-holdout marker so later standalone ``fit`` calls carve normally.
         self.config = _saved_cfg
         self._stability_shared_holdout_idx = None
     threshold = max(1, int(np.ceil(min_keep_fraction * n_bootstrap_runs - 1e-9)))  # round UP: int(0.6 * 3) kept a spec found once

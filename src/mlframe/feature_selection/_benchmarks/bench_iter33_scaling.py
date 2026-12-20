@@ -1,23 +1,20 @@
 """Iter33 scaling sweep: ShapProxiedFS at the user's actual target regime (tens of thousands).
 
-iter1-31 squeezed the live 1000-feature regime to ~8-10s e2e warm; iter33 pivots to the user's stated
-target (tens of thousands of features) and asks: which stage dominates wall-clock at width >= 5000?
-The bench runs ``ShapProxiedFS().fit(X, y)`` once per configuration with per-stage timings + cProfile
-attribution on the dominant stage; it does NOT modify pipeline behaviour. C1-C3 are the canonical
-configs; C4 (width=20000) is run only if budget permits (config-level <=120s cap).
+iter1-31 squeezed the live 1000-feature regime to ~8-10s e2e warm; iter33 pivots to the user's stated target (tens of thousands of features) and asks: which
+stage dominates wall-clock at width >= 5000? The bench runs ``ShapProxiedFS().fit(X, y)`` once per configuration with per-stage timings + cProfile attribution
+on the dominant stage; it does NOT modify pipeline behaviour. C1-C3 are the canonical configs; C4 (width=20000) is run only if budget permits (config-level
+<=120s cap).
 
 Findings (iter33, baseline = pre-lever 2dbfe1cb):
 
-  - C2 (width=10000, n_rows=5000): prefilter is 57.6% of fit (15.3s of 26.65s). cProfile pins 14.8s
-    of that to ``xgboost.core.update`` on a 2000-column matrix (two_stage stage B). The downstream
-    SHAP-aware cap shrinks the eventual prefilter output to ~88 columns, so stage B's booster fits on
-    1900+ columns it will then discard. The iter33 lever ``shap_aware_stage1_keep`` tightens stage A
-    survivors to ``max(floor, effective_prefilter_top * cushion)`` (default ``max(200, 88*8) = 704``).
+  - C2 (width=10000, n_rows=5000): prefilter is 57.6% of fit (15.3s of 26.65s). cProfile pins 14.8s of that to ``xgboost.core.update`` on a 2000-column matrix
+    (two_stage stage B). The downstream SHAP-aware cap shrinks the eventual prefilter output to ~88 columns, so stage B's booster fits on 1900+ columns it will then
+    discard. The iter33 lever ``shap_aware_stage1_keep`` tightens stage A survivors to ``max(floor, effective_prefilter_top * cushion)`` (default ``max(200, 88*8) =
+    704``).
     Measured: prefilter 15.3s -> 5.0s (3.07x); e2e 26.65s -> 19.43s (1.37x / 27% faster); recall
     16/20 -> 17/20 (+1).
 
-  - C3 (width=10000, n_rows=10000): prefilter 17.9s -> 7.2s (2.49x); e2e 39.56s -> 28.17s (1.40x /
-    29% faster); recall 17/20 -> 17/20 (parity).
+  - C3 (width=10000, n_rows=10000): prefilter 17.9s -> 7.2s (2.49x); e2e 39.56s -> 28.17s (1.40x / 29% faster); recall 17/20 -> 17/20 (parity).
 
   - C1 (width=5000, n_rows=5000): warm e2e ~17s vs cold baseline 37.95s (cold included JIT warmup
     in ``_uf_labels`` + numba TreeSHAP); lever still applies because width>=1000 routes to two_stage.
@@ -27,10 +24,8 @@ Run::
     $env:PYTHONPATH = '<worktree>/src'
     D:/ProgramData/anaconda3/python.exe -m mlframe.feature_selection._benchmarks.bench_iter33_scaling
 
-Optional args: ``--configs C1,C2,C3`` (default C1,C2,C3), ``--cprofile_configs C2,C3``
-(default empty -- profile happens only when requested because cProfile adds 5-15% to walls),
-``--no_preflight`` (skip the diagnostic; expensive at width=10000+ because it runs a 3-fold
-CV of two boosters on all columns).
+Optional args: ``--configs C1,C2,C3`` (default C1,C2,C3), ``--cprofile_configs C2,C3`` (default empty -- profile happens only when requested because cProfile
+adds 5-15% to walls), ``--no_preflight`` (skip the diagnostic; expensive at width=10000+ because it runs a 3-fold CV of two boosters on all columns).
 """
 
 from __future__ import annotations
@@ -90,9 +85,8 @@ def run_one(name: str, cfg: dict, *, do_cprofile: bool = False, run_preflight: b
     stage_timings = dict(sel._stage_timings)
     report = dict(sel.shap_proxy_report_)
 
-    # Brier vs random baseline on the holdout. The selector already reports honest holdout numbers
-    # inside report['revalidation']['ranked'][0] (top-1 by stable_score / parsimony). Pull the chosen
-    # subset's honest_loss out and compare against the prior-only baseline computed inline.
+    # Brier vs random baseline on the holdout. The selector already reports honest holdout numbers inside report['revalidation']['ranked'][0] (top-1 by stable_score /
+    # parsimony). Pull the chosen subset's honest_loss out and compare against the prior-only baseline computed inline.
     rb = random_baseline_brier(y)
     chosen_loss = None
     ranked = report.get("revalidation", {}).get("ranked", []) if isinstance(report.get("revalidation"), dict) else []
@@ -113,10 +107,8 @@ def run_one(name: str, cfg: dict, *, do_cprofile: bool = False, run_preflight: b
         preflight_recommendation=None,
         profile=pr,
     )
-    # Preflight: reuse the same static helper that lives on the class. NOT cheap at width=10000
-    # (a 3-fold CV of two boosters on all columns); behind a flag so the scaling sweep can skip it
-    # and report only the diagnostic FROM the fit (preflight is a what-the-user-sees-before-fit
-    # check, not a stage that runs inside fit).
+    # Preflight: reuse the same static helper that lives on the class. NOT cheap at width=10000 (a 3-fold CV of two boosters on all columns); behind a flag so the
+    # scaling sweep can skip it and report only the diagnostic FROM the fit (preflight is a what-the-user-sees-before-fit check, not a stage that runs inside fit).
     if run_preflight:
         print(f"[{name}] running preflight diagnostic...", flush=True)
         t_pf = time.perf_counter()

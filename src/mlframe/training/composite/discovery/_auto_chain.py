@@ -1,51 +1,33 @@
 """Auto-discover 2-stage transform CHAINS beyond the hardcoded ``chain_*`` set.
 
-The registry ships a small, hand-curated set of residual->tail-compress chains
-(``chain_linres_cbrt``, ``chain_linres_yj``, ``chain_monres_cbrt``,
-``chain_monres_yj`` + the 3-stage ``chain_linres_cbrt_qn``). Those cover the
-combinations a human happened to write down. This module CLOSES that gap: given
-the residual transforms that survived single-stage screening, it composes EVERY
-``residual x tail-compress-unary`` pair on the fly, scores each composed chain
-against the two singletons (the residual alone, the unary alone), and surfaces a
-winning chain as a discovery candidate.
+The registry ships a small, hand-curated set of residual->tail-compress chains (``chain_linres_cbrt``, ``chain_linres_yj``, ``chain_monres_cbrt``,
+``chain_monres_yj`` + the 3-stage ``chain_linres_cbrt_qn``). Those cover the combinations a human happened to write down. This module CLOSES that gap: given the
+residual transforms that survived single-stage screening, it composes EVERY ``residual x tail-compress-unary`` pair on the fly, scores each composed chain
+against the two singletons (the residual alone, the unary alone), and surfaces a winning chain as a discovery candidate.
 
-It reuses the existing chain machinery -- ``_make_chain_transform`` from
-``transforms.nonlinear`` and the raw unary fit/forward/inverse helpers from
-``transforms.unary`` -- so a discovered chain is a first-class ``Transform`` with
-the same fit/forward/inverse/domain contract as a hardcoded one. No transform
+It reuses the existing chain machinery -- ``_make_chain_transform`` from ``transforms.nonlinear`` and the raw unary fit/forward/inverse helpers from
+``transforms.unary`` -- so a discovered chain is a first-class ``Transform`` with the same fit/forward/inverse/domain contract as a hardcoded one. No transform
 math is reimplemented here; this module is purely the search + scoring layer.
 
 WHY MI-GAIN IS THE WRONG SCORER HERE (a real finding, not a footnote)
 ---------------------------------------------------------------------
-The natural instinct is to score a chain by ``mi_gain = MI(T_chain, X)``, the
-metric the rest of discovery uses. It does NOT work for tail-compression chains:
-the second stage (cbrt / yeo-johnson / signed-power) is a MONOTONE map, and the
-binned MI estimator is monotone-INVARIANT by construction (that is precisely why
-the project flipped ``mi_estimator`` default to ``"bin"`` -- "bias-free under
-monotone transforms", CLAUDE.md R10b). So ``MI(cbrt(T1), X) == MI(T1, X)`` to the
-bin resolution -- a chain's MI-gain is IDENTICAL to its residual single's, and MI
-can never see the win. Measured: linres gain 0.1694, chain linres+cbrt gain
-0.1694 (bit-equal). The tail compression helps the DOWNSTREAM REGRESSOR (an
-RMSE/L2 learner is sensitive to the target's scale + tail shape), not the MI.
+The natural instinct is to score a chain by ``mi_gain = MI(T_chain, X)``, the metric the rest of discovery uses. It does NOT work for tail-compression chains:
+the second stage (cbrt / yeo-johnson / signed-power) is a MONOTONE map, and the binned MI estimator is monotone-INVARIANT by construction (that is precisely why
+the project flipped ``mi_estimator`` default to ``"bin"`` -- "bias-free under monotone transforms", CLAUDE.md R10b). So ``MI(cbrt(T1), X) == MI(T1, X)`` to the
+bin resolution -- a chain's MI-gain is IDENTICAL to its residual single's, and MI can never see the win. Measured: linres gain 0.1694, chain linres+cbrt gain
+0.1694 (bit-equal). The tail compression helps the DOWNSTREAM REGRESSOR (an RMSE/L2 learner is sensitive to the target's scale + tail shape), not the MI.
 
 THE SCORER WE ACTUALLY USE: tiny-CV RMSE on the ORIGINAL y-scale
 ---------------------------------------------------------------
-For each candidate transform we fit a tiny GBM on the transformed target ``T`` in
-a small CV, invert each fold's prediction back to ``y`` via the transform's
-``inverse``, and score RMSE on the ORIGINAL y-scale. This is the honest,
-apples-to-apples comparison: every candidate (raw-y, single residual, single
-unary, chain) is judged by how well a fixed tiny model recovers the TRUE y. A
-chain wins only when its y-scale RMSE beats BOTH singles by ``min_rmse_margin``.
+For each candidate transform we fit a tiny GBM on the transformed target ``T`` in a small CV, invert each fold's prediction back to ``y`` via the transform's
+``inverse``, and score RMSE on the ORIGINAL y-scale. This is the honest, apples-to-apples comparison: every candidate (raw-y, single residual, single unary,
+chain) is judged by how well a fixed tiny model recovers the TRUE y. A chain wins only when its y-scale RMSE beats BOTH singles by ``min_rmse_margin``.
 
-VERDICT (committed bench ``_benchmarks/bench_auto_chain_rmse.py`` + biz_value
-test): on a synthetic whose generating process IS residual-then-tail-compress
-(``y = alpha*base + z**3`` with ``z`` linear in the held-out features, so the
-heavy-tailed residual ``z**3`` is exactly un-cubed by the chain's signed cbrt),
-the auto-discovered ``linres+cbrt`` chain beats both the lone residual and the
-lone cbrt on y-scale OOF RMSE across the MAJORITY of seeds. Where no chain clears
-the margin, ``discover_chains`` returns an empty list and the caller keeps the
-best single -- the search ADDS candidates, never removes them, so it is safe to
-run by default.
+VERDICT (committed bench ``_benchmarks/bench_auto_chain_rmse.py`` + biz_value test): on a synthetic whose generating process IS residual-then-tail-compress (``y
+= alpha*base + z**3`` with ``z`` linear in the held-out features, so the heavy-tailed residual ``z**3`` is exactly un-cubed by the chain's signed cbrt), the
+auto-discovered ``linres+cbrt`` chain beats both the lone residual and the lone cbrt on y-scale OOF RMSE across the MAJORITY of seeds. Where no chain clears the
+margin, ``discover_chains`` returns an empty list and the caller keeps the best single -- the search ADDS candidates, never removes them, so it is safe to run
+by default.
 """
 from __future__ import annotations
 
@@ -79,13 +61,10 @@ from mlframe.training.composite.transforms.shared import call_transform
 logger = logging.getLogger(__name__)
 
 
-# The tail-compression unaries available as the SECOND stage of a chain. Each is
-# a registry-shaped ``(fit, forward, inverse)`` triple over the residual T1.
-# cbrt: fixed signed cube root (parameter-free, robust). yj: Yeo-Johnson MLE
-# lambda, adapts to the residual's actual skew/tail. sp: signed-power with a
-# learned exponent in (0, 1], a continuous family bracketing cbrt (1/3) and
-# identity (1). Together they span fixed / adaptive-power / MLE-power tail
-# compressors -- the natural second-stage menu for a heavy-residual target.
+# The tail-compression unaries available as the SECOND stage of a chain. Each is a registry-shaped ``(fit, forward, inverse)`` triple over the residual T1. cbrt:
+# fixed signed cube root (parameter-free, robust). yj: Yeo-Johnson MLE lambda, adapts to the residual's actual skew/tail. sp: signed-power with a learned exponent
+# in (0, 1], a continuous family bracketing cbrt (1/3) and identity (1). Together they span fixed / adaptive-power / MLE-power tail compressors -- the natural
+# second-stage menu for a heavy-residual target.
 _TAIL_UNARIES: Dict[str, Tuple[Callable, Callable, Callable]] = {
     "cbrt": (_cbrt_fit, _cbrt_fwd, _cbrt_inv),
     "yj": (_yj_fit, _yj_fwd, _yj_inv),
@@ -99,10 +78,8 @@ _UNARY_REGISTRY_NAME: Dict[str, str] = {
     "sp": "signed_power_y",
 }
 
-# Registry transforms that act as the FIRST (residual) stage. Restricted to the
-# residual family -- a chain is "absorb the base, then compress the leftover
-# tail", so the first stage must be a base-dependent residual and must NOT itself
-# be a unary tail-compressor (that would just be two unaries).
+# Registry transforms that act as the FIRST (residual) stage. Restricted to the residual family -- a chain is "absorb the base, then compress the leftover tail",
+# so the first stage must be a base-dependent residual and must NOT itself be a unary tail-compressor (that would just be two unaries).
 _RESIDUAL_STAGE_NAMES: Tuple[str, ...] = (
     "linear_residual",
     "monotonic_residual",
@@ -113,14 +90,10 @@ _RESIDUAL_STAGE_NAMES: Tuple[str, ...] = (
 class ChainCandidate:
     """One auto-discovered chain + the measurements that justify it.
 
-    ``rmse`` is the tiny-CV RMSE on the ORIGINAL y-scale (lower is better) -- the
-    transform's predictions inverted back to y. ``residual_rmse`` / ``unary_rmse``
-    / ``raw_rmse`` are the SAME metric for the single residual, the single unary,
-    and untransformed raw-y. ``margin = min(residual_rmse, unary_rmse) - rmse`` is
-    the RMSE improvement over the BETTER single that had to clear
-    ``min_rmse_margin`` for this candidate to surface (positive = chain wins).
-    ``mi_gain`` is carried for information only -- it is monotone-blind to the
-    second stage and so cannot rank chains (see module docstring).
+    ``rmse`` is the tiny-CV RMSE on the ORIGINAL y-scale (lower is better) -- the transform's predictions inverted back to y. ``residual_rmse`` / ``unary_rmse`` /
+    ``raw_rmse`` are the SAME metric for the single residual, the single unary, and untransformed raw-y. ``margin = min(residual_rmse, unary_rmse) - rmse`` is the
+    RMSE improvement over the BETTER single that had to clear ``min_rmse_margin`` for this candidate to surface (positive = chain wins). ``mi_gain`` is carried for
+    information only -- it is monotone-blind to the second stage and so cannot rank chains (see module docstring).
     """
 
     chain_name: str  # registry-style key, e.g. "chain_linear_residual_cbrt"
@@ -185,12 +158,9 @@ def _chain_clears_the_bar(cr: float, valid_frac: float, best_single: float, raw_
 def build_chain_transform(residual_name: str, unary_name: str) -> Transform:
     """Compose ``residual_name`` (registry bivariate) with ``unary_name`` (tail unary).
 
-    Pulls the bivariate's fit/forward/inverse/domain straight off the registry
-    ``Transform`` and the unary's raw triple from ``_TAIL_UNARIES``, then hands
-    both to the shared ``_make_chain_transform`` factory. The result is a full
-    ``Transform`` indistinguishable from a hardcoded ``chain_*`` entry -- same
-    contract, same params layout -- so downstream fit/predict/serialise code
-    needs zero special-casing for an auto-discovered chain.
+    Pulls the bivariate's fit/forward/inverse/domain straight off the registry ``Transform`` and the unary's raw triple from ``_TAIL_UNARIES``, then hands both to
+    the shared ``_make_chain_transform`` factory. The result is a full ``Transform`` indistinguishable from a hardcoded ``chain_*`` entry -- same contract, same
+    params layout -- so downstream fit/predict/serialise code needs zero special-casing for an auto-discovered chain.
     """
     if residual_name not in TRANSFORMS_REGISTRY:
         raise KeyError(f"residual stage {residual_name!r} not in registry")
@@ -217,14 +187,12 @@ def build_chain_transform(residual_name: str, unary_name: str) -> Transform:
 
 
 def reregister_auto_chain_transforms(transform_names: Iterable[str] | None) -> list[str]:
-    """Re-register auto-discovered chain transforms (``chain_<residual>_<unary>``) that are referenced by name but
-    absent from the registry -- the case after a discovery CACHE replay, where the in-process registration done by
-    ``_run_auto_chain`` (``_TRANSFORMS_REGISTRY.setdefault`` + provenance) never ran, so a cached spec naming such a
-    chain crashes ``get_transform`` (and predict-time inversion) with ``UnknownTransformError``.
+    """Re-register auto-discovered chain transforms (``chain_<residual>_<unary>``) that are referenced by name but absent from the registry -- the case after a
+    discovery CACHE replay, where the in-process registration done by ``_run_auto_chain`` (``_TRANSFORMS_REGISTRY.setdefault`` + provenance) never ran, so a cached
+    spec naming such a chain crashes ``get_transform`` (and predict-time inversion) with ``UnknownTransformError``.
 
-    Parses each ``chain_<residual>_<unary>`` name against the known residual-stage / tail-unary menus, rebuilds the
-    Transform via :func:`build_chain_transform`, and registers it + its provenance. Non-chain / already-registered /
-    unparseable names are skipped. Returns the names actually re-registered.
+    Parses each ``chain_<residual>_<unary>`` name against the known residual-stage / tail-unary menus, rebuilds the Transform via :func:`build_chain_transform`, and
+    registers it + its provenance. Non-chain / already-registered / unparseable names are skipped. Returns the names actually re-registered.
     """
     from mlframe.training.composite.transforms.shared import TRANSFORMS_REGISTRY as _TRANSFORMS_REGISTRY, register_transform_if_absent
     from ..provenance import register_chain_provenance
@@ -271,18 +239,13 @@ def _y_scale_cv_rmse(
     Folds come from ``make_discovery_splitter`` with the rerank's groups and time order, so a chain admitted here is judged
     on the same kind of folds as every other spec (shuffled folds reward per-group memorisation and look-ahead).
 
-    Per fold: fit ``transform`` on the train rows, forward to ``T``, fit a tiny
-    GBM ``T ~ X`` on train, predict ``T_hat`` on val, invert ``T_hat -> y_hat``
-    via ``transform.inverse``, and accumulate squared error against the TRUE
-    ``y_val``. ``transform=None`` skips all transform steps and fits ``y ~ X``
-    directly (the raw-y baseline). Returns ``(rmse, valid_domain_frac)``;
-    ``rmse=inf`` when the transform fails or too few rows survive.
+    Per fold: fit ``transform`` on the train rows, forward to ``T``, fit a tiny GBM ``T ~ X`` on train, predict ``T_hat`` on val, invert ``T_hat -> y_hat`` via
+    ``transform.inverse``, and accumulate squared error against the TRUE ``y_val``. ``transform=None`` skips all transform steps and fits ``y ~ X`` directly (the
+    raw-y baseline). Returns ``(rmse, valid_domain_frac)``; ``rmse=inf`` when the transform fails or too few rows survive.
 
-    Out-of-domain rows (per ``transform.domain_check``) are dropped from the
-    train fit but kept on the val side scored against ``y_val`` directly -- the
-    transform cannot improve a row it cannot represent, so dropping it from val
-    would flatter the chain. Identical handling for every candidate keeps the
-    comparison apples-to-apples.
+    Out-of-domain rows (per ``transform.domain_check``) are dropped from the train fit but kept on the val side scored against ``y_val`` directly -- the transform
+    cannot improve a row it cannot represent, so dropping it from val would flatter the chain. Identical handling for every candidate keeps the comparison
+    apples-to-apples.
     """
     y = np.asarray(y, dtype=np.float64)
     n = y.size
@@ -450,9 +413,8 @@ def discover_chains(
 ) -> List[ChainCandidate]:
     """Search ``residual x unary`` chains; return those that beat BOTH single stages.
 
-    Scoring is tiny-CV RMSE on the ORIGINAL y-scale (see module docstring for why MI-gain cannot rank tail-compression
-    chains). A chain surfaces only when its y-scale RMSE beats ``min(residual_rmse, unary_rmse)`` by at least
-    ``min_rmse_margin``. NEVER removes single-stage candidates; it only proposes.
+    Scoring is tiny-CV RMSE on the ORIGINAL y-scale (see module docstring for why MI-gain cannot rank tail-compression chains). A chain surfaces only when its
+    y-scale RMSE beats ``min(residual_rmse, unary_rmse)`` by at least ``min_rmse_margin``. NEVER removes single-stage candidates; it only proposes.
 
     Parameters
     ----------
@@ -477,8 +439,7 @@ def discover_chains(
     random_state
         Seed for the folds and the tiny models.
     family
-        Tiny-model family (``"lgb"`` / ``"cb"`` / ``"ridge"``). For ``"lgb"`` every candidate shares one binned
-        dataset per fold (:class:`LgbFoldCache`).
+        Tiny-model family (``"lgb"`` / ``"cb"`` / ``"ridge"``). For ``"lgb"`` every candidate shares one binned dataset per fold (:class:`LgbFoldCache`).
     n_estimators
         Tiny-model boosting rounds.
     num_leaves

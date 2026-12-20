@@ -1,14 +1,12 @@
 """Engineered-pair separability scatter: the "corner-biting" cause-effect diagnostic.
 
-A 2-D scatter of the top-2 features coloured by class, annotated with a 2-class Fisher discriminant ratio, so a
-reviewer can judge visually whether an engineered feature pair actually separates the classes (the blobs pull to
-opposite corners) or merely overlaps. The Fisher ratio is the squared Mahalanobis distance between the two class means
-under the pooled within-class covariance: 0 when the class clouds are concentric, large when the means are far apart
+A 2-D scatter of the top-2 features coloured by class, annotated with a 2-class Fisher discriminant ratio, so a reviewer can judge visually whether an
+engineered feature pair actually separates the classes (the blobs pull to opposite corners) or merely overlaps. The Fisher ratio is the squared Mahalanobis
+distance between the two class means under the pooled within-class covariance: 0 when the class clouds are concentric, large when the means are far apart
 relative to the spread.
 
-The only length-n work is the ``separability_score`` accumulate (per-class means + pooled 2x2 within-class scatter in
-one njit pass). Feature columns are pulled as narrow float64 ndarray views, never as a frame copy, and the scatter is
-seeded-subsampled to a bounded cap before the (KDE-scale) per-point plotting cost.
+The only length-n work is the ``separability_score`` accumulate (per-class means + pooled 2x2 within-class scatter in one njit pass). Feature columns are pulled
+as narrow float64 ndarray views, never as a frame copy, and the scatter is seeded-subsampled to a bounded cap before the (KDE-scale) per-point plotting cost.
 
 cProfile verdict (profile_engineered_separability, best-of-3 walltime): the score kernel is a single memory-bound pass;
 njit matches the numpy two-pass reduction numerically and wins at every profiled n. See the bench docstring for numbers.
@@ -161,12 +159,10 @@ def separability_score(z2: np.ndarray, y: np.ndarray) -> float:
 def _pull_feature(X: Any, feat: Any) -> np.ndarray:
     """Pull one feature column of ``X`` (pandas / polars / ndarray) as a contiguous float64 view, no frame copy.
 
-    Non-numeric columns (categorical / free-text strings) are label-encoded via ``np.unique`` codes, mirroring
-    ``error_analysis.py``'s ``_pull_columns_at_rows`` -- CatBoost's own text-feature detection rejects a raw cast
-    of a free-text string column to float64 with a symmetric CatBoostError (caught live via a fuzz combo with a
-    text feature column reaching this scatter, which previously crashed with "could not convert string to
-    float"). A list-valued embedding column (non-scalar elements) can't be stringified the same way, so it gets
-    NaN instead (a single embedding vector isn't a meaningful scatter axis anyway).
+    Non-numeric columns (categorical / free-text strings) are label-encoded via ``np.unique`` codes, mirroring ``error_analysis.py``'s ``_pull_columns_at_rows`` --
+    CatBoost's own text-feature detection rejects a raw cast of a free-text string column to float64 with a symmetric CatBoostError (caught live via a fuzz combo
+    with a text feature column reaching this scatter, which previously crashed with "could not convert string to float"). A list-valued embedding column (non-scalar
+    elements) can't be stringified the same way, so it gets NaN instead (a single embedding vector isn't a meaningful scatter axis anyway).
     """
     if hasattr(X, "columns") and not isinstance(X, np.ndarray):
         c = X[feat]
@@ -189,10 +185,9 @@ def _column_names(X: Any) -> List[Any]:
 
 
 def _robust_axis_lim(values: np.ndarray) -> Optional[Tuple[float, float]]:
-    """A (lo, hi) crop for a scatter axis when ``values`` is heavy-tailed enough that its full min-max
-    span would squash the bulk of the points into a sliver -- a few extreme outliers (rare rows, e.g. a
-    handful of jobs with hourly_budget_range in the hundreds against a bulk under 30) otherwise dominate a
-    linear axis. None when the data is not meaningfully heavy-tailed (no crop needed).
+    """A (lo, hi) crop for a scatter axis when ``values`` is heavy-tailed enough that its full min-max span would squash the bulk of the points into a sliver -- a few
+    extreme outliers (rare rows, e.g. a handful of jobs with hourly_budget_range in the hundreds against a bulk under 30) otherwise dominate a linear axis. None
+    when the data is not meaningfully heavy-tailed (no crop needed).
     """
     finite = values[np.isfinite(values)]
     if finite.size < 5:
@@ -297,13 +292,11 @@ def separability_panel(X: Any, y: np.ndarray, features: Sequence[Any], *, sample
     if _is_continuous_target(yv):
         return _continuous_target_panel(z0, z1, yv, f0, f1)
     score = separability_score(np.column_stack([z0, z1]), yv)
-    # The class vector is remapped to CONTIGUOUS codes and drawn through a qualitative colormap pinned to
-    # whole-number bounds. It used to go straight into "coolwarm", a DIVERGING continuous scale, which says
-    # the classes are extremes of one quantity: the middle class of a 3-class problem landed on the pale
-    # midpoint and was nearly invisible against the panel, and the colorbar carried ticks at 0.5 and 1.5 --
-    # values no row can take. tab10 gives each class its own flat colour, and pinning the bounds to
-    # ``-0.5 .. n_classes - 0.5`` keeps class k in the middle of band k rather than wherever the data
-    # happens to span, so two runs with different class counts do not recolour the same class.
+    # The class vector is remapped to CONTIGUOUS codes and drawn through a qualitative colormap pinned to whole-number bounds. It used to go straight into "coolwarm",
+    # a DIVERGING continuous scale, which says the classes are extremes of one quantity: the middle class of a 3-class problem landed on the pale midpoint and was
+    # nearly invisible against the panel, and the colorbar carried ticks at 0.5 and 1.5 -- values no row can take. tab10 gives each class its own flat colour, and
+    # pinning the bounds to ``-0.5 .. n_classes - 0.5`` keeps class k in the middle of band k rather than wherever the data happens to span, so two runs with
+    # different class counts do not recolour the same class.
     _classes, _codes = np.unique(np.asarray(yv), return_inverse=True)
     _n_classes = max(1, int(_classes.size))
     return ScatterPanelSpec(

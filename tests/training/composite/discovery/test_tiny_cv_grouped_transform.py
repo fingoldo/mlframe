@@ -1,8 +1,7 @@
 """A grouped transform is scored by the tiny-model CV with its groups on every forward, inverse and per-fold refit.
 
-The CV computed T and reconstructed y with bare ``transform.forward`` / ``inverse`` calls that never received the rows'
-groups, so a grouped spec raised before any fold ran and dropped out of the rerank, even when too few groups forced the split
-itself back to plain KFold.
+The CV computed T and reconstructed y with bare ``transform.forward`` / ``inverse`` calls that never received the rows' groups, so a grouped spec raised before
+any fold ran and dropped out of the rerank, even when too few groups forced the split itself back to plain KFold.
 """
 
 from __future__ import annotations

@@ -1,12 +1,10 @@
 """Regression for rolling_zero_crossings after njit vectorization (iter106).
 
-The per-segment numpy multi-pass (``np.sign`` + the ``s[:,1:]*s[:,:-1] < 0`` product/boolean allocs +
-``sum(axis=1)`` + ``astype``, ~2.0s/10M rows) moved to an ``@njit(parallel)`` per-window walk kernel
-(~3.2x e2e at 10M) for the default ``center='zero'``. These tests pin (a) the kernel symbol exists and the
-function routes through it on finite ``center='zero'`` input, (b) bit-for-bit equivalence against the numpy
-reference across even/odd K, every center, and continuous / tied / discrete windows, (c) NaN-bearing
-segments fall back to numpy, and (d) ``center='median'``/``'mean'`` do NOT route through the kernel (their
-center is itself a reduction whose FP order would differ and could flip a near-zero sign -- gated out).
+The per-segment numpy multi-pass (``np.sign`` + the ``s[:,1:]*s[:,:-1] < 0`` product/boolean allocs + ``sum(axis=1)`` + ``astype``, ~2.0s/10M rows) moved to an
+``@njit(parallel)`` per-window walk kernel (~3.2x e2e at 10M) for the default ``center='zero'``. These tests pin (a) the kernel symbol exists and the function
+routes through it on finite ``center='zero'`` input, (b) bit-for-bit equivalence against the numpy reference across even/odd K, every center, and continuous /
+tied / discrete windows, (c) NaN-bearing segments fall back to numpy, and (d) ``center='median'``/``'mean'`` do NOT route through the kernel (their center is
+itself a reduction whose FP order would differ and could flip a near-zero sign -- gated out).
 """
 
 from __future__ import annotations
@@ -31,7 +29,10 @@ def _ref(values, window_K, center):
             c = 0.0
         s_sign = np.sign(wins - c)
         cross = (s_sign[:, 1:] * s_sign[:, :-1]) < 0
-        out[wi] = cross.sum(axis=1).astype(np.float64)
+        counts = cross.sum(axis=1).astype(np.float64)
+        # A window holding a gap is not computable: NaN, not a crossing count (07-F8, mirrors rolling_zero_crossings).
+        counts[~np.isfinite(wins).all(axis=1)] = np.nan
+        out[wi] = counts
     return out
 
 

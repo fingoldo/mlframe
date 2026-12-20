@@ -1,21 +1,14 @@
 """Coverage tests for ``mlframe.feature_selection.filters.cat_interactions``.
 
-Each test exercises a single CatFEConfig knob or helper-function branch to
-push coverage of the orchestrator file past 50%. Tests use small fixtures
-(n=200-500) with fixed seeds and ``full_npermutations`` kept very small so
-the suite stays under the 600s timeout.
+Each test exercises a single CatFEConfig knob or helper-function branch to push coverage of the orchestrator file past 50%. Tests use small fixtures (n=200-500)
+with fixed seeds and ``full_npermutations`` kept very small so the suite stays under the 600s timeout.
 
 Coverage strategy:
-- Knob-per-test on ``run_cat_interaction_step`` for every branch in
-  ``CatFEConfig`` (MM, KT, select_on, permutation_null, perm_budget_strategy,
-  mht corrections, K-fold stability, anti-redundancy, k-way expansion,
-  marginal floor, include_numeric proxy via cardinality, max_combined_nbins,
-  bootstrap, subsample, target-encoding, streaming cache, refine passes).
-- Direct calls into helper functions (``_column_signature``,
-  ``_kl_divergence``, ``_restore_cached_marginal_mis``,
-  ``_select_candidate_indices``, ``_select_top_k_pairs``,
-  ``_should_apply_mm_for_pair``, ``_should_apply_mm_for_pair_analytical``,
-  ``_apply_fwer_correction``, ``_entropy_for_mode``,
+- Knob-per-test on ``run_cat_interaction_step`` for every branch in ``CatFEConfig`` (MM, KT, select_on, permutation_null, perm_budget_strategy, mht corrections,
+  K-fold stability, anti-redundancy, k-way expansion, marginal floor, include_numeric proxy via cardinality, max_combined_nbins, bootstrap, subsample,
+  target-encoding, streaming cache, refine passes).
+- Direct calls into helper functions (``_column_signature``, ``_kl_divergence``, ``_restore_cached_marginal_mis``, ``_select_candidate_indices``,
+  ``_select_top_k_pairs``, ``_should_apply_mm_for_pair``, ``_should_apply_mm_for_pair_analytical``, ``_apply_fwer_correction``, ``_entropy_for_mode``,
   ``_pair_search_kernel_weighted_njit``, etc.).
 """
 
@@ -61,8 +54,7 @@ from mlframe.feature_selection.filters.info_theory import merge_vars
 def _make_xor_fixture(n: int = 400, seed: int = 7, extra_noise_cols: int = 4):
     """Build a small XOR dataset: y = x1 XOR x2 plus noise columns.
 
-    Returns dict mirroring the existing test_cat_interactions.py
-    ``xor_fixture`` shape.
+    Returns dict mirroring the existing test_cat_interactions.py ``xor_fixture`` shape.
     """
     rng = np.random.default_rng(seed)
     x1 = rng.integers(0, 2, n).astype(np.int32)
@@ -172,10 +164,13 @@ class TestRestoreCachedMarginalMIs:
         # Build a fake cache: signature exactly matches current data
         cached_sig_0 = _column_signature(data[:, 0], 3)
         cached_sig_1 = _column_signature(data[:, 1], 3)
-        # Reuse is gated on the cached target signature matching (MI(X;Y) invalidates on a changed Y);
-        # pass a matching target_sig so this stable-distribution case exercises the reuse path.
+        # Reuse is gated on the cached target signature matching (MI(X;Y) invalidates on a changed Y); pass a matching target_sig so this stable-distribution case
+        # exercises the reuse path. Reuse also needs the cached content hash of each column (a legacy cache without hashes is never reused).
+        from mlframe.feature_selection.filters.cat_interactions import _column_content_hash
+
         cache = {
             "col_signatures": {0: cached_sig_0, 1: cached_sig_1},
+            "col_hashes": {0: _column_content_hash(data[:, 0]), 1: _column_content_hash(data[:, 1])},
             "marginal_mis": {0: 0.123, 1: 0.456},
             "target_sig": "tgt",
         }
@@ -532,8 +527,7 @@ class TestPermKernelDispatch:
 
     def test_backend_gpu_without_cupy(self):
         """Backend gpu without cupy."""
-        # If cupy is missing, this returns False; if present, returns True.
-        # Either way the call must not raise.
+        # If cupy is missing, this returns False; if present, returns True. Either way the call must not raise.
         out = _perm_kernel_dispatch_use_gpu(n_samples=100, n_perms=10, backend="gpu")
         assert out in (True, False)
 
@@ -585,8 +579,7 @@ class TestComputePairIIMM:
     """Test group: pairwise interaction-information with Miller-Madow correction."""
 
     def test_runs_with_mm_disabled(self, xor_small):
-        """Direct MM-disabled path: should return finite II close to ln(2)
-        for the XOR pair."""
+        """Direct MM-disabled path: should return finite II close to ln(2) for the XOR pair."""
         from mlframe.feature_selection.filters.info_theory import entropy
 
         h_y = entropy(xor_small["freqs_y"])
@@ -728,8 +721,7 @@ class TestMaybeRerankWithMM:
         assert sel_out.size == selected.size
 
     def test_auto_gate_no_pair_fires(self, xor_small):
-        """When use_miller_madow=None and no pair satisfies the analytical
-        threshold (all small-cardinality on n=400), return inputs unchanged."""
+        """When use_miller_madow=None and no pair satisfies the analytical threshold (all small-cardinality on n=400), return inputs unchanged."""
         pairs_a, pairs_b, ii_arr, _ = self._make_inputs(xor_small)
         selected = np.array([0, 1], dtype=np.int64)
         cfg = CatFEConfig(use_miller_madow=None)
@@ -1495,8 +1487,7 @@ class TestOrchestratorKnobs:
             target_encoding_smoothing=5.0,
         )
         _, _, _, state = _run(xor_small, cfg)
-        # TE recipes should be present alongside factorize ones if pair clears floor
-        # __target_encoding__ diagnostic key signals the branch ran
+        # TE recipes should be present alongside factorize ones if pair clears floor __target_encoding__ diagnostic key signals the branch ran
         assert isinstance(state.recipes, list)
 
     def test_target_encoding_oof_zero(self, xor_small):
@@ -1712,18 +1703,11 @@ class TestOrchestratorCombined:
         _, _, _, state = _run(xor_medium, cfg)
         assert isinstance(state.recipes, list)
 
-    # !coverage-deferred: GPU-only branches (mi_direct_gpu_batched_pairs,
-    # _count_nfailed_joint_indep_cupy) require a working CuPy install plus
-    # a CUDA device. Tests skip-execution under the standard CI box; covered
-    # via integration tests on the GPU runner.
+    # !coverage-deferred: GPU-only branches (mi_direct_gpu_batched_pairs, _count_nfailed_joint_indep_cupy) require a working CuPy install plus a CUDA device. Tests
+    # skip-execution under the standard CI box; covered via integration tests on the GPU runner.
 
-    # !coverage-deferred: group-aware shuffle path (_group_aware_shuffle)
-    # is currently unreachable from run_cat_interaction_step -- the
-    # ``groups_col`` config knob is plumbed at the MRMR layer but never
-    # surfaced into cat_interactions.py. Covered separately by test_correlated_features.
+    # !coverage-deferred: group-aware shuffle path (_group_aware_shuffle) is currently unreachable from run_cat_interaction_step -- the ``groups_col`` config knob is
+    # plumbed at the MRMR layer but never surfaced into cat_interactions.py. Covered separately by test_correlated_features.
 
-    # !coverage-deferred: Westfall-Young full path
-    # (_compute_westfall_young_corrected_p) requires
-    # ``len(pairs_a) * n_samples * 4 < 500MB`` AND fwer_correction='westfall_young'
-    # with significant pair counts; the small fixtures here trigger only the
-    # fallback path through _apply_fwer_correction.
+    # !coverage-deferred: Westfall-Young full path (_compute_westfall_young_corrected_p) requires ``len(pairs_a) * n_samples * 4 < 500MB`` AND
+    # fwer_correction='westfall_young' with significant pair counts; the small fixtures here trigger only the fallback path through _apply_fwer_correction.

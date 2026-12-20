@@ -1,14 +1,10 @@
 """
 Sub-configs + top-level :class:`FeatureHandlingConfig`.
 
-The previously-flat 25-field surface is nested into 5 sub-configs to
-reduce cognitive load. Top-level FHC exposes ~8 fields; the rest live
-under ``cache``, ``memory``, ``pricing``, ``logging``, ``repro``,
-``text_detection``.
+The previously-flat 25-field surface is nested into 5 sub-configs to reduce cognitive load. Top-level FHC exposes ~8 fields; the rest live under ``cache``,
+``memory``, ``pricing``, ``logging``, ``repro``, ``text_detection``.
 
-The fields are wired structurally (validated, default-factories,
-auto-derive logic for memory budgets, describe stub); deep consumers
-read them by attribute.
+The fields are wired structurally (validated, default-factories, auto-derive logic for memory budgets, describe stub); deep consumers read them by attribute.
 """
 
 from __future__ import annotations
@@ -56,9 +52,8 @@ class AutoDeriveConfig(BaseConfig):
 
     Examples (with default 0.7 / 0.3 / 0.1 fractions, 2 GB keep-free min):
         8 GB total  -> budget=5.6 cache=1.7 keep_free=2.0 (capped)
-        16 GB total -> budget=11.2 cache=3.4 keep_free=2.0 (capped)
-        32 GB total -> budget=22.4 cache=6.7 keep_free=3.2
-        64 GB total -> budget=44.8 cache=13.4 keep_free=6.4
+        16 GB total -> budget=11.2 cache=3.4 keep_free=2.0 (capped) 32 GB total -> budget=22.4 cache=6.7 keep_free=3.2 64 GB total -> budget=44.8 cache=13.4
+        keep_free=6.4
     """
     model_config = ConfigDict(extra="forbid")
     memory_budget_fraction: float = Field(default=0.7, gt=0.0, le=1.0)
@@ -72,8 +67,7 @@ class MemoryConfig(BaseConfig):
 
     All ``Optional[float]`` budgets are auto-derived from
     :func:`mlframe.training.feature_handling.system.detect_memory_limit_bytes`
-    at FHC construction (cgroup-aware: container-safe). Pass an
-    explicit float to override.
+    at FHC construction (cgroup-aware: container-safe). Pass an explicit float to override.
     """
     model_config = ConfigDict(extra="forbid")
     budget_gb: Optional[float] = None
@@ -82,13 +76,10 @@ class MemoryConfig(BaseConfig):
 
 
 class CacheConfig(BaseConfig):
-    """All cache mechanics: persistence, RAM/disk budgets, eviction,
-    prefetching, namespace.
+    """All cache mechanics: persistence, RAM/disk budgets, eviction, prefetching, namespace.
 
-    ``persistence="off"`` is the default for solo greenfield (RAM-only,
-    no disk roundtrip cost). Opt in to ``"auto"`` / ``"read_write"``
-    for long-running prod suites where the 10+ minute transformer
-    inference cost amortises over re-runs.
+    ``persistence="off"`` is the default for solo greenfield (RAM-only, no disk roundtrip cost). Opt in to ``"auto"`` / ``"read_write"`` for long-running prod
+    suites where the 10+ minute transformer inference cost amortises over re-runs.
     """
     model_config = ConfigDict(extra="forbid")
     persistence: Literal["off", "auto", "read_only", "read_write"] = "off"
@@ -120,24 +111,18 @@ class CacheConfig(BaseConfig):
     # Backend abstraction
     backend: Literal["local_disk"] = "local_disk"
 
-    # Security: opt-in for pickle in the disk-tier serialise / deserialise
-    # paths. Pickle is a known RCE vector on attacker-controlled cache
-    # files; we therefore default to refusing pickle and only allowing
-    # the strict numpy / scipy-CSR codecs. Users with trusted cache
-    # directories may opt in to the broader codec set with
-    # ``allow_pickle=True``. The flag covers BOTH the fallback pickle
-    # write in :func:`_serialize` (for opaque values like arbitrary
-    # Python objects) and the ``allow_pickle=True`` flag in
+    # Security: opt-in for pickle in the disk-tier serialise / deserialise paths. Pickle is a known RCE vector on attacker-controlled cache files; we therefore
+    # default to refusing pickle and only allowing the strict numpy / scipy-CSR codecs. Users with trusted cache directories may opt in to the broader codec set with
+    # ``allow_pickle=True``. The flag covers BOTH the fallback pickle write in :func:`_serialize` (for opaque values like arbitrary Python objects) and the
+    # ``allow_pickle=True`` flag in
     # :func:`np.load`. When False, unserialisable payloads raise rather
-    # than fall through to pickle; when False, ``np.load`` is opened
-    # with ``allow_pickle=False``.
+    # than fall through to pickle; when False, ``np.load`` is opened with ``allow_pickle=False``.
     allow_pickle: bool = False
 
 
 class PricingConfig(BaseConfig):
-    """Cost gates for paid embedding providers (OpenAI / Cohere /
-    Voyage / Jina). ``cap_usd=None`` means no gate; for self-hosted
-    HF / ONNX / FastText this never activates.
+    """Cost gates for paid embedding providers (OpenAI / Cohere / Voyage / Jina). ``cap_usd=None`` means no gate; for self-hosted HF / ONNX / FastText this never
+    activates.
     """
     model_config = ConfigDict(extra="forbid")
     cap_usd: Optional[float] = None
@@ -152,10 +137,8 @@ class LoggingConfig(BaseConfig):
 
 
 class ReproConfig(BaseConfig):
-    """Reproducibility safeguards. All False/None defaults -- this is
-    opt-in; turning on incurs a perf cost (deterministic_torch is
-    10-25%) so default off for dev workflow, opt-in for CI gate
-    parity tests.
+    """Reproducibility safeguards. All False/None defaults -- this is opt-in; turning on incurs a perf cost (deterministic_torch is 10-25%) so default off for dev
+    workflow, opt-in for CI gate parity tests.
     """
     model_config = ConfigDict(extra="forbid")
     deterministic_torch: bool = False
@@ -167,10 +150,7 @@ class ReproConfig(BaseConfig):
 
 
 class TextDetectionConfig(BaseConfig):
-    """Multi-criteria text-vs-categorical heuristic with anti-UUID
-    guards. Replaces the legacy single-trigger
-    ``cat_text_cardinality_threshold > 300``.
-    """
+    """Multi-criteria text-vs-categorical heuristic with anti-UUID guards. Replaces the legacy single-trigger ``cat_text_cardinality_threshold > 300``."""
     model_config = ConfigDict(extra="forbid")
 
     # Triggers (any -> text)
@@ -180,8 +160,7 @@ class TextDetectionConfig(BaseConfig):
     text_min_unique_ratio: float = Field(default=0.95, ge=0.0, le=1.0)
     text_min_cardinality: int = Field(default=300, ge=1)
 
-    # Anti-UUID guards: threshold tightened to 4.5 to keep UUID-v4
-    # at 4.04 below the threshold.
+    # Anti-UUID guards: threshold tightened to 4.5 to keep UUID-v4 at 4.04 below the threshold.
     min_alphabet_entropy: float = Field(default=4.5, ge=0.0)
     min_mean_tokens_for_text: float = Field(default=2.0, ge=0.0)
 
@@ -192,8 +171,7 @@ class TextDetectionConfig(BaseConfig):
 
     sample_size_for_stats: int = Field(default=50_000, gt=0)
 
-    # respect_explicit_categorical_dtype: categorical/Enum dtype signals
-    # user intent and beats the cardinality heuristic.
+    # respect_explicit_categorical_dtype: categorical/Enum dtype signals user intent and beats the cardinality heuristic.
     respect_explicit_categorical_dtype: bool = True
 
 
@@ -203,13 +181,11 @@ class TextDetectionConfig(BaseConfig):
 
 
 class ModelHandlingOverride(BaseConfig):
-    """Per-model override for a slice of the default cat/text handler
-    chains. Phase A: scalar shorthand acceptance lives at the FHC
-    level; this dataclass is the canonical-form structure.
+    """Per-model override for a slice of the default cat/text handler chains. Phase A: scalar shorthand acceptance lives at the FHC level; this dataclass is the
+    canonical-form structure.
 
-    `text_append` / `cat_append` semantics: when set, APPEND to the
-    FHC-level default rather than replacing. Common pattern: "all
-    models get tfidf, plus mlp gets a learnable_text block on top".
+    `text_append` / `cat_append` semantics: when set, APPEND to the FHC-level default rather than replacing. Common pattern: "all models get tfidf, plus mlp gets a
+    learnable_text block on top".
     """
     model_config = ConfigDict(extra="forbid")
     cat: Optional[List[CatHandlerSpec]] = None
@@ -224,8 +200,7 @@ class ModelHandlingOverride(BaseConfig):
 
 
 class FeatureHandlingConfig(BaseConfig):
-    """Single source of truth for per-model categorical / text /
-    numeric feature handling.
+    """Single source of truth for per-model categorical / text / numeric feature handling.
 
     Top-level shape (~8 fields). Tuning lives in nested sub-configs:
 
@@ -267,14 +242,11 @@ class FeatureHandlingConfig(BaseConfig):
     # === Mode
     mode: Literal["fit", "predict"] = "fit"
 
-    # === Provider config (structured object, not colon-string;
-    # multilingual default since corpus may be any language).
+    # === Provider config (structured object, not colon-string; multilingual default since corpus may be any language).
     default_text_provider: Optional[EmbeddingProvider] = None
 
-    # auto-locale: when "off" the default_text_provider falls back to
-    # ``intfloat/multilingual-e5-small`` (more general).
-    # "always" probes via langdetect on every FHC; "fallback_only"
-    # probes only when default unset.
+    # auto-locale: when "off" the default_text_provider falls back to ``intfloat/multilingual-e5-small`` (more general). "always" probes via langdetect on every FHC;
+    # "fallback_only" probes only when default unset.
     auto_locale_detection: Literal["off", "always", "fallback_only"] = "fallback_only"
     auto_locale_sample_size: int = Field(default=1000, gt=0)
     auto_locale_english_threshold: float = Field(default=0.95, ge=0.0, le=1.0)
@@ -300,11 +272,10 @@ class FeatureHandlingConfig(BaseConfig):
     def _warn_on_declared_but_unconsumed(self) -> FeatureHandlingConfig:
         """Warn when a field that nothing in ``src/mlframe`` reads is set away from its default.
 
-        These models are ``extra="forbid"``, so accepting a field looks like a supported API -- and a user who
-        writes ``MemoryConfig(pressure_watermark_pct=60)`` or ``PricingConfig(cap_usd=5.0)`` expecting a memory
-        guard or a spend gate currently gets a run that behaves exactly as if the value were left at default,
-        with nothing said. The fields are kept rather than removed (they name real intended behaviour and are
-        part of the public surface), but setting one now produces a signal instead of silence.
+        These models are ``extra="forbid"``, so accepting a field looks like a supported API -- and a user who writes ``MemoryConfig(pressure_watermark_pct=60)`` or
+        ``PricingConfig(cap_usd=5.0)`` expecting a memory guard or a spend gate currently gets a run that behaves exactly as if the value were left at default, with
+        nothing said. The fields are kept rather than removed (they name real intended behaviour and are part of the public surface), but setting one now produces a
+        signal instead of silence.
 
         Remove a name from this list in the same change that gives it a reader.
         """
@@ -354,11 +325,9 @@ class FeatureHandlingConfig(BaseConfig):
 
     @model_validator(mode="after")
     def _derive_memory_budgets(self) -> FeatureHandlingConfig:
-        """Resolve ``memory.budget_gb`` / ``cache.ram_max_gb`` /
-        ``cache.ram_reserve_gb`` from system probe when None.
+        """Resolve ``memory.budget_gb`` / ``cache.ram_max_gb`` / ``cache.ram_reserve_gb`` from system probe when None.
 
-        cgroup-aware via ``detect_memory_limit_bytes`` -- containers
-        get container limits, not host RAM.
+        cgroup-aware via ``detect_memory_limit_bytes`` -- containers get container limits, not host RAM.
         """
         total_bytes = detect_memory_limit_bytes()
         total_gb = total_bytes / 1e9
@@ -405,10 +374,8 @@ class FeatureHandlingConfig(BaseConfig):
             )
             ram_max_gb = new_cap
 
-        # Hard invariant after cap: cache_ram must be > 0 on any
-        # reasonable machine. Below this we genuinely can't run --
-        # tiny 1 GB box + 2 GB reserve_min would have ram_max < 0,
-        # caught here.
+        # Hard invariant after cap: cache_ram must be > 0 on any reasonable machine. Below this we genuinely can't run -- tiny 1 GB box + 2 GB reserve_min would have
+        # ram_max < 0, caught here.
         if ram_max_gb <= 0.0:
             raise ValueError(
                 f"FeatureHandlingConfig: invalid memory budget on a "
@@ -428,27 +395,18 @@ class FeatureHandlingConfig(BaseConfig):
     def _validate_per_target_consistency(self) -> FeatureHandlingConfig:
         """Surface silent cross-target cache mismatches early.
 
-        A per-target child FHC inherits its parent's cache directory by
-        construction (the suite plumbs the parent's ``cache.dir`` into
-        every handler); a child that names a *different* directory,
-        namespace, or dataset_id is almost always a copy-paste bug
-        (e.g. ``cache=CacheConfig(dir='/A')`` then per-target accidentally
-        ``cache=CacheConfig(dir='/B')``). The two children then write
-        to different disk caches without coordination, so a "cache
-        hit" against the wrong directory replays stale state into the
-        wrong target's predictions. We raise loudly instead of
-        documenting-and-hoping.
+        A per-target child FHC inherits its parent's cache directory by construction (the suite plumbs the parent's ``cache.dir`` into every handler); a child that
+        names a *different* directory, namespace, or dataset_id is almost always a copy-paste bug (e.g. ``cache=CacheConfig(dir='/A')`` then per-target accidentally
+        ``cache=CacheConfig(dir='/B')``). The two children then write to different disk caches without coordination, so a "cache hit" against the wrong directory
+        replays stale state into the wrong target's predictions. We raise loudly instead of documenting-and-hoping.
 
-        Three slots checked: ``cache.dir``, ``cache.namespace``,
-        ``cache.dataset_id``. Other CacheConfig fields are tuning
-        knobs that may legitimately differ per target (e.g. the
-        per-target child wants a bigger ``ram_max_gb``).
+        Three slots checked: ``cache.dir``, ``cache.namespace``, ``cache.dataset_id``. Other CacheConfig fields are tuning knobs that may legitimately differ per target
+        (e.g. the per-target child wants a bigger ``ram_max_gb``).
         """
         mismatches: List[str] = []
         parent_cache = self.cache
         for target_name, child in self.per_target.items():
-            # Child must itself be a FeatureHandlingConfig; pydantic
-            # already ensures that, so we go straight to field checks.
+            # Child must itself be a FeatureHandlingConfig; pydantic already ensures that, so we go straight to field checks.
             if child.cache.dir != parent_cache.dir:
                 mismatches.append(f"per_target[{target_name!r}].cache.dir={child.cache.dir!r} " f"!= parent cache.dir={parent_cache.dir!r}")
             if child.cache.namespace != parent_cache.namespace:
@@ -518,8 +476,7 @@ class FeatureHandlingConfig(BaseConfig):
         return base
 
     def __repr__(self) -> str:
-        # Surface auto-derived values in repr so they're visible at the
-        # debugger / log line, not buried.
+        # Surface auto-derived values in repr so they're visible at the debugger / log line, not buried.
         return (
             f"FeatureHandlingConfig(mode={self.mode!r}, "
             f"per_model={list(self.per_model)}, "
@@ -532,14 +489,10 @@ class FeatureHandlingConfig(BaseConfig):
     # ------------------------------------------------------------------
 
     def validate_against_models(self, mlframe_models: List[str]) -> None:
-        """Walk per_model + defaults, validate each (model, axis,
-        method) tuple against the compat matrix. Raises a single
-        combined ``ValueError`` listing every mismatch.
+        """Walk per_model + defaults, validate each (model, axis, method) tuple against the compat matrix. Raises a single combined ``ValueError`` listing every mismatch.
 
-        Called by ``train_mlframe_models_suite`` immediately after
-        FHC construction with the active ``mlframe_models`` list.
-        FHC alone can't run this -- the list isn't visible at
-        construction time.
+        Called by ``train_mlframe_models_suite`` immediately after FHC construction with the active ``mlframe_models`` list. FHC alone can't run this -- the list isn't
+        visible at construction time.
         """
         # Build per-model spec lists, applying overrides + defaults.
         text_per_model = {m: self._effective_text_specs(m) for m in mlframe_models}
@@ -559,19 +512,16 @@ class FeatureHandlingConfig(BaseConfig):
         value: Any,
         spec_cls: type,
     ) -> List[Any]:
-        """Normalise the ``Union[List, Spec, str, None]`` shorthand
-        forms to a List[spec_cls]."""
+        """Normalise the ``Union[List, Spec, str, None]`` shorthand forms to a List[spec_cls]."""
         if value is None:
             return []
         if isinstance(value, list):
             return list(value)
         if isinstance(value, spec_cls):
             return [value]
-        # String shorthand: treat as method name with NoParams default. Only works for methods that take
-        # no params at all (native/ordinal/onehot/drop/embedding) -- a real method name like "tfidf"
-        # needs an explicit params object (e.g. TfidfParams(...)) and NoParams(kind=value) itself raises
-        # a raw pydantic ValidationError; catch it and re-raise a clear message naming the actual problem
-        # instead of leaving the caller to decode an opaque "kind" Literal-mismatch trace.
+        # String shorthand: treat as method name with NoParams default. Only works for methods that take no params at all (native/ordinal/onehot/drop/embedding) -- a real
+        # method name like "tfidf" needs an explicit params object (e.g. TfidfParams(...)) and NoParams(kind=value) itself raises a raw pydantic ValidationError; catch it
+        # and re-raise a clear message naming the actual problem instead of leaving the caller to decode an opaque "kind" Literal-mismatch trace.
         if isinstance(value, str):
             from pydantic import ValidationError
 
@@ -591,8 +541,7 @@ class FeatureHandlingConfig(BaseConfig):
         raise TypeError(f"unsupported value type for {spec_cls.__name__}: {type(value).__name__}")
 
     def _effective_text_specs(self, model_kind: str) -> List[TextHandlerSpec]:
-        """Resolve final text-handler chain for a model: override
-        replaces, override_append extends defaults."""
+        """Resolve final text-handler chain for a model: override replaces, override_append extends defaults."""
         defaults = self._coerce_to_spec_list(self.default_text, TextHandlerSpec)
         override = self.per_model.get(model_kind)
         if override is None:

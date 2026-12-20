@@ -5,20 +5,15 @@ COMPETITION/EXPLORATORY USE ONLY -- NOT FOR PRODUCTION.
 Several top Kaggle solutions (e.g. Santander Value Prediction Challenge) discovered
 that anonymized, shuffled feature matrices sometimes hide a row-shifted time-series
 structure: sorting columns by non-zero/non-null density, then sorting rows by density,
-reveals consecutive rows that are near-duplicates of each other shifted by one time
-step (row[i+1] shares most of its non-null values with row[i], offset by one column).
-Matching such pairs let competitors read future target values directly off adjacent
-rows -- a leak.
+reveals consecutive rows that are near-duplicates of each other shifted by one time step (row[i+1] shares most of its non-null values with row[i], offset by one
+column). Matching such pairs let competitors read future target values directly off adjacent rows -- a leak.
 
-This module implements a generic version of that recipe: sort rows and columns by
-density, then flag consecutive row pairs whose non-null/non-zero value sets overlap
-unusually strongly as *candidate* leak pairs.
+This module implements a generic version of that recipe: sort rows and columns by density, then flag consecutive row pairs whose non-null/non-zero value sets
+overlap unusually strongly as *candidate* leak pairs.
 
-Real production data is not deliberately anonymized/shuffled this way, so this
-diagnostic has no production analog. It must never be imported by production mlframe
-code or wired into default pipelines -- see ``mlframe.competition`` package docstring
-and ``MLFRAME_IDEAS_competitions.md`` ("Row/column sort-by-density leak-detection
-technique").
+Real production data is not deliberately anonymized/shuffled this way, so this diagnostic has no production analog. It must never be imported by production
+mlframe code or wired into default pipelines -- see ``mlframe.competition`` package docstring and ``MLFRAME_IDEAS_competitions.md`` ("Row/column sort-by-density
+leak-detection technique").
 """
 
 from __future__ import annotations
@@ -78,42 +73,33 @@ def sort_by_density_leak_scan(
     diagnostic: it targets deliberately anonymized/shuffled competition data where
     row-shifted duplication is a known leak pattern, not real-world data pipelines.
 
-    Sorts columns by their non-null/non-zero density (fraction of populated cells),
-    then sorts rows the same way. Within the density-sorted order, computes a Jaccard-style
-    overlap of the *positions* of shared non-null values between each consecutive row pair
-    (row[i], row[i+1]) and flags pairs above ``overlap_threshold`` as candidate leak pairs
-    (row[i+1] plausibly being row[i] shifted by one time step in an anonymized panel).
+    Sorts columns by their non-null/non-zero density (fraction of populated cells), then sorts rows the same way. Within the density-sorted order, computes a
+    Jaccard-style overlap of the *positions* of shared non-null values between each consecutive row pair (row[i], row[i+1]) and flags pairs above
+    ``overlap_threshold`` as candidate leak pairs (row[i+1] plausibly being row[i] shifted by one time step in an anonymized panel).
 
     Args:
         df: input frame (numeric and/or categorical columns).
         target: optional 1-D array aligned with ``df``'s rows; if given, it is
-            concatenated as the first column before sorting (mirrors the Santander
-            trick of prepending the label so label/feature matches surface together).
+            concatenated as the first column before sorting (mirrors the Santander trick of prepending the label so label/feature matches surface together).
         overlap_threshold: minimum shared-value overlap fraction (0..1) for a
             consecutive density-sorted row pair to be flagged as a leak candidate.
         min_shared_values: minimum number of jointly-populated cells required before a
             pair is considered (avoids spurious high overlap between two near-empty rows).
         max_col_shift: largest column-shift (in original column order) tried when
-            comparing a row to nearby density-sorted rows; the overlap reported is the
-            best over shifts in ``-max_col_shift..max_col_shift``, which is what actually
-            catches the "row[i+1] = row[i] shifted by one time step" leak pattern
-            (a shift of 0 alone only catches exact-duplicate rows, not shifted ones).
+            comparing a row to nearby density-sorted rows; the overlap reported is the best over shifts in ``-max_col_shift..max_col_shift``, which is what actually catches
+            the "row[i+1] = row[i] shifted by one time step" leak pattern (a shift of 0 alone only catches exact-duplicate rows, not shifted ones).
         neighbor_window: rows with identical/near-identical density sort into ties broken
-            arbitrarily; each row is compared against the next ``neighbor_window`` rows
-            in density-sorted order (not just its immediate successor) so a shifted-leak
-            partner landing a few ties away is still found.
+            arbitrarily; each row is compared against the next ``neighbor_window`` rows in density-sorted order (not just its immediate successor) so a shifted-leak partner
+            landing a few ties away is still found.
 
     Returns:
-        dict with keys ``row_order`` (original row indices in density-sorted order),
-        ``col_order`` (original column indices in density-sorted order), ``row_density``,
-        ``col_density`` (density of each row/column, indexed by *original* row/column
-        position -- to read them in sorted order index with ``row_order``/``col_order``),
-        ``overlap_scores`` (overlap of each density-sorted row with its successor, last
-        entry NaN), and ``candidate_pairs`` (list of ``(row_idx_a, row_idx_b, overlap)``
-        tuples in *original* row-index space, sorted by descending overlap).
+        dict with keys ``row_order`` (original row indices in density-sorted order), ``col_order`` (column indices into ``df.columns`` in density-sorted order; index 0
+        is ``df.columns[0]`` whether or not ``target`` is given, the target column itself is scored for pairing but is not part of this ordering), ``row_density``,
+        ``col_density`` (density of each ``df`` column, indexed by its position in ``df.columns`` -- to read them in sorted order index with
+        ``row_order``/``col_order``), ``overlap_scores`` (overlap of each density-sorted row with its successor, last entry NaN), and ``candidate_pairs`` (list of
+        ``(row_idx_a, row_idx_b, overlap)`` tuples in *original* row-index space, sorted by descending overlap).
     """
-    # With a target, the target column is scored on its own and stacked in front of the frame's mask and
-    # numeric values, so the frame itself is never copied.
+    # With a target, the target column is scored on its own and stacked in front of the frame's mask and numeric values, so the frame itself is never copied.
     if target is not None:
         target_arr = np.asarray(target)
         mask = np.column_stack([_nonnull_nonzero_mask(pd.DataFrame({"__target__": target_arr})), _nonnull_nonzero_mask(df)])
@@ -123,15 +109,13 @@ def sort_by_density_leak_scan(
         numeric_frame = None
     n_rows, n_cols = mask.shape
 
-    col_density = mask.mean(axis=0)
-    col_order = np.argsort(col_density, kind="stable")
-    mask_sorted_cols = mask[:, col_order]
+    col_density_all = mask.mean(axis=0)
+    col_order_all = np.argsort(col_density_all, kind="stable")
+    mask_sorted_cols = mask[:, col_order_all]
 
     row_density = mask_sorted_cols.mean(axis=1)
-    # secondary key: sum of numeric values ignoring NaN. A row and its column-shifted
-    # partner share almost the same multiset of values, so this breaks density ties in a
-    # way that pulls shifted-duplicate pairs adjacent instead of leaving tie order to
-    # input-shuffle chance.
+    # secondary key: sum of numeric values ignoring NaN. A row and its column-shifted partner share almost the same multiset of values, so this breaks density ties in
+    # a way that pulls shifted-duplicate pairs adjacent instead of leaving tie order to input-shuffle chance.
     numeric_values = numeric_frame if numeric_frame is not None else df.apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
     row_value_sum = np.nansum(numeric_values, axis=1)
     row_order = np.lexsort((row_value_sum, row_density))
@@ -178,6 +162,11 @@ def sort_by_density_leak_scan(
     candidate_pairs = [(a, b, score) for (a, b), score in pair_best.items()]
     candidate_pairs.sort(key=lambda t: t[2], reverse=True)
 
+    # The target occupies mask column 0 when given; the public ordering and density address df.columns only.
+    target_offset = 1 if target is not None else 0
+    col_density = col_density_all[target_offset:]
+    col_order = np.argsort(col_density, kind="stable")
+
     return {
         "row_order": row_order,
         "col_order": col_order,
@@ -221,41 +210,31 @@ def find_shifted_column_groups(
     min_overlap_rows: int = 10,
     max_columns: int | None = 500,
 ) -> dict:
-    """Best-effort structural leak-hunting: group numeric columns that look like the
-    same underlying series shifted by a small row-lag.
+    """Best-effort structural leak-hunting: group numeric columns that look like the same underlying series shifted by a small row-lag.
 
-    COMPETITION/EXPLORATORY USE ONLY -- see module docstring. This is a deliberately
-    MINIMAL, best-effort stand-in for the fuller ``TemporalShiftGroupDetector`` idea
-    described in ``MLFRAME_IDEAS_competitions.md`` ("Leak/duplicate-row detection via
-    cross-column group reconstruction"), which called for cross-correlation search over
-    column *and* row permutations to reconstruct de-anonymized panel groups (e.g. the
-    113 groups of 40 shifted features found in Santander Value Prediction). This
-    implementation only searches small fixed row-lags between column pairs (no row
-    reordering search), which is enough to catch the simplest "column B is column A
-    shifted down by k rows" pattern but will miss leaks requiring row permutation.
+    COMPETITION/EXPLORATORY USE ONLY -- see module docstring. This is a deliberately MINIMAL, best-effort stand-in for the fuller ``TemporalShiftGroupDetector``
+    idea described in ``MLFRAME_IDEAS_competitions.md`` ("Leak/duplicate-row detection via cross-column group reconstruction"), which called for cross-correlation
+    search over column *and* row permutations to reconstruct de-anonymized panel groups (e.g. the 113 groups of 40 shifted features found in Santander Value
+    Prediction). This implementation only searches small fixed row-lags between column pairs (no row reordering search), which is enough to catch the simplest
+    "column B is column A shifted down by k rows" pattern but will miss leaks requiring row permutation.
 
-    For every pair of numeric columns, computes the Pearson correlation between column
-    A and column B shifted by ``lag`` rows (for ``lag`` in ``-max_lag..max_lag``), takes
-    the best-scoring lag, and unions any pair whose best correlation exceeds
-    ``corr_threshold`` into the same candidate group (simple union-find over columns).
+    For every pair of numeric columns, computes the Pearson correlation between column A and column B shifted by ``lag`` rows (for ``lag`` in
+    ``-max_lag..max_lag``), takes the best-scoring lag, and unions any pair whose best correlation exceeds ``corr_threshold`` into the same candidate group (simple
+    union-find over columns).
 
     Args:
         df: input frame; only numeric columns are considered.
         max_lag: largest row-shift (in either direction) tried between each column pair.
         corr_threshold: minimum |Pearson r| at the best lag to union two columns.
         min_overlap_rows: minimum number of jointly-non-null rows required at a given
-            lag before its correlation is trusted (avoids spurious correlations from
-            tiny overlaps).
+            lag before its correlation is trusted (avoids spurious correlations from tiny overlaps).
         max_columns: if the frame has more than this many numeric columns, emit a
-            ``UserWarning`` before running (the O(n_cols^2 * max_lag) pairwise search
-            can silently run for a very long time on a wide anonymized frame). Does
-            NOT abort the search -- pass ``None`` to disable the check entirely.
+            ``UserWarning`` before running (the O(n_cols^2 * max_lag) pairwise search can silently run for a very long time on a wide anonymized frame). Does NOT abort the
+            search -- pass ``None`` to disable the check entirely.
 
     Returns:
-        dict with keys ``groups`` (list of lists of original column names, one list per
-        connected group with 2+ members) and ``pairwise_best`` (list of
-        ``(col_a, col_b, best_lag, best_corr)`` tuples for every pair considered,
-        regardless of threshold, for inspection).
+        dict with keys ``groups`` (list of lists of original column names, one list per connected group with 2+ members) and ``pairwise_best`` (list of ``(col_a, col_b,
+        best_lag, best_corr)`` tuples for every pair considered, regardless of threshold, for inspection).
     """
     numeric_cols = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
     if max_columns is not None and len(numeric_cols) > max_columns:

@@ -1,29 +1,22 @@
 """F-42 (2026-05-31): Triton bootstrap workaround for Windows.
 
-triton-windows 3.7.0 fails to import on Windows when Python's standard
-``LoadLibraryExW`` flags are used (``WinError 1114: A dynamic link
-library (DLL) initialization routine failed``). The libtriton.pyd
-extension has a delay-loaded dependency that's only findable when
-the loader uses ``LOAD_WITH_ALTERED_SEARCH_PATH`` (winmode=0x8) --
-which Python's import machinery does NOT pass by default.
+triton-windows 3.7.0 fails to import on Windows when Python's standard ``LoadLibraryExW`` flags are used (``WinError 1114: A dynamic link library (DLL)
+initialization routine failed``). The libtriton.pyd extension has a delay-loaded dependency that's only findable when the loader uses
+``LOAD_WITH_ALTERED_SEARCH_PATH`` (winmode=0x8) -- which Python's import machinery does NOT pass by default.
 
 Workaround: preload libtriton.pyd via ``ctypes.WinDLL(..., winmode=0x8)``
-BEFORE any other imports that touch CUDA / Triton. The DLL stays
-resident in process memory, and subsequent ``from triton._C.libtriton
-import ...`` calls reuse the loaded module successfully.
+BEFORE any other imports that touch CUDA / Triton. The DLL stays resident in process memory, and subsequent ``from triton._C.libtriton import ...`` calls reuse
+the loaded module successfully.
 
 This module is a no-op on:
   * Non-Windows hosts (the DLL workaround is Windows-specific)
   * Python sessions where Triton isn't installed
   * Sessions where libtriton.pyd is missing from the expected path
 
-To use it: ``from mlframe.training.neural._triton_bootstrap import
-ensure_triton_loaded; ensure_triton_loaded()`` BEFORE the first
-``import triton`` in any module that needs Triton kernels.
+To use it: ``from mlframe.training.neural._triton_bootstrap import ensure_triton_loaded; ensure_triton_loaded()`` BEFORE the first ``import triton`` in any
+module that needs Triton kernels.
 
-Once Triton's upstream packaging fixes the Windows DLL search path
-(tracked at https://github.com/woct0rdho/triton-windows), this
-bootstrap can be removed.
+Once Triton's upstream packaging fixes the Windows DLL search path (tracked at https://github.com/woct0rdho/triton-windows), this bootstrap can be removed.
 """
 from __future__ import annotations
 
@@ -37,17 +30,15 @@ logger = logging.getLogger(__name__)
 _triton_loaded: Optional[bool] = None  # tri-state: None=untried, True=ok, False=failed
 
 
-# An unexpected bootstrap failure is re-probed a bounded number of times rather than latched on the first one;
-# see the handler at the bottom of ``ensure_triton_loaded`` for why. Bounded so a genuinely broken install
-# does not pay the WinDLL hunt on every call for the life of the process.
+# An unexpected bootstrap failure is re-probed a bounded number of times rather than latched on the first one; see the handler at the bottom of
+# ``ensure_triton_loaded`` for why. Bounded so a genuinely broken install does not pay the WinDLL hunt on every call for the life of the process.
 _MAX_BOOTSTRAP_RETRIES = 3
 _bootstrap_retries = 0
 
 
 def ensure_triton_loaded() -> bool:
-    """Idempotently preload libtriton.pyd on Windows. Returns True if
-    Triton is now importable (or was already importable on the host
-    platform), False if the bootstrap couldn't help."""
+    """Idempotently preload libtriton.pyd on Windows. Returns True if Triton is now importable (or was already importable on the host platform), False if the bootstrap
+    couldn't help."""
     global _triton_loaded
     if _triton_loaded is not None:
         return _triton_loaded
@@ -80,8 +71,7 @@ def ensure_triton_loaded() -> bool:
         for pyd in candidates:
             if not os.path.exists(pyd):
                 continue
-            # winmode=0x8 -> LOAD_WITH_ALTERED_SEARCH_PATH; lets Windows
-            # find delay-loaded deps that the stock import flags miss.
+            # winmode=0x8 -> LOAD_WITH_ALTERED_SEARCH_PATH; lets Windows find delay-loaded deps that the stock import flags miss.
             try:
                 ctypes.WinDLL(pyd, winmode=0x8)
                 logger.info(
@@ -107,12 +97,10 @@ def ensure_triton_loaded() -> bool:
         )
         return False
     except Exception as _bootstrap_err:
-        # NOT latched. "No candidate .pyd found" above is the genuinely permanent verdict and stays cached;
-        # anything reaching HERE is unexpected -- a file lock on libtriton.pyd from a concurrent install, a
-        # transient OSError walking a network-mounted site-packages -- and pinning every Triton-dependent
-        # neural path to its eager fallback for the rest of the process on one momentary fault is the same
-        # shape as the documented `_select_mi_backend` regression. Leaving the cache unset lets the next
-        # call re-probe; the bootstrap is cheap and only runs until it succeeds once.
+        # NOT latched. "No candidate .pyd found" above is the genuinely permanent verdict and stays cached; anything reaching HERE is unexpected -- a file lock on
+        # libtriton.pyd from a concurrent install, a transient OSError walking a network-mounted site-packages -- and pinning every Triton-dependent neural path to its
+        # eager fallback for the rest of the process on one momentary fault is the same shape as the documented `_select_mi_backend` regression. Leaving the cache unset
+        # lets the next call re-probe; the bootstrap is cheap and only runs until it succeeds once.
         global _bootstrap_retries
         if _bootstrap_retries < _MAX_BOOTSTRAP_RETRIES:
             _bootstrap_retries += 1
@@ -131,6 +119,5 @@ def ensure_triton_loaded() -> bool:
 
 
 def is_triton_available() -> bool:
-    """Check if Triton is importable + functional (after bootstrap if
-    needed). Caches the result -- safe to call from hot paths."""
+    """Check if Triton is importable + functional (after bootstrap if needed). Caches the result -- safe to call from hot paths."""
     return ensure_triton_loaded()

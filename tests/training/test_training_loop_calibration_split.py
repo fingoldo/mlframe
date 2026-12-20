@@ -1,10 +1,7 @@
-"""Wave 94 (2026-05-21): split _training_loop.py (1014 lines)
-into _training_loop.py (now 779 lines) + new _calibration_models.py
-(274 lines). The post-hoc calibration wrappers
-(_SigmoidAdapter, _PostHocCalibratedModel,
+"""Wave 94 (2026-05-21): split _training_loop.py (1014 lines) into _training_loop.py (now 779 lines) + new _calibration_models.py (274 lines). The post-hoc
+calibration wrappers (_SigmoidAdapter, _PostHocCalibratedModel,
 _PerClassIsotonicCalibrator, _PostHocMultiCalibratedModel,
-_maybe_apply_posthoc_calibration) moved to the sibling file; the
-original re-exports them so existing imports keep working.
+_maybe_apply_posthoc_calibration) moved to the sibling file; the original re-exports them so existing imports keep working.
 """
 
 from __future__ import annotations
@@ -75,8 +72,7 @@ def test_calibration_module_owns_the_moved_symbols() -> None:
 
 
 def test_post_hoc_calibrated_model_predict_proba_round_trip() -> None:
-    """Functional smoke: wrap a fake base + a fake isotonic calibrator and
-    verify the wrapper's predict_proba runs end-to-end."""
+    """Functional smoke: wrap a fake base + a fake isotonic calibrator and verify the wrapper's predict_proba runs end-to-end."""
     import numpy as np
     from mlframe.training._training_loop import _PostHocCalibratedModel
 

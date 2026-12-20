@@ -1,8 +1,7 @@
 """Coverage for ``mlframe.config`` enums: pickle round-trip identity + per-enum value uniqueness.
 
-These enums are stamped into saved-model metadata / pipeline configs, so a pickle that does
-not round-trip to the SAME singleton member (identity, not just equality) or an accidental
-alias (two members sharing a value) would silently corrupt config replay.
+These enums are stamped into saved-model metadata / pipeline configs, so a pickle that does not round-trip to the SAME singleton member (identity, not just
+equality) or an accidental alias (two members sharing a value) would silently corrupt config replay.
 """
 
 from __future__ import annotations
@@ -38,8 +37,7 @@ def test_config_exposes_multiple_enums():
 
 @pytest.mark.parametrize("enum_cls", CONFIG_ENUMS, ids=lambda e: e.__name__)
 def test_enum_values_are_unique_no_aliases(enum_cls):
-    # __members__ includes aliases; list(enum_cls) does not. Equal length => no member is an
-    # alias of another (every member owns a distinct value).
+    # __members__ includes aliases; list(enum_cls) does not. Equal length => no member is an alias of another (every member owns a distinct value).
     """Enum values are unique no aliases."""
     members = list(enum_cls)
     values = [m.value for m in members]

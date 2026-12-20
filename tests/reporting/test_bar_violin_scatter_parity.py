@@ -3,8 +3,7 @@
 * The worst-K highlight ring is 4x the point's own AREA on matplotlib and was a constant 12px circle on
   plotly, so on a panel of large bubbles the ring vanished inside the point it marked.
 * The violin inner box claimed 5th/95th-percentile whiskers on plotly and drew to the data range.
-* A bar reference line's label was pinned to the panel corner on plotly, far from the line and usually on
-  top of the longest bar.
+* A bar reference line's label was pinned to the panel corner on plotly, far from the line and usually on top of the longest bar.
 * numpy sorts NaN LAST ascending, so a worst-first (descending) subgroup chart led with every unmeasurable
   group -- blank bars that keep their tick label, under a title reading "is nan x the global".
 """

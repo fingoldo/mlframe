@@ -44,3 +44,17 @@ Scope: master commit c7cba51dc. Read in full: reporting/report_html.py, renderer
 - 39-F5: FIXED. detect_regime_changepoints raises ValueError on non-finite y before the short-series shortcut and the kernel. Tests: test_w1201_p2_batch_12.py::test_39_f5
 
 - 39-F6: FIXED. _ensure.py: stale-lock takeover now atomically os.replace()s the lock to a unique name, re-reads it, and if the content is not the stale one we judged, restores it via no-clobber os.link and yields False; new helpers _read_lock_text/_remove_stale_lock. Tests: test_w1201_p2_batch_12.py::test_39_f6
+
+- 39-F7: FIXED. gp_smoothing.py cv_blend docstring now states the real weights exp(-err/mean(err)) and that the preference is deliberately gentle. Tests: text-only
+
+- 39-F8: FIXED. hull_moving_average.py: _cumsum_with_prefix centres the valid suffix on its mean (returned as 4th element) and _sma_from_cumsum adds it back, so large offsets don't lose precision. Tests: tests/signal/test_hull_moving_average_offset_precision.py
+
+- 39-F9: FIXED. save.py: shared _parse_inline_env used by detect_interactive_session and get_inline_display_mode (y/n accepted in both); docstring updated. Tests: tests/reporting/test_report_html_and_render_stats.py
+
+- 39-F10: FIXED. save.py: _record_render_failure increments under a module lock. Tests: tests/reporting/test_report_html_and_render_stats.py
+
+- 39-F11: FIXED. report_html.py _img_tag: relpath ValueError falls back to a file: URI; relative path percent-quoted via urllib.parse.quote. Tests: tests/reporting/test_report_html_and_render_stats.py
+
+- 39-F12: FIXED. _bounded_zstd.decompress_bounded re-raises ZstdError as DecompressedSizeError when the frame size is undeclared. Tests: tests/training/test_bounded_zstd_and_profile_warnings.py
+
+- 39-F13: FIXED. parametric.load_selected_profile warns (RuntimeWarning naming valid profiles) on an unknown profile; docstring updated. Tests: tests/training/test_bounded_zstd_and_profile_warnings.py

@@ -3,26 +3,22 @@
 Composes ``feature_engineering.grouped`` primitives — ``per_group_shift`` (lag/lead within a group) and
 ``iter_group_segments`` (sort-once group segmentation) — into the "inter-event" feature family that turns a
 (possibly heuristically reconstructed, e.g. probabilistic entity-resolution) join key into predictive signal:
-time since the previous/next event for the same entity, and that entity's mean/std/median inter-event gap
-and value, broadcast to every one of its rows. This is the exact feature set IEEE-CIS's 2nd place team built
-from their reconstructed transaction ``uid``.
+time since the previous/next event for the same entity, and that entity's mean/std/median inter-event gap and value, broadcast to every one of its rows. This is
+the exact feature set IEEE-CIS's 2nd place team built from their reconstructed transaction ``uid``.
 
 Backend: a fused ``numba.njit`` group-reduce kernel computing mean/std/median for every group in ONE pass,
 with a ``per_group_apply``-based numpy fallback. Profiled (``_benchmarks/bench_entity_inter_event.py``):
-the natural implementation via ``per_group_apply`` calls ``np.nanmean``/``np.nanstd``/``np.nanmedian`` once
-per group — at real-world entity cardinality (many small groups, e.g. 100k+ pseudo-entities) each call pays
-full numpy dispatch/masking overhead on a ~10-element array, dominating wall time (26.9s at 100k entities /
-1M rows). The fused njit kernel computes all three stats for every group in one contiguous pass with no
-per-group numpy dispatch, at any group count/cardinality — see the class docstring for the measured speedup.
+the natural implementation via ``per_group_apply`` calls ``np.nanmean``/``np.nanstd``/``np.nanmedian`` once per group — at real-world entity cardinality (many
+small groups, e.g. 100k+ pseudo-entities) each call pays full numpy dispatch/masking overhead on a ~10-element array, dominating wall time (26.9s at 100k
+entities / 1M rows). The fused njit kernel computes all three stats for every group in one contiguous pass with no per-group numpy dispatch, at any group
+count/cardinality — see the class docstring for the measured speedup.
 
-Opt-in windowed variant (``window_size=`` / ``window_time=``): the whole-history group stats above are a
-single number per entity, constant across all of that entity's rows — a customer whose transaction tempo
-recently sped up or slowed down gets the SAME ``group_mean_time_delta`` at every row, diluted by however
-much history preceded the regime change. Passing ``window_size`` (trailing K gaps) or ``window_time``
-(trailing T time-units) restricts the mean/std to a causal, per-row trailing window ending at that row —
-strictly no future leakage, since rows within a group are assumed already in chronological order (the same
-assumption ``per_group_shift`` relies on). Median is intentionally not windowed (a sliding-window median
-needs an order-statistics structure; mean/std cover the regime-drift use case at O(window) per row).
+Opt-in windowed variant (``window_size=`` / ``window_time=``): the whole-history group stats above are a single number per entity, constant across all of that
+entity's rows — a customer whose transaction tempo recently sped up or slowed down gets the SAME ``group_mean_time_delta`` at every row, diluted by however much
+history preceded the regime change. Passing ``window_size`` (trailing K gaps) or ``window_time`` (trailing T time-units) restricts the mean/std to a causal,
+per-row trailing window ending at that row — strictly no future leakage, since rows within a group are assumed already in chronological order (the same
+assumption ``per_group_shift`` relies on). Median is intentionally not windowed (a sliding-window median needs an order-statistics structure; mean/std cover the
+regime-drift use case at O(window) per row).
 """
 from __future__ import annotations
 
@@ -179,13 +175,11 @@ if _NUMBA_AVAILABLE:
     ) -> tuple:
         """Compute per-row trailing time-windowed mean/std within each group's sorted range.
 
-        Uses a numerically-stable Welford-style incremental mean/M2 with add AND remove steps -- not the raw
-        sum/sum-of-squares recurrence (``var = total_sq/cnt - mean**2``), which is prone to catastrophic
-        cancellation for larger-magnitude inputs (its own ``if var < 0.0: var = 0.0`` guard was a symptom of
-        exactly this). The sibling ``_windowed_stats_by_count_njit`` already uses a genuine two-pass
-        mean-then-deviation computation for the same reason; this kernel now matches its precision while
-        keeping the amortized O(n)-per-group two-pointer scan (a fixed-count window can afford a full
-        re-scan per row; a variable-length time window benefits more from the sliding accumulator).
+        Uses a numerically-stable Welford-style incremental mean/M2 with add AND remove steps -- not the raw sum/sum-of-squares recurrence (``var = total_sq/cnt -
+        mean**2``), which is prone to catastrophic cancellation for larger-magnitude inputs (its own ``if var < 0.0: var = 0.0`` guard was a symptom of exactly this).
+        The sibling ``_windowed_stats_by_count_njit`` already uses a genuine two-pass mean-then-deviation computation for the same reason; this kernel now matches its
+        precision while keeping the amortized O(n)-per-group two-pointer scan (a fixed-count window can afford a full re-scan per row; a variable-length time window
+        benefits more from the sliding accumulator).
         """
         # two-pointer sliding window ended by row `i` -- amortized O(n) per group, since `lo` only advances.
         n = values_sorted.shape[0]
@@ -279,9 +273,8 @@ def _windowed_group_stats(
 ) -> tuple:
     """Causal per-row trailing-window mean/std, ending at each row (row's own value included).
 
-    Exactly one of ``window_size`` (trailing K samples) / ``window_time`` (trailing T time-units) must be
-    given. Rows within a group are assumed already in chronological order (same contract as
-    ``per_group_shift``/``iter_group_segments``) so the window never reaches into the future.
+    Exactly one of ``window_size`` (trailing K samples) / ``window_time`` (trailing T time-units) must be given. Rows within a group are assumed already in
+    chronological order (same contract as ``per_group_shift``/``iter_group_segments``) so the window never reaches into the future.
     """
     from mlframe.feature_engineering.grouped import iter_group_segments
 
@@ -316,10 +309,9 @@ def _windowed_group_stats(
 def _broadcast_group_stats(values: np.ndarray, group_ids: np.ndarray, causal: bool = True) -> tuple:
     """Per-group mean/std/median in original row order.
 
-    ``causal=True`` (the default) computes each row's statistics over that entity's values up to and including the
-    row - the "whole-history-to-date" the public docstring always promised. ``causal=False`` restores the previous
-    whole-segment aggregate, the same number repeated for every row of the entity, which for any row but the last is
-    partly determined by events that had not happened yet.
+    ``causal=True`` (the default) computes each row's statistics over that entity's values up to and including the row - the "whole-history-to-date" the public
+    docstring always promised. ``causal=False`` restores the previous whole-segment aggregate, the same number repeated for every row of the entity, which for any
+    row but the last is partly determined by events that had not happened yet.
     """
     from mlframe.feature_engineering.grouped import iter_group_segments
 
@@ -419,21 +411,18 @@ def entity_inter_event_features(
     value_col
         Optional ``(n,)`` numeric column (e.g. transaction amount) to also aggregate per entity.
     window_size
-        Opt-in: restrict the group stats to a causal trailing window of the last K gaps/values ending at
-        each row (regime-drift signal a whole-history mean/std washes out — see module docstring). Mutually
-        exclusive with ``window_time``. Omit both to keep the default whole-history-to-date behavior.
+        Opt-in: restrict the group stats to a causal trailing window of the last K gaps/values ending at each row (regime-drift signal a whole-history mean/std washes
+        out — see module docstring). Mutually exclusive with ``window_time``. Omit both to keep the default whole-history-to-date behavior.
     window_time
         Opt-in: like ``window_size`` but the window is the trailing T time-units ending at each row's
         timestamp, rather than a fixed event count. Mutually exclusive with ``window_size``.
     causal
-        Default ``True``: each row's group statistics cover that entity's events UP TO AND INCLUDING the row, which is
-        what the feature names promise and what is reconstructible at serving time. ``False`` restores the previous
-        whole-segment aggregate, where an entity with gaps ``[1, 1, 1, 100]`` gave row 0 a mean of 25.75 - a number
-        determined by an event three steps in its future, which flatters a backtest and changes with the batch split.
+        Default ``True``: each row's group statistics cover that entity's events UP TO AND INCLUDING the row, which is what the feature names promise and what is
+        reconstructible at serving time. ``False`` restores the previous whole-segment aggregate, where an entity with gaps ``[1, 1, 1, 100]`` gave row 0 a mean of
+        25.75 - a number determined by an event three steps in its future, which flatters a backtest and changes with the batch split.
     include_forward_looking
-        Opt-in, default ``False``: also emit ``time_to_next_event``, the gap to the entity's NEXT event. Its value is
-        the timestamp of an event that has not happened yet at the row's own time, so it is unavailable at serving
-        time and highly predictive in a backtest - leakage by construction. It is only for analyses that are
+        Opt-in, default ``False``: also emit ``time_to_next_event``, the gap to the entity's NEXT event. Its value is the timestamp of an event that has not happened
+        yet at the row's own time, so it is unavailable at serving time and highly predictive in a backtest - leakage by construction. It is only for analyses that are
         explicitly retrospective (describing a finished history), never for a model's training frame.
 
     Returns

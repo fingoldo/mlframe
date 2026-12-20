@@ -1,11 +1,9 @@
 """The FE collinearity-dedup correlation must survive a large-offset column (mrmr_audit_2026-09-14 NUM-1).
 
-All three dedup backends compute ``var = Sxx - Sx*Sx/n`` from raw power sums (the k=2 form of the
-cancellation bug class this repo has hit repeatedly). On a price-like column -- offset far larger than
-spread -- the variance degrades to numerical garbage, trips this file's own ``var <= 1e-24`` guard, and the
-entry becomes ``nan``. ``nan`` means "not a duplicate" to the caller, so genuinely collinear engineered
-columns survive dedup. The dispatcher now row-centres first (Pearson r is translation-invariant, so the
-shift is exact); these tests pin that.
+All three dedup backends compute ``var = Sxx - Sx*Sx/n`` from raw power sums (the k=2 form of the cancellation bug class this repo has hit repeatedly). On a
+price-like column -- offset far larger than spread -- the variance degrades to numerical garbage, trips this file's own ``var <= 1e-24`` guard, and the entry
+becomes ``nan``. ``nan`` means "not a duplicate" to the caller, so genuinely collinear engineered columns survive dedup. The dispatcher now row-centres first
+(Pearson r is translation-invariant, so the shift is exact); these tests pin that.
 """
 
 import numpy as np
@@ -38,10 +36,9 @@ def test_exactly_collinear_columns_are_still_detected_under_a_large_offset(offse
 def test_the_uncentred_power_sum_form_is_what_actually_breaks(seed):
     """Teeth for the fix: the raw backend (bypassing the dispatcher's centring) really does fail here.
 
-    Without this the parametrised test above could pass for a reason unrelated to the centring. The regime
-    is chosen so the cancellation is guaranteed by the arithmetic rather than by a lucky draw: at offset
-    1e12 / spread 1e-4 the variance signal is ~1e-32 of ``Sxx``'s magnitude, far past float64's ~1e-16
-    relative precision, so every seed degrades (verified 8/8 while writing this).
+    Without this the parametrised test above could pass for a reason unrelated to the centring. The regime is chosen so the cancellation is guaranteed by the
+    arithmetic rather than by a lucky draw: at offset 1e12 / spread 1e-4 the variance signal is ~1e-32 of ``Sxx``'s magnitude, far past float64's ~1e-16 relative
+    precision, so every seed degrades (verified 8/8 while writing this).
     """
     Q, R = _collinear_pair(1e12, 1e-4, seed=seed)
     raw = _pc_corr_numpy(Q, R)[0, 0]

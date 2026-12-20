@@ -1,8 +1,6 @@
-"""Regression tests for the training/targets findings fixed from the
-2026-07-21 full-repo audit (see audits/full_audit_2026-07-21/training_targets.md).
+"""Regression tests for the training/targets findings fixed from the 2026-07-21 full-repo audit (see audits/full_audit_2026-07-21/training_targets.md).
 
-One narrowly-scoped test per finding ID (F1-F11), named after the failure
-mode each one pins.
+One narrowly-scoped test per finding ID (F1-F11), named after the failure mode each one pins.
 """
 
 from __future__ import annotations
@@ -98,11 +96,9 @@ def test_f4_ttr_predict_clip_shared_helper_applies_to_out_of_range_predictions()
     branch can no longer silently skip it) must clip out-of-range predictions.
 
     Note: sklearn's own TransformedTargetRegressor.fit() always establishes a real (identity)
-    FunctionTransformer for self.transformer_, even when transformer=None at construction --
-    forcing self.transformer_ back to None after a real fit() therefore also breaks the PARENT
-    class's own predict() (an orthogonal, pre-existing sklearn-integration constraint, not part
-    of this fix), so this test exercises the extracted clip helper directly rather than trying
-    to force sklearn into an unsupported state."""
+    FunctionTransformer for self.transformer_, even when transformer=None at construction -- forcing self.transformer_ back to None after a real fit() therefore
+    also breaks the PARENT class's own predict() (an orthogonal, pre-existing sklearn-integration constraint, not part of this fix), so this test exercises the
+    extracted clip helper directly rather than trying to force sklearn into an unsupported state."""
     from sklearn.linear_model import LinearRegression
 
     ttr = _TTRWithEvalSetScaling(regressor=LinearRegression(), transformer=None)
@@ -154,10 +150,8 @@ def test_f5_ttr_fit_clip_bound_failure_is_logged(monkeypatch, caplog):
     real_isfinite = np.isfinite
 
     def _boom(arr):
-        # Identity check only (not shape): y_arr = np.asarray(y, dtype=np.float64) inside
-        # fit() returns the SAME object as `y` here (dtype already matches, no copy), so
-        # this fires exactly once, at the intended call site, and never touches sklearn's
-        # own downstream np.isfinite calls on same-shaped-but-different arrays.
+        # Identity check only (not shape): y_arr = np.asarray(y, dtype=np.float64) inside fit() returns the SAME object as `y` here (dtype already matches, no copy), so
+        # this fires exactly once, at the intended call site, and never touches sklearn's own downstream np.isfinite calls on same-shaped-but-different arrays.
         """Boom."""
         if arr is y:
             raise RuntimeError("synthetic failure for F5 regression test")
@@ -213,9 +207,8 @@ def test_f11_ttr_fit_does_not_double_fit_self_transformer(monkeypatch):
 
     # self.transformer_ (the one actually used at predict-time) must have been fit exactly once.
     assert fit_calls.count(id(ttr.transformer_)) == 1
-    # The inner regressor's eval_set y must have been scaled (not left as raw y_val), and the
-    # y_val scaling itself must have come from a transformer fit on the SAME distribution as
-    # self.transformer_ (both are StandardScaler fit on the same y, so scaled values match).
+    # The inner regressor's eval_set y must have been scaled (not left as raw y_val), and the y_val scaling itself must have come from a transformer fit on the SAME
+    # distribution as self.transformer_ (both are StandardScaler fit on the same y, so scaled values match).
     scaled_y_val = ttr.regressor_.seen_eval_set_[1]
     expected = ttr.transformer_.transform(y_val.reshape(-1, 1)).reshape(-1)
     assert np.allclose(scaled_y_val, expected)
@@ -223,9 +216,8 @@ def test_f11_ttr_fit_does_not_double_fit_self_transformer(monkeypatch):
 
 def test_f9_select_target_positional_indexing_with_plain_list_idx(monkeypatch):
     """F9: select_target's internal _select() closure must treat a plain Python list
-    train_idx the same as a numpy array (positional), not fall through to pandas
-    label-based indexing. Pre-fix, this raised KeyError against a pd.Series target
-    with a non-default index whose labels don't happen to include 0/2."""
+    train_idx the same as a numpy array (positional), not fall through to pandas label-based indexing. Pre-fix, this raised KeyError against a pd.Series target with
+    a non-default index whose labels don't happen to include 0/2."""
     from mlframe.training import trainer as trainer_module
     from mlframe.training.configs import TargetTypes
     from mlframe.training.targets._train_eval_select_target import select_target

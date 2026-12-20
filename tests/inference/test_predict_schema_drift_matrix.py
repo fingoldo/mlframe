@@ -1,28 +1,21 @@
 """Predict-time schema-drift matrix.
 
-End-to-end ``train -> save metadata -> call predict -> drift the input -> assert
-the right thing happens`` would require touching ``core/predict.py``,
-``_predict_guards.py``, ``pipeline.py`` and friends - all locked for this wave.
-The whole predict-time schema-drift contract is enforced by one helper that lives
-in ``training/core/_misc_helpers.py`` and IS readable:
-``_validate_input_columns_against_metadata``. The full suite-level
-``predict_mlframe_models_suite`` calls this helper before it hands the frame to
-any model. Driving the helper directly exercises the same drift contract without
-training a real model, and avoids touching any locked file.
+End-to-end ``train -> save metadata -> call predict -> drift the input -> assert the right thing happens`` would require touching ``core/predict.py``,
+``_predict_guards.py``, ``pipeline.py`` and friends - all locked for this wave. The whole predict-time schema-drift contract is enforced by one helper that
+lives in ``training/core/_misc_helpers.py`` and IS readable:
+``_validate_input_columns_against_metadata``. The full suite-level ``predict_mlframe_models_suite`` calls this helper before it hands the frame to any model.
+Driving the helper directly exercises the same drift contract without training a real model, and avoids touching any locked file.
 
 Cases covered (one parametrised function per case):
   (a) Missing required column -> ValueError naming the column.
   (b) Extra unknown column -> dropped silently (logger.info when verbose).
   (c) Dropped high-card column kept in predict -> silently dropped, no crash.
   (d) Dtype family drift on a numeric-role column -> hard ValueError surfaces the dtype mismatch.
-  (e) Polars Enum domain drift (new category at predict) -> behaviour gated by the
-      schema-fingerprint path; observed contract is soft-warn-and-accept (same-family
-      width-only change), with the trained model on the hook for unseen-category
-      handling at scoring time.
+  (e) Polars Enum domain drift (new category at predict) -> behaviour gated by the schema-fingerprint path; observed contract is soft-warn-and-accept (same-family
+      width-only change), with the trained model on the hook for unseen-category handling at scoring time.
 
-The dtype-drift case (d) requires the ``model_schemas`` fingerprint block in
-metadata to be populated; we build it with ``compute_model_input_fingerprint``
-the same way the production trainer does.
+The dtype-drift case (d) requires the ``model_schemas`` fingerprint block in metadata to be populated; we build it with ``compute_model_input_fingerprint`` the
+same way the production trainer does.
 """
 
 from __future__ import annotations
@@ -184,17 +177,13 @@ def test_dtype_family_drift_on_b_raises_naming_column_and_dtypes():
 def test_polars_enum_domain_drift_soft_warns_and_accepts(caplog):
     """Train sees pl.Enum(['x','y','z']) on column C; predict sees pl.Enum(['x','y','z','w']).
 
-    Actual suite contract (observed via the helper, not specced top-down): an Enum domain
-    widening on a cat-role column is treated as a same-family width-only change and is
-    SOFT-warn-and-accept, not hard-fail. The trained pipeline is then responsible for
-    casting / coercing 'w' downstream (CatBoost's native cat encoder NaNs unseen
-    categories; LightGBM treats them as missing-cat).
+    Actual suite contract (observed via the helper, not specced top-down): an Enum domain widening on a cat-role column is treated as a same-family width-only
+    change and is SOFT-warn-and-accept, not hard-fail. The trained pipeline is then responsible for casting / coercing 'w' downstream (CatBoost's native cat encoder
+    NaNs unseen categories; LightGBM treats them as missing-cat).
 
-    Per user memory ``polars Categorical shares one process-wide dict; pl.Enum is
-    per-Series built from train+val union, never from test``: production code is supposed
-    to build the Enum domain from train + val so that the test/predict frame never widens
-    it. When that discipline is violated, this is the contract: a WARNING is emitted, the
-    frame is accepted, and the model is on the hook for unseen-category handling.
+    Per user memory ``polars Categorical shares one process-wide dict; pl.Enum is per-Series built from train+val union, never from test``: production code is
+    supposed to build the Enum domain from train + val so that the test/predict frame never widens it. When that discipline is violated, this is the contract: a
+    WARNING is emitted, the frame is accepted, and the model is on the hook for unseen-category handling.
     """
     train_pl = pl.DataFrame(
         {
@@ -232,10 +221,9 @@ def test_polars_enum_domain_drift_soft_warns_and_accepts(caplog):
             ),
         }
     )
-    # log_throttle's per-key counter is process-global with a fixed key at this call site
-    # ("misc_helpers_input_schema_drift") -- an earlier test in the same worker that already
-    # exhausted this key's max_count budget would silently suppress the warning this test asserts
-    # on. Reset it so this test's assertion reflects the call under test, not prior test-run state.
+    # log_throttle's per-key counter is process-global with a fixed key at this call site ("misc_helpers_input_schema_drift") -- an earlier test in the same worker
+    # that already exhausted this key's max_count budget would silently suppress the warning this test asserts on. Reset it so this test's assertion reflects the call
+    # under test, not prior test-run state.
     reset_throttle_counts("misc_helpers_input_schema_drift")
     with caplog.at_level(logging.WARNING, logger="mlframe.training.core._misc_helpers"):
         out = _validate_input_columns_against_metadata(drifted_pl, meta)

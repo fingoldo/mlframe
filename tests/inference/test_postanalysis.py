@@ -1,8 +1,7 @@
 """Smoke test for mlframe.inference.postanalysis (W5-4).
 
 Note: the audit asked for compute_residuals coverage, but the module currently only exposes
-analyze_xgboost_model. We test what actually exists; compute_residuals can be added later
-once the function lands.
+analyze_xgboost_model. We test what actually exists; compute_residuals can be added later once the function lands.
 """
 
 from __future__ import annotations

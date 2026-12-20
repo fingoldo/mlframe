@@ -1,9 +1,7 @@
 """Regression sensor for A3#4 (S43): `_rrf_aggregate_probs` K=1 binary destroys calibration.
 
-The K=1 / scalar 1-column path returns the raw reciprocal-rank score (rank-monotone
-but NOT a probability). Callers stamping AUC / logloss on the result hit silently
-miscalibrated outputs. W11D adds a one-line WARN so the path is grep-able in suite
-logs. This sensor pins the WARN in place.
+The K=1 / scalar 1-column path returns the raw reciprocal-rank score (rank-monotone but NOT a probability). Callers stamping AUC / logloss on the result hit
+silently miscalibrated outputs. W11D adds a one-line WARN so the path is grep-able in suite logs. This sensor pins the WARN in place.
 """
 
 from __future__ import annotations

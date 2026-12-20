@@ -19,6 +19,8 @@ from pyutilz.performance.gpu_hw_launch import block_size_for
 import logging
 from typing import Any, Optional
 
+import numpy as np
+
 from mlframe.utils.log_throttle import log_throttle
 
 from .._gpu_raw_module import LazyRawModule
@@ -30,7 +32,10 @@ MAX_COLUMNS = 40  # register budget of the unrolled recurrence
 _TILE_BYTES = 32 * 1024  # shared-memory tile of one block (``threads`` rows x ``n_columns`` values)
 
 _SRC = r"""
-extern "C" __global__ void build_basis(const {REAL}* __restrict__ x, {REAL}* __restrict__ B, const long long n, const int nc, const int basis) {
+#ifndef XIN_T
+#define XIN_T {REAL}  // the column's element type: the design's own by default; the widening instance defines it as the narrower single-precision type
+#endif
+extern "C" __global__ void build_basis(const XIN_T* __restrict__ x, {REAL}* __restrict__ B, const long long n, const int nc, const int basis) {
     // A block owns a tile of blockDim.x consecutive rows: each thread runs its row's recurrence into a shared tile (row-major, nc per row), then the block writes the tile out as one
     // contiguous run of the (n, nc) matrix, so a warp stores consecutive words instead of one row of nc words per thread.
     extern __shared__ unsigned char sh_raw[];
@@ -38,7 +43,7 @@ extern "C" __global__ void build_basis(const {REAL}* __restrict__ x, {REAL}* __r
     for (long long base = (long long)blockIdx.x * blockDim.x; base < n; base += (long long)gridDim.x * blockDim.x) {
         const long long i = base + threadIdx.x;
         const bool live = i < n;
-        const {REAL} xi = live ? x[i] : ({REAL})0;
+        const {REAL} xi = live ? ({REAL})x[i] : ({REAL})0;  // an exact widening in the widening instance
         {REAL}* row = tile + (long long)threadIdx.x * nc;
         {REAL} p2 = ({REAL})1.0;  // T_{k-2}
         row[0] = p2;
@@ -78,27 +83,37 @@ extern "C" __global__ void build_basis(const {REAL}* __restrict__ x, {REAL}* __r
 
 _OPTIONS = ("-std=c++14", "--fmad=false")  # --fmad=false: every operation rounds where the separate cupy kernels round
 _KERNELS_BY_REAL = {"double": LazyRawModule(_SRC.replace("{REAL}", "double"), _OPTIONS), "float": LazyRawModule(_SRC.replace("{REAL}", "float"), _OPTIONS)}
+_WIDENING = LazyRawModule(_SRC.replace("{REAL}", "double"), (*_OPTIONS, "-DXIN_T=float"))  # float32 column in, double design out: the caller's cast launch is read in the kernel
 
 
-def build_basis_fused(cp: Any, basis: str, x: Any, n_columns: int) -> Optional[Any]:
+def build_basis_fused(cp: Any, basis: str, x: Any, n_columns: int, real: Any = None) -> Optional[Any]:
     """``(n, n_columns)`` design of the named basis for the resident column ``x``, or ``None`` when the fused kernel does not cover the request (unknown basis, too wide).
 
-    The design takes the dtype of ``x`` and the recurrence runs in that dtype, rounding where the cupy loop it replaces rounds."""
+    The design takes the dtype of ``x`` (or ``real``: double for a float32 column, read and widened in the kernel, exactly as a cast before it) and the recurrence runs in that dtype, rounding
+    where the cupy loop it replaces rounds.
+
+    Profiled (nvprof and interleaved warm timings, GTX 1050 Ti at 1733 MHz, 56 C, 100000 rows, 8 hermite columns): the widening instance 117 us against 135 us for the cast and the double instance;
+    both at occupancy 0.72, SM efficiency 97 percent, load and store efficiency 100 percent, no local memory."""
     code = _BASIS_CODE.get(basis)
     if code is None or n_columns < 1 or n_columns > MAX_COLUMNS:
         return None
     n = int(x.shape[0])
+    out_dtype = np.dtype(real) if real is not None else np.dtype(x.dtype)
+    widening = out_dtype == np.float64 and x.dtype == cp.float32  # Intentional float64: the double design of a float32 column
+    if out_dtype != x.dtype and not widening:
+        return None
     from .._fe_gpu_vram import fe_gpu_has_vram_cushion
 
-    if not fe_gpu_has_vram_cushion(n * n_columns * x.dtype.itemsize):
+    if not fe_gpu_has_vram_cushion(n * n_columns * out_dtype.itemsize):
         return None
-    B = cp.empty((n, n_columns), dtype=x.dtype)
-    build = _KERNELS_BY_REAL["float" if x.dtype.itemsize == 4 else "double"].get(cp).get_function("build_basis")
+    B = cp.empty((n, n_columns), dtype=out_dtype)
+    module = _WIDENING if widening else _KERNELS_BY_REAL["float" if out_dtype.itemsize == 4 else "double"]
+    build = module.get(cp).get_function("build_basis")
     threads = block_size_for(build, work_items=n, dyn_smem=0)
-    while threads > 32 and threads * n_columns * x.dtype.itemsize > _TILE_BYTES:
+    while threads > 32 and threads * n_columns * out_dtype.itemsize > _TILE_BYTES:
         threads //= 2  # the shared tile holds one row of ``n_columns`` values per thread
     blocks = max(1, min(4096, (n + threads - 1) // threads))
-    build((blocks,), (threads,), (x, B, cp.int64(n), cp.int32(n_columns), cp.int32(code)), shared_mem=threads * n_columns * x.dtype.itemsize)
+    build((blocks,), (threads,), (x, B, cp.int64(n), cp.int32(n_columns), cp.int32(code)), shared_mem=threads * n_columns * out_dtype.itemsize)
     return B
 
 

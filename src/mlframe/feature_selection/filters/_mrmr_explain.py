@@ -4,21 +4,17 @@ User-facing question this layer answers, in ONE accessor and under one screen:
   * WHY these features?   -> the surviving selected features + their engineered recipe kinds
                              (assembled from ``fe_provenance_``, the Layer-54 survivor surface).
   * WHAT did FE build / WHICH gate dropped what? -> the BINDING rejection gate - the single
-                             biggest killer from the Layer-? ``fe_rejection_ledger_`` (b1a1048a),
-                             with how many candidates it dropped and the margin band by which
-                             they missed (reuses ``get_fe_rejection_report``'s ledger).
+                             biggest killer from the Layer-? ``fe_rejection_ledger_`` (b1a1048a), with how many candidates it dropped and the margin band by which they missed (reuses
+                             ``get_fe_rejection_report``'s ledger).
   * WHICH knob would I turn? -> the meta-FE recommender's CHOSEN fe_* flags
-                             (``_fe_recommended_flags_``, captured from Layer-99
-                             ``recommend_fe_flags_by_rules``) + a one-line actionable hint mapping
-                             the binding gate to the knob that would admit more candidates.
+                             (``_fe_recommended_flags_``, captured from Layer-99 ``recommend_fe_flags_by_rules``) + a one-line actionable hint mapping the binding gate to the knob that
+                             would admit more candidates.
 
 PURE ADDITIVE, FIT-ONLY
 -----------------------
-This layer touches NO decision logic. It only ASSEMBLES already-populated fit artifacts
-(``fe_provenance_``, ``fe_rejection_ledger_``, ``_fe_recommended_flags_``) into a narrative
-string. Cost is post-fit string assembly (~0). Degrades gracefully (empty-but-valid report)
-when FE is disabled, there are no rejections, or the estimator is a plain classification fit.
-There is no opt-in flag: ``explain_selection`` is a method you call on a fitted MRMR.
+This layer touches NO decision logic. It only ASSEMBLES already-populated fit artifacts (``fe_provenance_``, ``fe_rejection_ledger_``,
+``_fe_recommended_flags_``) into a narrative string. Cost is post-fit string assembly (~0). Degrades gracefully (empty-but-valid report) when FE is disabled,
+there are no rejections, or the estimator is a plain classification fit. There is no opt-in flag: ``explain_selection`` is a method you call on a fitted MRMR.
 """
 from __future__ import annotations
 
@@ -31,8 +27,7 @@ from mlframe.utils.log_throttle import log_throttle
 logger = logging.getLogger(__name__)
 
 
-# Map a binding rejection gate to the single knob a user would relax to admit more
-# candidates through it. Keys are the canonical ``FE_GATE_LABELS``. Used for the
+# Map a binding rejection gate to the single knob a user would relax to admit more candidates through it. Keys are the canonical ``FE_GATE_LABELS``. Used for the
 # one-line actionable hint; an unmapped gate falls back to a generic message.
 _GATE_TO_HINT_KNOB: dict[str, str] = {
     "engineered_mi_prevalence": "lower fe_min_engineered_mi_prevalence (e.g. 0.90 -> 0.80) to admit weaker engineered uplift",
@@ -45,15 +40,11 @@ _GATE_TO_HINT_KNOB: dict[str, str] = {
     "ledger_capped": "(diagnostic) raise FE_REJECTION_LEDGER_CAP -- the ledger truncated, this is not a real gate",
 }
 
-# Per-gate one-band relaxation delta, used by the WHAT-IF-FLIP preview. A "one band"
-# is the additive step by which a user would loosen the gate's threshold; the ledger
-# records ``margin = observed - threshold``, so loosening the threshold by ``delta``
-# re-admits a recorded candidate iff this gate ACTUALLY BLOCKED it (``margin < 0``, observed
-# below the floor) AND it would clear the relaxed floor (``margin > -delta``) - i.e.
-# ``-delta < margin < 0``. Candidates recorded with ``margin >= 0`` cleared this gate and were
-# dropped downstream, so relaxing this gate does not re-admit them (they stay dropped on refit).
-# Bands are sized to the gate's natural scale: ratio gates (prevalence) step in ~0.10 ratio;
-# CMI / uplift / maxT step in ~0.05 of their measured unit. The mapped knob name (for the
+# Per-gate one-band relaxation delta, used by the WHAT-IF-FLIP preview. A "one band" is the additive step by which a user would loosen the gate's threshold; the
+# ledger records ``margin = observed - threshold``, so loosening the threshold by ``delta`` re-admits a recorded candidate iff this gate ACTUALLY BLOCKED it
+# (``margin < 0``, observed below the floor) AND it would clear the relaxed floor (``margin > -delta``) - i.e. ``-delta < margin < 0``. Candidates recorded with
+# ``margin >= 0`` cleared this gate and were dropped downstream, so relaxing this gate does not re-admit them (they stay dropped on refit). Bands are sized to the
+# gate's natural scale: ratio gates (prevalence) step in ~0.10 ratio; CMI / uplift / maxT step in ~0.05 of their measured unit. The mapped knob name (for the
 # narrative) is the canonical fe_* flag the user would actually turn.
 _GATE_TO_FLIP_BAND: dict[str, tuple[str, float]] = {
     "engineered_mi_prevalence": ("fe_min_engineered_mi_prevalence (0.90 -> 0.80)", 0.10),
@@ -65,8 +56,7 @@ _GATE_TO_FLIP_BAND: dict[str, tuple[str, float]] = {
 }
 
 
-# Hard cap on the assembled report so it always fits under ~1 screen. Survivor / ledger
-# detail beyond these row budgets is summarised, never dumped in full.
+# Hard cap on the assembled report so it always fits under ~1 screen. Survivor / ledger detail beyond these row budgets is summarised, never dumped in full.
 _MAX_SURVIVOR_ROWS = 12
 _MAX_LEDGER_GATES = 5
 _SCREEN_CHAR_CAP = 2600
@@ -121,13 +111,10 @@ def _survivor_section(mrmr_self: Any) -> str:
         f"Surviving features: {n_total} selected ({n_eng} engineered, {n_total - n_eng} raw){_screened_str}.",
         f"  engineered recipe kinds: {kinds_str}",
     ]
-    # PER-FEATURE MI/gain ATTRIBUTION: order survivors by their MRMR gain to y (the
-    # selection score the greedy screen already stored in ``mrmr_gain``) so the user
-    # sees WHICH survivors carry the signal. Gain is non-NaN for selected columns;
-    # screened-out produced columns carry NaN and are excluded from the attribution
+    # PER-FEATURE MI/gain ATTRIBUTION: order survivors by their MRMR gain to y (the selection score the greedy screen already stored in ``mrmr_gain``) so the user
+    # sees WHICH survivors carry the signal. Gain is non-NaN for selected columns; screened-out produced columns carry NaN and are excluded from the attribution
     # roster. Falls back to provenance order when no gains are recorded.
-    # NOTE: the helper gain column MUST NOT start with an underscore - ``itertuples``
-    # rewrites leading-underscore / invalid-identifier column names to positional
+    # NOTE: the helper gain column MUST NOT start with an underscore - ``itertuples`` rewrites leading-underscore / invalid-identifier column names to positional
     # ``_N``, which would make ``getattr(row, ...)`` silently miss the gain.
     if "mrmr_gain" in prov.columns:
         gains = pd.to_numeric(prov["mrmr_gain"], errors="coerce")
@@ -195,13 +182,10 @@ def _recommender_section(mrmr_self: Any) -> str:
 def _whatif_section(mrmr_self: Any, binding_gate: str | None) -> str:
     """WHAT-IF-FLIP preview: how many ledger candidates a one-band relaxation re-admits.
 
-    PURE COUNT over the recorded ledger - NO refit. For the binding gate (and any other
-    gate that maps to an fe_* knob), relaxing the threshold by the gate's one-band ``delta``
-    re-admits exactly the recorded candidates this gate ACTUALLY BLOCKED (``margin < 0``,
-    observed below the floor) that would clear the relaxed floor (``margin > -delta``) -
-    i.e. ``-delta < margin < 0`` (margin == observed - threshold). Candidates recorded with
-    ``margin >= 0`` cleared this gate and were dropped downstream, so relaxing this gate does
-    not re-admit them. The preview reports that count per knob.
+    PURE COUNT over the recorded ledger - NO refit. For the binding gate (and any other gate that maps to an fe_* knob), relaxing the threshold by the gate's
+    one-band ``delta`` re-admits exactly the recorded candidates this gate ACTUALLY BLOCKED (``margin < 0``, observed below the floor) that would clear the relaxed
+    floor (``margin > -delta``) - i.e. ``-delta < margin < 0`` (margin == observed - threshold). Candidates recorded with ``margin >= 0`` cleared this gate and were
+    dropped downstream, so relaxing this gate does not re-admit them. The preview reports that count per knob.
     """
     led = getattr(mrmr_self, "fe_rejection_ledger_", None)
     if led is None or not isinstance(led, pd.DataFrame) or led.empty:
@@ -244,17 +228,13 @@ def _hint_line(binding_gate: str | None, mrmr_self: Any) -> str:
 def explain_selection(mrmr_self: Any) -> str:
     """Assemble a one-screen human-readable explanation of this MRMR fit.
 
-    Reads only already-populated fit artifacts (``fe_provenance_``,
-    ``fe_rejection_ledger_``, ``_fe_recommended_flags_``); never recomputes a
-    selection, never mutates state, never raises. Returns a capped string a
-    domain user can read to answer "why these features / what did FE build /
-    what would I turn" WITHOUT reading source.
+    Reads only already-populated fit artifacts (``fe_provenance_``, ``fe_rejection_ledger_``, ``_fe_recommended_flags_``); never recomputes a selection, never
+    mutates state, never raises. Returns a capped string a domain user can read to answer "why these features / what did FE build / what would I turn" WITHOUT
+    reading source.
     """
-    # Each section's except-Exception used to embed the
-    # exception's type name into the returned narrative but never called `logger` at all - unlike every
-    # other file in this cluster, a production failure here (e.g. a corrupted fe_provenance_ DataFrame)
-    # was invisible to log-based monitoring; only a human reading the returned string would ever see it.
-    # The never-raise contract is unchanged; only a debug-level log line is added per section.
+    # Each section's except-Exception used to embed the exception's type name into the returned narrative but never called `logger` at all - unlike every other file
+    # in this cluster, a production failure here (e.g. a corrupted fe_provenance_ DataFrame) was invisible to log-based monitoring; only a human reading the returned
+    # string would ever see it. The never-raise contract is unchanged; only a debug-level log line is added per section.
     try:
         survivors = _survivor_section(mrmr_self)
     # best-effort: the section renders as "(unavailable: <ExceptionType>)" in the report itself, so the reader sees the substitution

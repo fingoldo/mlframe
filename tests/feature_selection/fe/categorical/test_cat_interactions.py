@@ -2,21 +2,13 @@
 
 Three layers:
 
-1. **Validation gates** -- ``_select_candidate_indices`` filters
-   constants, all-NaN, high-cardinality columns; orchestrator-level
-   gates catch empty target_indices, n<min_n, memmap.
-2. **Marginal MI screen** -- ``_marginal_screen_njit`` returns
-   per-column ``I(X_i; Y)`` matching reference values from
-   ``compute_mi_from_classes`` directly.
-3. **Pair search + materialise** -- end-to-end ``run_cat_interaction_step``
-   on the canonical XOR fixture: ``y = x1 ^ x2`` with marginal MI ≈ 0
-   but joint MI strongly positive (II > 0). The engineered
-   ``kway(x1__x2)`` column lands in ``data_out`` and a corresponding
-   factorize recipe in ``state.recipes``.
+1. **Validation gates** -- ``_select_candidate_indices`` filters constants, all-NaN, high-cardinality columns; orchestrator-level gates catch empty
+   target_indices, n<min_n, memmap.
+2. **Marginal MI screen** -- ``_marginal_screen_njit`` returns per-column ``I(X_i; Y)`` matching reference values from ``compute_mi_from_classes`` directly.
+3. **Pair search + materialise** -- end-to-end ``run_cat_interaction_step`` on the canonical XOR fixture: ``y = x1 ^ x2`` with marginal MI ≈ 0 but joint MI
+   strongly positive (II > 0). The engineered ``kway(x1__x2)`` column lands in ``data_out`` and a corresponding factorize recipe in ``state.recipes``.
 
-Tests use small fixtures (n=300-1000) so the suite runs in <10s.
-Heavier biz_value / regime tests live in
-``test_cat_interactions_biz_value.py`` (future).
+Tests use small fixtures (n=300-1000) so the suite runs in <10s. Heavier biz_value / regime tests live in ``test_cat_interactions_biz_value.py`` (future).
 """
 
 from __future__ import annotations
@@ -46,14 +38,10 @@ from mlframe.feature_selection.filters.info_theory import (
 
 @pytest.fixture
 def xor_fixture():
-    """``y = x1 XOR x2`` with 6 noise columns. Marginal MI(x1; y) and
-    MI(x2; y) ~ 0; joint MI(x1, x2; y) ~ ln(2). Canonical synergy
-    case the cat-FE step MUST recover.
+    """``y = x1 XOR x2`` with 6 noise columns. Marginal MI(x1; y) and MI(x2; y) ~ 0; joint MI(x1, x2; y) ~ ln(2). Canonical synergy case the cat-FE step MUST recover.
 
-    Returns ``(data, nbins, classes_y, freqs_y, target_idx)`` already
-    in the post-``categorize_dataset`` shape -- the cat-FE orchestrator
-    is fed by ``MRMR.fit`` after that step, so we mirror that contract
-    here without invoking the full MRMR.
+    Returns ``(data, nbins, classes_y, freqs_y, target_idx)`` already in the post-``categorize_dataset`` shape -- the cat-FE orchestrator is fed by ``MRMR.fit``
+    after that step, so we mirror that contract here without invoking the full MRMR.
     """
     rng = np.random.default_rng(42)
     n = 1500  # well above min_n_samples=200
@@ -229,10 +217,8 @@ class TestValidationGates:
 class TestMarginalScreen:
     """Groups tests covering TestMarginalScreen."""
     def test_marginal_mi_matches_reference(self, xor_fixture):
-        """``_marginal_screen_njit`` must produce the same MI per
-        column as direct ``compute_mi_from_classes`` calls. XOR
-        marginals are ≈ 0; noise marginals are ≈ 0; only the joint
-        carries signal."""
+        """``_marginal_screen_njit`` must produce the same MI per column as direct ``compute_mi_from_classes`` calls. XOR marginals are ≈ 0; noise marginals are ≈ 0; only
+        the joint carries signal."""
         candidate_idxs = np.array([0, 1, 2, 3], dtype=np.int64)
         out = _marginal_screen_njit(
             factors_data=xor_fixture["data"],
@@ -274,8 +260,7 @@ class TestMarginalScreen:
             freqs_y=xor_fixture["freqs_y"],
             dtype=np.int32,
         )
-        # XOR marginals: I(x1; y) = 0 in expectation. With n=1500 the
-        # finite-sample noise is small but nonzero; loosely bounded.
+        # XOR marginals: I(x1; y) = 0 in expectation. With n=1500 the finite-sample noise is small but nonzero; loosely bounded.
         assert (out < 0.05).all(), f"XOR marginals should be ~0; got {out}"
 
 
@@ -322,8 +307,7 @@ class TestPairSearchKernel:
         assert n_uniq[0] == 4
 
     def test_independent_pair_ii_near_zero(self, xor_fixture):
-        """Two independent noise columns (n0, n1) should have II ≈ 0
-        (well within finite-sample noise)."""
+        """Two independent noise columns (n0, n1) should have II ≈ 0 (well within finite-sample noise)."""
         candidate_idxs = np.array([2, 3], dtype=np.int64)
         marginal_mi = _marginal_screen_njit(
             factors_data=xor_fixture["data"],
@@ -362,8 +346,7 @@ class TestOrchestratorEndToEnd:
     @pytest.mark.fast
     @pytest.mark.fast
     def test_xor_synergy_pair_recovered(self, xor_fixture):
-        """Canonical biz-value test: cat-FE on XOR data MUST surface
-        the (x1, x2) pair as an engineered feature."""
+        """Canonical biz-value test: cat-FE on XOR data MUST surface the (x1, x2) pair as an engineered feature."""
         cfg = CatFEConfig(
             enable=True,
             top_k_pairs=8,
@@ -403,9 +386,7 @@ class TestOrchestratorEndToEnd:
             assert "marginal_X1_MI" in d
 
     def test_no_pair_clears_floor_returns_inputs_unchanged(self, xor_fixture):
-        """If ``min_interaction_information`` is set high enough that
-        no pair clears it, the orchestrator returns inputs unchanged
-        with empty state."""
+        """If ``min_interaction_information`` is set high enough that no pair clears it, the orchestrator returns inputs unchanged with empty state."""
         cfg = CatFEConfig(
             enable=True,
             min_interaction_information=10.0,  # impossibly high
@@ -428,8 +409,7 @@ class TestOrchestratorEndToEnd:
         assert state.recipes == []
 
     def test_engineered_col_has_correct_cardinality(self, xor_fixture):
-        """Materialised XOR pair has cardinality 4 (post-prune,
-        densely renumbered)."""
+        """Materialised XOR pair has cardinality 4 (post-prune, densely renumbered)."""
         cfg = CatFEConfig(
             enable=True,
             top_k_pairs=2,
@@ -449,21 +429,17 @@ class TestOrchestratorEndToEnd:
             cfg=cfg,
             dtype=np.int32,
         )
-        # !TODO! Verify that the engineered column for the XOR pair (x1, x2) has the expected ordinal encoding.
-        # Earlier scaffolding computed a rough index here but never asserted on values; recover by matching state.recipes order
-        # (recipes are appended in selected_idx order) when this test is fleshed out.
-        # nbins_out for engineered cols should include 4 (the XOR full table)
+        # !TODO! Verify that the engineered column for the XOR pair (x1, x2) has the expected ordinal encoding. Earlier scaffolding computed a rough index here but never
+        # asserted on values; recover by matching state.recipes order (recipes are appended in selected_idx order) when this test is fleshed out. nbins_out for engineered
+        # cols should include 4 (the XOR full table)
         engineered_nbins = nbins_out[xor_fixture["data"].shape[1] :]
         assert (engineered_nbins == 4).any(), f"Expected at least one engineered col with nbins=4; got {engineered_nbins}"
 
     def test_mm_correction_reduces_false_positive_on_high_cardinality(self):
         """SB6: at high joint cardinality, plug-in II is biased UP under
-        the independence null (signed bias sum is -(a-1)(b-1)(c-1)/(2n)
-        per Paninski 2003). Miller-Madow correction pulls it back toward 0.
+        the independence null (signed bias sum is -(a-1)(b-1)(c-1)/(2n) per Paninski 2003). Miller-Madow correction pulls it back toward 0.
 
-        Construct two RANDOM cat columns at high cardinality, compute II
-        with and without MM, assert MM is closer to 0 (the true value
-        under independence).
+        Construct two RANDOM cat columns at high cardinality, compute II with and without MM, assert MM is closer to 0 (the true value under independence).
         """
         rng = np.random.default_rng(7)
         n = 800  # small enough that bias is visible
@@ -483,10 +459,8 @@ class TestOrchestratorEndToEnd:
         )
         target_indices = np.array([2], dtype=np.int64)
 
-        # MM disabled -- pair search uses plug-in. Disable permutation
-        # confirmation for this test (it would correctly reject the
-        # spurious pair under independence; here we want to inspect the
-        # raw plug-in / MM scores).
+        # MM disabled -- pair search uses plug-in. Disable permutation confirmation for this test (it would correctly reject the spurious pair under independence; here we
+        # want to inspect the raw plug-in / MM scores).
         cfg_pl = CatFEConfig(
             enable=True,
             top_k_pairs=1,
@@ -532,22 +506,16 @@ class TestOrchestratorEndToEnd:
         # Both paths produce the (x1, x2) pair recipe.
         assert "kway(x1__x2)" in state_pl.diagnostics
         assert "kway(x1__x2)" in state_mm.diagnostics
-        # Under independence with cardinality 10*10*4=400 and n=800, the
-        # signed bias is (a-1)(b-1)(c-1)/(2n) = 9*9*3/1600 ≈ 0.15. The
-        # plug-in II overstates the true (zero) synergy by this much.
-        # This isn't an assertion about MM doing the right thing in
-        # production (that's covered by the unit test of _compute_pair_ii_mm)
-        # -- it's just a smoke test that both code paths complete.
+        # Under independence with cardinality 10*10*4=400 and n=800, the signed bias is (a-1)(b-1)(c-1)/(2n) = 9*9*3/1600 ≈ 0.15. The plug-in II overstates the true
+        # (zero) synergy by this much. This isn't an assertion about MM doing the right thing in production (that's covered by the unit test of _compute_pair_ii_mm) --
+        # it's just a smoke test that both code paths complete.
         ii_pl = state_pl.diagnostics["kway(x1__x2)"]["II"]
-        # Sanity: plug-in II under independence is biased upward; it's not
-        # arbitrarily large (capped by mutual information bounds).
+        # Sanity: plug-in II under independence is biased upward; it's not arbitrarily large (capped by mutual information bounds).
         assert ii_pl < 1.0, f"II should be bounded; got {ii_pl}"
 
     def test_permutation_rejects_spurious_pair_under_independence(self):
-        """SB1/SB4: under the null where X1 ⊥ Y AND X2 ⊥ Y AND
-        (X1, X2) ⊥ Y, the permutation test should reject the spurious
-        pair (high p-value, low joint_dependence_confidence). Pairs
-        with confidence < 0.95 are dropped from recipes."""
+        """SB1/SB4: under the null where X1 ⊥ Y AND X2 ⊥ Y AND (X1, X2) ⊥ Y, the permutation test should reject the spurious pair (high p-value, low
+        joint_dependence_confidence). Pairs with confidence < 0.95 are dropped from recipes."""
         rng = np.random.default_rng(11)
         n = 600
         x1 = rng.integers(0, 4, n).astype(np.int32)
@@ -584,15 +552,12 @@ class TestOrchestratorEndToEnd:
             cfg=cfg,
             dtype=np.int32,
         )
-        # Permutation confirmation should reject the spurious pair --
-        # recipe list ends up empty.
+        # Permutation confirmation should reject the spurious pair -- recipe list ends up empty.
         assert state.recipes == [], f"Permutation should reject independent pair; got recipes {state.recipes}"
 
     def test_kway_greedy_finds_3way_xor_synergy(self):
-        """3-way XOR: y = x1 XOR x2 XOR x3. All 2-way marginals are ~0
-        AND all 2-way pair IIs are ~0; only the 3-way joint carries
-        signal. Greedy k-way expansion from any seed pair MUST extend
-        to the full (x1, x2, x3) triplet."""
+        """3-way XOR: y = x1 XOR x2 XOR x3. All 2-way marginals are ~0 AND all 2-way pair IIs are ~0; only the 3-way joint carries signal. Greedy k-way expansion from any
+        seed pair MUST extend to the full (x1, x2, x3) triplet."""
         rng = np.random.default_rng(13)
         n = 2500
         x1 = rng.integers(0, 2, n).astype(np.int32)
@@ -631,8 +596,7 @@ class TestOrchestratorEndToEnd:
             cfg=cfg,
             dtype=np.int32,
         )
-        # Pair survivors + at least one 3-way greedy result must include
-        # the {x1, x2, x3} triplet.
+        # Pair survivors + at least one 3-way greedy result must include the {x1, x2, x3} triplet.
         triplet_found = False
         for r in state.recipes:
             if r.extra.get("kway_order") == 3:
@@ -645,8 +609,7 @@ class TestOrchestratorEndToEnd:
 
     def test_kway_recipe_replay_chain_works(self):
         """D3: k-way recipes ship a chained-lookup payload so they
-        replay correctly on test data. The chain replicates the
-        ``merge_vars`` semantics step-by-step."""
+        replay correctly on test data. The chain replicates the ``merge_vars`` semantics step-by-step."""
         rng = np.random.default_rng(31)
         n = 1500
         x1 = rng.integers(0, 2, n).astype(np.int32)
@@ -696,8 +659,7 @@ class TestOrchestratorEndToEnd:
         assert len(recipe.extra["chain_lookups"]) == 2  # k-1 = 2 for k=3
         assert len(recipe.extra["chain_nuniqs"]) == 2
 
-        # Replay the recipe on a disjoint test dataset and verify it
-        # produces the same encoding as merge_vars on the test rows.
+        # Replay the recipe on a disjoint test dataset and verify it produces the same encoding as merge_vars on the test rows.
         from mlframe.feature_selection.filters.engineered_recipes import apply_recipe
 
         rng2 = np.random.default_rng(99)
@@ -708,8 +670,7 @@ class TestOrchestratorEndToEnd:
         df_te = pd.DataFrame({"x1": x1_te, "x2": x2_te, "x3": x3_te})
         replayed = apply_recipe(recipe, df_te)
         assert replayed.shape == (n_te,)
-        # Each unique (x1, x2, x3) tuple must map to the same class for
-        # all test rows -- the encoding is deterministic by construction
+        # Each unique (x1, x2, x3) tuple must map to the same class for all test rows -- the encoding is deterministic by construction
         tuple_to_class: dict = {}
         for row in range(n_te):
             key = (int(x1_te[row]), int(x2_te[row]), int(x3_te[row]))
@@ -724,20 +685,15 @@ class TestOrchestratorEndToEnd:
 
     def test_kfold_stability_drops_unstable_pair(self):
         """E6: a pair whose signal is concentrated in 1-2 folds (rest
-        are noise) should fail K-fold stability prevalence. Construct
-        a dataset where the (x1, x2) synergy holds on 40% of rows --
-        full-data II clears the floor (so the pair enters the K-fold
-        check), but only 2 of 5 folds carry the signal -- prevalence
-        0.4 < 0.6 (default) -> drop."""
+        are noise) should fail K-fold stability prevalence. Construct a dataset where the (x1, x2) synergy holds on 40% of rows -- full-data II clears the floor (so the
+        pair enters the K-fold check), but only 2 of 5 folds carry the signal -- prevalence 0.4 < 0.6 (default) -> drop."""
         rng = np.random.default_rng(7)
         n = 1500
         K = 5
         x1 = rng.integers(0, 2, n).astype(np.int32)
         x2 = rng.integers(0, 2, n).astype(np.int32)
-        # Folds via ``arange(n) % K`` interleave -- to concentrate signal
-        # in folds {0, 1}, signal-bearing rows have ``row % K in {0, 1}``;
-        # other rows have y independent of (x1, x2). Signal touches 2/5
-        # of folds -> prevalence 0.4 < 0.6 floor -> drop.
+        # Folds via ``arange(n) % K`` interleave -- to concentrate signal in folds {0, 1}, signal-bearing rows have ``row % K in {0, 1}``; other rows have y independent
+        # of (x1, x2). Signal touches 2/5 of folds -> prevalence 0.4 < 0.6 floor -> drop.
         fold_residue = np.arange(n) % K
         signal_mask = fold_residue < 2
         y = np.empty(n, dtype=np.int32)
@@ -781,8 +737,7 @@ class TestOrchestratorEndToEnd:
         assert state.recipes == [], f"K-fold stability should drop unstable pair; got {state.recipes}, per-fold II={list(state.ii_stability.values())}"
 
     def test_kfold_stability_keeps_consistent_xor(self, xor_fixture):
-        """Counter-test: a TRUE XOR signal (consistent across all rows)
-        survives K-fold stability with high prevalence."""
+        """Counter-test: a TRUE XOR signal (consistent across all rows) survives K-fold stability with high prevalence."""
         cfg = CatFEConfig(
             enable=True,
             top_k_pairs=4,
@@ -809,17 +764,14 @@ class TestOrchestratorEndToEnd:
 
     def test_anti_redundancy_penalizes_pair_overlapping_with_selected(self):
         """E3: when ``anti_redundancy_beta > 0`` and ``selected_so_far``
-        contains a column highly correlated with the merged pair, the
-        pair's score is penalised. Construct a setting where pair
-        (x1, x2) has high II AND high correlation with selected z
-        (z = x1 effectively); beta=large pushes it below the floor."""
+        contains a column highly correlated with the merged pair, the pair's score is penalised. Construct a setting where pair (x1, x2) has high II AND high
+        correlation with selected z (z = x1 effectively); beta=large pushes it below the floor."""
         rng = np.random.default_rng(11)
         n = 1500
         x1 = rng.integers(0, 2, n).astype(np.int32)
         x2 = rng.integers(0, 2, n).astype(np.int32)
         y = (x1 ^ x2).astype(np.int32)
-        # z is an EXACT copy of x1 -- maximally redundant with anything
-        # involving x1.
+        # z is an EXACT copy of x1 -- maximally redundant with anything involving x1.
         z = x1.copy()
         data = np.column_stack([x1, x2, z, y]).astype(np.int32)
         nbins = np.array([2, 2, 2, 2], dtype=np.int64)
@@ -876,13 +828,11 @@ class TestOrchestratorEndToEnd:
             dtype=np.int32,
             selected_so_far=[2],  # z's column index in data
         )
-        # Heavy penalty drives the (x1, x2) pair's score below the
-        # II floor -- pair dropped.
+        # Heavy penalty drives the (x1, x2) pair's score below the II floor -- pair dropped.
         assert state_ar.recipes == [], f"Anti-redundancy with beta=5 against z=x1 should drop (x1,x2); got {state_ar.recipes}"
 
     def test_permutation_keeps_xor_synergy_pair(self, xor_fixture):
-        """Counter-test: a TRUE synergy pair (XOR) survives the
-        permutation confirmation."""
+        """Counter-test: a TRUE synergy pair (XOR) survives the permutation confirmation."""
         cfg = CatFEConfig(
             enable=True,
             top_k_pairs=4,
@@ -907,8 +857,7 @@ class TestOrchestratorEndToEnd:
 
     def test_conditional_permutation_null_runs_end_to_end(self, xor_fixture):
         """D1: ``permutation_null='conditional'`` exercises the
-        within-strata shuffle path. The XOR pair is detected via
-        II ranking (fp=0 skips the CI convergence check)."""
+        within-strata shuffle path. The XOR pair is detected via II ranking (fp=0 skips the CI convergence check)."""
         cfg = CatFEConfig(
             enable=True,
             top_k_pairs=4,
@@ -934,13 +883,10 @@ class TestOrchestratorEndToEnd:
 
     def test_conditional_permutation_rejects_pair_with_only_marginal_signal(self):
         """D1: when X1 has high MI(X1;Y) but X2 is independent given Y,
-        the joint-independence null would reject (joint MI is positive
-        due to X1 alone) -- but the CONDITIONAL null should NOT reject
-        because there's no real synergy beyond marginals.
+        the joint-independence null would reject (joint MI is positive due to X1 alone) -- but the CONDITIONAL null should NOT reject because there's no real synergy
+        beyond marginals.
 
-        Construct y = x1 (X2 plays no role). Both nulls should agree
-        the pair has no synergy, but the conditional null is more
-        precise about WHY."""
+        Construct y = x1 (X2 plays no role). Both nulls should agree the pair has no synergy, but the conditional null is more precise about WHY."""
         rng = np.random.default_rng(17)
         n = 1500
         x1 = rng.integers(0, 4, n).astype(np.int32)
@@ -980,8 +926,7 @@ class TestOrchestratorEndToEnd:
         assert state.recipes == [], f"Conditional null should drop pair with no synergy beyond marginals; got {state.recipes}"
 
     def test_recipes_are_picklable(self, xor_fixture):
-        """Recipes from cat-FE survive pickle round-trip (same as
-        numeric FE recipes)."""
+        """Recipes from cat-FE survive pickle round-trip (same as numeric FE recipes)."""
         import pickle  # nosec B403 -- test-only local pickle round-trip, never untrusted/network data
 
         cfg = CatFEConfig(

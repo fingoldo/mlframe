@@ -1,10 +1,7 @@
-"""RESIDENT UPLOAD (wave 10, 2026-07-13): ``_count_nfailed_joint_indep_cupy`` (the GPU permutation-null
-counter for cat-FE pair confirmation) previously re-uploaded the FIT-CONSTANT target ``classes_y``/
-``freqs_y`` via raw ``cp.asarray`` on EVERY survivor pair of ``_confirm_pairs_via_permutation``'s
-confirmation loop. The per-pair operands (``classes_pair``/``classes_x1``/``classes_x2``/
-``freqs_pair``/``freqs_x1``/``freqs_x2``) genuinely vary every call and stay raw uploads;
-``classes_y``/``freqs_y`` now route through ``resident_operand`` under roles ``cat_confirm_y`` /
-``cat_confirm_freqs_y``.
+"""RESIDENT UPLOAD (wave 10, 2026-07-13): ``_count_nfailed_joint_indep_cupy`` (the GPU permutation-null counter for cat-FE pair confirmation) previously
+re-uploaded the FIT-CONSTANT target ``classes_y``/ ``freqs_y`` via raw ``cp.asarray`` on EVERY survivor pair of ``_confirm_pairs_via_permutation``'s
+confirmation loop. The per-pair operands (``classes_pair``/``classes_x1``/``classes_x2``/ ``freqs_pair``/``freqs_x1``/``freqs_x2``) genuinely vary every call
+and stay raw uploads; ``classes_y``/``freqs_y`` now route through ``resident_operand`` under roles ``cat_confirm_y`` / ``cat_confirm_freqs_y``.
 
 Skips when cupy is unavailable (CI without a GPU)."""
 
@@ -81,9 +78,8 @@ def test_ycodes_dedup_across_survivor_pairs(monkeypatch):
 
 
 def test_bit_identical_vs_resident_cache_disabled(monkeypatch):
-    """MLFRAME_FE_RESIDENT_OPERANDS=0 reproduces the EXACT pre-fix raw-upload behavior for classes_y /
-    freqs_y. Same base_seed -> same permutation stream on the SAME GPU kernel either way, so the failure
-    count must be identical regardless of whether the upload was cached."""
+    """MLFRAME_FE_RESIDENT_OPERANDS=0 reproduces the EXACT pre-fix raw-upload behavior for classes_y / freqs_y. Same base_seed -> same permutation stream on the SAME
+    GPU kernel either way, so the failure count must be identical regardless of whether the upload was cached."""
     n, k_y = 4000, 3
     rng = np.random.default_rng(2)
     classes_y = rng.integers(0, k_y, size=n).astype(np.int64)

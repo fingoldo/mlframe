@@ -1,6 +1,5 @@
-"""REPORTING_B-9 (2026-08-05 audit): ``_is_binary_score`` guarded its label check on the pre-NaN-filter
-``yt.size`` rather than the post-filter size. For an all-NaN ``y_true``, ``np.all(np.isin([], (0, 1)))`` is
-vacuously True, so ``label_ok=True`` was wrongly reported for a target carrying zero real label
+"""REPORTING_B-9 (2026-08-05 audit): ``_is_binary_score`` guarded its label check on the pre-NaN-filter ``yt.size`` rather than the post-filter size. For an
+all-NaN ``y_true``, ``np.all(np.isin([], (0, 1)))`` is vacuously True, so ``label_ok=True`` was wrongly reported for a target carrying zero real label
 information, instead of the intended False.
 """
 

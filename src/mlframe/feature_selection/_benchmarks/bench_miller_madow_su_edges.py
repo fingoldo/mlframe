@@ -1,28 +1,20 @@
 """Benchmark: does Miller-Madow debiasing of the SU edge reduce over-clustering
-of high-cardinality features? (audit dcd-core-5 / integration-defaults-8 /
-friend-graph-2 / shap-proxy-clustering-1).
+of high-cardinality features? (audit dcd-core-5 / integration-defaults-8 / friend-graph-2 / shap-proxy-clustering-1).
 
-Raw plug-in SU = 2*(H_a + H_b - H_ab)/(H_a + H_b). Plug-in entropy is biased
-LOW, and H_ab (k_a*k_b bins) is biased most -> MI over-estimated -> SU
-over-estimated -> a fixed tau (0.7) spuriously links INDEPENDENT high-cardinality
-pairs. Miller-Madow adds (k-1)/(2n) per entropy, correcting H_ab most -> SU down
-for high-card independent pairs, while a genuine near-duplicate (which really
-shares information) keeps a high SU.
+Raw plug-in SU = 2*(H_a + H_b - H_ab)/(H_a + H_b). Plug-in entropy is biased LOW, and H_ab (k_a*k_b bins) is biased most -> MI over-estimated -> SU
+over-estimated -> a fixed tau (0.7) spuriously links INDEPENDENT high-cardinality pairs. Miller-Madow adds (k-1)/(2n) per entropy, correcting H_ab most -> SU
+down for high-card independent pairs, while a genuine near-duplicate (which really shares information) keeps a high SU.
 
 We compute SU both ways (raw vs MM) for:
   (1) a genuine redundant pair (b = a with 10% flips)   -> should stay HIGH
   (2) an INDEPENDENT high-cardinality pair               -> raw inflated, MM low
-across cardinalities and n, and report how often each crosses tau=0.7.
-Standalone (uses info_theory primitives) so we decide BEFORE wiring it in.
+across cardinalities and n, and report how often each crosses tau=0.7. Standalone (uses info_theory primitives) so we decide BEFORE wiring it in.
 
 RESULT (2026-06-03): NO ACTIONABLE WIN -> do NOT wire MM into the SU/MI edges.
-At realistic settings (DCD caps binning at ~10 bins; n>=1500) independent
-high-cardinality pairs already score SU 0.002-0.028, FAR below tau=0.7 -- there
-is no over-clustering to fix. MM only shaves ~0.01 off true-redundancy SU
-(harmless) but corrects nothing. The plug-in bias only bites at cardinality
->> n which binning prevents, and the friend-graph edge already carries a
-cardinality-aware G-test floor (edge_significance*(na-1)(nb-1)/(2n)). Shipping
-MM here would be a risky no-value change.
+At realistic settings (DCD caps binning at ~10 bins; n>=1500) independent high-cardinality pairs already score SU 0.002-0.028, FAR below tau=0.7 -- there is no
+over-clustering to fix. MM only shaves ~0.01 off true-redundancy SU (harmless) but corrects nothing. The plug-in bias only bites at cardinality >> n which
+binning prevents, and the friend-graph edge already carries a cardinality-aware G-test floor (edge_significance*(na-1)(nb-1)/(2n)). Shipping MM here would be a
+risky no-value change.
 """
 from __future__ import annotations
 

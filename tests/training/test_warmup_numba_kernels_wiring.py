@@ -1,19 +1,13 @@
-"""Regression sensor: ``_warmup_numba_kernels()`` MUST call
-``mlframe.metrics.core.prewarm_numba_cache()`` to pre-compile the
-metric / calibration / classification-report kernel chain.
+"""Regression sensor: ``_warmup_numba_kernels()`` MUST call ``mlframe.metrics.core.prewarm_numba_cache()`` to pre-compile the metric / calibration /
+classification-report kernel chain.
 
-Pre-fix the suite's warmup path only warmed the dummy_baselines
-bootstrap kernels (RMSE / MAE / log-loss). Fast_calibration_report's
-~15 inner kernels JIT-compiled LAZILY inside report_probabilistic_model_perf
-on the first binary_classification fit, charging 10-16s of compile cost
-to the training-phase profile. The 500k binary_classification x lgb
-fuzz profile 2026-05-19 measured this as 27.2s cold vs 10.1s warm on
-the SAME combo + seed -- the 17.1s delta sat entirely in
-``numba.dispatcher._compile_for_args`` under fast_calibration_report.
+Pre-fix the suite's warmup path only warmed the dummy_baselines bootstrap kernels (RMSE / MAE / log-loss). Fast_calibration_report's ~15 inner kernels
+JIT-compiled LAZILY inside report_probabilistic_model_perf on the first binary_classification fit, charging 10-16s of compile cost to the training-phase
+profile. The 500k binary_classification x lgb fuzz profile 2026-05-19 measured this as 27.2s cold vs 10.1s warm on the SAME combo + seed -- the 17.1s delta sat
+entirely in ``numba.dispatcher._compile_for_args`` under fast_calibration_report.
 
-This sensor pins the wiring by replacing prewarm_numba_cache with a
-counter and asserting _warmup_numba_kernels() bumped it. A regression
-that drops the import + call would fail by leaving the counter at 0.
+This sensor pins the wiring by replacing prewarm_numba_cache with a counter and asserting _warmup_numba_kernels() bumped it. A regression that drops the
+import + call would fail by leaving the counter at 0.
 """
 
 from __future__ import annotations
@@ -23,23 +17,19 @@ import pytest
 
 
 def test_warmup_numba_kernels_calls_prewarm_metric_cache(monkeypatch):
-    """The suite's warmup must trigger BOTH the dummy_baselines bootstrap
-    kernels AND the metric / calibration kernel chain. A regression that
-    drops the ``from ..metrics.core import prewarm_numba_cache`` import
-    or its invocation would fail here."""
+    """The suite's warmup must trigger BOTH the dummy_baselines bootstrap kernels AND the metric / calibration kernel chain. A regression that drops the ``from
+    ..metrics.core import prewarm_numba_cache`` import or its invocation would fail here."""
     pytest.importorskip("numba")
 
-    # Replace the metric prewarm BEFORE _warmup_numba_kernels imports it
-    # (the import is local to the warmup function body so monkeypatching
-    # the module attribute reaches the call site).
+    # Replace the metric prewarm BEFORE _warmup_numba_kernels imports it (the import is local to the warmup function body so monkeypatching the module attribute
+    # reaches the call site).
     seen = {"count": 0}
 
     def _spy_prewarm(*args, **kwargs):
         """Counts invocations in place of the real prewarm_numba_cache call.
 
-        Accepts whatever the caller passes: the contract pinned here is THAT the metric chain is warmed,
-        not which knobs the suite forwards (it now forwards a heavy-lib gate alongside the FS one), and a
-        signature mismatch would be swallowed by the caller's broad except and read as "never called"."""
+        Accepts whatever the caller passes: the contract pinned here is THAT the metric chain is warmed, not which knobs the suite forwards (it now forwards a heavy-lib
+        gate alongside the FS one), and a signature mismatch would be swallowed by the caller's broad except and read as "never called"."""
         seen["count"] += 1
         seen["kwargs"] = dict(kwargs)
 
@@ -61,9 +51,8 @@ def test_warmup_numba_kernels_calls_prewarm_metric_cache(monkeypatch):
 
 
 def test_warmup_numba_kernels_survives_metric_prewarm_failure(monkeypatch):
-    """If the metric prewarm raises (numba runtime hiccup / stale .nbc /
-    library upgrade), _warmup_numba_kernels must NOT propagate the
-    exception -- the suite continues with lazy compile as the fallback.
+    """If the metric prewarm raises (numba runtime hiccup / stale .nbc / library upgrade), _warmup_numba_kernels must NOT propagate the exception -- the suite
+    continues with lazy compile as the fallback.
     """
     pytest.importorskip("numba")
 

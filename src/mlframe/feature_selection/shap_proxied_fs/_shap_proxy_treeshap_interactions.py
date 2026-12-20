@@ -1,39 +1,34 @@
 """Fast custom path-dependent TreeSHAP *interaction* values (sample-parallel numba).
 
-Companion to ``_shap_proxy_treeshap`` (main-effect TreeSHAP). This module computes the (n, P, P)
-SHAP interaction tensor that ``shap.TreeExplainer.shap_interaction_values`` produces, but with the
-self-contained numba kernel that already powers the main-effect path - avoiding the painfully slow
-``shap`` Python/Cython interaction call on wide proxy widths.
+Companion to ``_shap_proxy_treeshap`` (main-effect TreeSHAP). This module computes the (n, P, P) SHAP interaction tensor that
+``shap.TreeExplainer.shap_interaction_values`` produces, but with the self-contained numba kernel that already powers the main-effect path - avoiding the
+painfully slow ``shap`` Python/Cython interaction call on wide proxy widths.
 
-Algorithm (Lundberg's interaction extension - the same recurrence the reference shap C++
-``tree_shap_recursive`` uses with its ``condition`` / ``condition_feature`` / ``condition_fraction``
-parameters, Algorithm 2 of "Consistent Individualized Feature Attribution for Tree Ensembles"):
+Algorithm (Lundberg's interaction extension - the same recurrence the reference shap C++ ``tree_shap_recursive`` uses with its ``condition`` /
+``condition_feature`` / ``condition_fraction`` parameters, Algorithm 2 of "Consistent Individualized Feature Attribution for Tree Ensembles"):
 
   * The OFF-DIAGONAL ``Phi_ij`` (i != j) is HALF the change in feature ``i``'s attribution caused by
     conditioning on feature ``j``:  ``Phi_ij = (phi_i|j_on - phi_i|j_off) / 2``.
   * A conditioned pass forces feature ``j`` onto a fixed branch. At a split on ``j`` the path is NOT
     extended with ``j`` (so ``j`` never receives attribution in that pass) and the ``condition_fraction``
     carried to the children encodes the forcing:  for ``condition > 0`` (forced "on") the cold child
-    gets ``condition_fraction = 0`` (pruned) and the hot child keeps the full fraction; for
-    ``condition < 0`` (forced "off") both children's fractions are multiplied by their cover ratio.
-    The leaf attribution is scaled by the surviving ``condition_fraction``.
+    gets ``condition_fraction = 0`` (pruned) and the hot child keeps the full fraction; for ``condition < 0`` (forced "off") both children's fractions are
+    multiplied by their cover ratio. The leaf attribution is scaled by the surviving ``condition_fraction``.
   * The DIAGONAL ``Phi_ii`` is the residual main effect:  ``Phi_ii = phi_i - sum_{j != i} Phi_ij``,
     which makes the row-sum identity ``sum_k Phi_ik == phi_i`` hold by construction.
 
-Per tree we run ONE unconditioned scan (the main effect ``phi``) plus, for each feature ``j`` that
-actually splits in the ensemble, TWO conditioned scans (on/off). The kernel is parallel over samples;
-the per-sample work loops trees x conditioning-features, so the cost is
-``O(n * n_trees * depth * n_split_feats)`` rather than ``O(n * P^2)`` blindly.
+Per tree we run ONE unconditioned scan (the main effect ``phi``) plus, for each feature ``j`` that actually splits in the ensemble, TWO conditioned scans
+(on/off). The kernel is parallel over samples; the per-sample work loops trees x conditioning-features, so the cost is ``O(n * n_trees * depth *
+n_split_feats)`` rather than ``O(n * P^2)`` blindly.
 
 The output ``Phi`` (n, P, P) is in margin / log-odds space and satisfies, numerically:
   * EXACT symmetry  ``Phi_ij == Phi_ji``  (the off-diagonal is symmetrised before the diagonal fill),
   * row-sum identity ``sum_k Phi_ik == phi_i`` (the main-effect SHAP value from the existing kernel),
   * parity with ``shap.TreeExplainer.shap_interaction_values`` to ~1e-4 (see the parity test).
 
-Scope mirrors the main-effect kernel: xgboost ``XGBRegressor`` / binary ``XGBClassifier`` via the
-shared ``extract_ensemble``; unsupported models fall back to the ``shap`` library in the caller.
-ALL kernel versions are kept (this is a NEW kernel; the main-effect one in ``_shap_proxy_treeshap`` is
-untouched) so we can re-bench per HW.
+Scope mirrors the main-effect kernel: xgboost ``XGBRegressor`` / binary ``XGBClassifier`` via the shared ``extract_ensemble``; unsupported models fall back to
+the ``shap`` library in the caller. ALL kernel versions are kept (this is a NEW kernel; the main-effect one in ``_shap_proxy_treeshap`` is untouched) so we can
+re-bench per HW.
 """
 
 from __future__ import annotations
@@ -65,15 +60,13 @@ def _treeshap_one_tree_conditioned(
 ):
     """Iterative path-dependent TreeSHAP scan for one tree, optionally CONDITIONED on a feature.
 
-    Mirrors the reference shap C++ ``tree_shap_recursive`` frame for frame (explicit DFS stack because
-    numba miscompiles recursion under parallel=True+cache=True, as in the main-effect kernel). Each
-    frame carries the incoming (node, level, unique_depth, zero_frac, one_frac, parent_feature_index,
-    condition_fraction); ``level`` selects the path window so siblings start from the same prefix.
+    Mirrors the reference shap C++ ``tree_shap_recursive`` frame for frame (explicit DFS stack because numba miscompiles recursion under parallel=True+cache=True,
+    as in the main-effect kernel). Each frame carries the incoming (node, level, unique_depth, zero_frac, one_frac, parent_feature_index, condition_fraction);
+    ``level`` selects the path window so siblings start from the same prefix.
 
-    ``condition == 0``: ordinary TreeSHAP -> accumulates the main effect ``phi`` (matches the kernel in
-    ``_shap_proxy_treeshap``). ``condition == +1`` forces ``condition_feature`` "on"; ``-1`` forces it
-    "off". Conditioning skips EXTEND of the conditioned feature, splits the ``condition_fraction`` per
-    the reference, and scales the leaf attribution by the surviving fraction."""
+    ``condition == 0``: ordinary TreeSHAP -> accumulates the main effect ``phi`` (matches the kernel in ``_shap_proxy_treeshap``). ``condition == +1`` forces
+    ``condition_feature`` "on"; ``-1`` forces it "off". Conditioning skips EXTEND of the conditioned feature, splits the ``condition_fraction`` per the reference,
+    and scales the leaf attribution by the surviving fraction."""
     sp = 0
     st_node[sp] = root
     st_level[sp] = 0
@@ -98,10 +91,9 @@ def _treeshap_one_tree_conditioned(
         if cond_frac == 0.0:
             continue  # no weight reaches us (the pruned conditioned branch)
 
-        # Copy the parent's path prefix into this level's window, then (maybe) EXTEND. We copy
-        # ``unique_depth + 1`` entries to mirror the reference ``std::copy(.., parent + unique_depth + 1)``
-        # so that when EXTEND is SKIPPED (the conditioned feature) the slot at ``unique_depth`` keeps the
-        # parent's value instead of stale window data from an earlier sibling frame.
+        # Copy the parent's path prefix into this level's window, then (maybe) EXTEND. We copy ``unique_depth + 1`` entries to mirror the reference ``std::copy(..,
+        # parent + unique_depth + 1)`` so that when EXTEND is SKIPPED (the conditioned feature) the slot at ``unique_depth`` keeps the parent's value instead of stale
+        # window data from an earlier sibling frame.
         if level > 0:
             poff = (level - 1) * width
             for k in range(unique_depth + 1):
@@ -193,9 +185,8 @@ def _interaction_batch(
 ):
     """Fill ``Phi`` (n, P, P) and ``phi_main`` (n, P), parallel over rows. Excludes the base offset.
 
-    ``tree_feat_idx[tree_feat_ptr[t]:tree_feat_ptr[t + 1]]`` are the distinct split features of tree ``t``
-    (CSR): the only features that need conditioning passes on that tree, and the only ones it attributes to.
-    For each such feature ``j`` we run an on-pass and an off-pass of tree ``t``; ``Phi[:, i, j]`` for i != j
+    ``tree_feat_idx[tree_feat_ptr[t]:tree_feat_ptr[t + 1]]`` are the distinct split features of tree ``t`` (CSR): the only features that need conditioning passes on
+    that tree, and the only ones it attributes to. For each such feature ``j`` we run an on-pass and an off-pass of tree ``t``; ``Phi[:, i, j]`` for i != j
     accumulates half their difference over trees. The diagonal is filled afterwards from the row-sum identity."""
     n = X.shape[0]
     n_trees = tree_roots.shape[0]
@@ -244,10 +235,9 @@ def _interaction_batch(
         for p in range(P):
             phi_main[i, p] = phi_unc[p]
 
-        # Conditioning passes, PER TREE and only over that tree's own split features. A tree that never splits
-        # on ``j`` gives bit-identical on/off scans (the condition never fires), so conditioning every tree on
-        # every ensemble-wide split feature spent most of its time computing exact zeros. Likewise a tree only
-        # attributes to features on its own paths, so accumulating/clearing touches just those entries.
+        # Conditioning passes, PER TREE and only over that tree's own split features. A tree that never splits on ``j`` gives bit-identical on/off scans (the condition
+        # never fires), so conditioning every tree on every ensemble-wide split feature spent most of its time computing exact zeros. Likewise a tree only attributes to
+        # features on its own paths, so accumulating/clearing touches just those entries.
         for t in range(n_trees):
             f0 = tree_feat_ptr[t]
             f1 = tree_feat_ptr[t + 1]
@@ -311,10 +301,9 @@ def _per_tree_split_features(ensemble):
 def interaction_tensor_numba(ensemble: TreeEnsemble, X: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
     """Run the numba path-dependent TreeSHAP interaction kernel.
 
-    Returns ``(Phi, phi, base)`` where ``Phi`` is (n, P, P) double-precision interaction values in margin /
-    log-odds space, ``phi`` is the (n, P) main-effect SHAP (== ``Phi.sum(axis=2)``, the row-sum
-    identity), and ``base`` is the ensemble intercept so ``base + Phi.sum((1,2)) == model margin``.
-    The off-diagonal is symmetrised inside the kernel so the exact symmetry invariant holds.
+    Returns ``(Phi, phi, base)`` where ``Phi`` is (n, P, P) double-precision interaction values in margin / log-odds space, ``phi`` is the (n, P) main-effect SHAP
+    (== ``Phi.sum(axis=2)``, the row-sum identity), and ``base`` is the ensemble intercept so ``base + Phi.sum((1,2)) == model margin``. The off-diagonal is
+    symmetrised inside the kernel so the exact symmetry invariant holds.
     """
     from mlframe.feature_selection.shap_proxied_fs._shap_proxy_treeshap_interactions_table import interaction_tensor_table
 

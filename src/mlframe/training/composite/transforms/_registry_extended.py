@@ -6,18 +6,15 @@ Builds the ``_TRANSFORMS_REGISTRY`` dict mapping transform name -> :class:`Trans
 
 Imported by the parent AFTER all four functional siblings load (init-order matters: the registry literal references every per-transform function by binding-resolution at module-import time).
 
-Bound back into the parent's namespace via re-export at the parent's
-module bottom so historical
-``from mlframe.training.composite_transforms import _TRANSFORMS_REGISTRY`` resolves.
+Bound back into the parent's namespace via re-export at the parent's module bottom so historical ``from mlframe.training.composite_transforms import
+_TRANSFORMS_REGISTRY`` resolves.
 """
 
 from __future__ import annotations
 
-# Parent's ``Transform`` dataclass + TAG_* sentinel constants live in
-# ``composite_transforms.py``, which imports this sibling at its bottom
-# AFTER defining Transform + the TAG constants. The static cycle is
-# whitelisted in ``tests/test_meta/test_no_import_cycles.py`` (same
-# pattern as ``_composite_transforms_linear`` / ``_nonlinear``).
+# Parent's ``Transform`` dataclass + TAG_* sentinel constants live in ``composite_transforms.py``, which imports this sibling at its bottom AFTER defining
+# Transform + the TAG constants. The static cycle is whitelisted in ``tests/test_meta/test_no_import_cycles.py`` (same pattern as ``_composite_transforms_linear``
+# / ``_nonlinear``).
 from ._transform_base import (
     TAG_EXTENDED,
     TAG_REGRESSION,

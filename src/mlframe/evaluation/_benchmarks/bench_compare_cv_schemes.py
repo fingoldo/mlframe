@@ -2,8 +2,7 @@
 
 Run: ``python -m mlframe.evaluation._benchmarks.bench_compare_cv_schemes``
 
-Cost is dominated by ``(n_folds_per_scheme * n_schemes) + 1`` model fits, inherent to the CV-comparison
-methodology.
+Cost is dominated by ``(n_folds_per_scheme * n_schemes) + 1`` model fits, inherent to the CV-comparison methodology.
 """
 from __future__ import annotations
 
@@ -35,8 +34,7 @@ def _run(n_rows: int, n_splits: int, significance_alpha: Optional[float] = None)
     kfold_splits = [(hist_idx[tr], hist_idx[te]) for tr, te in KFold(n_splits, shuffle=True, random_state=0).split(hist_idx)]
     schemes: Dict[str, Iterable[Tuple[np.ndarray, np.ndarray]]] = {"kfold": kfold_splits}
     if significance_alpha is not None:
-        # A second scheme (different random_state) is required for the significance path to have anything to
-        # pair-test the point-estimate winner against.
+        # A second scheme (different random_state) is required for the significance path to have anything to pair-test the point-estimate winner against.
         kfold_splits_b = [(hist_idx[tr], hist_idx[te]) for tr, te in KFold(n_splits, shuffle=True, random_state=1).split(hist_idx)]
         schemes["kfold_b"] = kfold_splits_b
 

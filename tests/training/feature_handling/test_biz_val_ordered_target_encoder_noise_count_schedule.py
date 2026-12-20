@@ -1,14 +1,12 @@
 """biz_value test for ``ordered_target_encode``'s ``noise_count_halflife`` count-decayed noise schedule.
 
 Source: bestpractice_coursera-how-to-win-notes.md regularized-target-encoding entry. The pre-existing
-``noise_std`` applies the SAME relative noise magnitude to every training row regardless of how many prior
-observations that row's category has already accumulated -- but a category's expanding-mean statistic is a
-noisy point estimate only while its running count is small; once a category has many prior observations the
-expanding mean is already stable and constant-magnitude noise over-regularizes it for no reason. This test
-proves a count-decayed noise schedule (heavy noise on low-count rows, tapering as running count grows) beats
-constant noise on a synthetic mixing very-low-count and very-high-count categories: it should shrink the
-overfitting gap on the low-count categories (like constant noise does) WITHOUT hurting the high-count
-categories' predictive fit as much as constant noise does.
+``noise_std`` applies the SAME relative noise magnitude to every training row regardless of how many prior observations that row's category has already
+accumulated -- but a category's expanding-mean statistic is a noisy point estimate only while its running count is small; once a category has many prior
+observations the expanding mean is already stable and constant-magnitude noise over-regularizes it for no reason. This test proves a count-decayed noise
+schedule (heavy noise on low-count rows, tapering as running count grows) beats constant noise on a synthetic mixing very-low-count and very-high-count
+categories: it should shrink the overfitting gap on the low-count categories (like constant noise does) WITHOUT hurting the high-count categories' predictive
+fit as much as constant noise does.
 """
 
 from __future__ import annotations
@@ -94,9 +92,8 @@ def test_ordered_target_encode_noise_count_halflife_none_is_bit_identical_to_omi
 
 def test_ordered_target_encode_noise_count_halflife_decays_toward_zero_noise_for_high_count_rows():
     """Effective noise decays to ~0 at high running counts (seed-independent tail) while staying nonzero early."""
-    # A single category seen many times in a row with a constant NONZERO target: the unnoised expanding mean
-    # converges to that constant quickly, so any residual spread in the noised encoding at high running counts
-    # is entirely due to the multiplicative noise term -- which should shrink toward zero as the schedule decays.
+    # A single category seen many times in a row with a constant NONZERO target: the unnoised expanding mean converges to that constant quickly, so any residual
+    # spread in the noised encoding at high running counts is entirely due to the multiplicative noise term -- which should shrink toward zero as the schedule decays.
     n = 500
     cats = np.zeros(n, dtype=int)
     order = np.arange(n)

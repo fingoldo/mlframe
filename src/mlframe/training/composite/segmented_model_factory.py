@@ -1,15 +1,13 @@
 """``SegmentedModelFactory``: one model per (cross of) segment keys, with incremental add/remove lifecycle.
 
 Source: NASA Airport Configuration 1st place -- 120 separate CatBoost models trained per
-(airport x lookahead-horizon) instead of one global model with airport as a categorical feature; the global
-approach was discarded as too expensive and fragile to entity churn (a new/dropped airport shouldn't force
-retraining every other airport's model).
+(airport x lookahead-horizon) instead of one global model with airport as a categorical feature; the global approach was discarded as too expensive and fragile
+to entity churn (a new/dropped airport shouldn't force retraining every other airport's model).
 
-Distinct from :class:`RegimeSplitEnsemble` (this session's earlier addition): that class routes by a
-CONTINUOUS/COMPUTED ``regime_fn(X)`` (e.g. a rolling trend sign), requires a full refit of every segment
-whenever anything changes, and has no notion of segment identity beyond the label itself. This class instead
-segments by an EXPLICIT categorical key (or cross of keys, e.g. ``["airport", "horizon"]``, matching the
-source's per-entity-per-horizon grid), and is built around a segment LIFECYCLE: :meth:`add_segment` /
+Distinct from :class:`RegimeSplitEnsemble` (this session's earlier addition): that class routes by a CONTINUOUS/COMPUTED ``regime_fn(X)`` (e.g. a rolling trend
+sign), requires a full refit of every segment whenever anything changes, and has no notion of segment identity beyond the label itself. This class instead
+segments by an EXPLICIT categorical key (or cross of keys, e.g. ``["airport", "horizon"]``, matching the source's per-entity-per-horizon grid), and is built
+around a segment LIFECYCLE: :meth:`add_segment` /
 :meth:`update_segment` / :meth:`remove_segment` touch exactly ONE segment's model, leaving every other
 segment's fitted model untouched (same object, not refit) -- directly the "add/remove without retraining the
 whole set" resilience to entity churn the source technique was built for.
@@ -32,9 +30,8 @@ def _as_tuple(key: Any) -> Tuple[Any, ...]:
 
 
 def _group_positions(X: pd.DataFrame, segment_keys: Sequence[str]) -> Dict[Tuple[Any, ...], np.ndarray]:
-    """One ``groupby`` call (hash-based, O(n)) instead of a Python ``iterrows`` loop building per-row tuples
-    plus one O(n) boolean-mask scan per segment (O(n_segments * n) total) -- see the module docstring's
-    perf note. ``.indices`` gives positional (``iloc``-compatible) row indices per group key."""
+    """One ``groupby`` call (hash-based, O(n)) instead of a Python ``iterrows`` loop building per-row tuples plus one O(n) boolean-mask scan per segment
+    (O(n_segments * n) total) -- see the module docstring's perf note. ``.indices`` gives positional (``iloc``-compatible) row indices per group key."""
     return {_as_tuple(key): idx for key, idx in X.groupby(list(segment_keys), sort=False).indices.items()}
 
 
@@ -44,32 +41,26 @@ class SegmentedModelFactory(RegressorMixin, BaseEstimator):
     Parameters
     ----------
     estimator_factory
-        Zero-arg callable returning a fresh unfitted estimator, used as the default for every segment
-        (overridable per-segment via ``hpo_search_fn``).
+        Zero-arg callable returning a fresh unfitted estimator, used as the default for every segment (overridable per-segment via ``hpo_search_fn``).
     segment_keys
         Column name(s) whose cross defines a segment (e.g. ``["airport", "horizon"]``). A single-column list
         gives one model per distinct value; multiple columns give one model per distinct COMBINATION.
     hpo_search_fn
-        Optional ``callable(X_segment, y_segment) -> fitted_estimator``, called instead of
-        ``estimator_factory().fit(...)`` for per-segment hyperparameter search. Falls back to the plain
-        factory when None.
+        Optional ``callable(X_segment, y_segment) -> fitted_estimator``, called instead of ``estimator_factory().fit(...)`` for per-segment hyperparameter search. Falls
+        back to the plain factory when None.
     min_segment_rows
         Segments with fewer than this many rows are skipped (their rows fall back to ``global_model_`` at
         predict time) -- avoids fitting a near-data-free model for a rarely-seen segment combination.
     shrinkage_min_rows
-        Opt-in hierarchical-shrinkage fallback (default ``None`` = disabled, behavior bit-identical to the
-        plain skip-or-global-fallback above). When set, segments with ``min_segment_rows <= rows <
-        shrinkage_min_rows`` still get their own fitted model (there IS signal, just not enough to trust
-        alone), but predictions are partially pooled with a coarser fallback model via an empirical-Bayes
-        weight ``w = rows / (rows + shrinkage_k)`` -- ``w * segment_pred + (1 - w) * fallback_pred``. Tiny
-        segments (few rows) lean on the fallback; well-populated ones (many rows) lean on their own fit.
-        Segments below ``min_segment_rows`` are still skipped entirely and route straight to the fallback,
-        same as the non-shrinkage path. Must be ``>= min_segment_rows`` when set.
+        Opt-in hierarchical-shrinkage fallback (default ``None`` = disabled, behavior bit-identical to the plain skip-or-global-fallback above). When set, segments with
+        ``min_segment_rows <= rows < shrinkage_min_rows`` still get their own fitted model (there IS signal, just not enough to trust alone), but predictions are
+        partially pooled with a coarser fallback model via an empirical-Bayes weight ``w = rows / (rows + shrinkage_k)`` -- ``w * segment_pred + (1 - w) *
+        fallback_pred``. Tiny segments (few rows) lean on the fallback; well-populated ones (many rows) lean on their own fit. Segments below ``min_segment_rows`` are
+        still skipped entirely and route straight to the fallback, same as the non-shrinkage path. Must be ``>= min_segment_rows`` when set.
     shrinkage_parent_keys
-        The coarser segment-key subset the fallback model is fit on (e.g. ``["airport"]`` when
-        ``segment_keys=["airport", "horizon"]`` -- pools across horizons within an airport). Must be a
-        proper subset of ``segment_keys``. Defaults to ``None``, meaning the fallback is ``global_model_``
-        (pooling across ALL rows) -- only meaningful when ``shrinkage_min_rows`` is also set.
+        The coarser segment-key subset the fallback model is fit on (e.g. ``["airport"]`` when ``segment_keys=["airport", "horizon"]`` -- pools across horizons within
+        an airport). Must be a proper subset of ``segment_keys``. Defaults to ``None``, meaning the fallback is ``global_model_`` (pooling across ALL rows) -- only
+        meaningful when ``shrinkage_min_rows`` is also set.
     shrinkage_k
         Smoothing constant in the pooling weight above; larger ``shrinkage_k`` pools more aggressively
         toward the fallback for a given row count. Only used when ``shrinkage_min_rows`` is set.
@@ -79,9 +70,8 @@ class SegmentedModelFactory(RegressorMixin, BaseEstimator):
     segment_models_
         ``{segment_key_tuple: fitted estimator}``.
     global_model_
-        Fallback model fit on ALL rows, used for segments unseen at fit time, skipped via
-        ``min_segment_rows``, or (when shrinkage is enabled with no ``shrinkage_parent_keys``) blended in
-        for undersized segments.
+        Fallback model fit on ALL rows, used for segments unseen at fit time, skipped via ``min_segment_rows``, or (when shrinkage is enabled with no
+        ``shrinkage_parent_keys``) blended in for undersized segments.
     parent_models_
         ``{parent_key_tuple: fitted estimator}``, one per distinct value of ``shrinkage_parent_keys``.
         Empty unless both ``shrinkage_min_rows`` and ``shrinkage_parent_keys`` are set.
@@ -162,9 +152,8 @@ class SegmentedModelFactory(RegressorMixin, BaseEstimator):
         return self
 
     def _fallback_predict(self, seg_key: Tuple[Any, ...], X_seg_features: Any) -> np.ndarray:
-        """Prediction from the coarser pooling model: the matching parent segment if configured and
-        present, else the global model -- used both for fully-skipped segments and as the pooling partner
-        for shrinkage-blended segments."""
+        """Prediction from the coarser pooling model: the matching parent segment if configured and present, else the global model -- used both for fully-skipped segments
+        and as the pooling partner for shrinkage-blended segments."""
         if self.shrinkage_parent_keys is not None:
             parent_model = self.parent_models_.get(self._parent_key_of(seg_key))
             if parent_model is not None:
@@ -211,9 +200,8 @@ class SegmentedModelFactory(RegressorMixin, BaseEstimator):
             if w is None:
                 out[idx] = seg_pred
             else:
-                # Partial pooling: undersized-but-fitted segment blended with its coarser fallback model,
-                # rather than either trusting a data-starved per-segment fit outright or discarding it
-                # entirely in favor of the fallback -- see class docstring.
+                # Partial pooling: undersized-but-fitted segment blended with its coarser fallback model, rather than either trusting a data-starved per-segment fit outright or
+                # discarding it entirely in favor of the fallback -- see class docstring.
                 fallback_pred = self._fallback_predict(seg_key, X_seg)
                 out[idx] = w * seg_pred + (1.0 - w) * fallback_pred
             seen_idx.append(idx)
@@ -225,9 +213,8 @@ class SegmentedModelFactory(RegressorMixin, BaseEstimator):
         if unseen_mask.any():
             unseen_pos = np.flatnonzero(unseen_mask)
             if self.shrinkage_min_rows is not None and self.shrinkage_parent_keys is not None:
-                # Fully-skipped segments (below min_segment_rows) still prefer the parent model over the
-                # coarsest global fallback when shrinkage is configured -- same idea as the blended case,
-                # just at weight 0 (no per-segment fit exists to blend in).
+                # Fully-skipped segments (below min_segment_rows) still prefer the parent model over the coarsest global fallback when shrinkage is configured -- same idea as the
+                # blended case, just at weight 0 (no per-segment fit exists to blend in).
                 for seg_key, idx in query_groups.items():
                     if seg_key in self.segment_models_:
                         continue

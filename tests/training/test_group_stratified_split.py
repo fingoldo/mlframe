@@ -1,24 +1,16 @@
 """Locks the 2026-05-26 group-stratified split fix.
 
-Prior behaviour: ``make_train_test_split(groups=g, stratify_y=y_bins)``
-raised ValueError ("mutually exclusive"). The bucket-stratify pre-
-processor in ``_phase_helpers_fit_split`` then dropped ``_stratify_y``
-when groups were configured (unless ``iterative-stratification`` was
-installed), falling back to plain ``GroupShuffleSplit`` -- so heavy-
-tail / multimodal regression targets could concentrate in val or test
-even though the user had asked for both invariants.
+Prior behaviour: ``make_train_test_split(groups=g, stratify_y=y_bins)`` raised ValueError ("mutually exclusive"). The bucket-stratify pre-processor in
+``_phase_helpers_fit_split`` then dropped ``_stratify_y`` when groups were configured (unless ``iterative-stratification`` was installed), falling back to plain
+``GroupShuffleSplit`` -- so heavy-tail / multimodal regression targets could concentrate in val or test even though the user had asked for both invariants.
 
-The fix routes the 1-D stratify_y + groups combination through
-sklearn's ``StratifiedGroupKFold`` (sklearn >=1.0), which honours both
-invariants by construction:
+The fix routes the 1-D stratify_y + groups combination through sklearn's ``StratifiedGroupKFold`` (sklearn >=1.0), which honours both invariants by
+construction:
 
   * Every group lands in exactly ONE split (group containment).
-  * Class / regression-bucket distribution is preserved across splits
-    (target stratification).
+  * Class / regression-bucket distribution is preserved across splits (target stratification).
 
-These tests cover regression bucket-stratify + binary classification +
-multiclass + back-compat for the legacy paths (groups-only, stratify-
-only, neither).
+These tests cover regression bucket-stratify + binary classification + multiclass + back-compat for the legacy paths (groups-only, stratify-only, neither).
 """
 
 from __future__ import annotations
@@ -36,14 +28,10 @@ _RNG = np.random.default_rng(20260526)
 def _reseed_shared_rng():
     """Reset the module-level ``_RNG`` to a fixed seed before every test.
 
-    ``_RNG`` is a shared singleton consumed by ``_fake_df`` + the per-test
-    group/label draws. Without this reset the values any given test sees depend
-    on how many ``_RNG`` draws prior tests made -- i.e. on EXECUTION ORDER.
-    Under pytest-randomly (active on the prod box) tests run in shuffled order,
-    so the StratifiedGroupKFold inputs changed and the class-balance assertions
-    drifted past tolerance (observed 2026-05-27). Re-seeding here makes each
-    test's data deterministic regardless of order. (Locally we usually run
-    ``-p no:randomly`` which masked the bug.)
+    ``_RNG`` is a shared singleton consumed by ``_fake_df`` + the per-test group/label draws. Without this reset the values any given test sees depend on how many
+    ``_RNG`` draws prior tests made -- i.e. on EXECUTION ORDER. Under pytest-randomly (active on the prod box) tests run in shuffled order, so the
+    StratifiedGroupKFold inputs changed and the class-balance assertions drifted past tolerance (observed 2026-05-27). Re-seeding here makes each test's data
+    deterministic regardless of order. (Locally we usually run ``-p no:randomly`` which masked the bug.)
     """
     global _RNG
     _RNG = np.random.default_rng(20260526)
@@ -97,9 +85,8 @@ class TestRegressionBucketStratifyWithGroups:
     def _make_task(self, n=5000, n_groups=200):
         """Make task."""
         df = _fake_df(n)
-        # Group ids drawn uniformly so groups have ~25 rows each on
-        # average. Target has heavy right tail so naive group-shuffle
-        # can easily concentrate the top decile in test.
+        # Group ids drawn uniformly so groups have ~25 rows each on average. Target has heavy right tail so naive group-shuffle can easily concentrate the top decile in
+        # test.
         groups = _RNG.integers(0, n_groups, size=n)
         y = _RNG.standard_normal(n) ** 3  # heavy-tail
         # Stratify on deciles.
@@ -121,9 +108,7 @@ class TestRegressionBucketStratifyWithGroups:
         # 1) Group containment: zero overlap of group ids across splits.
         assert _groups_contained(groups, train_idx, val_idx, test_idx), "groups must not cross train/val/test boundaries"
         # 2) Bucket proportions match: max abs diff between any pair of
-        # splits' per-bucket fraction must stay small (< 0.05 on n=5000,
-        # 10 buckets, 200 groups -- empirical bound, would be ~0.10+ for
-        # plain GroupShuffleSplit).
+        # splits' per-bucket fraction must stay small (< 0.05 on n=5000, 10 buckets, 200 groups -- empirical bound, would be ~0.10+ for plain GroupShuffleSplit).
         ft, fv, fte = _bucket_fractions(bins, train_idx, val_idx, test_idx)
         max_diff = max(
             np.max(np.abs(ft - fv)),
@@ -133,8 +118,7 @@ class TestRegressionBucketStratifyWithGroups:
         assert max_diff < 0.06, f"per-bucket proportion drift across splits too large: {max_diff:.3f}"
 
     def test_falls_back_when_only_groups(self):
-        """No stratify_y -> plain GroupShuffleSplit; just group
-        containment, no bucket-proportion guarantee."""
+        """No stratify_y -> plain GroupShuffleSplit; just group containment, no bucket-proportion guarantee."""
         df, _y, groups, _bins = self._make_task()
         train_idx, val_idx, test_idx, *_ = make_train_test_split(
             df,
@@ -147,8 +131,7 @@ class TestRegressionBucketStratifyWithGroups:
         assert _groups_contained(groups, train_idx, val_idx, test_idx)
 
     def test_falls_back_when_only_stratify(self):
-        """stratify_y but no groups -> StratifiedShuffleSplit; just
-        bucket proportions, no group containment."""
+        """stratify_y but no groups -> StratifiedShuffleSplit; just bucket proportions, no group containment."""
         df, _y, _groups, bins = self._make_task()
         train_idx, val_idx, test_idx, *_ = make_train_test_split(
             df,
@@ -180,8 +163,7 @@ class TestBinaryClassificationWithGroups:
         n = 4000
         df = _fake_df(n)
         groups = _RNG.integers(0, 100, size=n)
-        # Class label correlated with group id so a naive shuffle could
-        # easily land all-positive groups in one split.
+        # Class label correlated with group id so a naive shuffle could easily land all-positive groups in one split.
         y = ((groups % 5) >= 3).astype(np.int64)
         train_idx, val_idx, test_idx, *_ = make_train_test_split(
             df,
@@ -192,17 +174,11 @@ class TestBinaryClassificationWithGroups:
             random_seed=0,
         )
         assert _groups_contained(groups, train_idx, val_idx, test_idx)
-        # Class balance: each split's positive rate close to the global rate.
-        # The class here is a near-deterministic function of the group
-        # (``y = (groups % 5) >= 3``), so whole class-homogeneous groups move
-        # together and PERFECT balance is impossible -- the achievable drift
-        # depends on sklearn's StratifiedGroupKFold fold-assignment, which
-        # varies by sklearn version: measured drift is 0.017 on sklearn 1.8.0
-        # but 0.066 on the prod box's (older) sklearn for IDENTICAL data +
-        # seed. The ceiling is set generously (0.10) to cover that version
-        # variance; it is still far tighter than a NAIVE non-stratified group
-        # shuffle, which routinely lands 0.3-0.5 drift on class=f(group), so
-        # the assertion still proves stratification is doing real work.
+        # Class balance: each split's positive rate close to the global rate. The class here is a near-deterministic function of the group (``y = (groups % 5) >= 3``), so
+        # whole class-homogeneous groups move together and PERFECT balance is impossible -- the achievable drift depends on sklearn's StratifiedGroupKFold
+        # fold-assignment, which varies by sklearn version: measured drift is 0.017 on sklearn 1.8.0 but 0.066 on the prod box's (older) sklearn for IDENTICAL data +
+        # seed. The ceiling is set generously (0.10) to cover that version variance; it is still far tighter than a NAIVE non-stratified group shuffle, which routinely
+        # lands 0.3-0.5 drift on class=f(group), so the assertion still proves stratification is doing real work.
         global_rate = y.mean()
         for idx, name in [(train_idx, "train"), (val_idx, "val"), (test_idx, "test")]:
             rate = y[idx].mean()
@@ -248,13 +224,9 @@ class TestMulticlassWithGroups:
             np.max(np.abs(ft - fte)),
             np.max(np.abs(fv - fte)),
         )
-        # ``y = groups % 4`` makes each class a deterministic function of the
-        # group, so StratifiedGroupKFold cannot split classes within a group --
-        # achievable per-class drift is bounded by the algorithm's fold
-        # assignment, which is sklearn-version-dependent: 0.020 on sklearn
-        # 1.8.0 vs 0.120 on the prod box's sklearn for IDENTICAL data + seed.
-        # Ceiling set to 0.15 to cover that version variance while staying far
-        # below a naive non-stratified group shuffle (0.3-0.5 here).
+        # ``y = groups % 4`` makes each class a deterministic function of the group, so StratifiedGroupKFold cannot split classes within a group -- achievable per-class
+        # drift is bounded by the algorithm's fold assignment, which is sklearn-version-dependent: 0.020 on sklearn 1.8.0 vs 0.120 on the prod box's sklearn for IDENTICAL
+        # data + seed. Ceiling set to 0.15 to cover that version variance while staying far below a naive non-stratified group shuffle (0.3-0.5 here).
         assert max_diff < 0.15
 
 

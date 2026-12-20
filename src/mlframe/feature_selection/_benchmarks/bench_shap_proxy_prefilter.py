@@ -1,8 +1,7 @@
 """Speed/quality tradeoff bench for the ShapProxiedFS native-importance pre-filter methods.
 
-Iteration-4 profiling proved the pre-filter (one model fit on ALL columns to rank importances and keep
-``prefilter_top``) is the DOMINANT wide-data fit cost (~66% at 10k features). This bench characterises
-the four ``prefilter_method`` options against EACH OTHER on BOTH axes that matter:
+Iteration-4 profiling proved the pre-filter (one model fit on ALL columns to rank importances and keep ``prefilter_top``) is the DOMINANT wide-data fit cost
+(~66% at 10k features). This bench characterises the four ``prefilter_method`` options against EACH OTHER on BOTH axes that matter:
 
   - speed  : the pre-filter stage wall-clock in isolation (``prefilter_columns`` on all columns), plus
              the end-to-end ``ShapProxiedFS.fit`` wall-clock, swept at 2k / 5k / 10k features;

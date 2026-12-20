@@ -1,23 +1,18 @@
-"""Regression test for MRMR audit follow-on fix (2026-07-10): when the loky pair-MI pool fails or times
-out, the fallback must retry via the FAST batched CPU dispatcher before ever reaching the slow legacy
-per-pair sweep.
+"""Regression test for MRMR audit follow-on fix (2026-07-10): when the loky pair-MI pool fails or times out, the fallback must retry via the FAST batched CPU
+dispatcher before ever reaching the slow legacy per-pair sweep.
 
-Reproduced live at n=3M rows / p=423 columns (n_pairs=89,253): the loky pool timed out after 300s, and
-the pre-fix code fell straight to ``compute_pairs_mis``'s serial per-pair ``mi_direct`` permutation-test
-loop -- a single CPU core grinding through up to 89,253 pairs, each potentially costing a meaningful
-fraction of a second at 3M rows. Caught live via a real training run: 2+ hours elapsed with near-zero
-aggregate CPU/GPU utilization, reproducing the exact "10h44m fit, weak CPU/GPU utilization" pathology
-the whole MRMR audit started from.
+Reproduced live at n=3M rows / p=423 columns (n_pairs=89,253): the loky pool timed out after 300s, and the pre-fix code fell straight to ``compute_pairs_mis``'s
+serial per-pair ``mi_direct`` permutation-test loop -- a single CPU core grinding through up to 89,253 pairs, each potentially costing a meaningful fraction of
+a second at 3M rows. Caught live via a real training run: 2+ hours elapsed with near-zero aggregate CPU/GPU utilization, reproducing the exact "10h44m fit, weak
+CPU/GPU utilization" pathology the whole MRMR audit started from.
 
-This test forces the loky dispatch to fail and asserts the batched CPU retry is what actually populates
-``cached_MIs`` -- not the legacy per-pair sweep (which would still technically "work" but is the thing
-being fixed away from).
+This test forces the loky dispatch to fail and asserts the batched CPU retry is what actually populates ``cached_MIs`` -- not the legacy per-pair sweep (which
+would still technically "work" but is the thing being fixed away from).
 
-``fe_npermutations=25`` (not the module's own default): the 2026-07-19 joblib-audit fix added
-``_LOKY_POOL_MIN_FE_NPERMUTATIONS=20`` (measured: the loky pool never wins at the realistic
-``fe_npermutations=3`` production budget -- 0.03-0.38x across n_pairs=190..20000 -- so calls below the floor
-now skip the pool entirely and never reach the failure/retry path this test exercises). This test is
-specifically about loky-failure recovery, which requires actually reaching the pool branch first.
+``fe_npermutations=25`` (not the module's own default): the 2026-07-19 joblib-audit fix added ``_LOKY_POOL_MIN_FE_NPERMUTATIONS=20`` (measured: the loky pool
+never wins at the realistic ``fe_npermutations=3`` production budget -- 0.03-0.38x across n_pairs=190..20000 -- so calls below the floor now skip the pool
+entirely and never reach the failure/retry path this test exercises). This test is specifically about loky-failure recovery, which requires actually reaching
+the pool branch first.
 """
 
 from __future__ import annotations
@@ -45,10 +40,8 @@ def test_loky_failure_retries_batched_cpu_before_legacy_sweep(monkeypatch, caplo
     numeric_vars_to_consider = set(range(k))
     cols = [f"f{i}" for i in range(k)] + ["y"]
 
-    # Force the PRIMARY batch precompute to no-op (simulate it having already failed/been skipped),
-    # so the pool actually reaches the loky-dispatch branch with an empty cache -- matching the
-    # production scenario where the loky pool is reached BECAUSE the primary precompute didn't cover
-    # the full pool.
+    # Force the PRIMARY batch precompute to no-op (simulate it having already failed/been skipped), so the pool actually reaches the loky-dispatch branch with an
+    # empty cache -- matching the production scenario where the loky pool is reached BECAUSE the primary precompute didn't cover the full pool.
     class _Fake:
         """Groups tests covering Fake."""
         fe_max_engineered_operands = -1

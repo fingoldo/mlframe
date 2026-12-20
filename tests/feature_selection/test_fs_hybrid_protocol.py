@@ -1,9 +1,8 @@
 """Behavioural tests for the Phase 0 pre-registered benchmark protocol (fs_hybrid).
 
-Each test pins one commitment `docs/BENCHMARK_PREREGISTRATION.md` makes: the `all-features` null
-hypothesis, matched-`K` scoring, the two-member downstream panel, paired per-`dataset_seed` inference with
-`cv_seed` averaged away first, reliability with distinguishable failure statuses, `n_model_fits` as the
-cost axis, and a resumable JSONL store keyed by a sort-key-stable digest.
+Each test pins one commitment `docs/BENCHMARK_PREREGISTRATION.md` makes: the `all-features` null hypothesis, matched-`K` scoring, the two-member downstream
+panel, paired per-`dataset_seed` inference with `cv_seed` averaged away first, reliability with distinguishable failure statuses, `n_model_fits` as the cost
+axis, and a resumable JSONL store keyed by a sort-key-stable digest.
 """
 
 from __future__ import annotations

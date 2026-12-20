@@ -12,7 +12,7 @@ import numpy as np
 from numba import njit, prange
 
 from ._internals import _entropy_from_counts_njit
-from ._numba_utils_cross_module import _analytic_p_value
+from ._numba_utils_gamma import _analytic_p_value
 from .supervised_binning import _xlogx
 
 REJECTED = 0
@@ -55,10 +55,11 @@ def column_tie_runs(xsrt: np.ndarray) -> "tuple[np.ndarray, np.ndarray]":
 
 @njit(cache=True, nogil=True)
 def _dedup_binary_stream(ys: np.ndarray, run_start: np.ndarray, run_end: np.ndarray, yd: np.ndarray, forb: np.ndarray) -> "tuple[int, int]":
-    """Write the labels of the deduplicated points into ``yd`` and return ``(points, forbidden)``.
+    """Write the weighted-cell label stream into ``yd`` and return ``(points, forbidden)``.
 
-    Within a run of tied values the distinct labels are emitted ascending, as ``_presorted_dedup`` does. ``forb[:forbidden]`` holds the stream positions ``i`` whose boundary to ``i + 1`` lies inside
-    a run (the ``0`` and ``1`` point of one value): equal values never bound a candidate cut."""
+    The stream is the expanded data sorted by ``(x, y)``, as the production weighted-cell search (``mdlp_weighted_splits``) scans it: every row is kept and a run of tied values emits all its zeros, then
+    all its ones, so ``points`` is the row count and the cell boundaries carry the cell's largest and the next cell's smallest label. ``forb[:forbidden]`` holds the one boundary inside a run where the
+    label changes (the last ``0`` and the first ``1`` of one value): equal values never bound a candidate cut, and every other boundary inside a run joins equal labels."""
     m = 0
     nf = 0
     p = 0
@@ -71,15 +72,14 @@ def _dedup_binary_stream(ys: np.ndarray, run_start: np.ndarray, run_end: np.ndar
         for i in range(a, e):
             ones += ys[i]
         zeros = (e - a) - ones
-        if zeros > 0:
-            yd[m] = 0
-            m += 1
+        yd[m : m + zeros] = 0
+        m += zeros
         if ones > 0:
             if zeros > 0:
                 forb[nf] = m - 1
                 nf += 1
-            yd[m] = 1
-            m += 1
+            yd[m : m + ones] = 1
+            m += ones
         p = e
     n = ys.shape[0]
     yd[m : m + (n - p)] = ys[p:n]
@@ -124,16 +124,17 @@ def _best_gain_over_bound(yd: np.ndarray, forb: np.ndarray, n_forb: int, lo: int
 
     A candidate's gain is the mutual information of its 2 x 2 table, bounded by ln(1 + phi^2) with phi^2 = d^2 / (n_l n_r n_1 n_0), d = c1l * n - n_l * n_1 (KL <= ln(1 + chi^2)); ``scale`` is
     phi_min^2 * n_1 * n_0, so a candidate is skipped when d^2 < scale * n_l * n_r."""
-    c1l = 0
+    # int64 accumulators: under NUMBA_DISABLE_JIT a numpy int8 label would otherwise keep int8 arithmetic and overflow on c1l * n.
+    c1l = np.int64(0)
     for i in range(lo):
-        c1l += yd[i]
+        c1l += np.int64(yd[i])
     # Usual outcome on a permuted label: no position reaches the bound. A branch-light scan over all positions (a superset of the candidates) settles that before the per-candidate work.
     run1 = c1l
     reached = False
     fn = float(n)
     ft1 = float(tot1)
     for i in range(lo, hi + 1):
-        run1 += yd[i]
+        run1 += np.int64(yd[i])
         fl = float(i + 1)
         dd = float(run1) * fn - fl * ft1
         if dd * dd >= scale * fl * (fn - fl):
@@ -145,7 +146,7 @@ def _best_gain_over_bound(yd: np.ndarray, forb: np.ndarray, n_forb: int, lo: int
     inv_n = 1.0 / n
     fb = 0
     for i in range(lo, hi + 1):
-        y_i = yd[i]
+        y_i = np.int64(yd[i])
         c1l += y_i
         n_l = i + 1
         n_r = n - n_l
@@ -180,7 +181,7 @@ def root_decision_binary(
     analytic_min_n: int,
     analytic_min_cell: float,
 ) -> int:
-    """Whether the root split of the sorted column with 0/1 labels ``ys`` is accepted, as ``_mdlp_dfs`` decides it: ACCEPTED, REJECTED, or UNDECIDED when the root is not judged by the analytic test.
+    """Whether the root split of the sorted column with 0/1 labels ``ys`` is accepted, as the weighted-cell search (``mdlp_weighted_splits``) decides it: ACCEPTED, REJECTED, or UNDECIDED when the root is not judged by the analytic test.
 
     ``yd`` (int8, ``len(ys)``) and ``forb`` (int64, one slot per tie run) are scratch buffers. The root is accepted when p(best gain) * n_cand < alpha, i.e. when some candidate's gain exceeds the
     threshold g*; only the positions whose bound reaches g* get the exact gain."""
@@ -189,9 +190,9 @@ def root_decision_binary(
         return REJECTED
     if not (n >= analytic_min_n and float(n) / max(1.0, 2.0 * 2) >= analytic_min_cell):
         return UNDECIDED
-    tot1 = 0
+    tot1 = np.int64(0)
     for i in range(n):
-        tot1 += yd[i]
+        tot1 += np.int64(yd[i])
     lo = min_split_size - 1  # first scanned position: n_l = lo + 1 >= min_split_size
     hi = n - min_split_size - 1  # last scanned position: n_r = n - hi - 1 >= min_split_size
     n_cand = _count_stream_candidates(yd, forb, n_forb, lo, hi)
@@ -220,19 +221,19 @@ def _root_verdict(yd: np.ndarray, forb: np.ndarray, n_forb: int, n: int, tot1: i
 @njit(cache=True, nogil=True)
 def gather_binary_stream(yr_b: np.ndarray, order_row: np.ndarray, ys: np.ndarray) -> "tuple[int, int]":
     """``ys[i] = yr_b[order_row[i]]`` in one pass that also counts the ones and the label changes between neighbours (``i`` and ``i + 1``)."""
-    ones = 0
+    ones = np.int64(0)  # int64 accumulator: a numpy int8 label would keep int8 arithmetic under NUMBA_DISABLE_JIT
     trans = 0
     prev = yr_b[order_row[0]]
     ys[0] = prev
-    ones += prev
+    ones += np.int64(prev)
     for i in range(1, ys.shape[0]):
         v = yr_b[order_row[i]]
         ys[i] = v
-        ones += v
+        ones += np.int64(v)
         if v != prev:
             trans += 1
         prev = v
-    return ones, trans
+    return int(ones), trans
 
 
 @njit(cache=True, nogil=True)
@@ -328,8 +329,9 @@ def _copy_bits(src: np.ndarray, start: int, stop: int, dst: np.ndarray, offset: 
 
 @njit(cache=True, nogil=True)
 def dedup_label_bits(raw_bits: np.ndarray, n: int, run_start: np.ndarray, run_end: np.ndarray, out_bits: np.ndarray, forb: np.ndarray) -> "tuple[int, int]":
-    """The deduplicated stream (see ``_dedup_binary_stream``) of the packed stream ``raw_bits`` of length ``n``, packed into ``out_bits`` (overwritten): rows outside tie runs are copied, a run of tied values
-    emits its distinct labels ascending. Returns ``(points, forbidden)``; ``forb[:forbidden]`` are the stream positions whose boundary to the next point lies inside a run."""
+    """The weighted-cell stream (see ``_dedup_binary_stream``) of the packed stream ``raw_bits`` of length ``n``, packed into ``out_bits`` (overwritten): rows outside tie runs are copied, a run of tied values
+    emits all its zeros then all its ones. Returns ``(points, forbidden)`` (``points == n``); ``forb[:forbidden]`` are the in-run positions where the label changes from 0 to 1.
+    """
     for w in range(out_bits.shape[0]):
         out_bits[w] = np.uint64(0)
     m = 0
@@ -343,14 +345,14 @@ def dedup_label_bits(raw_bits: np.ndarray, n: int, run_start: np.ndarray, run_en
         for i in range(a, e):
             ones += int((raw_bits[i >> 6] >> np.uint64(i & 63)) & np.uint64(1))
         zeros = (e - a) - ones
-        if zeros > 0:
-            m += 1  # a 0 point: the bit stays zero
+        m += zeros  # the zeros of the run: their bits stay zero
         if ones > 0:
             if zeros > 0:
                 forb[nf] = m - 1
                 nf += 1
-            out_bits[m >> 6] |= np.uint64(1) << np.uint64(m & 63)
-            m += 1
+            for _ in range(ones):
+                out_bits[m >> 6] |= np.uint64(1) << np.uint64(m & 63)
+                m += 1
         p = e
     m = _copy_bits(raw_bits, p, n, out_bits, m)
     return m, nf
@@ -401,11 +403,12 @@ def _candidate_count_bits(bits: np.ndarray, forb: np.ndarray, n_forb: int, lo: i
 
 @njit(cache=True, nogil=True)
 def root_decision_packed(bits: np.ndarray, m: int, forb: np.ndarray, n_forb: int, min_split_size: int, alpha: float, analytic_min_n: int, analytic_min_cell: float) -> int:
-    """``root_decision_binary`` for the packed deduplicated stream ``bits`` of ``m`` points (see ``dedup_label_bits``): the same verdict.
+    """``root_decision_binary`` for the packed weighted-cell stream ``bits`` of ``m`` points (see ``dedup_label_bits``): the same verdict.
 
     The candidate count is a popcount of the label changes. The scan for a position whose bound reaches the acceptance threshold skips every word of 64 positions that cannot reach it: from the
     value ``d`` at the start of the word, ``|d|`` moves by at most ``max(n_1, n_0)`` per position, so the word is skipped when even that largest value stays below the smallest threshold in the word.
-    A word that may reach it is scanned position by position with the arithmetic of the unpacked scan, and when a position does reach it the unpacked stream goes to ``_best_gain_over_bound``."""
+    A word that may reach it is scanned position by position with the arithmetic of the unpacked scan, and when a position does reach it the unpacked stream goes to ``_best_gain_over_bound``.
+    """
     n = m
     if n < 2 * min_split_size:
         return REJECTED
@@ -504,7 +507,8 @@ def within_stratum_shuffles(keys: np.ndarray, z_rank: np.ndarray, order: np.ndar
     """Row ``i`` of ``out`` is the candidate column shuffled within the strata of the support: ``out[i][order[j]] = x_sorted[w[j]]`` with ``w`` the stable argsort of ``z_rank + keys[i]``.
 
     ``order`` sorts the rows by stratum, ``x_sorted`` is the candidate in that order and ``z_rank`` the dense stratum number of each sorted row, so adding a key in ``[0, 1)`` sorts the rows of a stratum
-    by their key: a uniform shuffle inside each stratum. The rows are independent, hence one parallel task per shuffle; the result is that of ``np.argsort(z_rank + keys[i], kind="stable")`` row by row."""
+    by their key: a uniform shuffle inside each stratum. The rows are independent, hence one parallel task per shuffle; the result is that of ``np.argsort(z_rank + keys[i], kind="stable")`` row by row.
+    """
     for i in prange(keys.shape[0]):
         within = np.argsort(z_rank + keys[i], kind="mergesort")
         for j in range(within.shape[0]):
@@ -558,6 +562,32 @@ def column_fingerprints(bits: np.ndarray) -> np.ndarray:
         for jj in range(w):
             out[j0 + jj, 0] = h1[jj]
             out[j0 + jj, 1] = h2[jj]
+    return out
+
+
+def column_fingerprints_numpy(bits: np.ndarray) -> np.ndarray:
+    """NumPy twin of :func:`column_fingerprints` (used under ``NUMBA_DISABLE_JIT``): the same two FNV-1a lanes, uint64 wrap-around arithmetic.
+
+    Each column's chain is sequential over rows but independent of the other columns, so the loop runs over rows and every step updates all columns at once.
+    ``tests/feature_selection/filters/test_column_fingerprints_numpy_twin.py`` checks it against the reference loop on the same data.
+    """
+    b = np.asarray(bits)
+    n, k = b.shape
+    out = np.empty((k, 2), dtype=np.uint64)
+    h1 = np.full(k, np.uint64(14695981039346656037), dtype=np.uint64)
+    h2 = np.full(k, np.uint64(0x9E3779B97F4A7C15), dtype=np.uint64)
+    prime = np.uint64(1099511628211)
+    add = np.uint64(0x632BE59BD9B4E019)
+    mix = np.uint64(0xC2B2AE3D27D4EB4F)
+    shift = np.uint64(29)
+    with np.errstate(over="ignore"):
+        for i in range(n):
+            v = b[i].astype(np.uint64)
+            h1 = (h1 ^ v) * prime
+            x = (h2 ^ (v + add)) * mix
+            h2 = x ^ (x >> shift)
+    out[:, 0] = h1
+    out[:, 1] = h2
     return out
 
 

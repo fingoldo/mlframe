@@ -11,6 +11,7 @@ import logging
 from typing import Any, Union
 
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 import polars as pl
 
@@ -21,18 +22,16 @@ from mlframe._array_buffer import array_buffer
 
 logger = logging.getLogger("mlframe.feature_selection.wrappers.rfecv")
 
-# Row-chunk byte budget for streamed hashing (~64 MB). Bounds the peak EXTRA RAM of the X-content
-# fingerprint to one chunk's bytes instead of a whole-frame ``.tobytes()`` copy, which on a 100+ GB
-# frame would double peak RAM and OOM the host.
+# Row-chunk byte budget for streamed hashing (~64 MB). Bounds the peak EXTRA RAM of the X-content fingerprint to one chunk's bytes instead of a whole-frame
+# ``.tobytes()`` copy, which on a 100+ GB frame would double peak RAM and OOM the host.
 _HASH_CHUNK_BYTES = 64 * 1024 * 1024
 
 
 def _stream_hash_array(h, arr: np.ndarray) -> None:
     """Feed ``arr`` into blake2b ``h`` in C-contiguous row-major order, one row-chunk at a time.
 
-    Bit-identical to ``h.update(array_buffer(arr))`` but never materialises the whole
-    buffer as one extra bytes copy: ``array_buffer(arr_c[i:j])`` concatenated over contiguous row slices equals
-    ``array_buffer(arr_c)`` for a C-contiguous array. Peak extra RAM is ~one chunk, not the whole frame.
+    Bit-identical to ``h.update(array_buffer(arr))`` but never materialises the whole buffer as one extra bytes copy: ``array_buffer(arr_c[i:j])`` concatenated over
+    contiguous row slices equals ``array_buffer(arr_c)`` for a C-contiguous array. Peak extra RAM is ~one chunk, not the whole frame.
     """
     arr_c = np.ascontiguousarray(arr)
     if arr_c.ndim == 0 or arr_c.shape[0] == 0:
@@ -47,24 +46,19 @@ def _stream_hash_array(h, arr: np.ndarray) -> None:
 def _current_params_signature(self) -> object:
     """Hashable fingerprint of the selector's CURRENT params (``get_params(deep=True)``).
 
-    Folded into the skip-retraining signature so ANY selector- or wrapped-estimator-parameter
-    change invalidates the in-object identity skip (params are re-read at every fit call, so
-    ``set_params`` and direct attribute assignment are both captured). ``deep=True`` expands
-    nested ``get_params``-bearing objects (``estimator__C`` etc.) so in-place mutation of the
-    wrapped estimator's hyperparams also invalidates. On any failure returns a per-call unique
-    token (identity equality) => never matches a stored signature => conservative full refit.
+    Folded into the skip-retraining signature so ANY selector- or wrapped-estimator-parameter change invalidates the in-object identity skip (params are re-read at
+    every fit call, so ``set_params`` and direct attribute assignment are both captured). ``deep=True`` expands nested ``get_params``-bearing objects
+    (``estimator__C`` etc.) so in-place mutation of the wrapped estimator's hyperparams also invalidates. On any failure returns a per-call unique token (identity
+    equality) => never matches a stored signature => conservative full refit.
 
     IMPORTANT: callers that STORE the signature after a successful fit must refresh this slot
-    with post-fit values (see ``_rfecv_finalize`` / ``_rfecv_stability_select``): ``fit`` may
-    resolve params in place (e.g. ``scoring=None -> make_scorer(...)`` at ``_rfecv_fit``;
-    ``force_parallel`` thread pinning mutates the wrapped estimator), so the stored signature
-    must reflect the state the NEXT fit's ``get_params`` will see, else identical refits would
-    never skip.
+    with post-fit values (see ``_rfecv_finalize`` / ``_rfecv_stability_select``): ``fit`` may resolve params in place (e.g. ``scoring=None -> make_scorer(...)`` at
+    ``_rfecv_fit``; ``force_parallel`` thread pinning mutates the wrapped estimator), so the stored signature must reflect the state the NEXT fit's ``get_params``
+    will see, else identical refits would never skip.
     """
     try:
-        # Lazy import: ``filters`` (its ``_mrmr_fingerprints``) top-level imports ``wrappers`` (RFECV), so a
-        # module-level import here would create a hard import cycle; at call time it is cache-free. The public
-        # ``filters`` surface lazily re-exports the symbol via ``__getattr__`` (no extra cycle at package init).
+        # Lazy import: ``filters`` (its ``_mrmr_fingerprints``) top-level imports ``wrappers`` (RFECV), so a module-level import here would create a hard import cycle; at
+        # call time it is cache-free. The public ``filters`` surface lazily re-exports the symbol via ``__getattr__`` (no extra cycle at package init).
         from mlframe.feature_selection.filters.shared import hashable_params_signature as _hashable_params_signature
 
         return _hashable_params_signature(self.get_params(deep=True))
@@ -91,11 +85,10 @@ def _init_fit_state(
     polars_time_series_hint : bool (carried through to CV auto-detect)
     skip : True when signature matches stored self.signature and the caller should ``return self`` immediately
     """
-    # sample_weight, when provided, is sliced per CV fold and threaded into both the cloned estimator's
-    # ``fit(..., sample_weight=fold_train_w)`` call (if the estimator advertises support) and into the
-    # sklearn scorer's ``__call__(..., sample_weight=fold_test_w)`` (if the scorer accepts the kwarg).
-    # Default None preserves the legacy code path byte-for-byte (regression sentry); the gating flag
-    # ``FeatureSelectionConfig.use_sample_weights_in_fs`` decides whether the caller forwards weights here.
+    # sample_weight, when provided, is sliced per CV fold and threaded into both the cloned estimator's ``fit(..., sample_weight=fold_train_w)`` call (if the
+    # estimator advertises support) and into the sklearn scorer's ``__call__(..., sample_weight=fold_test_w)`` (if the scorer accepts the kwarg). Default None
+    # preserves the legacy code path byte-for-byte (regression sentry); the gating flag ``FeatureSelectionConfig.use_sample_weights_in_fs`` decides whether the caller
+    # forwards weights here.
     # Intentional float64: caller sample_weight kept at full precision as the fitted attribute (sklearn parity)
     self._fit_sample_weight_ = None if sample_weight is None else np.asarray(sample_weight, dtype=np.float64)
     _validate_fit_sample_weight(self, X, y)
@@ -135,18 +128,16 @@ def _init_fit_state(
 
     X = _sanitize_X_inputs(self, X, y)
 
-    # NaN-in-X policy (mirrors MRMR's native-NaN contract): graceful median-impute by default so a linear
-    # core no longer crashes on ordinary missing data; 'raise' preserves the strict legacy crash. Runs AFTER
-    # sanitise (zero-variance / dup drops already applied) and BEFORE the signature so re-fits are stable and
-    # any emitted ``is_missing__{col}`` indicators flow through original_features / voting / support_ normally.
+    # NaN-in-X policy (mirrors MRMR's native-NaN contract): graceful median-impute by default so a linear core no longer crashes on ordinary missing data; 'raise'
+    # preserves the strict legacy crash. Runs AFTER sanitise (zero-variance / dup drops already applied) and BEFORE the signature so re-fits are stable and any
+    # emitted ``is_missing__{col}`` indicators flow through original_features / voting / support_ normally.
     from ._nan_policy import apply_nan_in_X_policy
     X = apply_nan_in_X_policy(self, X)
 
-    # Inputs/outputs signature. Shape alone isn't enough - two datasets with identical (n, p) but different column identities must
-    # trigger a retrain, otherwise self.support_ silently applies stale column selections. y-content is folded in via a blake2b
-    # 16-byte digest because two semantically-different targets of the same length and shape (e.g. column-A binary vs column-B
-    # binary picked off the same frame) used to replay the prior fit's support_; without the y-hash a per-target FS loop reusing
-    # one RFECV instance silently selected features for whichever target arrived first.
+    # Inputs/outputs signature. Shape alone isn't enough - two datasets with identical (n, p) but different column identities must trigger a retrain, otherwise
+    # self.support_ silently applies stale column selections. y-content is folded in via a blake2b 16-byte digest because two semantically-different targets of the
+    # same length and shape (e.g. column-A binary vs column-B binary picked off the same frame) used to replay the prior fit's support_; without the y-hash a
+    # per-target FS loop reusing one RFECV instance silently selected features for whichever target arrived first.
     signature = _compute_fit_signature(self, X, y, groups=groups, timestamps=timestamps)
     # Invalidate stale support_/cache at fit entry so a partial-fit failure cannot leave a previous-fit's selection silently in place.
     # The cache is rebuilt below only on a successful path.
@@ -196,8 +187,7 @@ def _validate_target_y(self: Any, y: Any) -> Any:
         raise ValueError(f"y must be array-like; got {type(y).__name__}: {exc}") from exc
     if y_arr.size == 0:
         raise ValueError("y is empty; nothing to fit.")
-    # Sklearn parity: accept bare Python list as y. The downstream signature
-    # tuple uses y.shape; lists don't have .shape, so promote to ndarray now.
+    # Sklearn parity: accept bare Python list as y. The downstream signature tuple uses y.shape; lists don't have .shape, so promote to ndarray now.
     if not hasattr(y, "shape"):
         y = y_arr
     # L6: explicit multi-output guard. Currently RFECV is single-y; users with K targets are best served by
@@ -259,22 +249,33 @@ def _compute_fit_signature(self: Any, X: Any, y: Any, groups: Any = None, timest
             repr(np.asarray(X).ravel()[:100].tolist()).encode("utf-8"),
             digest_size=12,
         ).hexdigest()
-    # fix: fold the selector's OWN parameter signature (incl. the wrapped estimator's params via
-    # ``deep=True`` expansion) into the skip signature. Pre-fix the signature was
-    # ``(X.shape, y.shape, columns_key, y_hash, x_hash)`` - SELECTOR/ESTIMATOR PARAMS were absent: refitting
-    # the same RFECV instance with changed settings (``set_params`` or direct attribute assignment, e.g. a new
-    # ``max_nfeatures`` / ``scoring`` / mutated ``estimator`` hyperparams) on identical data silently replayed
-    # the prior fit's ``support_`` computed under the OLD params. Same bug class as MRMR's in-object skip
-    # (fixed same day) and the earlier y-content hole fixed above. See ``_current_params_signature`` for the
-    # set_params/attribute-assignment capture semantics and the post-fit refresh contract at the store sites.
-    # sample_weight / groups / timestamps change the fold fits and the CV folds, so identical X/y with different ones must retrain.
+    # fix: fold the selector's OWN parameter signature (incl. the wrapped estimator's params via ``deep=True`` expansion) into the skip signature. Pre-fix the
+    # signature was ``(X.shape, y.shape, columns_key, y_hash, x_hash)`` - SELECTOR/ESTIMATOR PARAMS were absent: refitting the same RFECV instance with changed
+    # settings (``set_params`` or direct attribute assignment, e.g. a new ``max_nfeatures`` / ``scoring`` / mutated ``estimator`` hyperparams) on identical data
+    # silently replayed the prior fit's ``support_`` computed under the OLD params. Same bug class as MRMR's in-object skip (fixed same day) and the earlier y-content
+    # hole fixed above. See ``_current_params_signature`` for the set_params/attribute-assignment capture semantics and the post-fit refresh contract at the store
+    # sites. sample_weight / groups / timestamps change the fold fits and the CV folds, so identical X/y with different ones must retrain.
     _extras = (
         _hash_optional_vector(getattr(self, "_fit_sample_weight_", None)),
         _hash_optional_vector(groups),
         _hash_optional_vector(timestamps),
     )
-    signature = (X.shape, y.shape, columns_key, _y_hash, _x_hash, _current_params_signature(self), _extras)
+    signature = (X.shape, y.shape, columns_key, _y_hash, _x_hash, _current_params_signature(self), _extras)  # the params slot is _PARAMS_SLOT: with_post_fit_params rewrites it
     return signature
+
+
+#: Index of the selector-params entry in the fit signature tuple (see ``_compute_fit_signature``).
+_PARAMS_SLOT = 5
+
+
+def with_post_fit_params(self: Any, signature: tuple) -> tuple:
+    """``signature`` with its params slot re-read after the fit; every other slot (shapes, hashes, columns, the weight/group/time extras) is kept.
+
+    Fit resolves some params in place (``scoring=None -> make_scorer(...)``), so the entry-time params would never match the next fit's. The store sites replaced
+    the LAST slot, which became the extras tuple once it was appended: the stored signature then carried the entry-time params and lost the extras, never equalled
+    the next fit's, and an identical refit re-ran every estimator fit.
+    """
+    return (*signature[:_PARAMS_SLOT], _current_params_signature(self), *signature[_PARAMS_SLOT + 1 :])
 
 
 def _validate_fit_sample_weight(self, X, y):
@@ -293,7 +294,7 @@ def _validate_fit_sample_weight(self, X, y):
                     raise ValueError(f"RFECV.fit sample_weight length {self._fit_sample_weight_.shape[0]} != len(y) {_n_y}")
             except TypeError:
                 pass
-        if not np.all(np.isfinite(self._fit_sample_weight_)) or (self._fit_sample_weight_ < 0).any():
+        if not all_finite(self._fit_sample_weight_) or (self._fit_sample_weight_ < 0).any():
             raise ValueError("RFECV.fit sample_weight must be finite and non-negative")
 
 
@@ -308,20 +309,16 @@ def _check_classification_target(self, y_arr):
                 f"least 2 classes. Check that y is not constant or that "
                 f"upstream filtering didn't drop the minority class."
             )
-        # Minority-class size must support the requested CV. Counts come from the same np.unique() call
-        # above, so this applies uniformly to int/uint/bool/float/object-coded y instead of only integer
-        # dtypes (the prior np.bincount(y.astype(int)) path silently no-op'd for float/bool y, letting a
-        # skewed-minority fit crash much later, deep inside the wrapped classifier or StratifiedKFold.split,
-        # with a far less actionable message).
+        # Minority-class size must support the requested CV. Counts come from the same np.unique() call above, so this applies uniformly to
+        # int/uint/bool/float/object-coded y instead of only integer dtypes (the prior np.bincount(y.astype(int)) path silently no-op'd for float/bool y, letting a
+        # skewed-minority fit crash much later, deep inside the wrapped classifier or StratifiedKFold.split, with a far less actionable message).
         min_class = int(_class_counts.min())
         cv_n = self.cv if isinstance(self.cv, int) else getattr(self.cv, "n_splits", 3)
         if min_class < cv_n:
-            # Reduce the fold count to what the minority class can actually support instead of refusing to
-            # run. A rare-positive target is the normal case for this selector, not an error: at a 1% rate on
-            # 1000 rows there are ~10 positives, which after the outer split leaves fewer than the requested
-            # 5 per inner fold. Refusing meant RFECV simply did not work on imbalanced targets -- and the
-            # fuzz harness had a canonicalisation rule disabling RFECV for every non-balanced binary target
-            # for exactly this reason, so no combo ever exercised the combination.
+            # Reduce the fold count to what the minority class can actually support instead of refusing to run. A rare-positive target is the normal case for this selector,
+            # not an error: at a 1% rate on 1000 rows there are ~10 positives, which after the outer split leaves fewer than the requested 5 per inner fold. Refusing meant
+            # RFECV simply did not work on imbalanced targets -- and the fuzz harness had a canonicalisation rule disabling RFECV for every non-balanced binary target for
+            # exactly this reason, so no combo ever exercised the combination.
             #
             # Below 2 there is no stratified split at all, so that still raises.
             if min_class < 2 or not isinstance(self.cv, int):
@@ -340,9 +337,7 @@ def _check_classification_target(self, y_arr):
             self._cv_requested_ = self.cv
             self._cv_reduced_to_ = min_class
             self.cv = cv_n = min_class
-        # E7: warn when minority just barely meets
-        # n_splits; ROC AUC / log_loss likely to NaN on the all-train-no-test
-        # minority fold split. Hard floor 2*cv_n recommended.
+        # E7: warn when minority just barely meets n_splits; ROC AUC / log_loss likely to NaN on the all-train-no-test minority fold split. Hard floor 2*cv_n recommended.
         if min_class < 2 * cv_n and getattr(self, "verbose", False):
             logger.warning(
                 "RFECV: minority class has %d samples vs cv=%d. With 1-2 "
@@ -432,8 +427,7 @@ def _hash_X_content(_n, X):
                     digest_size=12,
                 ).hexdigest()
             else:
-                # blake2b reads the contiguous array buffer directly (no
-                # .tobytes() copy); bit-identical to hashing tobytes() bytes.
+                # blake2b reads the contiguous array buffer directly (no .tobytes() copy); bit-identical to hashing tobytes() bytes.
                 _x_hash = hashlib.blake2b(
                     memoryview(np.ascontiguousarray(_x_arr)),  # type: ignore[arg-type]  # ndarray satisfies the buffer protocol at runtime; numpy stubs don't declare it as typing.Buffer
                     digest_size=12,

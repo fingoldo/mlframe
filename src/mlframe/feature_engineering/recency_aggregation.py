@@ -1,21 +1,17 @@
 """Per-entity recency-weighted aggregation of ordered histories.
 
-Implements Dyakonov's weighted probability / weighted mean estimator
-(``p_j = sum_i w_i * v_ij``) as a reusable per-group feature primitive: for
-each entity (group), order its observations oldest -> newest and take the
-recency-weighted mean of a value column, where the weights come from
+Implements Dyakonov's weighted probability / weighted mean estimator (``p_j = sum_i w_i * v_ij``) as a reusable per-group feature primitive: for each entity
+(group), order its observations oldest -> newest and take the recency-weighted mean of a value column, where the weights come from
 :func:`mlframe.core.recency_weights.recency_weights` (poly / exp / power).
 
 This subsumes two lecture use-cases in one primitive:
 - binary ``v`` (visited / event happened) -> recency-weighted EVENT RATE
 - continuous ``v`` (purchase amount)       -> recency-weighted MEAN VALUE
 
-At the identity parameter (poly delta=0 / exp lam=1 / power gamma=0) the result
-is the plain unweighted per-group mean, so opting into recency weighting never
+At the identity parameter (poly delta=0 / exp lam=1 / power gamma=0) the result is the plain unweighted per-group mean, so opting into recency weighting never
 changes behaviour until a non-identity parameter is chosen.
 
-The weights are recomputed inline per group inside the njit kernel (no per-group
-allocation), so a frame with millions of small entities stays allocation-light.
+The weights are recomputed inline per group inside the njit kernel (no per-group allocation), so a frame with millions of small entities stays allocation-light.
 """
 
 from __future__ import annotations
@@ -39,9 +35,8 @@ AGGS = ("mean", "sum", "min", "max", "std", "var")
 def _group_recency_weighted_mean_sorted(v_sorted: np.ndarray, starts: np.ndarray, ends: np.ndarray, scheme_code: int, param: float) -> np.ndarray:
     """Per-group recency-weighted mean over group-contiguous, within-group oldest-first sorted values.
 
-    Returns one value per group (aligned with ``starts``/``ends``). Weights are computed inline (oldest -> newest)
-    to avoid a per-group temporary; both numerator and denominator accumulate in the same pass, so an unnormalized
-    weight family still yields the correct weighted mean (we divide by the realized weight sum).
+    Returns one value per group (aligned with ``starts``/``ends``). Weights are computed inline (oldest -> newest) to avoid a per-group temporary; both numerator
+    and denominator accumulate in the same pass, so an unnormalized weight family still yields the correct weighted mean (we divide by the realized weight sum).
     """
     n_groups = starts.shape[0]
     out = np.empty(n_groups, dtype=np.float64)
@@ -125,9 +120,8 @@ def per_group_recency_weighted_mean(
     group_ids
         1-D entity id per row, aligned with ``values``.
     order
-        Optional. 1-D sort key giving within-entity chronological order (e.g. timestamp). Rows are ordered
-        ASCENDING (oldest first) within each entity. If None, the existing row order within each
-        entity is treated as chronological (stable).
+        Optional. 1-D sort key giving within-entity chronological order (e.g. timestamp). Rows are ordered ASCENDING (oldest first) within each entity. If None, the
+        existing row order within each entity is treated as chronological (stable).
     scheme
         Recency weight family, one of 'poly', 'exp', 'power' (see :func:`mlframe.core.recency_weights.recency_weights`).
     param
@@ -138,9 +132,8 @@ def per_group_recency_weighted_mean(
     fill_value
         Value used for empty groups (only reachable via broadcast=False bookkeeping; empty groups don't occur otherwise).
     causal
-        With ``broadcast=True`` (default True) each row gets the aggregate over its entity's rows up to and including itself,
-        so a training row never sees later observations. False broadcasts the whole-history value to every row (one-shot per entity).
-        Ignored when ``broadcast=False``.
+        With ``broadcast=True`` (default True) each row gets the aggregate over its entity's rows up to and including itself, so a training row never sees later
+        observations. False broadcasts the whole-history value to every row (one-shot per entity). Ignored when ``broadcast=False``.
 
     Returns
     -------
@@ -240,12 +233,10 @@ def _weighted_mean_or_spread(v_sorted: np.ndarray, s: int, m: int, scheme_code: 
 def _group_recency_weighted_agg_sorted(v_sorted: np.ndarray, starts: np.ndarray, ends: np.ndarray, scheme_code: int, param: float, agg_code: int) -> np.ndarray:
     """Per-group aggregation (mean/sum/min/max/std/var) of ``weight * value`` over group-contiguous, oldest-first values.
 
-    ``agg_code``: 0=mean (weighted, matches ``_group_recency_weighted_mean_sorted``), 1=sum, 2=min, 3=max,
-    4=std, 5=var. min/max aggregate the WEIGHTED value itself (weight in (0, 1] at the identity normalization
-    shrinks older observations toward 0), so unlike mean this genuinely changes what min/max select, not just
-    how they're scaled. std/var compute the recency-weighted (biased, population) variance of the RAW values
-    around the recency-weighted mean -- i.e. dispersion, not dispersion-of-weighted-values -- via a first pass
-    accumulating the weighted mean and a second pass accumulating the weighted sum-of-squared-deviations; both
+    ``agg_code``: 0=mean (weighted, matches ``_group_recency_weighted_mean_sorted``), 1=sum, 2=min, 3=max, 4=std, 5=var. min/max aggregate the WEIGHTED value itself
+    (weight in (0, 1] at the identity normalization shrinks older observations toward 0), so unlike mean this genuinely changes what min/max select, not just how
+    they're scaled. std/var compute the recency-weighted (biased, population) variance of the RAW values around the recency-weighted mean -- i.e. dispersion, not
+    dispersion-of-weighted-values -- via a first pass accumulating the weighted mean and a second pass accumulating the weighted sum-of-squared-deviations; both
     passes recompute weights inline (no per-group weight array), so this stays allocation-free like the others.
     """
     n_groups = starts.shape[0]
@@ -318,9 +309,8 @@ def _group_recency_weighted_agg_multi_sorted(
 ) -> np.ndarray:
     """Same aggregation as :func:`_group_recency_weighted_agg_sorted` but for MULTIPLE decay ``params`` in one pass.
 
-    The group-sort and boundary computation (the expensive, non-embarrassingly-parallel part of the parent
-    function -- an O(n log n) argsort/lexsort) happens exactly once in the caller regardless of how many
-    ``params`` are requested; only the O(sum(m)) per-group weight loop is repeated per param here, so this is
+    The group-sort and boundary computation (the expensive, non-embarrassingly-parallel part of the parent function -- an O(n log n) argsort/lexsort) happens
+    exactly once in the caller regardless of how many ``params`` are requested; only the O(sum(m)) per-group weight loop is repeated per param here, so this is
     strictly cheaper than calling the single-param path once per decay value (which would re-sort every time).
 
     Returns shape ``(n_groups, n_params)``.
@@ -388,13 +378,11 @@ def per_group_recency_weighted_agg(
     Multiplies each observation by a recency weight (0 at the oldest, 1 at the most recent -- see
     :func:`mlframe.core.recency_weights.recency_weights`) before aggregating, generalizing
     :func:`per_group_recency_weighted_mean` beyond mean to sum/min/max/std/var. For ``agg='mean'`` this is
-    identical to :func:`per_group_recency_weighted_mean` (same weighted-mean formula). For sum/min/max
-    there is no equivalent existing primitive: weighting-then-min/max genuinely changes which observation
-    is selected (recent extremes are preferred over older, larger-magnitude ones), unlike weighting-then-mean.
-    For ``std``/``var`` the RAW values are aggregated (not pre-multiplied by weight like sum/min/max): weights
-    instead control how much each observation contributes to the dispersion estimate, so recent observations
-    dominate the variance the same way they dominate the mean -- this surfaces a recent change in volatility
-    regime that a plain unweighted std/var (which spreads its attention evenly across the whole history) misses.
+    identical to :func:`per_group_recency_weighted_mean` (same weighted-mean formula). For sum/min/max there is no equivalent existing primitive:
+    weighting-then-min/max genuinely changes which observation is selected (recent extremes are preferred over older, larger-magnitude ones), unlike
+    weighting-then-mean. For ``std``/``var`` the RAW values are aggregated (not pre-multiplied by weight like sum/min/max): weights instead control how much each
+    observation contributes to the dispersion estimate, so recent observations dominate the variance the same way they dominate the mean -- this surfaces a recent
+    change in volatility regime that a plain unweighted std/var (which spreads its attention evenly across the whole history) misses.
 
     Parameters
     ----------
@@ -403,9 +391,8 @@ def per_group_recency_weighted_agg(
     group_ids
         See :func:`per_group_recency_weighted_mean`.
     agg
-        One of 'mean', 'sum', 'min', 'max', 'std', 'var'.
-        Aggregation applied to the weighted values (std/var use raw values weighted around the recency-weighted
-        mean; groups with fewer than 2 observations yield NaN, matching pandas' ddof=0-adjacent "undefined" convention).
+        One of 'mean', 'sum', 'min', 'max', 'std', 'var'. Aggregation applied to the weighted values (std/var use raw values weighted around the recency-weighted mean;
+        groups with fewer than 2 observations yield NaN, matching pandas' ddof=0-adjacent "undefined" convention).
     order
         See :func:`per_group_recency_weighted_mean`.
     scheme
@@ -413,14 +400,11 @@ def per_group_recency_weighted_agg(
     param
         See :func:`per_group_recency_weighted_mean`.
     params
-        Opt-in multi-decay mode: when given (non-empty), computes the SAME aggregation at every decay strength in
-        ``params`` in one call, reusing the single group sort/boundary pass (the O(n log n) part) instead of
-        re-sorting per decay value the way calling this function once per ``param`` would. Typical use: a fast
-        decay (short memory, reacts to a regime shift) and a slow decay (long memory, stable signal) as two
-        columns of the same feature family. When ``params`` is given, ``param`` is ignored and the return gains
-        a trailing axis of length ``len(params)`` (shape ``(n, len(params))`` broadcast, ``(n_groups, len(params))``
-        otherwise) ordered exactly as ``params``. Leaving ``params`` as None reproduces the prior single-``param``
-        behavior bit-for-bit.
+        Opt-in multi-decay mode: when given (non-empty), computes the SAME aggregation at every decay strength in ``params`` in one call, reusing the single group
+        sort/boundary pass (the O(n log n) part) instead of re-sorting per decay value the way calling this function once per ``param`` would. Typical use: a fast decay
+        (short memory, reacts to a regime shift) and a slow decay (long memory, stable signal) as two columns of the same feature family. When ``params`` is given,
+        ``param`` is ignored and the return gains a trailing axis of length ``len(params)`` (shape ``(n, len(params))`` broadcast, ``(n_groups, len(params))``
+        otherwise) ordered exactly as ``params``. Leaving ``params`` as None reproduces the prior single-``param`` behavior bit-for-bit.
 
     broadcast
         See :func:`per_group_recency_weighted_mean`.

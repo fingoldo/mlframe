@@ -21,22 +21,15 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
 import logging
 import os
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.utils.env_flags import env_reader, switch_on_unless_false
 
 logger = logging.getLogger(__name__)
 
-
-def _host_column(values):  # audit-exempt: duplicate_function_body -- per-module hook of the twin and tuning-cache pattern over that module's own source, function and cache; the shared work lives in the helper it calls
-    """The replayed column on the host: a card column (the device branch of the replay) is read back, a host column passes unchanged."""
-    if hasattr(values, "__cuda_array_interface__"):
-        import cupy as cp
-
-        return cp.asnumpy(values)
-    return values
 
 #: The credit runs on at most this many selected numeric columns (the strongest by selection order); the family-wise correction counts exactly these.
 MAX_COLUMNS = 30
@@ -102,11 +95,11 @@ def linear_explains_target(X: Any, y: np.ndarray, names: "list[str]") -> bool:
         return False
     # Intentional float64: target and column statistics of the credit pass
     cols = [np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in names]
-    if not cols or not all(np.isfinite(c).all() for c in cols):
+    if not cols or not all(all_finite(c) for c in cols):
         return False
     design = np.ascontiguousarray(np.column_stack([np.ones(yy.size), *cols]))
     err = _fold_sqerr_nb(design, np.ascontiguousarray(yy), 5, _GRAM_RIDGE)
-    if not np.isfinite(err).all():
+    if not all_finite(err):
         return False
     return 1.0 - float(err.mean()) / var >= LINEAR_SKIP_R2
 
@@ -125,7 +118,7 @@ def credit_unary_forms(
     from ._unary_credit_stats import credit_columns, has_continuous_target_values
     from .engineered_recipes import build_unary_credit_recipe
 
-    if not unary_credit_enabled() or y_continuous is None or not isinstance(X, pd.DataFrame):
+    if not unary_credit_enabled() or not bool(getattr(mrmr, "fe_unary_credit_enable", True)) or y_continuous is None or not isinstance(X, pd.DataFrame):
         return []
     y = np.asarray(y_continuous)
     if y.ndim != 1 or y.shape[0] != len(X) or not np.issubdtype(y.dtype, np.number):
@@ -146,7 +139,10 @@ def credit_unary_forms(
     mrmr._unary_credit_done_key_ = fingerprint
     rows = credit_rows(mrmr, int(y.shape[0]))
     if rows is not None:
-        X, y = X.iloc[rows], y[rows]
+        from .engineered_recipes import scoped_row_frame
+
+        # the same frame object for both calls of a fit, so the second call's control replays reuse the first call's host copies
+        X, y = scoped_row_frame(X, rows), y[rows]
     if not binary and names and linear_explains_target(X, y, names):
         return []
     taken = {str(n) for n in (getattr(mrmr, "_engineered_features_", None) or [])}
@@ -207,21 +203,31 @@ MAX_CONTROLS = 12
 def _engineered_controls(mrmr: Any, X: Any) -> "np.ndarray | None":
     """The continuous values of the engineered columns the fit holds (every recipe except a credited form), as a ``(rows, k)`` matrix, or ``None`` when there are none or none replays.
 
-    The credit asks what a transform of a selected raw column adds to a linear head; the head also has the engineered columns, and a raw column a fused compound subsumes adds nothing to it."""
-    from ._fe_retention_subsumption import replay_candidate_continuous
+    The credit asks what a transform of a selected raw column adds to a linear head; the head also has the engineered columns, and a raw column a fused compound subsumes adds nothing to it.
+    """
+    from .engineered_recipes import scope_memo
+
+    recipes = [r for r in (getattr(mrmr, "_engineered_recipes_", None) or [])[: 4 * MAX_CONTROLS] if not str(getattr(r, "kind", "")).startswith("unary_credit")]
+    # the two dry credit runs of the target-link choice ask for the same controls on the same rows at once: within a shared replay scope they are replayed (and read back from
+    # the device) once, the second run waiting for the first
+    key = ("credit_controls", id(X), len(X), tuple((str(getattr(r, "name", "")), str(getattr(r, "kind", ""))) for r in recipes))
+    return cast("np.ndarray | None", scope_memo(key, lambda: _replayed_controls(recipes, X), anchor=X))
+
+
+def _replayed_controls(recipes: list, X: Any) -> "np.ndarray | None":
+    """The ``(rows, k)`` matrix of the continuous replays of ``recipes`` on ``X`` that are finite and not constant (at most ``MAX_CONTROLS``), or ``None``."""
+    from ._fe_retention_subsumption import replay_candidate_host
     from .engineered_recipes.shared import apply_recipe
 
     columns: "list[np.ndarray]" = []
-    for recipe in (getattr(mrmr, "_engineered_recipes_", None) or [])[: 4 * MAX_CONTROLS]:
-        if str(getattr(recipe, "kind", "")).startswith("unary_credit"):
-            continue
+    for recipe in recipes:
         try:
             # Intentional float64: regression design of the credit test
-            values = np.asarray(_host_column(replay_candidate_continuous(recipe, X, apply_recipe)), dtype=np.float64).ravel()
+            values = np.asarray(replay_candidate_host(recipe, X, apply_recipe), dtype=np.float64).ravel()
         except Exception as exc:  # an unreplayable column cannot condition the test
             logger.debug("unary credit: control %r not replayed (%s)", getattr(recipe, "name", "?"), exc)
             continue
-        if values.shape[0] == len(X) and np.isfinite(values).all() and float(values.std()) > 0.0:
+        if values.shape[0] == len(X) and all_finite(values) and float(values.std()) > 0.0:
             columns.append(values)
         if len(columns) >= MAX_CONTROLS:
             break
@@ -257,7 +263,8 @@ def pair_operand_names(mrmr: Any, X: Any) -> "list[str]":
 def credited_forms_in_use(mrmr: Any, taken: "set[str]") -> "dict[str, Any]":
     """``{column: form}`` of the forms earlier credit calls of the fit found whose application ``form(column)`` still stands in a surviving recipe of the credit itself (alone or inside a credited product).
 
-    Only the credit's own recipes count: the same name inside another family's column (``sin(x1)`` in a fused compound) is a different operator, and a column whose credited form was pruned is tested again."""
+    Only the credit's own recipes count: the same name inside another family's column (``sin(x1)`` in a fused compound) is a different operator, and a column whose credited form was pruned is tested again.
+    """
     earlier = getattr(mrmr, "_unary_credit_form_objs_", None) or {}
     own = [str(r.name) for r in (getattr(mrmr, "_engineered_recipes_", None) or []) if str(getattr(r, "kind", "")).startswith("unary_credit") and str(r.name) in taken]
     return {nm: f for nm, f in earlier.items() if f is not None and any(n == f"{f.name}({nm})" or f"{f.name}({nm})," in n or f",{f.name}({nm}))" in n for n in own)}
@@ -267,14 +274,16 @@ def _credit_products(
     mrmr: Any, X: Any, y: np.ndarray, selected: "list[str]", single_form: "dict[str, Any]", taken: "set[str]", *, seed: int, verbose: int
 ) -> "tuple[dict[str, Any], list[tuple[Any, str]]]":
     """``(verdicts of the interaction credit by column, [(recipe, name)] of the products)`` among the sources of the engineered pair columns (see the module docstring)."""
-    from ._unary_credit_interaction import credit_interactions, select_products
-    from .engineered_recipes import build_unary_credit_product_recipe
+    from ._unary_credit_interaction import credit_interactions, merge_product_components, select_products
+    from .engineered_recipes import build_unary_credit_multi_product_recipe, build_unary_credit_product_recipe
 
     # a column with a missing or infinite value cannot stand in the regression designs of the interaction test (every other column's design holds it as a main effect, and its decomposition does not converge)
-    candidates = [nm for nm in pair_operand_names(mrmr, X) if np.isfinite(np.asarray(X[nm].to_numpy())).all()][:MAX_INTERACTION_COLUMNS]
+    # Intentional float64: inf and NaN tests need numbers, so object-dtype numeric columns are converted before np.isfinite
+    candidates = [nm for nm in pair_operand_names(mrmr, X) if all_finite(np.asarray(X[nm].to_numpy(), dtype=np.float64))][:MAX_INTERACTION_COLUMNS]
     if len(candidates) < 2:
         return {}, []
-    columns = [nm for nm in (candidates + [nm for nm in selected if nm not in candidates])[: MAX_INTERACTION_COLUMNS + 4] if nm in candidates or np.isfinite(np.asarray(X[nm].to_numpy())).all()]
+    # Intentional float64: inf and NaN tests need numbers, so object-dtype numeric columns are converted before np.isfinite
+    columns = [nm for nm in (candidates + [nm for nm in selected if nm not in candidates])[: MAX_INTERACTION_COLUMNS + 4] if nm in candidates or all_finite(np.asarray(X[nm].to_numpy(), dtype=np.float64))]
     # Intentional float64: target and column statistics of the credit pass
     block = stack_columns([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in columns])
     kept = credited_forms_in_use(mrmr, taken)
@@ -290,13 +299,17 @@ def _credit_products(
     block_c = stack_columns([np.asarray(X[nm].to_numpy(), dtype=np.float64) for nm in candidates])
     accepted = select_products(block_c, y, [form_of[nm] for nm in candidates], pairs, seed=seed)
     out = []
-    for i, j in accepted:
-        a, b = candidates[i], candidates[j]
-        form_a, form_b = form_of[a], form_of[b]
-        name = f"mul({form_a.name + '(' + a + ')' if form_a else a},{form_b.name + '(' + b + ')' if form_b else b})"
+    for factors in merge_product_components(block_c, y, [form_of[nm] for nm in candidates], accepted, seed=seed):
+        sources = [candidates[k] for k in factors]
+        forms = [form_of[nm] for nm in sources]
+        name = "mul(" + ",".join(f"{f.name}({nm})" if f else nm for nm, f in zip(sources, forms)) + ")"
         if name in taken:
             continue
-        out.append((build_unary_credit_product_recipe(name=name, src_a=a, form_a=form_a, src_b=b, form_b=form_b), name))
+        if len(sources) == 2:
+            recipe = build_unary_credit_product_recipe(name=name, src_a=sources[0], form_a=forms[0], src_b=sources[1], form_b=forms[1])
+        else:
+            recipe = build_unary_credit_multi_product_recipe(name=name, sources=sources, forms=forms)
+        out.append((recipe, name))
         if verbose:
             logger.info("MRMR interaction credit: %s", name)
     return found_verdicts, out

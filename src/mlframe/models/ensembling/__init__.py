@@ -2,26 +2,18 @@
 
 The implementation is split across themed submodules:
 
-  - ``base`` (shared helpers, constants, numba probe, StreamingAccumulator /
-    Welford, ``combine_probs``, ``rrf_ensemble``, ``build_predictive_kwargs``,
-    ``compute_high_correlation_pairs``, ``batch_numaggs``,
-    ``enrich_ensemble_preds_with_numaggs``, ``_stacked_corrcoef``,
-    ``_per_member_mae_std``).
+  - ``base`` (shared helpers, constants, numba probe, StreamingAccumulator / Welford, ``combine_probs``, ``rrf_ensemble``, ``build_predictive_kwargs``,
+    ``compute_high_correlation_pairs``, ``batch_numaggs``, ``enrich_ensemble_preds_with_numaggs``, ``_stacked_corrcoef``, ``_per_member_mae_std``).
   - ``quality_gate`` (``compute_member_quality_gate``).
   - ``predict`` (``ensemble_probabilistic_predictions`` + streaming variant).
   - ``process_method`` (``_process_single_ensemble_method``).
-  - ``score`` / ``score_gate`` / ``score_flavours`` / ``score_validate``
-    (``score_ensemble`` and its gate / flavour / validation helpers).
-  - ``member_metrics`` / ``per_member_tuning`` (per-member metrics and the
-    auto-tune-on-first-miss kernel sweep).
+  - ``score`` / ``score_gate`` / ``score_flavours`` / ``score_validate`` (``score_ensemble`` and its gate / flavour / validation helpers).
+  - ``member_metrics`` / ``per_member_tuning`` (per-member metrics and the auto-tune-on-first-miss kernel sweep).
 
-This ``__init__`` keeps ``EnsembleLeaderboard``,
-``_build_votenrank_leaderboard_from_results`` and ``compare_ensembles``
-because they reference ``score_ensemble`` (circular if pulled into a
-submodule) and they form the small remaining public-facade surface.
+This ``__init__`` keeps ``EnsembleLeaderboard``, ``_build_votenrank_leaderboard_from_results`` and ``compare_ensembles`` because they reference
+``score_ensemble`` (circular if pulled into a submodule) and they form the small remaining public-facade surface.
 
-Re-exports below preserve every historical
-``from mlframe.models.ensembling import X`` import path.
+Re-exports below preserve every historical ``from mlframe.models.ensembling import X`` import path.
 """
 from __future__ import annotations
 
@@ -75,13 +67,11 @@ from .selection import (
 
 
 class EnsembleLeaderboard:
-    """Thin wrapper around ``votenrank.Leaderboard`` that exposes the per-flavour rank table plus a
-    ``to_csv`` helper for the suite wrapper to materialise to disk. The wrapper also stores the raw
-    metric table so a caller can re-rank with different methods without re-instantiating.
+    """Thin wrapper around ``votenrank.Leaderboard`` that exposes the per-flavour rank table plus a ``to_csv`` helper for the suite wrapper to materialise to disk. The
+    wrapper also stores the raw metric table so a caller can re-rank with different methods without re-instantiating.
 
-    REG-RRF-DROPPED: regression suites still pass through here; classification-only methods are
-    discovered automatically (the source flavour names use the same internal naming convention as
-    ``_process_single_ensemble_method``) and rank-fusion entries are excluded when ``is_regression``.
+    REG-RRF-DROPPED: regression suites still pass through here; classification-only methods are discovered automatically (the source flavour names use the same
+    internal naming convention as ``_process_single_ensemble_method``) and rank-fusion entries are excluded when ``is_regression``.
 
     Args:
         table: per-flavour metric table.
@@ -112,9 +102,8 @@ def _flatten_leaderboard_metrics(_metrics) -> dict[str, float]:
     for _split, _split_metrics in (_metrics or {}).items():
         if not isinstance(_split_metrics, dict):
             continue
-        # Never the test split: this table is persisted under res["_leaderboard"] and named a ranking of
-        # flavours, so a consumer taking its top row would be selecting on test without passing through the
-        # split policy _choose_ensemble_flavour enforces.
+        # Never the test split: this table is persisted under res["_leaderboard"] and named a ranking of flavours, so a consumer taking its top row would be selecting on
+        # test without passing through the split policy _choose_ensemble_flavour enforces.
         if str(_split).lower() == "test":
             continue
         for _k, _v in _split_metrics.items():
@@ -126,10 +115,8 @@ def _flatten_leaderboard_metrics(_metrics) -> dict[str, float]:
 def _build_votenrank_leaderboard_from_results(res: dict, *, is_regression: bool) -> Optional["EnsembleLeaderboard"]:
     """Construct an EnsembleLeaderboard from a `score_ensemble` result dict.
 
-    Per-flavour rows are the ensemble flavour name (``"arithm"``, ``"harm"``, ...); columns are
-    the metric labels harvested from each result's ``metrics`` mapping (``oof.<split>.<metric>``).
-    Regression mode skips RRF / votenrank-incompatible flavours -- the rank-fusion ones have no
-    rank semantic for continuous y.
+    Per-flavour rows are the ensemble flavour name (``"arithm"``, ``"harm"``, ...); columns are the metric labels harvested from each result's ``metrics`` mapping
+    (``oof.<split>.<metric>``). Regression mode skips RRF / votenrank-incompatible flavours -- the rank-fusion ones have no rank semantic for continuous y.
     """
     rows: dict[str, dict[str, float]] = {}
     for _flavour, _result in res.items():
@@ -151,13 +138,11 @@ def _build_votenrank_leaderboard_from_results(res: dict, *, is_regression: bool)
     if not rows:
         return None
     table = pd.DataFrame.from_dict(rows, orient="index").sort_index()
-    # votenrank ranks every column DESCENDING. The columns mix directions (roc_auc next to brier_loss / ice / RMSE), and
-    # the "rank methods are unbiased under a uniform flip" argument only holds for a flip applied to every column, not
-    # per column: on each error column the worst flavour was rank 1. Orient every column higher-is-better (negate the
-    # lower-is-better ones) for the ranking, and leave out columns whose direction the registry does not know. The
-    # displayed ``table`` keeps the original values. The flip is a reflection within the column's own range
-    # (max + min - x) rather than a negation: it reverses the order and keeps the spacing, and it keeps a positive
-    # column positive, which rules such as the geometric mean ranking require.
+    # votenrank ranks every column DESCENDING. The columns mix directions (roc_auc next to brier_loss / ice / RMSE), and the "rank methods are unbiased under a
+    # uniform flip" argument only holds for a flip applied to every column, not per column: on each error column the worst flavour was rank 1. Orient every column
+    # higher-is-better (negate the lower-is-better ones) for the ranking, and leave out columns whose direction the registry does not know. The displayed ``table``
+    # keeps the original values. The flip is a reflection within the column's own range (max + min - x) rather than a negation: it reverses the order and keeps the
+    # spacing, and it keeps a positive column positive, which rules such as the geometric mean ranking require.
     try:
         from mlframe.training.metrics_registry import metric_name_higher_is_better
         from mlframe.votenrank import Leaderboard
@@ -184,11 +169,10 @@ def compare_ensembles(
     figsize: tuple = (15, 3),
 ) -> pd.DataFrame:
     """Rank the given ensemble flavours by `sort_metric` and optionally plot the comparison."""
-    # Default flipped from "val.*" to "oof.*": ``val`` is already burned for early-stopping (the model's last-iter
-    # snapshot was chosen because it scored best on val), so re-using val to pick a flavour is selecting twice on
-    # the same surface. ``oof`` is the cross_val_predict held-out signal -- never seen at fit, never used for ES.
-    # Test-set sort still WARNs via logger (the obvious test-set selection bias is preserved); val.* sort now WARNs
-    # via warnings.warn(UserWarning) so the message shows up even when the logger is silenced (debugger / scripts).
+    # Default flipped from "val.*" to "oof.*": ``val`` is already burned for early-stopping (the model's last-iter snapshot was chosen because it scored best on val),
+    # so re-using val to pick a flavour is selecting twice on the same surface. ``oof`` is the cross_val_predict held-out signal -- never seen at fit, never used for
+    # ES. Test-set sort still WARNs via logger (the obvious test-set selection bias is preserved); val.* sort now WARNs via warnings.warn(UserWarning) so the message
+    # shows up even when the logger is silenced (debugger / scripts).
     import warnings as _warnings_mod
     if isinstance(sort_metric, str) and sort_metric.startswith("test."):
         logger.warning(
@@ -204,15 +188,11 @@ def compare_ensembles(
             UserWarning,
             stacklevel=2,
         )
-    # Shallow-inner copy: ``copy.deepcopy(ens_perf.metrics)`` materialised every nested object
-    # (per-feature importance ndarrays, fairness / robustness sub-dicts) only to drop three top-level
-    # keys per split right after. On a 6-flavour x 5-split suite with ``feature_importances``
-    # holding (n_features,) float arrays this is 10-100 MB allocated then immediately discarded;
-    # multi-target suites multiply that. Per CLAUDE.md "Frames can be 100+ GB" guidance, avoid
-    # deepcopy where a one-pass dict-comprehension achieves identical "drop these keys" semantics
-    # without mutating the caller's input. Only the OUTER metrics dict + per-split dicts are
-    # shallow-cloned; the remaining values (scalars, small lists) are aliased -- safe because no
-    # downstream code mutates them.
+    # Shallow-inner copy: ``copy.deepcopy(ens_perf.metrics)`` materialised every nested object (per-feature importance ndarrays, fairness / robustness sub-dicts) only
+    # to drop three top-level keys per split right after. On a 6-flavour x 5-split suite with ``feature_importances`` holding (n_features,) float arrays this is
+    # 10-100 MB allocated then immediately discarded; multi-target suites multiply that. Per CLAUDE.md "Frames can be 100+ GB" guidance, avoid deepcopy where a
+    # one-pass dict-comprehension achieves identical "drop these keys" semantics without mutating the caller's input. Only the OUTER metrics dict + per-split dicts
+    # are shallow-cloned; the remaining values (scalars, small lists) are aliased -- safe because no downstream code mutates them.
     _DROP_KEYS = ("feature_importances", "fairness_report", "robustness_report")
     items = []
     for ens_name, ens_perf in ensembles.items():

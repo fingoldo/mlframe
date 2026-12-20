@@ -1,8 +1,7 @@
 """CPX15 bench: GroupTimeSeriesSplit.split per-fold train accumulation.
 
-The hot loop rebuilds ``np.array(sorted(set(train_buf)))`` over a GROWING ordered prefix of groups every fold.
-This bench times the full ``list(split(...))`` on a realistic shape (n_samples=200k, many groups, n_splits=10),
-best-of-N warm, and is used to A/B the incremental-accumulation rewrite against the prior code.
+The hot loop rebuilds ``np.array(sorted(set(train_buf)))`` over a GROWING ordered prefix of groups every fold. This bench times the full ``list(split(...))`` on
+a realistic shape (n_samples=200k, many groups, n_splits=10), best-of-N warm, and is used to A/B the incremental-accumulation rewrite against the prior code.
 
 Run:  set CUDA_VISIBLE_DEVICES="" ;  python src/mlframe/models/_benchmarks/bench_cpx15_selection.py
 """

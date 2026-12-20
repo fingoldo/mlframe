@@ -1,8 +1,7 @@
 """Regression (MRMR critique N-F1): the permutation null MUST use the SAME estimator as the observed relevance.
-The observed MI is Miller-Madow when mi_correction='miller_madow', but parallel_mi_prange_with_null computed the
-null with plug-in MI -> the exceedance test compared plug-in shuffles against an MM-lowered observed
-(over-rejection) and observed_mm - null_mean_plugin double-subtracted the bias. Now use_mm threads into the null.
-No-op when MM is off (the default), so the plug-in path is unchanged.
+The observed MI is Miller-Madow when mi_correction='miller_madow', but parallel_mi_prange_with_null computed the null with plug-in MI -> the exceedance test
+compared plug-in shuffles against an MM-lowered observed (over-rejection) and observed_mm - null_mean_plugin double-subtracted the bias. Now use_mm threads into
+the null. No-op when MM is off (the default), so the plug-in path is unchanged.
 """
 
 import numpy as np

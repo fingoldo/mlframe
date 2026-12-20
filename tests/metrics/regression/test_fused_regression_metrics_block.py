@@ -1,17 +1,12 @@
-"""Regression coverage for ``fast_regression_metrics_block`` -- the fused
-single-pass kernel that replaces 4 separate ``fast_*`` calls in the
-regression-reporting block.
+"""Regression coverage for ``fast_regression_metrics_block`` -- the fused single-pass kernel that replaces 4 separate ``fast_*`` calls in the regression-reporting
+block.
 
-User asked 2026-05-22 whether we can compute all regression metrics in one
-numpy / numba pass. The bench at
-``mlframe.metrics._benchmarks.bench_fused_regression_metrics`` measures
-2.3-3.4x speedup across 10k/500k/5M sizes at <1e-12 absolute drift vs the
+User asked 2026-05-22 whether we can compute all regression metrics in one numpy / numba pass. The bench at
+``mlframe.metrics._benchmarks.bench_fused_regression_metrics`` measures 2.3-3.4x speedup across 10k/500k/5M sizes at <1e-12 absolute drift vs the
 sklearn-equivalent fast_* helpers. This file pins:
 
 - Numerical equivalence (drop-in replacement contract).
-- Edge cases: empty arrays, constant y_true, zero residuals, large-mean y
-  (the catastrophic-cancellation regime that broke the naive identity
-  formulation).
+- Edge cases: empty arrays, constant y_true, zero residuals, large-mean y (the catastrophic-cancellation regime that broke the naive identity formulation).
 - Multidim inputs raise (the fused kernel is 1-D only).
 """
 
@@ -106,14 +101,12 @@ def test_multidim_input_raises():
 
 
 def test_large_mean_target_stable_r2():
-    """The naive single-pass identity ``sum_y_sq - n*y_mean^2`` catastrophically
-    cancels when y has a large mean. The fused 2-pass formulation must produce
-    a stable R^2 in that regime."""
+    """The naive single-pass identity ``sum_y_sq - n*y_mean^2`` catastrophically cancels when y has a large mean. The fused 2-pass formulation must produce a stable
+    R^2 in that regime."""
     rng = np.random.default_rng(11)
     n = 1_000_000
-    # y_mean=1e6, y_std=10 -> sum_y_sq is ~1e18, n*y_mean^2 is ~1e18,
-    # difference is ~1e8. Float64 keeps ~15-16 digits; the single-pass
-    # identity loses ~10 digits to cancellation.
+    # y_mean=1e6, y_std=10 -> sum_y_sq is ~1e18, n*y_mean^2 is ~1e18, difference is ~1e8. Float64 keeps ~15-16 digits; the single-pass identity loses ~10 digits to
+    # cancellation.
     y_true = rng.normal(1_000_000.0, 10.0, n).astype(np.float64)
     y_pred = y_true + rng.normal(0.0, 1.0, n).astype(np.float64)
     out = fast_regression_metrics_block(y_true, y_pred)
@@ -123,11 +116,9 @@ def test_large_mean_target_stable_r2():
 
 
 def test_welford_single_pass_kernels_numerically_equivalent():
-    """The single-pass Welford kernels are kept as a rejected-not-deleted
-    alternative (slower e2e on the dev HW, may win on bandwidth-bound HW --
-    see bench_fused_regression_welford.py). Pin their numerical equivalence
-    to the active two-pass kernels so a future re-test starts from a correct
-    baseline, including the large-mean cancellation regime."""
+    """The single-pass Welford kernels are kept as a rejected-not-deleted alternative (slower e2e on the dev HW, may win on bandwidth-bound HW -- see
+    bench_fused_regression_welford.py). Pin their numerical equivalence to the active two-pass kernels so a future re-test starts from a correct baseline, including
+    the large-mean cancellation regime."""
     import numba
 
     from mlframe.metrics.regression._regression_metrics import (

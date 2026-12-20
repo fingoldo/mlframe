@@ -1,12 +1,9 @@
 """Per-group sliding-window iterator primitives.
 
-Generic shape: take a 1-D array ``values`` aligned with a 1-D
-``group_ids`` array, sort by group_ids (so all rows of a group are
-contiguous), iterate per-group with `numpy` slicing, apply a function,
-write results back to the ORIGINAL row order.
+Generic shape: take a 1-D array ``values`` aligned with a 1-D ``group_ids`` array, sort by group_ids (so all rows of a group are contiguous), iterate per-group
+with `numpy` slicing, apply a function, write results back to the ORIGINAL row order.
 
-Why this exists: every per-group rolling-feature implementation in
-mlframe + downstream projects reinvents the same boilerplate:
+Why this exists: every per-group rolling-feature implementation in mlframe + downstream projects reinvents the same boilerplate:
 
     sort_idx = np.argsort(group_ids, kind="stable")
     g_sorted = group_ids[sort_idx]
@@ -23,14 +20,12 @@ The four well-known footguns:
 
 1. forget ``kind="stable"`` -> non-deterministic when group_ids has ties
 2. forget to scatter via ``sort_idx[s:e]`` -> output rows in WRONG slots
-3. assume groups appear contiguously in input -> SILENT data leak when
-   they don't (the sort is mandatory; ``stable=True`` is mandatory too
-   so within-group order is preserved)
+3. assume groups appear contiguously in input -> SILENT data leak when they don't (the sort is mandatory; ``stable=True`` is mandatory too so within-group order
+   is preserved)
 4. off-by-one in ``starts``/``ends`` when last group ends at n
 
-This module ships ONE primitive ``per_group_apply`` that handles all
-four, plus a thin convenience wrapper ``per_group_sliding_window``
-that yields fixed-K window slices for the common rolling-feature case.
+This module ships ONE primitive ``per_group_apply`` that handles all four, plus a thin convenience wrapper ``per_group_sliding_window`` that yields fixed-K
+window slices for the common rolling-feature case.
 """
 
 from __future__ import annotations
@@ -53,12 +48,9 @@ import numpy as np
 
 from mlframe.utils.env_flags import env_int
 
-# per_group_cum_reduce(op="count"): use the vectorized within-group-rank path only
-# when the average group size is at or below this (i.e. many small groups). Above it,
-# the trivial Python loop beats the full-length repeat/rank temporaries. Crossover
-# measured at avg~=64-100 (bench_per_group_cum_count_vectorized_iter135.py): avg<=50
-# wins 1.2-1.7x, avg=20 -> 1.9x, avg=10 -> 2.9x; avg>=100 ties/loses. Default 64 sits
-# on the safe side of the crossover. Env-overridable per host.
+# per_group_cum_reduce(op="count"): use the vectorized within-group-rank path only when the average group size is at or below this (i.e. many small groups). Above
+# it, the trivial Python loop beats the full-length repeat/rank temporaries. Crossover measured at avg~=64-100 (bench_per_group_cum_count_vectorized_iter135.py):
+# avg<=50 wins 1.2-1.7x, avg=20 -> 1.9x, avg=10 -> 2.9x; avg>=100 ties/loses. Default 64 sits on the safe side of the crossover. Env-overridable per host.
 _COUNT_VECTORIZE_MAX_AVG = env_int("MLFRAME_GROUPED_COUNT_VECTORIZE_MAX_AVG", 64, minimum=0)
 
 from mlframe.utils.array_shape import length_of
@@ -86,33 +78,24 @@ def per_group_apply(
     values
         1-D array of input values aligned to ``group_ids``.
     group_ids
-        1-D array of group identifiers. Any dtype that ``np.argsort``
-        can compare (int / str / bytes / pl-categorical).
+        1-D array of group identifiers. Any dtype that ``np.argsort`` can compare (int / str / bytes / pl-categorical).
     fn
-        Callable invoked once per group with the SORTED segment's
-        values. Must return an array of the same length as the segment
-        (per-row outputs) OR ``None`` to mean "skip this group, fill
-        with ``fill_value``". For per-row outputs with extra trailing
-        dimensions (e.g. K spectral bands per row), pass
+        Callable invoked once per group with the SORTED segment's values. Must return an array of the same length as the segment (per-row outputs) OR ``None`` to mean
+        "skip this group, fill with ``fill_value``". For per-row outputs with extra trailing dimensions (e.g. K spectral bands per row), pass
         ``output_shape_extra=(K,)`` and return a ``(seg_len, K)`` array.
     fill_value
-        Used when ``fn`` returns ``None`` or the group is below
-        ``min_group_size``.
+        Used when ``fn`` returns ``None`` or the group is below ``min_group_size``.
     min_group_size
-        Groups with fewer rows skip the callback and emit ``fill_value``
-        for every row. Catches the common "K-window doesn't fit"
-        degenerate case at the boundary.
+        Groups with fewer rows skip the callback and emit ``fill_value`` for every row. Catches the common "K-window doesn't fit" degenerate case at the boundary.
     output_dtype
         Numpy dtype of the output array.
     output_shape_extra
-        Extra trailing dimensions when ``fn`` returns ``(seg_len, *extra)``.
-        Defaults to ``()`` for the common scalar-per-row case.
+        Extra trailing dimensions when ``fn`` returns ``(seg_len, *extra)``. Defaults to ``()`` for the common scalar-per-row case.
 
     Returns
     -------
     out
-        Array of shape ``(len(values),) + output_shape_extra`` with
-        results scattered back to the ORIGINAL row order.
+        Array of shape ``(len(values),) + output_shape_extra`` with results scattered back to the ORIGINAL row order.
     """
     values_arr = np.ascontiguousarray(values)
     n = values_arr.size
@@ -133,17 +116,13 @@ def per_group_apply(
         try:
             res = fn(seg)
         except Exception as err:
-            # A per-group failure (e.g. a numerically degenerate segment fn can't handle) is
-            # tolerated -- that's the documented "skip and fill" contract. But if EVERY attempted
-            # group fails, that's a systematic bug in the caller-supplied fn (wrong signature,
-            # unconditional exception), not a per-group edge case; silently returning an
-            # all-fill_value array in that case is the "error silently swallowed into wrong
-            # downstream behavior" pattern, so we escalate below instead.
+            # A per-group failure (e.g. a numerically degenerate segment fn can't handle) is tolerated -- that's the documented "skip and fill" contract. But if EVERY
+            # attempted group fails, that's a systematic bug in the caller-supplied fn (wrong signature, unconditional exception), not a per-group edge case; silently
+            # returning an all-fill_value array in that case is the "error silently swallowed into wrong downstream behavior" pattern, so we escalate below instead.
             n_groups_failed += 1
             last_err = err
-            # A wide panel can have thousands of groups; an fn bug that fails on many of them
-            # would otherwise flood the log one line per group. log_throttle caps the per-group
-            # detail and lets the systematic-failure check below (or a future summary) carry the rest.
+            # A wide panel can have thousands of groups; an fn bug that fails on many of them would otherwise flood the log one line per group. log_throttle caps the
+            # per-group detail and lets the systematic-failure check below (or a future summary) carry the rest.
             log_throttle(
                 logger,
                 "per_group_apply_fn_raised",
@@ -209,21 +188,17 @@ def per_group_shift(
     Boundary contract: shifts NEVER bleed across group boundaries. The
     first ``|n|`` rows of each group (for n>0) get ``fill_value``;
     the last ``|n|`` rows (for n<0) get ``fill_value``. The naive
-    ``np.roll`` or ``pd.Series.shift`` on a concatenated panel produces
-    a silent leak at every group boundary -- the canonical "lag feature
-    leaks across entities" bug.
+    ``np.roll`` or ``pd.Series.shift`` on a concatenated panel produces a silent leak at every group boundary -- the canonical "lag feature leaks across entities"
+    bug.
     """
     values_arr = np.ascontiguousarray(values)
     out = np.full(values_arr.size, fill_value, dtype=output_dtype)
     sort_idx, starts, ends = iter_group_segments(group_ids)
-    # bench-attempt-rejected (2026-06-23): a fully-vectorized rewrite (within-group
-    # rank via np.repeat(starts, seg_lens), masked gather/scatter, no per-group loop)
-    # is bit-identical but NOT faster -- it allocates several full-length intp arrays
-    # (arange + repeat + rank + valid mask + masked index sets) so it is memory-
-    # bandwidth bound, while the dominant cost (iter_group_segments' sort) is shared.
-    # Measured best-of-5 (bench_per_group_shift_vectorized_iter135.py): 10M/200k groups
-    # 1.10x (lag) / 0.96x (lead); 1M/20k 1.02x / 0.96x; 1M/5-groups 0.43x / 0.37x. The
-    # few-groups case regresses 2.3x. Net no-win + uglier; loop kept.
+    # bench-attempt-rejected (2026-06-23): a fully-vectorized rewrite (within-group rank via np.repeat(starts, seg_lens), masked gather/scatter, no per-group loop) is
+    # bit-identical but NOT faster -- it allocates several full-length intp arrays (arange + repeat + rank + valid mask + masked index sets) so it is memory-bandwidth
+    # bound, while the dominant cost (iter_group_segments' sort) is shared.
+    # Measured best-of-5 (bench_per_group_shift_vectorized_iter135.py): 10M/200k groups 1.10x (lag) / 0.96x (lead); 1M/20k 1.02x / 0.96x; 1M/5-groups 0.43x / 0.37x.
+    # The few-groups case regresses 2.3x. Net no-win + uglier; loop kept.
     for s, e in zip(starts, ends):
         seg_idx = sort_idx[s:e]
         seg_len = seg_idx.size
@@ -251,13 +226,10 @@ def per_group_cum_reduce(
 ) -> np.ndarray:
     """Running aggregate per group with reset at each group boundary.
 
-    ``op`` in {"sum", "prod", "max", "min", "count"}. ``count`` returns
-    1-indexed within-group row count (cumsum of ones).
+    ``op`` in {"sum", "prod", "max", "min", "count"}. ``count`` returns 1-indexed within-group row count (cumsum of ones).
 
-    ``reverse=True`` runs the cumulative reduction RIGHT-TO-LEFT, useful
-    for "remaining-budget" / "time-to-end" features. The reduce is
-    applied per-group, never bleeds across boundaries (the silent-leak
-    failure of ``np.cumsum`` on a concatenated panel).
+    ``reverse=True`` runs the cumulative reduction RIGHT-TO-LEFT, useful for "remaining-budget" / "time-to-end" features. The reduce is applied per-group, never
+    bleeds across boundaries (the silent-leak failure of ``np.cumsum`` on a concatenated panel).
     """
     _accum = {
         "sum": np.add.accumulate,
@@ -271,15 +243,11 @@ def per_group_cum_reduce(
         out = np.empty(n, dtype=output_dtype)
         sort_idx, starts, ends = iter_group_segments(group_ids)
         nseg = starts.size
-        # Gated vectorization: the within-group 0-based rank of every sorted row is
-        # ``arange(n) - repeat(starts, seg_lens)`` in one pass, so count = rank+1
-        # (or seg_len-rank when reverse) needs NO Python per-group loop and NO
-        # per-group arange allocation. Bit-identical. But the full-length repeat/rank
-        # temporaries make it ~2x SLOWER than the trivial loop when groups are large;
-        # it wins (1.2-1.9x, measured @ many-small-groups incl. the 10M/200k prof
-        # shape) only when the average group is small. Gate on avg group size
-        # (bench_per_group_cum_count_vectorized_iter135.py: avg<=64 wins, avg>=100
-        # ties/loses) via ``n <= nseg * _COUNT_VECTORIZE_MAX_AVG``.
+        # Gated vectorization: the within-group 0-based rank of every sorted row is ``arange(n) - repeat(starts, seg_lens)`` in one pass, so count = rank+1 (or
+        # seg_len-rank when reverse) needs NO Python per-group loop and NO per-group arange allocation. Bit-identical. But the full-length repeat/rank temporaries make it
+        # ~2x SLOWER than the trivial loop when groups are large; it wins (1.2-1.9x, measured @ many-small-groups incl. the 10M/200k prof shape) only when the average
+        # group is small. Gate on avg group size (bench_per_group_cum_count_vectorized_iter135.py: avg<=64 wins, avg>=100 ties/loses) via ``n <= nseg *
+        # _COUNT_VECTORIZE_MAX_AVG``.
         if nseg and n <= nseg * _COUNT_VECTORIZE_MAX_AVG:
             seg_lens = (ends - starts).astype(np.intp)
             rank = np.arange(n, dtype=np.intp) - np.repeat(starts, seg_lens)
@@ -372,12 +340,10 @@ def _windowed_stat_segment(
         elif op == "max":
             vals = wins.max(axis=1)
         out[seg_idx[window_K - 1 :]] = vals
-    # min_periods shorter prefix: rows with fewer than window_K observations available (either because
-    # the segment itself is shorter than window_K, or -- when seg_len >= window_K -- the leading rows
-    # before the first full window) mirror the sum/mean branch's partial-prefix handling above via an
-    # EXPANDING (not sliding) window from the start of the group. sliding_window_view cannot express a
-    # window wider than the segment, so a full lstsq-style call would crash here whenever seg_len falls
-    # in [min_periods, window_K) -- this loop is the fix.
+    # min_periods shorter prefix: rows with fewer than window_K observations available (either because the segment itself is shorter than window_K, or -- when seg_len
+    # >= window_K -- the leading rows before the first full window) mirror the sum/mean branch's partial-prefix handling above via an EXPANDING (not sliding) window
+    # from the start of the group. sliding_window_view cannot express a window wider than the segment, so a full lstsq-style call would crash here whenever seg_len
+    # falls in [min_periods, window_K) -- this loop is the fix.
     if min_periods < window_K:
         for k in range(min_periods - 1, min(window_K - 1, seg_len)):
             partial = seg[: k + 1]
@@ -407,12 +373,9 @@ def per_group_rolling_reduce(
 
     ``op`` in {"mean", "sum", "std", "var", "min", "max", "median"}.
 
-    For ``mean``/``sum`` uses prefix-sum O(n) per group; for
-    ``min``/``max`` uses sliding-window via stride_tricks O(n*K) but
-    cache-friendly; for the rest uses sliding_window_view + axis=1
-    reduction. The first ``min_periods - 1`` rows of each group emit
-    ``fill_value`` (defaults to ``window_K`` -- i.e. only emit when the
-    full window is available).
+    For ``mean``/``sum`` uses prefix-sum O(n) per group; for ``min``/``max`` uses sliding-window via stride_tricks O(n*K) but cache-friendly; for the rest uses
+    sliding_window_view + axis=1 reduction. The first ``min_periods - 1`` rows of each group emit ``fill_value`` (defaults to ``window_K`` -- i.e. only emit when
+    the full window is available).
     """
     if window_K < 1:
         raise ValueError(f"window_K must be >= 1, got {window_K}")
@@ -451,16 +414,11 @@ def per_group_nth(
 ) -> tuple:
     """First / last / Nth value per group.
 
-    When ``broadcast=False`` (default): returns
-    ``(unique_group_ids, per_group_value)`` -- two arrays of length
-    ``n_groups``. When ``broadcast=True``: returns a single array of
-    length ``len(values)`` with each group's value replicated to every
-    row of that group (ready for delta features: e.g.
-    ``price - per_group_nth(price, session, n=0, broadcast=True)[1]``
-    gives session-entry-relative price).
+    When ``broadcast=False`` (default): returns ``(unique_group_ids, per_group_value)`` -- two arrays of length ``n_groups``. When ``broadcast=True``: returns a
+    single array of length ``len(values)`` with each group's value replicated to every row of that group (ready for delta features: e.g. ``price -
+    per_group_nth(price, session, n=0, broadcast=True)[1]`` gives session-entry-relative price).
 
-    Negative ``n`` indexes from end (e.g. ``n=-1, from_end=False`` is
-    same as ``n=0, from_end=True`` and gives the LAST value per group).
+    Negative ``n`` indexes from end (e.g. ``n=-1, from_end=False`` is same as ``n=0, from_end=True`` and gives the LAST value per group).
     """
     values_arr = np.ascontiguousarray(values)
     sort_idx, starts, ends = iter_group_segments(group_ids)
@@ -490,10 +448,8 @@ def per_group_nth(
     return (unique_ids, out)
 
 
-# Carved into sibling modules (monolith split, CLAUDE.md "sibling re-export" convention) to keep
-# this file under the 1000 LOC budget: iter_group_segments' own dependency-free primitives live in
-# _grouped_segments.py (imported above), and the rank-kernel family (per_group_rank,
-# per_group_sliding_window, plus their njit helpers) lives in grouped_rank.py. Re-exported here
-# unchanged so existing `from mlframe.feature_engineering.grouped import per_group_rank` call sites
-# are unaffected. Neither sibling imports FROM this module, so this is not a cycle.
+# Carved into sibling modules (monolith split, CLAUDE.md "sibling re-export" convention) to keep this file under the 1000 LOC budget: iter_group_segments' own
+# dependency-free primitives live in _grouped_segments.py (imported above), and the rank-kernel family (per_group_rank, per_group_sliding_window, plus their njit
+# helpers) lives in grouped_rank.py. Re-exported here unchanged so existing `from mlframe.feature_engineering.grouped import per_group_rank` call sites are
+# unaffected. Neither sibling imports FROM this module, so this is not a cycle.
 from .grouped_rank import per_group_rank, per_group_sliding_window

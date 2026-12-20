@@ -1,30 +1,20 @@
-"""Layer 58: CONDITIONAL BASIS ROUTING for the orthogonal-
-polynomial univariate FE path.
+"""Layer 58: CONDITIONAL BASIS ROUTING for the orthogonal-polynomial univariate FE path.
 
 Why this layer
 --------------
 
-Layer 21 (``generate_univariate_basis_features``) picks ONE basis per
-column via the moment fingerprint at :func:`basis_route_by_moments` and
-sweeps every degree in ``degrees=(2,3)``. Layer 57
-(``generate_adaptive_degree_basis_features``) extended that with a per-
-column argmax over the degree axis - still ONE (basis, transform) pair
-per column, just with the best degree.
+Layer 21 (``generate_univariate_basis_features``) picks ONE basis per column via the moment fingerprint at :func:`basis_route_by_moments` and sweeps every
+degree in ``degrees=(2,3)``. Layer 57 (``generate_adaptive_degree_basis_features``) extended that with a per-column argmax over the degree axis - still ONE
+(basis, transform) pair per column, just with the best degree.
 
-But the moment fingerprint mis-routes for two important regimes the
-user flagged on 2026-05-31:
+But the moment fingerprint mis-routes for two important regimes the user flagged on 2026-05-31:
 
-* **heavy-tail log-normal x driving y = f(log x)**: skew + kurtosis
-  push the fingerprint toward Laguerre/Hermite-on-raw, but the actual
+* **heavy-tail log-normal x driving y = f(log x)**: skew + kurtosis push the fingerprint toward Laguerre/Hermite-on-raw, but the actual
   signal is linear in ``log|x|`` - Hermite-on-``log|x|`` is dominant.
-* **uniform x driving y = T_3(x)**: the fingerprint sees a bounded
-  domain and picks Chebyshev, which IS correct - but only by luck;
-  on the same column with the wrong target (y = He_3(x)) Hermite-on-raw
-  would dominate. The fingerprint is a marginal-of-x heuristic; it
-  cannot know what y looks like.
+* **uniform x driving y = T_3(x)**: the fingerprint sees a bounded domain and picks Chebyshev, which IS correct - but only by luck; on the same column with the
+  wrong target (y = He_3(x)) Hermite-on-raw would dominate. The fingerprint is a marginal-of-x heuristic; it cannot know what y looks like.
 
-Layer 58 fixes this by ACTUALLY TRYING multiple (basis, pre_transform,
-degree) combos per column and picking the MI-uplift winner. Pre-transforms
+Layer 58 fixes this by ACTUALLY TRYING multiple (basis, pre_transform, degree) combos per column and picking the MI-uplift winner. Pre-transforms
 are sample-stateless functions of x alone (``raw``, ``log|x|+eps``,
 ``sqrt|x|``, ``tanh(x/std)``) so the recipe replay stays leakage-free.
 
@@ -36,30 +26,23 @@ Per column the candidate space is
     n_pre * n_basis * n_degrees
   = 4 * 4 * len(degrees)
 
-with ``degrees=(2,3)`` that's 32 candidates / column. At p=200 sources
-the candidate pool is 6400 columns - larger than Layer 21's 1200 but
-still cheap (one batch MI call). The ``min_uplift`` default is therefore
-tightened to ``1.10`` (10% gain over raw baseline) to compensate for the
-larger multiple-testing burden.
+with ``degrees=(2,3)`` that's 32 candidates / column. At p=200 sources the candidate pool is 6400 columns - larger than Layer 21's 1200 but still cheap (one
+batch MI call). The ``min_uplift`` default is therefore tightened to ``1.10`` (10% gain over raw baseline) to compensate for the larger multiple-testing burden.
 
 Recipe replay
 -------------
 
-Each appended column is backed by an ``orth_univariate`` recipe whose
-``extra`` carries ``{basis, degree, pre_transform}``. The default
-``pre_transform="raw"`` keeps Layer 21/57 recipes byte-identical; only
-Layer 58 routing emits the new field.
+Each appended column is backed by an ``orth_univariate`` recipe whose ``extra`` carries ``{basis, degree, pre_transform}``. The default ``pre_transform="raw"``
+keeps Layer 21/57 recipes byte-identical; only Layer 58 routing emits the new field.
 
 Selection rule
 --------------
 
 * per-column argmax over the (pre_transform, basis, degree) cell;
-* uplift gate: skip the column if its best engineered MI does not exceed
-  ``min_uplift * baseline_MI`` where ``baseline_MI`` is the raw column MI;
+* uplift gate: skip the column if its best engineered MI does not exceed ``min_uplift * baseline_MI`` where ``baseline_MI`` is the raw column MI;
 * global top-K: across surviving columns keep the top-K by uplift.
 
-Off in MRMR.fit unless explicitly enabled via
-``fe_hybrid_orth_conditional_routing_enable=True``.
+Off in MRMR.fit unless explicitly enabled via ``fe_hybrid_orth_conditional_routing_enable=True``.
 
 
 Backends and memory (2026-11-16): the device twin is ``_orthogonal_routing_device`` (batched Clenshaw cells of ``_gpu_resident_basis``, resident MI and abs-corr), chosen against this host path by the
@@ -76,6 +59,7 @@ from typing import Any, Optional
 from collections.abc import Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from ._fe_frame_ops import fe_frame_from_columns
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 
@@ -111,13 +95,11 @@ __all__ = [
 
 # Stable enumeration of supported pre-transforms. Mirrors
 # :func:`engineered_recipes._apply_orth_pre_transform` so fit-time and
-# replay-time agree on the value set. Public constant so callers can
-# enumerate the routing space without re-importing the recipe helper.
+# replay-time agree on the value set. Public constant so callers can enumerate the routing space without re-importing the recipe helper.
 PRE_TRANSFORM_NAMES: tuple[str, ...] = ("raw", "log_abs", "sqrt_abs", "tanh")
 
-# Short tags embedded in engineered column names so the recipe parser can
-# recover the pre-transform from the suffix. Two-char tags chosen so they
-# can't collide with single-char basis codes (``He``, ``T``, ``L``, ``LL``).
+# Short tags embedded in engineered column names so the recipe parser can recover the pre-transform from the suffix. Two-char tags chosen so they can't collide
+# with single-char basis codes (``He``, ``T``, ``L``, ``LL``).
 _PRE_TRANSFORM_TAG = {
     "raw": "raw",
     "log_abs": "lga",
@@ -127,10 +109,8 @@ _PRE_TRANSFORM_TAG = {
 _TAG_TO_PRE_TRANSFORM = {v: k for k, v in _PRE_TRANSFORM_TAG.items()}
 
 def apply_pre_transform(x: np.ndarray, pre_transform: str) -> np.ndarray:
-    """Public wrapper around the canonical recipe-side implementation so
-    test code and fit-time code use the SAME function (no risk of drift
-    between fit-time and replay-time). Lazy import keeps the recipes
-    module dependency-light at FE-module import time.
+    """Public wrapper around the canonical recipe-side implementation so test code and fit-time code use the SAME function (no risk of drift between fit-time and
+    replay-time). Lazy import keeps the recipes module dependency-light at FE-module import time.
     """
     from mlframe.feature_selection.filters.engineered_recipes.shared import apply_orth_pre_transform as _apply_orth_pre_transform
     return _apply_orth_pre_transform(x, pre_transform)
@@ -138,20 +118,15 @@ def apply_pre_transform(x: np.ndarray, pre_transform: str) -> np.ndarray:
 def _routing_col_name(src: str, basis: str, degree: int, pre_transform: str) -> str:
     """Stable engineered column name: ``"{src}__{tag}_{basis_code}{degree}"``.
 
-    The ``raw`` tag is included explicitly (rather than omitted) so the
-    routing-FE column names are visually distinct from Layer 21/57
-    columns even when the picked pre-transform happens to be identity -
-    this avoids name collisions when both layers run on the same source.
+    The ``raw`` tag is included explicitly (rather than omitted) so the routing-FE column names are visually distinct from Layer 21/57 columns even when the picked
+    pre-transform happens to be identity - this avoids name collisions when both layers run on the same source.
     """
     code = _BASIS_CODE.get(basis, basis)
     tag = _PRE_TRANSFORM_TAG.get(pre_transform, pre_transform)
     return f"{src}__{tag}_{code}{int(degree)}"
 
 def parse_routing_col_name(name: str) -> Optional[tuple[str, str, str, int]]:
-    """Inverse of :func:`_routing_col_name`. Returns ``(src, pre_transform,
-    basis, degree)`` or ``None`` if the name doesn't match the routing-FE
-    naming convention.
-    """
+    """Inverse of :func:`_routing_col_name`. Returns ``(src, pre_transform, basis, degree)`` or ``None`` if the name doesn't match the routing-FE naming convention."""
     if "__" not in name:
         return None
     src, suffix = name.split("__", 1)
@@ -191,18 +166,12 @@ def _routing_winners_output(index: pd.Index, winners: list, cand_values: list) -
 
 def _routing_abs_floor(raw_mi_map: dict, best_per_source: dict, min_abs_mi_frac: float) -> float:
     """Absolute MI floor: the largest of the legacy fraction-of-max floor, the raw-baseline MAD floor and the per-source-best MAD floor."""
-    # ---- Step 5: uplift gate + noise-aware absolute MI floor + top-K
-    # The per-column argmax can still surface noise-only columns where raw
-    # MI is itself tiny and the ratio amplifies pure tail sampling. Mirror
-    # Layer 21's two-gate (relative uplift + noise-aware absolute floor)
-    # but use the PER-SOURCE-BEST engineered MI distribution for the noise
-    # floor instead of the full candidate distribution: per-source winners
-    # are a much cleaner signal-vs-noise comparison (with 4 sources of
-    # which 3 carry signal, the full candidate pool has too much signal
-    # mass for MAD to identify the noise band, while the per-source-best
-    # distribution has at most 1 row per source which preserves the
-    # signal-vs-noise gap). The raw-baseline MAD floor is unchanged from
-    # Layer 21 and remains the dominant safeguard on all-noise frames.
+    # ---- Step 5: uplift gate + noise-aware absolute MI floor + top-K The per-column argmax can still surface noise-only columns where raw MI is itself tiny and the
+    # ratio amplifies pure tail sampling. Mirror Layer 21's two-gate (relative uplift + noise-aware absolute floor) but use the PER-SOURCE-BEST engineered MI
+    # distribution for the noise floor instead of the full candidate distribution: per-source winners are a much cleaner signal-vs-noise comparison (with 4 sources of
+    # which 3 carry signal, the full candidate pool has too much signal mass for MAD to identify the noise band, while the per-source-best distribution has at most 1
+    # row per source which preserves the signal-vs-noise gap). The raw-baseline MAD floor is unchanged from Layer 21 and remains the dominant safeguard on all-noise
+    # frames.
     raw_baselines = np.asarray(list(raw_mi_map.values()), dtype=np.float64)  # Intentional float64: raw MI baseline statistic
     max_raw_baseline = float(raw_baselines.max()) if raw_baselines.size else 0.0
     legacy_floor = float(min_abs_mi_frac) * max_raw_baseline
@@ -211,28 +180,19 @@ def _routing_abs_floor(raw_mi_map: dict, best_per_source: dict, min_abs_mi_frac:
         5.0,
         float(np.sqrt(2.0 * np.log(max(2.0, 2.0 * n_cands))) + 1.5),
     )
-    # Bonferroni MAD floor only safe when there's enough columns for MAD
-    # to identify the noise band. With p<16 a multi-signal frame can have
-    # many baselines well above the noise mass; MAD then captures the
-    # signal-vs-signal spread and the resulting threshold exceeds every
-    # legitimate engineered MI. Gate on n_sources >= 16 so all-noise
-    # frames at production p (typically >> 16) get the protection while
-    # small benchmark frames still emit signal columns.
+    # Bonferroni MAD floor only safe when there's enough columns for MAD to identify the noise band. With p<16 a multi-signal frame can have many baselines well above
+    # the noise mass; MAD then captures the signal-vs-signal spread and the resulting threshold exceeds every legitimate engineered MI. Gate on n_sources >= 16 so
+    # all-noise frames at production p (typically >> 16) get the protection while small benchmark frames still emit signal columns.
     if raw_baselines.size >= 16:
         med = float(np.median(raw_baselines))
         mad = float(np.median(np.abs(raw_baselines - med)))
         noise_floor = med + sigma_thresh * 1.4826 * mad
     else:
         noise_floor = 0.0
-    # Per-source-best engineered MI distribution noise floor: only safe
-    # when there are MANY sources (so MAD reliably tracks the noise band
-    # and a few signals don't pull the median past every survivor). For
-    # small p the per-source-best distribution has too few rows; one signal
-    # source drags the median above the noise mass and even legitimate
-    # signal columns at neighbouring sources can be filtered out. Gate
-    # this floor on n_sources >= 16; otherwise rely on raw-baseline MAD +
-    # legacy floor + the per-column relative-uplift gate (which still
-    # screens out noise-MI tail amplifications).
+    # Per-source-best engineered MI distribution noise floor: only safe when there are MANY sources (so MAD reliably tracks the noise band and a few signals don't
+    # pull the median past every survivor). For small p the per-source-best distribution has too few rows; one signal source drags the median above the noise mass and
+    # even legitimate signal columns at neighbouring sources can be filtered out. Gate this floor on n_sources >= 16; otherwise rely on raw-baseline MAD + legacy
+    # floor + the per-column relative-uplift gate (which still screens out noise-MI tail amplifications).
     best_emis = np.asarray(
         [float(info["engineered_mi"]) for info in best_per_source.values()],
         dtype=np.float64,  # Intentional float64: routing statistic output
@@ -249,8 +209,7 @@ def _routing_abs_floor(raw_mi_map: dict, best_per_source: dict, min_abs_mi_frac:
 
 def _best_cell_per_source(cand_meta: list, cand_cols: list, eng_mi: np.ndarray, route_score: np.ndarray) -> dict:
     """Per-source argmax over (pre, basis, degree) by ``route_score``; the selected cell's MI is retained for the (MI-based) keep gate."""
-    # ---- Step 4: per-source argmax over (pre, basis, degree) by route_score;
-    # the selected cell's MI is retained for the (MI-based) keep gate in Step 5.
+    # ---- Step 4: per-source argmax over (pre, basis, degree) by route_score; the selected cell's MI is retained for the (MI-based) keep gate in Step 5.
     best_per_source: dict[str, dict] = {}
     for j, (src, pt, basis_name, deg) in enumerate(cand_meta):
         emi = float(eng_mi[j])
@@ -274,15 +233,12 @@ def _best_cell_per_source(cand_meta: list, cand_cols: list, eng_mi: np.ndarray, 
 
 def _routing_scores(routing_criterion: str, y_arr: np.ndarray, cand_mat: np.ndarray, eng_mi: np.ndarray) -> np.ndarray:
     """Per-candidate routing score: |Pearson corr| with y under ``routing_criterion="corr"`` (default), else the MI itself."""
-    # ---- Step 3b: routing score. The per-source ARGMAX (which (pre,basis,degree)
-    # cell to keep) is a LINEARISATION decision - pick the cell a shallow/linear
+    # ---- Step 3b: routing score. The per-source ARGMAX (which (pre,basis,degree) cell to keep) is a LINEARISATION decision - pick the cell a shallow/linear
     # downstream can best use - so route by |Pearson corr|, NOT by MI. A 30-class
-    # OOS study over this exact (pre x basis x degree) space showed
-    # corr-routing near-oracle (OOS-linear R^2 0.81 vs MI 0.52; MI picks an
+    # OOS study over this exact (pre x basis x degree) space showed corr-routing near-oracle (OOS-linear R^2 0.81 vs MI 0.52; MI picks an
     # informative-but-non-linear cell - log|x|/tanh+Laguerre - in 23/30 cases).
-    # Mirrors ``basis_route_by_signal`` (the default Layer-21 router). The KEEP
-    # gate below (uplift + noise floor) stays MI-based: relevance IS an MI
-    # question. ``routing_criterion="mi"`` restores the legacy argmax.
+    # Mirrors ``basis_route_by_signal`` (the default Layer-21 router). The KEEP gate below (uplift + noise floor) stays MI-based: relevance IS an MI question.
+    # ``routing_criterion="mi"`` restores the legacy argmax.
     route_score: np.ndarray
     if str(routing_criterion).lower() == "corr":
         _yf = y_arr.astype(np.float64)  # Intentional float64: target statistic input
@@ -318,9 +274,8 @@ def _routing_cells_of_column(X: pd.DataFrame, col: str, transform_variants: tupl
     cand_cols: list[str] = []
     cand_values: list[np.ndarray] = []
     cand_meta: list[tuple[str, str, str, int]] = []  # (src, pre, basis, degree)
-    # Value-construction site (feeds the engineered column, not just an MI score): always
-    # float64, matching _apply_orth_univariate's hardcoded replay dtype - a relaxed f32 cast
-    # here reproduces the fit/replay drift bug fixed in _orthogonal_univariate_fe/__init__.py.
+    # Value-construction site (feeds the engineered column, not just an MI score): always float64, matching _apply_orth_univariate's hardcoded replay dtype - a
+    # relaxed f32 cast here reproduces the fit/replay drift bug fixed in _orthogonal_univariate_fe/__init__.py.
     x_raw = np.asarray(X[col].to_numpy(), dtype=np.float64)  # Intentional float64: fit/replay bit-identity contract (basis axis)
     finite_mask = np.isfinite(x_raw)
     if not finite_mask.all():
@@ -343,7 +298,7 @@ def _routing_cells_of_column(X: pd.DataFrame, col: str, transform_variants: tupl
                         basis_name, pt, d, col, exc,
                     )
                     continue
-                if not np.isfinite(vals).all():
+                if not all_finite(vals):
                     continue
                 if float(np.std(vals)) <= 1e-12:
                     continue
@@ -406,7 +361,8 @@ def _enumerate_routing_blocks(
     """The lean twin of ``_enumerate_routing_cells`` + ``_stack_candidates``: ``(cand_cols, cand_mat, cand_meta)`` with ``cand_mat`` the ``(n, k)`` criterion-dtype matrix, in the same cell order.
 
     Holding every cell as a double vector and then stacking it cost 8 + 4 + 4 bytes a cell on the host path (the 100000 x 400 fit of 2026-11-23: 2.9 GB of vectors and 1.5 GB of staging rows); here a column's cells
-    go to a criterion-dtype block as they are built and the blocks are written into the final matrix tile by tile, so the peak is the blocks plus the matrix (2 x 4 bytes a cell) and falls to the matrix."""
+    go to a criterion-dtype block as they are built and the blocks are written into the final matrix tile by tile, so the peak is the blocks plus the matrix (2 x 4 bytes a cell) and falls to the matrix.
+    """
     import numba
 
     from ._adaptive_nbins import _resolve_edge_jobs
@@ -469,40 +425,32 @@ def generate_conditional_basis_routing_features(
     dedup_corr_threshold: float = 0.999,
     routing_criterion: str = "corr",
 ) -> tuple[pd.DataFrame, dict]:
-    """For each source column, evaluate every (pre_transform, basis, degree)
-    cell and keep ONLY the per-column argmax. Across all surviving columns
-    keep the global top-K by uplift, dropping any whose engineered MI does
-    not exceed ``min_uplift * baseline_MI``.
+    """For each source column, evaluate every (pre_transform, basis, degree) cell and keep ONLY the per-column argmax. Across all surviving columns keep the global
+    top-K by uplift, dropping any whose engineered MI does not exceed ``min_uplift * baseline_MI``.
 
     Parameters
     ----------
     X : DataFrame
         Source frame. Non-numeric columns are silently skipped.
     y : array-like (n,)
-        Target. Must be discrete (binary or small-cardinality int codes);
-        the caller bins continuous targets if needed.
+        Target. Must be discrete (binary or small-cardinality int codes); the caller bins continuous targets if needed.
     cols : sequence of column names, optional
         Columns to scan. None = all numeric columns of X.
     candidate_bases : sequence of {'hermite', 'legendre', 'chebyshev',
-        'laguerre'}, optional
-        Bases to try per column. Defaults to all four polynomial families.
+        'laguerre'}, optional Bases to try per column. Defaults to all four polynomial families.
     transform_variants : sequence of pre-transform names, optional
         Defaults to :data:`PRE_TRANSFORM_NAMES`.
     degrees : sequence of int
         Polynomial degrees to consider for each (basis, transform) cell.
     top_k : int
-        Global top-K winners by uplift. The per-column argmax produces at
-        MOST ``len(cols)`` candidates; ``top_k`` further trims that pool.
+        Global top-K winners by uplift. The per-column argmax produces at MOST ``len(cols)`` candidates; ``top_k`` further trims that pool.
     min_uplift : float
-        Per-column gate: skip a source entirely if its best (basis, transform,
-        degree) cell does not reach ``min_uplift * MI(c; y)``. Defaults to
-        1.10 (10% gain), tighter than Layer 21's 1.05 because the
-        combinatorial space is 4x larger so the noise tail is fatter.
+        Per-column gate: skip a source entirely if its best (basis, transform, degree) cell does not reach ``min_uplift * MI(c; y)``. Defaults to 1.10 (10% gain),
+        tighter than Layer 21's 1.05 because the combinatorial space is 4x larger so the noise tail is fatter.
     nbins : int
         Quantile bins for MI estimation. Forwarded to ``_mi_classif_batch``.
     dedup_collinear_sources : bool, default True
-        Drop near-duplicate source columns BEFORE scanning (mirrors the
-        polynomial univariate path).
+        Drop near-duplicate source columns BEFORE scanning (mirrors the polynomial univariate path).
 
     Returns
     -------
@@ -537,9 +485,8 @@ def generate_conditional_basis_routing_features(
     from ._fe_usability_signal import _crit_np_dtype
     _dt = _crit_np_dtype()  # f32 under MLFRAME_CRIT_DTYPE_RELAXED (default); MI binning is scale-robust
     raw_X = X[list(cols)]
-    # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope() (byte-for-byte the
-    # same _mi_classif_batch call); inside a scope, shares this raw MI(x; y) batch with sibling opt-in
-    # layers (total-correlation / adaptive-degree / cluster-basis / diff-basis / adaptive-arity).
+    # Fit-scoped memo: no-op passthrough outside an active orth_scoring_memo_scope() (byte-for-byte the same _mi_classif_batch call); inside a scope, shares this raw
+    # MI(x; y) batch with sibling opt-in layers (total-correlation / adaptive-degree / cluster-basis / diff-basis / adaptive-arity).
     raw_mi_map = cached_raw_mi_baseline(cols, raw_X.to_numpy(dtype=_dt), y_arr, nbins=nbins)
 
     # The cells are built and scored on the device when it applies (only the winners come back to the host); otherwise the host enumeration runs.
@@ -598,9 +545,7 @@ def _pre_transform_variants_for_column(transform_variants, x_raw, col, pt_cache)
             fill2 = float(np.nanmean(xt[finite2])) if finite2.any() else 0.0
             xt = np.where(finite2, xt, fill2)
         if float(np.std(xt)) <= 1e-12:
-            # Constant pre-transform output - every basis_d(z) is zero
-            # variance; skip the entire pre_transform * basis * degree
-            # sub-tree for this column.
+            # Constant pre-transform output - every basis_d(z) is zero variance; skip the entire pre_transform * basis * degree sub-tree for this column.
             continue
         pt_cache[pt] = xt
 
@@ -633,10 +578,8 @@ def hybrid_orth_mi_conditional_routing_fe(
     nbins: int = 10,
     routing_criterion: str = "corr",
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Conditional-basis routing hybrid: pick the best (basis, pre_transform,
-    degree) cell per source column, drop sources whose best fails the
-    ``min_uplift`` gate, return the augmented frame plus a tidy scores
-    DataFrame.
+    """Conditional-basis routing hybrid: pick the best (basis, pre_transform, degree) cell per source column, drop sources whose best fails the ``min_uplift`` gate,
+    return the augmented frame plus a tidy scores DataFrame.
 
     Returns
     -------
@@ -697,8 +640,7 @@ def hybrid_orth_mi_conditional_routing_fe_with_recipes(
     nbins: int = 10,
     routing_criterion: str = "corr",
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[EngineeredRecipe]]:
-    """Same as :func:`hybrid_orth_mi_conditional_routing_fe` but additionally
-    returns a list of ``EngineeredRecipe`` objects (kind ``orth_univariate``)
+    """Same as :func:`hybrid_orth_mi_conditional_routing_fe` but additionally returns a list of ``EngineeredRecipe`` objects (kind ``orth_univariate``)
     - one per appended column - so ``MRMR.transform`` can replay each
     engineered column on test data without re-running the per-column MI scan.
 
@@ -722,7 +664,9 @@ def hybrid_orth_mi_conditional_routing_fe_with_recipes(
     appended = [c for c in X_aug.columns if c not in X.columns]
     if not appended:
         return X_aug, scores, []
-    name_to_row = {str(row["engineered_col"]): row for _, row in scores.iterrows()}
+    from ._fe_frame_ops import rows_by_engineered_col
+
+    name_to_row = rows_by_engineered_col(scores, appended)
     recipes = []
     for name in appended:
         row = name_to_row.get(name)

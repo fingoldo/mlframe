@@ -1,8 +1,6 @@
 """Regression: the fused `_combine_factorize_njit` multiply-add+refactorize must
-produce a partition + nclasses BIT-IDENTICAL to the two-step numpy
-`joint + c*mult` -> `_factorize_dense_njit` form that `_renumber_joint` used
-before the fusion. Pins the bit-identity claim so a future "tweak the fused
-loop" cannot silently alter which joint class ids the CMI/entropy path sees.
+produce a partition + nclasses BIT-IDENTICAL to the two-step numpy `joint + c*mult` -> `_factorize_dense_njit` form that `_renumber_joint` used before the
+fusion. Pins the bit-identity claim so a future "tweak the fused loop" cannot silently alter which joint class ids the CMI/entropy path sees.
 """
 
 from __future__ import annotations
@@ -37,8 +35,7 @@ def test_combine_factorize_matches_two_step_numpy():
 
 
 def test_combine_factorize_hash_fallback_path():
-    """Large packed ids (> _FAC_ARRAY_CAP would overflow the direct buffer)
-    must route through the typed.Dict fallback and still match the reference."""
+    """Large packed ids (> _FAC_ARRAY_CAP would overflow the direct buffer) must route through the typed.Dict fallback and still match the reference."""
     rng = np.random.default_rng(7)
     j0 = rng.integers(0, 4000, size=500).astype(np.int64)
     c1 = rng.integers(0, 4000, size=500).astype(np.int64)
@@ -50,8 +47,7 @@ def test_combine_factorize_hash_fallback_path():
 
 
 def test_renumber_joint_three_col_bit_identical_to_legacy():
-    """Full 3-col `_renumber_joint` (two fused folds) matches the legacy
-    all-numpy-multiply-add reference."""
+    """Full 3-col `_renumber_joint` (two fused folds) matches the legacy all-numpy-multiply-add reference."""
 
     def legacy(*cols):
         """Helper that legacy."""

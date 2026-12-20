@@ -1,16 +1,11 @@
 """Unit + biz_value tests for the ``rank_ecdf_residual`` composite transform.
 
-``rank_ecdf_residual`` maps ``y`` and ``base`` into their common TRAIN empirical-
-CDF (rank) space, ``T = ecdf_y(y) - ecdf_base(base)``, and inverts through the
-stored quantile function ``y = quantile_y(T_hat + ecdf_base(base))``. Any monotone
-/ heavy-tailed distortion where a ``linear_residual`` line leaves structure and
-extrapolates on the tails is collapsed to the identity in rank space; the quantile
-inverse cannot leave the train y-support.
+``rank_ecdf_residual`` maps ``y`` and ``base`` into their common TRAIN empirical-CDF (rank) space, ``T = ecdf_y(y) - ecdf_base(base)``, and inverts through the
+stored quantile function ``y = quantile_y(T_hat + ecdf_base(base))``. Any monotone / heavy-tailed distortion where a ``linear_residual`` line leaves structure
+and extrapolates on the tails is collapsed to the identity in rank space; the quantile inverse cannot leave the train y-support.
 
-biz_value assertion pins the measured win with margin (per CLAUDE.md): on a
-heavy-tailed monotone-warp synthetic (``y = sinh(2.5*latent)``) the rank-space
-reconstruction median-abs error crushes ``linear_residual`` (measured ratio
-~0.0014; floor 0.5) whose line inverse explodes on the tails.
+biz_value assertion pins the measured win with margin (per CLAUDE.md): on a heavy-tailed monotone-warp synthetic (``y = sinh(2.5*latent)``) the rank-space
+reconstruction median-abs error crushes ``linear_residual`` (measured ratio ~0.0014; floor 0.5) whose line inverse explodes on the tails.
 """
 
 from __future__ import annotations
@@ -54,8 +49,7 @@ def test_rank_ecdf_not_in_default_transform_list():
 
 
 def test_rank_ecdf_round_trip_identity_on_training_points():
-    """On the train points (which ARE ECDF knots) the forward/inverse maps are
-    exact inverses, so inverse(forward(y)) == y within interpolation tol."""
+    """On the train points (which ARE ECDF knots) the forward/inverse maps are exact inverses, so inverse(forward(y)) == y within interpolation tol."""
     rng = np.random.default_rng(0)
     base = rng.standard_normal(2000) * 2.0
     y = np.sinh(base + rng.standard_normal(2000))
@@ -78,8 +72,7 @@ def test_rank_ecdf_residual_in_rank_range():
 
 
 def test_rank_ecdf_out_of_support_base_clamps():
-    """A predict-time base beyond the train range clamps to the edge CDF (no
-    extrapolation blow-up); the recovered y stays inside the train y-support."""
+    """A predict-time base beyond the train range clamps to the edge CDF (no extrapolation blow-up); the recovered y stays inside the train y-support."""
     rng = np.random.default_rng(2)
     base_tr = rng.uniform(-1.0, 1.0, 1500)
     y_tr = 3.0 * base_tr + rng.standard_normal(1500) * 0.1
@@ -93,8 +86,7 @@ def test_rank_ecdf_out_of_support_base_clamps():
 
 
 def test_rank_ecdf_handles_ties():
-    """Heavily-tied y/base (few distinct values) must still fit invertible knots
-    and round-trip the distinct levels."""
+    """Heavily-tied y/base (few distinct values) must still fit invertible knots and round-trip the distinct levels."""
     y = np.array([1.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 3.0, 3.0])
     base = np.array([0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 5.0])
     t = get_transform("rank_ecdf_residual")
@@ -194,10 +186,8 @@ def _medae(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def _gen_warped(n: int, seed: int):
-    """Heavy-tailed monotone warp: y = sinh(2.5*(base + 0.7*sig + noise)). The
-    generalisable driver ``sig`` maps ~linearly in RANK space but the raw y~base
-    relation is explosively nonlinear, so a linear_residual line leaves structure
-    and its inverse blows up on the tails."""
+    """Heavy-tailed monotone warp: y = sinh(2.5*(base + 0.7*sig + noise)). The generalisable driver ``sig`` maps ~linearly in RANK space but the raw y~base relation is
+    explosively nonlinear, so a linear_residual line leaves structure and its inverse blows up on the tails."""
     r = np.random.default_rng(seed)
     base = r.standard_normal(n) * 1.5
     sig = r.standard_normal(n)

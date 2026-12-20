@@ -1,13 +1,10 @@
 """Bench: unbiased (ddof=1, Bessel) vs biased (ddof=0, population) sample std for the
-fairness subgroup-dispersion number (``compute_fairness_metrics`` ``metric_std`` column
-and the ``robust_mlperf_metric`` penalty term).
+fairness subgroup-dispersion number (``compute_fairness_metrics`` ``metric_std`` column and the ``robust_mlperf_metric`` penalty term).
 
-The fairness `metric_std` summarises the SPREAD of per-subgroup model performance across a
-small number K of subgroups (typically 2-10). It estimates the population dispersion sigma of
-subgroup performance from a sample of K observed subgroup metrics. numpy's default ddof=0
-(population std) is the maximum-likelihood but DOWNWARD-biased estimator of sigma at small K;
-the universal sample-std convention (pandas, R, statistics texts) is ddof=1 (Bessel), which is
-unbiased for the VARIANCE and substantially less biased for the std at small K.
+The fairness `metric_std` summarises the SPREAD of per-subgroup model performance across a small number K of subgroups (typically 2-10). It estimates the
+population dispersion sigma of subgroup performance from a sample of K observed subgroup metrics. numpy's default ddof=0 (population std) is the
+maximum-likelihood but DOWNWARD-biased estimator of sigma at small K; the universal sample-std convention (pandas, R, statistics texts) is ddof=1 (Bessel),
+which is unbiased for the VARIANCE and substantially less biased for the std at small K.
 
 Ground truth: we draw K subgroup performance values from N(mu, sigma_true^2) with a KNOWN
 sigma_true, then score each estimator by |estimate - sigma_true|. The estimand is the

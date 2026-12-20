@@ -1,12 +1,10 @@
 """Regression sensor: ``fast_max_error`` parallel reduction twin + size dispatch (iter130).
 
-Pre-fix ``fast_max_error`` dispatched only to the serial ``_fast_max_error_seq`` -- no ``parallel=True`` twin, unlike every
-sibling regression metric (MAE/MSE/R2). At 10M this left a ~2-3x single-call win on the table. The fix adds
-``_fast_max_error_par`` (prange ``max`` reduction, bit-identical) and routes large arrays to it via
-``_MAX_ERROR_PAR_THRESHOLD``.
+Pre-fix ``fast_max_error`` dispatched only to the serial ``_fast_max_error_seq`` -- no ``parallel=True`` twin, unlike every sibling regression metric
+(MAE/MSE/R2). At 10M this left a ~2-3x single-call win on the table. The fix adds ``_fast_max_error_par`` (prange ``max`` reduction, bit-identical) and routes
+large arrays to it via ``_MAX_ERROR_PAR_THRESHOLD``.
 
-These sensors FAIL on pre-fix code: ``_fast_max_error_par`` does not exist (AttributeError), and the dispatcher never
-calls a parallel twin.
+These sensors FAIL on pre-fix code: ``_fast_max_error_par`` does not exist (AttributeError), and the dispatcher never calls a parallel twin.
 """
 
 import numpy as np

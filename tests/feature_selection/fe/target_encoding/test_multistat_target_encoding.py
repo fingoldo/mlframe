@@ -128,13 +128,11 @@ def test_biz_value_multistat_lifts_varying_slope_regression():
 
 
 def test_skew_kurt_stable_on_large_offset_small_scale_target():
-    """Regression test (2026-08-04): _raw_moment_sums/_smooth_moments_from_sums used to derive per-category
-    skew/kurt via raw power sums (sum(y), sum(y**2), sum(y**3), sum(y**4)) and the textbook binomial
-    expansion -- catastrophically unstable (errors up to 5.8e13 measured) whenever a category's y has a
-    large mean relative to its spread, e.g. a real regression target (price/revenue/count) that is rarely
-    centred at 0. Replaced with a numerically-stable two-pass centred-moment computation
-    (_per_cat_centered_moments_njit + _smooth_moments_from_centered). Pins that per-category skew/kurt
-    match scipy's direct per-slice computation on exactly this large-offset/small-scale regime."""
+    """Regression test (2026-08-04): _raw_moment_sums/_smooth_moments_from_sums used to derive per-category skew/kurt via raw power sums (sum(y), sum(y**2), sum(y**3),
+    sum(y**4)) and the textbook binomial expansion -- catastrophically unstable (errors up to 5.8e13 measured) whenever a category's y has a large mean relative to
+    its spread, e.g. a real regression target (price/revenue/count) that is rarely centred at 0. Replaced with a numerically-stable two-pass centred-moment
+    computation (_per_cat_centered_moments_njit + _smooth_moments_from_centered). Pins that per-category skew/kurt match scipy's direct per-slice computation on
+    exactly this large-offset/small-scale regime."""
     from scipy.stats import kurtosis as sp_kurt, skew as sp_skew
 
     rng = np.random.default_rng(7)

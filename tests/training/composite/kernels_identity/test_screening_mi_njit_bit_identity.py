@@ -1,13 +1,10 @@
 """Bit-identity + perf-sentinel regression tests for the njit ``_mi_from_binned_pair`` kernel.
 
-``_mi_from_binned_pair`` is the pair-MI kernel called ~9.8k times per discovery run (per-feature
-MI AND inside the per-permutation null loop in ``_auto_base``). It now dispatches to a
-``numba.njit(cache=True)`` single-pass histogram+MI kernel that is bit-identical to the numpy
-reference (``_mi_from_binned_pair_numpy``) within ~1e-12 -- the only divergence is the FP
-reduction order of the final MI accumulation. These tests pin the bit-identity on random, tied,
-and low-cardinality binned inputs (incl. the int16->int32 storage boundary at nbins>=182), plus a
-warm-wall perf sentinel asserting the njit path is not slower than numpy at the production sample
-size.
+``_mi_from_binned_pair`` is the pair-MI kernel called ~9.8k times per discovery run (per-feature MI AND inside the per-permutation null loop in ``_auto_base``).
+It now dispatches to a ``numba.njit(cache=True)`` single-pass histogram+MI kernel that is bit-identical to the numpy reference (``_mi_from_binned_pair_numpy``)
+within ~1e-12 -- the only divergence is the FP reduction order of the final MI accumulation. These tests pin the bit-identity on random, tied, and
+low-cardinality binned inputs (incl. the int16->int32 storage boundary at nbins>=182), plus a warm-wall perf sentinel asserting the njit path is not slower than
+numpy at the production sample size.
 """
 
 from __future__ import annotations
@@ -89,9 +86,8 @@ def test_njit_handles_empty_and_single_row() -> None:
 @pytest.mark.parametrize("nbins", [16, 50, 181, 200])
 @pytest.mark.parametrize("dtype", [np.int16, np.int32, np.int64])
 def test_strided_column_bit_identical(nbins: int, dtype) -> None:
-    """A strided ``feature_binned[:, j]`` column slice (the screening hot-loop input) must yield
-    bit-identical MI to the contiguous copy. The wrapper no longer ``ascontiguousarray``-copies
-    the strided column; the njit kernel indexes it element-by-element. Pins the iter94 fix."""
+    """A strided ``feature_binned[:, j]`` column slice (the screening hot-loop input) must yield bit-identical MI to the contiguous copy. The wrapper no longer
+    ``ascontiguousarray``-copies the strided column; the njit kernel indexes it element-by-element. Pins the iter94 fix."""
     rng = np.random.default_rng(5)
     n = 8000
     mat = np.empty((n, 3), dtype=dtype)
@@ -106,9 +102,8 @@ def test_strided_column_bit_identical(nbins: int, dtype) -> None:
 
 @pytest.mark.skipif(not _HAS_NUMBA, reason="numba unavailable")
 def test_wrapper_does_not_copy_strided_input() -> None:
-    """The wrapper must NOT route a strided column through ``np.ascontiguousarray`` (the pre-iter94
-    code copied both inputs O(n) per call). Spy on ``ascontiguousarray`` during a wrapper call with
-    a strided int16 column; it must not be invoked. FAILS on pre-fix code (two copies per call)."""
+    """The wrapper must NOT route a strided column through ``np.ascontiguousarray`` (the pre-iter94 code copied both inputs O(n) per call). Spy on
+    ``ascontiguousarray`` during a wrapper call with a strided int16 column; it must not be invoked. FAILS on pre-fix code (two copies per call)."""
     import mlframe.training.composite.discovery.screening as scr
 
     n, nbins = 4000, 32

@@ -1,7 +1,6 @@
 """Wave-5a regression sensors for FS P2/Low findings.
 
-Pinned per-finding so a future refactor that drops the fold-in / strengthen-sig / etc.
-re-surfaces immediately.
+Pinned per-finding so a future refactor that drops the fold-in / strengthen-sig / etc. re-surfaces immediately.
 """
 
 from __future__ import annotations
@@ -48,15 +47,13 @@ def test_w5_fs_f7_pipeline_signature_folds_sample_weight_marker():
 
 def test_w5_fs_f8_content_array_signature_1024_strided_sampling():
     """1024-strided sampling discriminates two arrays whose 10-cell signature collides."""
-    # n flat = 1024 * 5; old 10-cell stride positions were 0, ~568, ~1137, ..., n-1.
-    # New 1024-cell stride hits every 5th flat cell, so any single-cell mutation in the new
-    # stride is caught while the old stride missed cells between boundary positions.
+    # n flat = 1024 * 5; old 10-cell stride positions were 0, ~568, ~1137, ..., n-1. New 1024-cell stride hits every 5th flat cell, so any single-cell mutation in the
+    # new stride is caught while the old stride missed cells between boundary positions.
     n = 1024
     a = np.zeros((n, 5), dtype=np.int8)
     b = np.zeros((n, 5), dtype=np.int8)
-    # Pick a flat-index position that is on the new 1024-stride but NOT on the old 10-stride.
-    # Old positions for flat-n=5120: 0, 568, 1137, ..., 5119 -- modulo 5 these are {0, 3, 2, 1, 4, ...}.
-    # New 1024-stride hits index 5 (i=1 -> int(5119/1023) = 5). Mutate cell at flat index 5 = row 1 col 0.
+    # Pick a flat-index position that is on the new 1024-stride but NOT on the old 10-stride. Old positions for flat-n=5120: 0, 568, 1137, ..., 5119 -- modulo 5 these
+    # are {0, 3, 2, 1, 4, ...}. New 1024-stride hits index 5 (i=1 -> int(5119/1023) = 5). Mutate cell at flat index 5 = row 1 col 0.
     b[1, 0] = 1
     sig_a = _content_array_signature(pd.DataFrame(a))
     sig_b = _content_array_signature(pd.DataFrame(b))
@@ -70,8 +67,7 @@ def test_w5_fs_f10_y_fingerprint_is_bit_exact_not_6_decimal_rounded():
     n = 2000
     y_a = np.linspace(0.0, 1.0, n, dtype=np.float64)
     y_b = y_a.copy()
-    # Inject a 7th-decimal difference at the first strided sample position. The
-    # pre-fix code rounded to 6 decimals and collided.
+    # Inject a 7th-decimal difference at the first strided sample position. The pre-fix code rounded to 6 decimals and collided.
     y_b[0] = y_a[0] + 5e-8
     fp_a = _mrmr_compute_y_fingerprint_sample(y_a)
     fp_b = _mrmr_compute_y_fingerprint_sample(y_b)

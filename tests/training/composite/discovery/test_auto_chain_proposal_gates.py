@@ -1,9 +1,8 @@
 """An auto-discovered chain has to beat raw y, and not duplicate a chain the registry already has (DSC-20).
 
-``discover_chains`` surfaced a chain whenever it beat both of its single stages, even when all three lost to the raw-y
-baseline it had already computed; the proposal is appended after the rerank, so it bypassed the raw-baseline and
-honest-OOF floors and cost a full model-zoo fit. With six chains picked on the same folds and a zero margin, the winner
-was as often the luckiest as the best. And ``linear_residual`` + ``cbrt`` is the composition the registry ships as
+``discover_chains`` surfaced a chain whenever it beat both of its single stages, even when all three lost to the raw-y baseline it had already computed; the
+proposal is appended after the rerank, so it bypassed the raw-baseline and honest-OOF floors and cost a full model-zoo fit. With six chains picked on the same
+folds and a zero margin, the winner was as often the luckiest as the best. And ``linear_residual`` + ``cbrt`` is the composition the registry ships as
 ``chain_linres_cbrt``: proposed under the auto-generated name, nothing downstream could tell the two apart.
 """
 

@@ -80,8 +80,7 @@ def test_use_ema_false_does_not_attach_callback(reg_data):
 
 
 def test_use_ema_true_completes_fit_and_predicts(reg_data):
-    """With use_ema=True, fit completes; predict works on the averaged
-    weights that the callback swaps in at on_train_end."""
+    """With use_ema=True, fit completes; predict works on the averaged weights that the callback swaps in at on_train_end."""
     X_tr, X_te, y_tr = reg_data
     reg = PytorchLightningRegressor(**_params(use_ema=True))
     reg.fit(X_tr, y_tr)
@@ -100,8 +99,7 @@ def test_use_ema_with_custom_decay(reg_data):
 
 
 def test_use_ema_and_use_swa_are_mutex(reg_data):
-    """SWA and EMA both rewrite live weights at train end (last-wins);
-    fit() must raise ValueError when both flags are on."""
+    """SWA and EMA both rewrite live weights at train end (last-wins); fit() must raise ValueError when both flags are on."""
     X_tr, _, y_tr = reg_data
     reg = PytorchLightningRegressor(**_params(use_ema=True, use_swa=True))
     with pytest.raises(ValueError, match=r"mutually exclusive"):

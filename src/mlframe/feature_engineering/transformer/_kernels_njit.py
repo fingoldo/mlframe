@@ -82,7 +82,7 @@ def rff_matmul_njit(  # pragma: no cover
     (row, m-coord), then both ``cos`` and ``sin`` are evaluated on it. Halves the cost vs computing the angles, calling cos, then re-computing for sin.
 
     On a 16-core AVX2 box at d=64, m=128, N=1M, this runs in ~200 ms — the cupy alternative is ~10 ms compute + ~12 ms PCIe at this size, only ~2x faster.
-    Crossover where cupy clearly wins is around N * d ~~ 5M (see ``profiling/bench_transformer_rff.py`` calibration).
+    Crossover where cupy clearly wins is around N * d ~~ 5M (see ``src/mlframe/training/neural/_benchmarks/bench_transformer_rff.py`` calibration).
     """
     n, d = X.shape
     m = W.shape[1]
@@ -206,8 +206,7 @@ def row_attention_stage4_njit(  # pragma: no cover
     n_queries = q_proj.shape[0]
     head_dim = q_proj.shape[1]
     k = topk_ids.shape[1]
-    # mirror the sibling kernel's guard at line 120;
-    # user-provided softmax_temp can be 0 (or extremely small) and would divide-by-zero.
+    # mirror the sibling kernel's guard at line 120; user-provided softmax_temp can be 0 (or extremely small) and would divide-by-zero.
     inv_temp = 1.0 / softmax_temp if softmax_temp > SOFTMAX_TEMP_FLOOR else 1.0
     for q in numba.prange(n_queries):
         # Per-query scratch: logits/weights array and a (k, head_dim) gather buffer.

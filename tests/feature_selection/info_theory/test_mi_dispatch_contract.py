@@ -4,12 +4,11 @@ Finding param_axes-04: every estimator is biz_value-tested through its standalon
 (``estimator`` dispatch, ``estimator_kwargs`` forwarding, the float64 coercion, the unknown-id ValueError) is never
 exercised by any test. A typo in one routing branch (wrong fn in ``fn_map``, dropped kwargs) would pass the whole suite.
 
-These are behavioral assertions only: each estimator is driven through the public ``score_pair_mi`` seam on a signal pair
-and a noise pair, and the dispatched result is checked to separate them. Floors are calibrated 5-15% below a measured run
-(see ``audit/fs_tests_audit_2026_06_10/param_axes-04`` recipe): at seed 0 / n=800 the measured signal-minus-noise deltas are
-plug_in 0.489, mixed_ksg 0.479, ksg_lnc 0.479, fastmi 0.325, median 0.486, genie 0.480 -- all robust across seeds 0-4
-(min over seeds: fastmi 0.324, the rest >=0.467). The proposal's +0.05 floor therefore carries large margin for the binned /
-k-NN / panel estimators; fastmi (copula FFT-KDE) is the smallest and gets the same +0.05 floor (still ~0.27 of headroom).
+These are behavioral assertions only: each estimator is driven through the public ``score_pair_mi`` seam on a signal pair and a noise pair, and the dispatched
+result is checked to separate them. Floors are calibrated 5-15% below a measured run (see ``audit/fs_tests_audit_2026_06_10/param_axes-04`` recipe): at seed 0 /
+n=800 the measured signal-minus-noise deltas are plug_in 0.489, mixed_ksg 0.479, ksg_lnc 0.479, fastmi 0.325, median 0.486, genie 0.480 -- all robust across
+seeds 0-4 (min over seeds: fastmi 0.324, the rest >=0.467). The proposal's +0.05 floor therefore carries large margin for the binned / k-NN / panel estimators;
+fastmi (copula FFT-KDE) is the smallest and gets the same +0.05 floor (still ~0.27 of headroom).
 """
 
 from __future__ import annotations
@@ -24,8 +23,7 @@ from mlframe.feature_selection.filters._mi_dispatch import score_pair_mi
 from tests.feature_selection.conftest import fast_subset
 
 # ---------------------------------------------------------------------------
-# Estimator inventory. Fast ids run unconditionally; neural ids are slow + need
-# torch (+ a downloaded checkpoint for infonet / the mist-statinf package for mist).
+# Estimator inventory. Fast ids run unconditionally; neural ids are slow + need torch (+ a downloaded checkpoint for infonet / the mist-statinf package for mist).
 # ---------------------------------------------------------------------------
 
 FAST_ESTIMATORS = ["plug_in", "mixed_ksg", "ksg_lnc", "fastmi", "median", "genie", "renyi_alpha"]
@@ -112,9 +110,8 @@ def test_unknown_estimator_raises():
 def test_estimator_kwargs_forwarded_to_routed_fn():
     """``estimator_kwargs`` reach the routed estimator: mixed_ksg with k=3 vs k=15 yields different finite MI values.
 
-    If forwarding were dropped, both calls would use the routed fn's default k=5 and return the identical value. The two
-    k settings produce a measured ~0.012 gap at seed 0 (k3 0.4868 vs k15 0.4991); we only require they differ and stay
-    finite, which is enough to prove the kwargs crossed the dispatch boundary.
+    If forwarding were dropped, both calls would use the routed fn's default k=5 and return the identical value. The two k settings produce a measured ~0.012 gap at
+    seed 0 (k3 0.4868 vs k15 0.4991); we only require they differ and stay finite, which is enough to prove the kwargs crossed the dispatch boundary.
     """
     x, y_sig, _ = _signal_noise_pair()
     mi_k3 = score_pair_mi(x, y_sig, estimator="mixed_ksg", estimator_kwargs={"k": 3})

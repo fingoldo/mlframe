@@ -1,6 +1,5 @@
-"""REPORTING_B-4 regression test: MatplotlibRenderer's two heatmap-text-color call sites (and
-confusion_matrix_plot.py's) must use auto_text_colors_batch, and must produce colors bit-identical to
-what per-cell auto_text_color previously computed.
+"""REPORTING_B-4 regression test: MatplotlibRenderer's two heatmap-text-color call sites (and confusion_matrix_plot.py's) must use auto_text_colors_batch, and must
+produce colors bit-identical to what per-cell auto_text_color previously computed.
 """
 
 from __future__ import annotations

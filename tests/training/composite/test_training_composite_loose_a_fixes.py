@@ -1,9 +1,8 @@
 """Regression tests for audits/full_audit_2026-07-21/training_composite_loose_a.md findings F1-F18.
 
-F3 (docstring accuracy near F4's fix) has no separate test -- covered by ordinary import/syntax checks.
-F5 (decision_function error message) and F13/F14 (docstring-only fixes) are pinned via direct string
-checks below where cheap. F4 (stacking_multi_stage.py's X.copy() -> X.copy(deep=False)) was already
-fixed by an earlier session-wide large-frame-copy sweep; this file adds its formal regression test.
+F3 (docstring accuracy near F4's fix) has no separate test -- covered by ordinary import/syntax checks. F5 (decision_function error message) and F13/F14
+(docstring-only fixes) are pinned via direct string checks below where cheap. F4 (stacking_multi_stage.py's X.copy() -> X.copy(deep=False)) was already fixed by
+an earlier session-wide large-frame-copy sweep; this file adds its formal regression test.
 """
 
 from __future__ import annotations
@@ -18,13 +17,10 @@ import pytest
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own
-    handler/level setup -- see the identical fix + incident writeup in
-    test_x_ml_correctness_meta_fixes.py.
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own handler/level setup -- see
+    the identical fix + incident writeup in test_x_ml_correctness_meta_fixes.py.
     """
     logging.disable(logging.CRITICAL)
     yield

@@ -24,9 +24,8 @@ def _run(n: int, n_calls: int) -> None:
 
 
 def _run_auto_detect(n: int, n_calls: int) -> None:
-    # Same shapes as ``_run`` but exercises the opt-in auto-detect probe (candidate list withholds the
-    # multiplicative alternative on purpose, and target/base are a genuinely multiplicative pair so the
-    # ratio-stationarity check has real work to do rather than short-circuiting on a sign mismatch).
+    # Same shapes as ``_run`` but exercises the opt-in auto-detect probe (candidate list withholds the multiplicative alternative on purpose, and target/base are a
+    # genuinely multiplicative pair so the ratio-stationarity check has real work to do rather than short-circuiting on a sign mismatch).
     rng = np.random.default_rng(1)
     multiplier = rng.uniform(0.7, 1.3, size=n)
     base = rng.uniform(1.0, 5.0, size=n)

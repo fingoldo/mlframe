@@ -32,8 +32,7 @@ class TestDegenerateInputsReturnEmptyOrZero:
         assert scores == {1: 0.0, 2: 0.0, 3: 0.0}
 
     def test_two_node_single_edge_returns_finite_scores_in_unit_range(self):
-        """The minimal non-trivial (2-node, 1-edge) graph must not crash the eigendecomposition/
-        matrix-inverse path and must produce finite scores in [0, 1]."""
+        """The minimal non-trivial (2-node, 1-edge) graph must not crash the eigendecomposition/ matrix-inverse path and must produce finite scores in [0, 1]."""
         edges = [FriendGraphEdge(a=1, b=2, mi=0.7)]
         scores = _inf_fs_centrality([1, 2], edges)
         assert set(scores.keys()) == {1, 2}

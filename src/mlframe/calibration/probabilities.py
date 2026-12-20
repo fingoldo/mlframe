@@ -1,13 +1,10 @@
 """Synthetic-probability generation for calibration testing.
 
-- ``generate_probs_from_outcomes``: derive plausible predicted-probability vectors from known binary
-  outcomes (chunked, roughly-calibrated).
-- ``generate_similar_probs_logit_space``: perturb an existing probability vector via Gaussian noise in
-  logit space.
+- ``generate_probs_from_outcomes``: derive plausible predicted-probability vectors from known binary outcomes (chunked, roughly-calibrated).
+- ``generate_similar_probs_logit_space``: perturb an existing probability vector via Gaussian noise in logit space.
 - ``generate_similar_probs_random_walk``: perturb an existing probability vector via a bounded random walk.
-- ``generate_similar_probs``: perturb an existing probability vector, iterating to keep it close to the
-  original Brier Score and ROC AUC.
-- ``generate_similar_probs_by_ranking``: rank-preserving bin-shuffle + noise variant of the above.
+- ``generate_similar_probs``: perturb an existing probability vector, iterating to keep it close to the original Brier Score and ROC AUC.
+- ``generate_similar_probs_by_ranking``: bin-membership-preserving shuffle + noise variant of the above.
 """
 
 from __future__ import annotations
@@ -47,22 +44,18 @@ def _generate_probs_from_outcomes_kernel(
     nbins: int,
     flip_percent: float,
 ) -> np.ndarray:
-    """Pure-compute njit core: all randomness (``indices`` permutation, per-bin ``bin_offsets``,
-    per-row ``noise``) is drawn by the Python wrapper from a per-call seeded Generator and passed
-    in, so this kernel is deterministic AND thread-safe (no process-global / njit-global RNG state).
-    ``noise`` is a length-n uniform-[0,1) draw sliced per chunk in the same order the old per-chunk
-    ``np.random.random(size=chunk_size)`` consumed it.
+    """Pure-compute njit core: all randomness (``indices`` permutation, per-bin ``bin_offsets``, per-row ``noise``) is drawn by the Python wrapper from a per-call
+    seeded Generator and passed in, so this kernel is deterministic AND thread-safe (no process-global / njit-global RNG state). ``noise`` is a length-n
+    uniform-[0,1) draw sliced per chunk in the same order the old per-chunk ``np.random.random(size=chunk_size)`` consumed it.
     """
     n = len(outcomes)
-    # ``np.zeros`` (not empty): the chunk loop stops at ``r = (n // chunk_size) * chunk_size < n``
-    # when ``n % chunk_size != 0``; the residual block below fills the tail, but zero-init keeps
-    # the worst case a recognisable tail of zeros rather than uninitialised garbage.
+    # ``np.zeros`` (not empty): the chunk loop stops at ``r = (n // chunk_size) * chunk_size < n`` when ``n % chunk_size != 0``; the residual block below fills the
+    # tail, but zero-init keeps the worst case a recognisable tail of zeros rather than uninitialised garbage.
     probs = np.zeros(n, dtype=np.float32)
 
     if flip_percent:
-        # Without-replacement flip: ``indices`` is already a uniform permutation, so its first
-        # ``floor(n*flip_percent)`` entries are a without-replacement sample (WITH-replacement
-        # np.random.choice would let duplicates cancel and flip fewer than requested).
+        # Without-replacement flip: ``indices`` is already a uniform permutation, so its first ``floor(n*flip_percent)`` entries are a without-replacement sample
+        # (WITH-replacement np.random.choice would let duplicates cancel and flip fewer than requested).
         flip_size = int(n * flip_percent)
         if flip_size:
             outcomes = outcomes.copy()
@@ -96,8 +89,7 @@ def generate_probs_from_outcomes(
 ) -> np.ndarray:
     """Generate hypothetical, roughly-calibrated ground-truth probs from known outcomes.
 
-    Our model probs will (hopefully) be calibrated, so the synthetic probs must be calibrated too, with
-    some fitness, and cover a broad prob range:
+    Our model probs will (hopefully) be calibrated, so the synthetic probs must be calibrated too, with some fitness, and cover a broad prob range:
 
     0)  if flip_percent is specified (above 0.5 the probs correlate NEGATIVELY with the outcomes), a random WITHOUT-replacement portion of data has zeroes/ones flipped
         (lowers ROC AUC): exactly ``floor(n*flip_percent)`` distinct observations flip.
@@ -107,13 +99,11 @@ def generate_probs_from_outcomes(
 
     Final result is clipped to [0,1].
 
-    Reproducibility / thread-safety: ALL randomness (the row permutation, per-bin offsets, per-row noise) is
-    drawn HERE from a per-call ``np.random.default_rng(random_state)`` and passed into the pure-compute njit
-    kernel. The previous version called ``np.random.seed(random_state)`` INSIDE the njit body, which mutates
-    numba's njit-GLOBAL RNG stream - racy under concurrent threaded callers (one thread's seed clobbers
-    another's mid-flight, so results depended on inter-thread ordering). Threading a per-call Generator makes
-    the output a deterministic function of ``random_state`` alone, independent of concurrency, and leaves both
-    numpy's and numba's global RNG state untouched.
+    Reproducibility / thread-safety: ALL randomness (the row permutation, per-bin offsets, per-row noise) is drawn HERE from a per-call
+    ``np.random.default_rng(random_state)`` and passed into the pure-compute njit kernel. The previous version called ``np.random.seed(random_state)`` INSIDE the
+    njit body, which mutates numba's njit-GLOBAL RNG stream - racy under concurrent threaded callers (one thread's seed clobbers another's mid-flight, so results
+    depended on inter-thread ordering). Threading a per-call Generator makes the output a deterministic function of ``random_state`` alone, independent of
+    concurrency, and leaves both numpy's and numba's global RNG state untouched.
     """
     outcomes = np.asarray(outcomes)
     n = len(outcomes)
@@ -137,8 +127,7 @@ def generate_similar_probs_logit_space(
     predicted_probs: np.ndarray, true_outcomes: np.ndarray, noise_scale: float = 0.05, random_state: Optional[int] = None
 ) -> np.ndarray:
     """
-    Perturb probabilities by applying noise in logit space (log-odds),
-    then converting back to probability space.
+    Perturb probabilities by applying noise in logit space (log-odds), then converting back to probability space.
 
     Args:
         predicted_probs: Original predicted probabilities (0-1).
@@ -196,8 +185,7 @@ def generate_similar_probs(
     predicted_probs: np.ndarray, true_outcomes: np.ndarray, noise_scale: float = 0.05, n_iterations: int = 100, random_state: Optional[int] = None
 ) -> Optional[np.ndarray]:
     """
-    Generates a random ndarray of similar probabilities that has approximately the same
-    Brier Score and ROC AUC as the input predicted_probs.
+    Generates a random ndarray of similar probabilities that has approximately the same Brier Score and ROC AUC as the input predicted_probs.
 
     Args:
         predicted_probs: Original predicted probabilities (0-1).
@@ -208,18 +196,15 @@ def generate_similar_probs(
 
     Returns:
         np.ndarray: A similar_probs array with approximately the same Brier Score and ROC AUC, or
-            ``None`` for degenerate single-class ``true_outcomes`` (ROC AUC is undefined, so the joint
-            metric distance is NaN and no candidate is ever accepted).
+            ``None`` for degenerate single-class ``true_outcomes`` (ROC AUC is undefined, so the joint metric distance is NaN and no candidate is ever accepted).
     """
     rng = check_random_state(random_state)
     original_brier_score = fast_brier_score_loss(true_outcomes, predicted_probs)
     original_auc = fast_roc_auc(true_outcomes, predicted_probs)
 
     similar_probs = None
-    # Track the best candidate seen so far (minimum joint distance to the target metrics)
-    # so that non-convergence returns the closest approximation rather than whatever the
-    # final iteration produced. The previous impl returned `noisy_probs` (the last draw),
-    # which could be arbitrarily far from the originals.
+    # Track the best candidate seen so far (minimum joint distance to the target metrics) so that non-convergence returns the closest approximation rather than
+    # whatever the final iteration produced. The previous impl returned `noisy_probs` (the last draw), which could be arbitrarily far from the originals.
     best_probs = None
     best_score = np.inf
 
@@ -244,8 +229,7 @@ def generate_similar_probs(
             similar_probs = noisy_probs
             break
 
-    # If the loop doesn't converge, return the best-so-far (closest joint Brier+AUC match),
-    # not the final iteration's draw.
+    # If the loop doesn't converge, return the best-so-far (closest joint Brier+AUC match), not the final iteration's draw.
     return similar_probs if similar_probs is not None else best_probs
 
 
@@ -258,10 +242,10 @@ def generate_similar_probs_by_ranking(
     random_state: Optional[int] = None,
 ) -> np.ndarray:
     """
-    Generates a new set of probabilities by shuffling within ranked bins,
-    preserving the ranking and (over ``n_iterations`` candidate draws) verifying it stays close to the
-    ORIGINAL Brier Score and ROC AUC against ``true_outcomes`` - the same closeness-tracking pattern
-    :func:`generate_similar_probs` uses, since a single rank-preserving shuffle+noise draw is only
+    Generates a new set of probabilities by shuffling values among the rows of each rank bin. Only bin membership is preserved (within-bin order, and each row's tie
+    to its true outcome, are destroyed). Over ``n_iterations`` candidate draws it verifies the result stays close to the ORIGINAL Brier Score and ROC AUC against
+    ``true_outcomes`` - the same closeness-tracking pattern
+    :func:`generate_similar_probs` uses, since a single bin-shuffle+noise draw is only
     APPROXIMATELY metric-preserving, not verified.
 
     Args:
@@ -281,7 +265,7 @@ def generate_similar_probs_by_ranking(
     n = len(predicted_probs)
 
     def _one_draw() -> np.ndarray:
-        """One rank-preserving shuffle-within-bin + noise draw over ``predicted_probs``."""
+        """One shuffle-within-bin + noise draw over ``predicted_probs``."""
         # Get ranks of predicted probabilities
         ranks = rankdata(predicted_probs, method="ordinal")
         # Create bins based on the ranks (grouping into approximately equal-sized bins)
@@ -290,12 +274,10 @@ def generate_similar_probs_by_ranking(
         similar_probs = predicted_probs.copy()
 
         # Shuffle within each bin.
-        # bench-attempt-rejected (2026-07): replacing this np.unique + per-bin np.where scan with a
-        # single stable-argsort-by-bin + contiguous-slice walk was bit-identical (stable sort preserves
-        # ascending intra-bin index order -> same rng.shuffle draw order) but SLOWER at every tested cell
-        # (n in {1e5,1e6} x n_bins in {10,100}): e.g. n=1e6,n_bins=10 old 96ms vs argsort 220ms/contig
-        # 223ms (0.43x). The O(n_bins*N) boolean scans are vectorized cache-friendly passes and n_bins is
-        # small, so they beat the O(N log N) argsort + fancy-index gather/scatter.
+        # bench-attempt-rejected (2026-07): replacing this np.unique + per-bin np.where scan with a single stable-argsort-by-bin + contiguous-slice walk was bit-identical
+        # (stable sort preserves ascending intra-bin index order -> same rng.shuffle draw order) but SLOWER at every tested cell (n in {1e5,1e6} x n_bins in {10,100}):
+        # e.g. n=1e6,n_bins=10 old 96ms vs argsort 220ms/contig 223ms (0.43x). The O(n_bins*N) boolean scans are vectorized cache-friendly passes and n_bins is small, so
+        # they beat the O(N log N) argsort + fancy-index gather/scatter.
         for bin_value in np.unique(bins):
             bin_indices = np.where(bins == bin_value)[0]
             # Extract the probabilities in this bin
@@ -329,10 +311,9 @@ def generate_similar_probs_by_ranking(
         score = abs(new_brier_score - original_brier_score) / max(abs(original_brier_score), 1e-12) + abs(new_auc - original_auc) / max(
             abs(original_auc), 1e-12
         )
-        # `best_probs is None` keeps the first draw as a fallback even when `score` comes out NaN (degenerate
-        # true_outcomes/predicted_probs, e.g. a single-class fold) - `nan < best_score` is always False, so
-        # relying on the score comparison alone would leave best_probs unset and return None from a function
-        # typed to always return an ndarray.
+        # `best_probs is None` keeps the first draw as a fallback even when `score` comes out NaN (degenerate true_outcomes/predicted_probs, e.g. a single-class fold) -
+        # `nan < best_score` is always False, so relying on the score comparison alone would leave best_probs unset and return None from a function typed to always return
+        # an ndarray.
         if best_probs is None or score < best_score:
             best_score = score
             best_probs = candidate

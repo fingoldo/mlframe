@@ -1,15 +1,13 @@
 """Eleven training/reporting/targets defects, nearly all of them silence where a signal was promised.
 
-Three default-ON calibration chart families wrote their files and registered nothing, so the charts were absent
-from the combined HTML index and their failures left no `failed` entry either -- "the chart is missing because
-it broke" was indistinguishable from "the chart is missing because the family was off". The diagnostics budget
-class documents that a shortened report names what it dropped; its `report()` was never called, so a truncated
-report looked complete. The temporal-audit chart was written and its path never recorded, so the metadata said
-no chart exists. Sixteen config fields are accepted by `extra="forbid"` models and read nowhere.
+Three default-ON calibration chart families wrote their files and registered nothing, so the charts were absent from the combined HTML index and their failures
+left no `failed` entry either -- "the chart is missing because it broke" was indistinguishable from "the chart is missing because the family was off". The
+diagnostics budget class documents that a shortened report names what it dropped; its `report()` was never called, so a truncated report looked complete. The
+temporal-audit chart was written and its path never recorded, so the metadata said no chart exists. Sixteen config fields are accepted by `extra="forbid"`
+models and read nowhere.
 
-Plus two labels that named a different quantity than the one printed, a doc block naming a threshold that was
-changed away from long ago, a parameter accepted and never read, an eviction pass that scans and deletes
-nothing, and a documented leakage-safe encoder path that the config surface could not express.
+Plus two labels that named a different quantity than the one printed, a doc block naming a threshold that was changed away from long ago, a parameter accepted
+and never read, an eviction pass that scans and deletes nothing, and a documented leakage-safe encoder path that the config surface could not express.
 """
 
 from __future__ import annotations
@@ -123,8 +121,7 @@ class TestTheDiagnosticsBudgetSaysWhatItDropped:
 
     @pytest.mark.parametrize("good,expected", [("best", "best"), ("all", "all"), ("ALL", "all"), ("ALL ", "all"), (None, "best")])
     def test_the_valid_modes_are_unchanged(self, good, expected, caplog):
-        """Case tolerance already worked; surrounding whitespace is now stripped rather than rejected, since
-        "ALL " is unambiguously the "all" the caller meant."""
+        """Case tolerance already worked; surrounding whitespace is now stripped rather than rejected, since "ALL " is unambiguously the "all" the caller meant."""
         from mlframe.training.reporting._diagnostics_budget import HeavyDiagnosticsPolicy
 
         with caplog.at_level(logging.WARNING, logger="mlframe.training.reporting._diagnostics_budget"):
@@ -141,9 +138,8 @@ def test_the_temporal_audit_records_the_path_it_wrote():
 
     from tests._source_ast import module_ast
 
-    # Structural: an ORDER between two statements. Both orders produce a chart on disk; only the wrong one
-    # serialises a null path beside it, and reaching that through the public path needs a full audit run.
-    # Compared on parsed line numbers so reformatting cannot move it, unlike the character offsets this used.
+    # Structural: an ORDER between two statements. Both orders produce a chart on disk; only the wrong one serialises a null path beside it, and reaching that through
+    # the public path needs a full audit run. Compared on parsed line numbers so reformatting cannot move it, unlike the character offsets this used.
     tree = module_ast(m)
     assigns = [
         node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assign) for t in node.targets if isinstance(t, ast.Attribute) and t.attr == "plot_path"
@@ -169,9 +165,8 @@ class TestTheEvictionPassDoesNotScanForNothing:
 
         from tests._source_ast import function_ast
 
-        # Structural: the fix is that the guard is HOISTED ahead of the scan. Both orders evict the same files
-        # and return the same value -- the difference is a directory listing plus a stat per file that is then
-        # thrown away, which no assertion on the result can see.
+        # Structural: the fix is that the guard is HOISTED ahead of the scan. Both orders evict the same files and return the same value -- the difference is a directory
+        # listing plus a stat per file that is then thrown away, which no assertion on the result can see.
         fn = function_ast(m, "FeatureCache._maybe_evict_disk")
         guards = [
             n.lineno for n in ast.walk(fn) if isinstance(n, ast.Compare) and any(isinstance(x, ast.Name) and x.id == "target_free_bytes" for x in ast.walk(n))
@@ -190,10 +185,9 @@ def test_the_unread_bootstrap_parameter_is_gone():
     from tests._source_ast import getattr_literals, module_ast
 
     assert "preds" not in inspect.signature(m._bootstrap_block).parameters
-    # ...and the call site no longer reaches for the value it used to pass in. Structural: the parameter was
-    # accepted, passed and never read, so every metric in the block is probability-based and the result was
-    # identical with or without it -- which is what made it read as working plumbing for a crisp-metric CI
-    # that does not exist.
+    # ...and the call site no longer reaches for the value it used to pass in. Structural: the parameter was accepted, passed and never read, so every metric in the
+    # block is probability-based and the result was identical with or without it -- which is what made it read as working plumbing for a crisp-metric CI that does not
+    # exist.
     assert "test_preds" not in getattr_literals(module_ast(m), obj="entry"), "the unread crisp-prediction read is back at the call site"
 
 
@@ -204,9 +198,8 @@ def test_the_mtr_chart_count_reports_what_was_rendered():
 
     from tests._source_ast import assigned_names, called_names, module_ast, string_literals
 
-    # Structural: the summary line is emitted from inside a per-target render loop that needs real fitted
-    # predictions for K targets to reach, and the defect was that the COUNT it advertised included files never
-    # written -- a wrong number in a log line, not a wrong return value.
+    # Structural: the summary line is emitted from inside a per-target render loop that needs real fitted predictions for K targets to reach, and the defect was that
+    # the COUNT it advertised included files never written -- a wrong number in a log line, not a wrong return value.
     tree = module_ast(m)
     assert {"_rendered", "_skipped"} <= assigned_names(tree), "the loop no longer tracks which targets rendered and which were skipped"
     assert "append" in called_names(tree), "nothing is appended to the rendered/skipped tallies"
@@ -222,9 +215,8 @@ def test_the_strong_ar_label_names_the_quantity_it_prints():
 
     from tests._source_ast import module_ast, string_literals
 
-    # Structural: the label is a format string in a log line, and the VALUE beside it was always the max
-    # absolute autocorrelation over lags 1/2/3/5 -- only the name was wrong, contradicted by the
-    # `source=global_lag3` token printed right next to it. A wrong label is not visible in any return value.
+    # Structural: the label is a format string in a log line, and the VALUE beside it was always the max absolute autocorrelation over lags 1/2/3/5 -- only the name
+    # was wrong, contradicted by the `source=global_lag3` token printed right next to it. A wrong label is not visible in any return value.
     emitted = " ".join(string_literals(module_ast(m)))
     assert "strong_AR_target(lag1_corr=" not in emitted, "the label claims lag-1 again while printing the max over lags 1/2/3/5"
     assert "strong_AR_target(max_abs_autocorr=" in emitted, "the label no longer names the quantity it prints"
@@ -343,9 +335,8 @@ class TestSettingAnUnconsumedConfigFieldIsNotSilent:
         from mlframe.training.feature_handling import config as m
 
         src_root = pathlib.Path(m.__file__).resolve().parents[3]
-        # Read the list literal from the parsed method rather than regexing its source: a reformat that puts
-        # two names on one line, or a trailing comment, silently emptied the regex and the loop below then
-        # asserted nothing at all.
+        # Read the list literal from the parsed method rather than regexing its source: a reformat that puts two names on one line, or a trailing comment, silently
+        # emptied the regex and the loop below then asserted nothing at all.
         import ast as _ast
 
         from tests._source_ast import function_ast
@@ -384,9 +375,8 @@ def test_the_mtr_and_calibration_modules_still_import():
 def test_the_eviction_guard_does_not_change_a_real_eviction():
     """Hoisting the free-space guard must not remove the scan for the case that genuinely needs it.
 
-    The complement of the guard test above: that one pins that the pass returns BEFORE listing when free space
-    is already above the floor, and this one pins that the listing-and-sort is still there for when it is
-    below. Structural for the same reason -- both paths evict the same files and return the same value, and the
+    The complement of the guard test above: that one pins that the pass returns BEFORE listing when free space is already above the floor, and this one pins that
+    the listing-and-sort is still there for when it is below. Structural for the same reason -- both paths evict the same files and return the same value, and the
     difference is a directory listing plus a stat per file, which no result can show.
 
     The previous form also closed with `assert np.isfinite(1.0)`, a tautology that could not fail.

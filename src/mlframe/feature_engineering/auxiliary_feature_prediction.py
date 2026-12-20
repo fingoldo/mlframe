@@ -2,17 +2,14 @@
 expose (predicted value, residual) as new engineered features.
 
 Source: Home Credit Default Risk 3rd place -- a submodel predicting `ext_source` features (an important,
-often-missing external credit-score feature) from the rest, with the model's predicted value AND its
-residual/diff from the true `ext_source` value both used as new features (e.g. "this row's ext_source_1 is
-much lower than what our other features would predict it to be").
+often-missing external credit-score feature) from the rest, with the model's predicted value AND its residual/diff from the true `ext_source` value both used as
+new features (e.g. "this row's ext_source_1 is much lower than what our other features would predict it to be").
 
-Distinct from :func:`transformer.cross_feature_reconstruction.compute_cross_feature_reconstruction_features`
-(search-for-reuse found this precedent): that function reconstructs EVERY input feature and only emits 5
-AGGREGATE outlierness z-stats over ALL per-feature residuals pooled together (unsupervised, no notion of
-which feature matters). This function instead targets a caller-specified subset of NAMED IMPORTANT features
-(e.g. just ``["ext_source_1", "ext_source_2"]`` out of hundreds of columns -- far cheaper than reconstructing
-every column when only a few are known to matter) and exposes each one's own RAW (predicted value, signed
-residual) pair as separate, individually named output columns -- not a pooled aggregate.
+Distinct from :func:`transformer.cross_feature_reconstruction.compute_cross_feature_reconstruction_features` (search-for-reuse found this precedent): that
+function reconstructs EVERY input feature and only emits 5 AGGREGATE outlierness z-stats over ALL per-feature residuals pooled together (unsupervised, no notion
+of which feature matters). This function instead targets a caller-specified subset of NAMED IMPORTANT features (e.g. just ``["ext_source_1", "ext_source_2"]``
+out of hundreds of columns -- far cheaper than reconstructing every column when only a few are known to matter) and exposes each one's own RAW (predicted value,
+signed residual) pair as separate, individually named output columns -- not a pooled aggregate.
 """
 from __future__ import annotations
 
@@ -75,9 +72,8 @@ def _fit_predict_ensemble(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Fit an ensemble of bootstrap-resampled models and return mean prediction, residual, and prediction std."""
     # Bootstrap-resample the training rows per repeat (not just vary the model's own random_state):
-    # many regressors (e.g. GradientBoostingRegressor with its default subsample=1.0, max_features=None)
-    # are otherwise deterministic given the same training rows, which would make an across-repeat std
-    # collapse to ~0 and carry no real disagreement signal.
+    # many regressors (e.g. GradientBoostingRegressor with its default subsample=1.0, max_features=None) are otherwise deterministic given the same training rows,
+    # which would make an across-repeat std collapse to ~0 and carry no real disagreement signal.
     other_cols = [c for c in Xt.columns if c != feature]
     Xt = Xt.loc[np.isfinite(Xt[feature].to_numpy(dtype=np.float64))]
     n_fit = Xt.shape[0]
@@ -116,24 +112,20 @@ def compute_auxiliary_feature_prediction_features(
     X_train
         Feature frame with named columns, including every name in ``target_features``.
     target_features
-        The specific "important" columns to predict-and-residualize (NOT every column -- pass only the ones
-        known/suspected to matter, e.g. an external score feature).
+        The specific "important" columns to predict-and-residualize (NOT every column -- pass only the ones known/suspected to matter, e.g. an external score feature).
     X_query, splitter
         Same two-mode contract as the sibling transformer-FE functions: ``X_query=None`` (default) computes
         OOF features for ``X_train`` itself via ``splitter`` (required in that case); ``X_query`` given
         computes features for a genuinely held-out query frame using a model fit on the full ``X_train``.
     model_factory
-        Zero-arg callable returning a fresh unfitted regressor; defaults to a small NaN-tolerant
-        ``HistGradientBoostingRegressor``. Models are fit only on rows where the target feature is finite; a row whose
-        actual value is missing gets a prediction but a NaN residual.
+        Zero-arg callable returning a fresh unfitted regressor; defaults to a small NaN-tolerant ``HistGradientBoostingRegressor``. Models are fit only on rows where
+        the target feature is finite; a row whose actual value is missing gets a prediction but a NaN residual.
     n_uncertainty_repeats
-        Opt-in (default 1, matching the historical single-fit behavior bit-for-bit). When >1, fits that many
-        differently-seeded models per feature/fold (or per feature in Mode B), averages their predictions into
-        ``{column_prefix}_{feature}_pred``/``_resid`` as before, and additionally emits
-        ``{column_prefix}_{feature}_uncertainty`` -- the across-repeat prediction std -- so callers can down-weight
-        an auxiliary feature on rows where the reconstruction is unstable (disagreeing models -> unreliable
-        estimate). Costs ``n_uncertainty_repeats`` extra model fits per feature per fold; only pay it when the
-        uncertainty signal is actually consumed.
+        Opt-in (default 1, matching the historical single-fit behavior bit-for-bit). When >1, fits that many differently-seeded models per feature/fold (or per feature
+        in Mode B), averages their predictions into ``{column_prefix}_{feature}_pred``/``_resid`` as before, and additionally emits
+        ``{column_prefix}_{feature}_uncertainty`` -- the across-repeat prediction std -- so callers can down-weight an auxiliary feature on rows where the
+        reconstruction is unstable (disagreeing models -> unreliable estimate). Costs ``n_uncertainty_repeats`` extra model fits per feature per fold; only pay it when
+        the uncertainty signal is actually consumed.
 
     Returns
     -------

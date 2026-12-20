@@ -5,6 +5,7 @@ import logging
 from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
+from mlframe._finite import all_finite
 from mlframe.feature_selection.filters._fe_usability_signal import _crit_np_dtype
 from mlframe.feature_selection.filters._ksg_dispatch import ksg_mi_columns
 
@@ -32,9 +33,8 @@ def _assemble_bf_columns(P, n_rows, h_a_arr, h_b_arr, cand_valid, bf_callables, 
     KBF = len(bf_callables)
     X_batch = np.empty((P * KBF, n_rows), dtype=_crit_np_dtype())  # ROW-major: contiguous writes + copy-free MI rows kernel
     nc = 0
-    # The all-known-bfs case runs ONE parallel njit fill over every (candidate, bf) row - bf compute,
-    # finiteness scan, and the row store all inside a single prange (no 120x Python->njit crossings, allocs,
-    # or isfinite passes). Any unknown bf name falls back to the per-column Python loop below.
+    # The all-known-bfs case runs ONE parallel njit fill over every (candidate, bf) row - bf compute, finiteness scan, and the row store all inside a single prange
+    # (no 120x Python->njit crossings, allocs, or isfinite passes). Any unknown bf name falls back to the per-column Python loop below.
     _bf_ids = [_bf_name_to_id.get(nm, -1) for nm in bf_names] if _bf_name_to_id else [-1] * KBF
     if _fill_bf_batch_njit is not None and all(i >= 0 for i in _bf_ids):
         finite = np.zeros(P * KBF, dtype=np.bool_)
@@ -57,7 +57,7 @@ def _assemble_bf_columns(P, n_rows, h_a_arr, h_b_arr, cand_valid, bf_callables, 
                 except Exception as e:  # nosec B112 - swallow converted to debug-log, non-fatal by design
                     logger.debug("suppressed: %s", e)
                     continue
-                if np.all(np.isfinite(combined)):
+                if all_finite(combined):
                     X_batch[nc] = combined
                     col_meta.append((p, k))
                     nc += 1
@@ -79,8 +79,7 @@ def _eval_coef_pair_batch_part1(
         l2_penalty_saturation = _L2_PENALTY_SATURATION_DEFAULT
 
     P = int(coefs_a.shape[0])
-    # Direction-only normalisation per candidate. Loop because
-    # _l2_normalize_pair operates on a single pair; cheap.
+    # Direction-only normalisation per candidate. Loop because _l2_normalize_pair operates on a single pair; cheap.
     if direction_only:
         coefs_a = coefs_a.copy()
         coefs_b = coefs_b.copy()
@@ -95,13 +94,10 @@ def _eval_coef_pair_batch_part1(
     )
     n_rows = z_a.shape[0]
 
-    # Phase 2: accumulate (candidate, bf) columns into one stacked
-    # X_batch. Track (cand_idx, bf_idx) per column for the per-candidate
-    # argmax later.
-    # njit bf twins (bit-parity with the numpy callables pinned by test_numba_bf_dispatch_parity) replace
-    # the numpy ufunc chains: cProfile showed _atan2 (0.44s) + _log_abs_signed (0.41s) + np.column_stack
-    # (0.43s) = ~40%% of a cma_batch search. Columns are written straight into the preallocated X_batch
-    # (no per-column copy, no stack); unknown bf names keep the numpy callable path.
+    # Phase 2: accumulate (candidate, bf) columns into one stacked X_batch. Track (cand_idx, bf_idx) per column for the per-candidate argmax later. njit bf twins
+    # (bit-parity with the numpy callables pinned by test_numba_bf_dispatch_parity) replace the numpy ufunc chains: cProfile showed _atan2 (0.44s) + _log_abs_signed
+    # (0.41s) + np.column_stack (0.43s) = ~40%% of a cma_batch search. Columns are written straight into the preallocated X_batch (no per-column copy, no stack);
+    # unknown bf names keep the numpy callable path.
     X_batch, nc, col_meta = _assemble_bf_columns(P, n_rows, h_a_arr, h_b_arr, cand_valid, bf_callables, bf_names)
 
     best_scores = np.full(P, -np.inf, dtype=_crit_np_dtype())
@@ -110,10 +106,8 @@ def _eval_coef_pair_batch_part1(
     if nc == 0:
         return True, (best_scores, best_raws, best_idxs)
 
-    # Phase 3: ONE batched MI call across all (P * K_bf_valid) columns.
-    # _plugin_mi_classif_batch_njit kernel pranges over columns - with
-    # P=20 candidates and ~5 bf_callables we feed 100 columns into one
-    # call, saturating all cores in a single numba launch.
+    # Phase 3: ONE batched MI call across all (P * K_bf_valid) columns. _plugin_mi_classif_batch_njit kernel pranges over columns - with P=20 candidates and ~5
+    # bf_callables we feed 100 columns into one call, saturating all cores in a single numba launch.
     X_batch = X_batch[:nc]  # (nc, n) row-major view; rows already contiguous
     if mi_estimator == "plugin":
         if discrete_target:
@@ -178,9 +172,8 @@ def _optimise_pair_multimode_part1(
 ) -> tuple[Any, ...]:
     """Extracted block of ``optimise_pair_multimode`` (part 1); returns the names the caller still uses."""
     from ._hermite_fe_optimise import _baseline_mi_pair, _run_cma_search
-    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports
-    # this sibling at its bottom, so a top-level ``from .hermite_fe
-    # import ...`` would create a hard cycle the meta-test flags.
+    # Lazy import of parent-resident helpers: ``.hermite_fe`` re-imports this sibling at its bottom, so a top-level ``from .hermite_fe import ...`` would create a
+    # hard cycle the meta-test flags.
     from mlframe.feature_selection.filters.hermite_fe.shared import HermiteResult, DEFAULT_BIN_FUNCS as _DEFAULT_BIN_FUNCS, POLY_BASES as _POLY_BASES
     # Forced CMA-ES because diverse top-M needs a bag of evaluations, which CMA's population gives naturally;
     # Optuna's TPE samples are less diverse early-on (coupled by the multivariate prior).
@@ -281,7 +274,6 @@ def _optimise_pair_multimode_part1(
             preprocess_a=preprocess_a,
             preprocess_b=preprocess_b,
         ))
-    # Secondary key on (deg_a, deg_b, bf_name) so tied
-    # mi doesn't make results[0] depend on insertion order.
+    # Secondary key on (deg_a, deg_b, bf_name) so tied mi doesn't make results[0] depend on insertion order.
     results.sort(key=lambda r: (-r.mi, getattr(r, "degree_a", 0), getattr(r, "degree_b", 0), r.bin_func_name))
     return True, (results)

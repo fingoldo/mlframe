@@ -6,40 +6,29 @@ Layers 21-26 pinned the happy-path contracts of the three live FE constructors:
   * Layer 21 / 22  -- orth-poly univariate / cross-basis (auto-wired in MRMR at L23).
   * Layer 26       -- generic MI-greedy unary/binary transform constructor.
 
-Layer 27 fires HOSTILE inputs at the same surface. Each scenario pins one
-non-negotiable production invariant the two-gate selection has to hold:
+Layer 27 fires HOSTILE inputs at the same surface. Each scenario pins one non-negotiable production invariant the two-gate selection has to hold:
 
 A. **All-noise dataset** (5 seeds)
-   20 columns, NONE carry signal. ``support_`` must be small or empty
-   (fallback path counts as empty) and NEITHER ``hybrid_orth_features_``
-   NOR ``mi_greedy_features_`` may pad the augmented frame with spurious
-   engineered columns. The absolute-MI floor must hold against pure-noise
-   uplift inflation.
+   20 columns, NONE carry signal. ``support_`` must be small or empty (fallback path counts as empty) and NEITHER ``hybrid_orth_features_`` NOR
+   ``mi_greedy_features_`` may pad the augmented frame with spurious engineered columns. The absolute-MI floor must hold against pure-noise uplift inflation.
 
 B. **Adversarial noise pair** (5 seeds)
-   ``y = sign(x_real * x_pad)`` where x_pad has a tiny real signal mixed
-   with noise. The genuine ``x_real * x_pad`` cross MUST be discovered;
-   noise * noise crosses MUST NOT enter ``mi_greedy_features_`` /
-   ``hybrid_orth_features_``.
+   ``y = sign(x_real * x_pad)`` where x_pad has a tiny real signal mixed with noise. The genuine ``x_real * x_pad`` cross MUST be discovered; noise * noise crosses
+   MUST NOT enter ``mi_greedy_features_`` / ``hybrid_orth_features_``.
 
 C. **Multi-collinear sources** (5 seeds)
-   10 columns where x2..x10 are copies of x1 with tiny IID jitter. Signal
-   ``y = sign(x1^2 - 1)``. Hybrid must NOT emit He_2 ten times (one per
-   duplicate); MRMR redundancy must prune duplicates from the final
-   support.
+   10 columns where x2..x10 are copies of x1 with tiny IID jitter. Signal ``y = sign(x1^2 - 1)``. Hybrid must NOT emit He_2 ten times (one per duplicate); MRMR
+   redundancy must prune duplicates from the final support.
 
 D. **Conflict between MI-greedy and hybrid orth** (5 seeds)
-   With BOTH enabled on ``y = sign(x^2 - 1)``: hybrid emits ``x__He2``,
-   MI-greedy emits ``square(x)`` (same signal, different encoding). MRMR
-   support must contain AT MOST ONE of them (redundancy term fires).
+   With BOTH enabled on ``y = sign(x^2 - 1)``: hybrid emits ``x__He2``, MI-greedy emits ``square(x)`` (same signal, different encoding). MRMR support must contain
+   AT MOST ONE of them (redundancy term fires).
 
 E. **Recipe corruption survival** (3 seeds)
    Pickle a fitted MRMR; corrupt one mi_greedy_transform recipe by:
    1. Pointing src_names at a column that does NOT exist in test X.
    2. Setting the transform key to an unknown name.
-   The replay must EITHER raise an actionable error (KeyError / ValueError
-   surfaced to caller) OR fall back cleanly; it MUST NOT silently produce
-   a wrong column.
+   The replay must EITHER raise an actionable error (KeyError / ValueError surfaced to caller) OR fall back cleanly; it MUST NOT silently produce a wrong column.
 
 NEVER xfail. Contracts fail -> investigate prod, fix on the spot.
 
@@ -92,13 +81,9 @@ class TestAllNoiseNoSpuriousFE:
             fe_hybrid_orth_top_k=5,
         )
         m.fit(X, y)
-        # On pure noise the absolute-MI floor + uplift gate should reject
-        # every candidate. Allow at most 3 false-positives across the 20 raw
-        # cols x 2 default degrees (= 40 candidates); the noise-aware
-        # median+3.5*MAD floor (Layer 27 prod fix) targets ~0.05% per-slot
-        # FP rate but empirical MAD tails are heavier than Gaussian, so a
-        # small FP budget keeps the contract robust on adversarial seeds
-        # without hiding the major regression class (pre-fix: 5 / top_k=5).
+        # On pure noise the absolute-MI floor + uplift gate should reject every candidate. Allow at most 3 false-positives across the 20 raw cols x 2 default degrees (=
+        # 40 candidates); the noise-aware median+3.5*MAD floor (Layer 27 prod fix) targets ~0.05% per-slot FP rate but empirical MAD tails are heavier than Gaussian, so a
+        # small FP budget keeps the contract robust on adversarial seeds without hiding the major regression class (pre-fix: 5 / top_k=5).
         assert (
             len(m.hybrid_orth_features_) <= 3
         ), f"seed={seed}: hybrid_orth manufactured {len(m.hybrid_orth_features_)} engineered columns on a pure-noise frame: {m.hybrid_orth_features_}"
@@ -115,9 +100,8 @@ class TestAllNoiseNoSpuriousFE:
             fe_mi_greedy_include_binary=True,
         )
         m.fit(X, y)
-        # 5 seed cols x (8 unary + 8 binary x 4 partners) ~= 200 candidates;
-        # FP budget of 5 keeps the absolute-MI floor honest while allowing
-        # the statistical noise inherent in MI from 1500 samples.
+        # 5 seed cols x (8 unary + 8 binary x 4 partners) ~= 200 candidates; FP budget of 5 keeps the absolute-MI floor honest while allowing the statistical noise
+        # inherent in MI from 1500 samples.
         assert (
             len(m.mi_greedy_features_) <= 5
         ), f"seed={seed}: mi_greedy manufactured {len(m.mi_greedy_features_)} engineered columns on a pure-noise frame: {m.mi_greedy_features_}"
@@ -158,19 +142,15 @@ def _build_adversarial_pair(seed: int, n: int = 2500):
     * noise_a / noise_b -- pure standard normal (no signal)
     * noise_c / noise_d -- pure standard normal (no signal)
 
-    The TRUE cross-feature is ``x_real * x_pad``. Any
-    ``noise_X * noise_Y`` cross MUST be rejected by the two-gate
-    selection. The relevant signal mass is on the (x_real, x_pad) pair.
+    The TRUE cross-feature is ``x_real * x_pad``. Any ``noise_X * noise_Y`` cross MUST be rejected by the two-gate selection. The relevant signal mass is on the
+    (x_real, x_pad) pair.
     """
     rng = np.random.default_rng(seed)
     x_real = rng.standard_normal(n)
     signal = rng.standard_normal(n)
-    # x_pad: 0.25 * shared_signal + 0.97 * noise. Marginal MI to y near
-    # 0 (sign of product depends on sign of both, not on x_pad alone).
+    # x_pad: 0.25 * shared_signal + 0.97 * noise. Marginal MI to y near 0 (sign of product depends on sign of both, not on x_pad alone).
     x_pad = 0.25 * signal + np.sqrt(1.0 - 0.25**2) * rng.standard_normal(n)
-    # Build y as sign(x_real * (0.25*signal)) -- the SHARED component is
-    # what drives the target; x_pad's noise component contributes only
-    # MI loss, not signal.
+    # Build y as sign(x_real * (0.25*signal)) -- the SHARED component is what drives the target; x_pad's noise component contributes only MI loss, not signal.
     score = x_real * (0.25 * signal) + 0.05 * rng.standard_normal(n)
     y = (score > 0).astype(int)
     X = pd.DataFrame(
@@ -201,12 +181,9 @@ class TestAdversarialPair:
             fe_mi_greedy_include_binary=True,
         )
         m.fit(X, y)
-        # Walk every appended mi_greedy column; for binary names of the form
-        # ``(col_i__transform__col_j)``, recover (col_i, col_j) and assert
-        # NEITHER side is from the {noise_a, noise_b, noise_c, noise_d} pool
-        # unless the other side is x_real or x_pad (a noise * signal cross
-        # is acceptable -- it carries shared signal mass; pure noise*noise
-        # is the contract we pin).
+        # Walk every appended mi_greedy column; for binary names of the form ``(col_i__transform__col_j)``, recover (col_i, col_j) and assert NEITHER side is from the
+        # {noise_a, noise_b, noise_c, noise_d} pool unless the other side is x_real or x_pad (a noise * signal cross is acceptable -- it carries shared signal mass; pure
+        # noise*noise is the contract we pin).
         from mlframe.feature_selection.filters._mi_greedy_fe import (
             BINARY_TRANSFORMS,
         )
@@ -247,24 +224,18 @@ class TestAdversarialPair:
             fe_hybrid_orth_pair_max_degree=2,
         )
         m.fit(X, y)
-        # Hybrid pair names look like ``x_a*x_b__He1_He1`` (or similar). Walk
-        # ``hybrid_orth_features_`` and reject any whose source pair is a
-        # pure noise*noise cross. Univariate hybrid columns (single-source,
-        # no ``*`` in the name) are not part of this contract.
+        # Hybrid pair names look like ``x_a*x_b__He1_He1`` (or similar). Walk ``hybrid_orth_features_`` and reject any whose source pair is a pure noise*noise cross.
+        # Univariate hybrid columns (single-source, no ``*`` in the name) are not part of this contract.
         noise_pool = {"noise_a", "noise_b", "noise_c", "noise_d"}
         for name in m.hybrid_orth_features_:
             if "*" not in name:
                 continue  # univariate, not a cross
-            # Hybrid pair naming is opaque; parse defensively by checking
-            # which source columns appear in the engineered name. We accept
-            # any pair that involves x_real or x_pad; reject pairs that
-            # involve ONLY noise columns.
+            # Hybrid pair naming is opaque; parse defensively by checking which source columns appear in the engineered name. We accept any pair that involves x_real or
+            # x_pad; reject pairs that involve ONLY noise columns.
             mentioned_signal = any(src in name for src in ("x_real", "x_pad"))
             mentioned_noise = [n for n in noise_pool if n in name]
             if mentioned_noise and not mentioned_signal:
-                # The cross involves only noise sources. Permitted only
-                # when explainable as a one-noise-only term, which a pair
-                # cross is not (always 2 sources).
+                # The cross involves only noise sources. Permitted only when explainable as a one-noise-only term, which a pair cross is not (always 2 sources).
                 pytest.fail(f"seed={seed}: hybrid_orth pair {name!r} crosses two noise columns; absolute-MI floor leaked. All: {m.hybrid_orth_features_}")
 
 
@@ -274,8 +245,7 @@ class TestAdversarialPair:
 
 
 def _build_collinear_quadratic(seed: int, n: int = 2000, p: int = 10):
-    """``y = sign(x1^2 - 1)`` with x2..x_p as x1 + tiny IID jitter. Every
-    column carries the SAME quadratic signal; redundancy must prune."""
+    """``y = sign(x1^2 - 1)`` with x2..x_p as x1 + tiny IID jitter. Every column carries the SAME quadratic signal; redundancy must prune."""
     rng = np.random.default_rng(seed)
     x1 = rng.standard_normal(n)
     cols = {"x1": x1}
@@ -301,14 +271,12 @@ class TestMultiCollinearSources:
             fe_hybrid_orth_top_k=10,
         )
         m.fit(X, y)
-        # Count He_2 columns -- one per source max would be 10; we expect
-        # the top_k cap to bound the count but the constructor itself does
-        # NOT de-duplicate near-identical sources. The contract is on the
+        # Count He_2 columns -- one per source max would be 10; we expect the top_k cap to bound the count but the constructor itself does NOT de-duplicate near-identical
+        # sources. The contract is on the
         # FINAL support: MRMR's redundancy term should prune dups.
         he2_cols = [c for c in m.hybrid_orth_features_ if c.endswith("__He2") or "He2" in c]
-        # The constructor honors top_k so even with 10 sources we cap at the
-        # configured ceiling (top_k=10 explicit -- equals the dup count).
-        # Pin instead that the FINAL support pruning works downstream.
+        # The constructor honors top_k so even with 10 sources we cap at the configured ceiling (top_k=10 explicit -- equals the dup count). Pin instead that the FINAL
+        # support pruning works downstream.
         assert len(he2_cols) <= 10, f"seed={seed}: hybrid_orth emitted {len(he2_cols)} He_2 columns (> top_k cap); {m.hybrid_orth_features_}"
 
     @pytest.mark.parametrize("seed", SEEDS)
@@ -323,10 +291,8 @@ class TestMultiCollinearSources:
             max_runtime_mins=1.0,
         )
         m.fit(X, y)
-        # Transform output: count the He_2-like columns that actually
-        # survive into the final support. With 10 near-identical sources
-        # the redundancy term should keep <=3 He_2 columns (the gain on
-        # the second/third is essentially zero MI uplift past the first).
+        # Transform output: count the He_2-like columns that actually survive into the final support. With 10 near-identical sources the redundancy term should keep <=3
+        # He_2 columns (the gain on the second/third is essentially zero MI uplift past the first).
         out = m.transform(X)
         col_names = [str(c) for c in out.columns]
         he2_survivors = [c for c in col_names if "He2" in c]
@@ -364,16 +330,12 @@ class TestHybridMiGreedyConflictResolution:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_each_constructor_alone_emits_winner(self, seed):
-        """Run each FE pipeline INDEPENDENTLY (the other disabled) and
-        confirm both successfully emit a quadratic-x encoding for the
-        y = sign(x^2 - 1) signal.
+        """Run each FE pipeline INDEPENDENTLY (the other disabled) and confirm both successfully emit a quadratic-x encoding for the y = sign(x^2 - 1) signal.
 
-        Run separately because when BOTH are enabled at once, the
-        cross-stage Spearman-dedup at _mrmr_fit_impl.py kicks in: hybrid
+        Run separately because when BOTH are enabled at once, the cross-stage Spearman-dedup at _mrmr_fit_impl.py kicks in: hybrid
         runs first and emits x__He2; mi_greedy's |x|-family outputs are
-        all monotone-equivalent (Spearman rho = 1.0 with x__He2) and get
-        pruned. The principled contract for combined-mode is "exactly
-        one survives" - pinned in test_final_support_picks_at_most_one.
+        all monotone-equivalent (Spearman rho = 1.0 with x__He2) and get pruned. The principled contract for combined-mode is "exactly one survives" - pinned in
+        test_final_support_picks_at_most_one.
         """
         X, y = _build_quadratic_one_source(seed)
         # Hybrid alone.
@@ -453,9 +415,8 @@ def _build_pickle_ratio_signal(seed: int, n: int = 1500):
 
 
 def _replace_recipe_extra(recipe, **overrides):
-    """Rebuild a frozen EngineeredRecipe with replaced fields, including
-    overwriting individual ``extra`` keys (MappingProxyType is read-only,
-    so we deepcopy + mutate the plain dict, then re-construct)."""
+    """Rebuild a frozen EngineeredRecipe with replaced fields, including overwriting individual ``extra`` keys (MappingProxyType is read-only, so we deepcopy + mutate
+    the plain dict, then re-construct)."""
     new_extra = dict(recipe.extra)
     if "extra_updates" in overrides:
         new_extra.update(overrides.pop("extra_updates"))
@@ -478,12 +439,9 @@ def _replace_recipe_extra(recipe, **overrides):
 
 @cache
 def _pickle_ratio_mi_greedy_fit(seed: int):
-    """Cached ``(X, y, m)`` for the mi_greedy fit on the pickle-ratio-signal
-    fixture. Shared between test_pickle_unpickle_clean_roundtrip,
-    test_corrupted_transform_name_raises_actionable, and
-    test_corrupted_src_names_raises_or_recovers -- all three fit the identical
-    config on identical per-seed data and only mutate their OWN
-    ``pickle.loads(pickle.dumps(m))`` copy, never ``m`` itself.
+    """Cached ``(X, y, m)`` for the mi_greedy fit on the pickle-ratio-signal fixture. Shared between test_pickle_unpickle_clean_roundtrip,
+    test_corrupted_transform_name_raises_actionable, and test_corrupted_src_names_raises_or_recovers -- all three fit the identical config on identical per-seed
+    data and only mutate their OWN ``pickle.loads(pickle.dumps(m))`` copy, never ``m`` itself.
     """
     X, y = _build_pickle_ratio_signal(seed)
     m = _make_mrmr(
@@ -503,8 +461,7 @@ class TestRecipeCorruptionSurvival:
     @pytest.mark.parametrize("seed", SEEDS_SHORT)
     def test_pickle_unpickle_clean_roundtrip(self, seed):
         """Sanity: pickle round-trip without corruption is byte-identical
-        transform output. Pins the baseline against which the corruption
-        scenarios are compared."""
+        transform output. Pins the baseline against which the corruption scenarios are compared."""
         X, _y, m = _pickle_ratio_mi_greedy_fit(seed)
         out_pre = m.transform(X)
         m_rt = pickle.loads(pickle.dumps(m))  # nosec B301 -- round-trip of a locally-created, trusted object
@@ -518,10 +475,8 @@ class TestRecipeCorruptionSurvival:
 
     @pytest.mark.parametrize("seed", SEEDS_SHORT)
     def test_corrupted_transform_name_raises_actionable(self, seed):
-        """Corrupt a mi_greedy_transform recipe by replacing its
-        ``transform`` extra with an unknown name. ``apply_recipe`` MUST
-        raise KeyError with a message that names the bad transform
-        (actionable). It MUST NOT silently emit a wrong column.
+        """Corrupt a mi_greedy_transform recipe by replacing its ``transform`` extra with an unknown name. ``apply_recipe`` MUST raise KeyError with a message that names
+        the bad transform (actionable). It MUST NOT silently emit a wrong column.
         """
         X, _y, m = _pickle_ratio_mi_greedy_fit(seed)
         m_rt = pickle.loads(pickle.dumps(m))  # nosec B301 -- round-trip of a locally-created, trusted object
@@ -545,8 +500,7 @@ class TestRecipeCorruptionSurvival:
                 extra_updates={"transform": "this_is_not_a_real_transform_xyz"},
             )
         recipes[target_idx] = corrupted
-        # Replay MUST raise (silent fallback would be a bug). The error
-        # message must identify the bad transform name so a user can act.
+        # Replay MUST raise (silent fallback would be a bug). The error message must identify the bad transform name so a user can act.
         with pytest.raises((KeyError, ValueError)) as exc_info:
             m_rt.transform(X)
         msg = str(exc_info.value)
@@ -554,8 +508,7 @@ class TestRecipeCorruptionSurvival:
 
     @pytest.mark.parametrize("seed", SEEDS_SHORT)
     def test_corrupted_src_names_raises_or_recovers(self, seed):
-        """Corrupt a mi_greedy_transform recipe by pointing src_names at a
-        column that does not exist in test X. Acceptable outcomes:
+        """Corrupt a mi_greedy_transform recipe by pointing src_names at a column that does not exist in test X. Acceptable outcomes:
           1. Replay raises (KeyError / ValueError / TypeError / IndexError) -- preferred (loud failure).
           2. Replay returns AN array with non-zero size (safe-fallback path).
         Unacceptable: silent return of a column whose values look correct
@@ -572,16 +525,12 @@ class TestRecipeCorruptionSurvival:
                 break
         assert target_idx is not None, f"seed={seed}: fixture must produce a column-sourced recipe ({[r.name for r in recipes]}); strengthen it rather than skipping"
         original = recipes[target_idx]
-        # Replace src_names with a column NOT in X (and not in
-        # feature_names_in_ either).
+        # Replace src_names with a column NOT in X (and not in feature_names_in_ either).
         bogus_src = tuple(f"col_definitely_not_in_X_{i}" for i in range(len(original.src_names)))
         corrupted = _replace_recipe_extra(original, src_names=bogus_src)
         recipes[target_idx] = corrupted
-        # We treat ANY exception as the safe outcome (loud, actionable).
-        # Silent success would only be acceptable if the recipe registered
-        # an explicit fallback that returns a documented sentinel column;
-        # the current MI-greedy replay does NOT, so any silent success
-        # implies the column lookup returned a phantom value -- a bug.
+        # We treat ANY exception as the safe outcome (loud, actionable). Silent success would only be acceptable if the recipe registered an explicit fallback that
+        # returns a documented sentinel column; the current MI-greedy replay does NOT, so any silent success implies the column lookup returned a phantom value -- a bug.
         if original.kind == "unary_binary":
             # The pair-family replay has a documented safe path: unresolved sources give a neutral all-zero column plus a loud warning. What must never
             # happen is the original-looking values.

@@ -18,10 +18,8 @@ from sklearn.preprocessing import (
     StandardScaler,
 )
 
-# Factories — each entry returns a *fresh* stateful scaler on call.
-# Prior revision exposed a module-level list of pre-instantiated scalers; any
-# `.fit()` then polluted state visible to every other caller. Use a factory
-# pair `(name, callable)` so consumers always get a clean instance.
+# Factories — each entry returns a *fresh* stateful scaler on call. Prior revision exposed a module-level list of pre-instantiated scalers; any `.fit()` then
+# polluted state visible to every other caller. Use a factory pair `(name, callable)` so consumers always get a clean instance.
 _SCALER_FACTORIES = [
     ("StandardScaler", StandardScaler),
     ("MinMaxScaler", MinMaxScaler),
@@ -44,8 +42,7 @@ def make_all_scalers() -> list[tuple[str, Any]]:
 
 
 def __getattr__(name):
-    # Backward-compat: `from mlframe.preprocessing.scalers import ALL_SCALERS` now yields
-    # fresh instances every access rather than a shared module-level list.
+    # Backward-compat: `from mlframe.preprocessing.scalers import ALL_SCALERS` now yields fresh instances every access rather than a shared module-level list.
     if name == "ALL_SCALERS":
         return make_all_scalers()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

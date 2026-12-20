@@ -1,20 +1,16 @@
 """Statistical-correctness coverage for the MRMR information-theory + null machinery.
 
-These are UNIT tests on the kernels themselves (info_theory, _analytic_mi_null, permutation,
-_synergy_detector, _pid_decomposition, DCD pair_su / discover_cluster_members), pinning the
-statistical contracts the higher-level MRMR fit relies on:
+These are UNIT tests on the kernels themselves (info_theory, _analytic_mi_null, permutation, _synergy_detector, _pid_decomposition, DCD pair_su /
+discover_cluster_members), pinning the statistical contracts the higher-level MRMR fit relies on:
 
   * plug-in MI is positively biased on independent variables; Miller-Madow materially reduces it.
   * Symmetric Uncertainty is bounded in [0, 1] (==1 on an identical pair, <1 cross-cardinality).
   * the analytic G-test null mean / p reproduce the permutation null on a DENSE large-n table.
-  * the analytic gate is NOT applicable (KEEP, don't reject) on a SPARSE high-cardinality table
-    where the chi-square approximation is invalid.
+  * the analytic gate is NOT applicable (KEEP, don't reject) on a SPARSE high-cardinality table where the chi-square approximation is invalid.
   * PID / synergy detection fire on XOR (pure synergy) and stay silent on a redundant/linear target.
-  * DCD pair_su + discover_cluster_members prune a collinear duplicate group and keep an
-    independent one.
+  * DCD pair_su + discover_cluster_members prune a collinear duplicate group and keep an independent one.
 
-All synthetics are n<=5000, fixed seeds, numba pre-warmed in a module fixture so a cold compile
-does not blow a budget assertion.
+All synthetics are n<=5000, fixed seeds, numba pre-warmed in a module fixture so a cold compile does not blow a budget assertion.
 """
 
 from __future__ import annotations
@@ -150,9 +146,8 @@ def test_su_bounded_and_zero_on_independent():
 
 
 def test_su_normalizes_away_cardinality_inflation():
-    """A binary feature carrying the SAME signal as the target keeps a HIGH SU, while a high-cardinality
-    pure-noise feature (which inflates RAW MI by sheer entropy) gets a near-zero SU. This is the
-    cardinality-bias correction SU exists for."""
+    """A binary feature carrying the SAME signal as the target keeps a HIGH SU, while a high-cardinality pure-noise feature (which inflates RAW MI by sheer entropy)
+    gets a near-zero SU. This is the cardinality-bias correction SU exists for."""
     rng = np.random.default_rng(5)
     n = 2000
     y = (rng.random(n) < 0.5).astype(np.int32)
@@ -242,9 +237,8 @@ def test_analytic_null_p_agrees_with_permutation_decision_on_dense_table():
 
 
 def test_analytic_null_applicable_keeps_sparse_highcard_table():
-    """The analytic gate must be INAPPLICABLE on a sparse high-cardinality contingency table (where
-    the chi-square approximation is invalid) so the caller KEEPS the candidate / falls back to the
-    permutation test, even though n is large. Dense low-card at the same n IS applicable."""
+    """The analytic gate must be INAPPLICABLE on a sparse high-cardinality contingency table (where the chi-square approximation is invalid) so the caller KEEPS the
+    candidate / falls back to the permutation test, even though n is large. Dense low-card at the same n IS applicable."""
     n, nby = 60_000, 4
     # dense low-card -> applicable.
     assert analytic_null_applicable(n, 8, nby) is True
@@ -276,7 +270,8 @@ def test_analytic_batch_gate_keeps_sparse_rejects_dense_noise():
 
     gated = analytic_batch_noise_gate(disc, obs, y, n, min_nonzero_confidence=0.99)
     assert gated[0] == 0.0, "dense noise candidate must be rejected by the valid G-test"
-    assert gated[1] == obs[1], "sparse high-card candidate's observed MI must be kept (invalid test)"
+    # the gate returns its vector in the critical float dtype (float32 by default): kept means the observed value rounded once to that dtype
+    assert gated[1] == np.asarray(obs[1], dtype=gated.dtype), "sparse high-card candidate's observed MI must be kept (invalid test)"
 
 
 # ----------------------------------------------------------------------------------------------------

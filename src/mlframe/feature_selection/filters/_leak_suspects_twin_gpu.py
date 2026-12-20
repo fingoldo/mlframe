@@ -1,10 +1,9 @@
 """GPU twin of ``_leak_suspects.leak_score``: how close one column alone is to determining the target, ranked and reduced on the device.
 
-The finite-row mask and the degenerate rules stay on the host (scalar checks). The column is padded to a device row and sorted and ranked on the
-device by ``_gpu_bitonic_rank``; a continuous target is ranked the same way, a binary target is used as its 0/1 indicator. Kernel ``rank_moments_{ACC}``
-makes one pass over the rows, one thread per row, accumulating in double precision the sums of the column ranks, of the target, of their products and
-squares, which give the AUC (two classes) or the absolute Pearson correlation (more classes). Block size from ``threads_for``. Returns ``None`` without
-a usable CUDA device.
+The finite-row mask and the degenerate rules stay on the host (scalar checks). The column is padded to a device row and sorted and ranked on the device by
+``_gpu_bitonic_rank``; a continuous target is ranked the same way, a binary target is used as its 0/1 indicator. Kernel ``rank_moments_{ACC}`` makes one pass
+over the rows, one thread per row, accumulating in double precision the sums of the column ranks, of the target, of their products and squares, which give the
+AUC (two classes) or the absolute Pearson correlation (more classes). Block size from ``threads_for``. Returns ``None`` without a usable CUDA device.
 """
 
 from __future__ import annotations

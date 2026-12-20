@@ -45,8 +45,7 @@ def test_pairwise_fallback_fit_predict_finite():
 
 
 def test_ndcg_finite_and_beats_base_only_pairwise():
-    # Residual feature carries enough signal (2*base + 1.5*resid) that the inner
-    # reranking strictly improves over base-only; default drop_base_feature isolates it.
+    # Residual feature carries enough signal (2*base + 1.5*resid) that the inner reranking strictly improves over base-only; default drop_base_feature isolates it.
     """Ndcg finite and beats base only pairwise."""
     rng = np.random.default_rng(2)
     rows, ys, groups = [], [], []

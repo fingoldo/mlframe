@@ -16,7 +16,7 @@ from mlframe.metrics.core import format_classification_report
 from mlframe.training.configs import TargetTypes
 from mlframe.training.core._phase_train_one_target_ensembling import _tune_decision_thresholds
 
-LOGGER = "mlframe.training.core._phase_train_one_target"
+LOGGER = "mlframe.training.core._tuned_threshold_report"
 
 
 def _member(n: int = 4000, seed: int = 0):

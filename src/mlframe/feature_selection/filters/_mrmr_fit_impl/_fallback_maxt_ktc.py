@@ -1,5 +1,6 @@
 """Kernel-tuning entry of ``_fallback_maxt._plain_null_maxima`` (per-permutation maximum plug-in MI over candidate code rows): host njit against the device twin, swept in
-every placement. The target codes lead the operands, so the key is the row count; a call whose permutation matrix would exceed ``_PERM_BYTES_MAX`` stays on the host."""
+every placement. The target codes lead the operands, so the key is the row count; a call whose permutation matrix would exceed ``_PERM_BYTES_MAX`` stays on the host.
+"""
 
 from __future__ import annotations
 

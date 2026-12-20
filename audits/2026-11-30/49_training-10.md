@@ -12,3 +12,5 @@ Scope: partial read of the 58-file slice at master c7cba51dc. Read in full: core
 - feature_handling/fingerprint.py: the `_fp_cache_key` `hash(tuple(cols))` is process-local, and the cache is in-memory only.
 
 - 49-F1: FIXED. feature_handling/apply.py _target_content_token: object-dtype targets are hashed by content via pd.util.hash_pandas_object(index=False) instead of PyObject pointer bytes. Tests: test_49_f1
+
+- 49-F2: FIXED. _text_column_content_token returns an id()-based token for frames that are neither polars nor pandas, instead of the literal 0. Tests: tests/training/feature_handling/test_text_column_token_unknown_frame.py

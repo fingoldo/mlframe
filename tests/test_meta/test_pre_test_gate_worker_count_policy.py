@@ -1,10 +1,9 @@
 """X_CICD_DEPENDENCIES-6 regression test: pre_test_gate.ps1's full-suite worker count must match the
 documented quarter-cores policy (CLAUDE.md / memory), not half-cores.
 
-Half physical cores was found to trip a known Windows paging-file exhaustion failure mode under joblib
-fan-out on this machine; the quarter-cores divisor (16 physical -> -n 4) is the safe, documented value.
-The expression is a PowerShell constant, so PowerShell itself parses the script, finds the worker-count assignment and evaluates it against a
-stubbed processor inventory; the test asserts on the number that comes back.
+Half physical cores was found to trip a known Windows paging-file exhaustion failure mode under joblib fan-out on this machine; the quarter-cores divisor (16
+physical -> -n 4) is the safe, documented value. The expression is a PowerShell constant, so PowerShell itself parses the script, finds the worker-count
+assignment and evaluates it against a stubbed processor inventory; the test asserts on the number that comes back.
 """
 
 from __future__ import annotations

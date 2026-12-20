@@ -1,10 +1,9 @@
 """Per-base ``(base_screen, X without the base)`` for the rerank, gathered on demand from one screen matrix.
 
-The rerank used to build a ``np.delete`` copy of the (screen rows x features) matrix for every distinct base up front and
-hold them all to the end, so its peak grew with the base count (16 bases x 60k x 199 x 4 B was 760 MB of a 958 MB rerank
-peak). The copies are now built when a base is first asked for and at most ``capacity`` stay cached; a caller still holding
-an evicted matrix keeps it alive until it is done, so memory follows the bases in flight. A synthetic interaction base
-drops its two parents, as the screen does.
+The rerank used to build a ``np.delete`` copy of the (screen rows x features) matrix for every distinct base up front and hold them all to the end, so its peak
+grew with the base count (16 bases x 60k x 199 x 4 B was 760 MB of a 958 MB rerank peak). The copies are now built when a base is first asked for and at most
+``capacity`` stay cached; a caller still holding an evicted matrix keeps it alive until it is done, so memory follows the bases in flight. A synthetic
+interaction base drops its two parents, as the screen does.
 """
 
 from __future__ import annotations
@@ -128,12 +127,14 @@ def base_ordered(indices: Sequence[int], base_of: Callable[[int], str]) -> list:
 
 
 def release_fold_caches() -> None:
-    """Drop the shared LightGBM and Ridge fold entries of matrices that are gone: after the rerank, all of its per-base ones."""
+    """Drop the shared LightGBM and Ridge fold entries and the y-scale row gathers of matrices that are gone: after the rerank, all of its per-base ones."""
     from ._lgb_shared_fold import prune_dead as prune_lgb
     from ._ridge_shared_fold import prune_dead as prune_ridge
+    from ._row_gather_cache import prune_dead as prune_gathers
 
     prune_lgb()
     prune_ridge()
+    prune_gathers()
 
 
 __all__ = ["BoundedMemo", "PerBaseMatrices", "base_ordered", "release_fold_caches"]

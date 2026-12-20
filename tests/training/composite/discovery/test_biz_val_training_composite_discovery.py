@@ -1,9 +1,8 @@
 """biz_val tests for ``CompositeTargetDiscovery`` (training/composite.py).
 
 Per CLAUDE.md "Every new ML trick gets a biz_val synthetic test":
-each test asserts a SYNTHETIC measurable WIN that locks in the
-discovery algorithm's behaviour on targets where a specific
-transform / parameter combo should win.
+each test asserts a SYNTHETIC measurable WIN that locks in the discovery algorithm's behaviour on targets where a specific transform / parameter combo should
+win.
 
 Naming: ``test_biz_val_composite_discovery_<parameter>_<scenario>``.
 """
@@ -19,9 +18,8 @@ warnings.filterwarnings("ignore")
 
 
 def _logratio_target(n=2500, seed=42):
-    """``y = base * exp(noise)`` -- log-multiplicative structure.
-    The ``logratio`` transform should pick this up cleanly: after
-    ``log(y / base)``, residual is small Gaussian noise."""
+    """``y = base * exp(noise)`` -- log-multiplicative structure. The ``logratio`` transform should pick this up cleanly: after ``log(y / base)``, residual is small
+    Gaussian noise."""
     rng = np.random.default_rng(seed)
     base = np.exp(rng.normal(size=n) * 0.5 + 1.0)  # positive
     y = base * np.exp(0.15 * rng.normal(size=n))
@@ -30,9 +28,8 @@ def _logratio_target(n=2500, seed=42):
 
 
 def _diff_target(n=2500, seed=42):
-    """``y[t] = y[t-1] + small_step`` -- temporal-difference structure.
-    The ``diff`` transform (lagged y as base, residual is just the
-    step) should capture this. We build base = lagged y."""
+    """``y[t] = y[t-1] + small_step`` -- temporal-difference structure. The ``diff`` transform (lagged y as base, residual is just the step) should capture this. We
+    build base = lagged y."""
     rng = np.random.default_rng(seed)
     y = np.cumsum(rng.normal(scale=0.5, size=n))
     # The "base" column is yesterday's y; today's y = yesterday + step.
@@ -42,9 +39,8 @@ def _diff_target(n=2500, seed=42):
 
 
 def _linear_residual_target(n=2500, seed=42):
-    """``y = 1.0 + 2.5*base + small_noise`` -- linear relation.
-    ``linear_residual`` transform (subtract the linear fit) should
-    minimize residual magnitude better than diff or ratio."""
+    """``y = 1.0 + 2.5*base + small_noise`` -- linear relation. ``linear_residual`` transform (subtract the linear fit) should minimize residual magnitude better than
+    diff or ratio."""
     rng = np.random.default_rng(seed)
     base = rng.normal(size=n)
     y = 1.0 + 2.5 * base + 0.2 * rng.normal(size=n)
@@ -55,11 +51,8 @@ def _linear_residual_target(n=2500, seed=42):
 def _make_config(**overrides):
     """Default config tuned for fast tests + reliable MI estimates.
 
-    ``eps_mi_gain=0.001`` (vs prod default 0.01) -- on small-N
-    synthetics the MI gain is small (often 0.005-0.05) and the prod
-    threshold rejects everything. The biz_val tests need to verify
-    the SHAPE of discovery output (which transform is picked, does
-    the hybrid stage run), not the prod gain threshold itself."""
+    ``eps_mi_gain=0.001`` (vs prod default 0.01) -- on small-N synthetics the MI gain is small (often 0.005-0.05) and the prod threshold rejects everything. The
+    biz_val tests need to verify the SHAPE of discovery output (which transform is picked, does the hybrid stage run), not the prod gain threshold itself."""
     from mlframe.training.configs import CompositeTargetDiscoveryConfig
 
     defaults = dict(
@@ -97,18 +90,14 @@ def _run_discovery(df, config):
 
 
 def test_smoke_composite_discovery_runs_clean_on_logratio_target():
-    """Discovery must complete without raising on a multiplicative-
-    noise target. The gain dynamics (mi_t > mi_y for some transform)
-    can be subtle on small synthetics; here we assert the discovery
-    pipeline runs cleanly and produces a valid output structure
-    (specs list + filter_drops dict). Catches regressions in the
-    end-to-end pipeline."""
+    """Discovery must complete without raising on a multiplicative-noise target. The gain dynamics (mi_t > mi_y for some transform) can be subtle on small synthetics;
+    here we assert the discovery pipeline runs cleanly and produces a valid output structure (specs list + filter_drops dict). Catches regressions in the end-to-end
+    pipeline."""
     df = _logratio_target(n=2500, seed=42)
     disc = _run_discovery(df, _make_config())
     specs = disc.export_specs()
     drops = disc.filter_drops()
-    # Either path is valid: (a) spec emitted, or (b) all candidates
-    # filtered with drops recorded. Both indicate the pipeline ran.
+    # Either path is valid: (a) spec emitted, or (b) all candidates filtered with drops recorded. Both indicate the pipeline ran.
     assert isinstance(specs, list)
     # filter_drops returns one record per filtered candidate, so its type is the contract here.
     assert isinstance(drops, list)
@@ -127,20 +116,16 @@ def test_biz_val_composite_discovery_finds_diff_on_a_random_walk():
 
 
 def test_biz_val_composite_discovery_returns_valid_spec_schema_on_linear_target():
-    """When a spec IS emitted, it must have the documented schema
-    (transform_name, base_column, fitted_params, mi_gain, etc.).
-    Catches regressions in the spec serialisation path."""
+    """When a spec IS emitted, it must have the documented schema (transform_name, base_column, fitted_params, mi_gain, etc.). Catches regressions in the spec
+    serialisation path."""
     df = _linear_residual_target(n=2500, seed=42)
-    # The gate is opened for this test only. What is under test is the SHAPE of a serialised spec, not the
-    # gain threshold -- `_make_config`'s own docstring says so -- and the MI gains this fixture now produces
-    # are all negative (measured: linear_residual -0.0015, diff -0.0045), so at any non-negative eps discovery
-    # keeps nothing and the schema goes unchecked. The sibling tests in this file are the ones that pin which
-    # transform wins and whether the gain semantics hold.
+    # The gate is opened for this test only. What is under test is the SHAPE of a serialised spec, not the gain threshold -- `_make_config`'s own docstring says so --
+    # and the MI gains this fixture now produces are all negative (measured: linear_residual -0.0015, diff -0.0045), so at any non-negative eps discovery keeps
+    # nothing and the schema goes unchecked. The sibling tests in this file are the ones that pin which transform wins and whether the gain semantics hold.
     disc = _run_discovery(df, _make_config(eps_mi_gain=-1.0))
     specs = disc.export_specs()
-    # An assertion, not a skip: every check below reads `specs[0]`, so an empty list retires the schema
-    # contract entirely. If discovery stops producing specs on a fixture built to produce them, the
-    # serialisation path this test guards is exactly what nobody is checking any more.
+    # An assertion, not a skip: every check below reads `specs[0]`, so an empty list retires the schema contract entirely. If discovery stops producing specs on a
+    # fixture built to produce them, the serialisation path this test guards is exactly what nobody is checking any more.
     assert specs, "discovery returned no specs on the linear-residual fixture, so the spec schema went unchecked"
     spec = specs[0]
     expected_keys = {"name", "target_col", "transform_name", "base_column", "fitted_params", "mi_gain"}
@@ -155,16 +140,13 @@ def test_biz_val_composite_discovery_returns_valid_spec_schema_on_linear_target(
 
 
 def test_biz_val_composite_discovery_hybrid_screening_runs_tiny_model():
-    """``screening='hybrid'`` (default after 2026-05-10) must run the
-    tiny-model rerank stage AFTER the MI screening, surfacing the
-    ``tiny_rerank_scores_`` attribute. With ``screening='mi'`` no
-    tiny rerank runs and the attribute is empty / None."""
+    """``screening='hybrid'`` (default after 2026-05-10) must run the tiny-model rerank stage AFTER the MI screening, surfacing the ``tiny_rerank_scores_`` attribute.
+    With ``screening='mi'`` no tiny rerank runs and the attribute is empty / None."""
     df = _logratio_target(n=1000, seed=42)
     disc_hybrid = _run_discovery(df, _make_config(screening="hybrid"))
     disc_mi = _run_discovery(df, _make_config(screening="mi"))
 
-    # The hybrid discovery's tiny_rerank_scores_ must contain entries;
-    # the mi-only discovery's must be empty / None.
+    # The hybrid discovery's tiny_rerank_scores_ must contain entries; the mi-only discovery's must be empty / None.
     hybrid_scores = disc_hybrid.tiny_rerank_scores_
     mi_only_scores = disc_mi.tiny_rerank_scores_
     assert hybrid_scores is not None, "hybrid screening must produce tiny_rerank_scores_"
@@ -179,18 +161,15 @@ def test_biz_val_composite_discovery_hybrid_screening_runs_tiny_model():
 
 
 def test_smoke_composite_discovery_bin_estimator_default_runs_to_completion():
-    """``mi_estimator='bin'`` (post-2026-05-10 default) must run end-
-    to-end on a heavy-tail target without raising. Catches
-    regressions where the bin-MI path silently breaks (a known issue
-    when knn was the previous default)."""
+    """``mi_estimator='bin'`` (post-2026-05-10 default) must run end-to-end on a heavy-tail target without raising. Catches regressions where the bin-MI path silently
+    breaks (a known issue when knn was the previous default)."""
     rng = np.random.default_rng(42)
     n = 2500
     base = np.exp(rng.normal(scale=2.0, size=n))
     y = base * np.exp(0.5 * rng.normal(size=n))
     df = pd.DataFrame({"base": base, "other": rng.normal(size=n), "y": y})
     disc = _run_discovery(df, _make_config(mi_estimator="bin"))
-    # The pipeline must complete; spec emission depends on gain
-    # semantics which we don't assert here.
+    # The pipeline must complete; spec emission depends on gain semantics which we don't assert here.
     specs = disc.export_specs()
     assert isinstance(specs, list)
 
@@ -201,11 +180,8 @@ def test_smoke_composite_discovery_bin_estimator_default_runs_to_completion():
 
 
 def test_biz_val_composite_discovery_fallback_raw_on_pure_noise():
-    """When y is pure noise (no relationship to base), discovery
-    with ``fail_on_no_gain='fallback_raw'`` must complete without
-    raising and return either an empty spec list or an empty
-    ``filter_drops`` listing. Pre-fix behaviour was a crash on
-    no-gain targets."""
+    """When y is pure noise (no relationship to base), discovery with ``fail_on_no_gain='fallback_raw'`` must complete without raising and return either an empty spec
+    list or an empty ``filter_drops`` listing. Pre-fix behaviour was a crash on no-gain targets."""
     rng = np.random.default_rng(42)
     n = 800
     df = pd.DataFrame(

@@ -1,10 +1,8 @@
 """biz_value + unit tests for ``votenrank.hill_climb_ensemble``.
 
-The win: on a pool of 20 OOF prediction arrays where 5 are genuinely good (low-noise) and 15 are mediocre
-(high-noise), greedy hill-climbing with replacement should converge to an ensemble that beats BOTH (a) a
-naive equal-weight average over all 20 candidates (diluted by the 15 noisy ones) and (b) the single best
-model alone (diversity among the good models still helps) — quantifying the two failure modes a real
-ensembling pipeline needs to avoid.
+The win: on a pool of 20 OOF prediction arrays where 5 are genuinely good (low-noise) and 15 are mediocre (high-noise), greedy hill-climbing with replacement
+should converge to an ensemble that beats BOTH (a) a naive equal-weight average over all 20 candidates (diluted by the 15 noisy ones) and (b) the single best
+model alone (diversity among the good models still helps) — quantifying the two failure modes a real ensembling pipeline needs to avoid.
 """
 
 from __future__ import annotations
@@ -115,18 +113,16 @@ def test_biz_val_hill_climb_beats_equal_weight_average_and_single_best_model():
 
 
 def test_biz_val_hill_climb_ensemble_bagging_generalizes_better_than_single_path():
-    # Small, noisy OOF set (n=40) with many candidate models (30) -- greedy hill-climbing on such a small
-    # set can chase sampling noise in the OOF metric_fn evaluation itself and pick a path that looks great on
-    # THAT small set but doesn't generalize to a genuinely separate held-out set drawn from the same models.
+    # Small, noisy OOF set (n=40) with many candidate models (30) -- greedy hill-climbing on such a small set can chase sampling noise in the OOF metric_fn evaluation
+    # itself and pick a path that looks great on THAT small set but doesn't generalize to a genuinely separate held-out set drawn from the same models.
     """Hill climb ensemble bagging generalizes better than single path."""
     n_oof = 40
     n_holdout = 4000
     n_models = 30
     rng = np.random.default_rng(7)
 
-    # each model has a fixed per-model bias/noise-scale "skill" that is consistent across OOF and holdout,
-    # but the OOF set is small enough that per-sample noise realizations let mediocre models look
-    # spuriously good by chance on just those 40 points.
+    # each model has a fixed per-model bias/noise-scale "skill" that is consistent across OOF and holdout, but the OOF set is small enough that per-sample noise
+    # realizations let mediocre models look spuriously good by chance on just those 40 points.
     skills = rng.uniform(0.3, 3.0, size=n_models)
 
     y_oof = rng.standard_normal(n_oof) * 3.0
@@ -161,9 +157,8 @@ def test_biz_val_hill_climb_ensemble_bagging_generalizes_better_than_single_path
     single_holdout_rmse = _holdout_rmse(single_result["weights"])
     bagged_holdout_rmse = _holdout_rmse(bagged_result["weights"])
 
-    # the win we're proving: single-path greedy looks at least as good (often better) on the tiny OOF set it
-    # was fit against, but the bagged/averaged-weights variant generalizes better (lower RMSE) on the
-    # genuinely separate held-out set -- a real, numeric overfitting-reduction effect, not a placeholder.
+    # the win we're proving: single-path greedy looks at least as good (often better) on the tiny OOF set it was fit against, but the bagged/averaged-weights variant
+    # generalizes better (lower RMSE) on the genuinely separate held-out set -- a real, numeric overfitting-reduction effect, not a placeholder.
     assert bagged_holdout_rmse < single_holdout_rmse * 0.95, (
         f"bagged hill-climb should generalize meaningfully better to held-out data: "
         f"bagged_holdout={bagged_holdout_rmse:.4f} single_holdout={single_holdout_rmse:.4f} "

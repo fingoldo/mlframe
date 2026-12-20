@@ -82,7 +82,9 @@ def occupied_cells_dev(base_classes: Any, factors_data: Any, vars_indices: Any, 
     # column block: only the folded variables go up, so device memory is (n, V) whatever the width F of the code matrix is
     vars_h = np.asarray(vars_indices.get() if hasattr(vars_indices, "get") else vars_indices, dtype=np.int64).ravel()
     nb_h = np.asarray(factors_nbins.get() if hasattr(factors_nbins, "get") else factors_nbins, dtype=np.int64).ravel()
-    fdT = cp.ascontiguousarray(cp.asarray(factors_data[:, vars_h], dtype=cp.int32).T)  # (V, n): the kernel reads the codes of one variable across the rows
+    from ._fast_host_ops import take_columns
+
+    fdT = cp.ascontiguousarray(cp.asarray(take_columns(factors_data, vars_h), dtype=cp.int32).T)  # (V, n): the kernel reads the codes of one variable across the rows
     F = int(fdT.shape[0])
     vars_d = cp.arange(F, dtype=cp.int64)
     nb_d = cp.ascontiguousarray(cp.asarray(nb_h[vars_h]))

@@ -22,6 +22,7 @@ import warnings
 from typing import Any, Callable
 
 import numpy as np
+from mlframe._finite import all_finite
 
 warnings.simplefilter("ignore", category=FutureWarning); warnings.simplefilter("ignore", category=DeprecationWarning)
 
@@ -150,12 +151,12 @@ def judge(X: np.ndarray, y: np.ndarray, model: str, names: list[str] | None = No
                 lo, hi = float(za.min()) - mg * R, float(za.max()) + mg * R
                 med = inv(np.clip(zt, lo, hi))
                 smear = np.mean(inv(np.clip(zt[:, None] + q[None, :], lo, hi)), axis=1)
-                if np.all(np.isfinite(med)) and np.all(np.isfinite(smear)):
+                if all_finite(med) and all_finite(smear):
                     break
         yt = y[t]
 
         def rmse(p: np.ndarray) -> float:
-            return float(np.sqrt(np.mean((p - yt) ** 2))) if np.all(np.isfinite(p)) else float("inf")
+            return float(np.sqrt(np.mean((p - yt) ** 2))) if all_finite(p) else float("inf")
 
         res[name] = {
             "rmse_smear": rmse(smear), "rmse_clip": rmse(med), "mae_clip": float(np.mean(np.abs(med - yt))), "mae_smear": float(np.mean(np.abs(smear - yt))),

@@ -1,8 +1,7 @@
 """``mlframe.metrics.core`` is a public deep-import that must work on a bare ``pip install mlframe``.
 
-plotly ships only in the ``viz`` extra, so importing the module (and calling its non-plotting public
-functions) must not require plotly; only a code path that actually asks for a plotly chart should fail,
-and then with an actionable ``mlframe[viz]`` install hint.
+plotly ships only in the ``viz`` extra, so importing the module (and calling its non-plotting public functions) must not require plotly; only a code path that
+actually asks for a plotly chart should fail, and then with an actionable ``mlframe[viz]`` install hint.
 """
 
 from __future__ import annotations

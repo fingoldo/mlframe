@@ -1,9 +1,8 @@
 """Wave-2 predict-path parity Fix 2: replay ``metadata['extensions_pipeline']`` at predict time.
 
-Pre-fix ``predict_mlframe_models_suite`` / ``predict_from_models`` read only ``metadata['pipeline']`` and ignored
-``metadata['extensions_pipeline']`` (PySR, TF-IDF, polynomial, scaler, KBins, RBF, PCA). Models trained with
-``preprocessing_extensions`` saw RAW columns at predict, producing predictions inconsistent with the trained model's
-expected scale.
+Pre-fix ``predict_mlframe_models_suite`` / ``predict_from_models`` read only ``metadata['pipeline']`` and ignored ``metadata['extensions_pipeline']`` (PySR,
+TF-IDF, polynomial, scaler, KBins, RBF, PCA). Models trained with ``preprocessing_extensions`` saw RAW columns at predict, producing predictions inconsistent
+with the trained model's expected scale.
 """
 
 from __future__ import annotations
@@ -59,9 +58,8 @@ def _run_with_ext(df, ext_cfg):
 
 
 def test_predict_invokes_extensions_pipeline_when_present():
-    """When ``metadata['extensions_pipeline']`` is populated by training (scaler, polynomial, PCA, etc.), the
-    predict path must call the replay helper. Pre-fix the helper did not exist and the metadata key was ignored;
-    the assertion would fail because the spy never fires."""
+    """When ``metadata['extensions_pipeline']`` is populated by training (scaler, polynomial, PCA, etc.), the predict path must call the replay helper. Pre-fix the
+    helper did not exist and the metadata key was ignored; the assertion would fail because the spy never fires."""
     pytest.importorskip("lightgbm")
     df = _build_frame()
     ext_cfg = PreprocessingExtensionsConfig(scaler="StandardScaler", verbose_logging=False)

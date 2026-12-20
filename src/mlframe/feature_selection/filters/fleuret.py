@@ -20,11 +20,10 @@ held-out LGBM+logit AUC + ground-truth recovery; planted XOR/sign-product pairs 
   * Plain Fleuret's synergistic miss + JMIM's recovery is REAL but MODEST on these regimes (jmim-vs-default synergistic recall
     4W/15T/1L, AUC 3W/14T/3L - balanced XOR at n<=8000 sits near the noise floor, AUC ~0.5). JMIM's additive cost is the documented
     OVER-SELECTION (precision 0.67->0.33, nsel 3.6-5 -> 9.0; downstream AUC roughly tied). ``auto`` pays NONE of that additive cost.
-  * VERDICT: ``auto`` is strictly safe (captures JMIM's synergy gain, avoids JMIM's additive over-selection) and ships as a
-    VALIDATED OPT-IN. It is NOT made the default: the synergistic win is too marginal on the tested regimes to override the
-    bit-stable Fleuret default + the detector's pre-fit probe cost. Earlier large-n campaigns (mrmr_largeN_campaign*.py) already
-    found JMIM loses F1 9/0/51 on additive/decoy data - consistent. Next agent: re-run the bench at larger n / stronger synergy
-    before reconsidering a default flip.
+  * VERDICT: ``auto`` is strictly safe (captures JMIM's synergy gain, avoids JMIM's additive over-selection) and ships as a VALIDATED OPT-IN. It is NOT made the
+    default: the synergistic win is too marginal on the tested regimes to override the bit-stable Fleuret default + the detector's pre-fit probe cost. Earlier
+    large-n campaigns (mrmr_largeN_campaign*.py) already found JMIM loses F1 9/0/51 on additive/decoy data - consistent. Next agent: re-run the bench at larger n /
+    stronger synergy before reconsidering a default flip.
 """
 from __future__ import annotations
 
@@ -227,7 +226,7 @@ def parallel_fleuret(
     use_jmim: bool = False,  # S-F2: threaded from get_fleuret_criteria_confidence_parallel (JMIM confirmation statistic).
     jmim_discount_only: bool = False,  # threaded like use_jmim
 ) -> tuple:
-    """Joblib worker: rebuild numba.typed.Dict from pickled Python dicts, run the njit core, return a Python dict for the parent's union."""
+    """Sequential segment runner (no joblib pool, no process isolation): rebuild numba.typed.Dict from the Python dicts, run the njit core on ``data`` in place, return its counts for the parent's union."""
     # No per-segment copy: the segments run one after the other and the core restores every column it shuffles (mutate-and-restore), so ``data`` is safe to hand over.
     data_copy = data
 

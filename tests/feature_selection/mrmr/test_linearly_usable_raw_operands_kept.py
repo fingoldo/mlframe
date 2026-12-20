@@ -1,15 +1,13 @@
 """A raw operand a lossy composite cannot replace must survive the raw-redundancy drop in FULL mode.
 
-The drop sweep treats a selected engineered composite as subsuming the raw columns it was built from. That is
-right when the composite really does carry the operand's information, and wrong when the composite is LOSSY
-with respect to it. An additive mixture like ``add(add(neg(sig0),neg(sig1)),add(neg(sig2),neg(sig4)))``
-preserves the sum and destroys the individual contributions -- which is precisely what a downstream model
-needs when the signals enter ``y`` with different coefficients.
+The drop sweep treats a selected engineered composite as subsuming the raw columns it was built from. That is right when the composite really does carry the
+operand's information, and wrong when the composite is LOSSY with respect to it. An additive mixture like
+``add(add(neg(sig0),neg(sig1)),add(neg(sig2),neg(sig4)))`` preserves the sum and destroys the individual contributions -- which is precisely what a downstream
+model needs when the signals enter ``y`` with different coefficients.
 
-`_fe_raw_redundancy_drop` already had the right instrument for this: a permutation-floored partial
-rank-correlation leg (`raw_retains_linear_signal_given_children`) that keeps a raw retaining private linear
-signal given its children. It ran only in simple mode. In full mode the operands were dropped, selection
-collapsed to two features, and downstream AUC fell well below the raw-signal baseline.
+`_fe_raw_redundancy_drop` already had the right instrument for this: a permutation-floored partial rank-correlation leg
+(`raw_retains_linear_signal_given_children`) that keeps a raw retaining private linear signal given its children. It ran only in simple mode. In full mode the
+operands were dropped, selection collapsed to two features, and downstream AUC fell well below the raw-signal baseline.
 
 These tests pin the OUTCOME (recovered accuracy, and a still-compact selection) rather than the mechanism, so
 a future re-tuning of the leg is free to change how it decides as long as the result holds.
@@ -25,9 +23,8 @@ import pytest
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import cross_val_score
 
-# Measured on this fixture: five raw signals score 0.9648, the fixed selection 0.9649, and the pre-fix
-# selection 0.8969. The floor sits between the broken and the fixed value with room for CV noise, so it
-# fails loudly on a regression without tracking the exact number.
+# Measured on this fixture: five raw signals score 0.9648, the fixed selection 0.9649, and the pre-fix selection 0.8969. The floor sits between the broken and the
+# fixed value with room for CV noise, so it fails loudly on a regression without tracking the exact number.
 _MIN_DOWNSTREAM_AUC = 0.94
 # Pre-fix the selection collapsed to 2 features; disabling the drop sweep entirely gives 25. A correct fix
 # sits near the true signal count, so this bounds BOTH failure directions: collapse and no-op.
@@ -84,13 +81,12 @@ def test_the_selection_stays_compact(_fitted):
 def test_the_default_represents_every_raw_signal_without_noise_composites(_fitted):
     """The default represents all five signals, admits no noise-contaminated composite, and matches the raw-signal accuracy.
 
-    The raws used to be dropped in full mode because the composites that "subsumed" them were noise-degraded
-    copies of one operand (``mul(neg(sig0),prewarp(noise8))`` beat MI(sig0) by only 1.1%, a binning artefact) that
-    the pair joint-prevalence gate admitted. With the gate requiring a real uplift over the larger operand, those
-    composites never form. A CLEAN composite of two true signals (``add(neg(sig0),neg(sig1))``, whose coefficients 0.8
-    and 0.7 are close) does clear the gate and may stand in for its two operands; measured here the default then scores
-    0.9645 against 0.9648 for the five raw signals, so the contract is the accuracy and the absence of noise, not that
-    every raw column survives. The opt-in keep leg is what guarantees the raws, and the tests above pin it.
+    The raws used to be dropped in full mode because the composites that "subsumed" them were noise-degraded copies of one operand
+    (``mul(neg(sig0),prewarp(noise8))`` beat MI(sig0) by only 1.1%, a binning artefact) that the pair joint-prevalence gate admitted. With the gate requiring a real
+    uplift over the larger operand, those composites never form. A CLEAN composite of two true signals (``add(neg(sig0),neg(sig1))``, whose coefficients 0.8 and 0.7
+    are close) does clear the gate and may stand in for its two operands; measured here the default then scores 0.9645 against 0.9648 for the five raw signals, so
+    the contract is the accuracy and the absence of noise, not that every raw column survives. The opt-in keep leg is what guarantees the raws, and the tests above
+    pin it.
     """
     from mlframe.feature_selection.filters.mrmr import MRMR
 

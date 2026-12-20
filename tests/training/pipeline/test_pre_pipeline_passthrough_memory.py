@@ -2,13 +2,10 @@
 the whole frame per passthrough column.
 
 Two perf/memory bugs (both catastrophic on a 100GB frame):
-  1. The re-attach loop called ``input_for_model.reset_index(drop=True)``
-     INSIDE the loop over passthrough cols -> N full-frame resets (N copies)
-     for an N-column passthrough. Fix hoists the reset OUT of the loop
-     (once before it).
-  2. Stashing passthrough cols from a polars source called
-     ``get_column(_pc).to_pandas()`` PER column -> N polars->pandas
-     conversions. Fix batches it to ONE ``select(cols).to_pandas()``.
+  1. The re-attach loop called ``input_for_model.reset_index(drop=True)`` INSIDE the loop over passthrough cols -> N full-frame resets (N copies) for an N-column
+     passthrough. Fix hoists the reset OUT of the loop (once before it).
+  2. Stashing passthrough cols from a polars source called ``get_column(_pc).to_pandas()`` PER column -> N polars->pandas conversions. Fix batches it to ONE
+     ``select(cols).to_pandas()``.
 
 Both fixes are behaviour-preserving: the same columns are re-attached.
 """
@@ -94,9 +91,8 @@ def test_reattach_resets_frame_index_at_most_once(monkeypatch) -> None:
         assert c in out.columns
         assert list(out[c]) == list(df[c])
 
-    # The whole-frame reset must happen at most once despite 3 passthrough cols.
-    # Pre-fix this was 3 (one per column). The per-column Series reset is a
-    # separate (cheap) object and does not count against the frame here.
+    # The whole-frame reset must happen at most once despite 3 passthrough cols. Pre-fix this was 3 (one per column). The per-column Series reset is a separate
+    # (cheap) object and does not count against the frame here.
     assert calls["n"] <= 1, f"frame reset_index called {calls['n']} times (expected <=1)"
 
 

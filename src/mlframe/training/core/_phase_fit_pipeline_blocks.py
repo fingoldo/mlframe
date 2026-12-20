@@ -133,10 +133,9 @@ def _phase_fit_pipeline_string_object_category_columns(_feature_types_first, was
                     _is_vector = _first_shape is not None and len(_first_shape) > 0
                     if _first is not None and (_is_vector or (hasattr(_first, "__len__") and not isinstance(_first, (str, bytes)) and _first_shape is None)):
                         _embedding_object_cols.append(_c)
-            # A pandas 'category' dtype's categories can hold ANY value type (bool/int/float), unlike polars
-            # Categorical/Enum which are always string-backed. Flag columns whose categories aren't strings so
-            # the consumer (_auto_detect_feature_types) never text-auto-promotes them -- CatBoost rejects a
-            # non-string category value with "text_features must have string type" (fuzz-caught).
+            # A pandas 'category' dtype's categories can hold ANY value type (bool/int/float), unlike polars Categorical/Enum which are always string-backed. Flag columns
+            # whose categories aren't strings so the consumer (_auto_detect_feature_types) never text-auto-promotes them -- CatBoost rejects a non-string category value with
+            # "text_features must have string type" (fuzz-caught).
             _non_string_category_cols = [
                 c for c in _cols_list if isinstance(train_df[c].dtype, pd.CategoricalDtype) and train_df[c].dtype.categories.dtype.kind not in "OU"
             ]

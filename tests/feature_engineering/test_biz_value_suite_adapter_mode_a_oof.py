@@ -1,11 +1,10 @@
 """biz_value: ShortlistTransformerAdapter.fit_transform must produce Mode-A OUT-OF-FOLD train features, so the
 train FE distribution matches the out-of-sample val/test FE that transform (Mode B) produces.
 
-The default sklearn fit().transform() fed the model IN-SAMPLE train features, a train/serving skew that
-measurably HURTS honest holdout -- catastrophically for trust_score_oof on binary (measured -0.42 AUC via
-bench_curated_fe_holdout_value). fit_transform now routes supervised transformers through Mode A; this pins
-that the skew is gone (holdout AUC within a small margin of raw-only) and that the mechanism actually engages
-(fit_transform train features differ from the Mode-B fit+transform train features).
+The default sklearn fit().transform() fed the model IN-SAMPLE train features, a train/serving skew that measurably HURTS honest holdout -- catastrophically for
+trust_score_oof on binary (measured -0.42 AUC via bench_curated_fe_holdout_value). fit_transform now routes supervised transformers through Mode A; this pins
+that the skew is gone (holdout AUC within a small margin of raw-only) and that the mechanism actually engages (fit_transform train features differ from the
+Mode-B fit+transform train features).
 """
 
 import numpy as np

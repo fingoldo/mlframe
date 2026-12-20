@@ -1,10 +1,8 @@
 """Regression test for the fused non-finite cell counter in transformer/_utils.
 
-Pins _count_nonfinite_cells to the exact numpy reference
-``int(np.count_nonzero(~np.isfinite(X)))`` it replaced (NaN AND +/-Inf both counted),
-across f32/f64, the serial/parallel dispatch boundary, and edge cases (all-NaN, all-Inf,
-clean, mixed). A regression that broke +/-Inf detection or the dispatch would change the
-count and fail here.
+Pins _count_nonfinite_cells to the exact numpy reference ``int(np.count_nonzero(~np.isfinite(X)))`` it replaced (NaN AND +/-Inf both counted), across f32/f64,
+the serial/parallel dispatch boundary, and edge cases (all-NaN, all-Inf, clean, mixed). A regression that broke +/-Inf detection or the dispatch would change
+the count and fail here.
 """
 
 from __future__ import annotations

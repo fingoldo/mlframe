@@ -1,10 +1,8 @@
 """Target-type combination coverage against the training entrypoint.
 
-Parametrized tests over (task_type, target_dtype) combos that ``train_mlframe_models_suite``
-must accept without raising, plus a behavioural check per combo: regression float target -> a
-regressor head under the REGRESSION key; integer / string multiclass target -> a classifier head
-under MULTICLASS_CLASSIFICATION whose fitted estimator inferred K classes; binary -> a binary
-classifier head. Behavioural only -- no source inspection.
+Parametrized tests over (task_type, target_dtype) combos that ``train_mlframe_models_suite`` must accept without raising, plus a behavioural check per combo:
+regression float target -> a regressor head under the REGRESSION key; integer / string multiclass target -> a classifier head under MULTICLASS_CLASSIFICATION
+whose fitted estimator inferred K classes; binary -> a binary classifier head. Behavioural only -- no source inspection.
 """
 
 from __future__ import annotations
@@ -47,10 +45,9 @@ def _make_target(task_label: str, n: int) -> np.ndarray:
     raise KeyError(task_label)
 
 
-# (task_label, target_type override or None for default regression/binary handling).
-# ``multiclass_str`` feeds a raw string-labelled multiclass column through the extractor: the suite
-# factorizes it to integer codes (leakage-safe) so it behaves identically to the int-labelled path,
-# and the numeric-only regression-refit collapse guard no longer runs np.isfinite over strings.
+# (task_label, target_type override or None for default regression/binary handling). ``multiclass_str`` feeds a raw string-labelled multiclass column through the
+# extractor: the suite factorizes it to integer codes (leakage-safe) so it behaves identically to the int-labelled path, and the numeric-only regression-refit
+# collapse guard no longer runs np.isfinite over strings.
 TASK_TARGET_COMBOS = [
     ("binary", None),
     ("binary_float", None),
@@ -97,8 +94,7 @@ def _iter_fitted_models(models, target_type):
 
 @pytest.mark.parametrize("task_label,target_type", TASK_TARGET_COMBOS, ids=[c[0] for c in TASK_TARGET_COMBOS])
 def test_target_type_combo_trains_without_raising(task_label, target_type):
-    """Each combo must return a (models, metadata) pair and fit at least one head for its
-    inferred target type -- not merely construct a synthetic frame."""
+    """Each combo must return a (models, metadata) pair and fit at least one head for its inferred target type -- not merely construct a synthetic frame."""
     models, metadata = _train_combo(task_label, target_type)
     assert isinstance(models, dict) and models, f"{task_label}: empty models dict"
     assert isinstance(metadata, dict), f"{task_label}: metadata is not a dict"
@@ -133,9 +129,8 @@ def test_multiclass_int_infers_three_classes():
 
 
 def test_multiclass_str_trains_and_infers_three_classes():
-    """A raw string-labelled multiclass target ("a"/"b"/"c") must train (no np.isfinite-on-string
-    crash in the regression-refit guard) and infer K=3, with the string->code mapping stamped for
-    predict-time inverse."""
+    """A raw string-labelled multiclass target ("a"/"b"/"c") must train (no np.isfinite-on-string crash in the regression-refit guard) and infer K=3, with the
+    string->code mapping stamped for predict-time inverse."""
     models, metadata = _train_combo("multiclass_str", TargetTypes.MULTICLASS_CLASSIFICATION)
     _assert_classifier_inferred_k(models, TargetTypes.MULTICLASS_CLASSIFICATION, 3, "multiclass_str")
     label_classes = metadata.get("target_label_classes", {}).get("target")

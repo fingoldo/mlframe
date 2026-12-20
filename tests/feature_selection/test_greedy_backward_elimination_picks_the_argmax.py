@@ -1,13 +1,11 @@
 """The removal search used one variable as both the running maximum and the acceptance bar.
 
-`best_score` started at `current_score` and was raised by every accepted candidate, so a candidate was compared
-against the best one BEFORE it rather than against the current feature set. With `tol > 0` that made the search
-drop whichever removal cleared the bar first instead of the argmax, and -- because "first" is column order --
-the surviving feature set depended on the order of `X.columns`. Two frames holding the same features in a
-different order returned different selections.
+`best_score` started at `current_score` and was raised by every accepted candidate, so a candidate was compared against the best one BEFORE it rather than
+against the current feature set. With `tol > 0` that made the search drop whichever removal cleared the bar first instead of the argmax, and -- because "first"
+is column order -- the surviving feature set depended on the order of `X.columns`. Two frames holding the same features in a different order returned different
+selections.
 
-`tol` documents a minimum improvement over the CURRENT set; it is a property of the step, not a handicap
-applied between candidates.
+`tol` documents a minimum improvement over the CURRENT set; it is a property of the step, not a handicap applied between candidates.
 """
 
 from __future__ import annotations

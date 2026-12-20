@@ -137,7 +137,8 @@ def _fold_sums(cp: Any, kernels: tuple, Zb: Any, fb: Any, nb: int, p1: int, F: i
 def oof_squared_error_dev(design: Any, y: Any, folds: Any, ridge: float, folds_count: int, real: str = "double", gram: str = "rows") -> Any:
     """Device twin of ``oof_squared_error(design, y, folds)``: ``(n,)`` device array of the per-row out-of-fold squared errors.
 
-    ``ridge`` is the host's ``RIDGE`` and ``folds_count`` its ``FOLDS``, passed so the twin does not import the host module. ``gram="serial"`` selects the earlier one-thread-per-entry fold Gram kernel, ``gram="rows_full"`` the row-split held-out sums over every (i, j) entry (the upper triangle suffices: the sums are symmetric)."""
+    ``ridge`` is the host's ``RIDGE`` and ``folds_count`` its ``FOLDS``, passed so the twin does not import the host module. ``gram="serial"`` selects the earlier one-thread-per-entry fold Gram kernel, ``gram="rows_full"`` the row-split held-out sums over every (i, j) entry (the upper triangle suffices: the sums are symmetric).
+    """
     import cupy as cp
 
     # Intentional float64: statistic kept in double precision for the selection comparison

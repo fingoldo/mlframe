@@ -2,10 +2,9 @@
 
 The per-segment numpy multi-pass (``np.abs(np.diff(wins,axis=1)).sum(axis=1)`` -- a (n_windows, K-1) diff alloc
 + abs alloc + a separate sum pass, plus two more full-matrix reductions when ``normalize``) moved to an
-``@njit(parallel)`` per-window single-pass kernel (~1.74x no-norm / ~2.45x normalize e2e at 10M). These tests
-pin (a) the kernel symbol exists and the function routes through it on finite input with K>=2, (b) numerical
-equivalence against the numpy reference (~1e-15 reduction-order tolerance; numpy sums pairwise, the kernel
-left-to-right) across even/odd K and continuous / tied / discrete windows for both ``normalize`` settings,
+``@njit(parallel)`` per-window single-pass kernel (~1.74x no-norm / ~2.45x normalize e2e at 10M). These tests pin (a) the kernel symbol exists and the function
+routes through it on finite input with K>=2, (b) numerical equivalence against the numpy reference (~1e-15 reduction-order tolerance; numpy sums pairwise, the
+kernel left-to-right) across even/odd K and continuous / tied / discrete windows for both ``normalize`` settings,
 (c) NaN-bearing segments fall back to numpy bit-for-bit, and (d) K=1 (no diffs) yields all-zero TV.
 """
 
@@ -25,11 +24,9 @@ def _ref(values, window_K, normalize):
     for _si, wins, wi in per_group_sliding_window(values, g, window_K=window_K):
         tv = np.abs(np.diff(wins, axis=1)).sum(axis=1)
         if normalize:
-            # An explicit zero-range branch, NOT a `+ 1e-12` pad. The pad this reference used to carry sits on
-            # the same scale as a genuinely tiny window range -- a price column around 1e5, or a sensor pinned
-            # at a setpoint, gives ranges near 1e-11 -- so it reported 0.91 where the true normalised wiggle is
-            # 1.0, and the same signal merely rescaled produced a different feature. Production dropped the pad;
-            # keeping it here would have this reference assert the defect back into place.
+            # An explicit zero-range branch, NOT a `+ 1e-12` pad. The pad this reference used to carry sits on the same scale as a genuinely tiny window range -- a price
+            # column around 1e5, or a sensor pinned at a setpoint, gives ranges near 1e-11 -- so it reported 0.91 where the true normalised wiggle is 1.0, and the same signal
+            # merely rescaled produced a different feature. Production dropped the pad; keeping it here would have this reference assert the defect back into place.
             span = wins.max(axis=1) - wins.min(axis=1)
             tv = np.where(span > 0.0, tv / np.where(span > 0.0, span, 1.0), 0.0)
         out[wi] = tv

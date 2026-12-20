@@ -1,10 +1,9 @@
 """Regression: the adaptive-Fourier detector row cap is thread-local, not a process-global os.environ write.
 
-MRMR.fit shrinks the detector's row cap to the fast-search subsample for the fit's duration. It used to do this
-by writing os.environ["MLFRAME_FOURIER_DETECT_MAX_N"], which two concurrent fits raced (one fit's restore could
-reset another's value), making the detector's sample size non-deterministic across concurrent fits. The cap is now
-carried in a thread-local, so each fit's shrink is isolated to its own thread and the env var is only the
-cross-process default.
+MRMR.fit shrinks the detector's row cap to the fast-search subsample for the fit's duration. It used to do this by writing
+os.environ["MLFRAME_FOURIER_DETECT_MAX_N"], which two concurrent fits raced (one fit's restore could reset another's value), making the detector's sample size
+non-deterministic across concurrent fits. The cap is now carried in a thread-local, so each fit's shrink is isolated to its own thread and the env var is only
+the cross-process default.
 """
 
 from __future__ import annotations

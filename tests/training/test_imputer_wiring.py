@@ -1,19 +1,14 @@
 """
 Sensor tests for the long-standing `imputer_strategy` wiring debt.
 
-`PreprocessingBackendConfig.imputer_strategy` (renamed from
-`PolarsPipelineConfig.imputer_strategy`) was declared but never connected to
-the polars-ds Blueprint in `create_polarsds_pipeline` — confirmed by the
-audit at training/pipeline.py:458-585. As a result, NaN values in numeric
-columns survived the pipeline and crashed downstream models with cryptic
-upstream errors.
+`PreprocessingBackendConfig.imputer_strategy` (renamed from `PolarsPipelineConfig.imputer_strategy`) was declared but never connected to the polars-ds Blueprint
+in `create_polarsds_pipeline` — confirmed by the audit at training/pipeline.py:458-585. As a result, NaN values in numeric columns survived the pipeline and
+crashed downstream models with cryptic upstream errors.
 
-This pack locks in the wiring through behavioural tests (NaN in / NaN
-out), not source-inspection — per the project rule "behavioral tests over
+This pack locks in the wiring through behavioural tests (NaN in / NaN out), not source-inspection — per the project rule "behavioral tests over
 source-inspection".
 
-Phase M deliverable. The ten tests below are the contract for the fix
-landed in `create_polarsds_pipeline`.
+Phase M deliverable. The ten tests below are the contract for the fix landed in `create_polarsds_pipeline`.
 """
 
 from __future__ import annotations
@@ -23,31 +18,22 @@ import numpy as np
 import polars as pl
 import pytest
 
-# Some polars_ds installs ship the core package without the Pipeline /
-# Blueprint submodule (legacy split builds). The previous file-level
-# ``pytest.importorskip("polars_ds.pipeline")`` and the module-level
-# ``pytestmark = skipif(...)`` both broke pytest node-ID resolution
+# Some polars_ds installs ship the core package without the Pipeline / Blueprint submodule (legacy split builds). The previous file-level
+# ``pytest.importorskip("polars_ds.pipeline")`` and the module-level ``pytestmark = skipif(...)`` both broke pytest node-ID resolution
 # ("ERROR: found no collectors for path::class::method") on those envs:
-# pytest refuses to navigate into a class/method whose containing module
-# was skipped at collection time.
+# pytest refuses to navigate into a class/method whose containing module was skipped at collection time.
 #
-# Robust fix: collection ALWAYS succeeds (no module-level skip). Each
-# test starts with ``_require_pds_pipeline()`` which raises pytest.skip
-# at RUNTIME, AFTER the test has been collected and named. Node-IDs
-# resolve cleanly and the run reports per-test skips instead of
-# collection errors.
-# Module under test — imported lazily so test collection works during the
-# bootstrap phase when imports may not be settled.
+# Robust fix: collection ALWAYS succeeds (no module-level skip). Each test starts with ``_require_pds_pipeline()`` which raises pytest.skip at RUNTIME, AFTER the
+# test has been collected and named. Node-IDs resolve cleanly and the run reports per-test skips instead of collection errors. Module under test — imported lazily
+# so test collection works during the bootstrap phase when imports may not be settled.
 from mlframe.training.configs import PreprocessingBackendConfig
 from mlframe.training.pipeline import create_polarsds_pipeline
 
 
 @pytest.fixture(autouse=True)
 def _require_pds_pipeline():
-    """Autouse skip-gate. Fires AFTER collection, so pytest node-ID lookup
-    (``path::class::method`` invocations) resolves cleanly on envs without
-    ``polars_ds.pipeline`` -- each named test gets skipped individually
-    instead of producing a "found no collectors" collection error."""
+    """Autouse skip-gate. Fires AFTER collection, so pytest node-ID lookup (``path::class::method`` invocations) resolves cleanly on envs without
+    ``polars_ds.pipeline`` -- each named test gets skipped individually instead of producing a "found no collectors" collection error."""
     try:
         import polars_ds.pipeline  # noqa: F401
     except ImportError:
@@ -63,11 +49,8 @@ def _require_pds_pipeline():
 def df_with_nans():
     """Numeric frame with NULL holes (polars-native) in two columns + a clean column.
 
-    Uses ``pl.when(...).then(None).otherwise(...)`` to inject real polars
-    nulls. ``np.nan`` floats are NOT counted by ``null_count()`` -- they
-    are valid floats with a special bit pattern -- so a fixture using
-    ``np.nan`` would silently make ``test_strategy_none_leaves_nans``
-    pass for the wrong reason.
+    Uses ``pl.when(...).then(None).otherwise(...)`` to inject real polars nulls. ``np.nan`` floats are NOT counted by ``null_count()`` -- they are valid floats with
+    a special bit pattern -- so a fixture using ``np.nan`` would silently make ``test_strategy_none_leaves_nans`` pass for the wrong reason.
     """
     rng = np.random.default_rng(0)
     n = 200
@@ -87,9 +70,8 @@ def df_with_nans():
 
 @pytest.fixture
 def df_train_test_with_nans():
-    """Two frames sharing schema. Train has NaN, test has NaN at different
-    positions + entirely fresh NaN columns. Used to verify train-only
-    statistic application (no leak)."""
+    """Two frames sharing schema. Train has NaN, test has NaN at different positions + entirely fresh NaN columns. Used to verify train-only statistic application (no
+    leak)."""
     rng = np.random.default_rng(0)
     n = 200
     train = pl.DataFrame(
@@ -121,9 +103,8 @@ def df_train_test_with_nans():
 
 @pytest.fixture
 def df_with_string_and_numeric_nans():
-    """Mixed-dtype frame: string column, categorical column, numeric with
-    NaN. Imputer strategies should target only numeric columns; string
-    imputation belongs to the categorical encoding step.
+    """Mixed-dtype frame: string column, categorical column, numeric with NaN. Imputer strategies should target only numeric columns; string imputation belongs to the
+    categorical encoding step.
     """
     rng = np.random.default_rng(0)
     n = 100
@@ -137,8 +118,7 @@ def df_with_string_and_numeric_nans():
 
 
 def _scaler_off() -> dict:
-    """Disable scaler to test imputer in isolation — scaler can mask
-    pre-existing NaN handling bugs by introducing its own."""
+    """Disable scaler to test imputer in isolation — scaler can mask pre-existing NaN handling bugs by introducing its own."""
     return dict(scaler_name=None)
 
 
@@ -165,8 +145,7 @@ class TestImputerStrategyMean:
         cfg = PreprocessingBackendConfig(imputer_strategy="mean", **_scaler_off())
         pipe = create_polarsds_pipeline(df_with_nans, cfg, verbose=0)
         out = pipe.transform(df_with_nans)
-        # Imputed positions in f0 (the np.nan slots — every 7th row) must
-        # equal the train mean of f0's non-null values.
+        # Imputed positions in f0 (the np.nan slots — every 7th row) must equal the train mean of f0's non-null values.
         train_f0_mean = float(df_with_nans["f0"].mean())
         imputed_positions = list(range(0, 200, 7))
         for pos in imputed_positions:
@@ -238,8 +217,7 @@ class TestImputerTrainOnlyNoLeak:
         cfg = PreprocessingBackendConfig(imputer_strategy="mean", **_scaler_off())
         pipe = create_polarsds_pipeline(train, cfg, verbose=0)
         out_test = pipe.transform(test)
-        # Test set imputation must use TRAIN mean (computed at fit), NOT
-        # TEST mean (which is a leakage-flavoured shortcut).
+        # Test set imputation must use TRAIN mean (computed at fit), NOT TEST mean (which is a leakage-flavoured shortcut).
         train_f0_mean = float(train["f0"].mean())
         test_f0_mean = float(test["f0"].mean())
         # Sanity: train and test means differ enough to discriminate.
@@ -273,10 +251,8 @@ class TestImputerLeavesStringColumnsAlone:
         out = pipe.transform(df_with_string_and_numeric_nans)
         # Numeric column had its NaN filled.
         assert out["num_col"].null_count() == 0
-        # String column's None values are NOT touched by the numeric imputer.
-        # (Categorical encoding is the right step for string nulls — we
-        # explicitly disabled it above so we can verify the imputer
-        # doesn't overreach.)
+        # String column's None values are NOT touched by the numeric imputer. (Categorical encoding is the right step for string nulls — we explicitly disabled it above
+        # so we can verify the imputer doesn't overreach.)
         assert out["str_col"].null_count() == df_with_string_and_numeric_nans["str_col"].null_count()
 
 
@@ -313,9 +289,8 @@ class TestImputerComposesWithScaler:
     """Groups tests covering imputer composes with scaler."""
     def test_imputer_runs_before_scaler(self, df_with_nans):
         """
-        If scaler ran before imputer, NaN values would propagate through
-        scaling (NaN * x = NaN), leaving scaled NaN in output. Imputer
-        must run first so scaler sees no NaN.
+        If scaler ran before imputer, NaN values would propagate through scaling (NaN * x = NaN), leaving scaled NaN in output. Imputer must run first so scaler sees no
+        NaN.
         """
         cfg = PreprocessingBackendConfig(
             imputer_strategy="mean",
@@ -337,10 +312,8 @@ class TestImputerComposesWithScaler:
 
 
 class TestFloatNanImputed:
-    """polars-ds ``Blueprint.impute`` only fills polars NULL; float ``NaN``
-    (the numpy/pandas-origin missing marker, also produced by FE ratios like
-    0/0) survived the imputer silently and reached the scaler / model. The
-    pipeline now converts NaN -> NULL on float imputable columns first."""
+    """polars-ds ``Blueprint.impute`` only fills polars NULL; float ``NaN`` (the numpy/pandas-origin missing marker, also produced by FE ratios like 0/0) survived the
+    imputer silently and reached the scaler / model. The pipeline now converts NaN -> NULL on float imputable columns first."""
 
     def _nan_frame(self):
         """Nan frame."""
@@ -363,8 +336,7 @@ class TestFloatNanImputed:
         assert not np.isnan(out).any(), "float NaN survived the imputer"
 
     def test_mean_and_median_fill_differently_on_float_nan(self):
-        """Skewed column: mean fill != median fill. Pre-fix both left NaN
-        untouched (identical output), so this delta also pins the bug."""
+        """Skewed column: mean fill != median fill. Pre-fix both left NaN untouched (identical output), so this delta also pins the bug."""
         df, mask = self._nan_frame()
         fills = {}
         for strat in ("mean", "median"):
@@ -384,11 +356,10 @@ class TestAllNullColumnFilledNotSurvived:
     """A column with NO finite value (e.g. the fuzz ``inject_all_nan_col`` axis) has no mean/median to
     impute from, so ``_impute_targets`` correctly excludes it from ``Blueprint.impute``. But leaving it
     NULL forever relied on an UNENFORCED assumption ("a downstream constant-column dropper removes it"):
-    that dropper is the user-controlled ``remove_constant_columns`` flag, which a real config can set
-    False (e.g. to keep a fixed column layout across train/val/test). With it off, an all-NULL column
-    survived every preprocessing stage and reached a NaN-intolerant model's own strict guard
-    (PytorchLightningEstimator raising ``ValueError: X contains N NaN``) -- surfaced by fuzzing
-    models=[linear,mlp] + recurrent_model=lstm + remove_constant_columns=False, 2026-07-06.
+    that dropper is the user-controlled ``remove_constant_columns`` flag, which a real config can set False (e.g. to keep a fixed column layout across
+    train/val/test). With it off, an all-NULL column survived every preprocessing stage and reached a NaN-intolerant model's own strict guard
+    (PytorchLightningEstimator raising ``ValueError: X contains N NaN``) -- surfaced by fuzzing models=[linear,mlp] + recurrent_model=lstm +
+    remove_constant_columns=False, 2026-07-06.
     """
 
     def _frame_with_all_null_col(self):

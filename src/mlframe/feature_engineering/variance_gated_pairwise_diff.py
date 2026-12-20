@@ -1,15 +1,13 @@
 """``variance_gated_pairwise_diff``: combinatorial pairwise differences, pruned by variance before materializing.
 
 Source: 4th_mechanisms-of-action-moa-prediction.md -- combinatorial ``c[0]-c[1]`` diff features across all
-pairs, kept only if ``np.var(diff) > threshold`` to control combinatorial explosion (872 choose 2 pruned by
-variance). At hundreds of columns, C(n,2) grows quadratically (872 choose 2 = ~380k pairs) -- materializing
-the full combinatorial set before filtering would waste memory proportional to the UNPRUNED count, so
-survival is decided from a single (n_cols, n_cols) covariance matrix BEFORE any diff array is built (see
-the implementation note below); only SURVIVING pairs' diff columns are ever materialized. Peak memory is
-therefore ``O(n_rows * n_surviving_pairs)`` -- inherent to the output itself, not the unpruned candidate
-count -- plus the ``O(n_rows * n_cols)`` input and ``O(n_cols^2)`` covariance matrix. If ``min_variance`` is
-set low enough that most pairs survive, that output can still be large; an explicit ceiling check raises a
-clear ``MemoryError`` (with the projected size) before allocating, rather than silently exhausting RAM.
+pairs, kept only if ``np.var(diff) > threshold`` to control combinatorial explosion (872 choose 2 pruned by variance). At hundreds of columns, C(n,2) grows
+quadratically (872 choose 2 = ~380k pairs) -- materializing the full combinatorial set before filtering would waste memory proportional to the UNPRUNED count,
+so survival is decided from a single (n_cols, n_cols) covariance matrix BEFORE any diff array is built (see the implementation note below); only SURVIVING
+pairs' diff columns are ever materialized. Peak memory is therefore ``O(n_rows * n_surviving_pairs)`` -- inherent to the output itself, not the unpruned
+candidate count -- plus the ``O(n_rows * n_cols)`` input and ``O(n_cols^2)`` covariance matrix. If ``min_variance`` is set low enough that most pairs survive,
+that output can still be large; an explicit ceiling check raises a clear ``MemoryError`` (with the projected size) before allocating, rather than silently
+exhausting RAM.
 """
 from __future__ import annotations
 
@@ -24,9 +22,8 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# RAM ceiling (bytes) for the surviving-pairs diff-column output (float64, n_rows x n_surviving_pairs).
-# Default ~1 GiB; override at runtime via MLFRAME_VARIANCE_GATED_DIFF_MAX_BYTES (read per-call). Mirrors
-# calibration.policy._build_resample_indices's projected-size-before-alloc guard.
+# RAM ceiling (bytes) for the surviving-pairs diff-column output (float64, n_rows x n_surviving_pairs). Default ~1 GiB; override at runtime via
+# MLFRAME_VARIANCE_GATED_DIFF_MAX_BYTES (read per-call). Mirrors calibration.policy._build_resample_indices's projected-size-before-alloc guard.
 _DEFAULT_MAX_OUTPUT_BYTES: int = 1 << 30
 
 
@@ -58,19 +55,16 @@ def variance_gated_pairwise_diff(
     columns
         Numeric columns to combine pairwise.
     min_variance
-        A pair's diff column is kept only if its variance exceeds this threshold (drops near-constant diffs
-        -- e.g. two near-duplicate columns whose difference carries almost no signal). Computed as ``var(a) +
-        var(b) - 2*cov(a, b)`` via ``np.cov`` (see the implementation note below), whose default ``ddof=1``
-        (sample variance) differs from ``np.var(diff)``'s default ``ddof=0`` (population variance) by a
-        factor of ``n/(n-1)`` -- immaterial at any real-world ``n``, but stated explicitly here since the two
-        aren't literally the same formula.
+        A pair's diff column is kept only if its variance exceeds this threshold (drops near-constant diffs -- e.g. two near-duplicate columns whose difference carries
+        almost no signal). Computed as ``var(a) + var(b) - 2*cov(a, b)`` via ``np.cov`` (see the implementation note below), whose default ``ddof=1`` (sample variance)
+        differs from ``np.var(diff)``'s default ``ddof=0`` (population variance) by a factor of ``n/(n-1)`` -- immaterial at any real-world ``n``, but stated explicitly
+        here since the two aren't literally the same formula.
     chunk_size
         Kept for call compatibility; it no longer has an effect. The variance gate is decided up front from one covariance-matrix pass, and the diffs are
         written column by column into one preallocated block, so peak memory is ``O(n_rows * n_surviving_pairs)`` -- the output itself, with no second copy.
     prune_against_target
-        Optional ``(y, tolerance)``. The variance gate alone only rules out near-constant diffs -- a diff can
-        have high variance yet carry zero relationship to the target (e.g. the difference of two independent
-        noise columns). When supplied, every variance-surviving diff is additionally screened by
+        Optional ``(y, tolerance)``. The variance gate alone only rules out near-constant diffs -- a diff can have high variance yet carry zero relationship to the
+        target (e.g. the difference of two independent noise columns). When supplied, every variance-surviving diff is additionally screened by
         :func:`mlframe.feature_selection.drop_near_noise_univariate_auc.drop_near_noise_univariate_auc`
         against ``y``, and dropped when its own univariate AUC sits within ``tolerance`` of chance (0.5).
         ``None`` (default) keeps every variance-surviving diff, matching the original unconditional behaviour.
@@ -80,17 +74,17 @@ def variance_gated_pairwise_diff(
     pd.DataFrame
         One column per surviving pair, named ``"{col_a}__diff__{col_b}"``.
     """
+    if len(columns) < 2:
+        return pd.DataFrame(index=df.index)
     col_index = {col: i for i, col in enumerate(columns)}
     values = {col: df[col].to_numpy(dtype=np.float64) for col in columns}
 
-    # var(a - b) = var(a) + var(b) - 2*cov(a, b) -- computing the (n_cols, n_cols) covariance matrix ONCE
-    # (a single BLAS-backed pass) and deriving every pair's variance via vectorized arithmetic replaces
-    # C(n_cols, 2) separate O(n_rows) np.var() reductions (each paying its own numpy-dispatch overhead,
-    # measured as the dominant cProfile cost at n_cols=150) with one O(n_rows * n_cols^2) matrix computation
-    # plus O(n_cols^2) elementwise math. Crucially, PRUNED pairs' diff arrays are never materialized at all
-    # (the survival decision is made from the covariance matrix alone, before any subtraction happens).
+    # var(a - b) = var(a) + var(b) - 2*cov(a, b) -- computing the (n_cols, n_cols) covariance matrix ONCE (a single BLAS-backed pass) and deriving every pair's
+    # variance via vectorized arithmetic replaces C(n_cols, 2) separate O(n_rows) np.var() reductions (each paying its own numpy-dispatch overhead, measured as the
+    # dominant cProfile cost at n_cols=150) with one O(n_rows * n_cols^2) matrix computation plus O(n_cols^2) elementwise math. Crucially, PRUNED pairs' diff arrays
+    # are never materialized at all (the survival decision is made from the covariance matrix alone, before any subtraction happens).
     X = df[columns].to_numpy(dtype=np.float64)
-    cov = np.cov(X, rowvar=False)
+    cov = np.atleast_2d(np.cov(X, rowvar=False))
     var_diag = np.diag(cov)
     _nan_cols = [c for c, i in col_index.items() if not np.isfinite(var_diag[i])]
     if _nan_cols:

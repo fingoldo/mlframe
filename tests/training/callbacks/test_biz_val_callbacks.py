@@ -1,10 +1,7 @@
-"""biz_val tests for ``mlframe.training.callbacks`` --
-stop-file callbacks for LightGBM, XGBoost, CatBoost, Lightning.
+"""biz_val tests for ``mlframe.training.callbacks`` -- stop-file callbacks for LightGBM, XGBoost, CatBoost, Lightning.
 
-These callbacks let an operator interrupt a long training run by
-``touch``ing a designated path. Each callback is a thin wrapper that
-checks the path on every iteration; the contract is "if file
-appears, stop training cleanly".
+These callbacks let an operator interrupt a long training run by ``touch``ing a designated path. Each callback is a thin wrapper that checks the path on every
+iteration; the contract is "if file appears, stop training cleanly".
 
 Per CLAUDE.md: each test asserts a SYNTHETIC measurable WIN.
 """
@@ -24,8 +21,7 @@ warnings.filterwarnings("ignore")
 
 
 def test_biz_val_callbacks_lgb_stop_when_file_exists(tmp_path):
-    """Pre-existing stop file must trigger the callback to signal
-    training termination."""
+    """Pre-existing stop file must trigger the callback to signal training termination."""
     from mlframe.training.callbacks import LightGBMStopFileCallback
 
     stop_path = tmp_path / "stop"
@@ -47,8 +43,7 @@ def test_biz_val_callbacks_lgb_stop_when_file_exists(tmp_path):
 
 
 def test_biz_val_callbacks_lgb_continue_when_file_missing(tmp_path):
-    """When stop file is absent, callback must NOT raise/halt --
-    training proceeds normally."""
+    """When stop file is absent, callback must NOT raise/halt -- training proceeds normally."""
     from mlframe.training.callbacks import LightGBMStopFileCallback
 
     stop_path = tmp_path / "stop_missing"
@@ -76,9 +71,8 @@ def test_biz_val_callbacks_lgb_continue_when_file_missing(tmp_path):
 
 
 def test_biz_val_callbacks_xgb_construction_stores_fpath(tmp_path):
-    """Callback __init__ stores fpath under one of fpath / _fpath / stop_file (different XGB
-    callback wrappers used different attr names historically). Pre-fix the test asserted only
-    ``cb is not None``, which would pass even for an __init__ that no-oped."""
+    """Callback __init__ stores fpath under one of fpath / _fpath / stop_file (different XGB callback wrappers used different attr names historically). Pre-fix the
+    test asserted only ``cb is not None``, which would pass even for an __init__ that no-oped."""
     from mlframe.training.callbacks import XGBoostStopFileCallback
 
     stop_path = str(tmp_path / "stop")
@@ -87,8 +81,7 @@ def test_biz_val_callbacks_xgb_construction_stores_fpath(tmp_path):
 
 
 def test_biz_val_callbacks_xgb_after_iteration_stops_on_file(tmp_path):
-    """XGBoost's after_iteration hook returns True to halt; the stop-
-    file callback must return True when the file exists."""
+    """XGBoost's after_iteration hook returns True to halt; the stop-file callback must return True when the file exists."""
     pytest.importorskip("xgboost")
     from mlframe.training.callbacks import XGBoostStopFileCallback
 
@@ -98,11 +91,9 @@ def test_biz_val_callbacks_xgb_after_iteration_stops_on_file(tmp_path):
     # XGB callback hook signature: after_iteration(model, epoch, evals_log). XGBoost halts on a TRUTHY return,
     # and the stop file was created two lines above, so the contract is unambiguous: this must return True.
     #
-    # `result is None or isinstance(result, bool)` -- the previous assertion -- admits None, False and True
-    # equally, so it passed for an inverted check, a stale cached predicate, or a path-resolution regression
-    # that makes the callback always return False, i.e. training never stops when the operator drops the stop
-    # file: the single behaviour this callback exists for. The comment conceding that "the exact return
-    # semantics may differ" was the tell.
+    # `result is None or isinstance(result, bool)` -- the previous assertion -- admits None, False and True equally, so it passed for an inverted check, a stale
+    # cached predicate, or a path-resolution regression that makes the callback always return False, i.e. training never stops when the operator drops the stop file:
+    # the single behaviour this callback exists for. The comment conceding that "the exact return semantics may differ" was the tell.
     result = cb.after_iteration(model=None, epoch=1, evals_log={})
     assert result is True, f"the stop file exists, so the callback must halt training; got {result!r}"
 
@@ -129,8 +120,7 @@ def test_biz_val_callbacks_catboost_construction(tmp_path):
 
 
 def test_biz_val_callbacks_catboost_after_iteration_continues_when_no_file(tmp_path):
-    """CatBoost callback ``after_iteration(info)`` returns True to
-    continue. With no stop file present, must return True."""
+    """CatBoost callback ``after_iteration(info)`` returns True to continue. With no stop file present, must return True."""
     from mlframe.training.callbacks import CatBoostStopFileCallback
 
     cb = CatBoostStopFileCallback(fpath=str(tmp_path / "no_stop"))
@@ -153,8 +143,7 @@ def test_biz_val_callbacks_catboost_after_iteration_continues_when_no_file(tmp_p
 
 
 def test_biz_val_callbacks_lightning_construction(tmp_path):
-    """Lightning stop-file callback must construct AND store the fpath under one of the known
-    attribute names."""
+    """Lightning stop-file callback must construct AND store the fpath under one of the known attribute names."""
     from mlframe.training.callbacks import LightningStopFileCallback
 
     stop_path = str(tmp_path / "stop")

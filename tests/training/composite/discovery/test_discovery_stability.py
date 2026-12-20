@@ -1,46 +1,29 @@
-"""Regression + biz_value sensors for the 2026-06-10 composite-audit FUTURE item
-landed on ``discovery/__init__.py``.
+"""Regression + biz_value sensors for the 2026-06-10 composite-audit FUTURE item landed on ``discovery/__init__.py``.
 
-M3 -- ``CompositeTargetDiscovery.fit_with_stability_check`` made its
-``n_bootstrap_runs`` replicates near-duplicates rather than independent
-stability-selection draws, so the gate barely filtered anything. Two defects:
+M3 -- ``CompositeTargetDiscovery.fit_with_stability_check`` made its ``n_bootstrap_runs`` replicates near-duplicates rather than independent stability-selection
+draws, so the gate barely filtered anything. Two defects:
 
-1. **Seed-stride collision.** The per-run reseed strode ``base_seed + i*7919``;
-   the inner multi-seed CV sweep strides the SAME 7919
-   (``base_random_state + s_idx*7919``). Run ``i`` therefore reused run
-   ``i-1``'s second inner seed -> correlated "independent" runs on a
-   7919-aligned ladder. Fixed by deriving each run's master seed via the
-   sha256-based ``derive_seeds`` (no arithmetic relation to the ``*7919``
-   ladder).
-2. **No row subsample.** Every run reused the identical ``train_idx``, so a
-   spec found on one sample was almost always re-found. Meinshausen-Buhlmann
-   stability selection draws each replicate on a random subsample of the rows;
-   the fix now draws a ``subsample_fraction`` (default 0.5) slice per run.
+1. **Seed-stride collision.** The per-run reseed strode ``base_seed + i*7919``; the inner multi-seed CV sweep strides the SAME 7919 (``base_random_state +
+   s_idx*7919``). Run ``i`` therefore reused run ``i-1``'s second inner seed -> correlated "independent" runs on a 7919-aligned ladder. Fixed by deriving each
+   run's master seed via the sha256-based ``derive_seeds`` (no arithmetic relation to the ``*7919`` ladder).
+2. **No row subsample.** Every run reused the identical ``train_idx``, so a spec found on one sample was almost always re-found. Meinshausen-Buhlmann stability
+   selection draws each replicate on a random subsample of the rows; the fix now draws a ``subsample_fraction`` (default 0.5) slice per run.
 
 The sensors below FAIL on the pre-fix code:
 
-* ``test_m3_run_seeds_dont_collide_with_inner_multiseed_stride`` -- pins that
-  the per-run master seeds are NOT on the ``base + i*7919`` ladder that the
-  inner multiseed sweep walks.
-* ``test_m3_runs_use_distinct_row_subsamples`` -- pins that each run sees a
-  genuinely different (and smaller-than-full) row population by default.
-* ``test_m3_legacy_full_sample_opt_out`` -- ``subsample_fraction=1.0`` recovers
-  the full SCREEN POOL per run (legacy reseed-only behaviour, decorrelated
-  seeds retained). NOT bit-identical to the caller's original ``train_idx``
-  since a later fix (shared honest-holdout carve across all replicates, see
-  ``fit_with_stability_check``'s docstring) means every replicate -- even at
-  frac=1.0 -- only ever draws from the post-holdout-carve screen pool; a true
-  100% draw of the ORIGINAL train_idx would leak the shared holdout into
-  every replicate's training data, defeating the honest-holdout gate this
-  whole pipeline depends on. The opt-out's real ceiling is "everything except
-  the shared holdout," not "everything."
+* ``test_m3_run_seeds_dont_collide_with_inner_multiseed_stride`` -- pins that the per-run master seeds are NOT on the ``base + i*7919`` ladder that the inner
+  multiseed sweep walks.
+* ``test_m3_runs_use_distinct_row_subsamples`` -- pins that each run sees a genuinely different (and smaller-than-full) row population by default.
+* ``test_m3_legacy_full_sample_opt_out`` -- ``subsample_fraction=1.0`` recovers the full SCREEN POOL per run (legacy reseed-only behaviour, decorrelated seeds
+  retained). NOT bit-identical to the caller's original ``train_idx`` since a later fix (shared honest-holdout carve across all replicates, see
+  ``fit_with_stability_check``'s docstring) means every replicate -- even at frac=1.0 -- only ever draws from the post-holdout-carve screen pool; a true 100% draw
+  of the ORIGINAL train_idx would leak the shared holdout into every replicate's training data, defeating the honest-holdout gate this whole pipeline depends on.
+  The opt-out's real ceiling is "everything except the shared holdout," not "everything."
 
 biz_value:
 
-* ``test_biz_val_subsampling_improves_lucky_spec_filtering`` -- on a noise-only
-  synthetic, the subsampled+decorrelated gate keeps STRICTLY FEWER (>=) specs
-  than the legacy full-sample reseed-only gate, because lucky single-sample
-  survivors no longer reappear in every run.
+* ``test_biz_val_subsampling_improves_lucky_spec_filtering`` -- on a noise-only synthetic, the subsampled+decorrelated gate keeps STRICTLY FEWER (>=) specs than
+  the legacy full-sample reseed-only gate, because lucky single-sample survivors no longer reappear in every run.
 """
 
 from __future__ import annotations
@@ -71,8 +54,7 @@ def _noise_df(n: int = 500, seed: int = 99) -> pd.DataFrame:
 
 
 def _capture_run_calls(disc: CompositeTargetDiscovery, monkeypatch):
-    """Patch ``fit`` to record (random_state, train_idx) per run without
-    actually running the heavy discovery. Returns the recording list."""
+    """Patch ``fit`` to record (random_state, train_idx) per run without actually running the heavy discovery. Returns the recording list."""
     calls: list[tuple[int, np.ndarray]] = []
 
     def _fake_fit(self, df, target_col, feature_cols, train_idx, val_idx=None, test_idx=None, time_ordering=None, val_df=None, val_y=None):
@@ -91,9 +73,8 @@ def _capture_run_calls(disc: CompositeTargetDiscovery, monkeypatch):
 
 
 def test_m3_run_seeds_dont_collide_with_inner_multiseed_stride(monkeypatch):
-    """The per-run master seeds must NOT lie on the ``base + i*7919`` ladder
-    that the inner multiseed CV sweep walks. Pre-fix they were EXACTLY that
-    ladder, so this pins the decorrelation."""
+    """The per-run master seeds must NOT lie on the ``base + i*7919`` ladder that the inner multiseed CV sweep walks. Pre-fix they were EXACTLY that ladder, so this
+    pins the decorrelation."""
     cfg = CompositeTargetDiscoveryConfig(enabled=True, mi_sample_n=200, random_state=42)
     disc = CompositeTargetDiscovery(config=cfg)
     calls = _capture_run_calls(disc, monkeypatch)
@@ -120,18 +101,15 @@ def test_m3_run_seeds_dont_collide_with_inner_multiseed_stride(monkeypatch):
         for s_idx in range(8):  # generous bound on n_seed_repeats
             inner_emitted.add(s + s_idx * _INNER_STRIDE)
 
-    # Pre-fix EXACT seeds: [42, 42+7919, 42+2*7919, ...] == the legacy ladder.
-    # The fix must NOT reproduce that sequence.
+    # Pre-fix EXACT seeds: [42, 42+7919, 42+2*7919, ...] == the legacy ladder. The fix must NOT reproduce that sequence.
     legacy_ladder_seeds = [base + i * _INNER_STRIDE for i in range(5)]
     assert seeds != legacy_ladder_seeds, "run seeds are still the legacy base + i*7919 ladder (M3 not applied)"
     # The master seeds must equal the sha256-derived ones (the fix).
     derived = derive_seeds(base, [f"stability_run_{i}" for i in range(5)])
     expected = [int(derived[f"stability_run_{i}"]) & 0x7FFFFFFF for i in range(5)]
     assert seeds == expected, "run seeds are not the decorrelated sha256-derived seeds"
-    # Strong decorrelation property: no two run seeds are one inner-stride
-    # apart, so no run reseed can land on another run's adjacent inner CV seed
-    # (the exact collision M3 describes). ``inner_emitted``/``ladder`` retained
-    # for documentation of the collision surface.
+    # Strong decorrelation property: no two run seeds are one inner-stride apart, so no run reseed can land on another run's adjacent inner CV seed (the exact
+    # collision M3 describes). ``inner_emitted``/``ladder`` retained for documentation of the collision surface.
     assert ladder and inner_emitted  # surfaces are non-empty (sanity)
     diffs = {abs(seeds[i] - seeds[j]) for i in range(5) for j in range(5) if i != j}
     assert _INNER_STRIDE not in diffs, "two run seeds are one inner-stride apart"
@@ -143,9 +121,7 @@ def test_m3_run_seeds_dont_collide_with_inner_multiseed_stride(monkeypatch):
 
 
 def test_m3_runs_use_distinct_row_subsamples(monkeypatch):
-    """Each run must see a genuinely different (and smaller than full) row
-    population by default. Pre-fix every run got the identical full
-    ``train_idx``."""
+    """Each run must see a genuinely different (and smaller than full) row population by default. Pre-fix every run got the identical full ``train_idx``."""
     cfg = CompositeTargetDiscoveryConfig(enabled=True, mi_sample_n=200, random_state=7)
     disc = CompositeTargetDiscovery(config=cfg)
     calls = _capture_run_calls(disc, monkeypatch)
@@ -176,20 +152,15 @@ def test_m3_runs_use_distinct_row_subsamples(monkeypatch):
 
 
 def test_m3_legacy_full_sample_opt_out(monkeypatch):
-    """``subsample_fraction=1.0`` recovers the full SCREEN POOL per run (legacy
-    reseed-only behaviour) while keeping the decorrelated seeds. NOT bit-identical
-    to the original ``train_idx``: the shared honest-holdout carve (see
-    ``fit_with_stability_check``'s docstring) removes ``honest_holdout_frac`` of
-    train_idx up front for the whole sweep, so even a "no subsampling" opt-out
-    can never include those rows without leaking the holdout into every
-    replicate's training data -- the real ceiling is "the screen pool," not
-    "everything the caller passed in."""
+    """``subsample_fraction=1.0`` recovers the full SCREEN POOL per run (legacy reseed-only behaviour) while keeping the decorrelated seeds. NOT bit-identical to the
+    original ``train_idx``: the shared honest-holdout carve (see ``fit_with_stability_check``'s docstring) removes ``honest_holdout_frac`` of train_idx up front for
+    the whole sweep, so even a "no subsampling" opt-out can never include those rows without leaking the holdout into every replicate's training data -- the real
+    ceiling is "the screen pool," not "everything the caller passed in."""
     cfg = CompositeTargetDiscoveryConfig(enabled=True, mi_sample_n=200, random_state=7)
     disc = CompositeTargetDiscovery(config=cfg)
     calls = _capture_run_calls(disc, monkeypatch)
-    # ``_stability_shared_holdout_idx`` is reset to None in fit_with_stability_check's ``finally``
-    # block once the sweep completes, so it must be captured DURING a run (inside the monkeypatched
-    # fit), not read off ``disc`` afterward.
+    # ``_stability_shared_holdout_idx`` is reset to None in fit_with_stability_check's ``finally`` block once the sweep completes, so it must be captured DURING a run
+    # (inside the monkeypatched fit), not read off ``disc`` afterward.
     holdout_snapshots: list[np.ndarray] = []
     _orig_fake_fit = CompositeTargetDiscovery.fit
 
@@ -228,8 +199,7 @@ def test_m3_legacy_full_sample_opt_out(monkeypatch):
 
 
 def test_m3_n_bootstrap_one_short_circuits(monkeypatch):
-    """``n_bootstrap_runs<=1`` is a plain single fit on the FULL train_idx
-    (no subsample, no reseed) -- unchanged contract."""
+    """``n_bootstrap_runs<=1`` is a plain single fit on the FULL train_idx (no subsample, no reseed) -- unchanged contract."""
     cfg = CompositeTargetDiscoveryConfig(enabled=True, mi_sample_n=200, random_state=7)
     disc = CompositeTargetDiscovery(config=cfg)
     calls = _capture_run_calls(disc, monkeypatch)
@@ -255,16 +225,12 @@ def test_m3_n_bootstrap_one_short_circuits(monkeypatch):
 
 @pytest.mark.no_xdist
 def test_biz_val_subsampling_improves_lucky_spec_filtering():
-    """On noise-only data the legacy reseed-only-on-the-same-sample gate can
-    let a spec slip through all runs (it is the SAME sample every time, so a
-    lucky find recurs). The fixed gate -- decorrelated seeds + per-run 50%
-    subsample -- exposes such specs to genuinely different samples, so it keeps
-    AT MOST as many specs as the legacy path, and on this synthetic strictly
-    fewer-or-equal.
+    """On noise-only data the legacy reseed-only-on-the-same-sample gate can let a spec slip through all runs (it is the SAME sample every time, so a lucky find
+    recurs). The fixed gate -- decorrelated seeds + per-run 50% subsample -- exposes such specs to genuinely different samples, so it keeps AT MOST as many specs as
+    the legacy path, and on this synthetic strictly fewer-or-equal.
 
-    Quantitative floor: legacy_kept - fixed_kept >= 0 AND fixed_kept <= 1
-    (a real signal would need a stable spec across 50%-disjoint subsamples,
-    which pure noise cannot supply)."""
+    Quantitative floor: legacy_kept - fixed_kept >= 0 AND fixed_kept <= 1 (a real signal would need a stable spec across 50%-disjoint subsamples, which pure noise
+    cannot supply)."""
     df = _noise_df(n=500, seed=99)
     feats = ["f0", "f1", "f2", "f3"]
     train_idx = np.arange(400)

@@ -136,11 +136,9 @@ def test_polars_frame_support():
 # biz_value: downstream linear model on [raw + composite OOF feature] beats raw alone.
 # ----------------------------------------------------------------------
 def test_biz_val_composite_feature_beats_raw_on_base_dominated_target():
-    """On a base-dominated target, a Ridge trained on raw features + the composite OOF
-    feature must beat the same Ridge on raw features alone (OOF holdout R2). Measured
-    delta is large (the composite captures the 3*base term a plain linear model on
-    [base,f1,f2] also gets -- but the residual transform isolates it cleanly, helping
-    the non-linear f2^2 residual). Floor +0.05 R2 with margin."""
+    """On a base-dominated target, a Ridge trained on raw features + the composite OOF feature must beat the same Ridge on raw features alone (OOF holdout R2).
+    Measured delta is large (the composite captures the 3*base term a plain linear model on [base,f1,f2] also gets -- but the residual transform isolates it
+    cleanly, helping the non-linear f2^2 residual). Floor +0.05 R2 with margin."""
     df, y = _base_dominated_data(n=1500, seed=3)
     train_idx = np.arange(1000)
     test_idx = np.arange(1000, 1500)

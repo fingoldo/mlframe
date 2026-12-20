@@ -8,10 +8,9 @@ from tests.feature_selection.regression._mrmr_regression_helpers import _FakeCud
 
 
 def test_regression_cmi_perm_stop_kz_cap_bounded_at_10k():
-    """K_z must be capped well below the old 1_000_000 ceiling -- construct a pool of selected columns
-    whose cardinality product exceeds the new 10_000 cap and confirm it triggers the truncation warning
-    (not an unbounded allocation) at a cardinality easily reachable with realistic ten-bin features
-    (10**5 = 100_000 > 10_000, needing only 5 selected columns, vs 10**6 for the old cap).
+    """K_z must be capped well below the old 1_000_000 ceiling -- construct a pool of selected columns whose cardinality product exceeds the new 10_000 cap and confirm
+    it triggers the truncation warning (not an unbounded allocation) at a cardinality easily reachable with realistic ten-bin features (10**5 = 100_000 > 10_000,
+    needing only 5 selected columns, vs 10**6 for the old cap).
     """
     from mlframe.feature_selection.filters._cmi_perm_stop import _MAX_K_Z, cmi_permutation_stop
 
@@ -38,19 +37,15 @@ def test_regression_cmi_perm_stop_kz_cap_bounded_at_10k():
 
 
 # ---------------------------------------------------------------------------
-# SCREEN_CONFIRM_B-4 (P1): mi_direct's internal prefer_gpu fastpath gate never
-# consulted gpu_globally_disabled()/MLFRAME_DISABLE_GPU.
-# SCREEN_CONFIRM_B-5 (P1): the order-1 resident-GPU maxT floor's fault paths had
-# zero logging and no circuit breaker, unlike the order-2 sibling.
+# SCREEN_CONFIRM_B-4 (P1): mi_direct's internal prefer_gpu fastpath gate never consulted gpu_globally_disabled()/MLFRAME_DISABLE_GPU.
+# SCREEN_CONFIRM_B-5 (P1): the order-1 resident-GPU maxT floor's fault paths had zero logging and no circuit breaker, unlike the order-2 sibling.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_mi_direct_internal_gate_honours_disable_gpu(monkeypatch):
-    """Pre-fix: mi_direct's own internal prefer_gpu fastpath checked only is_cuda_available(), not
-    gpu_globally_disabled()/MLFRAME_DISABLE_GPU -- so a caller relying on the env-var opt-out (without
-    also passing prefer_gpu=False itself) could still have mi_direct silently route to GPU. Observed at the
-    call boundary: with the opt-out set and npermutations above the fastpath threshold, the GPU entry point
-    must never be invoked.
+    """Pre-fix: mi_direct's own internal prefer_gpu fastpath checked only is_cuda_available(), not gpu_globally_disabled()/MLFRAME_DISABLE_GPU -- so a caller relying
+    on the env-var opt-out (without also passing prefer_gpu=False itself) could still have mi_direct silently route to GPU. Observed at the call boundary: with the
+    opt-out set and npermutations above the fastpath threshold, the GPU entry point must never be invoked.
     """
     from mlframe.feature_selection.filters import gpu as gpu_mod
     from mlframe.feature_selection.filters import permutation as perm_mod
@@ -101,8 +96,7 @@ def test_regression_order1_maxt_gpu_circuit_breaker_state_machine():
 
 
 # ---------------------------------------------------------------------------
-# INFO_THEORY_A-9 (P2): _CMI_RESIDENT_CACHE had no lock at all, unlike its two
-# siblings in the same file (_FORDER_LOCK, _FACTORS_DEVICE_LOCK).
+# INFO_THEORY_A-9 (P2): _CMI_RESIDENT_CACHE had no lock at all, unlike its two siblings in the same file (_FORDER_LOCK, _FACTORS_DEVICE_LOCK).
 # ---------------------------------------------------------------------------
 
 
@@ -162,9 +156,8 @@ def test_regression_dispatch_batch_mi_noise_gate_gpu_catches_bare_exception_cuda
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_A-2 (P1): batch_pair_mi_cuda_row_chunked / batch_pair_mi_cuda_shared_fused raised
-# ZeroDivisionError for n_samples == 0 (inv_n = 1.0 / n_samples), unlike the cupy sibling
-# (batch_pair_mi_cupy) which has an explicit `if n_samples == 0: return zeros` guard.
+# GPU_INFRA_A-2 (P1): batch_pair_mi_cuda_row_chunked / batch_pair_mi_cuda_shared_fused raised ZeroDivisionError for n_samples == 0 (inv_n = 1.0 / n_samples),
+# unlike the cupy sibling (batch_pair_mi_cupy) which has an explicit `if n_samples == 0: return zeros` guard.
 # ---------------------------------------------------------------------------
 
 
@@ -215,9 +208,8 @@ def test_regression_batch_pair_mi_cuda_shared_fused_empty_input_no_zero_division
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_A-3 (P2): dispatch_batch_mi_with_noise_gate_gpu had no internal gpu_globally_disabled()
-# self-check, unlike its dispatch_batch_pair_mi / dispatch_friend_graph_stats siblings, relying
-# entirely on its sole production caller checking MLFRAME_DISABLE_GPU first.
+# GPU_INFRA_A-3 (P2): dispatch_batch_mi_with_noise_gate_gpu had no internal gpu_globally_disabled() self-check, unlike its dispatch_batch_pair_mi /
+# dispatch_friend_graph_stats siblings, relying entirely on its sole production caller checking MLFRAME_DISABLE_GPU first.
 # ---------------------------------------------------------------------------
 
 
@@ -255,9 +247,8 @@ def test_regression_dispatch_batch_mi_noise_gate_gpu_honours_disable_gpu(monkeyp
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_A-11 (P2): _batch_joint_entropy_pairs's njit kernel has no host-side validation that
-# nbins >= 1 for referenced columns, unlike every CUDA kernel in the same cluster, which pre-validate
-# this class of input before launch (an unguarded OOB index write is undefined behaviour on CPU too).
+# GPU_INFRA_A-11 (P2): _batch_joint_entropy_pairs's njit kernel has no host-side validation that nbins >= 1 for referenced columns, unlike every CUDA kernel in
+# the same cluster, which pre-validate this class of input before launch (an unguarded OOB index write is undefined behaviour on CPU too).
 # ---------------------------------------------------------------------------
 
 
@@ -273,11 +264,9 @@ def test_regression_env_gpu_default_on_honours_disable_gpu(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_C-1 (P1): _fe_gpu_strict's AUTO-fit-shape state (_AUTO_FIT_N/_AUTO_FIT_P) was held in bare,
-# unlocked module-level globals shared across every thread -- StabilityMRMR's bootstrap loop already fits
-# multiple MRMR instances concurrently via Parallel(backend="threading"), so two overlapping .fit() calls
-# would silently read/write each other's fit shape, making the AUTO-STRICT engage/skip decision
-# non-deterministic. Fixed via threading.local().
+# GPU_INFRA_C-1 (P1): _fe_gpu_strict's AUTO-fit-shape state (_AUTO_FIT_N/_AUTO_FIT_P) was held in bare, unlocked module-level globals shared across every thread
+# -- StabilityMRMR's bootstrap loop already fits multiple MRMR instances concurrently via Parallel(backend="threading"), so two overlapping .fit() calls would
+# silently read/write each other's fit shape, making the AUTO-STRICT engage/skip decision non-deterministic. Fixed via threading.local().
 # ---------------------------------------------------------------------------
 
 
@@ -298,9 +287,8 @@ def test_regression_resident_bincount_debug_check_bounds_catches_oob():
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_C-9 (P2): _fe_gpu_batch/_devices.py's _visible_device_ids reimplemented the
-# MLFRAME_DISABLE_GPU/CUDA_VISIBLE_DEVICES="" opt-out check inline instead of calling the shared
-# _gpu_policy.gpu_globally_disabled(), extending the duplication pattern to a third file.
+# GPU_INFRA_C-9 (P2): _fe_gpu_batch/_devices.py's _visible_device_ids reimplemented the MLFRAME_DISABLE_GPU/CUDA_VISIBLE_DEVICES="" opt-out check inline instead
+# of calling the shared _gpu_policy.gpu_globally_disabled(), extending the duplication pattern to a third file.
 # ---------------------------------------------------------------------------
 
 
@@ -314,17 +302,15 @@ def test_regression_fe_gpu_batch_visible_device_ids_honours_disable_gpu(monkeypa
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_C-8 (P2): the njit "sign" unary (_apply_unary code 8) mishandled NaN input -- IEEE comparisons
-# with NaN are always False, so NaN fell through to the else branch and was coerced to -1.0, disagreeing
-# with both np.sign(nan)==nan and this module's own cupy twin.
+# GPU_INFRA_C-8 (P2): the njit "sign" unary (_apply_unary code 8) mishandled NaN input -- IEEE comparisons with NaN are always False, so NaN fell through to the
+# else branch and was coerced to -1.0, disagreeing with both np.sign(nan)==nan and this module's own cupy twin.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_hermite_cupy_kernel_dispatch_honours_disable_gpu(monkeypatch):
     """Pre-fix: MLFRAME_DISABLE_GPU=1 was never checked before importing/calling run_cupy_kernel_search.
     Post-fix: gpu_globally_disabled() gates it, falling back to random_batch. Observed at the call boundary:
-    optimise_hermite_pair with optimizer='cupy_kernel' must not reach the cupy kernel under the opt-out and
-    must run the random_batch fallback instead."""
+    optimise_hermite_pair with optimizer='cupy_kernel' must not reach the cupy kernel under the opt-out and must run the random_batch fallback instead."""
     from mlframe.feature_selection.filters import _cupy_polynom_optimizer as cupy_mod
     from mlframe.feature_selection.filters import _hermite_fe_optimise as optimise_mod
     from mlframe.feature_selection.filters._gpu_policy import gpu_globally_disabled
@@ -362,16 +348,14 @@ def test_regression_hermite_cupy_kernel_dispatch_honours_disable_gpu(monkeypatch
 
 
 # ---------------------------------------------------------------------------
-# GPU_INFRA_D-2 (P1): _gpu_pairs.py / _batch_pair_mi_cuda_shared_fused.py both mutate a process-wide
-# compiled-kernel object's max_dynamic_shared_size_bytes attribute with no lock -- two threads racing with
-# different shared-mem requirements could under-provision one launch relative to what it needs.
+# GPU_INFRA_D-2 (P1): _gpu_pairs.py / _batch_pair_mi_cuda_shared_fused.py both mutate a process-wide compiled-kernel object's max_dynamic_shared_size_bytes
+# attribute with no lock -- two threads racing with different shared-mem requirements could under-provision one launch relative to what it needs.
 # ---------------------------------------------------------------------------
 
 
 # ---------------------------------------------------------------------------
-# DISCRETIZATION-1 (P1): discretize_2d_array_cuda_row_chunked's uniform/quantile branches never received
-# the B-12 NaN-parity fix its non-chunked twin discretize_2d_array_cuda got -- plain cp.min/cp.max /
-# cp.percentile propagated NaN, silently collapsing a whole NaN-bearing column to one degenerate bucket.
+# DISCRETIZATION-1 (P1): discretize_2d_array_cuda_row_chunked's uniform/quantile branches never received the B-12 NaN-parity fix its non-chunked twin
+# discretize_2d_array_cuda got -- plain cp.min/cp.max / cp.percentile propagated NaN, silently collapsing a whole NaN-bearing column to one degenerate bucket.
 # ---------------------------------------------------------------------------
 
 
@@ -379,9 +363,8 @@ def test_regression_hermite_cupy_kernel_dispatch_honours_disable_gpu(monkeypatch
 @pytest.mark.skipif(not _need_cuda(), reason="no CUDA")
 @pytest.mark.parametrize("method", ["uniform", "quantile"])
 def test_regression_discretize_2d_array_cuda_row_chunked_nan_parity(method):
-    """Pre-fix: a single NaN anywhere in a column poisoned that column's edges to NaN, collapsing every
-    real value in the column to one degenerate bin. Post-fix: NaN-aware min/max/percentile matches the
-    non-chunked (already-fixed) sibling's behaviour -- non-NaN rows land in real, non-degenerate bins."""
+    """Pre-fix: a single NaN anywhere in a column poisoned that column's edges to NaN, collapsing every real value in the column to one degenerate bin. Post-fix:
+    NaN-aware min/max/percentile matches the non-chunked (already-fixed) sibling's behaviour -- non-NaN rows land in real, non-degenerate bins."""
     pytest.importorskip("cupy")
 
     from mlframe.feature_selection.filters.discretization import discretize_2d_array_cuda_row_chunked
@@ -402,9 +385,8 @@ def test_regression_discretize_2d_array_cuda_row_chunked_nan_parity(method):
 
 
 # ---------------------------------------------------------------------------
-# DISCRETIZATION-2 (P1): Bayesian Blocks (O(N^2)-per-column DP) had its subsample safety valve
-# (bb_subsample_threshold) default to 0 (disabled) at the per_feature_edges dispatch layer, unlike every
-# internal benchmark exercising it at realistic scale (which always overrides it to 1000).
+# DISCRETIZATION-2 (P1): Bayesian Blocks (O(N^2)-per-column DP) had its subsample safety valve (bb_subsample_threshold) default to 0 (disabled) at the
+# per_feature_edges dispatch layer, unlike every internal benchmark exercising it at realistic scale (which always overrides it to 1000).
 # ---------------------------------------------------------------------------
 
 
@@ -421,9 +403,8 @@ def test_regression_cat_confirm_permutation_gpu_gate_honours_disable_gpu(monkeyp
 
 
 def test_regression_cat_interactions_step_pair_search_gpu_gate_honours_disable_gpu(monkeypatch):
-    """Post-fix: run_cat_interaction_step's pair-search GPU gate consults gpu_globally_disabled() before
-    honouring cfg.backend='gpu', and raises a clear error for an explicit backend='gpu' request under the
-    global off-switch instead of silently using GPU."""
+    """Post-fix: run_cat_interaction_step's pair-search GPU gate consults gpu_globally_disabled() before honouring cfg.backend='gpu', and raises a clear error for an
+    explicit backend='gpu' request under the global off-switch instead of silently using GPU."""
     from mlframe.feature_selection.filters._cat_interactions_step import run_cat_interaction_step
     from mlframe.feature_selection.filters.cat_fe_state import CatFEConfig
 
@@ -453,16 +434,14 @@ def test_regression_cat_interactions_step_pair_search_gpu_gate_honours_disable_g
 
 
 # ---------------------------------------------------------------------------
-# CAT_INTERACTION_A-3 (P1): CatFEConfig.perm_budget_strategy defaults to "bandit_ucb1" (not "fixed"), and
-# the bandit allocator unconditionally ignores weights -- so the DEFAULT confirmation path for any weighted
-# cat-FE fit silently tested a weighted II_obs against an unweighted permutation null.
+# CAT_INTERACTION_A-3 (P1): CatFEConfig.perm_budget_strategy defaults to "bandit_ucb1" (not "fixed"), and the bandit allocator unconditionally ignores weights --
+# so the DEFAULT confirmation path for any weighted cat-FE fit silently tested a weighted II_obs against an unweighted permutation null.
 # ---------------------------------------------------------------------------
 
 
 def test_regression_resident_operand_key_includes_device_id(monkeypatch):
-    """resident_operand's cache is device-scoped: the same content requested while a different cupy device is
-    active must get its own resident copy, never the buffer uploaded on the first device. Observed by switching
-    the reported active device id between calls on the same host array."""
+    """resident_operand's cache is device-scoped: the same content requested while a different cupy device is active must get its own resident copy, never the buffer
+    uploaded on the first device. Observed by switching the reported active device id between calls on the same host array."""
     cp = pytest.importorskip(
         "cupy",
         reason="resource missing: cupy needs a CUDA GPU host (the gpu extra); must run on the GPU CI job, not the CPU deep suite",
@@ -539,7 +518,6 @@ def test_regression_fe_cmi_perm_null_gpu_no_dead_resident_y_isinstance_check():
 
 
 # ---------------------------------------------------------------------------
-# DISCRETIZATION-1 (P1): discretize_2d_array_cuda_row_chunked's uniform/quantile branches never received
-# the B-12 NaN-parity fix its non-chunked twin discretize_2d_array_cuda got -- plain cp.min/cp.max /
-# cp.percentile propagated NaN, silently collapsing a whole NaN-bearing column to one degenerate bucket.
+# DISCRETIZATION-1 (P1): discretize_2d_array_cuda_row_chunked's uniform/quantile branches never received the B-12 NaN-parity fix its non-chunked twin
+# discretize_2d_array_cuda got -- plain cp.min/cp.max / cp.percentile propagated NaN, silently collapsing a whole NaN-bearing column to one degenerate bucket.
 # ---------------------------------------------------------------------------

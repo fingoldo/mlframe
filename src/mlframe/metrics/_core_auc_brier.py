@@ -23,35 +23,26 @@ from ._numba_params import NUMBA_NJIT_PARAMS, _check_equal_length
 import os as _os
 from mlframe.utils.env_flags import env_int
 
-# central dispatcher for ``argsort(y_score)[::-1]``
-# in metric kernels. Default UNSTABLE (numpy quicksort) -- 2-3x faster than
-# stable sort and numerically identical on continuous-valued ML predictions
-# (the dominant case; exact ties are essentially impossible on float64
-# probabilities from MLP / boosters / linear models). Pathological tie-
-# heavy inputs (binned predictions, dummy classifiers, calibrators that
-# bucket-snap probabilities) opt back via env var
-# ``MLFRAME_METRICS_STABLE_SORT=1``. Bench c0083 / c0091 honest_diagnostics
-# bootstrap loop: 2.25x (n=200k) to 2.75x (n=20k); deviations from the
-# stable variant under 1e-12 on Gaussian / uniform predictions.
-# GPU argsort gate -- the size threshold is everything. ISOLATED micro-bench (cupy vs numpy argsort+transfer) on this
-# host (RTX 500 Ada laptop): 0.42x@10k, 1.95x@50k, 3.92x@200k, 4.94x@1M. A metric run issues MANY argsorts of MIXED
-# size (full-array per-class AUC at N, plus many small per-bin/bootstrap-resample sorts), so the gate MUST send only
-# the big ones to the GPU: routing ALL of them (gate=1) regressed the c0023 200k suite ~8% (the small sorts pay
-# H2D/D2H/sync overhead the tight micro-bench hides), but size-gating at 50k -- GPU for argsorts >= 50k, CPU below --
-# nets a CONSISTENT ~10% END-TO-END win at 200k (A/B: CPU 9.37/8.29s vs GPU 7.98/7.89s, both GPU runs beat both CPU).
-# Default = 50k (the measured isolated crossover). Tune per host via MLFRAME_METRICS_ARGSORT_GPU_MIN_N (huge = force
-# CPU). Stable-sort opt-in always stays on CPU. (Lesson: never reject on the extremes -- sweep the gated middle.)
+# central dispatcher for ``argsort(y_score)[::-1]`` in metric kernels. Default UNSTABLE (numpy quicksort) -- 2-3x faster than stable sort and numerically
+# identical on continuous-valued ML predictions (the dominant case; exact ties are essentially impossible on float64 probabilities from MLP / boosters / linear
+# models). Pathological tie-heavy inputs (binned predictions, dummy classifiers, calibrators that bucket-snap probabilities) opt back via env var
+# ``MLFRAME_METRICS_STABLE_SORT=1``. Bench c0083 / c0091 honest_diagnostics bootstrap loop: 2.25x (n=200k) to 2.75x (n=20k); deviations from the stable variant
+# under 1e-12 on Gaussian / uniform predictions. GPU argsort gate -- the size threshold is everything. ISOLATED micro-bench (cupy vs numpy argsort+transfer) on
+# this host (RTX 500 Ada laptop): 0.42x@10k, 1.95x@50k, 3.92x@200k, 4.94x@1M. A metric run issues MANY argsorts of MIXED size (full-array per-class AUC at N, plus
+# many small per-bin/bootstrap-resample sorts), so the gate MUST send only the big ones to the GPU: routing ALL of them (gate=1) regressed the c0023 200k suite
+# ~8% (the small sorts pay H2D/D2H/sync overhead the tight micro-bench hides), but size-gating at 50k -- GPU for argsorts >= 50k, CPU below -- nets a CONSISTENT
+# ~10% END-TO-END win at 200k (A/B: CPU 9.37/8.29s vs GPU 7.98/7.89s, both GPU runs beat both CPU). Default = 50k (the measured isolated crossover). Tune per host
+# via MLFRAME_METRICS_ARGSORT_GPU_MIN_N (huge = force CPU). Stable-sort opt-in always stays on CPU. (Lesson: never reject on the extremes -- sweep the gated
+# middle.)
 _GPU_ARGSORT_MIN_N = env_int("MLFRAME_METRICS_ARGSORT_GPU_MIN_N", 50000, minimum=0)
 _GPU_ARGSORT_AVAILABLE: "bool | None" = None
 
-# parallel bucket-split argsort for the large-N CPU path. The metric kernels' descending argsort is
-# tie-order-INVARIANT (AUC uses fractional ranks; KS folds tied scores into a single CDF jump), so we may pick any sort
-# whose output orders y_score identically -- the within-bucket tie-break order is immaterial. A linear-range bucketise
-# (parallel per-thread histogram + serial scatter) groups indices into B value-ordered buckets, each bucket is argsorted
-# in parallel (numpy on cache-resident slices), then the concatenation is reversed for descending. Measured crossover
-# (8-thread, this host): 1.46x@100k / 1.62x@500k / 2.33x@1M / 4.01x@5M, y_score-order identical to np.argsort. Gated to
-# the unstable CPU default at N >= _PAR_BUCKET_ARGSORT_MIN_N; the stable-sort opt-in and the GPU path are untouched.
-# Tune the gate per host via MLFRAME_METRICS_ARGSORT_PAR_MIN_N (huge value = force scalar numpy).
+# parallel bucket-split argsort for the large-N CPU path. The metric kernels' descending argsort is tie-order-INVARIANT (AUC uses fractional ranks; KS folds tied
+# scores into a single CDF jump), so we may pick any sort whose output orders y_score identically -- the within-bucket tie-break order is immaterial. A
+# linear-range bucketise (parallel per-thread histogram + serial scatter) groups indices into B value-ordered buckets, each bucket is argsorted in parallel (numpy
+# on cache-resident slices), then the concatenation is reversed for descending. Measured crossover (8-thread, this host): 1.46x@100k / 1.62x@500k / 2.33x@1M /
+# 4.01x@5M, y_score-order identical to np.argsort. Gated to the unstable CPU default at N >= _PAR_BUCKET_ARGSORT_MIN_N; the stable-sort opt-in and the GPU path
+# are untouched. Tune the gate per host via MLFRAME_METRICS_ARGSORT_PAR_MIN_N (huge value = force scalar numpy).
 _PAR_BUCKET_ARGSORT_MIN_N = env_int("MLFRAME_METRICS_ARGSORT_PAR_MIN_N", 200000, minimum=0)
 
 
@@ -142,10 +133,9 @@ def _gpu_argsort_available() -> bool:
             logger.debug("cupy not importable, metrics GPU argsort unavailable: %s", e)
             _GPU_ARGSORT_AVAILABLE = False
         except Exception as e:
-            # Anything else is a moment, not a fact: another process holding the card, a driver reset, a fault
-            # raised out of getDeviceCount under contention. Caching it gives back this file's own measured
-            # ~10% end-to-end win at 200k for the rest of the process, with a debug line as the only trace.
-            # Left uncached so the next call re-probes; one extra failed probe is far cheaper than that.
+            # Anything else is a moment, not a fact: another process holding the card, a driver reset, a fault raised out of getDeviceCount under contention. Caching it gives
+            # back this file's own measured ~10% end-to-end win at 200k for the rest of the process, with a debug line as the only trace. Left uncached so the next call
+            # re-probes; one extra failed probe is far cheaper than that.
             logger.warning("cupy device-count probe failed transiently (%s: %s); will re-probe rather than pinning metrics to the CPU argsort", type(e).__name__, e)
             return False
     return _GPU_ARGSORT_AVAILABLE
@@ -154,9 +144,8 @@ def _gpu_argsort_available() -> bool:
 def reset_gpu_argsort_probe() -> None:
     """Clear the cached probe result so the next call re-probes.
 
-    Mirrors ``metrics._gpu_metrics.reset_gpu_metrics_probe``. A genuine absence is meant to stay cached, so
-    production callers should not need this; a test that stubs cupy, or a caller that has just resolved a
-    device problem, has no other way back.
+    Mirrors ``metrics._gpu_metrics.reset_gpu_metrics_probe``. A genuine absence is meant to stay cached, so production callers should not need this; a test that
+    stubs cupy, or a caller that has just resolved a device problem, has no other way back.
     """
     global _GPU_ARGSORT_AVAILABLE
     _GPU_ARGSORT_AVAILABLE = None
@@ -188,16 +177,12 @@ def fast_roc_auc_unstable(y_true: np.ndarray, y_score: np.ndarray) -> float:
 
     Use ONLY for callers where tie-breaking determinism on tied scores is
     immaterial: bootstrap resampling (the resample randomness already
-    dominates any tie-order effect), ad-hoc per-fold metric reports
-    inside CV searches, and any monte-carlo loop where the consumer
-    cares about the distribution of AUC, not the byte-identical scalar.
+    dominates any tie-order effect), ad-hoc per-fold metric reports inside CV searches, and any monte-carlo loop where the consumer cares about the distribution of
+    AUC, not the byte-identical scalar.
 
-    Stable sort is needed when two runs must produce the same AUC byte-
-    identically on data with tied scores. For float64 predictions from
-    real models, exact ties are rare (~0% on continuous probabilities)
-    and the metric difference vs the stable variant is <1e-12 in
-    practice. Where ties are common (binned / dummy classifier output),
-    use ``fast_roc_auc`` instead.
+    Stable sort is needed when two runs must produce the same AUC byte-identically on data with tied scores. For float64 predictions from real models, exact ties
+    are rare (~0% on continuous probabilities) and the metric difference vs the stable variant is <1e-12 in practice. Where ties are common (binned / dummy
+    classifier output), use ``fast_roc_auc`` instead.
 
     bench-validated 2026-05-27 iter336 (c0083 honest_diagnostics
     bootstrap path)::
@@ -205,9 +190,8 @@ def fast_roc_auc_unstable(y_true: np.ndarray, y_score: np.ndarray) -> float:
         n=20k    stable=1.85 ms  unstable=0.67 ms   2.75x
         n=200k   stable=25.7 ms  unstable=11.4 ms   2.25x
 
-    On c0091 / c0083 binary classification combos the bootstrap block
-    runs ~6000 _auc calls per process; the swap saves ~3-4 s per
-    process on n=20k val splits, ~50 s on n=200k test splits.
+    On c0091 / c0083 binary classification combos the bootstrap block runs ~6000 _auc calls per process; the swap saves ~3-4 s per process on n=20k val splits, ~50
+    s on n=200k test splits.
     """
     if isinstance(y_true, (pd.Series, pl.Series)):
         y_true = y_true.to_numpy()
@@ -220,9 +204,8 @@ def fast_roc_auc_unstable(y_true: np.ndarray, y_score: np.ndarray) -> float:
     _check_equal_length(y_true, y_score)
     if _has_nan_score(y_score): return float("nan")
     y_true = _binary_labels_01(y_true)
-    # No ``kind=stable``: numpy default quicksort is 2-3x faster and
-    # numerically identical when scores have no exact ties (the dominant
-    # case for float64 model outputs).
+    # No ``kind=stable``: numpy default quicksort is 2-3x faster and numerically identical when scores have no exact ties (the dominant case for float64 model
+    # outputs).
     desc_score_indices = np.argsort(y_score)[::-1]
     return float(fast_numba_auc_nonw(y_true=y_true, y_score=y_score, desc_score_indices=desc_score_indices))
 
@@ -232,26 +215,20 @@ def fast_roc_auc(y_true: np.ndarray, y_score: np.ndarray, **kwargs) -> float:
 
     Note: np.argsort needs to stay out of njitted func.
 
-    bench-attempt-rejected (2026-05-26, c0091 iter316): tried folding the
-    ``np.argsort(kind="stable")`` into the numba kernel via
-    ``np.argsort(kind="mergesort")`` (numba's only stable sort). Bench
-    ``profiling/bench_fast_roc_auc_argsort_inside.py``::
+    bench-attempt-rejected (2026-05-26, c0091 iter316): tried folding the ``np.argsort(kind="stable")`` into the numba kernel via ``np.argsort(kind="mergesort")``
+    (numba's only stable sort). Bench
+    ``src/mlframe/metrics/_benchmarks/bench_fast_roc_auc_argsort_inside.py``::
 
         n=2000   current=0.13 ms  proposed=0.12 ms  speedup=1.05x
         n=20000  current=1.79 ms  proposed=1.80 ms  speedup=1.00x
         n=200000 current=26.3 ms  proposed=29.5 ms  speedup=0.89x
         n=1M     current=156 ms   proposed=190 ms   speedup=0.82x
 
-    Numpy's stable sort C implementation is 11-22pct faster than numba's
-    mergesort on n>=200k, where the bootstrap loop spends most of its
-    time. Per-call Python ``_wrapfunc`` overhead exists but is dwarfed
-    by the sort itself, so removing it does not move the needle. Numpy
-    argsort stays outside.
+    Numpy's stable sort C implementation is 11-22pct faster than numba's mergesort on n>=200k, where the bootstrap loop spends most of its time. Per-call Python
+    ``_wrapfunc`` overhead exists but is dwarfed by the sort itself, so removing it does not move the needle. Numpy argsort stays outside.
 
-    bench-attempt-rejected (2026-05-28, c0027_90010291 iter552): tried
-    folding numba's default (quicksort) argsort into the AUC kernel with
-    a reverse-iteration walk. Numba's quicksort is markedly slower than
-    numpy's C-optimised quicksort even with the Python<->numba dispatch
+    bench-attempt-rejected (2026-05-28, c0027_90010291 iter552): tried folding numba's default (quicksort) argsort into the AUC kernel with a reverse-iteration
+    walk. Numba's quicksort is markedly slower than numpy's C-optimised quicksort even with the Python<->numba dispatch
     saved::
 
         n=5k     numpy+kern=0.13 ms  numba fused=0.39 ms  0.34x
@@ -260,14 +237,11 @@ def fast_roc_auc(y_true: np.ndarray, y_score: np.ndarray, **kwargs) -> float:
         n=200k   numpy+kern=20.5 ms  numba fused=44.3 ms  0.46x
 
     Conclusion: numpy argsort is at the algorithmic floor for this kernel.
-    The c0027 honest_diagnostics bootstrap argsort (5.1s tottime / 6419
-    calls / ~800us per call at the resampled ~50k bootstrap size) is the
-    floor cost on this code path. Documented so the next agent does not
-    re-attempt a third sort-fusion variant.
+    The c0027 honest_diagnostics bootstrap argsort (5.1s tottime / 6419 calls / ~800us per call at the resampled ~50k bootstrap size) is the floor cost on this code
+    path. Documented so the next agent does not re-attempt a third sort-fusion variant.
 
-    See ``fast_roc_auc_unstable`` for the 2-3x faster variant that drops
-    the stable-sort guarantee -- safe for bootstrap / monte-carlo
-    callers where tie-breaking determinism is immaterial.
+    See ``fast_roc_auc_unstable`` for the 2-3x faster variant that drops the stable-sort guarantee -- safe for bootstrap / monte-carlo callers where tie-breaking
+    determinism is immaterial.
     """
     # **kwargs absorbs sklearn's extra params (sklearn's scorer forwards sample_weight when the caller fits with weights).
     sample_weight = kwargs.get("sample_weight")
@@ -299,11 +273,10 @@ def fast_roc_auc(y_true: np.ndarray, y_score: np.ndarray, **kwargs) -> float:
 def _roc_curve_kernel(y_true: np.ndarray, y_score: np.ndarray, sample_weight: np.ndarray, desc_score_indices: np.ndarray, weighted: bool):
     """Cumulative TP/FP sweep over descending-sorted scores -> (fps, tps, thr) at DISTINCT-score boundaries.
 
-    Mirrors sklearn's ``_binary_clf_curve``: walk samples in descending score order accumulating the true-positive
-    and false-positive mass; a threshold row is emitted only at the LAST index of each tied-score run (sklearn keeps
-    ``np.where(np.diff(y_score))`` plus the final point), so intermediate thresholds within a tie run are dropped.
-    Returns the raw ``fps`` (cumulative negatives), ``tps`` (cumulative positives), and the corresponding thresholds
-    at those boundaries. The caller prepends the (0,0) origin and normalises to FPR/TPR.
+    Mirrors sklearn's ``_binary_clf_curve``: walk samples in descending score order accumulating the true-positive and false-positive mass; a threshold row is
+    emitted only at the LAST index of each tied-score run (sklearn keeps ``np.where(np.diff(y_score))`` plus the final point), so intermediate thresholds within a
+    tie run are dropped. Returns the raw ``fps`` (cumulative negatives), ``tps`` (cumulative positives), and the corresponding thresholds at those boundaries. The
+    caller prepends the (0,0) origin and normalises to FPR/TPR.
     """
     n = desc_score_indices.shape[0]
     # First pass: count distinct-score boundaries to size the output exactly (no dynamic list in njit).
@@ -351,9 +324,8 @@ def fast_roc_curve(y_true: np.ndarray, y_score: np.ndarray, *, sample_weight: np
       so ``thresholds`` is one longer than the swept points and strictly decreasing thereafter.
     - ``fpr``/``tpr`` are normalised by the total negative / positive weight.
 
-    Single-class inputs (all positives or all negatives) yield ``nan`` in the undefined-rate axis, mirroring
-    sklearn (which warns and produces ``nan`` FPR or TPR). Empty input returns three empty-ish arrays with just
-    the prepended origin / inf anchor, again matching sklearn's degenerate output shape.
+    Single-class inputs (all positives or all negatives) yield ``nan`` in the undefined-rate axis, mirroring sklearn (which warns and produces ``nan`` FPR or TPR).
+    Empty input returns three empty-ish arrays with just the prepended origin / inf anchor, again matching sklearn's degenerate output shape.
 
     Parameters
     ----------
@@ -404,9 +376,8 @@ def fast_roc_curve(y_true: np.ndarray, y_score: np.ndarray, *, sample_weight: np
     desc_score_indices = np.ascontiguousarray(desc_score_indices, dtype=np.int64)
     fps, tps, thr = _roc_curve_kernel(y_true, y_score, sample_weight, desc_score_indices, weighted)
 
-    # sklearn drops "collinear" intermediate points that lie on a straight segment (optimal thresholds only).
-    # The kernel above returns every distinct-score point; dropping collinear ones changes neither the curve, its AUC nor np.trapz,
-    # and to return sklearn's EXACT array the same collinear filter is applied below.
+    # sklearn drops "collinear" intermediate points that lie on a straight segment (optimal thresholds only). The kernel above returns every distinct-score point;
+    # dropping collinear ones changes neither the curve, its AUC nor np.trapz, and to return sklearn's EXACT array the same collinear filter is applied below.
     total_pos = tps[-1]
     total_neg = fps[-1]
 
@@ -512,10 +483,8 @@ def fast_numba_auc_weighted(y_true: np.ndarray, y_score: np.ndarray, sample_weig
 
 def fast_aucs(y_true: np.ndarray, y_score: np.ndarray, **kwargs) -> tuple[float, float]:
     """Compute both ROC AUC and PR AUC efficiently."""
-    # Unlike ``fast_roc_auc``, the fused ROC+PR kernel has no weighted variant.
-    # Raise rather than silently ignoring sample_weight (sklearn's scorer forwards
-    # it when fit with weights), which would otherwise return an unweighted score
-    # that the caller believes is weighted.
+    # Unlike ``fast_roc_auc``, the fused ROC+PR kernel has no weighted variant. Raise rather than silently ignoring sample_weight (sklearn's scorer forwards it when
+    # fit with weights), which would otherwise return an unweighted score that the caller believes is weighted.
     sample_weight = kwargs.get("sample_weight")
     if sample_weight is not None:
         raise NotImplementedError(
@@ -539,11 +508,9 @@ def fast_aucs(y_true: np.ndarray, y_score: np.ndarray, **kwargs) -> tuple[float,
 def average_precision_score(y_true: np.ndarray, y_score: np.ndarray, **kwargs) -> float:
     """Average precision (PR-AUC), own numba kernel -- drop-in for ``sklearn.metrics.average_precision_score``.
 
-    Binary-only. Computes AP = sum_n (R_n - R_{n-1}) * P_n over score-descending
-    thresholds (implicit R_0 = 0 anchor), identical to sklearn's step-function AP;
+    Binary-only. Computes AP = sum_n (R_n - R_{n-1}) * P_n over score-descending thresholds (implicit R_0 = 0 anchor), identical to sklearn's step-function AP;
     the shared ROC+PR kernel (``fast_numba_aucs``) carries a parity test to |1e-8|.
-    Reuses ``fast_aucs`` and returns its PR-AUC component. ``sample_weight`` is not
-    supported (the fused kernel has no weighted variant) and raises rather than
+    Reuses ``fast_aucs`` and returns its PR-AUC component. ``sample_weight`` is not supported (the fused kernel has no weighted variant) and raises rather than
     silently returning an unweighted score.
     """
     _, pr_auc = fast_aucs(y_true, y_score, **kwargs)
@@ -615,9 +582,8 @@ def fast_numba_aucs_with_ks(y_true: np.ndarray, y_score: np.ndarray, desc_score_
 def fast_numba_aucs(y_true: np.ndarray, y_score: np.ndarray, desc_score_indices: np.ndarray) -> tuple[float, float]:
     """Numba-fast ROC AUC and PR AUC (average precision) in one descending-score pass.
 
-    ``desc_score_indices`` must order rows by descending ``y_score``. Ties fold into a single
-    threshold boundary. PR AUC matches ``sklearn.average_precision_score`` (anchored at recall 0).
-    Returns ``(roc_auc, pr_auc)``; ``(nan, nan)`` when ``y_true`` is single-class (both undefined).
+    ``desc_score_indices`` must order rows by descending ``y_score``. Ties fold into a single threshold boundary. PR AUC matches ``sklearn.average_precision_score``
+    (anchored at recall 0). Returns ``(roc_auc, pr_auc)``; ``(nan, nan)`` when ``y_true`` is single-class (both undefined).
     """
     y_score_sorted = y_score[desc_score_indices]
     y_true_sorted = y_true[desc_score_indices]

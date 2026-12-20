@@ -2,13 +2,9 @@
 
 WHY THIS LAYER
 --------------
-Pre-Layer-51 DCD computes pairwise SU one pair at a time via
-``pair_su(state, a, b)``. The L47 tau-auto calibration samples ~100
-random pairs, the L48 hierarchy at K anchors computes ``K*(K-1)/2``
-anchor-cross-anchor pairs, and the in-greedy-loop discover step
-touches even more. Each call paid a per-column marginal-entropy
-miss whenever the column was seen for the first time -- a column
-appearing in many pairs only paid that miss once via the iter587
+Pre-Layer-51 DCD computes pairwise SU one pair at a time via ``pair_su(state, a, b)``. The L47 tau-auto calibration samples ~100 random pairs, the L48 hierarchy
+at K anchors computes ``K*(K-1)/2`` anchor-cross-anchor pairs, and the in-greedy-loop discover step touches even more. Each call paid a per-column
+marginal-entropy miss whenever the column was seen for the first time -- a column appearing in many pairs only paid that miss once via the iter587
 column-entropy cache, but the cache had to warm up sequentially.
 
 LAYER 51 IMPROVEMENT
@@ -16,17 +12,12 @@ LAYER 51 IMPROVEMENT
 ``pair_su_batch(state, pair_indices, ...)`` accepts a list of
 (a, b) integer pairs and returns the SU array. Internally it:
 
-  1. Collects the UNIQUE column indices appearing in any pair that
-     are not already in ``state.column_entropy_cache``.
-  2. Computes their marginal entropies in a single sibling-column
-     sweep (one merge_vars + entropy call per missing column).
-  3. Dispatches each pair through the existing single-pair
-     ``pair_su`` codepath for the genuinely-per-pair joint
-     ``H(X_a, X_b)`` work.
+  1. Collects the UNIQUE column indices appearing in any pair that are not already in ``state.column_entropy_cache``.
+  2. Computes their marginal entropies in a single sibling-column sweep (one merge_vars + entropy call per missing column).
+  3. Dispatches each pair through the existing single-pair ``pair_su`` codepath for the genuinely-per-pair joint ``H(X_a, X_b)`` work.
 
-BIT-EQUIVALENT to the looped ``pair_su(state, a, b)`` because the
-batch only POPULATES the cache; the actual SU value flows through
-the same merge_vars / entropy / SU formula in either path.
+BIT-EQUIVALENT to the looped ``pair_su(state, a, b)`` because the batch only POPULATES the cache; the actual SU value flows through the same merge_vars /
+entropy / SU formula in either path.
 
 CONTRACTS
 ---------
@@ -242,8 +233,7 @@ class TestLayer51_CacheReuse:
     """The batch path reuses the single-pair path's SU / marginal-entropy caches."""
 
     def test_batch_hits_cache_for_pre_warmed_pairs(self):
-        """Pre-warm cache via single calls, then batch on the same pairs
-        and verify the cache hit counter went up by the batch length."""
+        """Pre-warm cache via single calls, then batch on the same pairs and verify the cache hit counter went up by the batch length."""
         from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
             pair_su,
             pair_su_batch,
@@ -267,8 +257,7 @@ class TestLayer51_CacheReuse:
         assert misses_after == misses_before, f"warm pair batch must not increment the miss counter; misses delta={misses_after - misses_before}"
 
     def test_batch_warms_marginal_entropy_cache(self):
-        """After batch, every unique column from the pairs has a marginal
-        entropy in ``state.column_entropy_cache``."""
+        """After batch, every unique column from the pairs has a marginal entropy in ``state.column_entropy_cache``."""
         from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
             pair_su_batch,
         )
@@ -319,8 +308,7 @@ class TestLayer51_PerfBudget:
         )
 
         _warm_jit()
-        # 20 anchor columns + 20 member columns -- only the anchors enter
-        # the hierarchy sweep.
+        # 20 anchor columns + 20 member columns -- only the anchors enter the hierarchy sweep.
         rng = np.random.default_rng(21)
         n = 1200
         meta = rng.standard_normal(n)
@@ -353,8 +341,7 @@ class TestLayer51_PerfBudget:
             distance="su",
         )
         assert sum(scored_pairs) == 20 * 19 // 2, f"hierarchy must score every anchor pair once; scored={sum(scored_pairs)}"
-        # Hierarchy is a (possibly empty) dict; we don't assert content
-        # here -- structural shape is covered by Layer 48 tests.
+        # Hierarchy is a (possibly empty) dict; we don't assert content here -- structural shape is covered by Layer 48 tests.
         assert isinstance(hierarchy, dict)
 
 
@@ -388,9 +375,7 @@ class TestLayer51_RegressionL41toL50:
     """Layers 41-50's DCD contracts still hold once pairwise SU dispatch is batched."""
 
     def test_l47_tau_auto_still_picks_valley_with_batch(self):
-        """L47 contract: bimodal data -> mode='bimodal'. Layer 51 routes
-        the calibration sweep through the batch path -- the bimodality
-        verdict must stay unchanged."""
+        """L47 contract: bimodal data -> mode='bimodal'. Layer 51 routes the calibration sweep through the batch path -- the bimodality verdict must stay unchanged."""
         from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
             _calibrate_tau_auto,
         )
@@ -433,9 +418,7 @@ class TestLayer51_RegressionL41toL50:
         assert 0.3 <= tau <= 0.95
 
     def test_l48_hierarchy_unchanged_under_batch(self):
-        """L48 hierarchy on a 2-super x 3-sub layout under the batched
-        pair-SU path matches structurally: at least one level-1
-        super-anchor merges its sub-anchors."""
+        """L48 hierarchy on a 2-super x 3-sub layout under the batched pair-SU path matches structurally: at least one level-1 super-anchor merges its sub-anchors."""
         from mlframe.feature_selection.filters._cluster_hierarchy import (
             build_cluster_hierarchy,
         )
@@ -472,16 +455,12 @@ class TestLayer51_RegressionL41toL50:
             max_levels=2,
             distance="su",
         )
-        # The batch path is bit-equivalent to single-pair -- so the merge
-        # structure must be the same as L48 produces. We assert structural
-        # presence of level-1 (since super_tau=0.05 is permissive) rather
-        # than the exact partition, to stay robust to tiny FP fluctuations
-        # in the SU histogram across hosts.
+        # The batch path is bit-equivalent to single-pair -- so the merge structure must be the same as L48 produces. We assert structural presence of level-1 (since
+        # super_tau=0.05 is permissive) rather than the exact partition, to stay robust to tiny FP fluctuations in the SU histogram across hosts.
         assert isinstance(hierarchy, dict)
 
     def test_l41_dcd_summary_intact_after_batch_warm(self):
-        """The batch path warming caches must not break dcd_summary
-        contract on a small end-to-end MRMR fit."""
+        """The batch path warming caches must not break dcd_summary contract on a small end-to-end MRMR fit."""
         from mlframe.feature_selection.filters.mrmr import MRMR
 
         X = _make_random_X(n=600, p=15, seed=52)

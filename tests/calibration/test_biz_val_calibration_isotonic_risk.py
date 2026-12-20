@@ -1,11 +1,9 @@
 """biz_value + unit tests for ``calibration.isotonic_risk.isotonic_overfit_risk``.
 
-The win: on a small, noisy calibration set, isotonic regression fits a jagged step function that tracks
-individual points' noise (high segment_ratio, correctly FLAGGED) and generalizes poorly to a fresh held-out
-set from the same distribution (large in-sample-vs-holdout ECE gap) — exactly the Elo Merchant 7th-place
-failure mode ("isotonic overfit both on cv and lb"). On a large, well-behaved calibration set the same
-generative process produces a smooth fit (low segment_ratio, NOT flagged) that generalizes properly (small
-in-sample-vs-holdout ECE gap). The flag concretely predicts the real generalization gap, not just a
+The win: on a small, noisy calibration set, isotonic regression fits a jagged step function that tracks individual points' noise (high segment_ratio, correctly
+FLAGGED) and generalizes poorly to a fresh held-out set from the same distribution (large in-sample-vs-holdout ECE gap) — exactly the Elo Merchant 7th-place
+failure mode ("isotonic overfit both on cv and lb"). On a large, well-behaved calibration set the same generative process produces a smooth fit (low
+segment_ratio, NOT flagged) that generalizes properly (small in-sample-vs-holdout ECE gap). The flag concretely predicts the real generalization gap, not just a
 heuristic count.
 """
 
@@ -96,11 +94,10 @@ def test_biz_val_flagged_isotonic_fit_generalizes_worse_than_unflagged():
 
 
 def test_biz_val_isotonic_overfit_risk_remediate_beats_plain_isotonic_on_sparse_segment():
-    # A small, sparse, noisy calibration set (same shape as the "flags a small noisy fit" fixture above)
-    # where the TRUE underlying relationship is a smooth monotonic curve in p (true_prob = p + noise,
-    # clipped) -- exactly the shape Platt scaling is built for. Plain isotonic free-form-fits every point's
-    # noise (correctly FLAGGED); remediation blends toward Platt everywhere since the whole set is sparse
-    # relative to segment_ratio_threshold, recovering the smooth relationship instead of the jagged one.
+    # A small, sparse, noisy calibration set (same shape as the "flags a small noisy fit" fixture above) where the TRUE underlying relationship is a smooth monotonic
+    # curve in p (true_prob = p + noise, clipped) -- exactly the shape Platt scaling is built for. Plain isotonic free-form-fits every point's noise (correctly
+    # FLAGGED); remediation blends toward Platt everywhere since the whole set is sparse relative to segment_ratio_threshold, recovering the smooth relationship
+    # instead of the jagged one.
     """Isotonic overfit risk remediate beats plain isotonic on sparse segment."""
     rng_seed = 42
     calib_p, calib_y = _make_calibration_data(n=50, noise=0.30, seed=rng_seed)

@@ -1,11 +1,9 @@
-"""mrmr_audit_2026-07-20 B-20: the GPU-resident additive-fusion twin decides fusion
-admission on a strided subsample above ``MLFRAME_FE_FUSION_MAX_ROWS`` (default 250,000
-rows), while the CPU sibling :func:`propose_additive_fusions` always decides on the full
+"""mrmr_audit_2026-07-20 B-20: the GPU-resident additive-fusion twin decides fusion admission on a strided subsample above ``MLFRAME_FE_FUSION_MAX_ROWS`` (default
+250,000 rows), while the CPU sibling :func:`propose_additive_fusions` always decides on the full
 n. ``test_fe_fusion_scoring_subsample.py`` pins the STRIDE FORMULA and the full-n OUTPUT
-invariant, but nothing compared the two backends' actual ADMISSION VERDICT above the
-250k threshold -- this file closes that gap directly on the CPU decision primitives (no
-cupy/GPU dependency), verifying that scoring on a strided subsample reproduces the SAME
-admit/reject decision as scoring on the full n, on realistic above-cap row counts.
+invariant, but nothing compared the two backends' actual ADMISSION VERDICT above the 250k threshold -- this file closes that gap directly on the CPU decision
+primitives (no cupy/GPU dependency), verifying that scoring on a strided subsample reproduces the SAME admit/reject decision as scoring on the full n, on
+realistic above-cap row counts.
 """
 
 from __future__ import annotations
@@ -56,13 +54,11 @@ def _build_fusion_inputs(n, seed):
 
 
 class TestFusionAdmissionSubsampleEquivalence:
-    """mrmr_audit_2026-07-20 B-20: the fusion admission VERDICT (admit vs reject) must
-    match between full-n scoring and strided-subsample scoring above the row cap --
+    """mrmr_audit_2026-07-20 B-20: the fusion admission VERDICT (admit vs reject) must match between full-n scoring and strided-subsample scoring above the row cap --
     exactly the property the GPU-resident twin relies on to stay selection-equivalent."""
 
     def test_strided_subsample_reproduces_full_n_admission_verdict(self):
-        """At n=1,000,000 (stride=4 under the default 250k cap), scoring the SAME clean
-        additive-fusion fixture on the full n and on the stride-4 subsample must reach the
+        """At n=1,000,000 (stride=4 under the default 250k cap), scoring the SAME clean additive-fusion fixture on the full n and on the stride-4 subsample must reach the
         SAME admit/reject verdict for the (c__He2, d__He2) pair."""
         n = 1_000_000
         max_rows = 250_000
@@ -76,9 +72,8 @@ class TestFusionAdmissionSubsampleEquivalence:
         assert admitted_full, "clean additive-separable fixture must be admitted at full n (fixture sanity check)"
         assert {"c__He2", "d__He2"} <= subsumed_full
 
-        # Build the SAME data, then take every `stride`-th row BEFORE calling propose_additive_fusions --
-        # mirrors what the GPU-resident twin's scoring subsample sees (it also scores the halves AND the
-        # fused pair on the same strided rows).
+        # Build the SAME data, then take every `stride`-th row BEFORE calling propose_additive_fusions -- mirrors what the GPU-resident twin's scoring subsample sees (it
+        # also scores the halves AND the fused pair on the same strided rows).
         rng = np.random.default_rng(0)
         c = rng.standard_normal(n)
         d = rng.standard_normal(n)
@@ -104,8 +99,7 @@ class TestFusionAdmissionSubsampleEquivalence:
         assert {"c__He2", "d__He2"} <= subsumed_sc, "B-20 regression: subsample scoring subsumed a different half set than full-n"
 
     def test_strided_subsample_reproduces_full_n_rejection_verdict(self):
-        """The rejection side of the same property: two INDEPENDENT (non-additive) halves
-        must stay REJECTED under both full-n and stride-4 subsample scoring."""
+        """The rejection side of the same property: two INDEPENDENT (non-additive) halves must stay REJECTED under both full-n and stride-4 subsample scoring."""
         n = 1_000_000
         stride = _fusion_stride(n, 250_000)
         assert stride == 4

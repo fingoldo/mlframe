@@ -1,25 +1,20 @@
-"""Gate-level benchmark for the marginal-uplift TWO-TIER JOINT-RECOVERY floor
-(`_FE_MARGINAL_UPLIFT_MIN_JOINT_RATIO` 0.82 / `_FE_MARGINAL_UPLIFT_STRICT_JOINT_RATIO` 0.84) -- the LOW
-module-constant follow-up to bench_marginal_uplift_ratio.py (see MRMR_HARDCODED_THRESHOLDS_BENCH.md).
+"""Gate-level benchmark for the marginal-uplift TWO-TIER JOINT-RECOVERY floor (`_FE_MARGINAL_UPLIFT_MIN_JOINT_RATIO` 0.82 /
+`_FE_MARGINAL_UPLIFT_STRICT_JOINT_RATIO` 0.84) -- the LOW module-constant follow-up to bench_marginal_uplift_ratio.py (see MRMR_HARDCODED_THRESHOLDS_BENCH.md).
 
-WHY this axis (not the uplift ratio): the prior iteration showed the uplift ratio (1-D / 1-D) does NOT
-bind the documented HARD cross-signal artefact (uplift 1.441 > 1.30 passes the bar). What rejects that
-artefact is the JOINT-RECOVERY floor: its joint_ratio = best_engineered_1D_MI / pair_2D_joint_MI = 0.814
-sits below the 0.84 strict floor while the genuine pairs sit at 0.829 / 0.849. So the joint floor is the
-axis that actually binds -- the right place to ask whether a data-derived value beats the constant.
+WHY this axis (not the uplift ratio): the prior iteration showed the uplift ratio (1-D / 1-D) does NOT bind the documented HARD cross-signal artefact (uplift
+1.441 > 1.30 passes the bar). What rejects that artefact is the JOINT-RECOVERY floor: its joint_ratio = best_engineered_1D_MI / pair_2D_joint_MI = 0.814 sits
+below the 0.84 strict floor while the genuine pairs sit at 0.829 / 0.849. So the joint floor is the axis that actually binds -- the right place to ask whether a
+data-derived value beats the constant.
 
-WHY it might convert (unlike the uplift ratio): the joint ratio is 1-D / 2-D. The 2-D joint denominator's
-Miller-Madow bias term (~k_joint ~ nbins^2 occupied cells) is ~nbins x LARGER than the 1-D numerator's, so
-the RAW ratio is structurally DEPRESSED below 1.0 -- exactly the asymmetry the shipped
-`fe_min_pair_mi_prevalence` "auto" debiases. `mm_debiased_prevalence_ratio` already implements this exact
-1-D/2-D MM-debiased ratio. QUESTION: does debiasing the joint ratio WIDEN the genuine-vs-artefact margin
-(min genuine - max artefact) beyond the fixed-floor margin -- and by more than the ~0.006 cross-HW MI noise
+WHY it might convert (unlike the uplift ratio): the joint ratio is 1-D / 2-D. The 2-D joint denominator's Miller-Madow bias term (~k_joint ~ nbins^2 occupied
+cells) is ~nbins x LARGER than the 1-D numerator's, so the RAW ratio is structurally DEPRESSED below 1.0 -- exactly the asymmetry the shipped
+`fe_min_pair_mi_prevalence` "auto" debiases. `mm_debiased_prevalence_ratio` already implements this exact 1-D/2-D MM-debiased ratio. QUESTION: does debiasing
+the joint ratio WIDEN the genuine-vs-artefact margin (min genuine - max artefact) beyond the fixed-floor margin -- and by more than the ~0.006 cross-HW MI noise
 the fixed two-tier floor was calibrated against? If yes -> guarded "auto"; if no -> KEEP the fixed floor.
 
 Method: gate-level (bypasses the fit cache). Canonical fixture y = a**2/b + log(c)*sin(d) + noise; build the
-genuine engineered summaries (a**2/b, log(c)*sin(d)) and the documented cross-signal artefact
-(sub(exp(a), invcbrt(c))); for each, eng 1-D MI + occupied-k and the pair 2-D joint MI + occupied-k via the
-project discretiser; report raw vs MM-debiased joint_ratio for genuine vs artefact and the separation margin.
+genuine engineered summaries (a**2/b, log(c)*sin(d)) and the documented cross-signal artefact (sub(exp(a), invcbrt(c))); for each, eng 1-D MI + occupied-k and
+the pair 2-D joint MI + occupied-k via the project discretiser; report raw vs MM-debiased joint_ratio for genuine vs artefact and the separation margin.
 
 Run:
   PYTHONPATH=<repo>/src;<pyutilz>/src CUDA_VISIBLE_DEVICES="" MLFRAME_DISABLE_HNSW=1 \
@@ -84,13 +79,11 @@ def main():
     sep_deb = deb_g_arr.min() - deb_x_arr.max()
     print(f"SEPARATION MARGIN (min genuine - max artefact): raw={sep_raw:+.3f}  MM-debiased={sep_deb:+.3f}  delta={sep_deb-sep_raw:+.3f}")
 
-    # HARNESS-FAITHFULNESS GUARD. The REAL gate (validated, HW-calibrated) places genuine pairs ABOVE the
-    # artefact on joint-recovery (documented: genuine 0.829 / 0.849 > artefact 0.814). If THIS harness shows
-    # the artefact >= genuine (negative raw separation), it does NOT reproduce the gate's ordering and ANY
-    # conversion verdict from it is invalid -- do not trust the "widens" delta. The infidelity is expected:
-    # this harness uses the RAW generating column as the "engineered summary" (the real gate searches the
-    # whole elementary-op library for the BEST summary, which recovers MORE of the joint) and a raw plug-in
-    # MI (the gate uses mi_direct with permutation-debias / min_nonzero_confidence), so the genuine eng MI is
+    # HARNESS-FAITHFULNESS GUARD. The REAL gate (validated, HW-calibrated) places genuine pairs ABOVE the artefact on joint-recovery (documented: genuine 0.829 /
+    # 0.849 > artefact 0.814). If THIS harness shows the artefact >= genuine (negative raw separation), it does NOT reproduce the gate's ordering and ANY conversion
+    # verdict from it is invalid -- do not trust the "widens" delta. The infidelity is expected:
+    # this harness uses the RAW generating column as the "engineered summary" (the real gate searches the whole elementary-op library for the BEST summary, which
+    # recovers MORE of the joint) and a raw plug-in MI (the gate uses mi_direct with permutation-debias / min_nonzero_confidence), so the genuine eng MI is
     # understated and the 2-D joint over-binning-inflated -- enough to FLIP the ordering.
     faithful = sep_raw > 0.0
     if not faithful:

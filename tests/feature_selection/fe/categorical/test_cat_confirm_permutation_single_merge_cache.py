@@ -1,21 +1,16 @@
 """Regression: single-column ``merge_vars`` memoization across survivor pairs in
 ``_confirm_pairs_via_permutation``'s main loop.
 
-Pre-fix, ``cls_x1``/``fq_x1``/``cls_x2``/``fq_x2`` were re-derived via a fresh
-``merge_vars(vars_indices=[i])`` call for EVERY survivor pair, even when a
-column recurs across multiple pairs (a common case: any "star" pattern where
-several survivor pairs share one hub column). The sibling function
-``_cat_confirm_bandit._confirm_pairs_bandit_ucb1`` already fixed this exact
-pattern via a ``_single_merge_cache`` dict; this test pins the same fix now
-ported into ``_confirm_pairs_via_permutation``.
+Pre-fix, ``cls_x1``/``fq_x1``/``cls_x2``/``fq_x2`` were re-derived via a fresh ``merge_vars(vars_indices=[i])`` call for EVERY survivor pair, even when a column
+recurs across multiple pairs (a common case: any "star" pattern where several survivor pairs share one hub column). The sibling function
+``_cat_confirm_bandit._confirm_pairs_bandit_ucb1`` already fixed this exact pattern via a ``_single_merge_cache`` dict; this test pins the same fix now ported
+into ``_confirm_pairs_via_permutation``.
 
 Two invariants are pinned:
-1. Call-count: with a "star" pair pattern (all pairs share column 0), the
-   number of single-column ``merge_vars`` calls must equal the number of
-   DISTINCT columns touched, not ``2 * n_pairs``.
-2. Bit-identity: the per-pair confidence output must be EXACTLY the same as a
-   reference re-implementation that recomputes the single-column merge fresh
-   per pair (the pre-fix form) -- memoization must never change numerics.
+1. Call-count: with a "star" pair pattern (all pairs share column 0), the number of single-column ``merge_vars`` calls must equal the number of DISTINCT columns
+   touched, not ``2 * n_pairs``.
+2. Bit-identity: the per-pair confidence output must be EXACTLY the same as a reference re-implementation that recomputes the single-column merge fresh per pair
+   (the pre-fix form) -- memoization must never change numerics.
 """
 
 from __future__ import annotations
@@ -28,9 +23,8 @@ from mlframe.feature_selection.filters import _cat_confirm_permutation as _ccp
 from mlframe.feature_selection.filters._cat_confirm_permutation import _confirm_pairs_via_permutation
 from mlframe.feature_selection.filters.info_theory._class_encoding import merge_vars
 
-# Interaction information per pair, chosen so the permutation null is neither always nor never exceeded.
-# At the previous 0.0005 every permutation exceeded it, so p == 1.0 and every confidence was exactly 0.0 --
-# the bit-identity comparison below then read 0.0 == 0.0 and held for any implementation at all.
+# Interaction information per pair, chosen so the permutation null is neither always nor never exceeded. At the previous 0.0005 every permutation exceeded it, so
+# p == 1.0 and every confidence was exactly 0.0 -- the bit-identity comparison below then read 0.0 == 0.0 and held for any implementation at all.
 II_NONDEGENERATE = 0.005
 
 
@@ -170,9 +164,8 @@ def test_single_merge_cache_reduces_merge_vars_call_count(monkeypatch):
 
     single_col_calls = [c for c in calls if len(c) == 1]
     distinct_cols_touched = {c[0] for c in single_col_calls}
-    # Star pattern: hub column 1 recurs in every pair; each leaf column (2..5) appears once.
-    # Without the cache this would be 2 single-col merge_vars calls per pair (2 * n_pairs = 8);
-    # with the cache it's exactly one call per DISTINCT column touched.
+    # Star pattern: hub column 1 recurs in every pair; each leaf column (2..5) appears once. Without the cache this would be 2 single-col merge_vars calls per pair
+    # (2 * n_pairs = 8); with the cache it's exactly one call per DISTINCT column touched.
     assert len(single_col_calls) == len(distinct_cols_touched), (
         f"expected exactly one single-column merge_vars call per distinct column "
         f"({len(distinct_cols_touched)}), got {len(single_col_calls)} calls: {single_col_calls}"

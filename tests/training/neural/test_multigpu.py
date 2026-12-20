@@ -1,8 +1,7 @@
 """
 Multi-GPU (DDP) integration tests for mlframe.training.neural.
 
-These tests verify that the implementation works correctly in distributed
-training scenarios with multiple GPUs.
+These tests verify that the implementation works correctly in distributed training scenarios with multiple GPUs.
 
 Run tests:
     # Run all multi-GPU tests (requires 2+ GPUs)
@@ -326,9 +325,8 @@ class TestMultiGPUAdvancedFeatures:
         eval_set = (multigpu_classification_data["X_val"], multigpu_classification_data["y_val"])
         clf.fit(multigpu_classification_data["X_train"], multigpu_classification_data["y_train"], eval_set=eval_set)
 
-        # With load_best_weights_on_train_end=True, the model must actually record and restore a
-        # best epoch -- previously this assertion was skipped entirely whenever the attribute was
-        # absent, so the test passed regardless of whether restoration worked in DDP mode.
+        # With load_best_weights_on_train_end=True, the model must actually record and restore a best epoch -- previously this assertion was skipped entirely whenever the
+        # attribute was absent, so the test passed regardless of whether restoration worked in DDP mode.
         assert hasattr(clf.model, "best_epoch"), "model must expose best_epoch when load_best_weights_on_train_end=True"
         assert clf.model.best_epoch is not None
 
@@ -413,8 +411,7 @@ class TestMultiGPUResourceManagement:
         # Verify predictions work
         assert len(predictions) == len(multigpu_classification_data["X_test"])
 
-        # Memory should be managed (not growing unbounded)
-        # This is a smoke test - actual memory usage depends on many factors
+        # Memory should be managed (not growing unbounded) This is a smoke test - actual memory usage depends on many factors
 
     def test_multiple_sequential_trainings(self, multigpu_classification_data, multigpu_estimator_params_classifier):
         """Test multiple sequential training runs on multiple GPUs."""

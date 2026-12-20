@@ -27,20 +27,17 @@ from typing import Any, Optional, Sequence, cast
 
 import numba
 import numpy as np
+from mlframe._finite import all_finite
 import pandas as pd
 import psutil
 from joblib import delayed
-# antropy is imported lazily (see _get_entropy_funcs below): the top-level
-# ``import antropy`` eagerly JIT-compiles its numba kernels, costing ~5s at
-# import time. These six fractal/entropy features are only touched when
-# return_entropy=True, so we defer that cost to first actual use.
+# antropy is imported lazily (see _get_entropy_funcs below): the top-level ``import antropy`` eagerly JIT-compiles its numba kernels, costing ~5s at import time.
+# These six fractal/entropy features are only touched when return_entropy=True, so we defer that cost to first actual use.
 
 # astropy is imported lazily on first histogram() call (see _resolve below):
-# the top-level import costs ~0.6s and this module is on the eager MRMR
-# import path, yet most fits never call histogram(). The try/except still
-# guards the case where astropy is wedged by a transitive numpy-API
-# deprecation (e.g. numpy 2.x removing np.in1d) -- we fall back to
-# np.histogram, equivalent for the bins="scott"/"auto" string-rule cases.
+# the top-level import costs ~0.6s and this module is on the eager MRMR import path, yet most fits never call histogram(). The try/except still guards the case
+# where astropy is wedged by a transitive numpy-API deprecation (e.g. numpy 2.x removing np.in1d) -- we fall back to np.histogram, equivalent for the
+# bins="scott"/"auto" string-rule cases.
 _astropy_histogram = None
 _astropy_resolved = False
 
@@ -61,9 +58,8 @@ def _resolve_astropy_histogram():
 def histogram(a: Any, bins: Any = "auto", **kwargs) -> tuple[np.ndarray, np.ndarray]:
     """Thin shim over astropy.stats.histogram with numpy fallback.
 
-    Keeps the module importable when astropy is wedged by a transitive
-    numpy-API deprecation; downstream callers see the same (hist, edges)
-    contract for the string-rule bins values cont_entropy / extras rely on.
+    Keeps the module importable when astropy is wedged by a transitive numpy-API deprecation; downstream callers see the same (hist, edges) contract for the
+    string-rule bins values cont_entropy / extras rely on.
     """
     _h = _resolve_astropy_histogram()
     if _h is not None:
@@ -74,6 +70,7 @@ from scipy.stats import kstest, rv_continuous
 from mlframe.feature_engineering.hurst import compute_hurst_exponent
 from pyutilz.parallel import parallel_run
 
+from mlframe.utils.log_throttle import log_throttle
 from mlframe.utils.warning_filters import install_filter_once
 
 logger = logging.getLogger(__name__)
@@ -85,10 +82,9 @@ def _suppress_numeric_warnings():
 
     The previous version used ``warnings.catch_warnings()``, which snapshots and restores the process-global filter
     list: these helpers run inside joblib ``backend="threading"`` workers, where two overlapping blocks restore each
-    other's snapshot - one thread's suppression vanishes mid-computation, or its "ignore" leaks out and hides a real
-    RuntimeWarning in unrelated code. The scipy ``nperseg`` message is filtered once, process-wide and by message;
-    the blanket FutureWarning / RuntimeWarning suppression is replaced by ``np.errstate``, which is thread-local and
-    covers what those RuntimeWarnings actually were (numpy divide / invalid on degenerate windows).
+    other's snapshot - one thread's suppression vanishes mid-computation, or its "ignore" leaks out and hides a real RuntimeWarning in unrelated code. The scipy
+    ``nperseg`` message is filtered once, process-wide and by message; the blanket FutureWarning / RuntimeWarning suppression is replaced by ``np.errstate``, which
+    is thread-local and covers what those RuntimeWarnings actually were (numpy divide / invalid on degenerate windows).
     """
     install_filter_once(message="nperseg =")
     install_filter_once(category=FutureWarning, module=r".*mlframe\.feature_engineering\.numerical")
@@ -109,21 +105,17 @@ from ._numerical_constants import (
 def cont_entropy(arr: np.ndarray, bins: str = "scott") -> float:
     """Shannon entropy of a continuous distribution (binned).
 
-    Earlier versions computed
-    ``-(hist * log(hist + eps)).sum()`` where ``hist`` was raw integer
-    counts, not normalised probabilities. That formula is NOT Shannon
-    entropy; it scales with bin count and total sample size, giving
-    arbitrary values like 12_345 nats instead of the expected
-    (0, log(n_bins)) range. The commented hint
-    ``# np.histogram(arr, bins=bins, density=True)`` shows the author
-    spotted the missing normalisation but didn't apply it.
+    Earlier versions computed ``-(hist * log(hist + eps)).sum()`` where ``hist`` was raw integer counts, not normalised probabilities. That formula is NOT Shannon
+    entropy; it scales with bin count and total sample size, giving arbitrary values like 12_345 nats instead of the expected (0, log(n_bins)) range. The commented
+    hint ``# np.histogram(arr, bins=bins, density=True)`` shows the author spotted the missing normalisation but didn't apply it.
 
-    Post-fix: compute probabilities from counts (``p = counts / counts.sum()``)
-    then apply the Shannon formula ``-sum(p * log(p))`` over the
-    nonzero-probability bins (``p == 0`` contributions are zero by the
-    ``0 * log(0) = 0`` convention; we filter them to avoid log(0)
-    instead of adding an epsilon that biases the result).
+    Post-fix: compute probabilities from counts (``p = counts / counts.sum()``) then apply the Shannon formula ``-sum(p * log(p))`` over the nonzero-probability
+    bins (``p == 0`` contributions are zero by the ``0 * log(0) = 0`` convention; we filter them to avoid log(0) instead of adding an epsilon that biases the
+    result).
     """
+    arr = np.asarray(arr)
+    if arr.dtype.kind == "f":
+        arr = arr[np.isfinite(arr)]  # np.histogram rejects NaN/inf; they are not samples
     try:
         hist, _bin_edges = histogram(arr, bins=bins)
         total = float(hist.sum())
@@ -135,28 +127,25 @@ def cont_entropy(arr: np.ndarray, bins: str = "scott") -> float:
             return 0.0
         ent = -float(np.sum(p[nonzero] * np.log(p[nonzero])))
     except Exception:
-        # NaN sentinel is the documented degenerate result; log at DEBUG so a genuine histogram/log-coding
+        # NaN sentinel is the documented degenerate result; warn (throttled) so a genuine histogram/log-coding
         # bug is diagnosable rather than silently returned as a NaN feature value.
-        logger.debug("cont_entropy: returning NaN after an unexpected error", exc_info=True)
+        log_throttle(logger, "feature_engineering.numerical.cont_entropy", logging.WARNING, "cont_entropy: returning NaN after an unexpected error", exc_info=True)
         return float("nan")
     return ent
 
 
 _entropy_funcs_cache = None
 
-# Static names of the entropy callables, in the exact order _get_entropy_funcs
-# builds them. Kept as literals so feature-name construction never needs to
-# import antropy (whose import JIT-compiles for ~5s); only actual entropy
-# *computation* materialises the callables.
+# Static names of the entropy callables, in the exact order _get_entropy_funcs builds them. Kept as literals so feature-name construction never needs to import
+# antropy (whose import JIT-compiles for ~5s); only actual entropy *computation* materialises the callables.
 _ENTROPY_FUNC_NAMES = ("cont_entropy", "svd_entropy", "sample_entropy", "petrosian_fd", "perm_entropy", "katz_fd", "detrended_fluctuation")
 
 
 def _get_entropy_funcs() -> tuple:
     """Lazily import antropy and build the entropy-feature callable tuple.
 
-    Deferring the ``antropy`` import to here (rather than module top-level)
-    avoids the ~5s of numba JIT that antropy runs on import for callers that
-    never request entropy features. Result is cached after the first call.
+    Deferring the ``antropy`` import to here (rather than module top-level) avoids the ~5s of numba JIT that antropy runs on import for callers that never request
+    entropy features. Result is cached after the first call.
     """
     global _entropy_funcs_cache
     if _entropy_funcs_cache is None:
@@ -166,9 +155,8 @@ def _get_entropy_funcs() -> tuple:
 
 
 def __getattr__(name):
-    # PEP 562: preserve the historical module-level ``entropy_funcs`` /
-    # ``entropy_funcs_names`` attributes for any external importer, while
-    # keeping the antropy import lazy (they are only materialised on access).
+    # PEP 562: preserve the historical module-level ``entropy_funcs`` / ``entropy_funcs_names`` attributes for any external importer, while keeping the antropy import
+    # lazy (they are only materialised on access).
     if name == "entropy_funcs":
         return _get_entropy_funcs()
     if name == "entropy_funcs_names":
@@ -194,20 +182,17 @@ distributions_features_names = get_distributions_features_names()
 # ----------------------------------------------------------------------------------------------------------------------------
 # Factory: macro-equivalent in Python via numba dead-code-elimination.
 #
-# Numba treats closure-captured Python bools as COMPILE-TIME CONSTANTS and DCE'es the unused
-# branch. This lets us write ONE function body containing `if KAHAN:` checkpoints and
-# specialize it into TWO compiled kernels (compensated/fast) at module import time, with
-# zero runtime dispatch overhead. Single source of truth, dual implementation.
+# Numba treats closure-captured Python bools as COMPILE-TIME CONSTANTS and DCE'es the unused branch. This lets us write ONE function body containing `if KAHAN:`
+# checkpoints and specialize it into TWO compiled kernels (compensated/fast) at module import time, with zero runtime dispatch overhead. Single source of truth,
+# dual implementation.
 # ----------------------------------------------------------------------------------------------------------------------------
 
 
 def _make_compute_simple_stats(use_kahan: bool, use_fastmath: bool):
-    """Factory producing an njit-compiled simple-stats kernel; pass ``use_kahan=False`` +
-    ``use_fastmath=True`` for the fast variant.
+    """Factory producing an njit-compiled simple-stats kernel; pass ``use_kahan=False`` + ``use_fastmath=True`` for the fast variant.
 
-    The fast variant uses full ``fastmath=True`` (LLVM ``nnan``/``ninf`` flags ON) - it assumes
-    the caller has pre-filtered NaN/inf. The Python wrapper enforces this contract via an
-    ``np.isfinite(arr).all()`` gate that routes NaN-containing input to the compensated kernel.
+    The fast variant uses full ``fastmath=True`` (LLVM ``nnan``/``ninf`` flags ON) - it assumes the caller has pre-filtered NaN/inf. The Python wrapper enforces
+    this contract via an ``np.isfinite(arr).all()`` gate that routes NaN-containing input to the compensated kernel.
     """
     KAHAN = use_kahan
     njit_kwargs = dict(NUMBA_NJIT_PARAMS)
@@ -228,9 +213,8 @@ def _make_compute_simple_stats(use_kahan: bool, use_fastmath: bool):
             if np.isfinite(next_value):
                 size += 1
                 total += next_value
-                # Independent if/if (not if/elif): on a flat array like [5, 5, 5, 5] the `elif`
-                # branch would keep argmax at 0 (first scan) while argmin stayed at 0 too - but
-                # a value equal to minval could never reach the max-update branch.
+                # Independent if/if (not if/elif): on a flat array like [5, 5, 5, 5] the `elif` branch would keep argmax at 0 (first scan) while argmin stayed at 0 too - but a
+                # value equal to minval could never reach the max-update branch.
                 if next_value < minval:
                     minval = next_value
                     argmin = i
@@ -273,9 +257,8 @@ def _make_compute_simple_stats(use_kahan: bool, use_fastmath: bool):
     return kernel
 
 
-# Private specializations: njit-callable from other numba kernels in this module. The fast path
-# is the default in the public wrapper because two-pass deviation form already gives ~14 digits
-# of accuracy on float64 N<=1e7 - Kahan buys nothing observable there for ~1.4x extra cost.
+# Private specializations: njit-callable from other numba kernels in this module. The fast path is the default in the public wrapper because two-pass deviation
+# form already gives ~14 digits of accuracy on float64 N<=1e7 - Kahan buys nothing observable there for ~1.4x extra cost.
 _compute_simple_stats_compensated = _make_compute_simple_stats(use_kahan=True, use_fastmath=False)
 _compute_simple_stats_fast = _make_compute_simple_stats(use_kahan=False, use_fastmath=True)
 
@@ -288,20 +271,16 @@ def compute_simple_stats_numba(arr: np.ndarray, compensated: bool = False) -> tu
     arr
         1D numeric array. Non-finite values (NaN, +/-inf) are skipped.
     compensated
-        ``False`` (default) prefers the fastmath+no-Kahan kernel, but falls back to the
-        compensated kernel when ``arr`` contains any NaN/inf (the fastmath kernel sets LLVM
-        ``nnan``/``ninf`` flags and would silently mishandle non-finite inputs). On all-finite
-        float64 N<=1e7 the fast path is 1.3-1.5x faster and matches Kahan to 1e-12.
-        ``True`` forces the Kahan kernel unconditionally - use for float32 with N>=1e6 or
-        known ill-conditioned (uncentered, large-magnitude) data.
+        ``False`` (default) prefers the fastmath+no-Kahan kernel, but falls back to the compensated kernel when ``arr`` contains any NaN/inf (the fastmath kernel sets
+        LLVM ``nnan``/``ninf`` flags and would silently mishandle non-finite inputs). On all-finite float64 N<=1e7 the fast path is 1.3-1.5x faster and matches Kahan to
+        1e-12. ``True`` forces the Kahan kernel unconditionally - use for float32 with N>=1e6 or known ill-conditioned (uncentered, large-magnitude) data.
 
     Returns an all-zero tuple when ``arr`` contains no finite element. ``std`` is the unbiased sample std (ddof=1); NaN with fewer than two finite values.
     """
     if compensated:
         return cast(tuple, _compute_simple_stats_compensated(arr))
-    # Pre-flight finiteness check: O(N) vectorised in C, ~2us per 100k. Cheap insurance against
-    # the LLVM `nnan`/`ninf` assumptions in the fast kernel.
-    if not np.isfinite(arr).all():
+    # Pre-flight finiteness check: O(N) vectorised in C, ~2us per 100k. Cheap insurance against the LLVM `nnan`/`ninf` assumptions in the fast kernel.
+    if not all_finite(arr):
         return cast(tuple, _compute_simple_stats_compensated(arr))
     return cast(tuple, _compute_simple_stats_fast(arr))
 
@@ -316,10 +295,8 @@ def get_simple_stats_names() -> list:
     return "min,max,argmin,argmax,mean,std".split(",")
 
 
-# compute_numerical_aggregates_numba moved to
-# _numerical_numba.py (along with its @numba.njit(cache=False) decorator,
-# which is needed because numba's AOT cache corrupts on the function's
-# bool-kwarg-heavy signature on Windows + Python 3.11 + numba 0.59).
+# compute_numerical_aggregates_numba moved to _numerical_numba.py (along with its @numba.njit(cache=False) decorator, which is needed because numba's AOT cache
+# corrupts on the function's bool-kwarg-heavy signature on Windows + Python 3.11 + numba 0.59).
 from ._numerical_numba import compute_numerical_aggregates_numba
 
 def get_basic_feature_names(
@@ -410,9 +387,8 @@ _ENTROPY_MIN_FINITE = 10
 def compute_entropy_features(arr: np.ndarray, sampling_frequency: int = 100, spectral_method: str = "welch") -> tuple:
     """Apply every function in ``entropy_funcs`` to ``arr`` and return their outputs as a tuple.
 
-    Non-finite INPUTS (NaN and +/-inf alike) are dropped; with fewer than ``_ENTROPY_MIN_FINITE`` finite samples left,
-    every entropy is returned as 0.0, since sample / permutation entropies on a handful of points are not estimates of
-    anything. Non-finite OUTPUTS are collapsed to 0 via ``np.nan_to_num``.
+    Non-finite INPUTS (NaN and +/-inf alike) are dropped; with fewer than ``_ENTROPY_MIN_FINITE`` finite samples left, every entropy is returned as 0.0, since
+    sample / permutation entropies on a handful of points are not estimates of anything. Non-finite OUTPUTS are collapsed to 0 via ``np.nan_to_num``.
     """
     # Hjorth mobility / complexity, spectral entropy (see ``rolling_spectral_entropy`` in ``feature_engineering.spectral``) and the zero-crossing
     # count are deliberately not part of this tuple; ``sampling_frequency`` and ``spectral_method`` are kept for call-site compatibility.
@@ -436,9 +412,9 @@ def fit_distribution(dist: rv_continuous, data: np.ndarray, method: str = "mle")
     try:
         params = dist.fit(data, method=method)
     except Exception:
-        # Documented fallback for a failed scipy fit; log at DEBUG so a genuine bug (vs an unfittable sample)
+        # Documented fallback for a failed scipy fit; warn (throttled) so a genuine bug (vs an unfittable sample)
         # is diagnosable rather than silently returned as the NaN fallback.
-        logger.debug("fit_distribution: %s fit failed; returning fallback", getattr(dist, "name", "?"), exc_info=True)
+        log_throttle(logger, "feature_engineering.numerical.fit_distribution", logging.WARNING, "fit_distribution: %s fit failed; returning fallback", getattr(dist, "name", "?"), exc_info=True)
         return default_dist_responses[dist.name] + (np.nan, np.nan)
     else:
         dist_fitted = dist(*params)
@@ -452,9 +428,8 @@ def compute_distributional_features(arr: np.ndarray) -> tuple:
 
     Order and length must match ``get_distributions_features_names()``.
     """
-    # Build via list+extend then convert once - O(n) vs the previous tuple-concat-in-loop which
-    # is O(n^2) over the number of distributions. Current `distributions` has 1 entry so the
-    # impact is moot today, but the pattern stays correct as the roster grows.
+    # Build via list+extend then convert once - O(n) vs the previous tuple-concat-in-loop which is O(n^2) over the number of distributions. Current `distributions`
+    # has 1 entry so the impact is moot today, but the pattern stays correct as the roster grows.
     parts: list = []
     for dist in distributions:
         parts.extend(fit_distribution(dist=dist, data=arr))
@@ -490,9 +465,8 @@ def compute_numaggs(
 
     Converts an arbitrarily-length array into a fixed number of aggregates.
 
-    ``compensated=False`` (default) routes the inner moment kernels through the fast (no Kahan,
-    fastmath=True) path - identical to the compensated path within 1e-5 on well-conditioned
-    float64. Set ``True`` for float32 with N>=1e6 or known ill-conditioned data.
+    ``compensated=False`` (default) routes the inner moment kernels through the fast (no Kahan, fastmath=True) path - identical to the compensated path within 1e-5
+    on well-conditioned float64. Set ``True`` for float32 with N>=1e6 or known ill-conditioned data.
     """
     if hurst_kwargs is None:
         hurst_kwargs = dict(min_window=10, max_window=None, windows_log_step=0.25, take_diffs=False)
@@ -580,10 +554,8 @@ def compute_numaggs(
             return_distributional=return_distributional,
             return_entropy=return_entropy,
             return_hurst=return_hurst,
-            # Forward the OUTER caller's own return_float32 instead of hard-coding True -- a caller
-            # requesting return_float32=False (full float64 precision) previously still got this recursive
-            # lintrend-approx block silently rounded through np.float32 before being folded back into the
-            # (otherwise float64) output tuple.
+            # Forward the OUTER caller's own return_float32 instead of hard-coding True -- a caller requesting return_float32=False (full float64 precision) previously still
+            # got this recursive lintrend-approx block silently rounded through np.float32 before being folded back into the (otherwise float64) output tuple.
             return_float32=return_float32,
             return_profit_factor=False,
             return_drawdown_stats=False,
@@ -618,9 +590,8 @@ def get_numaggs_names(
 ) -> tuple:
     """Feature names produced by ``compute_numaggs`` under the same kwargs.
 
-    Length and order are guaranteed to match the values tuple from ``compute_numaggs``. Excess
-    ``**kwargs`` are accepted (but ignored) so callers can pass the same dict to both functions
-    without filtering it.
+    Length and order are guaranteed to match the values tuple from ``compute_numaggs``. Excess ``**kwargs`` are accepted (but ignored) so callers can pass the same
+    dict to both functions without filtering it.
     """
     res = tuple(
         (
@@ -677,12 +648,10 @@ def get_moments_slope_mi_feature_names(weights: Optional[np.ndarray] = None, dir
     return res
 
 
-# fastmath=False is REQUIRED for the Kahan path: the compensator relies on the exact identity
-# `c = (t - sum_window) - y` where `t = sum_window + y`. With fastmath, LLVM is allowed to
-# reassociate `(t - sum_window) - y` -> `t - (sum_window + y)` -> `t - t` -> `0`, nullifying
-# the compensator and reverting the loop to naive sliding-window drift (~n*eps*max_value, several
-# decimal digits on float32 windows). MEASURED cost of disabling fastmath here: ~260% slowdown
-# on Windows / numba 0.59 (LLVM also SIMD-vectorises the cumsum once Kahan is folded out).
+# fastmath=False is REQUIRED for the Kahan path: the compensator relies on the exact identity `c = (t - sum_window) - y` where `t = sum_window + y`. With
+# fastmath, LLVM is allowed to reassociate `(t - sum_window) - y` -> `t - (sum_window + y)` -> `t - t` -> `0`, nullifying the compensator and reverting the loop
+# to naive sliding-window drift (~n*eps*max_value, several decimal digits on float32 windows). MEASURED cost of disabling fastmath here: ~260% slowdown on Windows
+# / numba 0.59 (LLVM also SIMD-vectorises the cumsum once Kahan is folded out).
 @numba.njit(fastmath=False, cache=True)
 def _rolling_moving_average_compensated(arr: np.ndarray, n: int) -> np.ndarray:  # pragma: no cover
     """Kahan-Babuska-Neumaier compensated rolling mean. Slow but precision-stable."""
@@ -725,17 +694,14 @@ def rolling_moving_average(arr: np.ndarray, n: int = 2, compensated: bool = True
     Parameters
     ----------
     arr
-        1D numeric array. Floating input keeps its dtype on output; integer input is promoted to
-        float64 so that the means are not truncated to integers (audit 24-F4).
+        1D numeric array. Floating input keeps its dtype on output; integer input is promoted to float64 so that the means are not truncated to integers (audit 24-F4).
     n
         Window size (>= 1, <= len(arr)).
     compensated
-        ``True`` (default) uses Kahan-Babuska-Neumaier compensated summation: precision-stable
-        on ill-conditioned and float32 inputs, ~3.5x slower (measured on Windows / numba 0.59).
-        ``False`` uses a plain sliding-window sum with fastmath enabled: faster but accumulates
+        ``True`` (default) uses Kahan-Babuska-Neumaier compensated summation: precision-stable on ill-conditioned and float32 inputs, ~3.5x slower (measured on Windows
+        / numba 0.59). ``False`` uses a plain sliding-window sum with fastmath enabled: faster but accumulates
         ~n*eps*max(|x|) rounding drift, which can be ~7 digits on long ill-conditioned windows.
-        Pick False when downstream features are robust to that drift (and you're not on float32
-        with a large additive offset).
+        Pick False when downstream features are robust to that drift (and you're not on float32 with a large additive offset).
 
     Raises
     ------
@@ -749,9 +715,8 @@ def rolling_moving_average(arr: np.ndarray, n: int = 2, compensated: bool = True
     arr = np.asarray(arr)
     if not np.issubdtype(arr.dtype, np.floating):
         arr = arr.astype(np.float64)
-    # The sliding kernels never recompute the window sum, so one NaN/inf would poison every later window. Feed them a zero-filled
-    # copy and NaN-out only the windows that really contain a non-finite value (audit 05-F6). Done outside the fastmath kernel,
-    # where isfinite checks could be folded away.
+    # The sliding kernels never recompute the window sum, so one NaN/inf would poison every later window. Feed them a zero-filled copy and NaN-out only the windows
+    # that really contain a non-finite value (audit 05-F6). Done outside the fastmath kernel, where isfinite checks could be folded away.
     bad = ~np.isfinite(arr)
     has_bad = bool(bad.any())
     if has_bad:
@@ -815,8 +780,7 @@ def compute_numaggs_parallel(
 ) -> np.ndarray:
     """Computes numaggs over columns of a dataframe, in parallel fashion.
 
-    Example of parallel_kwargs: ``compute_numaggs_parallel(df=X, cols=cols, temp_folder=<temp>)``.
-    Exactly one of ``values`` or ``(df, cols)`` must be supplied.
+    Example of parallel_kwargs: ``compute_numaggs_parallel(df=X, cols=cols, temp_folder=<temp>)``. Exactly one of ``values`` or ``(df, cols)`` must be supplied.
     """
     if numagg_params is None:
         numagg_params = {}

@@ -1,10 +1,8 @@
 """Shared row/domain-mask implementations for the ``training/composite/transforms/`` family.
 
-Many per-transform ``*_domain`` functions (registered by name in ``registry.py`` and re-exported
-from ``__init__.py``, so each must keep its own name/docstring/signature) share one of a handful of
-literal finite-check bodies. Consolidated here so a fix to the shared logic can't silently drift
-out of sync across copies; each per-transform module keeps a thin, differently-named wrapper that
-delegates to the matching implementation below.
+Many per-transform ``*_domain`` functions (registered by name in ``registry.py`` and re-exported from ``__init__.py``, so each must keep its own
+name/docstring/signature) share one of a handful of literal finite-check bodies. Consolidated here so a fix to the shared logic can't silently drift out of sync
+across copies; each per-transform module keeps a thin, differently-named wrapper that delegates to the matching implementation below.
 """
 from __future__ import annotations
 

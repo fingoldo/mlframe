@@ -1,23 +1,14 @@
 """
-Provider lifecycle registry: weakref + LRU strong-keep tier + per-key
-locks + Future-based pre-warm.
+Provider lifecycle registry: weakref + LRU strong-keep tier + per-key locks + Future-based pre-warm.
 
-Round-3 architecture R2-2 + performance F1: the naive
-``_PROVIDER_REGISTRY: dict[sig, weakref]`` had a TOCTOU race in lazy
-load (two threads both pass the ``not in`` check, both load 2x VRAM).
-F1 also flagged that pure weakref churn is a ~5s cold-load per
-target-loop iteration; an LRU strong-keep tier of N=2 providers (or
-``"auto"``-derived from free VRAM) eliminates the churn for the
-common 50-target sweep.
+Round-3 architecture R2-2 + performance F1: the naive ``_PROVIDER_REGISTRY: dict[sig, weakref]`` had a TOCTOU race in lazy load (two threads both pass the ``not
+in`` check, both load 2x VRAM). F1 also flagged that pure weakref churn is a ~5s cold-load per target-loop iteration; an LRU strong-keep tier of N=2 providers
+(or ``"auto"``-derived from free VRAM) eliminates the churn for the common 50-target sweep.
 
 Concurrency model:
-  * ``_REGISTRY_LOCK`` serialises registry mutations (creation,
-    LRU promotion, eviction).
-  * Per-key ``_ProviderEntry.lock`` serialises actual ``acquire()`` /
-    ``release()`` work on a single provider.
-  * Double-checked locking on creation: re-check after acquiring the
-    registry lock so the "first thread loads, second thread reuses"
-    path is correct.
+  * ``_REGISTRY_LOCK`` serialises registry mutations (creation, LRU promotion, eviction).
+  * Per-key ``_ProviderEntry.lock`` serialises actual ``acquire()`` / ``release()`` work on a single provider.
+  * Double-checked locking on creation: re-check after acquiring the registry lock so the "first thread loads, second thread reuses" path is correct.
 
 Public API (consumed via the FeatureHandlingConfig cache layer):
   * :func:`acquire_provider(provider, fhc)` -- context manager that
@@ -79,11 +70,8 @@ _PREWARM_FUTURES: "dict[str, Future]" = {}  # signature -> Future
 def shutdown_prewarm_executor(wait: bool = False) -> None:
     """Explicitly shut down the module-level prewarm ThreadPoolExecutor.
 
-    Long-running services that hot-reload mlframe accumulate 2 zombie worker
-    threads per reload because the executor is created at import time and
-    only torn down at interpreter exit (Python's default ``atexit``). Test
-    suites and service code that want to release threads earlier can call
-    this helper.
+    Long-running services that hot-reload mlframe accumulate 2 zombie worker threads per reload because the executor is created at import time and only torn down at
+    interpreter exit (Python's default ``atexit``). Test suites and service code that want to release threads earlier can call this helper.
     """
     try:
         _PREWARM_EXECUTOR.shutdown(wait=wait, cancel_futures=True)
@@ -93,8 +81,7 @@ def shutdown_prewarm_executor(wait: bool = False) -> None:
         except (RuntimeError, OSError):
             pass
     except (RuntimeError, OSError):
-        # Already shut down or interpreter mid-teardown; either way the threads
-        # are or will be gone soon.
+        # Already shut down or interpreter mid-teardown; either way the threads are or will be gone soon.
         pass
 
 
@@ -117,8 +104,7 @@ def _shutdown_prewarm_executor_at_exit() -> None:
             logger.debug("prewarm %s did not settle before exit (%s: %s).", sig, type(exc).__name__, exc)
 
 
-# Register the shutdown so interpreter exit reliably reclaims the executor's
-# worker threads even if a hot-reload path didn't call shutdown_prewarm_executor
+# Register the shutdown so interpreter exit reliably reclaims the executor's worker threads even if a hot-reload path didn't call shutdown_prewarm_executor
 # explicitly. ``wait=False`` so the exit isn't delayed by in-flight prewarms.
 import atexit as _atexit  # -- module-level state block
 import time as _time  # -- module-level state block
@@ -136,8 +122,7 @@ _atexit.register(_shutdown_prewarm_executor_at_exit)
 def _resolve_keep_n(cache_cfg) -> int:
     """Resolve ``cache.keep_n_providers`` to a concrete int.
 
-    "auto" derivation: ``min(2, max(1, free_vram_gb // 1))`` on GPU,
-    else 2 (CPU-only, RAM is cheap).
+    "auto" derivation: ``min(2, max(1, free_vram_gb // 1))`` on GPU, else 2 (CPU-only, RAM is cheap).
     """
     val = getattr(cache_cfg, "keep_n_providers", "auto")
     if isinstance(val, int):
@@ -160,8 +145,7 @@ def _register_or_get(
     signature: str,
     provider_factory,
 ) -> _ProviderEntry:
-    """Atomic get-or-create. Double-checked locking avoids the TOCTOU
-    race where two threads both create the same provider.
+    """Atomic get-or-create. Double-checked locking avoids the TOCTOU race where two threads both create the same provider.
 
     ``provider_factory`` is a zero-arg callable returning a
     :class:`FrozenFeaturizerProvider`. Called only when no entry
@@ -178,9 +162,7 @@ def _register_or_get(
 
 
 def _bump_lru(signature: str, entry: _ProviderEntry, keep_n: int) -> None:
-    """Promote ``signature`` in the strong-keep tier; evict the
-    oldest if tier exceeds ``keep_n``. Caller holds REGISTRY_LOCK.
-    """
+    """Promote ``signature`` in the strong-keep tier; evict the oldest if tier exceeds ``keep_n``. Caller holds REGISTRY_LOCK."""
     with _REGISTRY_LOCK:
         if signature in _LRU_HARD:
             _LRU_HARD.move_to_end(signature)
@@ -188,9 +170,7 @@ def _bump_lru(signature: str, entry: _ProviderEntry, keep_n: int) -> None:
             _LRU_HARD[signature] = entry
         while len(_LRU_HARD) > keep_n:
             _, evicted = _LRU_HARD.popitem(last=False)
-            # Evict from strong-tier doesn't unload immediately -- the
-            # weakref still holds it if anything else refs it. If refcount
-            # is zero, unload now.
+            # Evict from strong-tier doesn't unload immediately -- the weakref still holds it if anything else refs it. If refcount is zero, unload now.
             with evicted.lock:
                 if evicted.refcount == 0 and evicted.is_loaded:
                     try:
@@ -225,22 +205,17 @@ def acquire_provider(
       1. Lock entry, decrement refcount.
       2. If refcount==0 AND not in LRU tier, ``release()``.
 
-    Naked ``provider.acquire()`` is banned -- the refcount semantic is
-    too easy to mess up otherwise.
+    Naked ``provider.acquire()`` is banned -- the refcount semantic is too easy to mess up otherwise.
     """
     signature = provider.signature
     entry = _register_or_get(signature, lambda: provider)
 
-    # Bump the LRU strong-keep tier BEFORE the refcount goes back to
-    # zero on the matching release-side path. The pre-fix order was:
+    # Bump the LRU strong-keep tier BEFORE the refcount goes back to zero on the matching release-side path. The pre-fix order was:
     #   (a) entry.lock -> refcount += 1
     #   (b) drop entry.lock
     #   (c) _REGISTRY_LOCK -> bump LRU
-    # Between (b) and (c) a sibling acquire-then-release could drop
-    # refcount to zero and, finding ``signature not in _LRU_HARD``,
-    # call ``release()`` on the very provider we still intend to use.
-    # By inserting into ``_LRU_HARD`` first, the release-side guard
-    # ``signature not in _LRU_HARD`` keeps the provider alive across
+    # Between (b) and (c) a sibling acquire-then-release could drop refcount to zero and, finding ``signature not in _LRU_HARD``, call ``release()`` on the very
+    # provider we still intend to use. By inserting into ``_LRU_HARD`` first, the release-side guard ``signature not in _LRU_HARD`` keeps the provider alive across
     # the window. The double-checked-lock for is_loaded follows.
     keep_n = _resolve_keep_n(cache_cfg)
     with _REGISTRY_LOCK:
@@ -258,10 +233,8 @@ def acquire_provider(
         with entry.lock:
             entry.refcount -= 1
             if entry.refcount == 0 and signature not in _LRU_HARD:
-                # Not in strong-keep tier and refcount dropped to zero
-                # -> release immediately. (LRU eviction also calls
-                # release; this branch handles refcount drops
-                # outside the LRU.)
+                # Not in strong-keep tier and refcount dropped to zero -> release immediately. (LRU eviction also calls release; this branch handles refcount drops outside the
+                # LRU.)
                 try:
                     entry.provider.release()
                     entry.is_loaded = False
@@ -277,26 +250,18 @@ def acquire_provider(
 def prewarm(provider: FrozenFeaturizerProvider) -> Future:
     """Schedule provider weight load on a background thread.
 
-    Round-3 chaos C3: the previous naked ``threading.Thread`` swallowed
-    exceptions to stderr and the main thread never knew. Returning a
-    ``Future`` means the first ``acquire_provider`` call can do
-    ``fut.result(timeout=...)`` to surface the error with full
-    traceback.
+    Round-3 chaos C3: the previous naked ``threading.Thread`` swallowed exceptions to stderr and the main thread never knew. Returning a ``Future`` means the first
+    ``acquire_provider`` call can do ``fut.result(timeout=...)`` to surface the error with full traceback.
 
-    Idempotent per signature -- the Future is cached for the suite
-    lifetime, so two prewarm calls return the same Future. The cache
-    lookup + submit is serialised under ``_REGISTRY_LOCK`` so two
-    threads racing on a fresh signature don't both submit a load job
-    (which on a GPU provider doubles the VRAM peak).
+    Idempotent per signature -- the Future is cached for the suite lifetime, so two prewarm calls return the same Future. The cache lookup + submit is serialised
+    under ``_REGISTRY_LOCK`` so two threads racing on a fresh signature don't both submit a load job (which on a GPU provider doubles the VRAM peak).
     """
     signature = provider.signature
 
     def _do_load():
         """Submitted to the prewarm executor: register/find the entry and eagerly ``acquire()`` it, dropping the entry from the registry on failure so a subsequent ``acquire_provider`` gets a fresh provider instead of repeating the same dead one."""
-        # acquire_provider is a context manager; for prewarm we want
-        # to load weights but NOT bump refcount (we have no consumer
-        # yet). Call provider.acquire() under the registry lock
-        # directly.
+        # acquire_provider is a context manager; for prewarm we want to load weights but NOT bump refcount (we have no consumer yet). Call provider.acquire() under the
+        # registry lock directly.
         entry = _register_or_get(signature, lambda: provider)
         # Pin the entry in the strong tier while it loads: the registry holds providers only weakly, so an unpinned entry
         # could be collected between registration and acquire() (audit 39-F36).
@@ -308,20 +273,13 @@ def prewarm(provider: FrozenFeaturizerProvider) -> Future:
                     entry.provider.acquire()
                     entry.is_loaded = True
         except BaseException:
-            # Runs on a background prewarm-executor thread with no other observer; BaseException (not just
-            # Exception) so a KeyboardInterrupt/SystemExit raised inside acquire() still triggers the registry
-            # cleanup below before propagating, instead of leaving the half-broken entry stuck for every later
-            # acquire_provider call. Always re-raises, so nothing is swallowed here.
+            # Runs on a background prewarm-executor thread with no other observer; BaseException (not just Exception) so a KeyboardInterrupt/SystemExit raised inside
+            # acquire() still triggers the registry cleanup below before propagating, instead of leaving the half-broken entry stuck for every later acquire_provider call.
+            # Always re-raises, so nothing is swallowed here.
             # Prewarm failure leaves the entry in a half-broken state:
-            # ``refcount=0``, ``is_loaded=False``, but the registry
-            # still has a weakref to the provider object whose
-            # ``acquire()`` we know to fail. Pre-fix the next
-            # ``acquire_provider`` blindly re-called ``acquire()`` and
-            # got the same failure - without the Future visible to
-            # surface the original traceback. Drop the entry so the
-            # next caller constructs a fresh provider (or fails fast
-            # with the original exception once they call
-            # ``wait_prewarm``).
+            # ``refcount=0``, ``is_loaded=False``, but the registry still has a weakref to the provider object whose ``acquire()`` we know to fail. Pre-fix the next
+            # ``acquire_provider`` blindly re-called ``acquire()`` and got the same failure - without the Future visible to surface the original traceback. Drop the entry so
+            # the next caller constructs a fresh provider (or fails fast with the original exception once they call ``wait_prewarm``).
             with _REGISTRY_LOCK:
                 cur = _REGISTRY.get(signature)
                 if cur is entry:
@@ -341,10 +299,8 @@ def prewarm(provider: FrozenFeaturizerProvider) -> Future:
             # Already loaded successfully -- hand back the resolved future.
             return fut
         new_fut = _PREWARM_EXECUTOR.submit(_do_load)
-        # if a future internal caller invokes prewarm but
-        # forgets the wait_prewarm() pair, exceptions stored on the cached future
-        # would be silently retained. Attach a done-callback so an unawaited failure
-        # at least logs once.
+        # if a future internal caller invokes prewarm but forgets the wait_prewarm() pair, exceptions stored on the cached future would be silently retained. Attach a
+        # done-callback so an unawaited failure at least logs once.
         def _log_unhandled(_fut: "Future") -> None:
             """Done-callback: log a prewarm exception once if the caller never called ``wait_prewarm`` to surface it themselves."""
             try:
@@ -364,9 +320,8 @@ def prewarm(provider: FrozenFeaturizerProvider) -> Future:
 
 
 def wait_prewarm(provider: FrozenFeaturizerProvider, timeout: float = 600.0) -> None:
-    """Block until the prewarm Future for ``provider.signature``
-    finishes. Surfaces any exception (with full traceback) to the
-    caller. No-op if no prewarm was scheduled.
+    """Block until the prewarm Future for ``provider.signature`` finishes. Surfaces any exception (with full traceback) to the caller. No-op if no prewarm was
+    scheduled.
     """
     signature = provider.signature
     fut = _PREWARM_FUTURES.get(signature)
@@ -381,14 +336,10 @@ def wait_prewarm(provider: FrozenFeaturizerProvider, timeout: float = 600.0) -> 
 
 
 def shutdown_all() -> None:
-    """Drop every provider, release VRAM, clear the strong-keep tier
-    and the prewarm executor.
+    """Drop every provider, release VRAM, clear the strong-keep tier and the prewarm executor.
 
-    Round-3 chaos C18: ``importlib.reload(mlframe.feature_handling)``
-    rebinds module-level globals; old providers' weakref entries
-    vanish but their VRAM is still held. Calling this between
-    notebook reloads frees VRAM cleanly. Also useful at suite-end
-    for explicit cleanup in CI.
+    Round-3 chaos C18: ``importlib.reload(mlframe.feature_handling)`` rebinds module-level globals; old providers' weakref entries vanish but their VRAM is still
+    held. Calling this between notebook reloads frees VRAM cleanly. Also useful at suite-end for explicit cleanup in CI.
     """
     with _REGISTRY_LOCK:
         for signature, entry in list(_LRU_HARD.items()):
@@ -401,9 +352,7 @@ def shutdown_all() -> None:
                     entry.is_loaded = False
         _LRU_HARD.clear()
 
-        # Walk live weakref entries too (covers entries that aren't
-        # in the LRU because they were just created or recently
-        # evicted).
+        # Walk live weakref entries too (covers entries that aren't in the LRU because they were just created or recently evicted).
         for signature in list(_REGISTRY.keys()):
             weak_entry = _REGISTRY.get(signature)
             if weak_entry is None:
@@ -422,8 +371,7 @@ def shutdown_all() -> None:
 def provider_status() -> dict:
     """Snapshot of the registry for ``fhc.describe()`` and tests.
 
-    Round-3 U-R2-24: background warmup errors must be surface-able
-    via the FHC API.
+    Round-3 U-R2-24: background warmup errors must be surface-able via the FHC API.
     """
     out: dict[str, dict[str, Any]] = {}
     for signature, entry in list(_LRU_HARD.items()):

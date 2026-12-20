@@ -4,9 +4,8 @@ After the (Y,Z)-entropy hoist (``_cmi_cuda.py``), each redundancy candidate stil
   * H(X,Z)  -- ``merge_vars(unpack_and_sort(x, z))``           (X-on-Z melt)
   * H(X,Y,Z) -- ``merge_vars(x, final_classes=classes_yz, ...)`` (X-on-YZ-classes melt)
 
-Both callers immediately reduce the returned ``freqs`` to a single ``entropy`` scalar and DISCARD the
-``final_classes`` relabel array + the lookup-table remap that ``merge_vars`` builds. This bench measures how
-much of the per-candidate cost is that discarded work, and A/Bs the fused freqs-only kernels against
+Both callers immediately reduce the returned ``freqs`` to a single ``entropy`` scalar and DISCARD the ``final_classes`` relabel array + the lookup-table remap
+that ``merge_vars`` builds. This bench measures how much of the per-candidate cost is that discarded work, and A/Bs the fused freqs-only kernels against
 ``entropy(merge_vars(...)[1])`` for wall speed AND byte-identity.
 
 Run:  python -m mlframe.feature_selection.filters.info_theory._benchmarks.bench_cmi_melt_fusion

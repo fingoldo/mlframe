@@ -1,8 +1,7 @@
 """Direct unit tests for the FE-step sub-block helpers and the per-family wall diagnostic.
 
-These helpers previously had no direct coverage: they were only exercised transitively through a full
-(multi-minute) MRMR fit, so a regression in their gating/caching logic surfaced only as a downstream
-selection change. Also pins the ScreenContext container defaults and the FE-family timing overlap caveat.
+These helpers previously had no direct coverage: they were only exercised transitively through a full (multi-minute) MRMR fit, so a regression in their
+gating/caching logic surfaced only as a downstream selection change. Also pins the ScreenContext container defaults and the FE-family timing overlap caveat.
 """
 
 from __future__ import annotations
@@ -67,8 +66,7 @@ def test_get_col_codes_i64_caches_and_matches_uncached():
 
 
 def test_pair_gate_resident_enabled_honors_optout(monkeypatch):
-    """_pair_gate_resident_enabled must return False when the MLFRAME_FE_GATE_RESIDENT_CANDS opt-out is set,
-    regardless of the GPU-strict state."""
+    """_pair_gate_resident_enabled must return False when the MLFRAME_FE_GATE_RESIDENT_CANDS opt-out is set, regardless of the GPU-strict state."""
     from mlframe.feature_selection.filters._mrmr_fe_step._step_pairs_rank import _pair_gate_resident_enabled
 
     monkeypatch.setenv("MLFRAME_FE_GATE_RESIDENT_CANDS", "0")

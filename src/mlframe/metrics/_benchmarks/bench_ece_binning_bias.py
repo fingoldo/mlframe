@@ -1,10 +1,9 @@
 """ACCURACY bench: equal-width vs equal-frequency (quantile) binning for the headline ECE estimate.
 
-Distinct from ``bench_calibration_binning_strategies.py`` (which times the binning *code paths*).
-Here we measure ESTIMATOR BIAS of the binned-ECE against a fine-grid ground-truth ECE, across
-synthetic scenarios with KNOWN reliability maps. The question: which binning scheme should
-``compute_ece_and_brier_decomposition`` default to for a low-bias headline ECE under skewed score
-distributions (rare events concentrate scores near 0 -> equal-width collapses to 1-2 bins).
+Distinct from ``bench_calibration_binning_strategies.py`` (which times the binning *code paths*). Here we measure ESTIMATOR BIAS of the binned-ECE against a
+fine-grid ground-truth ECE, across synthetic scenarios with KNOWN reliability maps. The question: which binning scheme should
+``compute_ece_and_brier_decomposition`` default to for a low-bias headline ECE under skewed score distributions (rare events concentrate scores near 0 ->
+equal-width collapses to 1-2 bins).
 
 Ground truth: data is drawn from a known reliability map acc(p) = P(y=1 | score=p). The population
 ECE is E_p[ |p - acc(p)| ]. We estimate it empirically by a FINE equal-frequency grid (500 bins)
@@ -12,8 +11,7 @@ on a large n=200k sample as the reference "truth" for each scenario, then measur
 coarse (nbins=10/15) equal-width vs equal-frequency estimators land on smaller n=2000 samples.
 
 Metric (HONEST): RMSE of the coarse binned-ECE vs the fine-grid ground-truth ECE, averaged over
-seeds. Lower = less biased estimator. A challenger (quantile) flips the default only if it wins the
-MAJORITY of (scenario, seed) cells.
+seeds. Lower = less biased estimator. A challenger (quantile) flips the default only if it wins the MAJORITY of (scenario, seed) cells.
 
 Run::
 
@@ -21,12 +19,10 @@ Run::
 
 VERDICT: REJECTED (keep equal-width default). Across nbins in {5,10,15,20} x 5-7 seeds x 6 scenarios
 (incl. 3 rare-event/heavy-skew maps) equal-frequency does NOT win a majority of (scenario,seed) cells:
-EF/EW cell wins were 10/16 (nbins=10), 14/15 (5), 18/18 (15), 20/18 (20) - a wash, never a decisive
-majority. RMSE-vs-truth deltas are ~1e-3 or smaller, within seed noise. The headline kernel already
-uses per-bin mean predicted prob (not bin centre), so even when equal-width collapses skewed scores
-into few bins the within-bin p_mean tracks accuracy, neutralising the expected collapse bias. The
-quantile path stays available for the reliability DIAGRAM (where empty bins look bad), but the scalar
-ECE estimator gains nothing from switching, so the default is unchanged.
+EF/EW cell wins were 10/16 (nbins=10), 14/15 (5), 18/18 (15), 20/18 (20) - a wash, never a decisive majority. RMSE-vs-truth deltas are ~1e-3 or smaller, within
+seed noise. The headline kernel already uses per-bin mean predicted prob (not bin centre), so even when equal-width collapses skewed scores into few bins the
+within-bin p_mean tracks accuracy, neutralising the expected collapse bias. The quantile path stays available for the reliability DIAGRAM (where empty bins look
+bad), but the scalar ECE estimator gains nothing from switching, so the default is unchanged.
 """
 from __future__ import annotations
 
@@ -92,8 +88,7 @@ SCENARIOS = {
 
 
 def _ece_quantile(y, p, nbins):
-    """Equal-frequency (quantile) binned ECE: same formula as the equal-width kernel but
-    bin assignment is by quantile rank instead of [min,max] width."""
+    """Equal-frequency (quantile) binned ECE: same formula as the equal-width kernel but bin assignment is by quantile rank instead of [min,max] width."""
     p = np.asarray(p, dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
     n = len(p)

@@ -1,16 +1,13 @@
 """Joint-synergy pair screen: detect zero-/weak-marginal interaction pairs the MARGINAL screen misses.
 
-The MRMR FE rung-0 pair screen ranks candidate raw pairs by their MARGINAL relevance (each operand's
-MI with ``y``). On a PURE-SYNERGY target - e.g. ``y = (x1>0) XOR (x2>0)`` - BOTH operands have
-~zero marginal MI, so the marginal screen sees the pair as noise and never forms the engineered
-interaction (the documented I4/I5 "zero-marginal synergy === noise at the marginal level" barrier;
-multiway_synergy::test_three_way_xor and friends).
+The MRMR FE rung-0 pair screen ranks candidate raw pairs by their MARGINAL relevance (each operand's MI with ``y``). On a PURE-SYNERGY target - e.g. ``y =
+(x1>0) XOR (x2>0)`` - BOTH operands have ~zero marginal MI, so the marginal screen sees the pair as noise and never forms the engineered interaction (the
+documented I4/I5 "zero-marginal synergy === noise at the marginal level" barrier; multiway_synergy::test_three_way_xor and friends).
 
 This module scores a pair by the bias-corrected JOINT MI of its 2-D code grid with ``y``:
-``MI(renumber(code_x, code_y); y)`` with a Miller-Madow occupancy correction. The joint grid exposes
-the synergy the marginals hide, and the MM correction keeps a genuine NOISE pair's joint MI near zero
-(its inflated finite-sample joint MI is debited by the occupied-cell count), so high-joint pairs can be
-ranked/gated without admitting noise.
+``MI(renumber(code_x, code_y); y)`` with a Miller-Madow occupancy correction. The joint grid exposes the synergy the marginals hide, and the MM correction keeps
+a genuine NOISE pair's joint MI near zero (its inflated finite-sample joint MI is debited by the occupied-cell count), so high-joint pairs can be ranked/gated
+without admitting noise.
 
 VALIDATION (2026-06-17, the gate the I4/I5 re-platform plan requires before wiring): on a single XOR
 signal pair hidden among 189 noise pairs (P=20 features, 190 pairs), the signal pair ranks #1 with a
@@ -24,11 +21,9 @@ signal pair hidden among 189 noise pairs (P=20 features, 190 pairs), the signal 
 So a JOINT screen recovers the synergy the marginal screen drops, at equal (near-zero) noise admission.
 
 WIRED (this docstring was stale): not via
-``check_prospective_fe_pairs`` directly, but ``_mrmr_fit_impl/_fit_impl_core.py`` calls
-``detect_synergy_combos`` for "n-way synergy seeding" (re-adding raw operands of a detected synergy combo
-to ``selected_vars``), gated on ``interactions_max_order>=2``. This is the screen's validated core + its
-detection-vs-noise contract (test_fe_synergy_screen.py); gating stays behind the permutation/analytic null
-so noise pairs are never admitted.
+``check_prospective_fe_pairs`` directly, but ``_mrmr_fit_impl/_fit_impl_core.py`` calls ``detect_synergy_combos`` for "n-way synergy seeding" (re-adding raw
+operands of a detected synergy combo to ``selected_vars``), gated on ``interactions_max_order>=2``. This is the screen's validated core + its detection-vs-noise
+contract (test_fe_synergy_screen.py); gating stays behind the permutation/analytic null so noise pairs are never admitted.
 
 The combo sweep of ``detect_synergy_combos`` scores all pairs and triples together: on the device by ``_synergy_combo_gpu`` (one block per combo, a column block of the code matrix resident, kernel-tuning entry
 ``synergy_combo_backend``) or with the numba kernels of this module, whichever the per-host sweep says is faster for the combo count.
@@ -46,13 +41,11 @@ def _combo_mm_mi_njit(combo_codes, cards, target, kt, n_cells):
     """Miller-Madow-corrected MI (nats, >=0) between the JOINT of ``order`` integer code columns and
     the target - the synergy screen's hot per-combo histogram, in nopython.
 
-    ``combo_codes`` is ``(n, order)`` int64 per-feature codes; ``cards`` the ``(order,)`` per-feature
-    cardinalities; ``target`` the ``(n,)`` int64 target codes; ``kt`` the target cardinality; ``n_cells``
-    = product(cards) (the dense joint-cell count, mixed-radix). Builds the (n_cells x kt) count table in
-    one O(n*order) pass, then MI = sum p*log(p/(px*py)) over occupied cells, debited by the MM bias
-    ``(occ_x-1 + occ_y-1 - (occ_cells-1)) / (2n)`` using OCCUPIED counts. Bit-faithful to the numpy
-    reference (same estimator); only the histogram/loop moved to njit so the O(P^order) combo sweep
-    is not bottlenecked on per-combo numpy ``unique``/``add.at`` Python dispatch."""
+    ``combo_codes`` is ``(n, order)`` int64 per-feature codes; ``cards`` the ``(order,)`` per-feature cardinalities; ``target`` the ``(n,)`` int64 target codes;
+    ``kt`` the target cardinality; ``n_cells`` = product(cards) (the dense joint-cell count, mixed-radix). Builds the (n_cells x kt) count table in one O(n*order)
+    pass, then MI = sum p*log(p/(px*py)) over occupied cells, debited by the MM bias ``(occ_x-1 + occ_y-1 - (occ_cells-1)) / (2n)`` using OCCUPIED counts.
+    Bit-faithful to the numpy reference (same estimator); only the histogram/loop moved to njit so the O(P^order) combo sweep is not bottlenecked on per-combo numpy
+    ``unique``/``add.at`` Python dispatch."""
     n = combo_codes.shape[0]
     order = combo_codes.shape[1]
     if n == 0 or kt <= 0 or n_cells <= 0:
@@ -97,11 +90,10 @@ def _combo_mm_mi_njit(combo_codes, cards, target, kt, n_cells):
 
 @njit(cache=True, nogil=True)
 def _combo_mm_mi_cols_njit(c0, c1, c2, order, cards, target, kt, n_cells):
-    """Same MM-corrected joint MI as ``_combo_mm_mi_njit`` but reads the ``order`` code columns DIRECTLY
-    (order 2 or 3) instead of a materialised ``(n, order)`` matrix - the caller's per-combo ``_mat`` build
-    (strided column copies into a C-contiguous matrix) was ~70% of the synergy sweep's per-combo cost, so
-    skipping it and computing the mixed-radix cell inline from the contiguous cached columns is 1.71x, bit-
-    identical (the cell code ``(c0*cards[1]+c1)[*cards[2]+c2]`` is exactly the ``_mat`` path's radix)."""
+    """Same MM-corrected joint MI as ``_combo_mm_mi_njit`` but reads the ``order`` code columns DIRECTLY (order 2 or 3) instead of a materialised ``(n, order)``
+    matrix - the caller's per-combo ``_mat`` build (strided column copies into a C-contiguous matrix) was ~70% of the synergy sweep's per-combo cost, so skipping it
+    and computing the mixed-radix cell inline from the contiguous cached columns is 1.71x, bit-identical (the cell code ``(c0*cards[1]+c1)[*cards[2]+c2]`` is
+    exactly the ``_mat`` path's radix)."""
     n = c0.shape[0]
     if n == 0 or kt <= 0 or n_cells <= 0:
         return 0.0
@@ -154,9 +146,8 @@ def _combo_mm_mi_cols_njit(c0, c1, c2, order, cards, target, kt, n_cells):
 def _renumber_joint_codes(code_x: np.ndarray, code_y: np.ndarray) -> tuple[np.ndarray, int]:
     """Collapse two integer code arrays into a single dense joint code array.
 
-    Returns ``(joint_codes, n_joint_classes)`` where ``joint_codes[i]`` is a dense 0-based id for the
-    ``(code_x[i], code_y[i])`` cell (only OCCUPIED cells get ids, so the count is the realised joint
-    cardinality - what the Miller-Madow correction debits)."""
+    Returns ``(joint_codes, n_joint_classes)`` where ``joint_codes[i]`` is a dense 0-based id for the ``(code_x[i], code_y[i])`` cell (only OCCUPIED cells get ids,
+    so the count is the realised joint cardinality - what the Miller-Madow correction debits)."""
     cx = np.asarray(code_x).astype(np.int64).ravel()
     cy = np.asarray(code_y).astype(np.int64).ravel()
     ky = int(cy.max()) + 1 if cy.size else 1
@@ -168,16 +159,14 @@ def _renumber_joint_codes(code_x: np.ndarray, code_y: np.ndarray) -> tuple[np.nd
 def joint_synergy_mi(code_x: np.ndarray, code_y: np.ndarray, target_codes: np.ndarray, *, min_rows_per_cell: float = 5.0) -> float:
     """Miller-Madow-corrected MI (nats) between the JOINT (x,y) code grid and the target codes.
 
-    The bias correction debits ``(k_joint-1 + k_target-1 - (k_cells-1)) / (2n)`` using the OCCUPIED
-    class/cell counts, so a noise pair's positive finite-sample joint MI collapses toward zero while a
-    genuine synergy pair (XOR and friends) retains a large excess - see the module docstring's
-    measured detection-vs-noise separation. Returns ``max(0.0, corrected_mi)``.
+    The bias correction debits ``(k_joint-1 + k_target-1 - (k_cells-1)) / (2n)`` using the OCCUPIED class/cell counts, so a noise pair's positive finite-sample
+    joint MI collapses toward zero while a genuine synergy pair (XOR and friends) retains a large excess - see the module docstring's measured detection-vs-noise
+    separation. Returns ``max(0.0, corrected_mi)``.
 
-    OCCUPANCY FLOOR: the MM debit does NOT keep a noise grid's joint MI near zero once rows-per-cell
-    gets small (a 30x30 noise grid over n=3000 - ~1.6 rows/occupied-cell - still reports ~0.29 nats).
-    When the realised grid has fewer than ``min_rows_per_cell`` rows per OCCUPIED (joint x target) cell
-    the estimate is statistically unreliable, so return 0.0 (cannot claim synergy from too little data).
-    Genuine low-cardinality synergies (XOR/parity: a few cells, hundreds of rows each) are unaffected."""
+    OCCUPANCY FLOOR: the MM debit does NOT keep a noise grid's joint MI near zero once rows-per-cell gets small (a 30x30 noise grid over n=3000 - ~1.6
+    rows/occupied-cell - still reports ~0.29 nats). When the realised grid has fewer than ``min_rows_per_cell`` rows per OCCUPIED (joint x target) cell the estimate
+    is statistically unreliable, so return 0.0 (cannot claim synergy from too little data). Genuine low-cardinality synergies (XOR/parity: a few cells, hundreds of
+    rows each) are unaffected."""
     jc, _ = _renumber_joint_codes(code_x, code_y)
     yt = np.asarray(target_codes).astype(np.int64).ravel()
     n = jc.shape[0]
@@ -219,19 +208,15 @@ def _enumerate_combo_candidates(idx: list, _ccard: dict, _kt: int, _n: int, min_
     """``(combo, joint cell count)`` of every combo of ``idx`` (orders ``min_order`` to ``max_order``, at most ``max_combos`` visited) that passes the cell-count and rows-per-cell filters, in sweep order."""
     import itertools as _it
 
-    # Dense joint cardinality cap: the njit histogram allocates ``prod(cards)*kt`` cells; skip a combo
-    # whose mixed-radix cell count blows past this bound (high-card columns) - such a combo's joint MI
-    # would be unreliable anyway (too few samples/cell). Bounds memory + keeps the kernel allocation small.
+    # Dense joint cardinality cap: the njit histogram allocates ``prod(cards)*kt`` cells; skip a combo whose mixed-radix cell count blows past this bound (high-card
+    # columns) - such a combo's joint MI would be unreliable anyway (too few samples/cell). Bounds memory + keeps the kernel allocation small.
     _MAX_CELLS = 1 << 20
-    # OCCUPANCY FLOOR (adversarial-found). The Miller-Madow occupancy debit does NOT keep a
-    # NOISE combo's joint MI near zero once rows-per-cell gets small: a pure-noise grid's finite-sample
-    # joint MI scales with cardinality (measured n=3000: k=10->0.034, k=20->0.14, k=30->0.29, k=50->0.48
-    # nats), so two independent high-cardinality columns clear the ``min_joint_mi`` floor AND the
-    # ``synergy_ratio`` gate (both marginals ~0) and a noise pair is wrongly admitted as synergy. ``_MAX_CELLS``
-    # only bounds memory, not this regime. Require at least ``min_rows_per_cell`` samples per joint cell
-    # (n / prod(card) >= min_rows_per_cell) so the joint MI estimate is statistically reliable before the
-    # MM-ratio gate is even consulted - the genuine low-cardinality XOR/parity synergies are unaffected
-    # (a 2-3 way binary/low-card grid has hundreds of rows/cell), while a sparse high-card grid is skipped.
+    # OCCUPANCY FLOOR (adversarial-found). The Miller-Madow occupancy debit does NOT keep a NOISE combo's joint MI near zero once rows-per-cell gets small: a
+    # pure-noise grid's finite-sample joint MI scales with cardinality (measured n=3000: k=10->0.034, k=20->0.14, k=30->0.29, k=50->0.48 nats), so two independent
+    # high-cardinality columns clear the ``min_joint_mi`` floor AND the ``synergy_ratio`` gate (both marginals ~0) and a noise pair is wrongly admitted as synergy.
+    # ``_MAX_CELLS`` only bounds memory, not this regime. Require at least ``min_rows_per_cell`` samples per joint cell (n / prod(card) >= min_rows_per_cell) so the
+    # joint MI estimate is statistically reliable before the MM-ratio gate is even consulted - the genuine low-cardinality XOR/parity synergies are unaffected (a 2-3
+    # way binary/low-card grid has hundreds of rows/cell), while a sparse high-card grid is skipped.
     _MIN_ROWS_PER_CELL = float(min_rows_per_cell)
     cands: list = []  # (combo, joint cell count) of every combo that passes the cell and rows-per-cell filters, in sweep order
     _seen = 0
@@ -279,16 +264,14 @@ def detect_synergy_combos(
     min_joint_mi: float = 0.05, max_candidates: int = 24, max_combos: int = 4000,
     min_rows_per_cell: float = 5.0,
 ) -> list:
-    """Find feature COMBOS whose JOINT MI with the target greatly exceeds the SUM of their members'
-    marginal MIs - i.e. genuine SYNERGY the marginal/greedy screen misses (pure XOR: marginals ~0,
-    joint high). Returns ``[(combo_tuple, joint_mi), ...]`` sorted by joint MI desc, for combos with
-    ``joint_mi >= min_joint_mi`` AND ``joint_mi >= synergy_ratio * sum(member marginals)``.
+    """Find feature COMBOS whose JOINT MI with the target greatly exceeds the SUM of their members' marginal MIs - i.e. genuine SYNERGY the marginal/greedy screen
+    misses (pure XOR: marginals ~0, joint high). Returns ``[(combo_tuple, joint_mi), ...]`` sorted by joint MI desc, for combos with ``joint_mi >= min_joint_mi``
+    AND ``joint_mi >= synergy_ratio * sum(member marginals)``.
 
-    ``code_cols`` is an indexable of per-feature integer code arrays; ``candidate_idx`` the feature
-    indices to consider. Candidates are capped to the ``max_candidates`` highest MARGINAL MI first to
-    bound the O(P^order) combo count (a pure-synergy member has ~0 marginal, so we KEEP low-marginal
-    candidates too: rank puts high-marginal first but we always include up to the cap). The MM bias
-    correction keeps a noise combo's joint MI near zero, so the synergy ratio does not fire on noise."""
+    ``code_cols`` is an indexable of per-feature integer code arrays; ``candidate_idx`` the feature indices to consider. Candidates are capped to the
+    ``max_candidates`` highest MARGINAL MI first to bound the O(P^order) combo count (a pure-synergy member has ~0 marginal, so we KEEP low-marginal candidates too:
+    rank puts high-marginal first but we always include up to the cap). The MM bias correction keeps a noise combo's joint MI near zero, so the synergy ratio does
+    not fire on noise."""
     idx = list(candidate_idx)
     if len(idx) < min_order:
         return []

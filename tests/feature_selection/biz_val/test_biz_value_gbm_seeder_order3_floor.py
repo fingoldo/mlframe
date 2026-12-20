@@ -1,13 +1,10 @@
 """unit + biz_value: surrogate-GBM split-co-occurrence interaction seeder (backlog #6)
 and its mandatory order-3 Westfall-Young maxT permutation-null floor rail (#7).
 
-The univariate-MI ``seed_count`` that the prospective-pair sweep / triplet FE pick source
-columns by is BLIND to pure synergy: a zero-marginal interaction operand
-(``y = sign(x_a*x_b*x_c) + noise`` -- every marginal MI ~= 0) is never ranked top-N, so the
-pair is never enumerated and the triple never seeded -> the needle is MISSED. The surrogate
-seeder fits one shallow LightGBM, walks root-to-leaf paths, and tallies depth-discounted
-split-gain co-occurrence to reach those zero-marginal operands; the order-3 maxT floor is the
-load-bearing safety rail that keeps best-of-pool chance-max noise triples out.
+The univariate-MI ``seed_count`` that the prospective-pair sweep / triplet FE pick source columns by is BLIND to pure synergy: a zero-marginal interaction
+operand (``y = sign(x_a*x_b*x_c) + noise`` -- every marginal MI ~= 0) is never ranked top-N, so the pair is never enumerated and the triple never seeded -> the
+needle is MISSED. The surrogate seeder fits one shallow LightGBM, walks root-to-leaf paths, and tallies depth-discounted split-gain co-occurrence to reach those
+zero-marginal operands; the order-3 maxT floor is the load-bearing safety rail that keeps best-of-pool chance-max noise triples out.
 
 Gates pinned here:
   #6 UNIT       -- ``batch_triple_mi_prange`` is bit-consistent with the merge_vars MI path.
@@ -207,12 +204,9 @@ class TestGBMSeederNeedleRecall:
         return X, y, needle
 
     def test_3way_needle_co_occurrence_ranks_it_and_clears_order3_floor(self):
-        # The hard sign(a*b*c) 3-way is the CO-OCCURRENCE win: a depth-4 GBM's held-out
-        # ACCURACY on it is ~chance (so the OOF self-gate cannot gate it), but its SPLIT
-        # co-occurrence still ranks the operands top -- and the ORDER-3 maxT FLOOR (#7, the
-        # binding noise guard per "proposer generates, floors gate") then validates the
-        # needle clears while noise triples do not. We force-emit (lenient gate) to test the
-        # co-occurrence + floor, the actual binding pair.
+        # The hard sign(a*b*c) 3-way is the CO-OCCURRENCE win: a depth-4 GBM's held-out ACCURACY on it is ~chance (so the OOF self-gate cannot gate it), but its SPLIT
+        # co-occurrence still ranks the operands top -- and the ORDER-3 maxT FLOOR (#7, the binding noise guard per "proposer generates, floors gate") then validates the
+        # needle clears while noise triples do not. We force-emit (lenient gate) to test the co-occurrence + floor, the actual binding pair.
 
         """3way needle co occurrence ranks it and clears order3 floor."""
         X, y, needle = self._frame("3way")
@@ -238,8 +232,7 @@ class TestGBMSeederNeedleRecall:
         assert tuple(sorted(needle)) in survivors, f"3-way needle did not clear the order-3 floor (={floor}); survivors={survivors}"
 
     def test_2way_needle_recovered_univariate_misses(self):
-        # The 2-way needle is the SELF-GATE + co-occurrence win: its OOF is FAR above chance
-        # (z huge), so the self-gate passes AND it is the top co-occurrence pair.
+        # The 2-way needle is the SELF-GATE + co-occurrence win: its OOF is FAR above chance (z huge), so the self-gate passes AND it is the top co-occurrence pair.
         """2way needle recovered univariate misses."""
         X, y, needle = self._frame("2way")
         D, nbins = _discretize(X, nb=10)
@@ -273,11 +266,9 @@ class TestGBMSeederNeedleRecall:
         floor3 = pooled_triple_permutation_null_joint_mi_floor(D, nbins, ta, tb, tc, y, fy, n_permutations=25, quantile=0.95, random_seed=0)
         obs3 = batch_triple_mi_prange(D, ta, tb, tc, nbins, y, fy)
         n_trip_survive = int(np.sum(obs3 >= floor3))
-        # q95 over a proposer-selected (joint-MI-enriched) pool of <=10 triples admits a small
-        # best-of-pool residual; the floor must curb the noise to AT MOST a couple of triples
-        # (no noise CLOUD). The downstream per-triplet uplift / abs-MI gates then reject those
-        # residual noise triples as engineered features (the e2e confirms pure noise engineers
-        # nothing end-to-end).
+        # q95 over a proposer-selected (joint-MI-enriched) pool of <=10 triples admits a small best-of-pool residual; the floor must curb the noise to AT MOST a couple of
+        # triples (no noise CLOUD). The downstream per-triplet uplift / abs-MI gates then reject those residual noise triples as engineered features (the e2e confirms
+        # pure noise engineers nothing end-to-end).
         assert n_trip_survive <= 2, (
             f"order-3 floor admitted {n_trip_survive} pure-noise triples (floor={floor3}); "
             f"expected <=2 (q95 best-of-pool residual over a proposer-selected pool)"

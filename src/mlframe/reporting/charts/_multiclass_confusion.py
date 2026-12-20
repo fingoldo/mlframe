@@ -1,8 +1,7 @@
 """Confusion-matrix family for the multiclass composer: the grid, its margins, and the confused-pairs ranking.
 
-Carved out of ``multiclass.py``, which had grown past the house carve band. These three panels answer WHERE the
-errors land, from one shared count matrix; the rest of the module answers how well the scores rank and calibrate
-per class, from the probability matrix. They share only the class list, which is passed in.
+Carved out of ``multiclass.py``, which had grown past the house carve band. These three panels answer WHERE the errors land, from one shared count matrix; the
+rest of the module answers how well the scores rank and calibrate per class, from the probability matrix. They share only the class list, which is passed in.
 """
 
 from __future__ import annotations
@@ -37,10 +36,8 @@ def _resolve_pred(y_pred, y_proba) -> np.ndarray:
 def _confusion_counts(y_true, y_pred, K: int) -> np.ndarray:
     """K x K raw confusion counts (float64); out-of-range true/pred rows excluded.
 
-    Vectorised tally: flatten (true, pred) into a single linear code and bincount it.
-    ``compose_multiclass_figure`` maps unseen true labels to -1 ("excluded") and argmax
-    may return a fallback, so out-of-range pairs are masked rather than indexed (the old
-    loop silently wrapped -1 into the last row via negative indexing).
+    Vectorised tally: flatten (true, pred) into a single linear code and bincount it. ``compose_multiclass_figure`` maps unseen true labels to -1 ("excluded") and
+    argmax may return a fallback, so out-of-range pairs are masked rather than indexed (the old loop silently wrapped -1 into the last row via negative indexing).
     """
     ti = np.asarray(y_true).astype(np.intp)
     pi = np.asarray(y_pred).astype(np.intp)
@@ -52,9 +49,8 @@ def _confusion_panel(y_true, y_proba, classes, *, y_pred=None, normalize: bool =
     """Confusion matrix heatmap.
 
     ``normalize=True`` (default) row-normalises so each row reads as P(pred | true);
-    raw counts hide minority-class confusion because a frequent class dominates the
-    color scale. Cell text is suppressed past ``_CONFUSION_TEXT_MAX_K`` classes where
-    K^2 annotations turn to soup.
+    raw counts hide minority-class confusion because a frequent class dominates the color scale. Cell text is suppressed past ``_CONFUSION_TEXT_MAX_K`` classes
+    where K^2 annotations turn to soup.
 
     Counts / row-rates are unsigned magnitudes, so the colormap is the CB-safe sequential
     viridis -- a diverging red/blue map would imply a meaningful zero-centre that does not exist.
@@ -91,12 +87,10 @@ def _confusion_panel(y_true, y_proba, classes, *, y_pred=None, normalize: bool =
 def _confusion_margins_panel(y_true, y_proba, classes, *, y_pred=None, normalize: bool = True) -> PanelSpec:
     """Confusion heatmap flanked by class-support marginal bars.
 
-    The heatmap is identical to ``CONFUSION``; the right bar is per-true-class support (``matrix.sum(axis=1)`` --
-    how many samples actually belong to each class) and the top bar is per-predicted-class volume
-    (``matrix.sum(axis=0)`` -- how many the model routed there). The two margins are pure row/column sums of the
-    already-computed confusion matrix (O(K^2) on the small matrix, no extra full-n pass), and equal
-    ``bincount(y_true)`` / ``bincount(y_pred)`` over the in-range pairs. A dominant right-bar reveals imbalance; a
-    top-bar exceeding the matching right-bar reveals the model over-predicting that class.
+    The heatmap is identical to ``CONFUSION``; the right bar is per-true-class support (``matrix.sum(axis=1)`` -- how many samples actually belong to each class)
+    and the top bar is per-predicted-class volume (``matrix.sum(axis=0)`` -- how many the model routed there). The two margins are pure row/column sums of the
+    already-computed confusion matrix (O(K^2) on the small matrix, no extra full-n pass), and equal ``bincount(y_true)`` / ``bincount(y_pred)`` over the in-range
+    pairs. A dominant right-bar reveals imbalance; a top-bar exceeding the matching right-bar reveals the model over-predicting that class.
     """
     K = len(classes)
     matrix = _confusion_counts(y_true, _resolve_pred(y_pred, y_proba), K)
@@ -141,13 +135,11 @@ def _confusion_margins_panel(y_true, y_proba, classes, *, y_pred=None, normalize
 def _confused_pairs_panel(y_true, y_proba, classes, *, y_pred=None, top_n: int = 15) -> PanelSpec:
     """Top-N most-confused (true -> pred) class pairs as a horizontal bar.
 
-    Ranks off-diagonal cells of the ROW-NORMALISED confusion matrix (so a 40%
-    misroute of a rare class outranks a 2% leak of a frequent one). Bars read
-    "A -> B: x%" with the highest-confusion pair on top.
+    Ranks off-diagonal cells of the ROW-NORMALISED confusion matrix (so a 40% misroute of a rare class outranks a 2% leak of a frequent one). Bars read "A -> B: x%"
+    with the highest-confusion pair on top.
 
-    Rows below :data:`_CONFUSED_PAIRS_MIN_SUPPORT` true samples are excluded, and every surviving bar carries its
-    true-class support. A rate is meaningless without its denominator here: 1 of 2 rows misrouted topped the chart
-    at "50%", outranking a 12% leak measured over 40000 rows.
+    Rows below :data:`_CONFUSED_PAIRS_MIN_SUPPORT` true samples are excluded, and every surviving bar carries its true-class support. A rate is meaningless without
+    its denominator here: 1 of 2 rows misrouted topped the chart at "50%", outranking a 12% leak measured over 40000 rows.
     """
     K = len(classes)
     matrix = _confusion_counts(y_true, _resolve_pred(y_pred, y_proba), K)

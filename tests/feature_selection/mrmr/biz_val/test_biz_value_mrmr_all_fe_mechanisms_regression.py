@@ -1,35 +1,22 @@
 """Layer 39 biz_value: COMPREHENSIVE REGRESSION across all 38 prior layers.
 
-Pure VERIFICATION layer - no new prod features. Pins the steady-state
-contract that the kitchen-sink config (Layer 35's all-FE-enabled +
-Layer 38's ratio/grouped_delta/lagged_diff additions = 11 FE
-mechanisms total) holds end-to-end:
+Pure VERIFICATION layer - no new prod features. Pins the steady-state contract that the kitchen-sink config (Layer 35's all-FE-enabled + Layer 38's
+ratio/grouped_delta/lagged_diff additions = 11 FE mechanisms total) holds end-to-end:
 
-* recipe-count parity: ``len(_engineered_recipes_)`` matches the count
-  of engineered cols in ``_engineered_features_`` (the lookup keyed off
+* recipe-count parity: ``len(_engineered_recipes_)`` matches the count of engineered cols in ``_engineered_features_`` (the lookup keyed off
   ``selected_vars_names`` at ``_mrmr_fit_impl.py:1953``).  An engineered
-  col without a recipe gets DROPPED from transform output -- if parity
-  ever silently slips, the headline AUC contracts in Layer 35 still
-  pass (the dropped col was a noise hit anyway) but the public
-  ``_engineered_recipes_`` accessor lies. Layer 39 pins it.
+  col without a recipe gets DROPPED from transform output -- if parity ever silently slips, the headline AUC contracts in Layer 35 still pass (the dropped col was
+  a noise hit anyway) but the public ``_engineered_recipes_`` accessor lies. Layer 39 pins it.
 
-* fit-time budget: p95 fit time on the kitchen-sink (n=3000, p=12)
-  must stay under 30s across 3 seeds. Layer 35's
-  ``TestFitTimeBudget`` only pins seed=42.
+* fit-time budget: p95 fit time on the kitchen-sink (n=3000, p=12) must stay under 30s across 3 seeds. Layer 35's ``TestFitTimeBudget`` only pins seed=42.
 
-* memory bound: peak RSS delta during fit must stay under 500MB.
-  Kitchen-sink probe shows ~21MB peak delta; the bound is a safety
-  margin against silent regressions (kfold OOF allocations, MI bin
-  expansion).
+* memory bound: peak RSS delta during fit must stay under 500MB. Kitchen-sink probe shows ~21MB peak delta; the bound is a safety margin against silent
+  regressions (kfold OOF allocations, MI bin expansion).
 
-* import smoke for all 38 layer test modules: every prior-layer
-  ``test_biz_value_mrmr_layerN.py`` imports without error. Catches
-  the "Layer N renamed a public param, Layer N-3 test still imports
-  the old name and silently skips because pytest collected 0 items"
-  failure mode.
+* import smoke for all 38 layer test modules: every prior-layer ``test_biz_value_mrmr_layerN.py`` imports without error. Catches the "Layer N renamed a public
+  param, Layer N-3 test still imports the old name and silently skips because pytest collected 0 items" failure mode.
 
-NEVER xfail. If a prior-layer fixture or import breaks, fix prod / the
-fixture / the import path -- not the test.
+NEVER xfail. If a prior-layer fixture or import breaks, fix prod / the fixture / the import path -- not the test.
 """
 
 from __future__ import annotations
@@ -56,8 +43,7 @@ AUX_SEEDS = (1, 101)
 
 
 # ---------------------------------------------------------------------------
-# Helpers (kept module-local so a Layer 35 refactor does not silently break
-# Layer 39's regression contracts).
+# Helpers (kept module-local so a Layer 35 refactor does not silently break Layer 39's regression contracts).
 # ---------------------------------------------------------------------------
 
 
@@ -194,15 +180,12 @@ def _train_holdout_split(X: pd.DataFrame, y: pd.Series, *, train_frac: float = 0
 
 
 class TestRecipeCountParity:
-    """``len(_engineered_recipes_)`` must equal the count of engineered cols
-    that have a replayable recipe.
+    """``len(_engineered_recipes_)`` must equal the count of engineered cols that have a replayable recipe.
 
-    The on-disk contract at ``_mrmr_fit_impl.py``: every engineered name in
-    ``_engineered_features_`` either (a) has a recipe in
-    ``_engineered_recipes_`` (replayable on test data) or (b) is recorded
+    The on-disk contract at ``_mrmr_fit_impl.py``: every engineered name in ``_engineered_features_`` either (a) has a recipe in ``_engineered_recipes_``
+    (replayable on test data) or (b) is recorded
     by name only and DROPPED from transform output.  On the kitchen-sink
-    fixture all engineered cols are 1-deep (fe_max_steps=0), so every
-    engineered name MUST have a matching recipe -- parity is strict.
+    fixture all engineered cols are 1-deep (fe_max_steps=0), so every engineered name MUST have a matching recipe -- parity is strict.
     """
 
     @pytest.mark.parametrize("seed", (HEADLINE_SEED, *AUX_SEEDS))
@@ -210,8 +193,7 @@ class TestRecipeCountParity:
         """Engineered features and recipes count match."""
         X, y = _kitchen_sink(seed=seed)
         X_tr, y_tr, _, _ = _train_holdout_split(X, y, seed=seed)
-        # fe_max_steps is the master switch for every FE family, so at the factory default of 0 both counts are
-        # zero and the parity below holds vacuously.
+        # fe_max_steps is the master switch for every FE family, so at the factory default of 0 both counts are zero and the parity below holds vacuously.
         m = _make_mrmr(fe_max_steps=1, **_all_fe_kwargs())
         m.fit(X_tr, y_tr)
         eng_feats = list(getattr(m, "_engineered_features_", []) or [])
@@ -223,41 +205,33 @@ class TestRecipeCountParity:
 
     @pytest.mark.parametrize("seed", (HEADLINE_SEED, *AUX_SEEDS))
     def test_every_recipe_replays_to_an_output_column(self, seed):
-        """A recipe whose output name does not appear in transform output
-        is a silent drop -- the parent grep at ``_mrmr_fit_impl.py``
-        appended a recipe but ``transform`` did not materialise it.
+        """A recipe whose output name does not appear in transform output is a silent drop -- the parent grep at ``_mrmr_fit_impl.py`` appended a recipe but ``transform``
+        did not materialise it.
         """
         X, y = _kitchen_sink(seed=seed)
         X_tr, y_tr, _, _ = _train_holdout_split(X, y, seed=seed)
-        # fe_max_steps must be >= 1: it is the master switch for EVERY FE family
-        # (``_fe_family_on`` requires it), so the 11 mechanisms in _all_fe_kwargs()
-        # emit nothing at the factory default of 0 and the replay check below has
-        # no recipe to check.
+        # fe_max_steps must be >= 1: it is the master switch for EVERY FE family (``_fe_family_on`` requires it), so the 11 mechanisms in _all_fe_kwargs() emit nothing at
+        # the factory default of 0 and the replay check below has no recipe to check.
         m = _make_mrmr(fe_max_steps=1, **_all_fe_kwargs())
         m.fit(X_tr, y_tr)
         out = m.transform(X_tr)
         eng_feats = list(getattr(m, "_engineered_features_", []) or [])
         eng_recipes = list(getattr(m, "_engineered_recipes_", []) or [])
         out_cols = set(out.columns)
-        # Floor: the kitchen sink really did engineer something to replay (measured
-        # 3-4 columns per seed); zero would make the loop below a silent pass.
+        # Floor: the kitchen sink really did engineer something to replay (measured 3-4 columns per seed); zero would make the loop below a silent pass.
         pairs = list(zip(eng_feats, eng_recipes))
         assert pairs, f"seed={seed}: all-FE kitchen sink produced no engineered features at all"
         assert len(eng_recipes) == len(eng_feats), f"seed={seed}: {len(eng_feats)} engineered features but {len(eng_recipes)} recipes"
-        # Every engineered name in _engineered_features_ that also has a
-        # recipe MUST land in transform output.
+        # Every engineered name in _engineered_features_ that also has a recipe MUST land in transform output.
         for col, recipe in pairs:
             assert (
                 col in out_cols
             ), f"seed={seed}: engineered col {col!r} has a recipe ({type(recipe).__name__}) but did NOT materialise in transform output ({sorted(out_cols)})"
 
     def test_hinge_gate_skips_selected_raw_categorical(self):
-        """A selected RAW categorical (string labels like 'R22'/'U_055') must not
-        reach the hinge-gate float64 baseline cast. The kitchen-sink selects
-        ``cat_region``/``cat_user`` (string-valued) alongside numeric columns; the
-        hinge change-point protection builds a numeric baseline design over the
-        selected set and must SKIP non-numeric columns rather than crash on
-        ``np.asarray(str_col, dtype=float64)``."""
+        """A selected RAW categorical (string labels like 'R22'/'U_055') must not reach the hinge-gate float64 baseline cast. The kitchen-sink selects
+        ``cat_region``/``cat_user`` (string-valued) alongside numeric columns; the hinge change-point protection builds a numeric baseline design over the selected set
+        and must SKIP non-numeric columns rather than crash on ``np.asarray(str_col, dtype=float64)``."""
         X, y = _kitchen_sink(seed=HEADLINE_SEED)
         X_tr, y_tr, _, _ = _train_holdout_split(X, y, seed=HEADLINE_SEED)
         m = _make_mrmr(**_all_fe_kwargs())
@@ -274,10 +248,7 @@ class TestRecipeCountParity:
 
 
 class TestFitTimeBudgetMultiSeed:
-    """Layer 35's TestFitTimeBudget pins seed=42 only. Layer 39 extends
-    the budget pin to 3 seeds and bounds the p95, not just the worst
-    of one.
-    """
+    """Layer 35's TestFitTimeBudget pins seed=42 only. Layer 39 extends the budget pin to 3 seeds and bounds the p95, not just the worst of one."""
 
     def test_p95_fit_time_under_30s_3_seeds(self):
         """P95 fit time under 30s 3 seeds."""
@@ -303,12 +274,8 @@ class TestFitTimeBudgetMultiSeed:
 
 
 class TestMemoryBound:
-    """Peak RSS DELTA (not absolute -- absolute pollutes from imports,
-    JIT warmup, BLAS pools) during a single all-FE fit on the
-    kitchen-sink must stay under 500MB. Probe baseline: ~21MB peak
-    delta on seed=42 dev hw, so 500MB is a wide safety margin against
-    silent allocation regressions (kfold OOF arrays, MI bin
-    explosion).
+    """Peak RSS DELTA (not absolute -- absolute pollutes from imports, JIT warmup, BLAS pools) during a single all-FE fit on the kitchen-sink must stay under 500MB.
+    Probe baseline: ~21MB peak delta on seed=42 dev hw, so 500MB is a wide safety margin against silent allocation regressions (kfold OOF arrays, MI bin explosion).
     """
 
     def test_peak_rss_delta_under_500mb(self):
@@ -335,9 +302,8 @@ def _discover_prior_layer_modules():
     relocated themed consolidation subpackages (``test_biz_value_mrmr_<theme>/test_*.py``).
     """
     here = Path(__file__).parent
-    # Derive the dotted package prefix from THIS module so the roster survives the test-tree restructure
-    # (these layer modules now live under ``tests.feature_selection.mrmr`` -- a hard-coded
-    # ``tests.feature_selection`` prefix dropped the ``.mrmr`` segment and every prior-layer import 404'd).
+    # Derive the dotted package prefix from THIS module so the roster survives the test-tree restructure (these layer modules now live under
+    # ``tests.feature_selection.mrmr`` -- a hard-coded ``tests.feature_selection`` prefix dropped the ``.mrmr`` segment and every prior-layer import 404'd).
     pkg = __package__ or "tests.feature_selection.mrmr"
     out = []
     for p in sorted(here.glob("test_biz_value_mrmr_layer*.py")):
@@ -346,9 +312,8 @@ def _discover_prior_layer_modules():
             continue
         mod_name = f"{pkg}.{p.stem}"
         out.append((mod_name, p, mod_name))
-    # Themed-subpackage submodules are imported once each; a submodule named ``test_layer<N>.py``
-    # carries its original layer number in the FILENAME, used only to label the parametrize id with
-    # per-layer granularity (no source text is read).
+    # Themed-subpackage submodules are imported once each; a submodule named ``test_layer<N>.py`` carries its original layer number in the FILENAME, used only to
+    # label the parametrize id with per-layer granularity (no source text is read).
     for p in sorted(here.glob("test_biz_value_mrmr_*/test_*.py")):
         mod_name = f"{pkg}.{p.parent.name}.{p.stem}"
         fm = re.match(r"test_layer(\d+)\.py$", p.name)
@@ -363,16 +328,13 @@ _LAYER_MODULES = _discover_prior_layer_modules()
 
 
 class TestPriorLayerImportSmoke:
-    """Every Layer N test module from N=6..38 must import cleanly under
-    the current prod codebase. Catches the "Layer N+1 renamed a public
-    param, Layer N-3 import line fails silently and pytest collected 0
-    items" failure mode (which masquerades as a pass in CI).
+    """Every Layer N test module from N=6..38 must import cleanly under the current prod codebase. Catches the "Layer N+1 renamed a public param, Layer N-3 import line
+    fails silently and pytest collected 0 items" failure mode (which masquerades as a pass in CI).
     """
 
     @pytest.mark.parametrize("mod_name,path", [(m, p) for m, p, _ in _LAYER_MODULES], ids=[i for _, _, i in _LAYER_MODULES])
     def test_prior_layer_module_imports(self, mod_name, path):
-        # Force a fresh import so a previously-imported (and possibly
-        # stale) cached module does not mask a current breakage. Snapshot
+        # Force a fresh import so a previously-imported (and possibly stale) cached module does not mask a current breakage. Snapshot
         # + restore the entry so we don't leave a rebound module behind
         # for sibling tests (per CLAUDE.md test-pollution rule).
         """Prior layer module imports."""
@@ -396,12 +358,9 @@ class TestPriorLayerImportSmoke:
 
 
 class TestPriorLayerRosterSize:
-    """The biz_value roster has grown to 38 layers (Layer 6..38 +
-    extreme/hard_cases/multiway_synergy/quality_metrics/ultra).
-    Layer 39's regression contract presumes at least 33 layer modules
-    are present at glob time. A regression that deletes one (or
-    relocates the test file) trips this smoke before the more
-    expensive import-smoke fans out.
+    """The biz_value roster has grown to 38 layers (Layer 6..38 + extreme/hard_cases/multiway_synergy/quality_metrics/ultra). Layer 39's regression contract presumes
+    at least 33 layer modules are present at glob time. A regression that deletes one (or relocates the test file) trips this smoke before the more expensive
+    import-smoke fans out.
     """
 
     def test_at_least_33_prior_layer_modules_discoverable(self):

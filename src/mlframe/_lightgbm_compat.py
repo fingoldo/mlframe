@@ -1,12 +1,10 @@
 """Backport of LightGBM 4.7's ``feature_names_in_`` fix to LightGBM 4.5 / 4.6.
 
-On 4.5 / 4.6 ``LGBMModel.feature_names_in_`` always returns names, even for a model fitted on a numpy array (LightGBM's
-auto names ``Column_0..Column_{n-1}``). scikit-learn then treats every such model as "fitted with feature names" and
-every numpy ``predict`` prints "X does not have valid feature names, but LGBMRegressor was fitted with feature names" --
-a false warning that fires from every numpy fit/predict pair (the composite-discovery probes, the achievable-ceiling
-precheck, ...). 4.7 raises ``AttributeError`` when the training data had no names; this applies the same rule on
-4.5 / 4.6, where the only trace left of "no names given" is the exact auto-name sequence. The genuine warning (fitted on
-a DataFrame, predicted on numpy) is untouched.
+On 4.5 / 4.6 ``LGBMModel.feature_names_in_`` always returns names, even for a model fitted on a numpy array (LightGBM's auto names ``Column_0..Column_{n-1}``).
+scikit-learn then treats every such model as "fitted with feature names" and every numpy ``predict`` prints "X does not have valid feature names, but
+LGBMRegressor was fitted with feature names" -- a false warning that fires from every numpy fit/predict pair (the composite-discovery probes, the
+achievable-ceiling precheck, ...). 4.7 raises ``AttributeError`` when the training data had no names; this applies the same rule on 4.5 / 4.6, where the only
+trace left of "no names given" is the exact auto-name sequence. The genuine warning (fitted on a DataFrame, predicted on numpy) is untouched.
 
 lightgbm is imported lazily across mlframe, so the patch is applied by a meta-path hook the moment ``lightgbm.sklearn``
 is imported (or at once when it already is). The hook costs nothing until then and removes itself after firing.
@@ -60,8 +58,7 @@ def patch_lgbm_model_class(cls: type) -> bool:
             )
         return names
 
-    # Marker attribute on the function object and a property installed on the class: both are dynamic by
-    # design, and neither shape is expressible in an annotation.
+    # Marker attribute on the function object and a property installed on the class: both are dynamic by design, and neither shape is expressible in an annotation.
     feature_names_in_._mlframe_backport = True  # type: ignore[attr-defined]
     cls.feature_names_in_ = property(feature_names_in_, prop.fset, prop.fdel, prop.__doc__)  # type: ignore[attr-defined]  # installing a property on a third-party class is dynamic by design
     return True
@@ -69,8 +66,7 @@ def patch_lgbm_model_class(cls: type) -> bool:
 
 def _apply(sklearn_module: Any) -> None:
     """Patch ``lightgbm.sklearn.LGBMModel`` when the installed LightGBM needs it."""
-    # Read from the distribution metadata: this runs while ``lightgbm/__init__`` is still executing, before its
-    # ``__version__`` is guaranteed to be set.
+    # Read from the distribution metadata: this runs while ``lightgbm/__init__`` is still executing, before its ``__version__`` is guaranteed to be set.
     if needs_backport(importlib.metadata.version("lightgbm")):
         patch_lgbm_model_class(sklearn_module.LGBMModel)
     # ``lightgbm/__init__`` imports ``basic`` before ``sklearn``, so the native classes are loaded by now. Unconditional on

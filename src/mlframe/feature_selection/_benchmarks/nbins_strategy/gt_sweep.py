@@ -18,19 +18,17 @@ import numpy as np
 import pandas as pd
 
 from mlframe.feature_engineering._safe_ratio import safe_div
+from mlframe.feature_selection._legacy_fe_off import LEGACY_FE_OFF
 
 logger = logging.getLogger(__name__)
 
 # -----------------------------------------------------------------------------
 # Ground-truth MRMR recall/precision/F1 harness.
 #
-# The RMSE bench above measures binning quality in isolation (one column, one
-# OOS-MSE fit). It does NOT tell us whether a binning method's per-column edge
-# quality actually changes what MRMR.fit() SELECTS on a multi-column problem
-# with known relevant / redundant / irrelevant roles -- MRMR's own MI-based
-# relevance gate and Fleuret-style conditional-MI redundancy check could easily
-# absorb or amplify a binning difference. This section runs the real MRMR
-# estimator (``mrmr._mrmr_class.MRMR.fit``), not an isolated column fit.
+# The RMSE bench above measures binning quality in isolation (one column, one OOS-MSE fit). It does NOT tell us whether a binning method's per-column edge quality
+# actually changes what MRMR.fit() SELECTS on a multi-column problem with known relevant / redundant / irrelevant roles -- MRMR's own MI-based relevance gate and
+# Fleuret-style conditional-MI redundancy check could easily absorb or amplify a binning difference. This section runs the real MRMR estimator
+# (``mrmr._mrmr_class.MRMR.fit``), not an isolated column fit.
 # -----------------------------------------------------------------------------
 
 
@@ -46,13 +44,11 @@ class MulticolumnGT:
 
 
 def scen_multicolumn(n: int, n_relevant: int, n_irrelevant: int, n_redundant: int, seed: int = 0):
-    """Multi-column synthetic with KNOWN ground truth, deliberately non-uniform: relevant columns
-    alternate continuous-at-varying-scale / uniform / low-card categorical-coded / high-card
-    categorical-coded; irrelevant columns are pure noise in the same style mix; redundant columns
-    are derived from a relevant column via one of 3 transforms (additive-noise, affine, signed-log)
-    at a randomized correlation strength so the redundant SET has varied correlation structure, not
-    one fixed rho. ~30% of columns get NaNs injected (1-15% of rows) to stress the real NaN contract.
-    Returns (X: pd.DataFrame, y: np.ndarray, gt: MulticolumnGT)."""
+    """Multi-column synthetic with KNOWN ground truth, deliberately non-uniform: relevant columns alternate continuous-at-varying-scale / uniform / low-card
+    categorical-coded / high-card categorical-coded; irrelevant columns are pure noise in the same style mix; redundant columns are derived from a relevant column
+    via one of 3 transforms (additive-noise, affine, signed-log) at a randomized correlation strength so the redundant SET has varied correlation structure, not one
+    fixed rho. ~30% of columns get NaNs injected (1-15% of rows) to stress the real NaN contract. Returns (X: pd.DataFrame, y: np.ndarray, gt: MulticolumnGT).
+    """
     rng = np.random.default_rng(seed)
     relevant_names = [f"rel_{i}" for i in range(n_relevant)]
     relevant_data: dict = {}
@@ -130,13 +126,11 @@ _WELLBORE_DATA_PATH = r"C:\Users\Admin\Machine learning\data\Competitions\ROGII 
 
 
 def scen_wellbore100k(n_relevant: int, n_redundant: int, seed: int = 0, n: int = 100_000):
-    """Real-data ground-truth scenario: the IRRELEVANT/noise pool is REAL wellbore log columns
-    (real distributions, scales, cross-correlations, missingness patterns -- not synthesized), while
-    the RELEVANT signal is purely synthetic columns injected on top with a KNOWN effect on ``y``.
-    Ground truth stays exact (the real columns carry no synthetic signal by construction) while the
-    noise/redundancy structure is realistic rather than idealized i.i.d. synthetic noise. Falls back
-    to a warning + smaller synthetic-noise-only frame if the wellbore parquet isn't available on
-    this machine (keeps the harness runnable off this specific dataset, at reduced realism).
+    """Real-data ground-truth scenario: the IRRELEVANT/noise pool is REAL wellbore log columns (real distributions, scales, cross-correlations, missingness patterns --
+    not synthesized), while the RELEVANT signal is purely synthetic columns injected on top with a KNOWN effect on ``y``. Ground truth stays exact (the real columns
+    carry no synthetic signal by construction) while the noise/redundancy structure is realistic rather than idealized i.i.d. synthetic noise. Falls back to a
+    warning + smaller synthetic-noise-only frame if the wellbore parquet isn't available on this machine (keeps the harness runnable off this specific dataset, at
+    reduced realism).
 
     Returns ``(X, y, gt)`` in the same ``MulticolumnGT`` contract as ``scen_multicolumn``.
     """
@@ -227,27 +221,29 @@ MRMR_BINNING_METHODS: "dict[str, dict]" = {
     "mah_sci": {"binning_scheme": "mah"},  # demoted (AccuracyWarning), kept in for the same reason as knuth above
 }
 
-# Kept off/minimal so the harness measures the BINNING method's effect on selection, not FE/cluster-
-# aggregate machinery layered on top; ``use_simple_mode=False`` (the MRMR default) is kept ON because
-# disabling it skips the conditional-MI redundancy check entirely, which would make the redundant-
-# column false-positive-rate metric meaningless (everything redundant would pass through unchecked).
+# Kept off/minimal so the harness measures the BINNING method's effect on selection, not FE/cluster-aggregate machinery layered on top; ``use_simple_mode=False``
+# (the MRMR default) is kept ON because disabling it skips the conditional-MI redundancy check entirely, which would make the redundant-column false-positive-rate
+# metric meaningless (everything redundant would pass through unchecked).
+# The families that turned on with MRMR's all-families default are pinned off: a random Fourier block over every column (MI 0.85 against 0.32 for each planted column at 800 rows)
+# took the whole selection, so no original column was left to score the binning method on.
 _MRMR_HARNESS_FIXED_KWARGS = dict(
+    **LEGACY_FE_OFF,
     cluster_aggregate_enable=False,
     dcd_enable=False,
     fe_unary_preset="minimal",
     fe_binary_preset="minimal",
-    fe_max_steps=1,
+    # Off: a single FE step also runs the extra families (random Fourier features, rank-gauss), and on an 800-row signal scenario five random-feature columns of
+    # rel_0, rel_1 and the noise replaced both raws (as good out of fold, 0.866 against 0.870 linear CV R2), which read as zero recall and no downstream score.
+    fe_max_steps=0,
     verbose=0,
     n_jobs=1,
 )
 
 
 def run_mrmr_selection(X: pd.DataFrame, y: np.ndarray, method: str, random_seed: int = 0):
-    """Fit the real ``mrmr._mrmr_class.MRMR`` (not an isolated column-level binning call) with the
-    given binning method wired in, and return the set of ORIGINAL (non-engineered) column names it
-    selected. Engineered/composite feature names from FE are excluded from the returned set (FE is
-    held at 'minimal' + 1 step precisely so it stays a minor factor, not the object under test) --
-    they are neither counted as a ground-truth hit nor a false positive."""
+    """Fit the real ``mrmr._mrmr_class.MRMR`` (not an isolated column-level binning call) with the given binning method wired in, and return the set of ORIGINAL
+    (non-engineered) column names it selected. Engineered/composite feature names from FE are excluded from the returned set (FE is off
+    so the binning method, not FE, is the object under test) -- they are neither counted as a ground-truth hit nor a false positive."""
     from typing import Any
 
     from mlframe.feature_selection.filters.mrmr import MRMR
@@ -293,12 +289,10 @@ def _prf(selected: set, gt: MulticolumnGT) -> tuple:
 
 @dataclass
 class DownstreamQuality:
-    """Downstream model-quality metrics computed on the SELECTED columns only -- answers "how well
-    does a simple linear model do vs a powerful nonlinear (CatBoost) model on what got selected",
-    a real accuracy signal beyond pure column-identity recall/precision. RMSE (not R2 -- R2 is a
-    normalized, harder-to-compare-across-scenarios restatement of the same MSE) for the regression
-    target; logloss (not AUC -- AUC ignores calibration and is threshold-free in a way that hides
-    a model being confidently wrong) for a binarized (>median) version of the same target."""
+    """Downstream model-quality metrics computed on the SELECTED columns only -- answers "how well does a simple linear model do vs a powerful nonlinear (CatBoost)
+    model on what got selected", a real accuracy signal beyond pure column-identity recall/precision. RMSE (not R2 -- R2 is a normalized,
+    harder-to-compare-across-scenarios restatement of the same MSE) for the regression target; logloss (not AUC -- AUC ignores calibration and is threshold-free in
+    a way that hides a model being confidently wrong) for a binarized (>median) version of the same target."""
 
     linear_rmse: float = float("nan")
     catboost_rmse: float = float("nan")
@@ -310,10 +304,9 @@ class DownstreamQuality:
 
 
 def _downstream_quality(X: pd.DataFrame, y: np.ndarray, selected: set, gt: MulticolumnGT, seed: int) -> DownstreamQuality:
-    """Fit a linear model and CatBoost on the SELECTED columns (median-imputed + standardized for
-    the linear model via an explicit Pipeline; raw + native NaN/categorical handling for CatBoost),
-    score both regression (RMSE) and classification (logloss on a >median binarization of y) on a
-    held-out 25% split. Returns all-NaN metrics (not a raise) when nothing was selected."""
+    """Fit a linear model and CatBoost on the SELECTED columns (median-imputed + standardized for the linear model via an explicit Pipeline; raw + native
+    NaN/categorical handling for CatBoost), score both regression (RMSE) and classification (logloss on a >median binarization of y) on a held-out 25% split.
+    Returns all-NaN metrics (not a raise) when nothing was selected."""
     t0 = time.perf_counter()
     result = DownstreamQuality()
     cols = [c for c in X.columns if c in selected]
@@ -329,12 +322,10 @@ def _downstream_quality(X: pd.DataFrame, y: np.ndarray, selected: set, gt: Multi
     test_idx, train_idx = perm[:n_test], perm[n_test:]
     X_train, X_test = Xs.iloc[train_idx], Xs.iloc[test_idx]
     # CatBoost requires cat_features columns to be int/string dtype (real-number float64 raises
-    # CatBoostError: "cat_features must be integer or string ... NaN values should be converted to
-    # string") -- our synthetic categorical columns are stored as float64 codes like every other
-    # numeric column, so build a CatBoost-only view with those columns stringified. A LITERAL
-    # np.nan still raises the SAME error even in an object-dtype column (verified: "bad object for
-    # id: nan" / "NaN values should be converted to string") -- CatBoost wants missingness in a
-    # categorical column represented as its OWN string sentinel, not a float NaN passthrough.
+    # CatBoostError: "cat_features must be integer or string ... NaN values should be converted to string") -- our synthetic categorical columns are stored as float64
+    # codes like every other numeric column, so build a CatBoost-only view with those columns stringified. A LITERAL np.nan still raises the SAME error even in an
+    # object-dtype column (verified: "bad object for id: nan" / "NaN values should be converted to string") -- CatBoost wants missingness in a categorical column
+    # represented as its OWN string sentinel, not a float NaN passthrough.
     X_train_cb, X_test_cb = X_train.copy(), X_test.copy()
     for c in cat_cols:
         X_train_cb[c] = X_train_cb[c].map(lambda v: str(int(v)) if pd.notna(v) else "__missing__")
@@ -410,8 +401,7 @@ def _append_jsonl_result(path: str, result) -> None:
 def load_jsonl_results(path: str) -> list:
     """Read back a checkpoint written by ``_append_jsonl_result`` as ``MrmrGTResult`` objects.
 
-    A trailing partial line (the sweep was killed mid-write) is skipped rather than raising, so a
-    checkpoint is always readable up to the last COMPLETE step.
+    A trailing partial line (the sweep was killed mid-write) is skipped rather than raising, so a checkpoint is always readable up to the last COMPLETE step.
     """
     import orjson
 
@@ -426,8 +416,16 @@ def load_jsonl_results(path: str) -> list:
             except orjson.JSONDecodeError:
                 continue  # truncated final line from an interrupted sweep
             dq = payload.pop("downstream", None)
-            out.append(MrmrGTResult(**payload, downstream=DownstreamQuality(**dq) if dq else DownstreamQuality()))
+            out.append(MrmrGTResult(**_nan_back(MrmrGTResult, payload), downstream=DownstreamQuality(**_nan_back(DownstreamQuality, dq)) if dq else DownstreamQuality()))
     return out
+
+
+def _nan_back(cls, payload: dict) -> dict:
+    """``payload`` with the ``None`` of every float field of ``cls`` turned back into NaN: orjson writes NaN as ``null``."""
+    import dataclasses
+
+    floats = {f.name for f in dataclasses.fields(cls) if isinstance(f.default, float)}
+    return {k: (float("nan") if v is None and k in floats else v) for k, v in payload.items()}
 
 def run_mrmr_gt_config(n: int, n_relevant: int, n_irrelevant: int, n_redundant: int, methods, seeds, config_label: str, compute_downstream: bool = True, checkpoint_path: str | None = None) -> list:
     results = []
@@ -452,9 +450,8 @@ def run_mrmr_gt_config(n: int, n_relevant: int, n_irrelevant: int, n_redundant: 
 
 
 def run_mrmr_gt_wellbore_config(n_relevant: int, n_redundant: int, methods, seeds, config_label: str, n: int = 100_000, compute_downstream: bool = True) -> list:
-    """Same result contract as ``run_mrmr_gt_config``, but scored on ``scen_wellbore100k`` (real
-    wellbore log columns as the noise/redundancy pool, synthetic injected signal) instead of the
-    fully-synthetic ``scen_multicolumn``."""
+    """Same result contract as ``run_mrmr_gt_config``, but scored on ``scen_wellbore100k`` (real wellbore log columns as the noise/redundancy pool, synthetic injected
+    signal) instead of the fully-synthetic ``scen_multicolumn``."""
     results = []
     for seed in seeds:
         X, y, gt = scen_wellbore100k(n_relevant, n_redundant, seed=seed, n=n)
@@ -474,10 +471,9 @@ def run_mrmr_gt_wellbore_config(n_relevant: int, n_redundant: int, methods, seed
     return results
 
 
-# Representative subset for the fast (pytest-collected) sweep -- the 3 original methods plus
-# A representative 5-of-15 subset to keep fast_subset's wall-time budget -- the legacy fixed-quantile
-# baseline, both fayyad_irani in-sample variants, the OOS-validated variant, and one formula+placement
-# combo (freedman_diaconis_uniform). The remaining methods are exercised only in run_mrmr_full_sweep.
+# Representative subset for the fast (pytest-collected) sweep -- the 3 original methods plus A representative 5-of-15 subset to keep fast_subset's wall-time
+# budget -- the legacy fixed-quantile baseline, both fayyad_irani in-sample variants, the OOS-validated variant, and one formula+placement combo
+# (freedman_diaconis_uniform). The remaining methods are exercised only in run_mrmr_full_sweep.
 _MRMR_FAST_SUBSET_METHODS = (
     "legacy_fixed_quantile10", "fayyad_irani_fast", "fayyad_irani_insample_validated",
     "fayyad_irani_oos_validated", "freedman_diaconis_uniform",
@@ -485,9 +481,8 @@ _MRMR_FAST_SUBSET_METHODS = (
 
 
 def run_mrmr_fast_subset() -> list:
-    """Small-n, few-seed MRMR ground-truth sweep -- a few seconds total. Used by the pytest fast
-    test. Covers 2/4/8 relevant columns (16 is exercised only in ``run_mrmr_full_sweep``, it needs a
-    bigger n to keep any signal detectable through the noise floor at this row count)."""
+    """Small-n, few-seed MRMR ground-truth sweep -- a few seconds total. Used by the pytest fast test. Covers 2/4/8 relevant columns (16 is exercised only in
+    ``run_mrmr_full_sweep``, it needs a bigger n to keep any signal detectable through the noise floor at this row count)."""
     results = []
     for n_relevant in (2, 4, 8):
         results.extend(
@@ -525,10 +520,9 @@ def run_mrmr_full_sweep() -> list:
 
 
 def print_mrmr_gt_report(results: list) -> None:
-    """Report per (config, method): recall/precision/fpr/F1 as before, PLUS the absolute counts
-    behind recall ("n_relevant_hit/n_relevant") and total-selected fraction ("n_selected/n_total_cols")
-    the raw percentages hide, PLUS fit wall-time and downstream linear-vs-CatBoost RMSE/logloss
-    (with the sign of the gap: negative = CatBoost wins) when ``compute_downstream=True`` was used."""
+    """Report per (config, method): recall/precision/fpr/F1 as before, PLUS the absolute counts behind recall ("n_relevant_hit/n_relevant") and total-selected fraction
+    ("n_selected/n_total_cols") the raw percentages hide, PLUS fit wall-time and downstream linear-vs-CatBoost RMSE/logloss (with the sign of the gap: negative =
+    CatBoost wins) when ``compute_downstream=True`` was used."""
     from collections import defaultdict
 
     by_key: dict = defaultdict(list)

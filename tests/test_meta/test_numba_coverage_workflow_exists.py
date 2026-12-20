@@ -69,16 +69,14 @@ def test_numba_coverage_workflow_collects_coverage() -> None:
 
 
 def test_numba_coverage_workflow_nightly_gate_is_intentionally_on() -> None:
-    """F6 (audits/full_audit_2026-07-21/x_cicd_dependencies.md), re-enabled: the job's `if:` gate used
-    to be `inputs.run` alone, which is falsy on EVERY schedule trigger regardless of the declared
-    `workflow_dispatch` default -- so the nightly cron fired the workflow shell every night but the job
-    body never actually ran, and GitHub's workflow-level badge rendered that permanent 'skipped' as a
-    misleading red 'failing' pill. Re-enabled: the gate is now `github.event_name != 'workflow_dispatch'
+    """F6 (audits/full_audit_2026-07-21/x_cicd_dependencies.md), re-enabled: the job's `if:` gate used to be `inputs.run` alone, which is falsy on EVERY schedule
+    trigger regardless of the declared `workflow_dispatch` default -- so the nightly cron fired the workflow shell every night but the job body never actually ran,
+    and GitHub's workflow-level badge rendered that permanent 'skipped' as a misleading red 'failing' pill. Re-enabled: the gate is now `github.event_name !=
+    'workflow_dispatch'
     || inputs.run`, so the schedule leg runs for real; `workflow_dispatch`'s `run` input still lets a
-    manual invocation opt OUT without touching the cron itself. Pin the actual gate expression and the
-    `default: true` explicitly so a future accidental narrowing back to the old always-skip pattern (e.g.
-    if Actions-minutes budget needs relief again) is a visible, intentional test change -- not silent
-    drift either direction."""
+    manual invocation opt OUT without touching the cron itself. Pin the actual gate expression and the `default: true` explicitly so a future accidental narrowing
+    back to the old always-skip pattern (e.g. if Actions-minutes budget needs relief again) is a visible, intentional test change -- not silent drift either
+    direction."""
     text = _workflow_text()
     assert (
         "github.event_name != 'workflow_dispatch' || inputs.run" in text

@@ -28,12 +28,9 @@ from mlframe.training.neural._muon_optimizer import (
 
 def test_newton_schulz_returns_approximate_orthogonal():
     """Newton-Schulz output should be approximately orthogonal:
-    U U^T ~ I. Keller Jordan's 5-iteration quintic with hand-tuned
-    coefficients (a, b, c) = (3.4445, -4.7750, 2.0315) is APPROXIMATE
-    (designed for fp32/bf16 GEMM speed, not exact orthogonality);
-    tolerance is generous on purpose. The test mainly catches the
-    DEGENERATE case where Newton-Schulz returns NaN / zeros / the
-    raw input."""
+    U U^T ~ I. Keller Jordan's 5-iteration quintic with hand-tuned coefficients (a, b, c) = (3.4445, -4.7750, 2.0315) is APPROXIMATE (designed for fp32/bf16 GEMM
+    speed, not exact orthogonality); tolerance is generous on purpose. The test mainly catches the DEGENERATE case where Newton-Schulz returns NaN / zeros / the raw
+    input."""
     torch.manual_seed(0)
     G = torch.randn(16, 16) * 0.5
     U = _zeropower_via_newtonschulz5(G, steps=5)
@@ -62,8 +59,7 @@ def test_muon_step_updates_2d_params():
 
 
 def test_muon_rejects_1d_params():
-    """Muon on a 1D param (bias / BN gamma) must raise — use the
-    hybrid instead."""
+    """Muon on a 1D param (bias / BN gamma) must raise — use the hybrid instead."""
     bias = nn.Parameter(torch.randn(8))
     opt = Muon([bias], lr=0.1)
     bias.grad = torch.randn(8)
@@ -88,8 +84,7 @@ def test_muon_adamw_hybrid_routes_by_param_shape():
 
 
 def test_muon_adamw_hybrid_step_updates_both_groups():
-    """One hybrid step decreases loss on a tiny MLP with both 2D and
-    1D parameters (BN gammas)."""
+    """One hybrid step decreases loss on a tiny MLP with both 2D and 1D parameters (BN gammas)."""
     torch.manual_seed(0)
     net = nn.Sequential(
         nn.Linear(8, 16),
@@ -110,9 +105,7 @@ def test_muon_adamw_hybrid_step_updates_both_groups():
 
 
 def test_muon_adamw_hybrid_integration_with_lightning_module():
-    """End-to-end: pass MuonAdamWHybrid as the optimizer to MLPTorchModel
-    via PytorchLightningRegressor. Fit + predict must complete and
-    produce finite predictions."""
+    """End-to-end: pass MuonAdamWHybrid as the optimizer to MLPTorchModel via PytorchLightningRegressor. Fit + predict must complete and produce finite predictions."""
     X, y = make_regression(n_samples=160, n_features=5, noise=0.1, random_state=0)
     X = X.astype(np.float32)
     y = y.astype(np.float32)

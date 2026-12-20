@@ -1,8 +1,7 @@
 """Tests for the benchmark's chart specs.
 
-Charts are checked as data, not as pixels: the spec is the contract both renderers consume, so asserting on
-it catches the mistakes that matter (a bar coloured against its sign, an interval that vanished, a series
-count that outgrew the validated palette) without pinning anything to a rendering backend.
+Charts are checked as data, not as pixels: the spec is the contract both renderers consume, so asserting on it catches the mistakes that matter (a bar coloured
+against its sign, an interval that vanished, a series count that outgrew the validated palette) without pinning anything to a rendering backend.
 """
 
 from __future__ import annotations

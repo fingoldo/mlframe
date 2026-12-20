@@ -1,8 +1,7 @@
 """``score_pair_mi``'s plug-in estimator, and the absence of the dormant unique-y cache that used to wrap it.
 
-``score_pair_mi`` / ``_score_plug_in`` have no caller in the per-pair MRMR loop, so the id(y)-keyed LRU that once
-memoised ``np.unique(y)`` for them could never register a hit; it is gone, and the estimator calls ``np.unique``
-directly.
+``score_pair_mi`` / ``_score_plug_in`` have no caller in the per-pair MRMR loop, so the id(y)-keyed LRU that once memoised ``np.unique(y)`` for them could never
+register a hit; it is gone, and the estimator calls ``np.unique`` directly.
 """
 
 import numpy as np

@@ -45,10 +45,8 @@ logger = logging.getLogger(__name__)
 def _detect_interactive_mode() -> bool:
     """Detect IPython/REPL session once at module import.
 
-    Probing on every suite invocation was wasted work: the environment doesn't switch
-    between interactive and non-interactive between back-to-back calls in the same
-    process. Cached so the kaleido / cal-plot short-circuit check is a constant-time
-    attribute read.
+    Probing on every suite invocation was wasted work: the environment doesn't switch between interactive and non-interactive between back-to-back calls in the same
+    process. Cached so the kaleido / cal-plot short-circuit check is a constant-time attribute read.
     """
     try:
         return bool(__IPYTHON__)  # type: ignore[name-defined]
@@ -63,11 +61,10 @@ _MLFRAME_INTERACTIVE = _detect_interactive_mode()
 def _heavy_libs_needed(mlframe_models, recurrent_models, reporting_config) -> bool:
     """True when this run will actually reach the neural / SHAP import stack.
 
-    The prewarm imports lightning, which pulls torchmetrics -> transformers -> a ``find_spec("tensorflow")``
-    probe, and separately shap. A production fit with ``mlframe_models=['cb']`` spent 382.73s on that for
-    models it never builds. Any recurrent model, any neural tag in the model list, or SHAP being enabled
-    means the cost is real work rather than waste; an unreadable config answers True, because paying the
-    import needlessly is a slow run while skipping it wrongly is a slow first fit plus a confusing profile.
+    The prewarm imports lightning, which pulls torchmetrics -> transformers -> a ``find_spec("tensorflow")`` probe, and separately shap. A production fit with
+    ``mlframe_models=['cb']`` spent 382.73s on that for models it never builds. Any recurrent model, any neural tag in the model list, or SHAP being enabled means
+    the cost is real work rather than waste; an unreadable config answers True, because paying the import needlessly is a slow run while skipping it wrongly is a
+    slow first fit plus a confusing profile.
     """
     try:
         if recurrent_models:
@@ -124,16 +121,13 @@ def apply_composite_kill_switch(config: Any) -> Any:
 
 def _clear_catboost_pool_caches() -> None:
     """Drop the CatBoost train and val Pool caches (and their byte ledger) so a new suite never reuses a stale Pool."""
-    # Pool cache is keyed by id(df), and Python recycles object ids across independent suite
-    # invocations. Without this clear, suite N would see an id() collision against a Pool from
-    # suite N-1, fetch the stale Pool, and feed CatBoost stale binned data + stale labels.
-    # The cache is small and rebuilds cheaply, so per-suite reset is the safe default.
+    # Pool cache is keyed by id(df), and Python recycles object ids across independent suite invocations. Without this clear, suite N would see an id() collision
+    # against a Pool from suite N-1, fetch the stale Pool, and feed CatBoost stale binned data + stale labels. The cache is small and rebuilds cheaply, so per-suite
+    # reset is the safe default.
     #
-    # the train-side _CB_POOL_CACHE lives in mlframe.training._cb_pool, NOT
-    # in trainer.py. The pre-fix import resolved trainer._CB_POOL_CACHE (a DEAD stub at
-    # trainer.py:217 that nothing else reads or writes), called .clear() on an empty dict,
-    # and silently succeeded WITHOUT clearing the live cache. The val-side _CB_VAL_POOL_CACHE
-    # is re-exported from _predict_guards via trainer.py:71 and its clear was correct.
+    # the train-side _CB_POOL_CACHE lives in mlframe.training._cb_pool, NOT in trainer.py. The pre-fix import resolved trainer._CB_POOL_CACHE (a DEAD stub at
+    # trainer.py:217 that nothing else reads or writes), called .clear() on an empty dict, and silently succeeded WITHOUT clearing the live cache. The val-side
+    # _CB_VAL_POOL_CACHE is re-exported from _predict_guards via trainer.py:71 and its clear was correct.
     try:
         from mlframe.training.cb.shared import CB_POOL_CACHE as _CB_POOL_CACHE
         from mlframe.training.cb import POOL_CACHE_LOCK, reset_cache_bytes
@@ -143,8 +137,7 @@ def _clear_catboost_pool_caches() -> None:
             _CB_VAL_POOL_CACHE.clear()
             reset_cache_bytes()
     except (ImportError, AttributeError) as _cache_clear_err:
-        # Narrow: only the cases that mean "the cache module isn't importable / the symbol
-        # was renamed". Anything else (MemoryError, our own bug) should propagate so the
+        # Narrow: only the cases that mean "the cache module isn't importable / the symbol was renamed". Anything else (MemoryError, our own bug) should propagate so the
         # stale-Pool risk doesn't silently re-emerge as before.
         logger.warning(
             "CB Pool cache clear skipped: %s: %s. id()-recycle across suite calls " "may now feed stale binned data to CatBoost; investigate.",
@@ -191,16 +184,13 @@ def setup_configuration(
     # These get plumbed into the TrainingContext so dispatchers downstream (LTR ranker-suite, pre-pipeline builder, ensemble-builder) see the caller's intent.
     # Defaults match the public-API defaults in train_mlframe_models_suite so older call-sites that don't pass them explicitly preserve current behaviour.
     ranking_config: Any = None,
-    # use_mlframe_ensembles default aligned to True to match the public-API default in
-    # train_mlframe_models_suite (core/_main_train_suite.py). Prior default was False, which would have
-    # flipped behaviour for any caller of setup_configuration that omitted the kwarg.
-    # train_mlframe_models_suite currently always passes the value explicitly so the mismatch was dormant.
+    # use_mlframe_ensembles default aligned to True to match the public-API default in train_mlframe_models_suite (core/_main_train_suite.py). Prior default was
+    # False, which would have flipped behaviour for any caller of setup_configuration that omitted the kwarg. train_mlframe_models_suite currently always passes the
+    # value explicitly so the mismatch was dormant.
     use_mlframe_ensembles: bool = True,
     use_ordinary_models: bool = True,
-    # Same silently-dropped-kwarg bug class as ``verbose`` (fixed 7479b54): the public
-    # train_mlframe_models_suite accepts both of these but the value never reached ctx,
-    # so the per-target reads in _phase_train_one_target.py always saw
-    # the dataclass default ``None``. Threaded through here and assigned on ctx below.
+    # Same silently-dropped-kwarg bug class as ``verbose`` (fixed 7479b54): the public train_mlframe_models_suite accepts both of these but the value never reached
+    # ctx, so the per-target reads in _phase_train_one_target.py always saw the dataclass default ``None``. Threaded through here and assigned on ctx below.
     linear_model_config: Any = None,
     multilabel_dispatch_config: Any = None,
 ) -> TrainingContext:
@@ -224,10 +214,9 @@ def setup_configuration(
 
     _restore_cuda_visibility_for_a_new_suite()
 
-    # The PipelineCache RAM-budget fraction is handed to the cache instance (see ``_phase_train_one_target_body``),
-    # NOT exported to os.environ: publishing it process-globally, and only when unset, meant a second suite in the same
-    # process silently kept the first one's budget and two concurrent suites raced one variable. An operator's own
-    # MLFRAME_PIPELINE_CACHE_RAM_FRACTION / _BYTES_LIMIT still wins, inside ``_resolve_pipeline_cache_budget``.
+    # The PipelineCache RAM-budget fraction is handed to the cache instance (see ``_phase_train_one_target_body``), NOT exported to os.environ: publishing it
+    # process-globally, and only when unset, meant a second suite in the same process silently kept the first one's budget and two concurrent suites raced one
+    # variable. An operator's own MLFRAME_PIPELINE_CACHE_RAM_FRACTION / _BYTES_LIMIT still wins, inside ``_resolve_pipeline_cache_budget``.
 
     _flag_restores: list = []
     _residual_audit_prior = _flip_residual_audit(behavior_config, _flag_restores, _step_done)
@@ -281,25 +270,20 @@ def setup_configuration(
             conformal_config=conformal_config, regression_calibration_config=regression_calibration_config,
             composite_target_discovery_config=composite_target_discovery_config, linear_model_config=linear_model_config,
             multilabel_dispatch_config=multilabel_dispatch_config, ranking_config=ranking_config,
-            # Caller's verbose level. Without this the TrainingContext class default (1) was
-            # always used regardless of user-passed value, so every ``if ctx.verbose:`` block
-            # across phases fired even on verbose=0 runs (including the _phase_finalize.py:438
-            # plotly-import for kaleido telemetry, ~25ms cold-start). Fixed.
+            # Caller's verbose level. Without this the TrainingContext class default (1) was always used regardless of user-passed value, so every ``if ctx.verbose:`` block
+            # across phases fired even on verbose=0 runs (including the _phase_finalize.py:438 plotly-import for kaleido telemetry, ~25ms cold-start). Fixed.
             verbose=int(verbose) if verbose is not None else 1,
             use_mlframe_ensembles=use_mlframe_ensembles, use_ordinary_models=use_ordinary_models,
             **runtime_state,
         )
-        # TrainingContext is slots=True with no ``feature_handling_config`` slot. Stashing via ``ctx.artifacts`` is the only
-        # in-scope path; the FH consumer in ``_phase_train_one_target_helpers.py`` (``_maybe_run_feature_handling_apply``)
-        # already falls back to ``ctx.artifacts["feature_handling_config"]`` when ``getattr(ctx, "feature_handling_config",
-        # None)`` is unset, so the value stashed here is reachable end-to-end.
+        # TrainingContext is slots=True with no ``feature_handling_config`` slot. Stashing via ``ctx.artifacts`` is the only in-scope path; the FH consumer in
+        # ``_phase_train_one_target_helpers.py`` (``_maybe_run_feature_handling_apply``) already falls back to ``ctx.artifacts["feature_handling_config"]`` when
+        # ``getattr(ctx, "feature_handling_config", None)`` is unset, so the value stashed here is reachable end-to-end.
         if feature_handling_config is not None:
             ctx.artifacts["feature_handling_config"] = feature_handling_config
-        # Stash prior values of the process-wide overrides flipped above so _phase_finalize
-        # can restore them. Without this restore step, two back-to-back suite calls with
-        # different behavior_config.report_residual_audit values silently inherited the
-        # first call's setting (the leading "restored after the suite finishes" comment
-        # at the original set call was aspirational; no restore call site existed pre-fix).
+        # Stash prior values of the process-wide overrides flipped above so _phase_finalize can restore them. Without this restore step, two back-to-back suite calls with
+        # different behavior_config.report_residual_audit values silently inherited the first call's setting (the leading "restored after the suite finishes" comment at
+        # the original set call was aspirational; no restore call site existed pre-fix).
         ctx.artifacts["_process_flag_prior_residual_audit"] = _residual_audit_prior
         ctx.artifacts.update(_override_priors)
         if _plot_style_restore is not None:
@@ -314,10 +298,9 @@ def setup_configuration(
 class _SetupStepTimer:
     """Per-step timing log for ``setup_configuration``; call the instance with a label at the end of each step.
 
-    The user's observed 5-13 minute zero-CPU gap between the suite-start log and the cal-plot short-circuit log lives
-    entirely inside ``setup_configuration``. The likely candidates (matplotlib font cache rebuild, plotly lazy template fetch,
-    ``mlframe.training.evaluation`` first-import cascade, AV scan on each .pyc) are indistinguishable from outside; one timing
-    log per major step turns the black box into a labelled punch-list.
+    The user's observed 5-13 minute zero-CPU gap between the suite-start log and the cal-plot short-circuit log lives entirely inside ``setup_configuration``. The
+    likely candidates (matplotlib font cache rebuild, plotly lazy template fetch, ``mlframe.training.evaluation`` first-import cascade, AV scan on each .pyc) are
+    indistinguishable from outside; one timing log per major step turns the black box into a labelled punch-list.
 
     Opt-out: MLFRAME_SETUP_TIMING=0 (default ON; cost ~5 us per checkpoint via time.perf_counter, fully amortised at the first slow step).
     """
@@ -335,9 +318,8 @@ class _SetupStepTimer:
             return
         _now = time.perf_counter()
         _delta = _now - self._t_prev
-        # Promote to INFO when a step is genuinely slow (>= 2s) so the loud
-        # checkpoints surface in the prod log; quick steps stay at DEBUG to
-        # keep the suite-start banner uncluttered on fast hosts.
+        # Promote to INFO when a step is genuinely slow (>= 2s) so the loud checkpoints surface in the prod log; quick steps stay at DEBUG to keep the suite-start banner
+        # uncluttered on fast hosts.
         _lvl = logging.INFO if _delta >= 2.0 else logging.DEBUG
         logger.log(
             _lvl,
@@ -349,10 +331,8 @@ class _SetupStepTimer:
 
 def _flip_residual_audit(behavior_config: Any, _flag_restores: list, _step_done: Any) -> Any:
     """Flip the process-wide residual-audit flag from ``behavior_config``, register its undo, and return the prior value."""
-    # Module-level overrides for residual_audit + inline_display.
-    # Pre-fix the leading comment promised "restored after the suite finishes" but no restore
-    # call site existed anywhere -- the flag stayed flipped for the rest of the process and
-    # leaked into the next suite call that didn't override it. Snapshot prior values onto
+    # Module-level overrides for residual_audit + inline_display. Pre-fix the leading comment promised "restored after the suite finishes" but no restore call site
+    # existed anywhere -- the flag stayed flipped for the rest of the process and leaked into the next suite call that didn't override it. Snapshot prior values onto
     # transient locals, stash on ctx via artifacts (set below) so _phase_finalize can restore.
     from ..evaluation import (
         _set_residual_audit_enabled as _set_resid_audit,
@@ -361,13 +341,11 @@ def _flip_residual_audit(behavior_config: Any, _flag_restores: list, _step_done:
     _step_done("import mlframe.training.evaluation")
     _residual_audit_prior = _get_resid_audit()
     _set_resid_audit(getattr(behavior_config, "report_residual_audit", True))
-    # Every override below is process- or thread-wide, and the snapshot that lets ``_phase_finalize``
-    # put it back is only handed to ``ctx.artifacts`` at the end of this function - ctx does not exist
-    # yet at this point. Anything raising in between (a bad feature_handling_config, a chart-registry
-    # import failure, a validation error on a downstream config block) would therefore leave the flags
-    # flipped with no snapshot in existence for anyone to restore from, and in a test process that means
-    # every later test on this thread runs on a setting nobody in it chose. Since a caller that never
-    # receives a ctx can never restore them either, the flags are unwound here instead.
+    # Every override below is process- or thread-wide, and the snapshot that lets ``_phase_finalize`` put it back is only handed to ``ctx.artifacts`` at the end of
+    # this function - ctx does not exist yet at this point. Anything raising in between (a bad feature_handling_config, a chart-registry import failure, a validation
+    # error on a downstream config block) would therefore leave the flags flipped with no snapshot in existence for anyone to restore from, and in a test process that
+    # means every later test on this thread runs on a setting nobody in it chose. Since a caller that never receives a ctx can never restore them either, the flags
+    # are unwound here instead.
     _flag_restores.append(lambda _v=_residual_audit_prior: _set_resid_audit(_v))
     return _residual_audit_prior
 
@@ -378,10 +356,9 @@ def _flip_reporting_overrides(reporting_config: Any, _flag_restores: list) -> di
     Returns the ``ctx.artifacts`` entries holding each flipped override's prior value (only those whose prior was captured).
     """
     priors: dict[str, Any] = {}
-    # None = clear override (auto-detect via __IPYTHON__ / sys.ps1); True/False = explicit.
-    # Only import the renderers.save module when the caller actually set a non-None value.
-    # The import triggers the mlframe.reporting -> renderers chain (~12ms on cold-start)
-    # which is pure overhead on suites that never touch charts (plot_outputs='matplotlib[png]'
+    # None = clear override (auto-detect via __IPYTHON__ / sys.ps1); True/False = explicit. Only import the renderers.save module when the caller actually set a
+    # non-None value. The import triggers the mlframe.reporting -> renderers chain (~12ms on cold-start) which is pure overhead on suites that never touch charts
+    # (plot_outputs='matplotlib[png]'
     # + save_charts=False).
     _inline_display = getattr(reporting_config, "plot_inline_display", None)
     _inline_display_prior_set = False  # whether we successfully captured a prior to restore
@@ -437,13 +414,11 @@ def _prewarm_numba_kernels(
     reporting_config: Any,
 ) -> None:
     """Pre-warm numba kernels so the first call does not pay the JIT cold-start."""
-    # The feature-selection kernel set is by far the expensive half and is only worth compiling when
-    # feature selection will actually run: a CatBoost-only fit with no MRMR and no RFECV never calls one of
-    # those kernels, so warming them is pure wall time before any data is read.
+    # The feature-selection kernel set is by far the expensive half and is only worth compiling when feature selection will actually run: a CatBoost-only fit with no
+    # MRMR and no RFECV never calls one of those kernels, so warming them is pure wall time before any data is read.
     _fs_will_run = feature_selection_config.mrmr is not None or feature_selection_config.rfecv is not None
-    # The heavy-lib half (lightning -> torchmetrics -> transformers -> a tensorflow probe, plus shap) is worth
-    # importing only when this run will actually reach it. A production fit with mlframe_models=['cb'] spent
-    # 382.73s warming a neural stack it never touched. SHAP counts too: the trainer imports it when use_shap.
+    # The heavy-lib half (lightning -> torchmetrics -> transformers -> a tensorflow probe, plus shap) is worth importing only when this run will actually reach it. A
+    # production fit with mlframe_models=['cb'] spent 382.73s warming a neural stack it never touched. SHAP counts too: the trainer imports it when use_shap.
     _heavy_will_run = _heavy_libs_needed(mlframe_models, recurrent_models, reporting_config)
     # Feature-selection kernels are warmed whenever feature selection will run, not only with dummy baselines (audit 37-F21).
     if dummy_baselines_config.enabled or _fs_will_run:
@@ -460,10 +435,9 @@ def _log_dataset_reuse_capabilities() -> None:
     _dataset_reuse_caps = _detect_dataset_reuse_capabilities()
     logger.info("Dataset-reuse capabilities: %s", _dataset_reuse_caps)
     if not _dataset_reuse_caps.get("cb_pool_label_swap"):
-        # Name the method that is ACTUALLY missing. The old text said "set_label/set_weight not available"
-        # whenever the label-swap capability was off, which reads as both being absent -- and set_weight has
-        # shipped and been documented for years, so an operator checking the docs concluded mlframe was wrong.
-        # In CatBoost 1.2.10 set_weight exists and set_label does not; only the latter gates the swap.
+        # Name the method that is ACTUALLY missing. The old text said "set_label/set_weight not available" whenever the label-swap capability was off, which reads as both
+        # being absent -- and set_weight has shipped and been documented for years, so an operator checking the docs concluded mlframe was wrong. In CatBoost 1.2.10
+        # set_weight exists and set_label does not; only the latter gates the swap.
         _missing = [_name for _name, _key in (("set_label", "cb_pool_set_label"), ("set_weight", "cb_pool_set_weight")) if not _dataset_reuse_caps.get(_key)]
         logger.warning(
             "  CatBoost Pool.%s not available in this build (%s present) -- mlframe will rebuild the Pool "
@@ -484,10 +458,9 @@ def _build_runtime_state(
     models_dir = output_config.models_dir
     save_charts = output_config.save_charts
 
-    # Render-gating is a behavioral kill-switch, NOT a logging concern: a verbose=0 run with
-    # save_charts=False and a stale plot_file would otherwise render 100+ charts nobody sees
-    # (~60s wasted on 1M-row multiclass). Compute + mutate unconditionally; only the INFO lines
-    # below stay gated on verbose. Cached interactive flag doesn't switch between calls in-process.
+    # Render-gating is a behavioral kill-switch, NOT a logging concern: a verbose=0 run with save_charts=False and a stale plot_file would otherwise render 100+
+    # charts nobody sees (~60s wasted on 1M-row multiclass). Compute + mutate unconditionally; only the INFO lines below stay gated on verbose. Cached interactive
+    # flag doesn't switch between calls in-process.
     _is_interactive_logp = _MLFRAME_INTERACTIVE
     _short_circuit_active = (not _is_interactive_logp) and not save_charts
     if _short_circuit_active:
@@ -522,9 +495,8 @@ def _build_runtime_state(
     if mlframe_models is None:
         mlframe_models = ["cb", "lgb", "xgb", "mlp", "linear"]
 
-    # Strategy + tier-sort are suite-constants (depend only on mlframe_models, which never
-    # mutates after setup). Computing here avoids paying O(targets * pre_pipelines * models)
-    # get_strategy() calls inside the inner training loop.
+    # Strategy + tier-sort are suite-constants (depend only on mlframe_models, which never mutates after setup). Computing here avoids paying O(targets *
+    # pre_pipelines * models) get_strategy() calls inside the inner training loop.
     from ..strategies import get_strategy as _get_strategy
     from ..models import is_neural_model as _is_neural_model
     _strategy_by_model = {id(m): _get_strategy(m) for m in mlframe_models}
@@ -596,12 +568,10 @@ def _resolve_inline_display(_inline_display, _flag_restores, _inline_display_pri
 def _log_chart_locations(verbose, data_dir, save_charts, target_name, model_name, _short_circuit_active, _is_interactive_logp, reporting_config):
     """Log where the charts of this run are written."""
     if verbose:
-        # Must match ``_setup_helpers.setup_directories``, which writes charts to
-        # ``<data_dir>/charts/<target_name>/<model_name>/<target_type>/<cur_target_name>/`` (every segment
-        # slugified). The previous string named ``<data_dir>/<models_dir>/<model_name>`` -- the MODELS
-        # directory, unslugified, missing the target_name segment entirely -- so anyone who followed this
-        # log line looked in a directory charts are never written to and concluded rendering had failed.
-        # target_type / cur_target_name are only known inside the per-target loop, hence the trailing "...".
+        # Must match ``_setup_helpers.setup_directories``, which writes charts to ``<data_dir>/charts/<target_name>/<model_name>/<target_type>/<cur_target_name>/`` (every
+        # segment slugified). The previous string named ``<data_dir>/<models_dir>/<model_name>`` -- the MODELS directory, unslugified, missing the target_name segment
+        # entirely -- so anyone who followed this log line looked in a directory charts are never written to and concluded rendering had failed. target_type /
+        # cur_target_name are only known inside the per-target loop, hence the trailing "...".
         from mlframe.training.core._setup_helpers import slugify as _slugify
 
         _plot_dir = f"{data_dir}/charts/{_slugify(target_name)}/{_slugify(model_name)}/..." if data_dir and save_charts else "(no save)"
@@ -619,10 +589,9 @@ def _log_chart_locations(verbose, data_dir, save_charts, target_name, model_name
             )
         # getattr with a default cannot raise NameError, so the former try/except around it was dead (37-F40).
         _po = getattr(reporting_config, "plot_outputs", "") or ""
-        # Warn ONLY when the PLOTLY backend itself emits a kaleido raster (png/svg/pdf) -- NOT when the
-        # raster comes from matplotlib. The old ``"plotly" in _po and "png" in _po`` test false-fired on
-        # the DEFAULT ``plotly[html] + matplotlib[png]`` (html via plotly, png via matplotlib, ZERO
-        # kaleido), scaring operators into thinking kaleido dominated wall-time when it never ran.
+        # Warn ONLY when the PLOTLY backend itself emits a kaleido raster (png/svg/pdf) -- NOT when the raster comes from matplotlib. The old ``"plotly" in _po and "png"
+        # in _po`` test false-fired on the DEFAULT ``plotly[html] + matplotlib[png]`` (html via plotly, png via matplotlib, ZERO kaleido), scaring operators into thinking
+        # kaleido dominated wall-time when it never ran.
         _plotly_kaleido = False
         if save_charts and _po:
             try:

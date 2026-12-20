@@ -51,29 +51,19 @@ logger = logging.getLogger(__name__)
 
 
 def _extract_column_array(df: Any, col: str, rows: np.ndarray | None = None) -> np.ndarray:
-    """Pull a single column out as a 1-D float32 ndarray. Polars / pandas
-    only -- never materialise a whole-frame conversion.
+    """Pull a single column out as a 1-D float32 ndarray. Polars / pandas only -- never materialise a whole-frame conversion.
 
-    ``rows`` (optional integer index array): materialise ONLY those rows. The
-    screening / rerank callers keep a 20-100k sample of a 4M+ row column, so
-    pulling the full column first (``to_numpy()`` on a non-f32 dtype allocates
-    every row) then slicing wastes O(N) per column over ~500 columns. The
-    polars ``gather`` / pandas positional-take materialises O(len(rows)) and is
-    value-identical to ``_extract_column_array(df, col)[rows]``.
+    ``rows`` (optional integer index array): materialise ONLY those rows. The screening / rerank callers keep a 20-100k sample of a 4M+ row column, so pulling the
+    full column first (``to_numpy()`` on a non-f32 dtype allocates every row) then slicing wastes O(N) per column over ~500 columns. The polars ``gather`` / pandas
+    positional-take materialises O(len(rows)) and is value-identical to ``_extract_column_array(df, col)[rows]``.
 
-    float32 halves the memory of the discovery feature-matrix vs the prior
-    float64 default. On a 4M-row x ~500-col frame that's the difference
-    between a 15.9 GB allocation (OOM on hosts running the trainer at ~100
-    GB) and an 8 GB allocation (fits). MI / correlation kernels downstream
-    are noise-bounded by sampling and binning, not by mantissa precision;
-    polynomial-residual / multi-base linear least-squares promote to
-    float64 internally at the per-call site (``_composite_transforms_linear``)
-    where the conditioning actually matters.
+    float32 halves the memory of the discovery feature-matrix vs the prior float64 default. On a 4M-row x ~500-col frame that's the difference between a 15.9 GB
+    allocation (OOM on hosts running the trainer at ~100 GB) and an 8 GB allocation (fits). MI / correlation kernels downstream are noise-bounded by sampling and
+    binning, not by mantissa precision; polynomial-residual / multi-base linear least-squares promote to float64 internally at the per-call site
+    (``_composite_transforms_linear``) where the conditioning actually matters.
 
-    Return-value contract: callers MUST treat the result as read-only. When
-    the source column already has float32 dtype the polars/pandas backing
-    buffer is returned zero-copy; in-place mutation would corrupt the source
-    DataFrame. Use ``.copy()`` at the call site if mutation is required."""
+    Return-value contract: callers MUST treat the result as read-only. When the source column already has float32 dtype the polars/pandas backing buffer is returned
+    zero-copy; in-place mutation would corrupt the source DataFrame. Use ``.copy()`` at the call site if mutation is required."""
     if col not in getattr(df, "columns", ()):
         # A synthetic interaction base (``a__mul__b``) absent from this frame (a val frame, a caller's frame) is its parents' product.
         from .._synthetic_bases import synthetic_column
@@ -82,9 +72,8 @@ def _extract_column_array(df: Any, col: str, rows: np.ndarray | None = None) -> 
         if syn is not None:
             return syn.astype(np.float32)
     if _is_polars_df(df):
-        # Polars Series.to_numpy() already returns an ndarray; the prior
-        # np.asarray wrapper allocated a redundant view. copy=False keeps
-        # the astype zero-copy when the source dtype already matches.
+        # Polars Series.to_numpy() already returns an ndarray; the prior np.asarray wrapper allocated a redundant view. copy=False keeps the astype zero-copy when the
+        # source dtype already matches.
         s = df.get_column(col)
         if rows is not None:
             s = s.gather(rows)
@@ -107,16 +96,14 @@ def base_arg(df: Any, base_columns: Sequence[str], rows: np.ndarray) -> np.ndarr
 
 
 def _is_numeric_column(df: Any, col: str) -> bool:
-    """True if ``col`` is numeric in ``df``. Falls back to False on
-    error -- discovery skips non-numeric base candidates rather than
-    risking a cast bomb on object-dtype columns."""
+    """True if ``col`` is numeric in ``df``. Falls back to False on error -- discovery skips non-numeric base candidates rather than risking a cast bomb on
+    object-dtype columns."""
     try:
         if _is_polars_df(df):
             import polars as pl  # lazy
             dtype = df.schema[col]
-            # ``dtype.is_numeric()`` covers Float*, Int*, UInt* (added in
-            # polars 0.19); fall back to a hard-coded set on older
-            # versions that ship the dtypes but not the helper.
+            # ``dtype.is_numeric()`` covers Float*, Int*, UInt* (added in polars 0.19); fall back to a hard-coded set on older versions that ship the dtypes but not the
+            # helper.
             try:
                 return bool(dtype.is_numeric())
             except AttributeError as _exc:
@@ -135,13 +122,10 @@ def _is_numeric_column(df: Any, col: str) -> bool:
 
 
 def _safe_corr(a: np.ndarray, b: np.ndarray) -> float:
-    """Pearson correlation that returns 0.0 (not NaN) on degenerate
-    inputs (constant array, all-NaN). Used in the forbidden-base
-    near-derived filter where NaN would falsely pass the threshold.
+    """Pearson correlation that returns 0.0 (not NaN) on degenerate inputs (constant array, all-NaN). Used in the forbidden-base near-derived filter where NaN would
+    falsely pass the threshold.
 
-    Implemented via explicit centred-vector dot product instead of
-    ``np.corrcoef`` to avoid the 2x2 matrix construction overhead
-    (~1.17x faster on 80K rows).
+    Implemented via explicit centred-vector dot product instead of ``np.corrcoef`` to avoid the 2x2 matrix construction overhead (~1.17x faster on 80K rows).
     """
     finite = np.isfinite(a) & np.isfinite(b)
     n = int(finite.sum())
@@ -163,14 +147,10 @@ def _safe_abs_corr_all(
 ) -> np.ndarray:
     """Vectorised ``|corr(y, X[:, j])|`` for all j, size-aware backend dispatch.
 
-    Public entry point: for every non-degenerate matrix (``n >= 256``,
-    measured crossover) this dispatches to a ``numba.njit(parallel=True)`` kernel
-    (``_corr_numba.safe_abs_corr_all_dispatch``) that walks each column in registers
-    with no (n, F) centred temporary; tiny inputs use the numpy reference below
-    (``_safe_abs_corr_all_numpy``). The kernel is numerically equivalent to the
-    reference within ~1e-9 everywhere and ~1e-12 in the near-1 leak-threshold region
-    (borderline columns re-decided with the exact numpy primitive -- see
-    ``_corr_numba``). See ``_benchmarks/bench_safe_corr_dispatch.py`` for numbers.
+    Public entry point: for every non-degenerate matrix (``n >= 256``, measured crossover) this dispatches to a ``numba.njit(parallel=True)`` kernel
+    (``_corr_numba.safe_abs_corr_all_dispatch``) that walks each column in registers with no (n, F) centred temporary; tiny inputs use the numpy reference below
+    (``_safe_abs_corr_all_numpy``). The kernel is numerically equivalent to the reference within ~1e-9 everywhere and ~1e-12 in the near-1 leak-threshold region
+    (borderline columns re-decided with the exact numpy primitive -- see ``_corr_numba``). See ``_benchmarks/bench_safe_corr_dispatch.py`` for numbers.
     """
     return _safe_abs_corr_all_dispatch(
         y, X, reference_fn=_safe_abs_corr_all_numpy,
@@ -182,25 +162,19 @@ def _safe_abs_corr_all_numpy(
 ) -> np.ndarray:
     """Vectorised numpy reference for ``|corr(y, X[:, j])|`` over all columns.
 
-    Single matrix op gives 2.2x over the per-column loop on dense
-    inputs (200 features x 80K rows: 558ms vs 1220ms). Returns 0.0
-    for columns whose centred dot is below numerical tolerance.
+    Single matrix op gives 2.2x over the per-column loop on dense inputs (200 features x 80K rows: 558ms vs 1220ms). Returns 0.0 for columns whose centred dot is
+    below numerical tolerance.
 
-    NaN handling differs from ``_safe_corr``: rows where ``y`` is
-    non-finite are masked GLOBALLY (not per-column). For composite-
-    target use this is acceptable because callers gate columns on
-    sufficient finite count BEFORE passing them in (see
-    ``_filter_features``); per-column NaN masking is reserved for
-    the scalar ``_safe_corr`` path.
+    NaN handling differs from ``_safe_corr``: rows where ``y`` is non-finite are masked GLOBALLY (not per-column). For composite-target use this is acceptable
+    because callers gate columns on sufficient finite count BEFORE passing them in (see ``_filter_features``); per-column NaN masking is reserved for the scalar
+    ``_safe_corr`` path.
     """
     y_finite = np.isfinite(y)
     n_finite = int(y_finite.sum())
     if n_finite < 3:
         return np.zeros(X.shape[1])
-    # Gate the row-subset copy: when y is all-finite (the typical case once the
-    # caller has gated columns on finite count), X[y_finite] would copy the
-    # whole (N, F) matrix for nothing -- on a 4M x 500 f32 frame that is an
-    # 8 GB transient on top of the sampler's budgeted column_stack alloc.
+    # Gate the row-subset copy: when y is all-finite (the typical case once the caller has gated columns on finite count), X[y_finite] would copy the whole (N, F)
+    # matrix for nothing -- on a 4M x 500 f32 frame that is an 8 GB transient on top of the sampler's budgeted column_stack alloc.
     if n_finite == y_finite.shape[0]:
         y_f = y
         X_f = X
@@ -211,11 +185,9 @@ def _safe_abs_corr_all_numpy(
     var_y = float(np.dot(y_dev, y_dev))
     if var_y < VARIANCE_FLOOR:
         return np.zeros(X.shape[1])
-    # Keep the centred X_dev (numerically stable -- the sumsq-minus-n*mean^2
-    # computational formula risks catastrophic cancellation on large-offset
-    # columns, which would corrupt the near-1 leak-corr decision). But fold the
-    # variance with einsum so we do NOT also allocate the (X_dev*X_dev) square
-    # temporary: 3 full-matrix temps -> 1 (plus the X_f-copy gate above).
+    # Keep the centred X_dev (numerically stable -- the sumsq-minus-n*mean^2 computational formula risks catastrophic cancellation on large-offset columns, which
+    # would corrupt the near-1 leak-corr decision). But fold the variance with einsum so we do NOT also allocate the (X_dev*X_dev) square temporary: 3 full-matrix
+    # temps -> 1 (plus the X_f-copy gate above).
     X_means = X_f.mean(axis=0)
     X_dev = X_f - X_means
     var_X = np.einsum("ij,ij->j", X_dev, X_dev)
@@ -229,8 +201,7 @@ def _safe_abs_corr_all_numpy(
 
 
 def _residualise(y: np.ndarray, x: np.ndarray) -> np.ndarray:
-    """OLS-residualise ``y`` against ``x``. Returns ``y - alpha*x - beta``.
-    If x is constant, returns ``y - mean(y)``."""
+    """OLS-residualise ``y`` against ``x``. Returns ``y - alpha*x - beta``. If x is constant, returns ``y - mean(y)``."""
     finite = np.isfinite(y) & np.isfinite(x)
     # Constant means the spread is negligible RELATIVE to the column's own magnitude: an absolute 1e-12 called a column of tiny values
     # (spread 1e-13 around 1e-13) constant even though it varies (audit 35-F46).
@@ -254,47 +225,29 @@ def _mi_pair_bin(
 ) -> float:
     """Discrete MI between two 1-D continuous arrays via quantile binning.
 
-    Discretises both axes into ``nbins`` quantile bins (so each bin
-    holds ~equal mass), then computes
-    ``MI = sum_ij p(i, j) * log(p(i, j) / (p_x(i) * p_y(j)))``
-    using the joint frequency table. Equivalent to the bin-based MI
-    estimator widely used in feature-selection libraries.
+    Discretises both axes into ``nbins`` quantile bins (so each bin holds ~equal mass), then computes ``MI = sum_ij p(i, j) * log(p(i, j) / (p_x(i) * p_y(j)))``
+    using the joint frequency table. Equivalent to the bin-based MI estimator widely used in feature-selection libraries.
 
     Tradeoffs vs the kNN Kraskov estimator (the default):
 
-    - **5-10x faster** on n>1000: O(n + nbins^2) vs O(n*log(n))
-      kd-tree queries.
-    - **Biased low on heavy-tail distributions** because the equal-mass
-      bins concentrate rare-tail values into one bin, hiding
-      structure.
-    - **Less sensitive to small sample size**: the kNN estimator
-      becomes unstable below n=50; bin-based stays usable down to
-      ~5*nbins rows.
+    - **5-10x faster** on n>1000: O(n + nbins^2) vs O(n*log(n)) kd-tree queries.
+    - **Biased low on heavy-tail distributions** because the equal-mass bins concentrate rare-tail values into one bin, hiding structure.
+    - **Less sensitive to small sample size**: the kNN estimator becomes unstable below n=50; bin-based stays usable down to ~5*nbins rows.
 
     Implementation notes (engineering-honest, after benchmarking):
 
     Several optimisation attempts were tried and rejected:
 
-    - **numba JIT of the full pipeline** (commit history: tried with
-      both partial-JIT and full-JIT kernels). On n=1000 the JIT
-      gives a 2.6x speedup, but on n>=10000 it is *slower* than
-      numpy because numpy's sort / searchsorted / bincount are
-      SIMD-vectorised C, and numba's JIT'd Python loops cannot
-      beat them. Plus a one-shot ~5 s compile cost on first call.
-      Production callers always pass mi_sample_n>=20K rows, so
-      numpy wins where it matters. Removed.
-    - **np.partition instead of np.quantile** for cut edges. The
-      single-position partition is 1.5x faster than np.quantile,
-      but the multi-position np.partition (one call selecting all
-      nbins-1 positions) becomes O(n * nbins) and ends up *slower*
-      on n>=100K than np.quantile's optimised sort-based path.
-      Reverted to np.quantile.
+    - **numba JIT of the full pipeline** (commit history: tried with both partial-JIT and full-JIT kernels). On n=1000 the JIT gives a 2.6x speedup, but on n>=10000
+      it is *slower* than numpy because numpy's sort / searchsorted / bincount are SIMD-vectorised C, and numba's JIT'd Python loops cannot beat them. Plus a one-shot
+      ~5 s compile cost on first call. Production callers always pass mi_sample_n>=20K rows, so numpy wins where it matters. Removed.
+    - **np.partition instead of np.quantile** for cut edges. The single-position partition is 1.5x faster than np.quantile, but the multi-position np.partition (one
+      call selecting all nbins-1 positions) becomes O(n * nbins) and ends up *slower* on n>=100K than np.quantile's optimised sort-based path. Reverted to
+      np.quantile.
 
     Verdict: the numpy implementation here is at the
-    speed-of-vectorised-C floor for this algorithm. Further wins
-    require dropping to a different algorithm entirely (e.g. a
-    streaming hash-bin estimator that avoids the O(n log n) sort
-    altogether).
+    speed-of-vectorised-C floor for this algorithm. Further wins require dropping to a different algorithm entirely (e.g. a streaming hash-bin estimator that avoids
+    the O(n log n) sort altogether).
     """
     finite = np.isfinite(x) & np.isfinite(y)
     if finite.sum() < 5 * nbins:
@@ -323,23 +276,17 @@ def _mi_pair_bin(
     return max(0.0, mi)
 
 
-# Bin codes only ever hold 0..nbins-1 (plus the -1 non-finite sentinel),
-# so int16 (range -32768..32767) suffices for nbins up to int16-max and halves
-# the (n_rows, n_cols) prebin buffer + improves gather/bincount cache locality
-# vs the prior int64. BUT the codes feed ``_mi_from_binned_pair``'s
-# ``combo = x_idx*nbins + y_idx`` whose max value is ``nbins**2 - 1``; that
-# overflows int16 once ``nbins**2 - 1 > 32767`` i.e. ``nbins >= 182``. We gate
-# the storage dtype on that boundary (int16 below, int32 from 182 up so the
-# code values themselves always fit), and ``_mi_from_binned_pair`` upcasts the
-# combo to int64 internally so the joint-count index never overflows regardless
-# of the input code dtype -- keeping MI bit-identical to the int64 path.
+# Bin codes only ever hold 0..nbins-1 (plus the -1 non-finite sentinel), so int16 (range -32768..32767) suffices for nbins up to int16-max and halves the (n_rows,
+# n_cols) prebin buffer + improves gather/bincount cache locality vs the prior int64. BUT the codes feed ``_mi_from_binned_pair``'s ``combo = x_idx*nbins +
+# y_idx`` whose max value is ``nbins**2 - 1``; that overflows int16 once ``nbins**2 - 1 > 32767`` i.e. ``nbins >= 182``. We gate the storage dtype on that
+# boundary (int16 below, int32 from 182 up so the code values themselves always fit), and ``_mi_from_binned_pair`` upcasts the combo to int64 internally so the
+# joint-count index never overflows regardless of the input code dtype -- keeping MI bit-identical to the int64 path.
 _PREBIN_INT16_MAX_NBINS = 182  # nbins**2 - 1 must stay <= np.iinfo(np.int16).max (32767)
 
 
 def _prebin_code_dtype(nbins: int) -> np.dtype:
-    """Narrowest signed int dtype that holds bin codes 0..nbins-1 (and the -1
-    sentinel) AND keeps ``nbins**2 - 1`` representable in int16 for the
-    downstream combo. int16 for ``nbins < 182``, else int32."""
+    """Narrowest signed int dtype that holds bin codes 0..nbins-1 (and the -1 sentinel) AND keeps ``nbins**2 - 1`` representable in int16 for the downstream combo.
+    int16 for ``nbins < 182``, else int32."""
     return np.dtype(np.int16) if nbins < _PREBIN_INT16_MAX_NBINS else np.dtype(np.int32)
 
 
@@ -352,29 +299,24 @@ def _prebin_feature_columns(
     (0..nbins-1, with -1 marking non-finite rows).  Call once per
     screening pass; reuse across all candidate targets via
     ``_mi_to_target_prebinned``.  This saves the ``np.quantile`` +
-    ``np.searchsorted`` cost per column per candidate -- for the
-    typical 8-candidate × 25-feature sweep, roughly half the MI wall
-    time.
+    ``np.searchsorted`` cost per column per candidate -- for the typical 8-candidate × 25-feature sweep, roughly half the MI wall time.
 
     Dtype: int16 when ``nbins < 182`` else int32 (see ``_prebin_code_dtype``).
-    int16 quarters the prebin buffer vs the prior int64 and improves
-    gather/bincount cache locality; the downstream ``_mi_from_binned_pair``
-    upcasts its ``combo`` internally so MI stays bit-identical to the int64 path.
+    int16 quarters the prebin buffer vs the prior int64 and improves gather/bincount cache locality; the downstream ``_mi_from_binned_pair`` upcasts its ``combo``
+    internally so MI stays bit-identical to the int64 path.
 
-    Uses ``np.nanquantile`` so NaN values don't corrupt the cut
-    points; non-finite rows get sentinel -1 and are skipped by the
-    downstream ``_mi_to_target_prebinned``.
+    Uses ``np.nanquantile`` so NaN values don't corrupt the cut points; non-finite rows get sentinel -1 and are skipped by the downstream
+    ``_mi_to_target_prebinned``.
     """
     code_dtype = _prebin_code_dtype(nbins)
     n_rows, n_cols = feature_matrix.shape
     if n_rows < 5 * nbins:
         return np.full((n_rows, n_cols), -1, dtype=code_dtype)
     q_edges = np.linspace(0.0, 1.0, nbins + 1)[1:-1]
-    # Column-major: every consumer of this matrix reads it one COLUMN at a time (the per-feature MI walk, the
-    # per-candidate MI(T, X), the mi_y comparison). In C order those reads stride 2*F bytes per element, so each one
-    # touches a fresh cache line; measured on this host at n=100k the per-feature MI pass is 239 ms C-order against
-    # 35 ms F-order at F=100, and 1958 ms against 82 ms at F=300, bit-identical either way. The column fills below and
-    # the per-base np.delete(axis=1) both keep the layout.
+    # Column-major: every consumer of this matrix reads it one COLUMN at a time (the per-feature MI walk, the per-candidate MI(T, X), the mi_y comparison). In C order
+    # those reads stride 2*F bytes per element, so each one touches a fresh cache line; measured on this host at n=100k the per-feature MI pass is 239 ms C-order
+    # against 35 ms F-order at F=100, and 1958 ms against 82 ms at F=300, bit-identical either way. The column fills below and the per-base np.delete(axis=1) both
+    # keep the layout.
     binned = np.empty((n_rows, n_cols), dtype=code_dtype, order="F")
     for j in range(n_cols):
         binned[:, j] = _prebin_one_column(
@@ -388,14 +330,11 @@ def _prebin_one_column(
 ) -> np.ndarray:
     """Bin ONE float column into int codes (0..nbins-1, -1 for non-finite).
 
-    The exact per-column body lifted out of :func:`_prebin_feature_columns` so
-    the eager (whole-matrix) and lazy (one-column-at-a-time) prebin paths run
-    BYTE-IDENTICAL quantile + searchsorted + clip code -- guaranteeing the lazy
-    code matrix is bit-identical to the eager one, not merely "equivalent".
+    The exact per-column body lifted out of :func:`_prebin_feature_columns` so the eager (whole-matrix) and lazy (one-column-at-a-time) prebin paths run
+    BYTE-IDENTICAL quantile + searchsorted + clip code -- guaranteeing the lazy code matrix is bit-identical to the eager one, not merely "equivalent".
 
-    ``q_edges`` is the shared ``linspace(0,1,nbins+1)[1:-1]`` quantile grid; the
-    caller computes it ONCE and reuses it across columns. ``col`` must be a
-    contiguous float array of the screen sample's length."""
+    ``q_edges`` is the shared ``linspace(0,1,nbins+1)[1:-1]`` quantile grid; the caller computes it ONCE and reuses it across columns. ``col`` must be a contiguous
+    float array of the screen sample's length."""
     col_finite = np.isfinite(col)
     if col_finite.sum() < 5 * nbins:
         return np.full(col.shape[0], -1, dtype=code_dtype)
@@ -415,24 +354,17 @@ def _prebin_feature_columns_lazy(
 ) -> np.ndarray:
     """Lazy sibling of :func:`_prebin_feature_columns` for a DataFrame carrier.
 
-    Pulls ONE column at a time from ``df`` (via :func:`_extract_column_array`
-    on the SAMPLED ``rows``), bins it, writes only the int16/int32 codes into the
-    output buffer, and lets the transient float32 column fall out of scope before
-    the next is pulled. The whole ``(len(rows), F)`` float32 feature matrix is
-    therefore NEVER materialised -- peak extra RAM is one column
-    (``O(len(rows))``) instead of the full ``(len(rows), F)`` plane.
+    Pulls ONE column at a time from ``df`` (via :func:`_extract_column_array` on the SAMPLED ``rows``), bins it, writes only the int16/int32 codes into the output
+    buffer, and lets the transient float32 column fall out of scope before the next is pulled. The whole ``(len(rows), F)`` float32 feature matrix is therefore
+    NEVER materialised -- peak extra RAM is one column (``O(len(rows))``) instead of the full ``(len(rows), F)`` plane.
 
-    BIT-IDENTICAL to ``_prebin_feature_columns(_build_feature_matrix(df, cols,
-    rows))``: each column is binned by the SHARED :func:`_prebin_one_column`
-    kernel on the SAME extracted float32 values, so the resulting code matrix
-    matches the eager path element-for-element. Only the float-matrix transient
-    is avoided -- the numerics are untouched.
+    BIT-IDENTICAL to ``_prebin_feature_columns(_build_feature_matrix(df, cols, rows))``: each column is binned by the SHARED :func:`_prebin_one_column` kernel on
+    the SAME extracted float32 values, so the resulting code matrix matches the eager path element-for-element. Only the float-matrix transient is avoided -- the
+    numerics are untouched.
 
-    100GB-frame rule: ``rows`` is the small MI-screen sample (``mi_sample_n``),
-    and the only float allocation alive at any instant is one sampled column, so
-    even a 4M x 500 polars frame never builds the (n, F) float plane. The eager
-    path stays the default for ndarray carriers / where the float matrix is also
-    consumed downstream (dedup / knn); the caller size-gates the dispatch."""
+    100GB-frame rule: ``rows`` is the small MI-screen sample (``mi_sample_n``), and the only float allocation alive at any instant is one sampled column, so even a
+    4M x 500 polars frame never builds the (n, F) float plane. The eager path stays the default for ndarray carriers / where the float matrix is also consumed
+    downstream (dedup / knn); the caller size-gates the dispatch."""
     code_dtype = _prebin_code_dtype(nbins)
     n_rows = int(shape_of(rows)[0])
     n_cols = len(cols)
@@ -449,10 +381,9 @@ def _prebin_feature_columns_lazy(
     return binned
 
 
-# Shared FS/MRMR <-> discovery prebin cache: investigated and REJECTED as UNSAFE (not feasible).
-# MRMR feature-selection (filters/mrmr.py) and composite discovery use two INDEPENDENT MI stacks;
-# sharing a single per-suite feature-prebin cache across them would CHANGE the bins feeding MI ->
-# change MI -> change which features get selected. They are not interchangeable on four axes:
+# Shared FS/MRMR <-> discovery prebin cache: investigated and REJECTED as UNSAFE (not feasible). MRMR feature-selection (filters/mrmr.py) and composite discovery
+# use two INDEPENDENT MI stacks; sharing a single per-suite feature-prebin cache across them would CHANGE the bins feeding MI -> change MI -> change which
+# features get selected. They are not interchangeable on four axes:
 #   1. strategy: MRMR default ``binning_scheme='mdlp'`` is SUPERVISED Fayyad-Irani discretization
 #      (target-aware, per-feature adaptive edge counts via _adaptive_nbins.per_feature_edges, also
 #      knuth/blocks/fd variants); discovery here is UNSUPERVISED fixed equi-mass quantile binning
@@ -462,10 +393,9 @@ def _prebin_feature_columns_lazy(
 #   3. row population: MRMR bins its OWN train rows; discovery bins the MI-SCREEN SAMPLE
 #      (_sample_indices -> mi_sample_n subset). Different rows -> different quantile edges.
 #   4. code dtype/layout: MRMR int32 (discretize_2d_array, min_ncats=50) vs discovery int16/int32.
-# Because the codes diverge, a shared cache is NOT bit-identical and would silently alter selection
-# -- forbidden per the bit-identity gate. The discovery-internal PrebinCache (cache.py) already
-# de-duplicates re-bins WITHIN discovery (same data+sample+nbins across configs/targets), which is
-# the only safe, bit-identical sharing seam. Do not force a cross-stack cache.
+# Because the codes diverge, a shared cache is NOT bit-identical and would silently alter selection -- forbidden per the bit-identity gate. The discovery-internal
+# PrebinCache (cache.py) already de-duplicates re-bins WITHIN discovery (same data+sample+nbins across configs/targets), which is the only safe, bit-identical
+# sharing seam. Do not force a cross-stack cache.
 
 
 def _prebin_feature_columns_cached(
@@ -473,15 +403,12 @@ def _prebin_feature_columns_cached(
 ) -> np.ndarray:
     """Cache-consulting wrapper around :func:`_prebin_feature_columns`.
 
-    The bin codes are deterministic on ``(feature_matrix VALUES + dtype + shape, nbins)`` -- a
-    second discovery on the SAME screen sample + nbins but a different config recomputes the
-    IDENTICAL codes. This wrapper keys an in-process :class:`PrebinCache` by a content hash
-    (``prebin_matrix_signature``) so the second run skips the O(n*F*log n) per-column quantile
-    binning and returns BIT-IDENTICAL codes from cache.
+    The bin codes are deterministic on ``(feature_matrix VALUES + dtype + shape, nbins)`` -- a second discovery on the SAME screen sample + nbins but a different
+    config recomputes the IDENTICAL codes. This wrapper keys an in-process :class:`PrebinCache` by a content hash (``prebin_matrix_signature``) so the second run
+    skips the O(n*F*log n) per-column quantile binning and returns BIT-IDENTICAL codes from cache.
 
-    100GB-frame rule: ``feature_matrix`` here is the SMALL screen sample (``mi_sample_n`` rows),
-    not the raw frame; the cached value is the int16/int32 code matrix (half/quarter the float
-    bytes) and is size-gated inside ``PrebinCache.put`` so a pathological sample is never pinned.
+    100GB-frame rule: ``feature_matrix`` here is the SMALL screen sample (``mi_sample_n`` rows), not the raw frame; the cached value is the int16/int32 code matrix
+    (half/quarter the float bytes) and is size-gated inside ``PrebinCache.put`` so a pathological sample is never pinned.
 
     ``use_cache=False`` bypasses lookup AND store (force-recompute path for benches / tests that
     measure the uncached cost or assert bit-identity against a fresh recompute).
@@ -509,22 +436,15 @@ def _mi_per_feature_prebinned(
 ) -> np.ndarray | None:
     """Per-feature MI(target, feature_binned[:, j]) vector (length F).
 
-    Returns None for the degenerate-shape / too-few-finite cases the aggregate
-    treats as 0.0. The per-feature values are INDEPENDENT of which other
-    columns are present, so a caller that screens many bases (each excluding
-    one column) can compute this vector ONCE and derive ``mi_y`` per base by
-    excluding the base's column, instead of re-binning + re-MI'ing the shared
-    columns per base.
+    Returns None for the degenerate-shape / too-few-finite cases the aggregate treats as 0.0. The per-feature values are INDEPENDENT of which other columns are
+    present, so a caller that screens many bases (each excluding one column) can compute this vector ONCE and derive ``mi_y`` per base by excluding the base's
+    column, instead of re-binning + re-MI'ing the shared columns per base.
 
-    ``exclude_col`` (optional column index): when set, the returned vector spans
-    every column EXCEPT that one -- i.e. it is bit-identical to passing
-    ``np.delete(feature_binned, exclude_col, axis=1)`` but WITHOUT materialising
-    the deleted (n, F-1) matrix copy. The per-column loop simply skips
-    ``exclude_col`` and packs the survivors in the same ``[0..k-1, k+1..]`` order
-    ``np.delete`` would produce, so each survivor's MI is computed from the exact
-    same column and the result is identical element-for-element. This lets a
-    base-loop caller hold the full prebinned matrix once and derive each base's
-    ``mi_y`` by exclusion with zero per-base matrix allocation.
+    ``exclude_col`` (optional column index): when set, the returned vector spans every column EXCEPT that one -- i.e. it is bit-identical to passing
+    ``np.delete(feature_binned, exclude_col, axis=1)`` but WITHOUT materialising the deleted (n, F-1) matrix copy. The per-column loop simply skips ``exclude_col``
+    and packs the survivors in the same ``[0..k-1, k+1..]`` order ``np.delete`` would produce, so each survivor's MI is computed from the exact same column and the
+    result is identical element-for-element. This lets a base-loop caller hold the full prebinned matrix once and derive each base's ``mi_y`` by exclusion with zero
+    per-base matrix allocation.
     """
     if feature_binned.shape[0] == 0 or feature_binned.shape[1] == 0:
         return None
@@ -534,15 +454,13 @@ def _mi_per_feature_prebinned(
     drop = exclude_col if (exclude_col is not None and 0 <= exclude_col < n_cols_in) else None
     if drop is not None and n_cols_in == 1:
         return None  # excluding the only column leaves an empty feature set.
-    # Gate the size check on target-finite only; the per-column inner loop
-    # handles its own -1 sentinel masking (a COLUMN-0-NaN early return would
-    # zero MI for the whole batch silently).
+    # Gate the size check on target-finite only; the per-column inner loop handles its own -1 sentinel masking (a COLUMN-0-NaN early return would zero MI for the
+    # whole batch silently).
     finite = np.isfinite(target)
     n_fin = int(finite.sum())
     if n_fin < 5 * nbins:
         return None
-    # Gate the whole-matrix boolean slice: on an all-finite target the
-    # feature_binned[finite] copy is the whole (n, F) int64 matrix for nothing.
+    # Gate the whole-matrix boolean slice: on an all-finite target the feature_binned[finite] copy is the whole (n, F) int64 matrix for nothing.
     if n_fin == finite.shape[0]:
         t_f = target
         fb_f = feature_binned
@@ -557,14 +475,11 @@ def _mi_per_feature_prebinned(
     per_feat = np.empty(out_len, dtype=np.float64)
     out_j = 0  # write cursor into the survivor vector (skips ``drop``).
     n_rows = fb_f.shape[0]
-    # The per-column ``col_b >= 0`` mask + ``.sum()`` is a full O(n) pass per column whose ONLY
-    # purpose is detecting the -1 non-finite sentinel. The common screening case is an all-finite
-    # prebinned matrix (no sentinel anywhere), where every column would take the ``n_cv == n_rows``
-    # fast branch -- so the F per-column O(n) scans are pure waste. Detect the sentinel ONCE for the
-    # whole matrix (one fused O(n*F) pass, ~16x cheaper than F separate scans+sums at F=100/n=200k);
-    # when absent AND n_rows >= 5*nbins (the per-column guard can never fire) skip the per-column
-    # mask entirely. Bit-identical: in the no-sentinel path each column already routed through the
-    # full-column kernel branch. The sentinel-present path keeps the exact per-column masking.
+    # The per-column ``col_b >= 0`` mask + ``.sum()`` is a full O(n) pass per column whose ONLY purpose is detecting the -1 non-finite sentinel. The common screening
+    # case is an all-finite prebinned matrix (no sentinel anywhere), where every column would take the ``n_cv == n_rows`` fast branch -- so the F per-column O(n)
+    # scans are pure waste. Detect the sentinel ONCE for the whole matrix (one fused O(n*F) pass, ~16x cheaper than F separate scans+sums at F=100/n=200k); when
+    # absent AND n_rows >= 5*nbins (the per-column guard can never fire) skip the per-column mask entirely. Bit-identical: in the no-sentinel path each column already
+    # routed through the full-column kernel branch. The sentinel-present path keeps the exact per-column masking.
     any_sentinel = bool((fb_f < 0).any())
     if not any_sentinel and n_rows >= 5 * nbins:
         for j in range(fb_f.shape[1]):
@@ -597,7 +512,8 @@ def _mi_per_feature_prebinned(
 
 def _knn_mi_column(col: np.ndarray, target: np.ndarray, *, n_neighbors: int, random_state: int) -> float:
     """Kraskov kNN ``MI(col, target)`` of one finite column (nats): the repository's ``ksg_mi_columns``, equal to scikit-learn's ``mutual_info_regression`` on a single column (same scaling, noise stream
-    and radius; pinned in ``tests/feature_selection/fe/test_ksg_dispatch_matches_sklearn.py``), 10-100x faster. One column per call: the noise stream of a call depends on its width."""
+    and radius; pinned in ``tests/feature_selection/fe/test_ksg_dispatch_matches_sklearn.py``), 10-100x faster. One column per call: the noise stream of a call depends on its width.
+    """
     from mlframe.feature_selection.filters.shared import ksg_mi_columns
 
     return float(ksg_mi_columns(col.reshape(-1, 1), target, discrete_target=False, n_neighbors=int(n_neighbors), random_state=int(random_state))[0])
@@ -614,10 +530,9 @@ def _mi_per_feature_knn(
 
     Returns ``per_feat[j] = MI(x_j, target)`` computed exactly as the knn branch of ``_mi_to_target`` does per
     column: per-pair finite masking (``isfinite(target) & isfinite(col)``), the ``<50`` rows -> 0.0 gate, and the
-    single-column kNN call (``_knn_mi_column``) with the identical ``n_neighbors`` / ``random_state``. Because each
-    column's MI is independent of which OTHER columns are present, aggregating this vector over any column subset is
-    bit-identical to calling ``_mi_to_target`` on that subset -- which lets the per-base ``mi_y`` baseline be derived by
-    excluding the base column from a vector computed ONCE, instead of re-running the full per-column sweep per base.
+    single-column kNN call (``_knn_mi_column``) with the identical ``n_neighbors`` / ``random_state``. Because each column's MI is independent of which OTHER
+    columns are present, aggregating this vector over any column subset is bit-identical to calling ``_mi_to_target`` on that subset -- which lets the per-base
+    ``mi_y`` baseline be derived by excluding the base column from a vector computed ONCE, instead of re-running the full per-column sweep per base.
     """
     if feature_matrix.ndim != 2 or feature_matrix.shape[1] == 0:
         return np.zeros(0, dtype=np.float64)
@@ -649,13 +564,10 @@ def _aggregate_mi_per_feature_excluding(
 ) -> float:
     """Aggregate ``per_feat`` over every entry EXCEPT ``exclude_col``.
 
-    Bit-identical to ``_aggregate_mi_per_feature(np.delete(per_feat, exclude_col),
-    aggregation)`` but builds the survivor subset via a boolean mask rather than
-    ``np.delete``. ``per_feat[mask]`` yields the exact same contiguous
-    ``[0..k-1, k+1..]`` ordering ``np.delete`` produces, so ``np.sum`` / ``np.mean``
-    over it reduce in identical order (FP-associativity preserved). The mask
-    subset is a tiny length-F vector; the win is dropping the redundant
-    ``np.delete`` call that the base-loop ran twice per base.
+    Bit-identical to ``_aggregate_mi_per_feature(np.delete(per_feat, exclude_col), aggregation)`` but builds the survivor subset via a boolean mask rather than
+    ``np.delete``. ``per_feat[mask]`` yields the exact same contiguous ``[0..k-1, k+1..]`` ordering ``np.delete`` produces, so ``np.sum`` / ``np.mean`` over it
+    reduce in identical order (FP-associativity preserved). The mask subset is a tiny length-F vector; the win is dropping the redundant ``np.delete`` call that the
+    base-loop ran twice per base.
     """
     if per_feat is None or per_feat.size == 0:
         return 0.0
@@ -676,14 +588,12 @@ def _mi_to_target_prebinned(
 ) -> float:
     """MI between pre-binned feature columns and ``target``.
 
-    ``feature_binned`` is the output of ``_prebin_feature_columns`` --
-    integer bin indices (0..nbins-1, -1 for non-finite rows) with the
+    ``feature_binned`` is the output of ``_prebin_feature_columns`` -- integer bin indices (0..nbins-1, -1 for non-finite rows) with the
     SAME number of rows as ``target``.  Only the target is binned here
     (once), saving the per-column quantile + searchsorted cost.
 
-    ``exclude_col`` (optional): aggregate over every feature column EXCEPT this
-    one without allocating an ``np.delete``-d (n, F-1) matrix copy -- the
-    per-feature loop skips it in place. Bit-identical to pre-deleting the column.
+    ``exclude_col`` (optional): aggregate over every feature column EXCEPT this one without allocating an ``np.delete``-d (n, F-1) matrix copy -- the per-feature
+    loop skips it in place. Bit-identical to pre-deleting the column.
     """
     per_feat = _mi_per_feature_prebinned(
         feature_binned, target, nbins=nbins, exclude_col=exclude_col,
@@ -699,17 +609,12 @@ def _mi_per_feature_y_fixed(
 ) -> np.ndarray:
     """Per-feature MI between each column of ``feature_matrix`` and a fixed ``y``.
 
-    Specialises ``_mi_pair_bin`` for the (feature-loop, fixed-target) case
-    used by ``CompositeTargetDiscovery._auto_base``: the naive
-    ``[_mi_pair_bin(F[:, j], y, nbins) for j in cols]`` re-quantiles ``y``
-    on every iteration; this hoists the y-binning out of the loop. The
-    per-feature work reduces to ``np.quantile(col) + searchsorted +
-    bincount`` -- mathematically identical to the per-call path, so the
-    returned per-feature MI is bit-exact vs the naive baseline.
+    Specialises ``_mi_pair_bin`` for the (feature-loop, fixed-target) case used by ``CompositeTargetDiscovery._auto_base``: the naive ``[_mi_pair_bin(F[:, j], y,
+    nbins) for j in cols]`` re-quantiles ``y`` on every iteration; this hoists the y-binning out of the loop. The per-feature work reduces to ``np.quantile(col) +
+    searchsorted + bincount`` -- mathematically identical to the per-call path, so the returned per-feature MI is bit-exact vs the naive baseline.
 
-    Inputs are assumed already cross-column finite-masked by the caller
-    (matches ``_mi_pair_bin``'s contract when used inside the feature
-    loop at ``composite_discovery._auto_base``).
+    Inputs are assumed already cross-column finite-masked by the caller (matches ``_mi_pair_bin``'s contract when used inside the feature loop at
+    ``composite_discovery._auto_base``).
 
     Benchmark (n=500K, k=30, nbins=50): naive 2888.5 ms -> hoisted 1729.3 ms
     => 1.67x faster, bit-exact (max abs diff 0.0).
@@ -740,28 +645,18 @@ def _mi_per_feature_y_fixed_per_col(
 ) -> np.ndarray:
     """Per-feature MI(y, x_j) with PER-PAIR (per-column) NaN masking.
 
-    NaN-aware sibling of ``_mi_per_feature_y_fixed``. Where that function
-    assumes the caller already cross-column finite-masked the matrix (so
-    every column shares ONE row subset), this one masks each column on its
-    OWN ``isfinite(col) & isfinite(y)`` rows -- mirroring ``_mi_pair_bin``'s
-    internal mask and the ``_mi_per_feature_prebinned`` ``-1``-sentinel
-    contract.
+    NaN-aware sibling of ``_mi_per_feature_y_fixed``. Where that function assumes the caller already cross-column finite-masked the matrix (so every column shares
+    ONE row subset), this one masks each column on its OWN ``isfinite(col) & isfinite(y)`` rows -- mirroring ``_mi_pair_bin``'s internal mask and the
+    ``_mi_per_feature_prebinned`` ``-1``-sentinel contract.
 
     Motivation: ``_auto_base`` previously ranked candidates by MI computed on
-    the GLOBAL all-column finite intersection
-    (``np.all(isfinite(x_matrix), axis=1)``). For mid-range-NaN columns that
-    intersection is a non-random (MNAR) subset of rows -- the MI ranking is
-    estimated on exactly the rows where every feature happens to be observed,
-    biasing which base wins. Per-pair masking estimates each column's MI on
-    its own observed rows, removing the selection bias and matching the
-    per-pair contract already used by ``_mi_to_target``.
+    the GLOBAL all-column finite intersection (``np.all(isfinite(x_matrix), axis=1)``). For mid-range-NaN columns that intersection is a non-random (MNAR) subset of
+    rows -- the MI ranking is estimated on exactly the rows where every feature happens to be observed, biasing which base wins. Per-pair masking estimates each
+    column's MI on its own observed rows, removing the selection bias and matching the per-pair contract already used by ``_mi_to_target``.
 
-    Bit-identity: on an all-finite ``feature_matrix`` (and finite ``y``)
-    every per-pair mask is the full row set, the hoisted y-binning is reused
-    for every column, and the result is bit-identical to
-    ``_mi_per_feature_y_fixed``. A column with too few jointly-finite rows
-    (``< min_finite``) returns 0.0 for that column only (never NaN, never
-    pulling rows out from under its neighbours).
+    Bit-identity: on an all-finite ``feature_matrix`` (and finite ``y``) every per-pair mask is the full row set, the hoisted y-binning is reused for every column,
+    and the result is bit-identical to ``_mi_per_feature_y_fixed``. A column with too few jointly-finite rows (``< min_finite``) returns 0.0 for that column only
+    (never NaN, never pulling rows out from under its neighbours).
     """
     _n_rows, n_cols = feature_matrix.shape
     out = np.zeros(n_cols, dtype=np.float64)
@@ -772,10 +667,8 @@ def _mi_per_feature_y_fixed_per_col(
     if n_y < max(min_finite, 5 * nbins):
         return out
     qs = np.linspace(0.0, 1.0, nbins + 1)[1:-1]
-    # When y is fully finite (the common case) bin it ONCE and reuse the
-    # codes for the no-NaN columns; only re-bin y on the surviving rows for
-    # the columns that actually carry NaN. This keeps the all-finite path
-    # bit-identical to (and as fast as) ``_mi_per_feature_y_fixed``.
+    # When y is fully finite (the common case) bin it ONCE and reuse the codes for the no-NaN columns; only re-bin y on the surviving rows for the columns that
+    # actually carry NaN. This keeps the all-finite path bit-identical to (and as fast as) ``_mi_per_feature_y_fixed``.
     y_all_finite = n_y == y_finite.shape[0]
     if y_all_finite:
         y_edges_full = np.quantile(y, qs)
@@ -785,8 +678,7 @@ def _mi_per_feature_y_fixed_per_col(
         col = feature_matrix[:, j]
         col_finite = np.isfinite(col)
         if y_all_finite and col_finite.all():
-            # No extra NaN in this column -> shared full-row path (the
-            # ``_mi_per_feature_y_fixed`` branch, bit-identical).
+            # No extra NaN in this column -> shared full-row path (the ``_mi_per_feature_y_fixed`` branch, bit-identical).
             x_edges = np.quantile(col, qs)
             x_idx = np.searchsorted(x_edges, col, side="right").astype(np.int64)
             np.clip(x_idx, 0, nbins - 1, out=x_idx)
@@ -824,48 +716,34 @@ def _mi_to_target(
 
     - ``"knn"`` (default): the Kraskov kNN estimator (the repository's kernels, equal to scikit-learn's). Higher
       accuracy on heavy-tail distributions; slow on n>10k.
-    - ``"bin"``: quantile-bin estimator (``_mi_pair_bin`` per column).
-      5-10x faster; biased low on heavy-tail.
+    - ``"bin"``: quantile-bin estimator (``_mi_pair_bin`` per column). 5-10x faster; biased low on heavy-tail.
 
     Aggregation across feature columns:
 
     - ``"mean"`` (default):
-      ``sum_j MI(x_j, target) / n_features``. Invariant to feature
-      count -- the metric stays comparable when the feature set
-      shrinks (because the base column was excluded). The legacy
+      ``sum_j MI(x_j, target) / n_features``. Invariant to feature count -- the metric stays comparable when the feature set shrinks (because the base column was
+      excluded). The legacy
       ``"sum"`` aggregation is biased:
-      sum-of-marginal-MI overcounts shared information when X is
-      correlated, AND the over-count differs between numerator
-      ``MI(T, X_no_base)`` and denominator ``MI(y, X_no_base)``
-      because changing the target reweights how features overlap.
-      Mean is the simplest fix that removes the dimension confound.
-    - ``"sum"``: legacy behaviour. Set explicitly for backward-
-      compatibility on existing benchmarks.
+      sum-of-marginal-MI overcounts shared information when X is correlated, AND the over-count differs between numerator ``MI(T, X_no_base)`` and denominator ``MI(y,
+      X_no_base)`` because changing the target reweights how features overlap. Mean is the simplest fix that removes the dimension confound.
+    - ``"sum"``: legacy behaviour. Set explicitly for backward-compatibility on existing benchmarks.
 
-    Per-pair finite masking (NOT a global all-column AND-mask): each
-    column's MI is computed on the rows where THAT column AND the target
-    are both finite. A single mostly-NaN column therefore only degrades
-    its own MI to 0.0 rather than dropping the rows out from under every
-    other column -- the old ``np.all(isfinite(feature_matrix), axis=1)``
-    intersection let one 99%-NaN column zero the entire sweep (one bad
-    column could leave <50 jointly-observed rows for a 25-column matrix
-    of otherwise-dense features). This mirrors the prebinned path's
-    per-column ``-1`` sentinel handling in ``_mi_per_feature_prebinned``
-    and ``_mi_pair_bin``'s own internal per-pair mask.
+    Per-pair finite masking (NOT a global all-column AND-mask): each column's MI is computed on the rows where THAT column AND the target are both finite. A single
+    mostly-NaN column therefore only degrades its own MI to 0.0 rather than dropping the rows out from under every other column -- the old
+    ``np.all(isfinite(feature_matrix), axis=1)`` intersection let one 99%-NaN column zero the entire sweep (one bad column could leave <50 jointly-observed rows for
+    a 25-column matrix of otherwise-dense features). This mirrors the prebinned path's per-column ``-1`` sentinel handling in ``_mi_per_feature_prebinned`` and
+    ``_mi_pair_bin``'s own internal per-pair mask.
     """
     if feature_matrix.ndim != 2 or feature_matrix.shape[1] == 0:
         return 0.0
     target_finite = np.isfinite(target)
     if int(target_finite.sum()) < 50:
         return 0.0
-    n_cols = feature_matrix.shape[1]
-    per_feat = np.zeros(n_cols, dtype=np.float64)
     if estimator == "bin":
-        # ``_mi_pair_bin`` masks ``isfinite(x) & isfinite(y)`` itself, so
-        # pass full columns + full target; its own gate returns 0.0 for
-        # columns with too few jointly-finite rows.
-        for j in range(n_cols):
-            per_feat[j] = _mi_pair_bin(feature_matrix[:, j], target, nbins=nbins)
+        # Per-pair ``isfinite(x) & isfinite(y)`` masking with ``_mi_pair_bin``'s own ``5 * nbins`` row gate (``min_finite=0``), but the target is quantile-binned once
+        # and its codes reused for every all-finite column instead of re-binned per column: the same MI (the joint-table kernel differs from ``_mi_pair_bin``'s numpy
+        # sum only in FP reduction order, ~1e-16), at about half the cost on few columns, where the target binning was half of each pair's work.
+        per_feat = _mi_per_feature_y_fixed_per_col(feature_matrix, target, nbins=nbins, min_finite=0)
     else:
         # The kNN sweep lives in _mi_per_feature_knn; one copy, so a fix to the pair mask cannot miss this path (audit 35-F38).
         per_feat = _mi_per_feature_knn(feature_matrix, target, n_neighbors=n_neighbors, random_state=random_state)
@@ -886,20 +764,14 @@ def _sample_indices(
 
     Two strategies:
 
-    - ``"random"`` (default): uniform random sample of ``sample_n``
-      rows from ``n``. Cheap, unbiased on average, but high-variance
-      on heavy-tail targets (the rare-tail rows that carry most of
-      the signal can be over- or under-represented in any one draw).
+    - ``"random"`` (default): uniform random sample of ``sample_n`` rows from ``n``. Cheap, unbiased on average, but high-variance on heavy-tail targets (the
+      rare-tail rows that carry most of the signal can be over- or under-represented in any one draw).
 
-    - ``"stratified_quantile"``: bin ``y`` into ``n_strata`` quantile
-      bins, then sample ``sample_n / n_strata`` rows from each bin.
-      Tail rows get oversampled relative to natural frequency. Use
-      when ``y`` is heavy-tail (financial returns, fraud scores,
-      queue lengths) -- gives stable MI rankings across runs because
+    - ``"stratified_quantile"``: bin ``y`` into ``n_strata`` quantile bins, then sample ``sample_n / n_strata`` rows from each bin. Tail rows get oversampled
+      relative to natural frequency. Use when ``y`` is heavy-tail (financial returns, fraud scores, queue lengths) -- gives stable MI rankings across runs because
       each bin contributes a guaranteed number of rows.
 
-    Sorted so the (mostly-temporal) row order is preserved -- avoids
-    biasing the MI estimate on temporal data.
+    Sorted so the (mostly-temporal) row order is preserved -- avoids biasing the MI estimate on temporal data.
     """
     if sample_n is None or n <= sample_n:
         return np.arange(n)
@@ -911,8 +783,7 @@ def _sample_indices(
     if strategy != "stratified_quantile":
         raise ValueError(f"_sample_indices: unknown strategy '{strategy}'. " "Choose from 'random' or 'stratified_quantile'.")
 
-    # Stratified quantile sampling. Bin y into n_strata quantile
-    # bins, sample ceil(sample_n / n_strata) from each.
+    # Stratified quantile sampling. Bin y into n_strata quantile bins, sample ceil(sample_n / n_strata) from each.
     y_arr = np.asarray(y, dtype=np.float64).reshape(-1)
     if y_arr.size != n:
         # Caller passed mismatched y; fall back to random.
@@ -928,9 +799,8 @@ def _sample_indices(
     # Compute quantile cuts on finite y.
     qs = np.linspace(0, 1, n_strata + 1)[1:-1]
     cuts = np.quantile(y_arr[finite_mask], qs)
-    # Assign each finite row to a stratum [0, n_strata-1]. Non-finite-y rows are left out of the sample: every MI and fit
-    # step downstream drops them, so a stratum of their own took a full water-fill share (about 9% of a 100k budget with
-    # 1% NaN targets) for rows nothing could use.
+    # Assign each finite row to a stratum [0, n_strata-1]. Non-finite-y rows are left out of the sample: every MI and fit step downstream drops them, so a stratum of
+    # their own took a full water-fill share (about 9% of a 100k budget with 1% NaN targets) for rows nothing could use.
     stratum = np.searchsorted(cuts, y_arr, side="right")
     np.clip(stratum, 0, n_strata - 1, out=stratum)
     stratum[~finite_mask] = n_strata  # parked outside the sampled strata below

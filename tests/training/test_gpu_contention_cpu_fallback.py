@@ -88,8 +88,7 @@ def _configure(monkeypatch, snapshot):
 def _gpu_decision(monkeypatch, caplog, snapshot) -> str:
     """The ``data_fits_gpu_ram=...`` value configure_training_params logged: whether GPU configs were chosen.
 
-    Read from the decision line rather than the CatBoost ``task_type``, which also depends on whether this host's
-    CatBoost build can reach a GPU at all."""
+    Read from the decision line rather than the CatBoost ``task_type``, which also depends on whether this host's CatBoost build can reach a GPU at all."""
     caplog.clear()
     with caplog.at_level(logging.INFO):
         _configure(monkeypatch, snapshot)

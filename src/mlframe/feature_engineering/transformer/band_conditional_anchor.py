@@ -1,7 +1,6 @@
 """Band-conditional anchor attention: M sub-anchors per y-quintile band.
 
-Iter 59 mechanism. Hybrid of iter 53 (global K-means anchors, CB PR_AUC record-holder +8.41%) +
-iter 57/58 (target-aware band centroids).
+Iter 59 mechanism. Hybrid of iter 53 (global K-means anchors, CB PR_AUC record-holder +8.41%) + iter 57/58 (target-aware band centroids).
 
 Mechanism (regression):
 1. Split y into 5 quintile bands (or 2 bands binary pos/neg).
@@ -34,6 +33,7 @@ from typing import Any, Literal, Optional, Tuple
 import numpy as np
 import polars as pl
 
+from ._anchor_alignment import align_anchors, anchors_to_raw
 from ._squared_dists_shared import squared_dists as _squared_dists
 from ._utils import require_seed, validate_numeric_input, softmax
 
@@ -101,10 +101,8 @@ def _fit_band_anchors(
         y_band = y_t[mask]
         if X_band.shape[0] < 1:
             band_empty[b] = True
-            # Still label these anchor slots with their TRUE parent band (not the np.zeros default of
-            # 0), so band_masses/argmax_band aren't mislabeled into band 0 -- the anchors themselves
-            # are masked out of the softmax below, so their zero band_y_mean/band_y_std never leak
-            # into flat_y_mean/flat_y_std either.
+            # Still label these anchor slots with their TRUE parent band (not the np.zeros default of 0), so band_masses/argmax_band aren't mislabeled into band 0 -- the
+            # anchors themselves are masked out of the softmax below, so their zero band_y_mean/band_y_std never leak into flat_y_mean/flat_y_std either.
             for a_local in range(anchors_per_band):
                 anchor_parent_band[b * anchors_per_band + a_local] = b
             continue
@@ -131,6 +129,15 @@ def _fit_band_anchors(
                 all_anchors[idx] = km.cluster_centers_[a_local].astype(np.float32)
                 anchor_parent_band[idx] = b
     return all_anchors, anchor_parent_band, band_y_mean, band_y_std, band_empty
+
+
+def _align_band_blocks(all_anchors: np.ndarray, reference_raw: np.ndarray, scaler: Optional[Any], anchors_per_band: int) -> np.ndarray:
+    """Reorder each band's block of anchors to match the same block of the full-train reference anchors (raw space)."""
+    aligned = all_anchors.copy()
+    for start in range(0, all_anchors.shape[0], anchors_per_band):
+        block = slice(start, start + anchors_per_band)
+        aligned[block] = align_anchors(all_anchors[block], reference_raw[block], scaler)
+    return np.asarray(aligned)
 
 
 def compute_band_conditional_anchor_features(
@@ -162,8 +169,12 @@ def compute_band_conditional_anchor_features(
     y_train_f = np.asarray(y_train, dtype=np.float32).ravel()
     effective_n_bands = 2 if task == "binary" else n_bands
 
-    def _process(Xt: np.ndarray, Xq: np.ndarray, y_t: np.ndarray, fold_seed: int) -> np.ndarray:
-        """Fit per-band K-means anchors on one train fold and score one query batch against all bands' anchors."""
+    def _process(Xt: np.ndarray, Xq: np.ndarray, y_t: np.ndarray, fold_seed: int, reference_raw: Optional[np.ndarray] = None) -> tuple:
+        """Fit per-band K-means anchors on one train fold and score one query batch; returns (features, anchors in raw space).
+
+        With ``reference_raw`` each band's anchors are Hungarian-matched to it so weight column ``a`` is the same cluster in every fold.
+        """
+        scaler = None
         if standardize:
             from sklearn.preprocessing import RobustScaler
             scaler = RobustScaler().fit(Xt)
@@ -180,6 +191,8 @@ def compute_band_conditional_anchor_features(
         all_anchors, anchor_parent_band, band_y_mean, band_y_std, band_empty = _fit_band_anchors(
             Xt_s, y_t, masks, effective_n_bands, anchors_per_band, fold_seed
         )
+        if reference_raw is not None:
+            all_anchors = _align_band_blocks(all_anchors, reference_raw, scaler, anchors_per_band)
 
         # Per-query softmax over all anchors.
         sq = _squared_dists(Xq_s, all_anchors)  # (n_q, n_total)
@@ -206,22 +219,15 @@ def compute_band_conditional_anchor_features(
         argmax_band = band_masses.argmax(axis=-1).astype(np.float32)
 
         # Concat: weights | entropy | flat_y_mean | flat_y_std | band_masses | argmax_anchor | argmax_band
-        return np.column_stack([
-            weights,
-            entropy,
-            flat_y_mean,
-            flat_y_std,
-            band_masses,
-            argmax_anchor,
-            argmax_band,
-        ])
+        feats = np.column_stack([weights, entropy, flat_y_mean, flat_y_std, band_masses, argmax_anchor, argmax_band])
+        return feats, anchors_to_raw(all_anchors, scaler)
 
     n_anchors_total = effective_n_bands * anchors_per_band
     n_features = n_anchors_total + 1 + 1 + 1 + effective_n_bands + 1 + 1  # weights + 4 scalars + band-masses + 2 argmax
 
     if X_query is not None:
         Xq = np.asarray(X_query, dtype=np.float32)
-        feats = _process(X_train_f, Xq, y_train_f, seed)
+        feats, _ = _process(X_train_f, Xq, y_train_f, seed)
         return pl.DataFrame(_band_anchor_frame(feats, anchors_per_band, effective_n_bands, task, column_prefix, dtype))
 
     if splitter is None:
@@ -230,8 +236,10 @@ def compute_band_conditional_anchor_features(
     # NaN until a fold fills the row: a row no validation fold covers must not read as a real 0.0.
     out: np.ndarray = np.full((n_train, n_features), np.nan, dtype=dtype)
     splits = list(splitter.split(X_train_f))
+    # Reference anchors = the full-train fit Mode B uses; each fold's anchors are matched to them.
+    _, reference_raw = _process(X_train_f, X_train_f[:1], y_train_f, seed)
     for fold_idx, (train_idx, val_idx) in enumerate(splits):
-        feats = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx], int(seed) + fold_idx * 100)
+        feats, _ = _process(X_train_f[train_idx], X_train_f[val_idx], y_train_f[train_idx], int(seed) + fold_idx * 100, reference_raw)
         out[val_idx] = feats.astype(dtype, copy=False)
         logger.info("band_conditional_anchor: fold %d/%d done", fold_idx + 1, len(splits))
 

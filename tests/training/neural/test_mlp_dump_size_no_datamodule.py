@@ -1,32 +1,24 @@
 """Regression test for the 2026-05-27 MLP dump-size blow-up.
 
 Bug: PytorchLightningEstimator stashed the full training DataModule on
-``self.prediction_datamodule`` to silence a benign "create-on-predict"
-log line. The DM holds the entire train+val feature + label tensors.
-For a 4M x 323 float32 frame this was ~5 GB raw -> 1.7 GB compressed
-on disk. save-size-sensor warned 'Tabular ML bundles should be <50 MB
-even on million-row training' (TVT_regression.log 23:57:13 and again
-at 01:36:43).
+``self.prediction_datamodule`` to silence a benign "create-on-predict" log line. The DM holds the entire train+val feature + label tensors. For a 4M x 323
+float32 frame this was ~5 GB raw -> 1.7 GB compressed on disk. save-size-sensor warned 'Tabular ML bundles should be <50 MB even on million-row training'
+(TVT_regression.log 23:57:13 and again at 01:36:43).
 
 Fix (refined 2026-05-27): null the heavy train/val TENSORS held inside
-the datamodule at the end of fit while KEEPING the lightweight shell.
-The shell (a few KB of config + class refs) is cheap to pickle and lets
-predict() reuse the configured pre-pipeline / batch_size / dataloader
-params without rebuilding the datamodule -- and it silences the spurious
-"No datamodule found from training" WARNING that fired when we used to
-null the whole reference. The tensors were the actual 1.7 GB bloat.
+the datamodule at the end of fit while KEEPING the lightweight shell. The shell (a few KB of config + class refs) is cheap to pickle and lets predict() reuse
+the configured pre-pipeline / batch_size / dataloader params without rebuilding the datamodule -- and it silences the spurious "No datamodule found from
+training" WARNING that fired when we used to null the whole reference. The tensors were the actual 1.7 GB bloat.
 
-Opt-out: ``MLFRAME_KEEP_PREDICTION_DATAMODULE=1`` env var preserves the
-full datamodule (tensors included) for operators relying on the prior
-whole-stash behaviour.
+Opt-out: ``MLFRAME_KEEP_PREDICTION_DATAMODULE=1`` env var preserves the full datamodule (tensors included) for operators relying on the prior whole-stash
+behaviour.
 """
 
 from __future__ import annotations
 
 from types import SimpleNamespace
 
-# The heavy tensor attributes the fit-cleanup nulls inside the datamodule
-# shell. Mirrors the list in ``neural/base.py`` _fit_internal cleanup.
+# The heavy tensor attributes the fit-cleanup nulls inside the datamodule shell. Mirrors the list in ``neural/base.py`` _fit_internal cleanup.
 _TENSOR_ATTRS = (
     "train_features",
     "train_labels",
@@ -64,8 +56,7 @@ def test_fit_drops_prediction_datamodule_tensors_by_default(monkeypatch) -> None
 
     _run_cleanup(estimator)
 
-    # Shell is KEPT (not None) so predict() can reuse the config + avoid
-    # the spurious "no datamodule" warning.
+    # Shell is KEPT (not None) so predict() can reuse the config + avoid the spurious "no datamodule" warning.
     assert estimator.prediction_datamodule is not None
     # But every heavy tensor is dropped.
     assert len(_TENSOR_ATTRS) > 0

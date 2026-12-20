@@ -1,104 +1,137 @@
-"""Fused validity statistics of a block of candidate cells on the device.
+"""Validity statistics of a block of candidate cells on the device.
 
-Win axis: the usable-cell mask of the basis-cell paths (finite and not constant) was ``isfinite().all()`` plus ``std()`` plus a boolean take, six generic cupy launches that read the block three times;
-this kernel reads it once. It wins on any block of a few hundred thousand elements or more; below that the launch cost is the same as one cupy call.
-
-One thread block is 32 columns x 8 row lanes and the grid is (column tiles, row chunks), so every warp reads consecutive columns of one row (coalesced for the row-major block). Each thread keeps a Welford
-state (count, mean, M2) of its rows, the 8 lanes merge in a fixed order (Chan), and each (chunk, column) writes one partial; the partials of the chunks are merged on the host in chunk order. No floating-point
-atomics, so the result does not depend on scheduling. Values are read as ``{REAL}``, the statistics are ``double``.
+A column is usable when all its values are finite and its population standard deviation exceeds a floor. The statistics are one reduction over the whole
+row-major block (a finiteness test, a mean and a variance, each a single device reduction over axis 0), so the number of launches does not grow with the
+row count. The earlier form merged per-chunk Welford partials in a Python loop over ``ceil(n / 8192)`` chunks; the merge of floating-point partials is not
+associative, so the result depended on the chunking, and the loop launched several cupy calls per chunk. The reductions are accumulated in double precision.
 """
 
 from __future__ import annotations
 
+import logging
+import threading
 from typing import Any
 
 import numpy as np
 
-from ._raw_module_cache import RawModuleCache
+logger = logging.getLogger(__name__)
+
 from ._kernel_types import render
 
+# Two kernels replace the ~20 cupy launches of the reduction chain (finite test, mean, variance, sqrt, compares): ``cell_validity_partials`` gives every (row chunk, column) its shifted sums, ``cell_validity_finish`` adds
+# the chunks of a column in a fixed order (deterministic, no atomics) and forms the mean, the population std and the usable flag. The shift is the column's first value, so a constant column has an exact zero variance
+# and a column on a large offset keeps its variance.
 _SRC = render(r"""
-extern "C" __global__ void cell_moments(const {REAL}* __restrict__ x, const long long n, const int m, const long long rows_per_chunk,
-                                        {ACC}* __restrict__ part, int* __restrict__ bad) {
-    __shared__ {ACC} sh_n[8][32];
-    __shared__ {ACC} sh_mean[8][32];
-    __shared__ {ACC} sh_m2[8][32];
-    __shared__ int sh_bad[8][32];
-    __shared__ {ACC} rcp[1025];   // reciprocals of the per-thread counts: a {ACC} division is 1/32 rate on Pascal
-    const int col = blockIdx.x * 32 + threadIdx.x;
-    const int ly = threadIdx.y;
-    for (int t = threadIdx.y * 32 + threadIdx.x; t < 1025; t += 256) rcp[t] = t == 0 ? 0.0 : 1.0 / ({ACC})t;
-    __syncthreads();
-    const long long start = (long long)blockIdx.y * rows_per_chunk;
-    long long stop = start + rows_per_chunk;
-    if (stop > n) stop = n;
-    {ACC} cnt = 0.0, mean = 0.0, m2 = 0.0;
-    int nonfinite = 0;
+// coalescing-ok: the 32 lanes of a warp are 32 adjacent columns of one row (a[i * m + col]); the row step between the 8 lane rows is the algorithm
+extern "C" __global__
+void cell_validity_partials(const {REAL}* __restrict__ a, const long long n, const int m, const long long rows_per_chunk,
+                            {ACC}* __restrict__ s1, {ACC}* __restrict__ s2, {ACC}* __restrict__ nf) {
+    __shared__ {ACC} sh[3][8][32];
+    const int cj = threadIdx.x, rl = threadIdx.y;
+    const long long col = (long long)blockIdx.x * 32 + cj;
+    {ACC} a1 = 0.0, a2 = 0.0, bad = 0.0;
     if (col < m) {
-        for (long long i = start + ly; i < stop; i += 8) {
-            const {ACC} v = ({ACC})x[i * (long long)m + col];
-            if (!isfinite(v)) { nonfinite = 1; continue; }
-            cnt += 1.0;
-            const {ACC} delta = v - mean;
-            mean += delta * rcp[(int)cnt];
-            m2 += delta * (v - mean);
+        {ACC} shift = ({ACC})a[col];
+        if (!isfinite(shift)) shift = 0.0;
+        const long long r0 = (long long)blockIdx.y * rows_per_chunk;
+        const long long r1 = min(n, r0 + rows_per_chunk);
+        for (long long i = r0 + rl; i < r1; i += 8) {
+            const {ACC} v = ({ACC})a[i * (long long)m + col];
+            if (!isfinite(v)) { bad += 1.0; }
+            else { const {ACC} d = v - shift; a1 += d; a2 += d * d; }
         }
     }
-    sh_n[ly][threadIdx.x] = cnt; sh_mean[ly][threadIdx.x] = mean; sh_m2[ly][threadIdx.x] = m2; sh_bad[ly][threadIdx.x] = nonfinite;
+    sh[0][rl][cj] = a1; sh[1][rl][cj] = a2; sh[2][rl][cj] = bad;
     __syncthreads();
-    if (ly == 0 && col < m) {
-        {ACC} tn = sh_n[0][threadIdx.x], tmean = sh_mean[0][threadIdx.x], tm2 = sh_m2[0][threadIdx.x];
-        int tbad = sh_bad[0][threadIdx.x];
-        for (int l = 1; l < 8; ++l) {   // fixed merge order
-            const {ACC} bn = sh_n[l][threadIdx.x];
-            tbad |= sh_bad[l][threadIdx.x];
-            if (bn == 0.0) continue;
-            const {ACC} bmean = sh_mean[l][threadIdx.x], bm2 = sh_m2[l][threadIdx.x];
-            const {ACC} tot = tn + bn;
-            const {ACC} d = bmean - tmean;
-            tm2 = tm2 + bm2 + d * d * tn * bn / tot;
-            tmean = tmean + d * bn / tot;
-            tn = tot;
-        }
-        const long long o = ((long long)blockIdx.y * m + col) * 3;
-        part[o] = tn; part[o + 1] = tmean; part[o + 2] = tm2;
-        bad[(long long)blockIdx.y * m + col] = tbad;
+    if (rl == 0 && col < m) {
+        {ACC} t1 = 0.0, t2 = 0.0, tb = 0.0;
+        for (int r = 0; r < 8; ++r) { t1 += sh[0][r][cj]; t2 += sh[1][r][cj]; tb += sh[2][r][cj]; }
+        const long long o = (long long)blockIdx.y * m + col;
+        s1[o] = t1; s2[o] = t2; nf[o] = tb;
     }
+}
+
+extern "C" __global__
+void cell_validity_finish(const {REAL}* __restrict__ a, const long long n, const int m, const int chunks, const {ACC} min_std,
+                          const {ACC}* __restrict__ s1, const {ACC}* __restrict__ s2, const {ACC}* __restrict__ nf,
+                          {ACC}* __restrict__ mean_out, unsigned char* __restrict__ usable_out) {
+    const int col = blockIdx.x * blockDim.x + threadIdx.x;
+    if (col >= m) return;
+    {ACC} t1 = 0.0, t2 = 0.0, tb = 0.0;
+    for (int c = 0; c < chunks; ++c) { t1 += s1[(long long)c * m + col]; t2 += s2[(long long)c * m + col]; tb += nf[(long long)c * m + col]; }
+    {ACC} shift = ({ACC})a[col];
+    if (!isfinite(shift)) shift = 0.0;
+    const {ACC} dm = t1 / ({ACC})n;
+    {ACC} var = t2 / ({ACC})n - dm * dm;
+    if (var < 0.0) var = 0.0;
+    const {ACC} sd = sqrt(var);
+    mean_out[col] = tb > 0.0 ? nan("") : shift + dm;
+    usable_out[col] = (tb == 0.0 && isfinite(sd) && sd > min_std) ? 1 : 0;
 }
 """)
 
-_MODULES_BY_REAL = {"double": RawModuleCache(_SRC.replace("{REAL}", "double")), "float": RawModuleCache(_SRC.replace("{REAL}", "float"))}
-_ROWS_PER_CHUNK = 8192  # at most 1024 rows per lane: the size of the reciprocal table
+_ROWS_PER_CHUNK = 4096
+_KERNELS: dict = {}
+_KERNELS_LOCK = threading.Lock()
+
+
+def kernel(cp: Any, real: Any = None) -> Any:
+    """``cell_validity_partials`` for the value type ``real`` (float32 or double precision); registry factory."""
+    # Intentional float64: the accumulator type of the statistics is double precision
+    return cp.RawModule(code=render(_SRC, real=real or np.float64)).get_function("cell_validity_partials")
+
+
+def kernel_finish(cp: Any, real: Any = None) -> Any:
+    """``cell_validity_finish`` for the value type ``real``; registry factory."""
+    # Intentional float64: the accumulator type of the statistics is double precision
+    return cp.RawModule(code=render(_SRC, real=real or np.float64)).get_function("cell_validity_finish")
+
+
+def _fused(cp: Any, block: Any, min_std: float) -> "tuple[Any, Any] | None":
+    """``(usable, mean)`` by the two kernels, or ``None`` for a block they do not take (not cupy, not a float type) or a fault."""
+    # Intentional float64: the accumulator type of the statistics is double precision
+    if not hasattr(cp, "RawModule") or block.dtype not in (np.float32, np.float64):
+        return None
+    try:
+        n, m = int(block.shape[0]), int(block.shape[1])
+        key = block.dtype
+        with _KERNELS_LOCK:
+            if key not in _KERNELS:
+                _KERNELS[key] = (kernel(cp, key), kernel_finish(cp, key))
+            k1, k2 = _KERNELS[key]
+        chunks = max(1, -(-n // _ROWS_PER_CHUNK))
+        s1 = cp.empty((chunks, m), dtype=cp.float64)  # Intentional float64: the shifted sums are double accumulators
+        s2 = cp.empty((chunks, m), dtype=cp.float64)  # Intentional float64: the shifted sums are double accumulators
+        nf = cp.empty((chunks, m), dtype=cp.float64)  # Intentional float64: the non-finite counts ride the double buffers
+        mean = cp.empty(m, dtype=cp.float64)  # Intentional float64: statistic vector
+        usable = cp.empty(m, dtype=cp.bool_)  # the finishing kernel writes 0 / 1 bytes: a bool array as it is, no cast launch
+        k1(((m + 31) // 32, chunks), (32, 8), (block, np.int64(n), np.int32(m), np.int64(_ROWS_PER_CHUNK), s1, s2, nf))  # launch-ok: a 32 x 8 block over a 32-column tile, a chunk of rows a block row
+        threads = 128
+        k2(((m + threads - 1) // threads,), (threads,), (block, np.int64(n), np.int32(m), np.int32(chunks), np.float64(min_std), s1, s2, nf, mean, usable))  # launch-ok: 128 threads a column, chunks added in order  # Intentional float64: the floor is passed in the accumulator type
+        return usable, mean
+    except Exception as exc:  # audit-exempt: broad_except_swallow -- falls to the host path (the twin contract), logged at debug level
+        logger.debug("fused cell validity kernels not used (%s: %s)", type(exc).__name__, exc)
+        return None
 
 
 def cell_validity_device(cp: Any, cand: Any, min_std: float = 1e-12) -> "tuple[Any, Any]":
     """``(usable (m,) bool, mean (m,) double)`` of every column of the row-major ``(n, m)`` device block ``cand``, both left on the device (no read).
 
-    A column is usable when all its values are finite and its population standard deviation exceeds ``min_std`` (the host filter ``isfinite().all() and std() > 1e-12``). The chunk moments are merged
-    in chunk order with the arithmetic of the host form, so the values are the host ones."""
+    A column is usable when all its values are finite and its population standard deviation exceeds ``min_std`` (the host filter ``isfinite().all() and std() > 1e-12``).
+    ``cp`` is the cupy module, or numpy for a host reference run of the same expressions.
+    """
     n, m = int(cand.shape[0]), int(cand.shape[1])
     if n == 0 or m == 0:
         return cp.zeros(m, dtype=cp.bool_), cp.zeros(m, dtype=cp.float64)  # Intentional float64: statistic vector
     block = cp.ascontiguousarray(cand)
-    chunks = max(1, (n + _ROWS_PER_CHUNK - 1) // _ROWS_PER_CHUNK)
+    fused = _fused(cp, block, float(min_std))
+    if fused is not None:
+        return fused
+    finite = cp.isfinite(block).all(axis=0)
     # Intentional float64: device accumulator for the per-column moments
-    part = cp.zeros((chunks, m, 3), dtype=cp.float64)
-    bad = cp.zeros((chunks, m), dtype=cp.int32)
-    module = _MODULES_BY_REAL["float" if block.dtype.itemsize == 4 else "double"].get(cp)
-    module.get_function("cell_moments")(((m + 31) // 32, chunks), (32, 8), (block, np.int64(n), np.int32(m), np.int64(_ROWS_PER_CHUNK), part, bad))  # launch-ok: the 2-D block is the tile the kernel is written for
-    cnt = part[0, :, 0].copy()
-    mean = part[0, :, 1].copy()
-    m2 = part[0, :, 2].copy()
-    for c in range(1, chunks):  # chunk order: deterministic
-        bn, bmean, bm2 = part[c, :, 0], part[c, :, 1], part[c, :, 2]
-        tot = cnt + bn
-        safe = cp.where(tot > 0, tot, 1.0)
-        d = bmean - mean
-        m2 = cp.where(bn > 0, m2 + bm2 + d * d * cnt * bn / safe, m2)
-        mean = cp.where(bn > 0, mean + d * bn / safe, mean)
-        cnt = tot
-    std = cp.sqrt(cp.where(cnt > 0, m2 / cp.where(cnt > 0, cnt, 1.0), 0.0))
-    usable = (bad.sum(axis=0) == 0) & cp.isfinite(std) & (std > min_std)
+    mean = cp.mean(block, axis=0, dtype=cp.float64)
+    std = cp.sqrt(cp.var(block, axis=0, dtype=cp.float64))  # Intentional float64: device accumulator for the per-column std
+    usable = finite & cp.isfinite(std) & (std > min_std)
     return usable, mean
 
 

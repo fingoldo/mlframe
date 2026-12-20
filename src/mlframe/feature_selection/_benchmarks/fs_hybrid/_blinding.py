@@ -1,18 +1,15 @@
 """Blind aggregation: read the tables before knowing which row is the author's own method.
 
-The benchmark is designed and run by the author of one of the arms it judges. No fabrication is needed for
-that to bias a result -- it is enough to look at a leaderboard, notice one's own method third, and go
-looking for a reason the two above it had an unfair advantage. That search is honest work, and it is
+The benchmark is designed and run by the author of one of the arms it judges. No fabrication is needed for that to bias a result -- it is enough to look at a
+leaderboard, notice one's own method third, and go looking for a reason the two above it had an unfair advantage. That search is honest work, and it is
 performed asymmetrically, which is precisely what makes it bias.
 
-The mitigation is mechanical rather than moral. Arms are relabelled `arm_a`, `arm_b`, ... in a mapping the
-aggregation and plotting code never reads; the analysis is run, the numbers are committed, and only then is
-the mapping applied. Any explanation found while blind applies to whichever arm it turns out to be.
+The mitigation is mechanical rather than moral. Arms are relabelled `arm_a`, `arm_b`, ... in a mapping the aggregation and plotting code never reads; the
+analysis is run, the numbers are committed, and only then is the mapping applied. Any explanation found while blind applies to whichever arm it turns out to be.
 
-The label assignment is deterministic given the run's arm set, so a blinded table can be regenerated
-exactly. It is deliberately NOT alphabetical: `arm_a` would be `ace` every time, and a run's second table
-would be readable from memory. The order is a hash of the arm name and a per-run salt, so labels shuffle
-between runs while staying stable inside one.
+The label assignment is deterministic given the run's arm set, so a blinded table can be regenerated exactly. It is deliberately NOT alphabetical: `arm_a` would
+be `ace` every time, and a run's second table would be readable from memory. The order is a hash of the arm name and a per-run salt, so labels shuffle between
+runs while staying stable inside one.
 """
 
 from __future__ import annotations
@@ -94,8 +91,7 @@ def apply_blinding(records: Sequence[Dict[str, Any]], mapping: Dict[str, str]) -
 def write_mapping(results_path: str, mapping: Dict[str, str]) -> str:
     """Write the mapping beside its results file and return the path.
 
-    Kept in its own file, never inside the results, so the aggregation code can be given the records without
-    also being given the key.
+    Kept in its own file, never inside the results, so the aggregation code can be given the records without also being given the key.
     """
     path = f"{results_path}{MAPPING_SUFFIX}"
     tmp = f"{path}.tmp"
@@ -126,8 +122,7 @@ def load_mapping(results_path: str) -> Optional[Dict[str, str]]:
 def unblind_text(text: str, mapping: Dict[str, str]) -> str:
     """Return ``text`` with blinded labels replaced by the real arm names.
 
-    Applied once, to a committed report, after the numbers are fixed. Longer labels are substituted first so
-    ``arm_a`` cannot consume the prefix of ``arm_aa``.
+    Applied once, to a committed report, after the numbers are fixed. Longer labels are substituted first so ``arm_a`` cannot consume the prefix of ``arm_aa``.
     """
     reverse = {label: name for name, label in mapping.items() if label != name}
     if not reverse:

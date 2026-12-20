@@ -1,13 +1,11 @@
 """``SimilarityBlendEnsemble``: per-row in-distribution/out-of-distribution blend weight.
 
 Source: Mechanisms of Action Prediction 5th place -- "we decided to discriminate seen and unseen drugs by
-metric learning (L2 Softmax -> cosine similarity) and then blended models trained on each validation scheme
-based on the similarity." Rather than a fixed blend weight (:func:`confidence_gated_blend`'s binary
-step-gate) or a hard hand-off (:class:`mlframe.training.composite.SegmentRoutedEstimator`'s rank-splice),
-this computes each query row's k-NN distance to the TRAINING set in an embedding space and converts it to a
-continuous similarity-in-[0,1] weight, blending an "in-distribution specialist" and an "out-of-distribution
-specialist" model proportionally to it -- a row identical to training data leans fully on the in-distribution
-model; a row far from anything seen in training leans fully on the out-of-distribution model.
+metric learning (L2 Softmax -> cosine similarity) and then blended models trained on each validation scheme based on the similarity." Rather than a fixed blend
+weight (:func:`confidence_gated_blend`'s binary step-gate) or a hard hand-off (:class:`mlframe.training.composite.SegmentRoutedEstimator`'s rank-splice), this
+computes each query row's k-NN distance to the TRAINING set in an embedding space and converts it to a continuous similarity-in-[0,1] weight, blending an
+"in-distribution specialist" and an "out-of-distribution specialist" model proportionally to it -- a row identical to training data leans fully on the
+in-distribution model; a row far from anything seen in training leans fully on the out-of-distribution model.
 """
 from __future__ import annotations
 
@@ -28,8 +26,7 @@ def _identity_embedding(X: np.ndarray) -> np.ndarray:
 
 
 class SimilarityBlendEnsemble(RegressorMixin, BaseEstimator):
-    """Blend an in-distribution and an out-of-distribution specialist model, weighted by each row's
-    k-NN similarity to the training set in embedding space.
+    """Blend an in-distribution and an out-of-distribution specialist model, weighted by each row's k-NN similarity to the training set in embedding space.
 
     Parameters
     ----------
@@ -39,22 +36,18 @@ class SimilarityBlendEnsemble(RegressorMixin, BaseEstimator):
         the out-of-distribution model on a scheme robust to novel entities (the caller decides what
         "in-distribution" vs. "out-of-distribution" training means -- this class only handles the blend).
     embedding_fn
-        ``callable(X) -> (n, d) ndarray``. Defaults to the identity (raw ``X`` as the similarity space) --
-        pass a fitted embedding/projection for a metric-learned space (matching the source technique's
-        L2-softmax embedding) when raw feature-space distance isn't the right similarity notion.
+        ``callable(X) -> (n, d) ndarray``. Defaults to the identity (raw ``X`` as the similarity space) -- pass a fitted embedding/projection for a metric-learned space
+        (matching the source technique's L2-softmax embedding) when raw feature-space distance isn't the right similarity notion.
     k
         Number of nearest training rows to average distance over per query row.
     similarity_scale
-        Distance-to-similarity conversion: ``similarity = exp(-mean_knn_distance / similarity_scale)``.
-        Larger values make the blend weight less sensitive to distance (flatter falloff); tune to the
-        embedding space's natural distance scale (e.g. the training set's own median pairwise distance).
+        Distance-to-similarity conversion: ``similarity = exp(-mean_knn_distance / similarity_scale)``. Larger values make the blend weight less sensitive to distance
+        (flatter falloff); tune to the embedding space's natural distance scale (e.g. the training set's own median pairwise distance).
     region_estimators
-        Opt-in N-specialist mode. ``None`` (default) leaves ``fit``/``predict`` on the original 2-specialist
-        path, bit-identical to before this parameter existed. When set to a list of N sklearn-compatible
-        estimator prototypes, use :meth:`fit_multi_region`/:meth:`predict_multi_region` instead: each
-        specialist is fit on its own region's training rows, and blended per query row by a softmax-normalized
-        similarity to each region's own training-set distribution (generalizing the binary in/out-of-region
-        gate above to N regions with a soft, non-binary weight vector that sums to 1).
+        Opt-in N-specialist mode. ``None`` (default) leaves ``fit``/``predict`` on the original 2-specialist path, bit-identical to before this parameter existed. When
+        set to a list of N sklearn-compatible estimator prototypes, use :meth:`fit_multi_region`/:meth:`predict_multi_region` instead: each specialist is fit on its own
+        region's training rows, and blended per query row by a softmax-normalized similarity to each region's own training-set distribution (generalizing the binary
+        in/out-of-region gate above to N regions with a soft, non-binary weight vector that sums to 1).
 
     Attributes
     ----------
@@ -122,9 +115,8 @@ class SimilarityBlendEnsemble(RegressorMixin, BaseEstimator):
     ) -> "SimilarityBlendEnsemble":
         """Fit N region-specific specialists, one per entry of ``region_X``/``region_y``.
 
-        Requires ``region_estimators`` to have been set in ``__init__`` to a list of N estimator prototypes,
-        one per region, cloned and fit independently here -- mirroring ``fit``'s in/out-of-distribution split
-        but generalized to N caller-defined regions instead of exactly 2.
+        Requires ``region_estimators`` to have been set in ``__init__`` to a list of N estimator prototypes, one per region, cloned and fit independently here --
+        mirroring ``fit``'s in/out-of-distribution split but generalized to N caller-defined regions instead of exactly 2.
         """
         self._check_similarity_scale()
         if self.region_estimators is None:
@@ -148,11 +140,9 @@ class SimilarityBlendEnsemble(RegressorMixin, BaseEstimator):
     def region_similarity_weights(self, X: Any) -> np.ndarray:
         """Return each query row's ``(n, n_regions)`` blend weight matrix, rows summing to 1.
 
-        Each column is the row's k-NN similarity to that region's own training-set distribution
-        (same distance-to-similarity conversion as :meth:`similarity_weight`), softmax-normalized across
-        regions -- a row deep inside region j's training distribution and far from every other region's
-        training data leans almost fully on specialist j, while a row equidistant from several regions
-        blends them roughly evenly, instead of the hard binary split of the 2-specialist path.
+        Each column is the row's k-NN similarity to that region's own training-set distribution (same distance-to-similarity conversion as :meth:`similarity_weight`),
+        softmax-normalized across regions -- a row deep inside region j's training distribution and far from every other region's training data leans almost fully on
+        specialist j, while a row equidistant from several regions blends them roughly evenly, instead of the hard binary split of the 2-specialist path.
         """
         query_embedding = self.embedding_fn(np.asarray(X, dtype=np.float32))
         n_regions = len(self.region_embeddings_)
@@ -167,11 +157,9 @@ class SimilarityBlendEnsemble(RegressorMixin, BaseEstimator):
         row_sums = np.where(row_sums > 1e-12, row_sums, 1.0)
         weights = sims / row_sums
         if degenerate.any():
-            # A query row equidistant-and-far from every region underflows exp(-mean_dist/scale) to
-            # exactly 0.0 for every column; dividing by the placeholder 1.0 above would silently return
-            # an all-zero weight row, violating the documented "rows summing to 1" invariant. Fall back
-            # to a uniform blend across regions for those rows -- the least-committal, always-valid
-            # choice when similarity carries no discriminating signal.
+            # A query row equidistant-and-far from every region underflows exp(-mean_dist/scale) to exactly 0.0 for every column; dividing by the placeholder 1.0 above would
+            # silently return an all-zero weight row, violating the documented "rows summing to 1" invariant. Fall back to a uniform blend across regions for those rows --
+            # the least-committal, always-valid choice when similarity carries no discriminating signal.
             weights[degenerate, :] = 1.0 / n_regions
         return np.asarray(weights, dtype=np.float64)
 

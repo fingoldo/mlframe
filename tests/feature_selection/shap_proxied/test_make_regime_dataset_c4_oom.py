@@ -1,13 +1,10 @@
 """C4-regime peak-RSS regression for ``make_regime_dataset``.
 
-iter43 surfaced OOM during the C4 baseline (width=20000, n_rows=10000) inside
-``make_regime_dataset`` itself: the previous ``np.column_stack([Z, R, N])`` path
-held two ~1.49 GiB float64 buffers simultaneously, peaking >3 GiB on top of
-Postgres / Memory Compression on the dev box. The streamed-chunk fill caps the
+iter43 surfaced OOM during the C4 baseline (width=20000, n_rows=10000) inside ``make_regime_dataset`` itself: the previous ``np.column_stack([Z, R, N])`` path
+held two ~1.49 GiB float64 buffers simultaneously, peaking >3 GiB on top of Postgres / Memory Compression on the dev box. The streamed-chunk fill caps the
 transient overhead well below the 2.5 GiB ceiling this test enforces.
 
-Recall path is exercised on a downscaled width (3k) where the SHAP-proxied
-template runs fast enough for a unit test; the chunk-vs-monolithic boundary is
+Recall path is exercised on a downscaled width (3k) where the SHAP-proxied template runs fast enough for a unit test; the chunk-vs-monolithic boundary is
 already crossed at this size, so the code path under test is the same.
 """
 
@@ -108,10 +105,8 @@ def test_make_regime_dataset_c4_peak_rss_under_cap():
 def test_make_regime_dataset_recall_path_on_chunked_noise():
     """Downscaled recall check that still exercises the chunked-noise codepath.
 
-    The noise pool is streamed in multiple column-block chunks whenever
-    ``n_noise`` exceeds the per-chunk column budget (~32 MiB / (n_samples * 4));
-    both the full and the ``--fast`` sizes below cross that boundary, so the
-    same fill path runs as at C4.
+    The noise pool is streamed in multiple column-block chunks whenever ``n_noise`` exceeds the per-chunk column budget (~32 MiB / (n_samples * 4)); both the full
+    and the ``--fast`` sizes below cross that boundary, so the same fill path runs as at C4.
     """
     pytest.importorskip("shap")
     pytest.importorskip("xgboost")
@@ -155,6 +150,5 @@ def test_make_regime_dataset_recall_path_on_chunked_noise():
     sel.fit(X, y)
     selected = set(sel.selected_features_)
     overlap = selected & informatives
-    # Require at least 8/10 informatives recovered (allows for finite-sample
-    # noise-pool effect documented in the data-generator module docstring).
+    # Require at least 8/10 informatives recovered (allows for finite-sample noise-pool effect documented in the data-generator module docstring).
     assert len(overlap) >= 8, f"recall too low: only {len(overlap)}/10 informatives recovered; selected={sorted(selected)} informatives={sorted(informatives)}"

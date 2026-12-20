@@ -18,6 +18,28 @@ from mlframe.utils.array_shape import length_of, ndim_of, shape_of, size_of  # n
 _NARROW_MIN_ELEMENTS = 4096
 
 
+_INEXACT_KERNEL: Any = None
+
+
+def _float32_exact_copy(dev: Any) -> "np.ndarray | None":
+    """The host double precision copy of the device double array ``dev`` from a transfer of float32 values (half the bytes), when every value is a float32 value (the columns computed in
+    the criterion dtype and stored widened); ``None`` (the caller then copies the doubles) when one is not. The test is one reduction and a scalar read, so a genuine double array crosses
+    once, as doubles. NaNs are carried as NaNs; the result equals the dense copy."""
+    import cupy as cp
+
+    global _INEXACT_KERNEL
+    if _INEXACT_KERNEL is None:
+        _INEXACT_KERNEL = cp.ReductionKernel(  # Intentional float64: the kernel reads the double values it tests for float32 exactness
+            "float64 x", "int64 bad", "(x == x && (double)(float)x != x) ? 1 : 0", "a + b", "bad = a", "0", "mlframe_float32_inexact_count"
+        )  # Intentional float64: the test reads the double values themselves
+    flat = dev.reshape(-1)
+    if int(_INEXACT_KERNEL(flat)) != 0:
+        return None
+    # Intentional float64: the host view's dtype; widening float32 values is exact
+    out: np.ndarray = np.asarray(cp.asnumpy(flat.astype(cp.float32))).reshape(dev.shape).astype(np.float64)
+    return out
+
+
 class LazyHostCodes:
     """Deferred ``cp.asnumpy(dev).astype(dtype)`` of a device code array.
 
@@ -122,12 +144,16 @@ class LazyHostCodes:
         return got
 
     def _narrow_copy(self) -> "np.ndarray | None":
-        """The host array from ONE transfer of int8 codes with the array's min and max appended, or None when the values do not fit int8 or the array is not worth it.
+        """The host array from ONE transfer of int8 codes with the array's min and max appended, or None when the values do not fit int8 or the array is not worth it (a double array
+        whose values are all float32 values crosses as float32, ``_float32_exact_copy``).
 
         Codes are small ordinals but often stored as int64. The range travels in the same transfer, so the copy stays a single device-to-host operation; the host checks it
         and widens back to the requested dtype, which leaves the array identical to the dense copy. A range that does not fit costs a second, dense copy.
         """
         dev = self._dev
+        # Intentional float64: a double array copied as doubles is the case the float32-exact copy serves
+        if self._dtype == np.float64 and dev.dtype == np.float64 and int(dev.size) >= _NARROW_MIN_ELEMENTS:
+            return _float32_exact_copy(dev)
         if self._dtype.kind not in "iu" or dev.dtype.kind not in "iu" or dev.dtype.itemsize <= 1 or int(dev.size) < _NARROW_MIN_ELEMENTS:
             return None
         import cupy as cp

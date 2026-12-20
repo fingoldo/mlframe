@@ -1,17 +1,12 @@
-"""Regression test: an invalid ``stability_selection_method`` must raise cleanly, with no
-spurious "falling back to classic fit" warning first.
+"""Regression test: an invalid ``stability_selection_method`` must raise cleanly, with no spurious "falling back to classic fit" warning first.
 
-Before the fix, ``fit()`` wrapped the whole stability-selection outer loop in a bare
-``except Exception``, so ``_stability_outer_fit``'s own ``ValueError(f"unknown
-stability_selection_method={method!r}")`` was caught and turned into a ``UserWarning``
-("... Falling back to classic fit.") before the fit fell through to the legacy classic body,
-which happened to raise its OWN ``ValueError`` for the same bad value via the generic
-``_validate_string_params`` enum check. So a typo already raised eventually, but only after a
-confusing, misleading warning claiming the fit would proceed as classic MRMR (it did not --
-it raised). A genuine transient failure inside the cluster/complementary-pairs machinery (a
-VALID method name whose runtime implementation errors) is not caught by that downstream enum
-check at all and is still silently swallowed into a classic-MRMR fallback -- this test only
-covers the "typo in the method name" half of the bug, which is what the fix addresses.
+Before the fix, ``fit()`` wrapped the whole stability-selection outer loop in a bare ``except Exception``, so ``_stability_outer_fit``'s own
+``ValueError(f"unknown stability_selection_method={method!r}")`` was caught and turned into a ``UserWarning`` ("... Falling back to classic fit.") before the
+fit fell through to the legacy classic body, which happened to raise its OWN ``ValueError`` for the same bad value via the generic ``_validate_string_params``
+enum check. So a typo already raised eventually, but only after a confusing, misleading warning claiming the fit would proceed as classic MRMR (it did not -- it
+raised). A genuine transient failure inside the cluster/complementary-pairs machinery (a VALID method name whose runtime implementation errors) is not caught by
+that downstream enum check at all and is still silently swallowed into a classic-MRMR fallback -- this test only covers the "typo in the method name" half of
+the bug, which is what the fix addresses.
 """
 
 from __future__ import annotations
@@ -40,8 +35,7 @@ def _fast(**kw):
 
 
 def test_invalid_stability_selection_method_raises_without_spurious_fallback_warning():
-    """An unrecognised ``stability_selection_method`` must raise ValueError, with no
-    misleading "falling back to classic fit" warning emitted first."""
+    """An unrecognised ``stability_selection_method`` must raise ValueError, with no misleading "falling back to classic fit" warning emitted first."""
     X, y = _xy()
     MRMR._FIT_CACHE.clear()
     m = _fast(stability_selection_method="not_a_real_method")

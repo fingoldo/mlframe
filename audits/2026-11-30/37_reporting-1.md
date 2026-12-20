@@ -37,3 +37,12 @@ Scope: slice manifest 37_reporting-1.txt (90 files, ~15.9k lines) at master comm
 - 37-F4: FIXED. fairness_calibration.py compute_subgroup_ece_disparity: records kept group sizes and grades the gap with the same null_ece_scale noise floor as the figure composer. Tests: test_headless_fairness_verdict_uses_noise_floor
 
 - 37-F5: FIXED. _error_analysis_splits.py: new _drop_missing drops NaN/None per split before np.unique in _classrate_panel, removing the KeyError: nan. Tests: test_classrate_panel_survives_nan_labels
+
+- 37-F6: FIXED. _tag_error_groups docstring now states most negative = OVER, most positive = UNDER, matching code.
+
+- 37-F7: FIXED. subsample_preserving_extremes keeps forced indices in priority order (argmin/argmax first, then residuals by descending size) and truncates by priority, then sorts. Tests: tests/reporting/test_chart_helpers_edge_cases.py
+
+
+- 37-F9: FIXED. f1_sweep_kernel raises ValueError for T<2; NaN probabilities fire no threshold in both njit (new _fire_index helper) and numpy paths, so they agree. Tests: tests/reporting/test_chart_helpers_edge_cases.py
+
+- 37-F8: FIXED. The masking rule now lives only in _binary_shared._finite_binary_filter. Both _binary_shared._finite_binary and decision_curve._finite_binary call it. decision_curve keeps its own logger and its 'dropped N of M' message, so the existing test is unchanged and passes. Tests: tests/reporting/test_binary_shared_filter_single_rule.py

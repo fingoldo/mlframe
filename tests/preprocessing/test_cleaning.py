@@ -45,10 +45,9 @@ def test_analyse_and_clean_features_smoke():
 
 @pytest.mark.fast
 def test_get_nunique_float_fastpath_bit_identical_to_npunique():
-    """The float fast-path in ``_get_nunique`` (sort + njit count-distinct, no unique-array
-    materialization) MUST return the same count as the reference ``np.unique`` filter route for
-    every float input shape: plain, NaN-laced, falsy-scalar skip_vals, None skip, all-equal,
-    all-NaN. A regression that changes the count silently moves continuous/discrete classification.
+    """The float fast-path in ``_get_nunique`` (sort + njit count-distinct, no unique-array materialization) MUST return the same count as the reference ``np.unique``
+    filter route for every float input shape: plain, NaN-laced, falsy-scalar skip_vals, None skip, all-equal, all-NaN. A regression that changes the count silently
+    moves continuous/discrete classification.
     """
     np = pytest.importorskip("numpy")
     pytest.importorskip("numba")

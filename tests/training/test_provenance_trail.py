@@ -1,12 +1,9 @@
 """Sensor for AP14 provenance trail.
 
-The training pipeline producers (pre_screen, MRMR, RFECV, preprocessing pipeline,
-calibration, target-distribution-analyzer) stamp a small ``provenance`` record into
-``metadata["provenance"][<step_name>]`` so a reviewer can verify every fit step touched
-only the expected split (train / train_only / oof / etc.).
+The training pipeline producers (pre_screen, MRMR, RFECV, preprocessing pipeline, calibration, target-distribution-analyzer) stamp a small ``provenance`` record
+into ``metadata["provenance"][<step_name>]`` so a reviewer can verify every fit step touched only the expected split (train / train_only / oof / etc.).
 
-This sensor exercises the helper directly (unit) and verifies the analyzer wire-in
-on a synthetic call (integration) without needing a full suite run.
+This sensor exercises the helper directly (unit) and verifies the analyzer wire-in on a synthetic call (integration) without needing a full suite run.
 """
 
 from __future__ import annotations

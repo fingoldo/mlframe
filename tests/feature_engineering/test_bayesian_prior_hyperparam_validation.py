@@ -1,13 +1,10 @@
-"""FE_ROOT_A-4 (2026-08-05 audit): bocpd_features / online_bayesian_linear_regression had no validation
-on their conjugate-prior hyperparameters.
+"""FE_ROOT_A-4 (2026-08-05 audit): bocpd_features / online_bayesian_linear_regression had no validation on their conjugate-prior hyperparameters.
 
-- ``bocpd_features``'s Normal-Inverse-Gamma prior requires kappa0 > 0, alpha0 > 0, beta0 > 0. Before this
-  fix, ``alpha0=0.0`` divided by zero inside the njit Student-t predictive-scale computation
-  (``scale_sq = beta[r] * (kappa[r] + 1.0) / (alpha[r] * kappa[r])``), crashing with an unhandled numba
-  exception instead of a clear Python-level error.
-- ``online_bayesian_linear_regression``'s isotropic prior covariance is ``Sigma_0 = I / prior_precision``.
-  Before this fix, ``prior_precision <= 0`` silently produced inf/nan propagating through every output
-  (predictive_mean/var, log_marginal_lik) with no error or warning.
+- ``bocpd_features``'s Normal-Inverse-Gamma prior requires kappa0 > 0, alpha0 > 0, beta0 > 0. Before this fix, ``alpha0=0.0`` divided by zero inside the njit
+  Student-t predictive-scale computation (``scale_sq = beta[r] * (kappa[r] + 1.0) / (alpha[r] * kappa[r])``), crashing with an unhandled numba exception instead
+  of a clear Python-level error.
+- ``online_bayesian_linear_regression``'s isotropic prior covariance is ``Sigma_0 = I / prior_precision``. Before this fix, ``prior_precision <= 0`` silently
+  produced inf/nan propagating through every output (predictive_mean/var, log_marginal_lik) with no error or warning.
 """
 
 from __future__ import annotations

@@ -1,10 +1,9 @@
 """The surrogate seeder's self-gate must not pass without a usable null (mrmr_audit_2026-09-14 NUM-4).
 
-When every permuted-y run failed, the seeder set ``perm_std = 0.0`` and computed
-``z = (oof_real - perm_mean) / (perm_std + 1e-9)``. Any positive gap then became z ~ 1e9, so the PAIR
-self-gate passed unconditionally -- the opposite of the "nominal spread so the z-gate still applies" its
-comment promised. A degenerate null (every permuted run scoring identically) hit the same division.
-Absent a usable null the z-statistic is undefined, and undefined must not emit pair seeds.
+When every permuted-y run failed, the seeder set ``perm_std = 0.0`` and computed ``z = (oof_real - perm_mean) / (perm_std + 1e-9)``. Any positive gap then
+became z ~ 1e9, so the PAIR self-gate passed unconditionally -- the opposite of the "nominal spread so the z-gate still applies" its comment promised. A
+degenerate null (every permuted run scoring identically) hit the same division. Absent a usable null the z-statistic is undefined, and undefined must not emit
+pair seeds.
 """
 
 import numpy as np

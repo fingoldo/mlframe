@@ -1,28 +1,20 @@
-"""Wave 9.1 loop-iter-39 regression: when the min_features_fallback
-engages on an empty support_, MRMR must emit a ``UserWarning`` (not
-just a logger.warning) so callers can intercept it.
+"""Wave 9.1 loop-iter-39 regression: when the min_features_fallback engages on an empty support_, MRMR must emit a ``UserWarning`` (not just a logger.warning) so
+callers can intercept it.
 
-Pre-fix at ``_mrmr_fit_impl.py:988`` the fallback path emitted only
-``logger.warning(...)``. ``warnings.simplefilter('error')`` had no
-effect because logger emissions aren't captured by Python's warnings
-machinery. Test suites and production guards that wanted to detect
-"MRMR returned an uninformative feature" silently missed every
-constant-X / degenerate-fit case.
+Pre-fix at ``_mrmr_fit_impl.py:988`` the fallback path emitted only ``logger.warning(...)``. ``warnings.simplefilter('error')`` had no effect because logger
+emissions aren't captured by Python's warnings machinery. Test suites and production guards that wanted to detect "MRMR returned an uninformative feature"
+silently missed every constant-X / degenerate-fit case.
 
-The pre-fix message also didn't tell users WHY the fallback engaged
-(degenerate MI ranking - the picked column may carry zero signal).
+The pre-fix message also didn't tell users WHY the fallback engaged (degenerate MI ranking - the picked column may carry zero signal).
 
 Severity: medium-high. The fallback is correctness-adjacent: when
-every candidate has MI <= 0, the returned ``support_`` is index 0 by
-tie-break and carries NO information. Without a programmatic-detectable
-warning, downstream models silently train on noise.
+every candidate has MI <= 0, the returned ``support_`` is index 0 by tie-break and carries NO information. Without a programmatic-detectable warning, downstream
+models silently train on noise.
 
 Fix at _mrmr_fit_impl.py:988:
 1. Keep the ``logger.warning(...)`` for back-compat.
-2. ADD ``warnings.warn(..., UserWarning, stacklevel=2)`` so callers
-   can use ``simplefilter('error')`` / ``catch_warnings(record=True)``.
-3. Detect the "all-zero MI" sub-case and surface "carries NO signal"
-   diagnostic.
+2. ADD ``warnings.warn(..., UserWarning, stacklevel=2)`` so callers can use ``simplefilter('error')`` / ``catch_warnings(record=True)``.
+3. Detect the "all-zero MI" sub-case and surface "carries NO signal" diagnostic.
 """
 
 from __future__ import annotations
@@ -35,9 +27,7 @@ import pytest
 
 
 def test_fallback_emits_userwarning_on_constant_x():
-    """The iter-39 contract: ``warnings.catch_warnings(record=True)``
-    must capture a UserWarning when fallback engages.
-    """
+    """The iter-39 contract: ``warnings.catch_warnings(record=True)`` must capture a UserWarning when fallback engages."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     rng = np.random.default_rng(0)
@@ -61,10 +51,7 @@ def test_fallback_emits_userwarning_on_constant_x():
 
 
 def test_fallback_simplefilter_error_can_intercept():
-    """sklearn-doctest-style test suites that use
-    ``simplefilter('error')`` must be able to convert the fallback
-    warning into a raise.
-    """
+    """sklearn-doctest-style test suites that use ``simplefilter('error')`` must be able to convert the fallback warning into a raise."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     rng = np.random.default_rng(1)
@@ -84,9 +71,7 @@ def test_fallback_simplefilter_error_can_intercept():
 
 
 def test_no_fallback_warning_when_min_features_fallback_zero():
-    """Negative control: ``min_features_fallback=0`` (the default)
-    doesn't trigger the fallback even on degenerate input -- no warning.
-    """
+    """Negative control: ``min_features_fallback=0`` (the default) doesn't trigger the fallback even on degenerate input -- no warning."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     rng = np.random.default_rng(2)

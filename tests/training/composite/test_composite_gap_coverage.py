@@ -1,9 +1,7 @@
 """Test-gap closures for the 2026-06-10 composite audit FUTURE items.
 
-One file, five gaps -- each previously had NO test surface, so the bug
-classes they cover (stacked pass-2 rebuild hazards, docs-symbol drift,
-uncovered sklearn-compliance rows, OOF-hygiene combinations, transform
-round-trip parity) could regress silently:
+One file, five gaps -- each previously had NO test surface, so the bug classes they cover (stacked pass-2 rebuild hazards, docs-symbol drift, uncovered
+sklearn-compliance rows, OOF-hygiene combinations, transform round-trip parity) could regress silently:
 
 A34   stacked pass-2 suite-TRAINING coverage. ``fit_stacked`` end-to-end on a
       small synthetic exercising the pass-2 rebuild path, plus pins on the A6
@@ -51,9 +49,8 @@ warnings.filterwarnings("ignore")
 
 
 def _two_signal_frame(n: int = 600, seed: int = 7) -> pd.DataFrame:
-    """y = 1.5*x_a + 2.0*x_b + noise: a clean two-base linear DGP where pass 1
-    absorbs one base via ``linear_residual`` and pass 2 can pick up the other on
-    the leftover residual / augmented feature set."""
+    """y = 1.5*x_a + 2.0*x_b + noise: a clean two-base linear DGP where pass 1 absorbs one base via ``linear_residual`` and pass 2 can pick up the other on the
+    leftover residual / augmented feature set."""
     rng = np.random.default_rng(seed)
     x_a = rng.normal(50.0, 10.0, n)
     x_b = rng.normal(0.0, 5.0, n)
@@ -62,16 +59,14 @@ def _two_signal_frame(n: int = 600, seed: int = 7) -> pd.DataFrame:
 
 
 class TestA34StackedPass2Training:
-    """fit_stacked drives a real pass-1 fit, OOF feature augmentation, and a
-    pass-2 re-fit on the augmented frame -- the rebuild path that A6/A7 guard."""
+    """fit_stacked drives a real pass-1 fit, OOF feature augmentation, and a pass-2 re-fit on the augmented frame -- the rebuild path that A6/A7 guard."""
 
     def _config(self):
         """Small two-transform discovery config so the pass-1 + OOF-augment + pass-2 rebuild path stays under the per-test budget."""
         from mlframe.training.configs import CompositeTargetDiscoveryConfig
 
-        # Restrict the transform set + rerank repeats so the two-pass discovery
-        # stays well under the per-test budget; the pass-2 REBUILD path (which
-        # A6/A7 guard) is exercised regardless of how many transforms compete.
+        # Restrict the transform set + rerank repeats so the two-pass discovery stays well under the per-test budget; the pass-2 REBUILD path (which A6/A7 guard) is
+        # exercised regardless of how many transforms compete.
         return CompositeTargetDiscoveryConfig(
             enabled=True,
             mi_sample_n=400,
@@ -97,16 +92,14 @@ class TestA34StackedPass2Training:
             n_oof_folds=2,
             max_pass1_specs_to_stack=2,
         )
-        # The full pass-1 + augment + pass-2 path returns a coherent specs_ list
-        # on a clean two-base signal where pass 1 finds at least one composite.
+        # The full pass-1 + augment + pass-2 path returns a coherent specs_ list on a clean two-base signal where pass 1 finds at least one composite.
         assert hasattr(disc, "specs_")
         assert len(disc.specs_) >= 1, "stacked discovery found no specs on a clean two-base linear signal"
 
     def test_warn_unrebuildable_oof_specs_fires_on_oof_base(self) -> None:
         """A6: a pass-2 spec adopting an ephemeral ``_oof_*`` column as its base
-        is NOT rebuildable by the suite (the column lives only in the augmented
-        train frame -> all-NaN at integration). The helper must flag it by name
-        so it is not trained on garbage silently."""
+        is NOT rebuildable by the suite (the column lives only in the augmented train frame -> all-NaN at integration). The helper must flag it by name so it is not
+        trained on garbage silently."""
         from mlframe.training.composite.discovery._stacked import (
             _OOF_FEATURE_PREFIX,
             _warn_unrebuildable_oof_specs,
@@ -136,13 +129,11 @@ class TestA34StackedPass2Training:
 
     def test_residual_stacked_warns_on_residual_fitted_specs(self, caplog, monkeypatch) -> None:
         """A7: pass-2 specs discovered on the RESIDUAL target carry residual-
-        fitted params but the suite has no residual-aware training route, so the
-        merge into specs_ must emit a loud warning (training would apply the
-        residual-fitted params against raw y).
+        fitted params but the suite has no residual-aware training route, so the merge into specs_ must emit a loud warning (training would apply the residual-fitted
+        params against raw y).
 
-        Pass 1 is the real discovery. The residual pass is stubbed to return one spec, because the honest-holdout
-        gate rightly drops every residual candidate on this linear frame (the ridge stack already absorbs the signal),
-        and the contract under test is the merge, flag and warning for a spec that does survive."""
+        Pass 1 is the real discovery. The residual pass is stubbed to return one spec, because the honest-holdout gate rightly drops every residual candidate on this
+        linear frame (the ridge stack already absorbs the signal), and the contract under test is the merge, flag and warning for a spec that does survive."""
         import dataclasses
 
         from mlframe.training.composite.discovery import CompositeTargetDiscovery
@@ -183,12 +174,10 @@ class TestA34StackedPass2Training:
 
 
 class TestDX18DocsSymbols:
-    """Pin every composite public symbol the README quickstart + the
-    composite-targets tutorial reference. A rename / move / removal fails here
-    rather than rotting the docs silently."""
+    """Pin every composite public symbol the README quickstart + the composite-targets tutorial reference. A rename / move / removal fails here rather than rotting the
+    docs silently."""
 
-    # (module, symbol). Symbols genuinely absent in some installs are guarded in
-    # the test body; everything here is documented and must resolve.
+    # (module, symbol). Symbols genuinely absent in some installs are guarded in the test body; everything here is documented and must resolve.
     _DOCS_SYMBOLS = [
         ("mlframe.training.composite", "CompositeTargetEstimator"),
         ("mlframe.training.composite", "CompositeTargetDiscovery"),
@@ -206,8 +195,7 @@ class TestDX18DocsSymbols:
         assert hasattr(mod, symbol), f"{module_path!r} is missing {symbol!r}"
 
     def test_conformal_interval_helpers_present(self) -> None:
-        """The split-conformal calibrate/predict surface the conformal docs
-        reference lives on the conformal submodule."""
+        """The split-conformal calibrate/predict surface the conformal docs reference lives on the conformal submodule."""
         mod = importlib.import_module("mlframe.training.composite.conformal")
         for sym in ("conformal_quantile", "calibrate_conformal", "predict_interval"):
             assert hasattr(mod, sym), f"conformal module missing {sym!r}"
@@ -219,10 +207,8 @@ class TestDX18DocsSymbols:
 
 
 class _QuantileConstInner(BaseEstimator, RegressorMixin):
-    """Inner exposing both ``predict`` and ``predict_quantile`` (the latter
-    required by CompositeTargetEstimator.predict_quantile). Returns the train-T
-    mean as the point estimate and mean +/- a fixed spread per quantile level so
-    the wrapped y-scale quantiles are finite + ordered."""
+    """Inner exposing both ``predict`` and ``predict_quantile`` (the latter required by CompositeTargetEstimator.predict_quantile). Returns the train-T mean as the
+    point estimate and mean +/- a fixed spread per quantile level so the wrapped y-scale quantiles are finite + ordered."""
 
     def fit(self, X, y, **kw):
         """Store the train-T mean/std as the point estimate + quantile spread."""
@@ -261,9 +247,8 @@ def _e21_frame(n: int = 200, seed: int = 0) -> tuple[pd.DataFrame, np.ndarray]:
 
 
 class TestE21ComplianceUncoveredRows:
-    """The sklearn-compliance matrix exercised only diff / pandas /
-    LinearRegression. These are the omitted rows -- each fit+predict returns
-    all-finite predictions of the right shape."""
+    """The sklearn-compliance matrix exercised only diff / pandas / LinearRegression. These are the omitted rows -- each fit+predict returns all-finite predictions of
+    the right shape."""
 
     def test_unary_cbrt_y_fit_predict_finite(self) -> None:
         """Unary transform (no base column) fit+predict returns finite, right-shaped predictions."""
@@ -346,10 +331,8 @@ class TestE21ComplianceUncoveredRows:
         assert np.all(q[:, 1] <= q[:, 2] + 1e-9)
 
     def test_domain_fallback_path_finite(self) -> None:
-        """The domain-fallback path: a ``logratio`` predict over rows whose base
-        is out of domain (base <= 0) must route to the fallback value, NEVER a
-        silent NaN. Fit on strictly-positive data, predict on a frame with
-        negative-base rows."""
+        """The domain-fallback path: a ``logratio`` predict over rows whose base is out of domain (base <= 0) must route to the fallback value, NEVER a silent NaN. Fit on
+        strictly-positive data, predict on a frame with negative-base rows."""
         from mlframe.training.composite import CompositeTargetEstimator
 
         rng = np.random.default_rng(1)
@@ -380,8 +363,7 @@ class TestE21ComplianceUncoveredRows:
 
 
 class _SwRecordingRaw(BaseEstimator, RegressorMixin):
-    """Raw component that records whether it received sample_weight and the
-    group ids it was fit / predicted on (via a 'gid' column)."""
+    """Raw component that records whether it received sample_weight and the group ids it was fit / predicted on (via a 'gid' column)."""
 
     saw_sample_weight: bool = False
     fit_gids: set = set()
@@ -406,10 +388,8 @@ class TestN28OofHygieneGaps:
     """OOF-hygiene combinations the audit test omitted: group_ids + sample_weight together, and out-of-domain rows falling back cleanly."""
 
     def test_group_ids_with_per_fold_sample_weight_together(self) -> None:
-        """group_ids AND a per-row sample_weight passed together: the group-aware
-        single-split OOF must (a) carve whole groups so none spans refit-train and
-        holdout, and (b) thread the per-row weight to the inner fit -- the audit
-        test covered each alone, never the combination."""
+        """group_ids AND a per-row sample_weight passed together: the group-aware single-split OOF must (a) carve whole groups so none spans refit-train and holdout,
+        and (b) thread the per-row weight to the inner fit -- the audit test covered each alone, never the combination."""
         from mlframe.training.composite import compute_oof_holdout_predictions
 
         _SwRecordingRaw.saw_sample_weight = False
@@ -441,10 +421,8 @@ class TestN28OofHygieneGaps:
         assert not overlap, f"group(s) {sorted(overlap)[:5]} span fit + holdout (group-blind split leak under combined group_ids+sample_weight)"
 
     def test_non_monotone_time_kfold_downgrade_warns(self, caplog) -> None:
-        """kfold>1 with a NON-monotone time_ordering cannot be forward-walked
-        without sorting the OOF frame, so it downgrades to a single trailing
-        slice -- and MUST warn loudly so the silent loss of K-fold coverage is
-        observable."""
+        """kfold>1 with a NON-monotone time_ordering cannot be forward-walked without sorting the OOF frame, so it downgrades to a single trailing slice -- and MUST warn
+        loudly so the silent loss of K-fold coverage is observable."""
         from mlframe.training.composite import compute_oof_holdout_predictions
 
         rng = np.random.default_rng(3)
@@ -453,8 +431,7 @@ class TestN28OofHygieneGaps:
         feat = rng.normal(0.0, 1.0, size=n)
         y = base + 0.3 * feat + rng.normal(0.0, 0.1, size=n)
         X = pd.DataFrame({"base": base, "feat": feat})
-        # Deliberately NON-monotone time signal (shuffled), so the forward-walk
-        # downgrade path is exercised.
+        # Deliberately NON-monotone time signal (shuffled), so the forward-walk downgrade path is exercised.
         time_ordering = rng.permutation(n).astype(np.float64)
         comp = LinearRegression()
         with caplog.at_level(logging.WARNING):
@@ -475,9 +452,8 @@ class TestN28OofHygieneGaps:
         ), f"non-monotone-time kfold downgrade did not emit the expected warning; got: {[r.message for r in caplog.records]}"
 
     def test_conformal_calibrate_predict_interval_coverage(self) -> None:
-        """Split-conformal: calibrate on held-out rows then predict_interval must
-        deliver marginal coverage >= 1 - alpha on a fresh test set (the whole
-        point of the conformal guarantee)."""
+        """Split-conformal: calibrate on held-out rows then predict_interval must deliver marginal coverage >= 1 - alpha on a fresh test set (the whole point of the
+        conformal guarantee)."""
         from mlframe.training.composite import CompositeTargetEstimator
 
         rng = np.random.default_rng(4)
@@ -498,8 +474,7 @@ class TestN28OofHygieneGaps:
         est.calibrate_conformal(X.iloc[cal], y[cal], alpha=alpha)
         lower, upper = est.predict_interval(X.iloc[te], alpha=alpha)
         covered = np.mean((y[te] >= lower) & (y[te] <= upper))
-        # Split-conformal guarantees >= 1 - alpha marginal coverage under
-        # exchangeability; allow a small finite-sample slack below the nominal.
+        # Split-conformal guarantees >= 1 - alpha marginal coverage under exchangeability; allow a small finite-sample slack below the nominal.
         assert covered >= (1.0 - alpha) - 0.05, f"conformal coverage {covered:.3f} below nominal {1.0 - alpha:.2f}"
         assert np.all(np.isfinite(lower)) and np.all(np.isfinite(upper))
 
@@ -509,9 +484,8 @@ class TestN28OofHygieneGaps:
 # ===========================================================================
 
 
-# Transforms whose POINT round-trip is genuinely lossy / non-invertible -- skip
-# with the reason. ``y_quantile_clip`` clips y to the train [q005, q995]
-# envelope, so any value outside it is unrecoverable by construction.
+# Transforms whose POINT round-trip is genuinely lossy / non-invertible -- skip with the reason. ``y_quantile_clip`` clips y to the train [q005, q995] envelope,
+# so any value outside it is unrecoverable by construction.
 _T25_NON_INVERTIBLE = {
     "y_quantile_clip": "clips y to the train quantile envelope (lossy by design)",
 }
@@ -526,11 +500,8 @@ _T25_POSITIVE_DOMAIN = {
     "reciprocal_residual",
     "geometric_mean_residual",
     "rolling_quantile_ratio",
-    # box_cox_y: unlike log_y (fits an offset so any y-range is in-domain),
-    # box_cox_y's classical Box-Cox likelihood strictly requires y > 0 --
-    # scipy.special.boxcox returns NaN on non-positive input by design
-    # (domain_check gates this in production; the round-trip fixture must
-    # respect the same gate).
+    # box_cox_y: unlike log_y (fits an offset so any y-range is in-domain), box_cox_y's classical Box-Cox likelihood strictly requires y > 0 -- scipy.special.boxcox
+    # returns NaN on non-positive input by design (domain_check gates this in production; the round-trip fixture must respect the same gate).
     "box_cox_y",
 }
 
@@ -543,9 +514,8 @@ def _t25_transform_names() -> list[str]:
     for nm in list_transforms():
         t = get_transform(nm)
         if t.requires_groups:
-            # Grouped transforms need a ``groups`` kwarg threaded through
-            # fit/forward/inverse; their round-trip is covered at the estimator
-            # level (E21 grouped row + the dedicated grouped test module).
+            # Grouped transforms need a ``groups`` kwarg threaded through fit/forward/inverse; their round-trip is covered at the estimator level (E21 grouped row + the
+            # dedicated grouped test module).
             continue
         if nm in _T25_NON_INVERTIBLE:
             continue
@@ -556,8 +526,7 @@ def _t25_transform_names() -> list[str]:
 def _t25_make_data(name: str, seed: int) -> tuple:
     """Randomized in-domain (y, base) for transform ``name``. For ``logratio``
     keep the scale tight so the MAD soft-cap (|T - median| > 10*MAD) never bites
-    -- the soft-cap is a documented lossy clamp only on extreme in-domain rows,
-    not a round-trip defect."""
+    -- the soft-cap is a documented lossy clamp only on extreme in-domain rows, not a round-trip defect."""
     rng = np.random.default_rng(seed)
     n = 250
     if name == "logratio":
@@ -584,10 +553,8 @@ def _t25_base_matrix(name: str, base: np.ndarray, seed: int) -> np.ndarray:
 
 
 class TestT25RoundTripParitySweep:
-    """For every registered invertible (y, base) transform, ``inverse(forward(y))``
-    must recover y within tolerance on randomized in-domain data. Catches any
-    forward/inverse drift (sign flip, dropped term, missing fitted param) across
-    the whole transform family in one parametrized sweep."""
+    """For every registered invertible (y, base) transform, ``inverse(forward(y))`` must recover y within tolerance on randomized in-domain data. Catches any
+    forward/inverse drift (sign flip, dropped term, missing fitted param) across the whole transform family in one parametrized sweep."""
 
     @pytest.mark.parametrize("name", _t25_transform_names())
     @pytest.mark.parametrize("seed", [0, 17])
@@ -606,27 +573,19 @@ class TestT25RoundTripParitySweep:
         inv = t.inverse(fwd, base_arg, params)
         assert np.all(np.isfinite(inv)), f"transform {name!r}: inverse produced non-finite values"
         rel_err = float(np.max(np.abs(inv - y))) / (float(np.std(y)) + 1e-12)
-        # All invertible transforms recover y to ~machine precision on in-domain
-        # data; a generous 1e-6 absorbs the rank / spline / quantile transforms'
-        # interpolation rounding without masking a real forward/inverse defect.
+        # All invertible transforms recover y to ~machine precision on in-domain data; a generous 1e-6 absorbs the rank / spline / quantile transforms' interpolation
+        # rounding without masking a real forward/inverse defect.
         assert rel_err < 1e-6, f"transform {name!r}: round-trip rel-error {rel_err:.3e} exceeds tol (forward/inverse parity broken)"
 
 
 class TestT25DomainClassificationCoverage:
-    """A registered transform whose true domain excludes some of the default
-    any-real T25 fixture (e.g. box_cox_y requiring y > 0) but is missing from
-    ``_T25_POSITIVE_DOMAIN`` gets silently fed out-of-domain data: forward()
-    itself already produces NaN there, and ``test_forward_inverse_recovers_y``
-    only reports the SYMPTOM ("inverse produced non-finite values") with no
-    pointer to the actual fix (2026-07-16 incident: box_cox_y was registered
-    with a real provenance formula + domain_check but never added to this
-    list, and the round-trip failure gave no hint that the fixture -- not the
-    transform -- was wrong).
+    """A registered transform whose true domain excludes some of the default any-real T25 fixture (e.g. box_cox_y requiring y > 0) but is missing from
+    ``_T25_POSITIVE_DOMAIN`` gets silently fed out-of-domain data: forward() itself already produces NaN there, and ``test_forward_inverse_recovers_y`` only reports
+    the SYMPTOM ("inverse produced non-finite values") with no pointer to the actual fix (2026-07-16 incident: box_cox_y was registered with a real provenance
+    formula + domain_check but never added to this list, and the round-trip failure gave no hint that the fixture -- not the transform -- was wrong).
 
-    This test probes forward() directly on the default any-real fixture for
-    every transform NOT already classified in ``_T25_POSITIVE_DOMAIN`` and
-    fails with an actionable message naming the missing classification,
-    BEFORE the round-trip sweep's opaque NaN assertion would fire."""
+    This test probes forward() directly on the default any-real fixture for every transform NOT already classified in ``_T25_POSITIVE_DOMAIN`` and fails with an
+    actionable message naming the missing classification, BEFORE the round-trip sweep's opaque NaN assertion would fire."""
 
     def test_unclassified_transform_forward_is_finite_on_any_real_fixture(self) -> None:
         """Every transform not in _T25_POSITIVE_DOMAIN must tolerate the default any-real fixture -- see class docstring for the incident this guards."""

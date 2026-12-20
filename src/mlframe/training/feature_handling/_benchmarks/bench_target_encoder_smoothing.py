@@ -4,24 +4,19 @@ The smoothing constant pulls rare-category encodings toward the global prior:
 
     enc(c) = (n_c * mean_c + smoothing * prior) / (n_c + smoothing)
 
-Too small -> rare categories overfit their noisy in-sample mean; too large ->
-informative high-count categories get washed toward the prior. The honest
-metric here is HELD-OUT predictive quality of the encoded feature on rows the
-encoder never saw: we fit on a train split, ``transform`` a disjoint test
-split, and score (a) ROC-AUC of the encoding vs the true binary label and
+Too small -> rare categories overfit their noisy in-sample mean; too large -> informative high-count categories get washed toward the prior. The honest metric
+here is HELD-OUT predictive quality of the encoded feature on rows the encoder never saw: we fit on a train split, ``transform`` a disjoint test split, and
+score (a) ROC-AUC of the encoding vs the true binary label and
 (b) MSE between the encoding and the TRUE per-category posterior used to
 generate the data. Both are leak-free (test rows were in no fold).
 
-Scenarios sweep cardinality and the rare-category mass -- the regime where
-smoothing matters most. 5 synthetic generators x 3 seeds = 15 cells per
-candidate. A challenger flips the default only if it wins the MAJORITY of
-cells on the headline metric (mean held-out AUC).
+Scenarios sweep cardinality and the rare-category mass -- the regime where smoothing matters most. 5 synthetic generators x 3 seeds = 15 cells per candidate. A
+challenger flips the default only if it wins the MAJORITY of cells on the headline metric (mean held-out AUC).
 
 VERDICT (historical, 39-F51): at bench time the incumbent default was 10.0. smoothing=3.0
-beat it on held-out log-loss (17/25) and posterior-MSE (17/25) but only tied on AUC
-(14/25). The live default in ``handlers.py`` (``TargetEncodeParams.smoothing``) is now
-3.0, so this bench compares the challenger against the former incumbent, not the current
-code default. The bench is kept as the record of that comparison.
+beat it on held-out log-loss (17/25) and posterior-MSE (17/25) but only tied on AUC (14/25). The live default in ``handlers.py``
+(``TargetEncodeParams.smoothing``) is now 3.0, so this bench compares the challenger against the former incumbent, not the current code default. The bench is
+kept as the record of that comparison.
 
 Run:  python bench_target_encoder_smoothing.py
 """
@@ -49,8 +44,7 @@ SEEDS = [0, 1, 2, 3, 4]
 
 
 def _make_data(rng, kind):
-    """Return (cats, y, true_posterior) for a binary target with a known
-    per-category positive rate. ``kind`` controls cardinality + rarity."""
+    """Return (cats, y, true_posterior) for a binary target with a known per-category positive rate. ``kind`` controls cardinality + rarity."""
     if kind == "lowcard_balanced":
         K, n = 20, 4000
         true_rate = rng.uniform(0.2, 0.8, size=K)
@@ -123,8 +117,7 @@ def main():
                 except ValueError:
                     auc = 0.5
                 mse = float(np.mean((pred - post[te]) ** 2))
-                # target_mean encoding IS a probability estimate; clip and score
-                # log-loss directly -- calibration-sensitive headline.
+                # target_mean encoding IS a probability estimate; clip and score log-loss directly -- calibration-sensitive headline.
                 p = np.clip(pred, 1e-6, 1 - 1e-6)
                 ll = log_loss(yte, p, labels=[0.0, 1.0])
                 cell_auc[sm].append(auc)

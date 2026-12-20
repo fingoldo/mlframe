@@ -1,24 +1,17 @@
-"""Wave-19 P0 #1 sensor: save_mlframe_model writes .meta.json sidecar; load
-validates library-version drift.
+"""Wave-19 P0 #1 sensor: save_mlframe_model writes .meta.json sidecar; load validates library-version drift.
 
-Pre-fix (before 2026-05-20), save_mlframe_model dumped the model bundle
-via pickle/dill+zstd with NO mlframe.__version__ stamp and NO library-
-version envelope. Two-line version skew (catboost 1.2 -> 1.3 booster
-internals, mlframe v0.90 -> v0.91 attribute rename) silently unpickled
-and raised a cryptic AttributeError deep inside predict().
+Pre-fix (before 2026-05-20), save_mlframe_model dumped the model bundle via pickle/dill+zstd with NO mlframe.__version__ stamp and NO library-version envelope.
+Two-line version skew (catboost 1.2 -> 1.3 booster internals, mlframe v0.90 -> v0.91 attribute rename) silently unpickled and raised a cryptic AttributeError
+deep inside predict().
 
-Post-fix: a sibling .meta.json sidecar carries
-``{sidecar_version, saved_at_utc, lib_versions: {mlframe, lightgbm,
-catboost, xgboost, ...}}``. load_mlframe_model calls
-``validate_load_meta_sidecar`` before unpickling; library-version drift
-is WARN-logged by default, or raises with ``strict_version=True``.
+Post-fix: a sibling .meta.json sidecar carries ``{sidecar_version, saved_at_utc, lib_versions: {mlframe, lightgbm, catboost, xgboost, ...}}``.
+load_mlframe_model calls ``validate_load_meta_sidecar`` before unpickling; library-version drift is WARN-logged by default, or raises with
+``strict_version=True``.
 
 The sidecar is best-effort:
 - Sidecar IO failure during save does NOT block the bundle write.
-- Missing sidecar on load (legacy bundle) does NOT block the load --
-  back-compat by design.
-- Lib version drift is WARN-only by default (booster libs are
-  typically forward-compatible for minor versions).
+- Missing sidecar on load (legacy bundle) does NOT block the load -- back-compat by design.
+- Lib version drift is WARN-only by default (booster libs are typically forward-compatible for minor versions).
 """
 
 from __future__ import annotations
@@ -99,8 +92,7 @@ def test_legacy_bundle_no_sidecar_is_refused_unless_opted_out(tmp_bundle_dir, mo
 
 
 def test_lib_version_drift_warns(tmp_bundle_dir, caplog):
-    """Manually fudge the sidecar to claim a different mlframe version,
-    then load -- the drift must surface as a WARN."""
+    """Manually fudge the sidecar to claim a different mlframe version, then load -- the drift must surface as a WARN."""
     from mlframe.training.io import (
         save_mlframe_model,
         load_mlframe_model,
@@ -163,9 +155,8 @@ def test_corrupt_sidecar_is_refused_and_warned(tmp_bundle_dir, caplog, monkeypat
 
 
 def test_collect_lib_versions_includes_required():
-    """The lib_versions snapshot must include at least mlframe + numpy +
-    one booster library that's actually installed (so the drift check
-    has something to compare)."""
+    """The lib_versions snapshot must include at least mlframe + numpy + one booster library that's actually installed (so the drift check has something to
+    compare)."""
     from mlframe.training.io import _collect_lib_versions
 
     libs = _collect_lib_versions()
@@ -178,35 +169,27 @@ def test_collect_lib_versions_includes_required():
 
 def test_collect_lib_versions_does_not_force_import_absent_lib(monkeypatch):
     """Regression: the version sidecar must NEVER force-load a heavy optional
-    dep. The pre-fix code did ``__import__(name)`` for each listed lib, which
-    on a lean tree-only / CPU-serving process paid ~14s of cold imports and
-    pulled the whole neural stack resident purely to stamp version strings.
+    dep. The pre-fix code did ``__import__(name)`` for each listed lib, which on a lean tree-only / CPU-serving process paid ~14s of cold imports and pulled the
+    whole neural stack resident purely to stamp version strings.
 
-    We inject a sentinel that is IMPORTABLE (a stdlib module not yet loaded in
-    this process) but has no distribution metadata under its import-name. Post-fix
-    ``_collect_lib_versions`` consults ``importlib.metadata`` (no import side
-    effect) + a sys.modules fallback, so the sentinel stays absent from
-    sys.modules. Pre-fix ``__import__(name)`` would force-load it -- exactly the
-    mechanism that dragged the whole neural stack (torch/transformers) resident
-    on a lean serving process just to stamp version strings.
+    We inject a sentinel that is IMPORTABLE (a stdlib module not yet loaded in this process) but has no distribution metadata under its import-name. Post-fix
+    ``_collect_lib_versions`` consults ``importlib.metadata`` (no import side effect) + a sys.modules fallback, so the sentinel stays absent from sys.modules.
+    Pre-fix ``__import__(name)`` would force-load it -- exactly the mechanism that dragged the whole neural stack (torch/transformers) resident on a lean serving
+    process just to stamp version strings.
 
-    Fail-on-pre-fix: verified that pre-fix code (`__import__('imaplib')`) loads
-    the sentinel into sys.modules, so this assertion FAILS pre-fix and PASSES
-    post-fix.
+    Fail-on-pre-fix: verified that pre-fix code (`__import__('imaplib')`) loads the sentinel into sys.modules, so this assertion FAILS pre-fix and PASSES post-fix.
     """
     import sys
     from mlframe.training import io as _io
 
-    # Importable stdlib module, plausibly absent from the test process. If it is
-    # already imported we cannot tell forced from pre-existing -> use a fresh one.
+    # Importable stdlib module, plausibly absent from the test process. If it is already imported we cannot tell forced from pre-existing -> use a fresh one.
     sentinel = "imaplib"
     if sentinel in sys.modules:
         sentinel = "telnetlib"
     if sentinel in sys.modules:
         pytest.skip("no importable-but-unloaded stdlib sentinel available")
-    # Splice the sentinel into the lib list under an import-name with no matching
-    # distribution metadata. A correct (no-side-effect) implementation records
-    # nothing for it and -- crucially -- never imports it.
+    # Splice the sentinel into the lib list under an import-name with no matching distribution metadata. A correct (no-side-effect) implementation records nothing for
+    # it and -- crucially -- never imports it.
     patched = (*_io._LIB_VERSION_DISTS, (sentinel, sentinel))
     monkeypatch.setattr(_io, "_LIB_VERSION_DISTS", patched)
 
@@ -223,14 +206,11 @@ def test_collect_lib_versions_does_not_force_import_absent_lib(monkeypatch):
 
 
 def test_collect_lib_versions_does_not_load_uninstalled_heavy_dep(monkeypatch):
-    """Pin the exact pre-fix failure mode: an installed-but-not-yet-imported
-    heavy lib must NOT be dragged into sys.modules by the sidecar.
+    """Pin the exact pre-fix failure mode: an installed-but-not-yet-imported heavy lib must NOT be dragged into sys.modules by the sidecar.
 
-    Pick a lib from the list that is plausibly absent from the test process.
-    If torch happens to already be imported we skip (the assertion can't
-    distinguish forced from pre-existing). Pre-fix ``__import__('torch')`` would
-    load it; post-fix ``importlib.metadata.version('torch')`` reads metadata
-    only -- torch stays out of sys.modules.
+    Pick a lib from the list that is plausibly absent from the test process. If torch happens to already be imported we skip (the assertion can't distinguish forced
+    from pre-existing). Pre-fix ``__import__('torch')`` would load it; post-fix ``importlib.metadata.version('torch')`` reads metadata only -- torch stays out of
+    sys.modules.
     """
     import sys
     from mlframe.training import io as _io
@@ -244,15 +224,12 @@ def test_collect_lib_versions_does_not_load_uninstalled_heavy_dep(monkeypatch):
 
 
 def test_collect_lib_versions_memoised_avoids_metadata_reparse(monkeypatch):
-    """``_collect_lib_versions`` re-parsed ~15 RFC822 METADATA files via
-    ``importlib.metadata.version`` on EVERY save AND every load (~10 ms/call --
-    ~83% of a small-bundle load wall). Installed metadata is immutable for the
-    process lifetime, so the result is memoised per ``_LIB_VERSION_DISTS``
-    identity. This pins: the second call does NOT hit ``importlib.metadata.version``.
+    """``_collect_lib_versions`` re-parsed ~15 RFC822 METADATA files via ``importlib.metadata.version`` on EVERY save AND every load (~10 ms/call -- ~83% of a
+    small-bundle load wall). Installed metadata is immutable for the process lifetime, so the result is memoised per ``_LIB_VERSION_DISTS`` identity. This pins: the
+    second call does NOT hit ``importlib.metadata.version``.
 
-    Fail-on-pre-fix: pre-fix code called ``_md.version`` once per dist on every
-    invocation, so the call counter would be > the dist-list length after two
-    calls; post-fix the second call is served from the memo and adds nothing.
+    Fail-on-pre-fix: pre-fix code called ``_md.version`` once per dist on every invocation, so the call counter would be > the dist-list length after two calls;
+    post-fix the second call is served from the memo and adds nothing.
     """
     from importlib import metadata as _md
     from mlframe.training import io as _io
@@ -282,8 +259,7 @@ def test_collect_lib_versions_memoised_avoids_metadata_reparse(monkeypatch):
 
 
 def test_collect_lib_versions_memo_respects_dist_list_swap(monkeypatch):
-    """The memo is keyed on ``_LIB_VERSION_DISTS`` identity, so a test that
-    monkeypatches a different dist tuple recomputes (no stale memo leakage)."""
+    """The memo is keyed on ``_LIB_VERSION_DISTS`` identity, so a test that monkeypatches a different dist tuple recomputes (no stale memo leakage)."""
     from mlframe.training import io as _io
 
     _io._lib_versions_cache_clear()

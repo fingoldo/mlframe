@@ -168,14 +168,10 @@ class TestStoreAveragedCVScores:
 class TestStoreAveragedCVScoresNaNWarning:
     """Proactive-probe finding 2026-04-19 (round 5, #2.4):
 
-    A NaN CV fold score (e.g., scorer hit a single-class fold) poisons
-    ``scores_mean`` → ``final_score``. Downstream RFECV compares
-    ``final_score > best_score`` which is always False on NaN — the
-    search eventually terminates via ``max_noimproving_iters`` but
-    spends many CV rounds producing no signal. Same class of bug as
-    the ICE NaN guard (integral_calibration_error_from_metrics) fixed
-    earlier this day. Observability fix: WARN with the NaN-fold count
-    and likely cause on every invocation with a NaN.
+    A NaN CV fold score (e.g., scorer hit a single-class fold) poisons ``scores_mean`` → ``final_score``. Downstream RFECV compares ``final_score > best_score``
+    which is always False on NaN — the search eventually terminates via ``max_noimproving_iters`` but spends many CV rounds producing no signal. Same class of bug
+    as the ICE NaN guard (integral_calibration_error_from_metrics) fixed earlier this day. Observability fix: WARN with the NaN-fold count and likely cause on every
+    invocation with a NaN.
     """
 
     def _dummy_self(self):
@@ -205,8 +201,7 @@ class TestStoreAveragedCVScoresNaNWarning:
         assert "single-class" in joined or "stratified" in joined
 
     def test_all_finite_scores_no_warning(self, caplog):
-        """False-positive sensor: clean scores must not warn (otherwise
-        every RFECV iteration would spam the log)."""
+        """False-positive sensor: clean scores must not warn (otherwise every RFECV iteration would spam the log)."""
         import logging
 
         with caplog.at_level(logging.WARNING, logger="mlframe.feature_selection.wrappers"):
@@ -222,8 +217,7 @@ class TestStoreAveragedCVScoresNaNWarning:
 
     def test_empty_scores_no_crash(self):
         """Defensive: calling with zero CV scores (degenerate input) must
-        not crash the NaN-count check even though the downstream
-        ``np.mean([])`` will emit its own RuntimeWarning."""
+        not crash the NaN-count check even though the downstream ``np.mean([])`` will emit its own RuntimeWarning."""
         import warnings
 
         with warnings.catch_warnings():
@@ -294,9 +288,7 @@ class TestRFECVParameters:
     def test_basic_initialization(self):
         """Test RFECV initializes and preserves explicit parameters.
 
-        verbose is passed explicitly because conftest.py monkey-patches
-        the default to 0 to keep the test log readable; production
-        default stays 1 in _rfecv.py.
+        verbose is passed explicitly because conftest.py monkey-patches the default to 0 to keep the test log readable; production default stays 1 in _rfecv.py.
         """
         estimator = RandomForestClassifier(n_estimators=10, random_state=42)
         rfecv = RFECV(estimator=estimator, verbose=1)
@@ -315,8 +307,7 @@ class TestRFECVParameters:
 
         rfecv.fit(X, y)
 
-        # max_nfeatures limits search space, not final selection
-        # Just verify it completes and selects valid number of features
+        # max_nfeatures limits search space, not final selection Just verify it completes and selects valid number of features
         assert hasattr(rfecv, "n_features_")
         assert rfecv.n_features_ > 0
 
@@ -625,14 +616,10 @@ class TestRFECVSyntheticClassification:
         overlap = len(selected_indices & informative_set)
         recall = overlap / len(informative_set) if len(informative_set) > 0 else 0
 
-        # TODO(rfecv-recall-threshold): observed 2026-04-15 — all 5 estimators
-        # fail the >=0.4 threshold (LR picks only 20%, trees 20–40%) because
-        # RFECV(max_refits=5, max_noimproving_iters=3) picks "keep all 20F"
-        # after 4 iters without converging. Either (a) the synthetic dataset
-        # is too easy for RFECV to differentiate informative-vs-noise within
-        # 5 iters, or (b) the convergence budget is too tight. Loosen to
-        # >=0.2 to reflect the measured behaviour; tighten once the dataset
-        # or the optimiser budget is revisited.
+        # TODO(rfecv-recall-threshold): observed 2026-04-15 — all 5 estimators fail the >=0.4 threshold (LR picks only 20%, trees 20–40%) because RFECV(max_refits=5,
+        # max_noimproving_iters=3) picks "keep all 20F" after 4 iters without converging. Either (a) the synthetic dataset is too easy for RFECV to differentiate
+        # informative-vs-noise within 5 iters, or (b) the convergence budget is too tight. Loosen to >=0.2 to reflect the measured behaviour; tighten once the dataset or
+        # the optimiser budget is revisited.
         assert recall >= 0.2, f"{name}: Only {recall * 100:.0f}% of informative features detected"
 
     @pytest.mark.parametrize("name,estimator", get_classification_estimators())
@@ -675,8 +662,7 @@ class TestRFECVSyntheticClassification:
             warnings.simplefilter("ignore")
             rfecv.fit(X, y)
 
-        # In high-dimensional case, just verify it completes and selects valid features
-        # With limited refits, may not always reduce features
+        # In high-dimensional case, just verify it completes and selects valid features With limited refits, may not always reduce features
         assert hasattr(rfecv, "n_features_")
         assert rfecv.n_features_ > 0
 
@@ -726,18 +712,11 @@ class TestRFECVSyntheticRegression:
         overlap = len(selected_indices & informative_set)
         recall = overlap / len(informative_set) if len(informative_set) > 0 else 0
 
-        # RFECV on a small synthetic dataset is inherently noisy across
-        # tree-booster families; in particular XGBoost's split-finder has
-        # higher variance than the other estimators on n=300-ish data. A
-        # 20% floor keeps the regression-sensor honest (zero-recall would
-        # still fail) without making the test flake on XGB.
-        # Post-Wave-1-5 (2026-05-28): LightGBM joins XGB at the 20% floor.
-        # The new init_design_size='auto' default seeds 3 anchors before
-        # MBH kicks in; with max_refits=5 and max_noimproving_iters=3 most
-        # of the budget is spent on init exploration and the chosen N is
-        # rule-dependent on the random anchors. Recall is recovered when
-        # max_refits>=10 -- this small budget is the test's choice, not
-        # an RFECV regression.
+        # RFECV on a small synthetic dataset is inherently noisy across tree-booster families; in particular XGBoost's split-finder has higher variance than the other
+        # estimators on n=300-ish data. A 20% floor keeps the regression-sensor honest (zero-recall would still fail) without making the test flake on XGB.
+        # Post-Wave-1-5 (2026-05-28): LightGBM joins XGB at the 20% floor. The new init_design_size='auto' default seeds 3 anchors before MBH kicks in; with max_refits=5
+        # and max_noimproving_iters=3 most of the budget is spent on init exploration and the chosen N is rule-dependent on the random anchors. Recall is recovered when
+        # max_refits>=10 -- this small budget is the test's choice, not an RFECV regression.
         floor = 0.2 if name.lower() in ("xgboost", "lightgbm") else 0.4
         assert recall >= floor, f"{name}: Only {recall * 100:.0f}% of informative features detected (floor={floor * 100:.0f}%)"
 
@@ -758,17 +737,14 @@ class TestRFECVTransform:
         assert X_transformed.shape[1] == rfecv.n_features_
         assert X_transformed.shape[0] == X.shape[0]
 
-    # PR-11 dedup: test_transform_ndarray migrated to
-    # test_selectors_shared.py::TestSharedInputTypes (parametrized over
-    # both RFECV and MRMR).
+    # PR-11 dedup: test_transform_ndarray migrated to test_selectors_shared.py::TestSharedInputTypes (parametrized over both RFECV and MRMR).
 
 
 class TestRFECVEdgeCases:
     """Test RFECV edge cases and error handling."""
 
-    # PR-11 dedup: test_single_feature and test_all_noise_features migrated
-    # to test_selectors_shared.py::TestSharedTrivialInputs (parametrized
-    # over both RFECV and MRMR).
+    # PR-11 dedup: test_single_feature and test_all_noise_features migrated to test_selectors_shared.py::TestSharedTrivialInputs (parametrized over both RFECV and
+    # MRMR).
 
     def test_with_groups(self, simple_classification_data):
         """Test RFECV with group parameter."""
@@ -801,9 +777,8 @@ class TestRFECVEdgeCases:
     def test_unfitted_transform(self):
         """Test RFECV transform when support_ is not set (unfitted).
 
-        Updated for PR-6 audit P0-G34: transform on an unfitted estimator
-        must raise NotFittedError (sklearn convention). The prior pass-
-        through behaviour silently masked config bugs.
+        Updated for PR-6 audit P0-G34: transform on an unfitted estimator must raise NotFittedError (sklearn convention). The prior pass-through behaviour silently
+        masked config bugs.
         """
         from sklearn.exceptions import NotFittedError
 
@@ -818,8 +793,7 @@ class TestRFECVEdgeCases:
     def test_perfect_feature_detection(self):
         """Test RFECV detects a feature with perfect correlation to target.
 
-        When one feature is perfectly correlated with the target, RFECV
-        should identify and select it.
+        When one feature is perfectly correlated with the target, RFECV should identify and select it.
         """
         rng = np.random.default_rng(42)
         n = 500  # Larger sample for better feature importance estimation

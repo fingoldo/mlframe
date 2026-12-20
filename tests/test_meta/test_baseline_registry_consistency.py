@@ -1,16 +1,14 @@
 """Every baseline file must be reachable by the machinery that refreshes and documents it.
 
-There are three hand-maintained lists of the same thing and nothing compared them: the ``_*baseline*.json``
-files on disk, ``regen_baselines.py``'s ``_BASELINES`` mapping, and the ``--refresh-*`` flags available to
-this directory. The 2026-09-08 review measured 27 files against 7 regen entries and a differently-sized
-flag list, so a baseline could be refreshable by no documented route at all.
+There are three hand-maintained lists of the same thing and nothing compared them: the ``_*baseline*.json`` files on disk, ``regen_baselines.py``'s
+``_BASELINES`` mapping, and the ``--refresh-*`` flags available to this directory. The 2026-09-08 review measured 27 files against 7 regen entries and a
+differently-sized flag list, so a baseline could be refreshable by no documented route at all.
 
 This is the same parity class the repo already gates for pre-commit-vs-CI scope and for the mypy beachhead;
 it had just never been pointed at the baselines themselves.
 
-Flags are resolved by asking the live pytest config rather than by grepping ``conftest.py``: several are
-registered indirectly through ``py_ci_shared``'s ``register_refresh_option``, which a text scan cannot see
-and which would make every such baseline look unreachable.
+Flags are resolved by asking the live pytest config rather than by grepping ``conftest.py``: several are registered indirectly through ``py_ci_shared``'s
+``register_refresh_option``, which a text scan cannot see and which would make every such baseline look unreachable.
 """
 
 from __future__ import annotations
@@ -45,11 +43,9 @@ FLAG_EXEMPT: dict[str, str] = {
     "_function_length_baseline.json": "python tests/test_meta/regen_baselines.py",
     # The shared py_ci_shared.loc_budget module names its own flag, one for every repo that uses it.
     "_loc_over_1k_baseline.json": "--refresh-loc-budget-baseline",
-    # Shares the src-level scanner's flag rather than a file-derived one: `assert_no_new_code_audit_findings`
-    # gates both `_code_audit_baseline.json` (src/) and this file (tests/) through the SAME
-    # `--refresh-code-audit-baseline` option, so the file-name-derived `--refresh-code-audit-tests-baseline`
-    # this gate would otherwise look for was never going to exist. See audits/ci_review_2026-09-08/_TRACKER.md
-    # (L1.13b).
+    # Shares the src-level scanner's flag rather than a file-derived one: `assert_no_new_code_audit_findings` gates both `_code_audit_baseline.json` (src/) and this
+    # file (tests/) through the SAME `--refresh-code-audit-baseline` option, so the file-name-derived `--refresh-code-audit-tests-baseline` this gate would otherwise
+    # look for was never going to exist. See audits/ci_review_2026-09-08/_TRACKER.md (L1.13b).
     "_code_audit_tests_baseline.json": "--refresh-code-audit-baseline",
     # py-ci-shared ratchets that refresh through the shared env var, one gate name per file.
     "_committed_line_endings_baseline.json": "PY_CI_SHARED_REFRESH=committed_line_endings",

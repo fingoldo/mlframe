@@ -1,9 +1,7 @@
 """Behavioral coverage for _training_loop_objectives.py's two dispatch helpers.
 
-test_training_loop_calibration_split.py already pins that these symbols are importable from
-the right module after a monolith split, but never exercises their actual branching logic
-(both dispatch on type(model).__name__, so they're testable with lightweight fake classes --
-no real XGBoost/sklearn model needed).
+test_training_loop_calibration_split.py already pins that these symbols are importable from the right module after a monolith split, but never exercises their
+actual branching logic (both dispatch on type(model).__name__, so they're testable with lightweight fake classes -- no real XGBoost/sklearn model needed).
 """
 
 from __future__ import annotations
@@ -156,8 +154,7 @@ class TestMaybeWrapFor2dTarget:
         assert out is model
 
     def test_generic_classifier_gets_wrapped(self):
-        """A generic sklearn-style classifier (unrecognized name) with a 2-D target gets wrapped in
-        MultiOutputClassifier."""
+        """A generic sklearn-style classifier (unrecognized name) with a 2-D target gets wrapped in MultiOutputClassifier."""
         pytest.importorskip("sklearn")
         from sklearn.multioutput import MultiOutputClassifier as RealMOC
 
@@ -167,8 +164,7 @@ class TestMaybeWrapFor2dTarget:
         assert out.estimator is model
 
     def test_wrapped_model_disables_incompatible_early_stopping_params(self):
-        """A wrapped model carrying early_stopping/callbacks/early_stopping_rounds gets those
-        neutralized (MultiOutputClassifier can't propagate eval_set per label)."""
+        """A wrapped model carrying early_stopping/callbacks/early_stopping_rounds gets those neutralized (MultiOutputClassifier can't propagate eval_set per label)."""
         pytest.importorskip("sklearn")
 
         model = _FakeNonXGBModel(early_stopping=True, callbacks=["cb1"], early_stopping_rounds=50)

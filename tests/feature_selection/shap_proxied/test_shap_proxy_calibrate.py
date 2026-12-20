@@ -1,9 +1,8 @@
 """Unit + biz_val for the proxy bias corrector (levers #3 + #6).
 
-biz_val claim: when the proxy's gap to honest loss is driven by subset redundancy (the documented
-failure mode), a corrector fit on a few (proxy, honest, cardinality, redundancy) anchors recovers the
-honest ranking better than the raw proxy ordering. Locks that the corrector adds real value exactly
-where the proxy is biased, and degrades to a rank-preserving identity when anchors are too few.
+biz_val claim: when the proxy's gap to honest loss is driven by subset redundancy (the documented failure mode), a corrector fit on a few (proxy, honest,
+cardinality, redundancy) anchors recovers the honest ranking better than the raw proxy ordering. Locks that the corrector adds real value exactly where the
+proxy is biased, and degrades to a rank-preserving identity when anchors are too few.
 """
 
 from __future__ import annotations
@@ -34,9 +33,8 @@ def test_subset_redundancy_basic():
 
 
 def test_subset_redundancy_many_matches_single():
-    """The batched helper (transpose-once contiguous gather) must be bit-identical to looping the
-    single subset_redundancy. Locks the iter108 layout optimisation against drift, incl. the
-    singleton (->0.0) and the empty-subset edge cases."""
+    """The batched helper (transpose-once contiguous gather) must be bit-identical to looping the single subset_redundancy. Locks the iter108 layout optimisation
+    against drift, incl. the singleton (->0.0) and the empty-subset edge cases."""
     rng = np.random.default_rng(3)
     phi = rng.normal(size=(800, 20))
     idx_list = [[0, 1, 2], [5], [3, 7, 11, 15], [], list(range(20)), [4, 4 + 1]]
@@ -49,10 +47,9 @@ def test_biz_val_corrector_beats_raw_proxy_under_redundancy_bias():
     """Biz val corrector beats raw proxy under redundancy bias."""
     rng = np.random.default_rng(0)
     n = 160
-    # Anchor design matching the documented failure mode: the honest loss is DOMINATED by a
-    # redundancy-dependent term (high-redundancy subsets are honestly much better than the proxy
-    # thinks -- a retrain leans on the correlated survivors the proxy can't). The raw proxy, blind to
-    # redundancy, therefore mis-ranks; the corrector (which sees redundancy) should recover the order.
+    # Anchor design matching the documented failure mode: the honest loss is DOMINATED by a redundancy-dependent term (high-redundancy subsets are honestly much
+    # better than the proxy thinks -- a retrain leans on the correlated survivors the proxy can't). The raw proxy, blind to redundancy, therefore mis-ranks; the
+    # corrector (which sees redundancy) should recover the order.
     proxy = rng.uniform(0.1, 1.0, size=n)
     redund = rng.uniform(0.0, 1.0, size=n)
     cards = rng.integers(2, 10, size=n).astype(float)

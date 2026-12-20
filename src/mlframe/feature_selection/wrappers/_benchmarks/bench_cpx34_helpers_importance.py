@@ -1,8 +1,7 @@
 """CPX34: bench _conditional_permutation_importance per-feature conditioning-set build.
 
-Old path allocated a fresh (n, p-1) array via ``np.delete(X_arr, j, axis=1)`` per feature
-=> O(n*p^2) allocation/copy. New path refills one reused (n, p-1) C-contiguous scratch via
-two contiguous block-copies (bit-identical to np.delete). Warm, best-of-N wall A/B.
+Old path allocated a fresh (n, p-1) array via ``np.delete(X_arr, j, axis=1)`` per feature => O(n*p^2) allocation/copy. New path refills one reused (n, p-1)
+C-contiguous scratch via two contiguous block-copies (bit-identical to np.delete). Warm, best-of-N wall A/B.
 
 Run: CUDA_VISIBLE_DEVICES="" python src/mlframe/feature_selection/wrappers/_benchmarks/bench_cpx34_helpers_importance.py
 """

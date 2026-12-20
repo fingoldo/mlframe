@@ -1,10 +1,9 @@
 """A suite that RAISES must not leave its process-wide overrides flipped on the thread.
 
-``setup_configuration`` flips three thread-wide flags (residual-audit reporting, inline plot display, per-format
-plot subfolders) so code far below the suite sees its configuration. ``finalize_suite`` restores them -- but only on
-the happy path, so a suite that raised left the flag governing every later caller on that thread. In a test process
-that means unrelated later tests: the per-format subfolder flag leaking this way sent three chart files into a
-``png/`` subdirectory in tests that had asked for neither.
+``setup_configuration`` flips three thread-wide flags (residual-audit reporting, inline plot display, per-format plot subfolders) so code far below the suite
+sees its configuration. ``finalize_suite`` restores them -- but only on the happy path, so a suite that raised left the flag governing every later caller on
+that thread. In a test process that means unrelated later tests: the per-format subfolder flag leaking this way sent three chart files into a ``png/``
+subdirectory in tests that had asked for neither.
 """
 
 from __future__ import annotations

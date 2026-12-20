@@ -1,8 +1,7 @@
 """A nominal class label must not be drawn on a diverging continuous colour scale.
 
-The separability scatter passed the raw class vector into "coolwarm". A diverging scale says its extremes
-are opposite ends of ONE quantity, so three classes read as low / middle / high rather than as three
-categories -- and the middle class landed on the pale white midpoint, nearly invisible against the panel.
+The separability scatter passed the raw class vector into "coolwarm". A diverging scale says its extremes are opposite ends of ONE quantity, so three classes
+read as low / middle / high rather than as three categories -- and the middle class landed on the pale white midpoint, nearly invisible against the panel.
 """
 
 from __future__ import annotations
@@ -54,9 +53,8 @@ def test_the_colorbar_still_says_how_many_classes_there_are():
 
 @pytest.mark.parametrize("n_classes", [2, 3, 5])
 def test_each_class_resolves_to_a_maximally_distinct_colour(n_classes):
-    """The bug: pinning vmin/vmax to [-0.5, N-0.5] over the fixed 10-color "tab10" sampled only N of its 10 bands at
-    whatever position the norm hit -- on 2 classes this picked tab10's green and gray, and the gray read as
-    invisible against the panel. The colormap resolvers (matplotlib's ``_resolve_discrete_cmap``, plotly's
+    """The bug: pinning vmin/vmax to [-0.5, N-0.5] over the fixed 10-color "tab10" sampled only N of its 10 bands at whatever position the norm hit -- on 2 classes
+    this picked tab10's green and gray, and the gray read as invisible against the panel. The colormap resolvers (matplotlib's ``_resolve_discrete_cmap``, plotly's
     ``_mpl_to_plotly_cmap``) must special-case ``"tab10:<N>"`` to use exactly the first N committed colors.
     """
     from matplotlib.colors import ListedColormap

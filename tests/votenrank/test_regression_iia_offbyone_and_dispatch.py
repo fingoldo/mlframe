@@ -25,10 +25,9 @@ def test_compute_iia_processes_the_last_model():
     models_order = table.index.tolist()
     weights = {c: 1.0 for c in table.columns}
 
-    # The number of comparison iterations is len(models_order) - 2 once the last model is
-    # included. The IIA result counts how many of those iterations show a ranking change, so
-    # it cannot exceed the iteration count. Pre-fix the loop ran one fewer iteration, capping
-    # the maximum possible result one lower. We assert by counting iterations via a spy.
+    # The number of comparison iterations is len(models_order) - 2 once the last model is included. The IIA result counts how many of those iterations show a ranking
+    # change, so it cannot exceed the iteration count. Pre-fix the loop ran one fewer iteration, capping the maximum possible result one lower. We assert by counting
+    # iterations via a spy.
     calls = {"n": 0}
     orig = iia_exp.fine_sorted_ranking
 

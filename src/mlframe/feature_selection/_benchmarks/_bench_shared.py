@@ -1,7 +1,6 @@
-"""Shared helpers for the ``bench_iter*``/``bench_*`` shap-proxy-regime benchmark family: small
-utilities independently duplicated across those scripts, consolidated here so a fix can't
-silently drift out of sync across copies. Each benchmark script stays independently runnable
-from this same ``_benchmarks/`` directory -- only the literal duplicated bodies move here.
+"""Shared helpers for the ``bench_iter*``/``bench_*`` shap-proxy-regime benchmark family: small utilities independently duplicated across those scripts,
+consolidated here so a fix can't silently drift out of sync across copies. Each benchmark script stays independently runnable from this same ``_benchmarks/``
+directory -- only the literal duplicated bodies move here.
 """
 from __future__ import annotations
 
@@ -47,9 +46,8 @@ def build_brute_force_cap_selector(seed: int, brute_force_max_features: int):
 
 
 def write_worker_source(worker_path: str, source: str) -> None:
-    """Write ``source`` to ``worker_path``: the subprocess-worker-script materialization step shared
-    by the iter100/iter101 stratified-anchors benches (each closes over its own module-level source
-    string and calls this with it)."""
+    """Write ``source`` to ``worker_path``: the subprocess-worker-script materialization step shared by the iter100/iter101 stratified-anchors benches (each closes
+    over its own module-level source string and calls this with it)."""
     with open(worker_path, "w", encoding="utf-8") as f:
         f.write(source)
 
@@ -89,8 +87,8 @@ def extract_boruta_shap_golden(bs) -> dict:
 
 def make_shap_proxy_fit_data(n: int = 20000, n_inf: int = 8, n_noise: int = 5, n_corr: int = 2, seed: int = 0):
     """Synthetic (X, y): ``n_inf`` informative + ``n_noise`` noise + ``n_corr`` informative-correlated
-    columns, binary ``y`` from a linear-decaying-coefficient logit on the informatives. Shared fit-profile
-    fixture for the shap_proxied_fs profile/bench family."""
+    columns, binary ``y`` from a linear-decaying-coefficient logit on the informatives. Shared fit-profile fixture for the shap_proxied_fs profile/bench family.
+    """
     rng = np.random.default_rng(seed)
     inf = rng.normal(size=(n, n_inf))
     noise = rng.normal(size=(n, n_noise))
@@ -111,12 +109,10 @@ def make_shap_proxy_wide_regime(n_features: int, *, n_rows: int = 4000, n_inform
     """Wide shap-proxy regime dataset: a few informatives + correlated redundant copies + the rest noise.
     Shared by the shap-proxy scaling / noise-pool-sweep bench family.
 
-    Recall caveat at width>=5000 / n_rows<=2000 (iter23): the dropped-informative set is
-    NON-DETERMINISTIC across seeds and NOT coef-monotone (seed sweep at width=7000, n_rows=2000
-    showed dropped inf indices varying by seed, with strong-coef informatives sometimes dropping
-    while weaker ones survive). This is a finite-sample noise-pool artifact from
-    ``make_regime_dataset`` (linspace 1.0->0.4 coefs + Gaussian noise) -- raise ``n_rows`` to
-    >=5000 or ``snr`` to >=8 before reading recall numbers at the high-width end as algorithmic.
+    Recall caveat at width>=5000 / n_rows<=2000 (iter23): the dropped-informative set is NON-DETERMINISTIC across seeds and NOT coef-monotone (seed sweep at
+    width=7000, n_rows=2000 showed dropped inf indices varying by seed, with strong-coef informatives sometimes dropping while weaker ones survive). This is a
+    finite-sample noise-pool artifact from ``make_regime_dataset`` (linspace 1.0->0.4 coefs + Gaussian noise) -- raise ``n_rows`` to >=5000 or ``snr`` to >=8 before
+    reading recall numbers at the high-width end as algorithmic.
     """
     from mlframe.feature_selection._benchmarks._shap_proxy_regime_data import make_regime_dataset
 
@@ -128,8 +124,7 @@ def make_shap_proxy_wide_regime(n_features: int, *, n_rows: int = 4000, n_inform
 
 
 def standard_normal_matrix(n_rows: int, p: int, seed: int) -> np.ndarray:
-    """Plain ``(n_rows, p)`` standard-normal input matrix -- the shared cProfile-bench fixture used
-    by the random_fourier_features / LOF cProfile scripts."""
+    """Plain ``(n_rows, p)`` standard-normal input matrix -- the shared cProfile-bench fixture used by the random_fourier_features / LOF cProfile scripts."""
     rng = np.random.default_rng(seed)
     return rng.standard_normal((n_rows, p))
 
@@ -157,8 +152,7 @@ def plugin_mi_1d(x_codes: np.ndarray, y_codes: np.ndarray) -> float:
 
 
 def discretize_quantile_10bin(arr: np.ndarray) -> np.ndarray:
-    """Quantile-discretize ``arr`` into 10 integer bins -- the shared preprocessing step for the
-    uplift-ratio / joint-recovery-floor bench family's MI estimators."""
+    """Quantile-discretize ``arr`` into 10 integer bins -- the shared preprocessing step for the uplift-ratio / joint-recovery-floor bench family's MI estimators."""
     from mlframe.feature_selection.filters.discretization import discretize_array
 
     d = discretize_array(arr=np.asarray(arr, dtype=np.float64), n_bins=10, method="quantile", dtype=np.int32)
@@ -166,9 +160,8 @@ def discretize_quantile_10bin(arr: np.ndarray) -> np.ndarray:
 
 
 def noise_frame_no_structure(p: int, n: int, seed: int = 0):
-    """Pure-noise + ordinary-smooth integer columns with NO planted structure (no modular/lattice pattern): a
-    smooth linear threshold of the first two columns is the only signal, so a structure-detector under test
-    must stay silent on this frame. Shared negative-control fixture for the wideframe structure-scan benches."""
+    """Pure-noise + ordinary-smooth integer columns with NO planted structure (no modular/lattice pattern): a smooth linear threshold of the first two columns is the
+    only signal, so a structure-detector under test must stay silent on this frame. Shared negative-control fixture for the wideframe structure-scan benches."""
     import pandas as pd
 
     rng = np.random.default_rng(seed)
@@ -192,8 +185,7 @@ def logreg_holdout_auc(Xtr, ytr, Xte, yte, cols) -> float:
 
 
 def searchsorted_bin_codes(x: np.ndarray, edges: np.ndarray) -> np.ndarray:
-    """Right-side ``searchsorted`` bin-code assignment: the shared quantile-edge binning step
-    duplicated across the cell-encoding benchmark family."""
+    """Right-side ``searchsorted`` bin-code assignment: the shared quantile-edge binning step duplicated across the cell-encoding benchmark family."""
     return np.searchsorted(edges, x, side="right")
 
 
@@ -221,8 +213,7 @@ def build_selector(seed: int = 0) -> Any:
 
 
 def random_baseline_brier(y) -> float:
-    """Predict the prior on every row (constant probability == positive rate). Reference floor for
-    the proxy: anything we ship MUST beat this. y is binary 0/1."""
+    """Predict the prior on every row (constant probability == positive rate). Reference floor for the proxy: anything we ship MUST beat this. y is binary 0/1."""
     p = float(np.asarray(y).mean())
     return float(np.mean((np.asarray(y, dtype=np.float64) - p) ** 2))
 
@@ -289,4 +280,4 @@ def print_stage_table(timings: dict, total: float) -> None:
     for k in order:
         v = timings.get(k)
         if v is not None:
-            print(f"    {k:24s} {v:8.3f}s ({100 * v / total:5.1f}%)")
+            print(f"    {k:24s} {v:8.3f}s ({100 * v / (total if total > 0 else 1.0):5.1f}%)")

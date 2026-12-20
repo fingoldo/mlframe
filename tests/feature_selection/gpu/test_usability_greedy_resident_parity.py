@@ -1,17 +1,14 @@
 """Selection-equivalence gate for the GPU-RESIDENT regression usability greedy.
 
-X_TEST_COVERAGE_QUALITY-6 fix (mrmr_audit_2026-07-22): ``_usability_greedy_gpu_resident.py`` had zero
-test references anywhere in the suite despite its classification sibling
-(``_usability_greedy_clf_gpu_resident``) already being pinned by
+X_TEST_COVERAGE_QUALITY-6 fix (mrmr_audit_2026-07-22): ``_usability_greedy_gpu_resident.py`` had zero test references anywhere in the suite despite its
+classification sibling (``_usability_greedy_clf_gpu_resident``) already being pinned by
 ``test_usability_greedy_clf_resident_parity.py``. This mirrors that pattern for the regression twin:
 
-  * SELECTION-EQUIVALENCE: the resident twin (and the flag-on dispatch) select the SAME feature list
-    as the flag-off CPU ``usability_greedy`` regression path across seeds / signal regimes. THIS IS
-    THE BAR (selection-equivalence, not byte-identity; only float reduction order differs ~1e-12).
+  * SELECTION-EQUIVALENCE: the resident twin (and the flag-on dispatch) select the SAME feature list as the flag-off CPU ``usability_greedy`` regression path
+    across seeds / signal regimes. THIS IS THE BAR (selection-equivalence, not byte-identity; only float reduction order differs ~1e-12).
   * FALLBACK CONTRACT: an empty pool, a too-short target (n<2), and ``classification=True`` (which
     delegates to the logistic sibling module) all behave as documented.
-  * RESIDENCY: one bulk value-matrix + target H2D, no per-candidate D2H (mirrors the clf twin's own
-    residency contract).
+  * RESIDENCY: one bulk value-matrix + target H2D, no per-candidate D2H (mirrors the clf twin's own residency contract).
 """
 
 from __future__ import annotations

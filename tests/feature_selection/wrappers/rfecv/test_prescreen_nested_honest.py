@@ -1,9 +1,8 @@
 """P1 (audit4-C): honest nested prescreen.
 
-The full-data prescreen still defines the search universe (legitimate for the final model), but with
-``prescreen_nested=True`` (default) the per-fold ``cv_mean_perf`` is computed against a prescreen re-derived on each
-fold's TRAIN rows only. A feature that survived the global prescreen purely via test-fold leakage is dropped in the
-folds where it fails the train-only prescreen, so the reported CV score is no longer optimistically inflated.
+The full-data prescreen still defines the search universe (legitimate for the final model), but with ``prescreen_nested=True`` (default) the per-fold
+``cv_mean_perf`` is computed against a prescreen re-derived on each fold's TRAIN rows only. A feature that survived the global prescreen purely via test-fold
+leakage is dropped in the folds where it fails the train-only prescreen, so the reported CV score is no longer optimistically inflated.
 """
 
 from __future__ import annotations
@@ -28,9 +27,8 @@ def _base(**over):
     return kw
 
 
-# Leakage-prone regime: a LOOSE FDR (0.99) lets noise features clear the significance gate, top_k=15 admits them
-# into the universe, and small fold-train n (~60 of 90) makes noise that spuriously correlates with y over the FULL
-# sample fail the per-fold train-only prescreen -- exactly the leakage the nested pass removes.
+# Leakage-prone regime: a LOOSE FDR (0.99) lets noise features clear the significance gate, top_k=15 admits them into the universe, and small fold-train n (~60
+# of 90) makes noise that spuriously correlates with y over the FULL sample fail the per-fold train-only prescreen -- exactly the leakage the nested pass removes.
 def _fit(nested, n=90, p_signal=2, p_noise=100, seed=1):
     """Test helper: X, y, sig = make_signal_plus_noise(n=n, p_signal=p_signal...; Xdf, ys = as_df(X, y); r = RFECV(estimator=_logreg(), **_base(prescreen='univari...."""
     X, y, sig = make_signal_plus_noise(n=n, p_signal=p_signal, p_noise=p_noise, seed=seed)
@@ -61,10 +59,9 @@ def test_nested_precomputes_fold_universes_and_flag_off_disables():
 
 def test_biz_val_nested_prescreen_debiases_leaky_optimism():
     """biz_value: on a leakage-prone seed the leaky (in-universe) prescreen reports an OPTIMISTIC best CV score
-    because noise features that spuriously correlate with y over the FULL sample survive the global prescreen and
-    inflate the held-out fold scores. The nested prescreen re-derives the universe per fold on train rows only, so
-    those features drop out and the reported best score de-biases DOWNWARD. Measured once (seed=2): leaky ~+0.005
-    vs nested ~-0.098 = ~0.10 gap; floor 0.04 (well below measured, above seed jitter)."""
+    because noise features that spuriously correlate with y over the FULL sample survive the global prescreen and inflate the held-out fold scores. The nested
+    prescreen re-derives the universe per fold on train rows only, so those features drop out and the reported best score de-biases DOWNWARD. Measured once
+    (seed=2): leaky ~+0.005 vs nested ~-0.098 = ~0.10 gap; floor 0.04 (well below measured, above seed jitter)."""
     r_leaky, _ = _fit(nested=False, seed=2)
     r_nested, _ = _fit(nested=True, seed=2)
     best_leaky = _best(r_leaky)

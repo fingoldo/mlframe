@@ -1,23 +1,17 @@
 """Wave 48 (2026-05-20): TOCTOU (Time-of-Check vs Time-of-Use) race audit.
 
-Audit class: code that checks file/directory existence then takes action
-assuming the check is still valid, but a concurrent worker / external cleanup
-could change the filesystem state in between -- raising FileNotFoundError /
-FileExistsError uncaught.
+Audit class: code that checks file/directory existence then takes action assuming the check is still valid, but a concurrent worker / external cleanup could
+change the filesystem state in between -- raising FileNotFoundError / FileExistsError uncaught.
 
 5 P2 + 4 Low = 9 fixes applied:
 
   P2:
-    1. training/composite_cache.py:828 (DiscoveryCache.invalidate)
-       exists+remove -> try/remove except FileNotFoundError.
-    2. feature_engineering/transformer/_key_bank.py:228-234 (save_key_bank tmp_dir)
-       Shared "<fingerprint>.tmp" path -> UUID-stamped per-worker tmp + exist_ok=True.
+    1. training/composite_cache.py:828 (DiscoveryCache.invalidate) exists+remove -> try/remove except FileNotFoundError.
+    2. feature_engineering/transformer/_key_bank.py:228-234 (save_key_bank tmp_dir) Shared "<fingerprint>.tmp" path -> UUID-stamped per-worker tmp + exist_ok=True.
     3. feature_engineering/transformer/_key_bank.py:255-259 (save_key_bank final rename)
        Loser-tolerant rmtree+rename (content-addressable cache: loser's bytes equiv).
-    4. feature_selection/wrappers/_rfecv.py:509 (_load_checkpoint)
-       Dropped exists precheck; added FileNotFoundError/OSError to except.
-    5. estimators/pipelines.py:43-49 (_verify_sidecar)
-       Dropped isfile precheck; try-open with FileNotFoundError -> return True.
+    4. feature_selection/wrappers/_rfecv.py:509 (_load_checkpoint) Dropped exists precheck; added FileNotFoundError/OSError to except.
+    5. estimators/pipelines.py:43-49 (_verify_sidecar) Dropped isfile precheck; try-open with FileNotFoundError -> return True.
 
   Low (cosmetic redundant-precheck removals):
     6. training/io.py:313-316 (load_save_meta_sidecar) -- drop exists precheck.
@@ -53,19 +47,15 @@ def _read(rel: str) -> str:
 # ---------------------------------------------------------------------------
 # The race itself.
 #
-# Behavioural since 2026-09-03. These asserted exact source spellings -- an `if os.path.exists`
-# / `os.remove` pair absent, an `except FileNotFoundError` / `return False` pair present, and so
-# on. Two problems with that. They break on any reindent or rename while the behaviour is
-# untouched; and, more to the point, the behavioural sensors further down do NOT cover what they
-# stood in for. Every one of those exercises the file-NEVER-EXISTED case, which a redundant
-# `if exists()` precheck satisfies exactly as happily as the try/except does.
+# Behavioural since 2026-09-03. These asserted exact source spellings -- an `if os.path.exists` / `os.remove` pair absent, an `except FileNotFoundError` / `return
+# False` pair present, and so on. Two problems with that. They break on any reindent or rename while the behaviour is untouched; and, more to the point, the
+# behavioural sensors further down do NOT cover what they stood in for. Every one of those exercises the file-NEVER-EXISTED case, which a redundant `if exists()`
+# precheck satisfies exactly as happily as the try/except does.
 #
-# The defect is the file vanishing BETWEEN the check and the use: a parallel hyperopt suite
-# sharing cache_dir invalidating the same key, an external cleanup cron clearing checkpoints
-# mid-fit. So these make the probe lie -- existence answers yes, the file is really gone. A
-# precheck implementation then walks into the operation and raises FileNotFoundError; one that
-# simply performs the operation and catches does not. That is the difference the source pins were
-# encoding, and unlike the pins it is observable.
+# The defect is the file vanishing BETWEEN the check and the use: a parallel hyperopt suite sharing cache_dir invalidating the same key, an external cleanup cron
+# clearing checkpoints mid-fit. So these make the probe lie -- existence answers yes, the file is really gone. A precheck implementation then walks into the
+# operation and raises FileNotFoundError; one that simply performs the operation and catches does not. That is the difference the source pins were encoding, and
+# unlike the pins it is observable.
 # ---------------------------------------------------------------------------
 
 
@@ -73,8 +63,7 @@ def _read(rel: str) -> str:
 def _existence_probes_lie():
     """Answer yes to every existence probe while the file is really gone.
 
-    Kept narrowly scoped around the single call under test: os.path.exists is consulted by plenty
-    of unrelated machinery, so this must not be left installed.
+    Kept narrowly scoped around the single call under test: os.path.exists is consulted by plenty of unrelated machinery, so this must not be left installed.
     """
     import os.path
 
@@ -154,10 +143,9 @@ def _save_a_key_bank(cache_dir, fingerprint="fp0"):
 def test_two_writers_of_the_same_fingerprint_get_separate_scratch_dirs(tmp_path) -> None:
     """Parallel workers building the same bank must not write through one shared "<fp>.tmp".
 
-    Behavioural since 2026-09-03. This asserted that `fingerprint + ".tmp."` and
-    `_uuid.uuid4().hex[:8]` both appear in _key_bank.py -- two fragments that say a uuid is
-    mentioned somewhere near a tmp name, not that two concurrent saves get different directories.
-    Interleaved writes into one shared scratch dir produce a bank made of both workers' bytes.
+    Behavioural since 2026-09-03. This asserted that `fingerprint + ".tmp."` and `_uuid.uuid4().hex[:8]` both appear in _key_bank.py -- two fragments that say a
+    uuid is mentioned somewhere near a tmp name, not that two concurrent saves get different directories. Interleaved writes into one shared scratch dir produce a
+    bank made of both workers' bytes.
     """
     first = _save_a_key_bank(tmp_path)
     second = _save_a_key_bank(tmp_path)
@@ -172,8 +160,7 @@ def test_losing_the_final_rename_is_not_an_error(tmp_path, monkeypatch) -> None:
 
     The old pin asserted `tmp_dir.rename(final_dir)` and `except OSError as _rn_err` both appear
     in the file -- true of a handler nothing reaches, and silent about the two things that matter:
-    that losing the race does not raise, and that the loser's multi-hundred-MB scratch dir is
-    cleaned up rather than orphaned.
+    that losing the race does not raise, and that the loser's multi-hundred-MB scratch dir is cleaned up rather than orphaned.
     """
     real_rename = Path.rename
 
@@ -192,15 +179,12 @@ def test_losing_the_final_rename_is_not_an_error(tmp_path, monkeypatch) -> None:
 def test_verify_sidecar_survives_the_sidecar_vanishing_mid_call(monkeypatch) -> None:
     """The pickle-integrity sidecar check must not raise when the sidecar goes mid-verification.
 
-    Behavioural since 2026-09-03. This concatenated estimators/pipelines.py, utils/safe_pickle.py
-    and the pyutilz implementation, then asserted one old spelling absent and either of two newer
-    ones present -- a pin already rewritten twice as the helper moved between those three files,
-    and one that says nothing about what happens when the sidecar disappears mid-call. The
-    tolerated-miss path is fail-closed by default and opens only under
-    MLFRAME_ALLOW_UNVERIFIED_PICKLE, so the test sets it rather than depending on the environment.
+    Behavioural since 2026-09-03. This concatenated estimators/pipelines.py, utils/safe_pickle.py and the pyutilz implementation, then asserted one old spelling
+    absent and either of two newer ones present -- a pin already rewritten twice as the helper moved between those three files, and one that says nothing about what
+    happens when the sidecar disappears mid-call. The tolerated-miss path is fail-closed by default and opens only under MLFRAME_ALLOW_UNVERIFIED_PICKLE, so the
+    test sets it rather than depending on the environment.
 
-    `test_rfecv_load_checkpoint_tolerates_missing_file` and
-    `test_io_load_save_meta_sidecar_drops_redundant_precheck` were removed here rather than
+    `test_rfecv_load_checkpoint_tolerates_missing_file` and `test_io_load_save_meta_sidecar_drops_redundant_precheck` were removed here rather than
     rewritten: their subjects are now covered by a race test above plus the never-existed sensor
     below, which together say strictly more than the spellings did.
     """
@@ -228,10 +212,8 @@ def test_feature_handling_cache_read_drops_redundant_precheck(tmp_path, monkeypa
 def test_exists_really_is_only_advisory() -> None:
     """A True from exists() must not promise the read that follows it will succeed.
 
-    Behavioural since 2026-09-03. This asserted that the words "Advisory existence check" and
-    "TOCTOU" appear in cache_backend.py. That is the docstring quoting itself: it holds just as
-    well if exists() started taking a lock, or if read() began raising into callers, and it tests
-    nothing about either.
+    Behavioural since 2026-09-03. This asserted that the words "Advisory existence check" and "TOCTOU" appear in cache_backend.py. That is the docstring quoting
+    itself: it holds just as well if exists() started taking a lock, or if read() began raising into callers, and it tests nothing about either.
     """
     from mlframe.training.feature_handling.cache_backend import LocalDiskBackend
 
@@ -244,9 +226,8 @@ def test_exists_really_is_only_advisory() -> None:
         os.unlink(backend._value_path("k"))
 
         assert backend.exists("k") is False
-        # KeyError, not FileNotFoundError: read() translates a vanished entry into a cache miss in
-        # the backend's own vocabulary, so callers can treat every backend uniformly instead of
-        # catching filesystem errors that only the local-disk one can raise.
+        # KeyError, not FileNotFoundError: read() translates a vanished entry into a cache miss in the backend's own vocabulary, so callers can treat every backend
+        # uniformly instead of catching filesystem errors that only the local-disk one can raise.
         with pytest.raises(KeyError):
             backend.read("k")
 
@@ -254,10 +235,9 @@ def test_exists_really_is_only_advisory() -> None:
 def test_no_caller_gates_a_read_on_exists() -> None:
     """The rule the docstring states: callers MUST NOT branch a read on the advisory probe.
 
-    "Callers MUST NOT rely on a True result implying that a subsequent get(key) will succeed" is
-    the actual contract, and asserting that the sentence is written down does not enforce it. This
-    walks the parse tree for `if <backend>.exists(k):` guarding a read/get of the same key, which
-    is the shape the sentence forbids -- the one that turns an eviction into an exception.
+    "Callers MUST NOT rely on a True result implying that a subsequent get(key) will succeed" is the actual contract, and asserting that the sentence is written
+    down does not enforce it. This walks the parse tree for `if <backend>.exists(k):` guarding a read/get of the same key, which is the shape the sentence forbids
+    -- the one that turns an eviction into an exception.
     """
     offenders = []
     for path in sorted(MLFRAME_ROOT.rglob("*.py")):
@@ -296,10 +276,9 @@ def _kernel_tuning_cli(monkeypatch, missing_path):
 def test_kernel_tuning_show_survives_the_cache_vanishing_mid_call(monkeypatch, capsys, tmp_path) -> None:
     """`show` reports a missing cache rather than dying on it, even if a probe said it was there.
 
-    Behavioural since 2026-09-03. This asserted that two exact `except FileNotFoundError:` /
-    `print(f"# ...")` two-line spellings appear in cli.py -- which passes against handlers nothing
-    reaches, and breaks if the message is reworded or the branch reindented. Both commands are
-    plain functions taking an args namespace, so there was nothing stopping them being called.
+    Behavioural since 2026-09-03. This asserted that two exact `except FileNotFoundError:` / `print(f"# ...")` two-line spellings appear in cli.py -- which passes
+    against handlers nothing reaches, and breaks if the message is reworded or the branch reindented. Both commands are plain functions taking an args namespace, so
+    there was nothing stopping them being called.
     """
     cli = _kernel_tuning_cli(monkeypatch, tmp_path / "no_such_cache.json")
 
@@ -313,8 +292,7 @@ def test_kernel_tuning_show_survives_the_cache_vanishing_mid_call(monkeypatch, c
 def test_kernel_tuning_clear_survives_the_cache_vanishing_mid_call(monkeypatch, capsys, tmp_path) -> None:
     """`clear` racing a concurrent clear (or an external cleanup) is a success, not a crash.
 
-    The entry probe says the file is there and it is gone by the time remove runs -- exactly what
-    two operators clearing the same cache, or a cleanup cron, produce.
+    The entry probe says the file is there and it is gone by the time remove runs -- exactly what two operators clearing the same cache, or a cleanup cron, produce.
     """
     cli = _kernel_tuning_cli(monkeypatch, tmp_path / "no_such_cache.json")
 
@@ -362,20 +340,15 @@ def test_load_save_meta_sidecar_missing_returns_none() -> None:
 
 
 def test_verify_sidecar_missing_returns_true(monkeypatch) -> None:
-    """``verify_sidecar`` moved from estimators.pipelines to
-    utils.safe_pickle, and the default flipped from silent-true to
-    fail-closed (returns False on missing sidecar) for the RCE-bypass
-    guard. The ``tolerate-missing`` intent this test pins is now the
-    env-opt-in path -- set ``MLFRAME_ALLOW_UNVERIFIED_PICKLE=1`` so the
-    function returns True with a WARN (matching the test's original
-    contract).
+    """``verify_sidecar`` moved from estimators.pipelines to utils.safe_pickle, and the default flipped from silent-true to fail-closed (returns False on missing
+    sidecar) for the RCE-bypass guard. The ``tolerate-missing`` intent this test pins is now the env-opt-in path -- set ``MLFRAME_ALLOW_UNVERIFIED_PICKLE=1`` so the
+    function returns True with a WARN (matching the test's original contract).
     """
     monkeypatch.setenv("MLFRAME_ALLOW_UNVERIFIED_PICKLE", "1")
     try:
         from mlframe.utils.safe_pickle import verify_sidecar as _verify_sidecar
     except ImportError:
-        # Back-compat: fall through to the legacy location if the user's
-        # checkout predates the safe_pickle carve.
+        # Back-compat: fall through to the legacy location if the user's checkout predates the safe_pickle carve.
         from mlframe.estimators.pipelines import _verify_sidecar  # type: ignore
 
     with tempfile.TemporaryDirectory() as td:

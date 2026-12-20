@@ -4,21 +4,17 @@ Three blocks, all single-pass / stateless / reproducible-from-seed:
 
 - ``compute_rff_features`` - Random Fourier Features (Rahimi-Recht 2007); approximates
   RBF-kernel feature maps for linear models, augments trees with smooth nonlinearities.
-- ``compute_positional_encoding`` + ``positions_within_group`` - sinusoidal PE for
-  within-group ordinal positions (time, session index, ticker-day order).
-- ``compute_row_attention`` - multi-head softmax-weighted kNN-target-encoding over
-  random-subspace projections. Strict OOF discipline on train, train-only key-bank
-  for val / test / OOS / holdout. Mandatory random projection front-end at d > 256.
+- ``compute_positional_encoding`` + ``positions_within_group`` - sinusoidal PE for within-group ordinal positions (time, session index, ticker-day order).
+- ``compute_row_attention`` - multi-head softmax-weighted kNN-target-encoding over random-subspace projections. Strict OOF discipline on train, train-only
+  key-bank for val / test / OOS / holdout. Mandatory random projection front-end at d > 256.
 
 GPU acceleration (cupy) on the two compute-heavy bandwidth-bound stages only:
-RFF matmul + row-attention stage-4 fused kernel. Other stages (projection in Mode A,
-hnswlib ANN, standardisation, PE) are CPU-only by design - GPU loses on H2D overhead
-at d=10k-20k, or has no GPU library on Windows (cuVS is Linux/WSL2 only).
+RFF matmul + row-attention stage-4 fused kernel. Other stages (projection in Mode A, hnswlib ANN, standardisation, PE) are CPU-only by design - GPU loses on H2D
+overhead at d=10k-20k, or has no GPU library on Windows (cuVS is Linux/WSL2 only).
 
-Honest framing: without backprop, "attention" here is mathematically (a) random-projection
-nonlinear feature maps (RFF), (b) softmax-weighted kNN-target-encoding (row-attn). These
-are useful techniques for trees/linear, but the "transformer" name is structural, not
-algorithmic - no learnable attention weights are involved.
+Honest framing: without backprop, "attention" here is mathematically (a) random-projection nonlinear feature maps (RFF), (b) softmax-weighted
+kNN-target-encoding (row-attn). These are useful techniques for trees/linear, but the "transformer" name is structural, not algorithmic - no learnable attention
+weights are involved.
 
 Public APIs are wired in :mod:`mlframe.feature_engineering` so users can import directly:
 ``from mlframe.feature_engineering import compute_rff_features``.

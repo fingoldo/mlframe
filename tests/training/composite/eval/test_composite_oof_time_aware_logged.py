@@ -1,7 +1,6 @@
-"""Time-aware OOF split is driven ONLY by the explicit ``time_ordering`` signal. The earlier behaviour probed base
-columns and auto-switched to a trailing slice on ANY monotone base -- a false positive on sorted-but-non-temporal
-bases (sorted ids, binned features) that silently changed the OOF leakage profile. These tests pin that a monotone
-base column NO LONGER flips the split, while an explicit ``time_ordering`` still does.
+"""Time-aware OOF split is driven ONLY by the explicit ``time_ordering`` signal. The earlier behaviour probed base columns and auto-switched to a trailing slice on
+ANY monotone base -- a false positive on sorted-but-non-temporal bases (sorted ids, binned features) that silently changed the OOF leakage profile. These tests
+pin that a monotone base column NO LONGER flips the split, while an explicit ``time_ordering`` still does.
 """
 
 from __future__ import annotations

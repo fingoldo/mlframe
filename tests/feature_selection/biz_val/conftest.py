@@ -1,10 +1,9 @@
 """Run every biz_val selection-quality test on BOTH FE backends -- opt-in via ``MLFRAME_TEST_STRICT_BOTH=1``.
 
-The AUTO size-gated STRICT default (``MLFRAME_FE_GPU_STRICT`` unset) keeps small-n fits (these tests are n~2000) on
-the CPU path, so the GPU-resident STRICT path would go untested by the default suite. Setting
-``MLFRAME_TEST_STRICT_BOTH=1`` (a GPU CI job, or a local both-path vetting run) makes this autouse fixture
-parametrize each biz_val test over the exact CPU path (``=0``) AND the STRICT GPU-resident path (``=1`` -- added only
-when a CUDA device is usable), so a GPU regression cannot pass by exercising CPU alone.
+The AUTO size-gated STRICT default (``MLFRAME_FE_GPU_STRICT`` unset) keeps small-n fits (these tests are n~2000) on the CPU path, so the GPU-resident STRICT
+path would go untested by the default suite. Setting ``MLFRAME_TEST_STRICT_BOTH=1`` (a GPU CI job, or a local both-path vetting run) makes this autouse fixture
+parametrize each biz_val test over the exact CPU path (``=0``) AND the STRICT GPU-resident path (``=1`` -- added only when a CUDA device is usable), so a GPU
+regression cannot pass by exercising CPU alone.
 
 Default (flag unset) is a SINGLE unparametrized run -- the suite is unchanged and does not double in runtime. A test
 that asserts CPU-estimator MI MAGNITUDES (edge-binning STRICT gives different absolute MI -- selection converges at

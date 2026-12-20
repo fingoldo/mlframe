@@ -2,10 +2,9 @@
 
 The underlying tricks (``time_since_state_change`` / ``per_group_recency_weighted_agg``) already
 have their own biz_value tests at the function level. This file covers the suite-wiring layer:
-schema alignment across train/val/test, group_ids/timestamps slicing by train_idx/val_idx/test_idx,
-the no-op gate when group_ids is unavailable, and predict-time replay (no fit-time state -- pure
-function of the predict frame's own group_ids/timestamps, persisted config only) -- plus one
-biz_value test proving the WIRED module recovers signal a raw-column baseline can't.
+schema alignment across train/val/test, group_ids/timestamps slicing by train_idx/val_idx/test_idx, the no-op gate when group_ids is unavailable, and
+predict-time replay (no fit-time state -- pure function of the predict frame's own group_ids/timestamps, persisted config only) -- plus one biz_value test
+proving the WIRED module recovers signal a raw-column baseline can't.
 """
 
 from __future__ import annotations
@@ -117,11 +116,9 @@ def test_replay_entity_time_composite_fe_noop_without_group_ids():
 
 
 def test_biz_val_entity_time_composite_wiring_recency_beats_unweighted_mean():
-    """A per-entity value undergoes a REGIME SHIFT partway through its history (recent observations
-    carry the true current level; older ones reflect a stale, now-wrong level). A plain per-entity
-    mean averages both regimes together; the wired recency-weighted aggregation (via this module's
-    own apply/replay API) should track the CURRENT level far more closely. Threshold set from
-    measured values with headroom on both sides."""
+    """A per-entity value undergoes a REGIME SHIFT partway through its history (recent observations carry the true current level; older ones reflect a stale, now-wrong
+    level). A plain per-entity mean averages both regimes together; the wired recency-weighted aggregation (via this module's own apply/replay API) should track the
+    CURRENT level far more closely. Threshold set from measured values with headroom on both sides."""
     rng = np.random.default_rng(3)
     n_groups = 60
     rows_per_group = 20

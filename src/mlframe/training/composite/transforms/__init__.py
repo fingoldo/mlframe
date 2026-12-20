@@ -23,14 +23,10 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 
-# Soft-cap MAD floor: when MAD(T_train) is below
-# ``_MAD_FLOOR_FRAC * std(T_train)`` (unitless, like T itself; never
-# std(y), whose raw units made the cap scale-dependent), we substitute
-# the latter (or an absolute log-scale floor) to keep
-# the soft-cap bound numerically meaningful even if the transform
-# produced a degenerate (near-constant) T on train. Without this,
-# logratio's MAD-cap collapses to zero on degenerate train and every
-# prediction inverts to ``base * exp(0) = base`` silently.
+# Soft-cap MAD floor: when MAD(T_train) is below ``_MAD_FLOOR_FRAC * std(T_train)`` (unitless, like T itself; never std(y), whose raw units made the cap
+# scale-dependent), we substitute the latter (or an absolute log-scale floor) to keep the soft-cap bound numerically meaningful even if the transform produced a
+# degenerate (near-constant) T on train. Without this, logratio's MAD-cap collapses to zero on degenerate train and every prediction inverts to ``base * exp(0) =
+# base`` silently.
 _MAD_FLOOR_FRAC: float = 1e-3
 
 
@@ -63,16 +59,13 @@ from ._transform_tuning import (  # re-exported from the facade
 def _canonical_group_key(label: Any) -> str:
     """Stable string key for a group / category label, robust to int<->float dtype drift.
 
-    The grouped + target-encoding transforms key their per-group dicts by ``str(label)``.
-    A bare ``str`` makes the integer ``1`` (key ``'1'``) and the float ``1.0`` (key ``'1.0'``)
-    DIFFERENT keys, so a fit on int labels then predict on the SAME categories arriving as
-    float (a routine polars int->float promotion / pandas join upcast) misses every key and
-    silently routes every row to the global fallback -- the model's per-group residual is
-    added back with the wrong (global) level, producing systematically wrong y with no error.
+    The grouped + target-encoding transforms key their per-group dicts by ``str(label)``. A bare ``str`` makes the integer ``1`` (key ``'1'``) and the float ``1.0``
+    (key ``'1.0'``) DIFFERENT keys, so a fit on int labels then predict on the SAME categories arriving as float (a routine polars int->float promotion / pandas
+    join upcast) misses every key and silently routes every row to the global fallback -- the model's per-group residual is added back with the wrong (global)
+    level, producing systematically wrong y with no error.
 
-    Canonicalise integral-valued numeric labels to their integer form so ``1``, ``1.0``,
-    ``np.int64(1)``, ``np.float64(1.0)`` all collapse to ``'1'``. Non-integral floats keep
-    their full repr; non-numeric labels (strings / bytes) pass through ``str`` unchanged.
+    Canonicalise integral-valued numeric labels to their integer form so ``1``, ``1.0``, ``np.int64(1)``, ``np.float64(1.0)`` all collapse to ``'1'``. Non-integral
+    floats keep their full repr; non-numeric labels (strings / bytes) pass through ``str`` unchanged.
     """
     if isinstance(label, (bool, np.bool_)):
         return str(bool(label))
@@ -104,9 +97,8 @@ def _unique_group_labels(groups: Any) -> Tuple[np.ndarray, np.ndarray]:
 
 
 # ----------------------------------------------------------------------
-# Pack J: unary y-only transforms (no base column required).
-# Re-export of unary raw helpers; the wrapping into the registry's
-# (y, base, params) signature happens in _composite_transforms_registry.
+# Pack J: unary y-only transforms (no base column required). Re-export of unary raw helpers; the wrapping into the registry's (y, base, params) signature happens
+# in _composite_transforms_registry.
 # ----------------------------------------------------------------------
 from .unary import (
     cbrt_y_fit as _cbrt_y_fit_raw,
@@ -142,23 +134,16 @@ from .unary import (
 )
 
 # ----------------------------------------------------------------------
-# Simple transforms (diff / additive_residual / median_residual /
-# y_quantile_clip / ratio / rolling_quantile_ratio): carved into
-# ``_composite_transforms_simple.py``. Imported here so the registry
-# build below sees the public-name functions.
+# Simple transforms (diff / additive_residual / median_residual / y_quantile_clip / ratio / rolling_quantile_ratio): carved into
+# ``_composite_transforms_simple.py``. Imported here so the registry build below sees the public-name functions.
 # ----------------------------------------------------------------------
 from .simple import *
 
 # ----------------------------------------------------------------------
-# Sibling-module function bindings. The two transform clusters live in
-# ``_composite_transforms_linear.py`` (linear-residual + logratio family)
-# and ``_composite_transforms_nonlinear.py`` (monotonic / quantile / ewma
-# / frac-diff / chain / etc.). Imported here -- BEFORE the module-level
-# registry construction below but AFTER all parent-resident constants the
-# siblings reference as function-signature defaults (_GROUPED_MIN_GROUP_SIZE,
-# _QUANTILE_RESIDUAL_DEFAULT_*, etc.). Siblings themselves only lazy-import
-# parent helpers from inside function bodies, so loading them here does not
-# deadlock.
+# Sibling-module function bindings. The two transform clusters live in ``_composite_transforms_linear.py`` (linear-residual + logratio family) and
+# ``_composite_transforms_nonlinear.py`` (monotonic / quantile / ewma / frac-diff / chain / etc.). Imported here -- BEFORE the module-level registry construction
+# below but AFTER all parent-resident constants the siblings reference as function-signature defaults (_GROUPED_MIN_GROUP_SIZE, _QUANTILE_RESIDUAL_DEFAULT_*,
+# etc.). Siblings themselves only lazy-import parent helpers from inside function bodies, so loading them here does not deadlock.
 # ----------------------------------------------------------------------
 from .linear import (
     _linear_residual_domain,
@@ -271,10 +256,8 @@ from ._grouped_extra import (
 )
 
 # ----------------------------------------------------------------------
-# Registry + naming: imported AFTER all functional siblings load so the
-# registry dict literal can resolve every per-transform function. The
-# naming sibling consumes the registry; both re-exported here so callers
-# keep using ``from mlframe.training.composite_transforms import ...``.
+# Registry + naming: imported AFTER all functional siblings load so the registry dict literal can resolve every per-transform function. The naming sibling
+# consumes the registry; both re-exported here so callers keep using ``from mlframe.training.composite_transforms import ...``.
 # ----------------------------------------------------------------------
 from .registry import (
     _TRANSFORMS_REGISTRY,
@@ -323,8 +306,7 @@ from .naming import (
 # Read-only view exported to callers; the underlying ``_TRANSFORMS_REGISTRY`` is module-private and any extension layer must edit it explicitly. Prevents test / extension code from pop-ing a transform and silently corrupting subsequent suite runs in the same process.
 TRANSFORMS_REGISTRY: "Mapping[str, Transform]" = _MappingProxyType(_TRANSFORMS_REGISTRY)
 
-# Curate the star-import surface explicitly. Unlike the other packages' __init__.py (which filter out
-# underscore names as genuinely private), this module's own docstring documents that composite.py
-# re-exports EVERY symbol below -- including the underscore-prefixed per-transform helpers, which are
-# intentionally shared implementation pieces, not accidental leaks -- so only dunders are excluded here.
+# Curate the star-import surface explicitly. Unlike the other packages' __init__.py (which filter out underscore names as genuinely private), this module's own
+# docstring documents that composite.py re-exports EVERY symbol below -- including the underscore-prefixed per-transform helpers, which are intentionally shared
+# implementation pieces, not accidental leaks -- so only dunders are excluded here.
 __all__ = sorted(name for name in globals() if not name.startswith("__"))

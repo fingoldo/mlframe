@@ -78,9 +78,7 @@ def test_val_test_embargo_noops_on_zero_or_too_large():
 
 
 def test_val_test_embargo_creates_gap_between_val_and_test():
-    """With purge>0 there is a strict time gap between max(val_ts) and min(test_ts)
-    in a forward-walk [train][val][test] layout: trimming the newest val rows.
-    """
+    """With purge>0 there is a strict time gap between max(val_ts) and min(test_ts) in a forward-walk [train][val][test] layout: trimming the newest val rows."""
     ts = np.arange(30)
     # forward-walk contiguous blocks: train [0:20], val [20:25], test [25:30]
     val_idx = np.arange(20, 25)

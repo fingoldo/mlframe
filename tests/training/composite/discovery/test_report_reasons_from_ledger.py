@@ -1,10 +1,9 @@
 """A dropped spec's report reason names the stage that actually dropped it (DSC-23, PMT-27a).
 
 ``report()`` used to print one fixed sentence for every spec that passed the MI gate and was missing from the final set:
-"top_k_after_mi trim / alpha-drift / linear_residual->diff collapse / tiny-model rerank / multi-base dedup". That list
-names none of the gates that drop the most specs today - the y-scale holdout gate, the honest RMSE gate, the honest-OOF
-floor, structural fragility - all of which record their verdict per spec in the rejection ledger. The reason is now read
-from there, so a new gate is covered as soon as it writes a ledger row.
+"top_k_after_mi trim / alpha-drift / linear_residual->diff collapse / tiny-model rerank / multi-base dedup". That list names none of the gates that drop the
+most specs today - the y-scale holdout gate, the honest RMSE gate, the honest-OOF floor, structural fragility - all of which record their verdict per spec in
+the rejection ledger. The reason is now read from there, so a new gate is covered as soon as it writes a ledger row.
 """
 
 from __future__ import annotations

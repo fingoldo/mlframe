@@ -1,8 +1,7 @@
 """Targets that are not a coin flip, and the one construction that puts partial truth on real data.
 
-Both extend what the suite can conclude rather than adding more of what it already had. The non-binary
-targets change what a selector's job IS; the matched-probe injection gives the real leg a one-sided answer
-key where it previously had none.
+Both extend what the suite can conclude rather than adding more of what it already had. The non-binary targets change what a selector's job IS; the
+matched-probe injection gives the real leg a one-sided answer key where it previously had none.
 """
 
 from __future__ import annotations

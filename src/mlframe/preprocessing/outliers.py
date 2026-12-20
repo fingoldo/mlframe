@@ -19,9 +19,8 @@ from typing import Any, Optional
 
 from sklearn.ensemble import IsolationForest
 
-# imblearn is optional at module import time — older installations are often
-# broken against new sklearn (parse_version moved). `reject_outliers` imports
-# it lazily so the rest of the module stays usable.
+# imblearn is optional at module import time — older installations are often broken against new sklearn (parse_version moved). `reject_outliers` imports it lazily
+# so the rest of the module stays usable.
 try:
     from imblearn import FunctionSampler  # noqa: F401
     from imblearn.pipeline import Pipeline as _ImbPipeline
@@ -52,12 +51,11 @@ def reject_outliers(
     from imblearn.pipeline import Pipeline
     pipe = Pipeline([("out", FunctionSampler(func=reject_outliers, validate=False)), ("est", clf)])
 
-    LEAKAGE WARNING: this function fits ``model`` on whatever ``X`` it is given and immediately predicts on that same
-    ``X`` (a transductive fit+predict on one array). Used the recommended way -- wrapped in an ``imblearn.FunctionSampler``
-    inside a CV ``Pipeline`` -- ``X`` is refit per fold automatically and this is safe. Called directly on a
-    train+val/test-combined array, the outlier model is instead fit using held-out rows, so which points get flagged as
-    outliers (and dropped) is influenced by data the caller intends to hold out -- fit it ONLY on the current fold's
-    train rows, never on a frame that also contains val/test rows.
+    LEAKAGE WARNING: this function fits ``model`` on whatever ``X`` it is given and immediately predicts on that same ``X`` (a transductive fit+predict on one
+    array). Used the recommended way -- wrapped in an ``imblearn.FunctionSampler`` inside a CV ``Pipeline`` -- ``X`` is refit per fold automatically and this is
+    safe. Called directly on a train+val/test-combined array, the outlier model is instead fit using held-out rows, so which points get flagged as outliers (and
+    dropped) is influenced by data the caller intends to hold out -- fit it ONLY on the current fold's train rows, never on a frame that also contains val/test
+    rows.
 
     ``random_state`` seeds the default ``IsolationForest`` (default 0, so the kept rows are reproducible run to run; pass ``None`` for a fresh draw);
     it is ignored when ``model`` is given. The default pipeline's ``SimpleImputer`` drops all-NaN columns internally, which does not affect the returned rows.
@@ -140,6 +138,7 @@ def _nanminmax_cols(X: np.ndarray):
     nt = numba.get_num_threads()
     lmins = np.full((nt, d), np.inf)
     lmaxs = np.full((nt, d), -np.inf)
+    lseen = np.zeros((nt, d), dtype=np.bool_)
     chunk = (n + nt - 1) // nt
     for t in prange(nt):
         s = t * chunk
@@ -150,6 +149,7 @@ def _nanminmax_cols(X: np.ndarray):
             for j in range(d):
                 v = X[i, j]
                 if v == v:  # not NaN
+                    lseen[t, j] = True
                     if v < lmins[t, j]:
                         lmins[t, j] = v
                     if v > lmaxs[t, j]:
@@ -159,13 +159,16 @@ def _nanminmax_cols(X: np.ndarray):
     for j in range(d):
         mn = np.inf
         mx = -np.inf
+        seen = False
         for t in range(nt):
+            if lseen[t, j]:
+                seen = True
             if lmins[t, j] < mn:
                 mn = lmins[t, j]
             if lmaxs[t, j] > mx:
                 mx = lmaxs[t, j]
-        # All-NaN column: no finite value updated the seeds — collapse to NaN like numpy's empty-slice nanmin/nanmax.
-        if mn == np.inf:
+        # All-NaN column: no non-NaN value seen (a column of only +inf is NOT empty) — collapse to NaN like numpy's empty-slice nanmin/nanmax.
+        if not seen:
             mn = np.nan
             mx = np.nan
         mins[j] = mn
@@ -182,17 +185,19 @@ def _nanminmax_cols_serial(X: np.ndarray):
     n, d = X.shape
     mins = np.full(d, np.inf, dtype=X.dtype)
     maxs = np.full(d, -np.inf, dtype=X.dtype)
+    seen = np.zeros(d, dtype=np.bool_)
     for i in range(n):
         for j in range(d):
             v = X[i, j]
             if v == v:  # not NaN
+                seen[j] = True
                 if v < mins[j]:
                     mins[j] = v
                 if v > maxs[j]:
                     maxs[j] = v
     for j in range(d):
         # All-NaN column: collapse to NaN like numpy's empty-slice nanmin/nanmax (mirrors the parallel kernel).
-        if mins[j] == np.inf:
+        if not seen[j]:
             mins[j] = np.nan
             maxs[j] = np.nan
     return mins, maxs

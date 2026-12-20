@@ -1,14 +1,10 @@
-"""Regression sensor for S26: ``CompositeTargetEstimator.from_fitted_inner``
-assigns ``estimator_`` / ``fitted_params_`` outside the ``__init__`` signature.
-``sklearn.base.clone()`` copies only init params, so a clone of a
-from_fitted_inner-built instance is a SILENT unfitted estimator — the first
-``predict`` call on the clone raises ``NotFittedError`` (or, worse, returns a
-garbage prediction if the inner base_estimator happens to be reusable).
+"""Regression sensor for S26: ``CompositeTargetEstimator.from_fitted_inner`` assigns ``estimator_`` / ``fitted_params_`` outside the ``__init__`` signature.
+``sklearn.base.clone()`` copies only init params, so a clone of a from_fitted_inner-built instance is a SILENT unfitted estimator — the first ``predict`` call
+on the clone raises ``NotFittedError`` (or, worse, returns a garbage prediction if the inner base_estimator happens to be reusable).
 
 Fix (Variant A from the audit): override ``__sklearn_clone__`` on the
-class so a clone-attempt on a from_fitted_inner instance raises with a
-concrete actionable message. Standard ``fit()``-built instances must still
-clone normally (regression guard for the standard sklearn flow).
+class so a clone-attempt on a from_fitted_inner instance raises with a concrete actionable message. Standard ``fit()``-built instances must still clone normally
+(regression guard for the standard sklearn flow).
 """
 
 from __future__ import annotations
@@ -25,9 +21,7 @@ from sklearn.linear_model import LinearRegression
 
 @pytest.fixture
 def fitted_inner_kit():
-    """A small fitted LinearRegression on a 2-column frame so the inner
-    has feature_names_in_ and is callable for predict checks.
-    """
+    """A small fitted LinearRegression on a 2-column frame so the inner has feature_names_in_ and is callable for predict checks."""
     X = pd.DataFrame({"base": [1.0, 2.0, 3.0, 4.0, 5.0], "f1": [0.5, 1.0, 1.5, 2.0, 2.5]})
     y = np.array([1.5, 3.0, 4.5, 6.0, 7.5])
     inner = LinearRegression()
@@ -36,10 +30,8 @@ def fitted_inner_kit():
 
 
 def test_clone_of_from_fitted_inner_raises_with_actionable_message(fitted_inner_kit):
-    """The post-hoc ``from_fitted_inner`` path is fundamentally
-    incompatible with ``sklearn.clone`` because fitted state lives on
-    underscore-suffixed attrs outside the init signature. Refuse clone
-    with a clear message instead of returning a silent unfitted shell.
+    """The post-hoc ``from_fitted_inner`` path is fundamentally incompatible with ``sklearn.clone`` because fitted state lives on underscore-suffixed attrs outside the
+    init signature. Refuse clone with a clear message instead of returning a silent unfitted shell.
     """
     from mlframe.training.composite import CompositeTargetEstimator
 
@@ -63,9 +55,8 @@ def test_clone_of_from_fitted_inner_raises_with_actionable_message(fitted_inner_
 
 
 def test_clone_of_standard_fit_built_instance_still_works(fitted_inner_kit):
-    """Regression guard: standard sklearn flow (unfitted instance ->
-    pipeline -> clone -> fit) must keep working. Only from_fitted_inner
-    instances are off-limits to clone.
+    """Regression guard: standard sklearn flow (unfitted instance -> pipeline -> clone -> fit) must keep working. Only from_fitted_inner instances are off-limits to
+    clone.
     """
     from mlframe.training.composite import CompositeTargetEstimator
 
@@ -88,10 +79,8 @@ def test_clone_of_standard_fit_built_instance_still_works(fitted_inner_kit):
 
 
 def test_fitted_instance_via_fit_clones_to_unfitted_shell(fitted_inner_kit):
-    """A wrapper that was fitted via its OWN ``fit()`` (not via
-    from_fitted_inner) is the standard sklearn clone scenario: clone
-    returns an unfitted shell carrying the init params, fitted state
-    is dropped. This is the desired behaviour and must not regress.
+    """A wrapper that was fitted via its OWN ``fit()`` (not via from_fitted_inner) is the standard sklearn clone scenario: clone returns an unfitted shell carrying the
+    init params, fitted state is dropped. This is the desired behaviour and must not regress.
     """
     from mlframe.training.composite import CompositeTargetEstimator
 

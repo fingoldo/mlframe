@@ -5,17 +5,14 @@ kept-spec set and the ranking among survivors -- must never flip relative to run
 
 Safety argument under test (see ``_seed_median_lower_bound`` in ``_screening_tiny.py`` and the
 ``enable_multiseed_early_stop`` docstring in ``_composite_target_discovery_config_base.py``):
-RMSE-like seed scores are non-negative, so padding the not-yet-run seeds with hypothetical zeros can
-only ever pull the running median DOWN. ``median(observed + [0]*remaining)`` is therefore a rigorous
-LOWER BOUND on the eventual full-sample median. Early-stop only fires when that lower bound already
-clears (>=) the comparison threshold -- i.e. the candidate is *already a guaranteed reject* no matter
-what the unrun seeds turn out to be. Consequences directly tested here:
+RMSE-like seed scores are non-negative, so padding the not-yet-run seeds with hypothetical zeros can only ever pull the running median DOWN. ``median(observed +
+[0]*remaining)`` is therefore a rigorous LOWER BOUND on the eventual full-sample median. Early-stop only fires when that lower bound already clears (>=) the
+comparison threshold -- i.e. the candidate is *already a guaranteed reject* no matter what the unrun seeds turn out to be. Consequences directly tested here:
 
   1. A clear WINNER (score well under threshold) can never trigger the bound -- ON and OFF must run
      the identical seed schedule and return a bit-identical per-seed array / median.
-  2. A clear LOSER can trigger the bound -- ON may run fewer seeds than OFF, but whenever it *does*
-     stop early, its returned median must still be >= threshold, i.e. still a reject, matching OFF's
-     reject verdict (both reject, exact rejected-candidate scores need not match).
+  2. A clear LOSER can trigger the bound -- ON may run fewer seeds than OFF, but whenever it *does* stop early, its returned median must still be >= threshold,
+     i.e. still a reject, matching OFF's reject verdict (both reject, exact rejected-candidate scores need not match).
   3. A BORDERLINE/noisy case may or may not trigger the bound seed-by-seed; whichever happens, the
      accept/reject verdict (score >= threshold ?) is asserted identical between ON and OFF.
 """
@@ -98,10 +95,9 @@ class TestClearLoserDecisionPreserved:
 
 
 class TestEndToEndKeptSpecParity:
-    """``CompositeTargetDiscovery.fit()`` with ``enable_multiseed_early_stop`` OFF vs ON must produce
-    IDENTICAL kept-spec name sets in IDENTICAL rank order, across a clear-winner, a clear-loser, and a
-    borderline/noisy DGP -- the borderline case is the one most likely to expose a stopping-rule bug
-    since its per-seed scores straddle the raw-baseline gate threshold."""
+    """``CompositeTargetDiscovery.fit()`` with ``enable_multiseed_early_stop`` OFF vs ON must produce IDENTICAL kept-spec name sets in IDENTICAL rank order, across a
+    clear-winner, a clear-loser, and a borderline/noisy DGP -- the borderline case is the one most likely to expose a stopping-rule bug since its per-seed scores
+    straddle the raw-baseline gate threshold."""
 
     @staticmethod
     def _config(enable_early_stop: bool):
@@ -191,17 +187,15 @@ class TestBorderlineVerdictParity:
     """Across many noisy-DGP/threshold combinations, early-stop must never flip the accept/reject verdict."""
 
     def test_borderline_verdict_matches_across_many_thresholds_and_seeds(self) -> None:
-        """Sweep several noisy DGP realizations and thresholds straddling the typical score. Whatever
-        each run's ON/OFF seed count turns out to be, the accept/reject verdict (score >= threshold)
-        must agree -- this is the invariant the lower-bound proof guarantees, independent of how noisy
-        or ambiguous the per-seed scores are."""
+        """Sweep several noisy DGP realizations and thresholds straddling the typical score. Whatever each run's ON/OFF seed count turns out to be, the accept/reject
+        verdict (score >= threshold) must agree -- this is the invariant the lower-bound proof guarantees, independent of how noisy or ambiguous the per-seed scores
+        are."""
         mismatches = []
         for trial_seed in range(8):
             rng = np.random.default_rng(100 + trial_seed)
             y, base, x = _make_dataset(rng, n=250, noise_scale=15.0)
             rmse_off, _ = _run(y, base, x, threshold=float("inf"), random_state=trial_seed)
-            # Threshold set at the OFF-run's own score: the case most likely to sit right on the
-            # boundary where a naive/unsound early-stop rule could flip the verdict.
+            # Threshold set at the OFF-run's own score: the case most likely to sit right on the boundary where a naive/unsound early-stop rule could flip the verdict.
             threshold = rmse_off
             rmse_on, seeds_on = _run(y, base, x, threshold=threshold, random_state=trial_seed)
             verdict_off = rmse_off >= threshold  # True by construction (threshold == rmse_off).

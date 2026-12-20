@@ -1,5 +1,4 @@
-"""Tests for ``mlframe.reporting.charts.plot_confusion_matrix`` -- our own-implementation replacement for
-``sklearn.metrics.ConfusionMatrixDisplay``.
+"""Tests for ``mlframe.reporting.charts.plot_confusion_matrix`` -- our own-implementation replacement for ``sklearn.metrics.ConfusionMatrixDisplay``.
 
 Coverage:
   * hand-computed small case (counts match our njit kernel exactly);
@@ -121,8 +120,7 @@ def test_matrix_equivalence_string_labels_vs_sklearn():
 
 
 # ---------------------------------------------------------------------------
-# include_values / xticks_rotation -- previously accepted by evaluate_estimators
-# as cfm_include_values/cfm_xticks_rotation but never wired through to this
+# include_values / xticks_rotation -- previously accepted by evaluate_estimators as cfm_include_values/cfm_xticks_rotation but never wired through to this
 # plotter, so they silently did nothing.
 # ---------------------------------------------------------------------------
 

@@ -2,11 +2,10 @@
 
 Two innovations under test, both fully non-MRMR:
 
-1. ADAPTIVE ANCHOR BUDGET (``n_anchors="auto"``): n = clip(round(6*sqrt(p)), 10, 100), p = search width.
-   The fixed 30 anchors are sparse on wide frames; the adaptive count denser-guards them. HONEST
-   metric here = trust-guard fidelity (proxy_fidelity_score / spearman) -- the guard's own job is to
-   measure how trustworthy the cheap proxy is, so a TIGHTER guard = higher/more-stable fidelity signal
-   on wide data. We assert auto >= fixed-30 on the WIDE frames where the fixed budget was sparse.
+1. ADAPTIVE ANCHOR BUDGET (``n_anchors="auto"``): n = clip(round(6*sqrt(p)), 10, 100), p = search width. The fixed 30 anchors are sparse on wide frames; the
+   adaptive count denser-guards them. HONEST metric here = trust-guard fidelity (proxy_fidelity_score / spearman) -- the guard's own job is to measure how
+   trustworthy the cheap proxy is, so a TIGHTER guard = higher/more-stable fidelity signal on wide data. We assert auto >= fixed-30 on the WIDE frames where the
+   fixed budget was sparse.
 
 2. KNEE PRESCREEN LADDER (``prescreen_ladder_mode="knee"``): derive the prescreen cap from the sorted
    |phi| importance distribution. Dense-signal frame keeps the full cap; sparse frame prunes harder.

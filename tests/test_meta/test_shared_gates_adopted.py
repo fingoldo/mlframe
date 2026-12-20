@@ -1,10 +1,9 @@
 """py-ci-shared gates adopted with 1.17.0: RNG seed range, sentinel reads, stale citations, cache locking, swallowed failures,
 xfails that park fixable work. Import cycles run through the shared gate in test_no_import_cycles.py.
 
-The zero-tolerance gates pass no baseline: the tree has no finding, so any new one fails. The ratchet keeps the findings
-the tree already had, each with its reason in the baseline file; a new one fails and a fixed one must leave the baseline.
-Refresh the ratchet with PY_CI_SHARED_REFRESH=xfail and write every new note by hand.
-File floors sit well under the measured counts (src/mlframe about 2,650 parsed files, tests/ about 4,000).
+The zero-tolerance gates pass no baseline: the tree has no finding, so any new one fails. The ratchet keeps the findings the tree already had, each with its
+reason in the baseline file; a new one fails and a fixed one must leave the baseline. Refresh the ratchet with PY_CI_SHARED_REFRESH=xfail and write every new
+note by hand. File floors sit well under the measured counts (src/mlframe about 2,650 parsed files, tests/ about 4,000).
 """
 
 from __future__ import annotations

@@ -155,7 +155,8 @@ def fit_oof_warp1d(x: np.ndarray, y: np.ndarray, *, n_bins: int = N_BINS, shrink
     """Fit the warp of the fitting column ``x`` against the bounded, rank-scaled target ``y`` (same length) and return ``{"oof", "cx", "cy", "fill"}``.
 
     ``oof`` is the cross-fitted value of every fitting row (a row in fold ``f`` takes the table fitted on the other folds); ``(cx, cy)`` is the full table and ``fill`` the mean target, used for a
-    non-finite ``x``. The bin edges come from ``x`` alone. Rows outside the fitting rows should be given the full table (``apply_warp1d``): it never saw them."""
+    non-finite ``x``. The bin edges come from ``x`` alone. Rows outside the fitting rows should be given the full table (``apply_warp1d``): it never saw them.
+    """
     x = np.asarray(x, dtype=np.float64)  # Intentional float64: OOF warp fit inputs: fit-side precision left at float64 pending a per-stage selection validation
     y = np.asarray(y, dtype=np.float64)  # Intentional float64: OOF warp fit inputs: fit-side precision left at float64 pending a per-stage selection validation
     edges = quantile_edges(x, n_bins)

@@ -8,10 +8,9 @@ Covered here (each asserts a measurable DELTA vs the param's baseline value, per
 - ``normalize``: with a scale-disparate frame (one informative column on a tiny scale, one large) normalize=True keeps
   the shadow comparison scale-fair so BOTH informative columns are recovered, where un-normalized gini importance can
   starve the small-scale signal. Floor: normalize keeps >= as many informative columns as un-normalized.
-- ``premerge_corr_thr``: on a tight collinear cluster, a LOW threshold collapses the cluster to one representative
-  before the gate (so the gate sees fewer, de-diluted columns) and re-expands, while a HIGH threshold (above the
-  cluster's correlation) leaves the cluster intact. The low-threshold run recovers the whole cluster via re-expansion;
-  the DELTA is the extra cluster members recovered.
+- ``premerge_corr_thr``: on a tight collinear cluster, a LOW threshold collapses the cluster to one representative before the gate (so the gate sees fewer,
+  de-diluted columns) and re-expands, while a HIGH threshold (above the cluster's correlation) leaves the cluster intact. The low-threshold run recovers the whole
+  cluster via re-expansion; the DELTA is the extra cluster members recovered.
 
 Kept tiny (n <= 1500, few estimators, low n_trials) to stay within the audit's per-call wall budget.
 """
@@ -105,9 +104,8 @@ def test_biz_val_boruta_shap_normalize_keeps_scale_disparate_signal():
 
 
 def test_biz_val_boruta_shap_premerge_corr_thr_low_collapses_cluster():
-    """premerge_corr_thr below the cluster's correlation collapses the collinear cluster to one representative before
-    the gate and re-expands accepted reps; a threshold ABOVE the cluster correlation leaves it intact. The low-thr run
-    must recover MORE members of the accepted cluster (the re-expansion delta)."""
+    """premerge_corr_thr below the cluster's correlation collapses the collinear cluster to one representative before the gate and re-expands accepted reps; a
+    threshold ABOVE the cluster correlation leaves it intact. The low-thr run must recover MORE members of the accepted cluster (the re-expansion delta)."""
     rng = np.random.default_rng(3)
     n = 1500
     z = rng.standard_normal((n, 3))

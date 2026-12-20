@@ -1,24 +1,18 @@
 """Bench: interaction-aware base-pair discovery on a PURE-interaction DGP.
 
 DGP (no main effects): ``y = a * b + noise`` with ``a, b ~ N(0,1)`` independent.
-Here ``MI(y, a) ~ MI(y, b) ~ 0`` (each base alone is uninformative -- the product
-is symmetric in sign), but ``MI(y, a*b)`` is large. A single/additive base spec
-(``linear_residual`` on the best single base) cannot capture the structure; the
-synthetic interaction base ``a__mul__b`` can.
+Here ``MI(y, a) ~ MI(y, b) ~ 0`` (each base alone is uninformative -- the product is symmetric in sign), but ``MI(y, a*b)`` is large. A single/additive base
+spec (``linear_residual`` on the best single base) cannot capture the structure; the synthetic interaction base ``a__mul__b`` can.
 
 What this measures
 ------------------
-1. SCORER: ``score_interaction_pairs`` ranks ``a__mul__b`` top with a large
-   positive synergy gain (mi_z >> max(mi_a, mi_b)) and flags it ``qualifies``.
-2. BIZ_VALUE (OOS RMSE): a ridge fit on the interaction spec's residual feature
-   (``a*b``) vs the best single base (``a`` or ``b``), scored on a held-out OOS
+1. SCORER: ``score_interaction_pairs`` ranks ``a__mul__b`` top with a large positive synergy gain (mi_z >> max(mi_a, mi_b)) and flags it ``qualifies``.
+2. BIZ_VALUE (OOS RMSE): a ridge fit on the interaction spec's residual feature (``a*b``) vs the best single base (``a`` or ``b``), scored on a held-out OOS
    split. The interaction base must measurably beat the single base on OOS RMSE.
 
 VERDICT (this Windows host, py3.14, n=4000 train / 4000 OOS, seeds 0..4):
-  filled in by ``main()`` -- see ``_results/interaction_base_discovery.json``.
-  The pure-interaction synthetic is the textbook case where the interaction
-  base wins; if it does NOT beat the single base by the gate margin, the step
-  is rejected as default (kept as opt-in research code + this bench).
+  filled in by ``main()`` -- see ``_results/interaction_base_discovery.json``. The pure-interaction synthetic is the textbook case where the interaction base
+  wins; if it does NOT beat the single base by the gate margin, the step is rejected as default (kept as opt-in research code + this bench).
 
 Usage::
 
@@ -46,8 +40,7 @@ def _make_pure_interaction(seed: int, n: int = _N):
     rng = np.random.default_rng(seed)
     a = rng.standard_normal(n)
     b = rng.standard_normal(n)
-    # Two decoy features with weak marginal signal so the single-base path has a
-    # plausible (but losing) candidate to pick.
+    # Two decoy features with weak marginal signal so the single-base path has a plausible (but losing) candidate to pick.
     c = rng.standard_normal(n)
     y = a * b + 0.1 * rng.standard_normal(n)
     return {"a": a, "b": b, "c": c}, y
@@ -75,8 +68,7 @@ def main() -> None:
         )
         top = scored[0] if scored else None
         scorer_ok.append(top is not None and top["op"] == "mul" and set(top["parents"]) == {"a", "b"} and top["qualifies"])
-        # Best single base by marginal MI proxy: pick the candidate whose ridge
-        # OOS RMSE is lowest (the honest "single/additive spec" baseline).
+        # Best single base by marginal MI proxy: pick the candidate whose ridge OOS RMSE is lowest (the honest "single/additive spec" baseline).
         best_single = min(
             ("a", "b", "c"),
             key=lambda c: _ridge_oos_rmse(

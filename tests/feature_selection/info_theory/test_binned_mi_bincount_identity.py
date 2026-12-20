@@ -1,14 +1,11 @@
 """Pin the bincount joint-histogram rewrite of ``_wavelet_basis_fe._binned_mi`` as BIT-IDENTICAL to the
 prior O(|fa|*|yb|*n) double-loop contingency build (perf commit 1dc05e37, 2.64x).
 
-The rewrite (single ``np.bincount`` over the dense joint code) is bit-identical by construction -- same
-plug-in counts, same count/n float64 probabilities, same ascending-unique summation order. The shipped
-bench (_benchmarks/bench_binned_mi_hist.py) only PRINTS the max abs diff, so a future regression of either
-the new kernel or its binning preamble would not fail CI. This test asserts EXACT equality (the MI feeds
-selection ranking, so even a 1-ULP drift could reorder a borderline wavelet leg) across the edge cases the
-random bench under-samples: single-unique feature, single-unique y, n=1, the exactly-``nbins`` boundary
-(searchsorted branch) vs ``>nbins`` (quantile branch), ternary Haar-leg features, and discrete vs
-continuous y -- plus a random battery.
+The rewrite (single ``np.bincount`` over the dense joint code) is bit-identical by construction -- same plug-in counts, same count/n float64 probabilities, same
+ascending-unique summation order. The shipped bench (_benchmarks/bench_binned_mi_hist.py) only PRINTS the max abs diff, so a future regression of either the new
+kernel or its binning preamble would not fail CI. This test asserts EXACT equality (the MI feeds selection ranking, so even a 1-ULP drift could reorder a
+borderline wavelet leg) across the edge cases the random bench under-samples: single-unique feature, single-unique y, n=1, the exactly-``nbins`` boundary
+(searchsorted branch) vs ``>nbins`` (quantile branch), ternary Haar-leg features, and discrete vs continuous y -- plus a random battery.
 """
 
 from __future__ import annotations

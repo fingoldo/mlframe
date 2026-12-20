@@ -1,10 +1,9 @@
 """biz_value + unit tests for ``evaluation.subpopulation_drift.subpopulation_ratio_drift_check``.
 
-The win: on a synthetic mirroring the home-credit 5th-place diagnosis (majority subgroup ~90/10 in train vs
-~99/1 in test — a real ~10x prevalence-ratio shift on the minority subgroup), the check (a) correctly flags
-the shifted minority subgroup and not a genuinely stable subgroup, and (b) recovers the TRUE generative
-prevalence ratio to within sampling tolerance, proving it's a meaningfully quantitative early-warning signal
-for "a subgroup-only feature built on this column is at overfit risk," not just a boolean smoke test.
+The win: on a synthetic mirroring the home-credit 5th-place diagnosis (majority subgroup ~90/10 in train vs ~99/1 in test — a real ~10x prevalence-ratio shift
+on the minority subgroup), the check (a) correctly flags the shifted minority subgroup and not a genuinely stable subgroup, and (b) recovers the TRUE generative
+prevalence ratio to within sampling tolerance, proving it's a meaningfully quantitative early-warning signal for "a subgroup-only feature built on this column
+is at overfit risk," not just a boolean smoke test.
 """
 
 from __future__ import annotations
@@ -71,19 +70,17 @@ def test_biz_val_subpopulation_ratio_drift_check_recovers_true_generative_ratio(
     report = subpopulation_ratio_drift_check(train_df, test_df, subgroup_col="loan_type")
 
     row_b = report[report["subgroup_value"] == "B"].iloc[0]
-    # True generative ratio: train_B=0.10, test_B=0.01 -> ratio = 10.0. At n=200k per split the sampling
-    # noise on a 1%/10% proportion estimate is small; assert recovery within 15% relative tolerance
-    # (measured deviation is typically <5%) -- a meaningfully accurate quantitative estimate, not a coin flip.
+    # True generative ratio: train_B=0.10, test_B=0.01 -> ratio = 10.0. At n=200k per split the sampling noise on a 1%/10% proportion estimate is small; assert
+    # recovery within 15% relative tolerance (measured deviation is typically <5%) -- a meaningfully accurate quantitative estimate, not a coin flip.
     assert row_b["prevalence_ratio"] == pytest.approx(10.0, rel=0.15)
 
 
 def _make_multiway_drift_column(n_train: int, n_test: int, drift_multiplier: float, seed: int) -> tuple[pd.Series, pd.Series]:
     """A 3-way categorical ("A","B","C") whose train/test shift magnitude is set by ``drift_multiplier``.
 
-    ``drift_multiplier=1.0`` means no shift (train and test probs identical); values above 1 multiply
-    category "A"'s train share for the test split and renormalize "B"/"C" to absorb the difference, so the
-    whole 3-way distribution (not just one binary flag) moves, with a known monotonic ground-truth severity
-    ordering across columns built at different multipliers.
+    ``drift_multiplier=1.0`` means no shift (train and test probs identical); values above 1 multiply category "A"'s train share for the test split and renormalize
+    "B"/"C" to absorb the difference, so the whole 3-way distribution (not just one binary flag) moves, with a known monotonic ground-truth severity ordering across
+    columns built at different multipliers.
     """
     rng = np.random.default_rng(seed)
     train_probs = np.array([0.5, 0.3, 0.2])

@@ -6,6 +6,7 @@ from mlframe.feature_selection.filters._fast_host_ops import stack_columns
 
 # --- imports (managed) ---
 import numpy as np
+from numba import njit
 import pandas as pd
 from mlframe.feature_selection.filters._mrmr_fit_impl._fe_roster_attrs import drop_from_fe_rosters
 from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_core import logger
@@ -41,16 +42,10 @@ def _second_pass_cmi_gate(self, X, _y_np, recipes, verbose):
                 )
                 _eng_drop_u = set(_eng_now) - _keep_u
                 if _eng_drop_u:
-                    # Record what the FE stages produced BEFORE this pass prunes it (see the roster-
-                    # reconciliation snapshot near the end of fit for why the pre-prune view is kept).
-                    self.hybrid_orth_candidates_ = list(
-                        dict.fromkeys(list(getattr(self, "hybrid_orth_candidates_", None) or []) + list(getattr(self, "hybrid_orth_features_", None) or []))
-                    )
                     X = X.drop(columns=list(_eng_drop_u))
                     drop_from_fe_rosters(self, _eng_drop_u)
-                    # Private hinge / adaptive-fourier protection rosters are not
-                    # in the public-roster loop above; prune them explicitly so a
-                    # second-pass-dropped leg is not re-added by its protection.
+                    # Private hinge / adaptive-fourier protection rosters are not in the public-roster loop above; prune them explicitly so a second-pass-dropped leg is not re-added
+                    # by its protection.
                     self._hinge_features_ = [c for c in (getattr(self, "_hinge_features_", None) or []) if c not in _eng_drop_u]
                     self._adaptive_fourier_features_ = [c for c in (getattr(self, "_adaptive_fourier_features_", None) or []) if c not in _eng_drop_u]
                     for _pre in (
@@ -121,6 +116,20 @@ _BATCH_PROBE_ROWS = 5000
 _PREFETCH_CHUNK = 32
 
 
+@njit(cache=True, nogil=True)
+def _draw_rows_and_nonfinite_njit(full: np.ndarray, draw: np.ndarray) -> tuple:
+    """``(full[draw], count of NaN/+-Inf entries of full)`` in one pass each, without the boolean temporary; nogil so the cut pool runs columns in parallel."""
+    bad = 0
+    for i in range(full.size):
+        v = full[i]
+        if not (v - v == 0.0):
+            bad += 1
+    out = np.empty(draw.size, full.dtype)
+    for j in range(draw.size):
+        out[j] = full[draw[j]]
+    return out, bad
+
+
 def _gate_col_arr(X, _name):
     """Fetch column ``_name`` from ``X`` as a 1-D array for the held-out linear-probe accuracy gate (unwraps a duplicate-label DataFrame slice to its first column)."""
     _v = X[_name]
@@ -180,7 +189,11 @@ def _gate_base_columns(X, gate_cols, y, seed):
             """``(rows of the draw, share of non-finite entries over all rows)`` of one column, memoised by name (a source feeds many candidates)."""
             if name not in _cut:
                 _full = _gate_col_arr(X, name)
-                _cut[name] = (_full if _draw is None else _full[_draw], float(np.mean(~np.isfinite(_full))))
+                if _draw is None:
+                    _cut[name] = (_full, float((_full.size - np.count_nonzero(np.isfinite(_full))) / max(1, _full.size)))
+                else:
+                    _rows, _bad = _draw_rows_and_nonfinite_njit(np.ascontiguousarray(_full), _draw)
+                    _cut[name] = (_rows, float(_bad / max(1, _full.size)))
             return _cut[name]
 
         from concurrent.futures import ThreadPoolExecutor
@@ -233,15 +246,90 @@ def _gate_base_columns(X, gate_cols, y, seed):
     return surviving_by_src, dropped
 
 
+def _batched_fourier_uplifts(X, fourier_cols, surviving_by_src, y, seed, groups, classification) -> dict:
+    """``{column: uplift}`` of the Fourier / chirp candidates the batched device probe decides; the rest (and every candidate when the batch
+    does not apply: groups, a non-binary target, the kernel-tuning cache picking the host) are probed one by one as before.
+
+    Each candidate's design is its raw source plus that source's surviving base siblings, on the probe's own seeded draw of the rows."""
+    if groups is not None or not classification or len(fourier_cols) == 0:
+        return {}
+    from mlframe.feature_selection.filters._fe_accuracy_gate_batched import _use_device, batched_enabled
+
+    if not batched_enabled() or not _use_device(len(fourier_cols)):
+        return {}
+    from mlframe.feature_selection.filters._fe_accuracy_gate_batched import batched_conditional_uplifts
+
+    n = len(X)
+    rows = np.random.default_rng(seed).choice(n, _BATCH_PROBE_ROWS, replace=False) if n > _BATCH_PROBE_ROWS else np.arange(n)  # the per-column probe's draw
+    cut: dict[str, np.ndarray] = {}
+
+    def _rows_of(name: str) -> np.ndarray:
+        """The drawn rows of one column, memoised by name (a source and its siblings feed several candidates)."""
+        if name not in cut:
+            cut[name] = np.ascontiguousarray(_gate_col_arr(X, name)[rows])
+        return cut[name]
+
+    design_of: dict[tuple, int] = {}
+    designs: list[list[np.ndarray]] = []
+    base_of: list[int] = []
+    for _gc, _src in fourier_cols:
+        key = (_src, *surviving_by_src.get(_src, []))
+        if key not in design_of:
+            design_of[key] = len(designs)
+            designs.append([_rows_of(name) for name in key])
+        base_of.append(design_of[key])
+    got = batched_conditional_uplifts(designs, [_rows_of(_gc) for _gc, _src in fourier_cols], base_of, y, rows, seed=seed)
+    if got is None:
+        return {}
+    return {_gc: float(u) for (_gc, _src), u in zip(fourier_cols, got) if np.isfinite(u)}
+
+
+def _fourier_subsumes_siblings(X, gc, src, sibs, y, seed, groups, classification) -> bool:
+    """Whether a Fourier / chirp column that adds nothing over its source plus the surviving siblings ``sibs`` carries their signal itself.
+
+    It does when the siblings add less than the floor over [source, Fourier] and the Fourier alone lifts the source more than each
+    sibling alone, by the uplift floor (a cosine that ranks the rows as the He2 of a quadratic does ties it, and is still dropped). Several partial approximations can jointly mimic one exact column (a tanh-Legendre cubic and a Hermite cubic of a full
+    sine period); the conditional probe alone then keeps the approximations and drops the column, and the screen later drops the approximations
+    too, so the signal leaves the fit. Probed on the forward probe's own draw of at most 5000 rows.
+    """
+    from mlframe.feature_selection.filters._fe_accuracy_gate import _FE_UPLIFT_MIN, measure_feature_uplift
+
+    src_arr = _gate_col_arr(X, src)
+    eng = _gate_col_arr(X, gc)
+    sib_mat = stack_columns([_gate_col_arr(X, b) for b in sibs])
+    y_arr = np.asarray(y)
+    rows = np.random.default_rng(seed).choice(src_arr.shape[0], 5000, replace=False) if src_arr.shape[0] > 5000 else slice(None)
+    g = groups[rows] if groups is not None else None
+    src_arr, eng, sib_mat, y_arr = src_arr[rows], eng[rows], sib_mat[rows], y_arr[rows]
+
+    def _uplift(base, extra):
+        """Held-out uplift of ``extra`` over ``base`` on the drawn rows."""
+        return measure_feature_uplift(base, extra, y_arr, classification=classification, seed=seed, groups=g)
+
+    sibs_over_fourier = _uplift(stack_columns([src_arr, eng]), sib_mat)
+    if sibs_over_fourier is None or sibs_over_fourier >= _FE_UPLIFT_MIN:
+        return False
+    fourier_alone = _uplift(src_arr, eng)
+    if fourier_alone is None:
+        return False
+    for j in range(sib_mat.shape[1]):  # each sibling alone: the screen weighs one column at a time, so the Fourier must beat every single one, by the floor (a tie keeps the sibling)
+        sib_alone = _uplift(src_arr, sib_mat[:, j])
+        if sib_alone is None or fourier_alone - sib_alone < _FE_UPLIFT_MIN:
+            return False
+    return True
+
+
 def _gate_fourier_columns(X, gate_cols, surviving_by_src, y, seed, groups, classification):
     """Pass 2: gate each adaptive-Fourier / chirp column on the uplift over its raw source plus that source's surviving base siblings.
 
     A Fourier redundant with a He2 sibling (both encode x**2) adds ~0 here and is dropped; a genuine oscillation no polynomial sibling captures clears the floor and is kept.
+    A Fourier that adds nothing only because its siblings jointly approximate it, while it subsumes them, is kept (``_fourier_subsumes_siblings``).
     MNAR fail-closed first (the probe drops NaN rows).
     """
     from mlframe.feature_selection.filters._fe_accuracy_gate import _FE_UPLIFT_MIN, measure_feature_uplift
 
     fourier_cols = [(_gc, _src) for _gc, _src, _is_fourier in gate_cols if _is_fourier]
+    batched = _batched_fourier_uplifts(X, fourier_cols, surviving_by_src, y, seed, groups, classification)
 
     def _dropped_name(item: tuple) -> "str | None":
         """The probe of one Fourier / chirp column: its name when it is dropped, else ``None`` (columns are independent: each probe has its own subsample, drawn from the fixed seed)."""
@@ -249,6 +337,18 @@ def _gate_fourier_columns(X, gate_cols, surviving_by_src, y, seed, groups, class
         _src_arr = _gate_col_arr(X, _src)
         if float(np.mean(~np.isfinite(_src_arr))) > 0.02:
             return str(_gc)
+        _drop = _conditional_drop(item)
+        _sibs = surviving_by_src.get(_src, [])
+        if _drop is not None and _sibs and _fourier_subsumes_siblings(X, _gc, _src, _sibs, y, seed, groups, classification):
+            return None
+        return _drop
+
+    def _conditional_drop(item: tuple) -> "str | None":
+        """The forward probe: the column's name when it adds less than the floor over its source plus the surviving siblings, else ``None``."""
+        _gc, _src = item
+        _src_arr = _gate_col_arr(X, _src)
+        if _gc in batched:  # decided by the batched device probe on the same rows and folds
+            return _gc if batched[_gc] < _FE_UPLIFT_MIN else None
         _base_sibs = surviving_by_src.get(_src, [])
         _base_mat = stack_columns([_src_arr] + [_gate_col_arr(X, _b) for _b in _base_sibs])
         _eng_arr = _gate_col_arr(X, _gc)
@@ -269,9 +369,8 @@ def _gate_fourier_columns(X, gate_cols, surviving_by_src, y, seed, groups, class
             seed=seed,
             groups=_g_probe,
         )
-        # Fail-open: None == probe could not measure (degenerate / exception);
-        # keep the candidate rather than silently dropping it. Only a genuine
-        # MEASURED sub-threshold uplift evicts.
+        # Fail-open: None == probe could not measure (degenerate / exception); keep the candidate rather than silently dropping it. Only a genuine MEASURED sub-threshold
+        # uplift evicts.
         return _gc if (_cond_uplift is not None and _cond_uplift < _FE_UPLIFT_MIN) else None
 
     from mlframe.feature_selection.filters._edge_pool import map_on_edge_pool
@@ -287,15 +386,20 @@ def _apply_gate_drops(self, X, recipes, gate_drop, verbose):
     """Remove the gated columns from ``X``, the fit's engineered rosters, the hinge roster and the recipe registry."""
     gate_drop_set = set(gate_drop)
     X = X.drop(columns=[c for c in gate_drop if c in X.columns])
+    from mlframe.feature_selection.filters._mrmr_fit_impl._fe_roster_attrs import record_hybrid_orth_candidates
+
+    record_hybrid_orth_candidates(self)  # a hybrid-orth column this gate drops stays visible as a candidate
     self.hybrid_orth_features_ = [c for c in (self.hybrid_orth_features_ or []) if c not in gate_drop_set]
     self._adaptive_fourier_features_ = [c for c in (getattr(self, "_adaptive_fourier_features_", None) or []) if c not in gate_drop_set]
-    # Mirror the cleanup for hinge legs: a hinge the accuracy gate
-    # drops (no held-out uplift over its raw source) must NOT be
-    # re-added by the HINGE-PROTECTION block, so prune it here too.
+    # Mirror the cleanup for hinge legs: a hinge the accuracy gate drops (no held-out uplift over its raw source) must NOT be re-added by the HINGE-PROTECTION block,
+    # so prune it here too.
     self._hinge_features_ = [c for c in (getattr(self, "_hinge_features_", None) or []) if c not in gate_drop_set]
+    gate_dropped = getattr(self, "_gate_dropped_recipes_", None)
+    if gate_dropped is None:
+        gate_dropped = self._gate_dropped_recipes_ = {}
     for _c in list(recipes.hybrid_orth.keys()):
         if _c in gate_drop_set:
-            recipes.hybrid_orth.pop(_c, None)
+            gate_dropped[_c] = recipes.hybrid_orth.pop(_c)
     if verbose:
         logger.info(
             "MRMR.fit accuracy gate: dropped %d engineered column(s) adding no held-out uplift over their raw source (or MNAR source): %s",

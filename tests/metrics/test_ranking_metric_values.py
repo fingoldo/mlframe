@@ -1,11 +1,9 @@
 """Value-level edge coverage for ``mlframe.metrics.ranking`` public API.
 
-Complements the existing dispatch/bit-identity sensors (``test_ranking_public_batch_dispatch_cpx24``)
-and the k<=0 guard tests with HAND-COMPUTED expected values for NDCG / MAP / MRR: exponential-gain
-formula (distinct from sklearn's linear gain), k>n clamping, no-relevant -> NaN, group_ids=None,
-non-contiguous / shuffled group ids, tied-score determinism, and the batched summary-kernel identity.
-Expected numbers are computed by hand (and cross-checked against sklearn where the linear/exponential
-gains coincide, i.e. binary relevance).
+Complements the existing dispatch/bit-identity sensors (``test_ranking_public_batch_dispatch_cpx24``) and the k<=0 guard tests with HAND-COMPUTED expected
+values for NDCG / MAP / MRR: exponential-gain formula (distinct from sklearn's linear gain), k>n clamping, no-relevant -> NaN, group_ids=None, non-contiguous /
+shuffled group ids, tied-score determinism, and the batched summary-kernel identity. Expected numbers are computed by hand (and cross-checked against sklearn
+where the linear/exponential gains coincide, i.e. binary relevance).
 """
 
 from __future__ import annotations
@@ -28,8 +26,7 @@ from mlframe.metrics.ranking import (
 
 
 def test_ndcg_binary_known_value_matches_sklearn():
-    # Single query, binary relevance. Predicted order = score-descending = [0,1,2,3].
-    # DCG@4 = 1/log2(2) + 1/log2(4) = 1.5 ; IDCG@4 = 1/log2(2) + 1/log2(3).
+    # Single query, binary relevance. Predicted order = score-descending = [0,1,2,3]. DCG@4 = 1/log2(2) + 1/log2(4) = 1.5 ; IDCG@4 = 1/log2(2) + 1/log2(3).
     """Ndcg binary known value matches sklearn."""
     y = np.array([1.0, 0.0, 1.0, 0.0])
     s = np.array([0.4, 0.3, 0.2, 0.1])
@@ -45,8 +42,7 @@ def test_ndcg_binary_known_value_matches_sklearn():
 
 
 def test_ndcg_uses_exponential_gain_not_linear():
-    # Graded relevance where exponential (2^rel-1) and linear (rel) gains DIVERGE.
-    # y=[2,1], scores=[0.1,0.9] -> predicted order puts rel=1 first, rel=2 second.
+    # Graded relevance where exponential (2^rel-1) and linear (rel) gains DIVERGE. y=[2,1], scores=[0.1,0.9] -> predicted order puts rel=1 first, rel=2 second.
     """Ndcg uses exponential gain not linear."""
     y = np.array([2.0, 1.0])
     s = np.array([0.1, 0.9])
@@ -72,8 +68,7 @@ def test_ndcg_k_greater_than_n_clamps_to_n():
 
 
 def test_ndcg_tied_scores_deterministic_stable_order():
-    # All scores tied: stable mergesort keeps original row order, so the rel=1 item (row 0)
-    # ranks first -> perfect NDCG=1.0, reproducibly.
+    # All scores tied: stable mergesort keeps original row order, so the rel=1 item (row 0) ranks first -> perfect NDCG=1.0, reproducibly.
     """Ndcg tied scores deterministic stable order."""
     y = np.array([1.0, 0.0])
     s = np.array([0.5, 0.5])
@@ -91,8 +86,7 @@ def test_ndcg_tied_scores_deterministic_stable_order():
 @pytest.mark.parametrize(
     "k,expected",
     [
-        # y=[1,0,1,1], scores desc -> rels order [1,0,1,1]; n_relevant=3.
-        # k=10: precisions at hits = 1/1, 2/3, 3/4 ; denom=min(10,3)=3.
+        # y=[1,0,1,1], scores desc -> rels order [1,0,1,1]; n_relevant=3. k=10: precisions at hits = 1/1, 2/3, 3/4 ; denom=min(10,3)=3.
         (10, (1.0 + 2.0 / 3.0 + 3.0 / 4.0) / 3.0),
         # k=2: only first two positions -> one hit prec 1/1 ; denom=min(2,3)=2.
         (2, 1.0 / 2.0),

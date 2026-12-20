@@ -1,14 +1,12 @@
 """Hypothesis property tests for MI bounds + DPI invariants in cat-FE.
 
-Tier 1.4: catches regressions in info_theory kernels by checking
-information-theoretic invariants on random inputs.
+Tier 1.4: catches regressions in info_theory kernels by checking information-theoretic invariants on random inputs.
 
 Reference: Cover & Thomas, "Elements of Information Theory" (2nd ed.):
 - Theorem 2.6.4: ``I(X; Y) <= min(H(X), H(Y))``
 - Theorem 2.6.5: ``H(X) <= log(|X|)``
 - Theorem 2.8.1 (DPI): ``I(X1, X2; Y) >= max(I(X1; Y), I(X2; Y))``
-- MI is invariant under bijective relabeling of either alphabet
-  (i.e. ``I(merge_vars(X1, X2); Y) == I([X1, X2]; Y)``)
+- MI is invariant under bijective relabeling of either alphabet (i.e. ``I(merge_vars(X1, X2); Y) == I([X1, X2]; Y)``)
 """
 
 from __future__ import annotations
@@ -41,8 +39,7 @@ HYP_SETTINGS = settings(
 def test_mi_upper_bound_log_min_alphabet(n, k_x, k_y, seed):
     """Cover-Thomas Thm 2.6.4: ``I(X;Y) <= min(log(|X|), log(|Y|))``.
 
-    Catches regressions in entropy / MI computation that could produce
-    impossible MI values (e.g. negative joint counts, missing log).
+    Catches regressions in entropy / MI computation that could produce impossible MI values (e.g. negative joint counts, missing log).
     """
     rng = np.random.default_rng(seed)
     x = rng.integers(0, k_x, n).astype(np.int32)
@@ -88,9 +85,8 @@ def test_dpi_joint_mi_dominates_marginals(n, k_a, k_b, k_y, seed):
     """Cover-Thomas Thm 2.8.1 (Data Processing Inequality):
     ``I(X1, X2; Y) >= max(I(X1; Y), I(X2; Y))``.
 
-    The joint can never carry LESS information about Y than either
-    marginal alone (since marginals are deterministic functions of
-    the joint). Catches off-by-sign / formula errors in MI kernels.
+    The joint can never carry LESS information about Y than either marginal alone (since marginals are deterministic functions of the joint). Catches off-by-sign /
+    formula errors in MI kernels.
     """
     rng = np.random.default_rng(seed)
     a = rng.integers(0, k_a, n).astype(np.int32)
@@ -146,9 +142,7 @@ def test_dpi_joint_mi_dominates_marginals(n, k_a, k_b, k_y, seed):
 def test_mi_self_equals_entropy(n, k, seed):
     """``I(X; X) = H(X)`` -- a column carries all its own information.
 
-    Verifies merge_vars + compute_mi_from_classes are consistent with
-    the entropy primitive. Catches off-by-log-base errors and
-    normalisation mistakes.
+    Verifies merge_vars + compute_mi_from_classes are consistent with the entropy primitive. Catches off-by-log-base errors and normalisation mistakes.
     """
     from mlframe.feature_selection.filters.info_theory import entropy
 
@@ -183,10 +177,8 @@ def test_mi_self_equals_entropy(n, k, seed):
 )
 @pytest.mark.fast
 def test_independent_pair_mi_near_zero(n, k_a, k_b, seed):
-    """When X1 and X2 are drawn independently with the SAME generator
-    (no shared randomness with Y), the joint MI(X1, X2; X1) should
-    equal H(X1) (X2 adds nothing), and MI(X1, X2; rng.uniform()-y)
-    converges to 0 as n -> infinity.
+    """When X1 and X2 are drawn independently with the SAME generator (no shared randomness with Y), the joint MI(X1, X2; X1) should equal H(X1) (X2 adds nothing), and
+    MI(X1, X2; rng.uniform()-y) converges to 0 as n -> infinity.
 
     Loose threshold to absorb finite-sample noise.
     """
@@ -211,6 +203,5 @@ def test_independent_pair_mi_near_zero(n, k_a, k_b, seed):
         dtype=np.int32,
     )
     mi = compute_mi_from_classes(cls_ab, fq_ab, cls_y, fq_y, np.int32)
-    # Finite-sample bias on small-n random data: ~0.05 nat typical
-    # at n=200, k_a*k_b=16 cells.
+    # Finite-sample bias on small-n random data: ~0.05 nat typical at n=200, k_a*k_b=16 cells.
     assert mi < 0.1, f"Independent (A, B; Y) joint MI={mi:.4f} should be small (n={n}, k_a={k_a}, k_b={k_b}, seed={seed})"

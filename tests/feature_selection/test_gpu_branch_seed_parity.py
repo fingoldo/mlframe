@@ -1,14 +1,12 @@
 """A GPU branch must be seeded exactly as the CPU branch beside it.
 
-Both `mi_direct_gpu` and `mi_direct` take `base_seed`, and both document it as what makes the permutation
-shuffle reproducible. Two call sites forwarded it on the CPU side and dropped it on the GPU side, so
-`cp.random.default_rng(None)` seeded from OS entropy. The permutation `null_mean` is subtracted from the
-score that drives selection, which made the SELECTED FEATURE SET non-deterministic on a CUDA host with the
-caller's `random_seed` pinned -- reproducible on CPU, run-varying on GPU, and silent either way.
+Both `mi_direct_gpu` and `mi_direct` take `base_seed`, and both document it as what makes the permutation shuffle reproducible. Two call sites forwarded it on
+the CPU side and dropped it on the GPU side, so `cp.random.default_rng(None)` seeded from OS entropy. The permutation `null_mean` is subtracted from the score
+that drives selection, which made the SELECTED FEATURE SET non-deterministic on a CUDA host with the caller's `random_seed` pinned -- reproducible on CPU,
+run-varying on GPU, and silent either way.
 
-Asserted STATICALLY, on the call sites, for two reasons: the defect is a missing argument rather than a
-numeric difference, so the source is where it is visible; and a runtime check would only run on a CUDA host,
-which is exactly the machine class the bug hides from everywhere else.
+Asserted STATICALLY, on the call sites, for two reasons: the defect is a missing argument rather than a numeric difference, so the source is where it is
+visible; and a runtime check would only run on a CUDA host, which is exactly the machine class the bug hides from everywhere else.
 """
 
 from __future__ import annotations
@@ -62,8 +60,7 @@ def test_every_gpu_call_forwards_a_seed(rel: str, callee: str):
 def test_the_cpu_branches_still_forward_their_seed():
     """Pins the other half of the parity, so a future edit cannot 'fix' the mismatch by dropping both.
 
-    Without this, deleting `base_seed` from the CPU branches would make the test above pass while making
-    reproducibility strictly worse.
+    Without this, deleting `base_seed` from the CPU branches would make the test above pass while making reproducibility strictly worse.
     """
     path = SRC / "feature_selection/filters/evaluation.py"
     tree = ast.parse(path.read_text(encoding="utf-8"))

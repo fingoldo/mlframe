@@ -1,23 +1,20 @@
 """Val cross-check that vetoes the AR(1) lag_predict failsafe when the OOF tie is a group-K-fold pessimism artifact.
 
-The cross-target ensemble deploys the zero-parameter ``lag_predict`` baseline over a trained stack whenever lag's OOF RMSE
-is within ``lag_predict_failsafe_tolerance`` of the best trained component's OOF RMSE ("cannot overfit on test"). But the
-OOF RMSE is a group-K-fold estimate: each fold trains on a SUBSET of the groups, so it systematically UNDERESTIMATES the
-full-data trained model's generalisation. On a strong-AR wellbore target this produced a lag<->trained OOF tie (~13.64
-each) that shipped lag_predict (test RMSE 12.29) even though the trained LGBM scored 9.31 on BOTH the group-disjoint val
-AND test splits -- a 32% worse deployment chosen from a pessimistic proxy.
+The cross-target ensemble deploys the zero-parameter ``lag_predict`` baseline over a trained stack whenever lag's OOF RMSE is within
+``lag_predict_failsafe_tolerance`` of the best trained component's OOF RMSE ("cannot overfit on test"). But the OOF RMSE is a group-K-fold estimate: each fold
+trains on a SUBSET of the groups, so it systematically UNDERESTIMATES the full-data trained model's generalisation. On a strong-AR wellbore target this produced
+a lag<->trained OOF tie (~13.64 each) that shipped lag_predict (test RMSE 12.29) even though the trained LGBM scored 9.31 on BOTH the group-disjoint val AND
+test splits -- a 32% worse deployment chosen from a pessimistic proxy.
 
-The VAL split is group-disjoint, like test -- but it is NOT the same honest-holdout regime, and calling it that
-overstated the guarantee. Val is the EARLY-STOPPING split, so a trained component's val RMSE is optimistically biased
-low, while ``lag_predict`` is zero-parameter and does no early stopping at all, so its val RMSE is unbiased. The bias
-therefore runs in the SAME direction as the decision: it inflates exactly the quantity that triggers the swap, so the
-veto fires somewhat more often than an honest comparison would justify.
+The VAL split is group-disjoint, like test -- but it is NOT the same honest-holdout regime, and calling it that overstated the guarantee. Val is the
+EARLY-STOPPING split, so a trained component's val RMSE is optimistically biased low, while ``lag_predict`` is zero-parameter and does no early stopping at all,
+so its val RMSE is unbiased. The bias therefore runs in the SAME direction as the decision: it inflates exactly the quantity that triggers the swap, so the veto
+fires somewhat more often than an honest comparison would justify.
 
-What absorbs it is the tolerance -- the veto demands the trained component beat lag on val by MORE than the failsafe
-tolerance (10% by default), not merely beat it -- and the direction of the residual error is the mild one: the veto can
-only ever PREVENT a lag deployment in favour of a trained model that measurably beat it, never the reverse, and it
-no-ops when val data is absent. The margin is logged so an operator can see how much headroom a given veto actually
-had rather than trusting that the tolerance was enough.
+What absorbs it is the tolerance -- the veto demands the trained component beat lag on val by MORE than the failsafe tolerance (10% by default), not merely beat
+it -- and the direction of the residual error is the mild one: the veto can only ever PREVENT a lag deployment in favour of a trained model that measurably beat
+it, never the reverse, and it no-ops when val data is absent. The margin is logged so an operator can see how much headroom a given veto actually had rather
+than trusting that the tolerance was enough.
 """
 from __future__ import annotations
 
@@ -65,10 +62,9 @@ def decide_ar1_failsafe_val_veto(
     bt_val = float(val_rmse_of(best_trained_idx))
     if not (np.isfinite(lp_val) and np.isfinite(bt_val)):
         return None
-    # Veto only when the trained component beats lag on VAL by MORE than the same tolerance. Val is the
-    # early-stopping split, so `bt_val` is biased LOW and `lp_val` (zero-parameter, no ES) is not -- the bias
-    # points the same way as the decision, and the tolerance is the only thing absorbing it. Log the realised
-    # margin so that headroom is observable instead of assumed.
+    # Veto only when the trained component beats lag on VAL by MORE than the same tolerance. Val is the early-stopping split, so `bt_val` is biased LOW and `lp_val`
+    # (zero-parameter, no ES) is not -- the bias points the same way as the decision, and the tolerance is the only thing absorbing it. Log the realised margin so
+    # that headroom is observable instead of assumed.
     _threshold = lp_val / (1.0 + lag_failsafe_tol)
     _fires = bt_val < _threshold
     logger.info(

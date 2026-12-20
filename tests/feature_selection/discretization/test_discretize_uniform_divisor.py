@@ -1,33 +1,25 @@
-"""Wave 9.1 loop-iter-33 regression: ``discretize_uniform`` divisor
-must be the canonical ``(max - min)``, not the buggy
-``(max - min + min/2)``.
+"""Wave 9.1 loop-iter-33 regression: ``discretize_uniform`` divisor must be the canonical ``(max - min)``, not the buggy ``(max - min + min/2)``.
 
 Pre-fix at ``discretization.py:607``::
 
     rev_bin_width = n_bins / (max_value - min_value + min_value / 2)
 
-This formula silently miscoded any positive-shifted input. Concrete
-demos at n=1000, n_bins=10:
-- ``linspace(1000, 1100)``: collapsed to 2 bins {0: 600, 1: 400}
-  instead of 10 evenly populated bins.
+This formula silently miscoded any positive-shifted input. Concrete demos at n=1000, n_bins=10:
+- ``linspace(1000, 1100)``: collapsed to 2 bins {0: 600, 1: 400} instead of 10 evenly populated bins.
 - ``linspace(10, 110)``: bin 9 underfilled (55 vs ~100 expected).
 - ``linspace(-100, 100)``: bin 9 overcrowded (325 vs ~100 expected).
-- ``linspace(-100, -50)``: div-by-zero RuntimeWarning, everything ->
-  bin 0.
+- ``linspace(-100, -50)``: div-by-zero RuntimeWarning, everything -> bin 0.
 
 Effect: every downstream MI / SU / MRMR score on uniform-discretized
-positive-shifted features was poisoned. Affects prices, distances,
-counts, epoch timestamps - any feature with mean significantly
-nonzero. Total bin collapse on negative ranges.
+positive-shifted features was poisoned. Affects prices, distances, counts, epoch timestamps - any feature with mean significantly nonzero. Total bin collapse on
+negative ranges.
 
 Severity: P0 silent.
 
 Fix (mirrored CPU + CUDA paths):
 - Canonical formula ``rev = n_bins / (max - min)``.
-- Constant column (``max == min``) returns all-zero codes honestly
-  instead of dividing by zero.
-- CUDA mirror at line 850 fixed identically (cross-backend
-  bit-comparability preserved by both using the canonical formula).
+- Constant column (``max == min``) returns all-zero codes honestly instead of dividing by zero.
+- CUDA mirror at line 850 fixed identically (cross-backend bit-comparability preserved by both using the canonical formula).
 """
 
 from __future__ import annotations
@@ -102,9 +94,7 @@ def test_bin_count_invariant():
 
 
 def test_e2e_via_discretize_array():
-    """End-to-end through the public ``discretize_array(method='uniform')``
-    entry point.
-    """
+    """End-to-end through the public ``discretize_array(method='uniform')`` entry point."""
     from mlframe.feature_selection.filters.discretization import discretize_array
 
     arr = np.linspace(1000, 1100, 1000)

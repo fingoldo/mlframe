@@ -1,12 +1,10 @@
 """Bench: mi_direct_gpu_batched (serial single-stream) vs
 ``mi_direct_gpu_batched_streamed`` (2-stream pipelined).
 
-Measures wall-clock per call at a few (n_rows, npermutations) shapes.
-Min-of-N=5 iterations after a warm-up call, on the live GPU.
+Measures wall-clock per call at a few (n_rows, npermutations) shapes. Min-of-N=5 iterations after a warm-up call, on the live GPU.
 
-Expected on cc 6.1 (GTX 1050 Ti, 6 SMs): 0-15% gain (low SM count
-saturates a single kernel; streams have little spare capacity to fill).
-On cc 8.x (Ampere) the overlap should be larger.
+Expected on cc 6.1 (GTX 1050 Ti, 6 SMs): 0-15% gain (low SM count saturates a single kernel; streams have little spare capacity to fill). On cc 8.x (Ampere) the
+overlap should be larger.
 """
 from __future__ import annotations
 

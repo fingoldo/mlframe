@@ -2,26 +2,18 @@
 the per-feature MI loop used by ``CompositeTargetDiscovery._auto_base``.
 
 Pre-fix path (composite_discovery.py:1587, iter-45 500k seed=99 profile):
-- ``_mi_pair_bin`` was called once per candidate feature column with the
-  SAME ``y_screen`` argument. Inside, ``np.quantile(y, qs)`` ran on every
-  call -- K=30 features means 30 redundant y-quantile passes.
-- This single hotspot was 3.12 s tottime / 9.09 s cumtime / 105 calls in
-  the 500k cb-only suite profile -- the largest mlframe-OWN tottime
-  outside the boosters.
+- ``_mi_pair_bin`` was called once per candidate feature column with the SAME ``y_screen`` argument. Inside, ``np.quantile(y, qs)`` ran on every call -- K=30
+  features means 30 redundant y-quantile passes.
+- This single hotspot was 3.12 s tottime / 9.09 s cumtime / 105 calls in the 500k cb-only suite profile -- the largest mlframe-OWN tottime outside the boosters.
 
-Post-fix: ``_mi_per_feature_y_fixed`` quantiles ``y`` once, then loops
-``np.quantile(x_col) + searchsorted + _mi_from_binned_pair`` per column.
+Post-fix: ``_mi_per_feature_y_fixed`` quantiles ``y`` once, then loops ``np.quantile(x_col) + searchsorted + _mi_from_binned_pair`` per column.
 
 Test purpose:
-1. Lock the bit-exact contract: same per-feature MI vector vs the naive
-   ``[_mi_pair_bin(...) for j in cols]`` baseline. A future change that
-   subtly perturbs the y-binning (different ``q`` grid, different
-   ``side=`` on searchsorted, different clip range) fails this sensor.
+1. Lock the bit-exact contract: same per-feature MI vector vs the naive ``[_mi_pair_bin(...) for j in cols]`` baseline. A future change that subtly perturbs the
+   y-binning (different ``q`` grid, different ``side=`` on searchsorted, different clip range) fails this sensor.
 2. Soft speedup gate at moderate scale (n=20k, k=20, nbins=32):
-   helper >= 1.2x faster than the naive loop. The 1.67x production-
-   scale gain (n=500k, k=30, nbins=50) is documented in the helper's
-   docstring; this gate is the smaller, more forgiving CI-friendly
-   variant.
+   helper >= 1.2x faster than the naive loop. The 1.67x production-scale gain (n=500k, k=30, nbins=50) is documented in the helper's docstring; this gate is the
+   smaller, more forgiving CI-friendly variant.
 """
 
 from __future__ import annotations
@@ -53,8 +45,7 @@ def _naive_loop(x: np.ndarray, y: np.ndarray, *, nbins: int) -> np.ndarray:
 
 
 def test_y_fixed_bit_exact_vs_naive_loop() -> None:
-    """Hoisted helper must produce per-feature MI bit-identical to the
-    naive ``[_mi_pair_bin(...) for j ...]`` baseline."""
+    """Hoisted helper must produce per-feature MI bit-identical to the naive ``[_mi_pair_bin(...) for j ...]`` baseline."""
     x, y = _build_inputs(n=4000, k=8, seed=42)
     nbins = 32
     naive = _naive_loop(x, y, nbins=nbins)
@@ -68,8 +59,7 @@ def test_y_fixed_bit_exact_vs_naive_loop() -> None:
 
 @pytest.mark.parametrize("nbins", [16, 32, 50])
 def test_y_fixed_matches_naive_across_nbins(nbins: int) -> None:
-    """Bit-exact match across the nbins range actually used by
-    CompositeTargetDiscovery (default 32, fast=16, accurate=50)."""
+    """Bit-exact match across the nbins range actually used by CompositeTargetDiscovery (default 32, fast=16, accurate=50)."""
     x, y = _build_inputs(n=2000, k=6, seed=nbins)
     naive = _naive_loop(x, y, nbins=nbins)
     hoisted = _mi_per_feature_y_fixed(x, y, nbins=nbins)
@@ -78,8 +68,7 @@ def test_y_fixed_matches_naive_across_nbins(nbins: int) -> None:
 
 
 def test_y_fixed_short_circuit_below_5x_nbins() -> None:
-    """Below ``5 * nbins`` rows the helper returns all zeros (matches
-    ``_mi_pair_bin``'s n<5*nbins -> 0 contract)."""
+    """Below ``5 * nbins`` rows the helper returns all zeros (matches ``_mi_pair_bin``'s n<5*nbins -> 0 contract)."""
     rng = np.random.default_rng(0)
     nbins = 16
     # 5 * 16 = 80 row threshold; pass 50 rows.
@@ -101,19 +90,16 @@ def test_y_fixed_empty_columns() -> None:
 
 @skip_under_numba_disabled_jit
 def test_y_fixed_speedup_gate() -> None:
-    """Soft speedup gate: at moderate scale the hoisted helper must be
-    >= 1.2x faster than the naive loop. Production-scale gain reaches
-    1.67x (documented in helper docstring); 1.2x is the CI-friendly
-    floor accounting for noise on slow machines."""
+    """Soft speedup gate: at moderate scale the hoisted helper must be >= 1.2x faster than the naive loop. Production-scale gain reaches 1.67x (documented in helper
+    docstring); 1.2x is the CI-friendly floor accounting for noise on slow machines."""
     x, y = _build_inputs(n=20_000, k=20, seed=7)
     nbins = 32
     # Warm CPU caches with one pass each.
     _ = _naive_loop(x, y, nbins=nbins)
     _ = _mi_per_feature_y_fixed(x, y, nbins=nbins)
 
-    # Interleaved paired trials: a per-arm median over separate passes still compares two different
-    # stretches of machine time. If a future change reintroduces the per-call y-quantile, the ratio
-    # collapses to ~1.0x and the candidate stops winning rounds -- both gates trip together.
+    # Interleaved paired trials: a per-arm median over separate passes still compares two different stretches of machine time. If a future change reintroduces the
+    # per-call y-quantile, the ratio collapses to ~1.0x and the candidate stops winning rounds -- both gates trip together.
     assert_paired_speedup(
         lambda: _naive_loop(x, y, nbins=nbins),
         lambda: _mi_per_feature_y_fixed(x, y, nbins=nbins),

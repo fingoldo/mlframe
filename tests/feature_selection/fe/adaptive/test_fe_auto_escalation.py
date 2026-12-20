@@ -1,25 +1,16 @@
 """Tests for the FE AUTO-ESCALATION to richer shipped bases (2026-06-10, backlog idea B).
 
 Covers:
-* biz_value WIN: an INNER-frequency pair signal (``y = sin(3.7*a)*b``) that the
-  unary/binary search (incl. the default degree-4 chebyshev prewarp) cannot express is
-  recovered by the demodulated adaptive-frequency Fourier escalation -- and the emitted
-  recipe replays bit-identically at transform() time (regression for the nested
-  wavelet-of-fourier replay KeyError too: pre-fix, transform() raised
-  ``KeyError('x0__p2sin1')`` on this very fixture).
-* NOISE control (hard gate): pure-noise pairs FORCED into escalation across seeds
-  propose/admit nothing.
-* Silence on EXACT captures: a pair whose library capture is complete (``y=x0*x1``,
-  expressible exactly) is never escalated -- the underdelivery trigger's
+* biz_value WIN: an INNER-frequency pair signal (``y = sin(3.7*a)*b``) that the unary/binary search (incl. the default degree-4 chebyshev prewarp) cannot
+  express is recovered by the demodulated adaptive-frequency Fourier escalation -- and the emitted recipe replays bit-identically at transform() time (regression
+  for the nested wavelet-of-fourier replay KeyError too: pre-fix, transform() raised ``KeyError('x0__p2sin1')`` on this very fixture).
+* NOISE control (hard gate): pure-noise pairs FORCED into escalation across seeds propose/admit nothing.
+* Silence on EXACT captures: a pair whose library capture is complete (``y=x0*x1``, expressible exactly) is never escalated -- the underdelivery trigger's
   discretisation-residual control (leg 3) keeps it out.
-* COMPLETION of an underdelivering capture: ``y = He3(x0)*x1`` is admitted via the
-  default prewarp but the capture is measurably INCOMPLETE (held-out R^2 ~0.80 of
-  ~0.99 achievable; leftover CMI ~0.40 nats beyond its 10-bin code), so the
-  UNDERDELIVERY trigger escalates the pair, the proposers fit the binned-mean
-  RESIDUAL given the capture, and the admitted escalated feature must ADD genuine
-  held-out R^2 (and never degrade the default capture's).
-* ``fourier_adaptive`` prewarp spec replay: closed-form, bit-identical fit/transform for
-  both the linear and the quadratic-chirp argument.
+* COMPLETION of an underdelivering capture: ``y = He3(x0)*x1`` is admitted via the default prewarp but the capture is measurably INCOMPLETE (held-out R^2 ~0.80
+  of ~0.99 achievable; leftover CMI ~0.40 nats beyond its 10-bin code), so the UNDERDELIVERY trigger escalates the pair, the proposers fit the binned-mean
+  RESIDUAL given the capture, and the admitted escalated feature must ADD genuine held-out R^2 (and never degrade the default capture's).
+* ``fourier_adaptive`` prewarp spec replay: closed-form, bit-identical fit/transform for both the linear and the quadratic-chirp argument.
 * Target-rebin guard: the adaptive ``binning_scheme`` (default mdlp) must never leave a
   degenerate self-referential encoding on a heavy-tailed CONTINUOUS target.
 """
@@ -51,12 +42,10 @@ def _frame(n, p, seed):
 
 
 def test_biz_val_escalation_recovers_inner_frequency_pair_and_replays():
-    """``y = sin(3.7*x0)*x1``: the library unaries cannot express the inner frequency
-    (sin(x) has the wrong period; the degree-4 poly prewarp cannot track ~3.5 cycles),
-    so the default unary/binary search admits nothing genuine for the (x0, x1) pair.
-    The escalation's demodulated adaptive-Fourier proposer must recover it: an
-    ``esc_fourier_mul(x0,x1)`` (or chirp) recipe whose detected frequency maps back to
-    ~3.7 on the raw axis, admitted by the existing gates, and replayable on fresh rows."""
+    """``y = sin(3.7*x0)*x1``: the library unaries cannot express the inner frequency (sin(x) has the wrong period; the degree-4 poly prewarp cannot track ~3.5
+    cycles), so the default unary/binary search admits nothing genuine for the (x0, x1) pair. The escalation's demodulated adaptive-Fourier proposer must recover
+    it: an ``esc_fourier_mul(x0,x1)`` (or chirp) recipe whose detected frequency maps back to ~3.7 on the raw axis, admitted by the existing gates, and replayable
+    on fresh rows."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
     X, df, rng = _frame(5000, 6, 42)
@@ -78,8 +67,7 @@ def test_biz_val_escalation_recovers_inner_frequency_pair_and_replays():
     inner = 2.0 * np.pi * float(pp["freqs"][0]) / float(pp["span"])
     assert 3.2 <= inner <= 4.2, f"detected inner frequency {inner:.3f} should approximate 3.7"
 
-    # transform() replay on FRESH rows must work (also the regression test for the
-    # nested wavelet-of-fourier KeyError: pre-fix this raised KeyError('x0__p2sin1')).
+    # transform() replay on FRESH rows must work (also the regression test for the nested wavelet-of-fourier KeyError: pre-fix this raised KeyError('x0__p2sin1')).
     Xt = rng.normal(size=(400, 6))
     out = sel.transform(pd.DataFrame(Xt, columns=df.columns))
     assert name in list(out.columns)
@@ -91,10 +79,8 @@ def test_biz_val_escalation_recovers_inner_frequency_pair_and_replays():
 
 
 def test_escalation_silent_when_library_capture_is_exact():
-    """``y = x0*x1`` is EXACTLY expressible by the library (mul/div forms), so the
-    admitted capture is COMPLETE: the underdelivery trigger's discretisation-residual
-    control (leg 3 -- the joint's leftover CMI does not exceed the capture's own
-    finer-binning refinement) must keep (x0, x1) OUT of escalation entirely, and no
+    """``y = x0*x1`` is EXACTLY expressible by the library (mul/div forms), so the admitted capture is COMPLETE: the underdelivery trigger's discretisation-residual
+    control (leg 3 -- the joint's leftover CMI does not exceed the capture's own finer-binning refinement) must keep (x0, x1) OUT of escalation entirely, and no
     esc_ feature may appear anywhere in the fit."""
     from mlframe.feature_selection.filters.mrmr import MRMR
 
@@ -113,22 +99,15 @@ def test_escalation_silent_when_library_capture_is_exact():
 
 
 def test_biz_val_escalation_skips_complete_he3_capture():
-    """``y = He3(x0)*x1``: the per-operand pre-warp ALS captures the degree-3
-    non-monotone inner ESSENTIALLY EXACTLY (held-out R^2 ~1.0 of the true signal),
-    so this pair is NOT underdelivering and the escalation trigger must LEAVE IT
-    ALONE -- there is no residual signal for a complement to add.
+    """``y = He3(x0)*x1``: the per-operand pre-warp ALS captures the degree-3 non-monotone inner ESSENTIALLY EXACTLY (held-out R^2 ~1.0 of the true signal), so this
+    pair is NOT underdelivering and the escalation trigger must LEAVE IT ALONE -- there is no residual signal for a complement to add.
 
     HISTORY: before the 2026-06-11 continuous-y ALS-reconstruction-target fix the
-    He3 capture was throttled to held-out R^2 ~0.80 because the prewarp ALS fit
-    against the coarse 10-bin equal-frequency target codes the 2026-06-10
-    target-rebin guard produces (the reconstruction is a least-squares solve and the
-    binned codes cost it the degree-3 tail). That regression made the capture LOOK
-    underdelivering and the escalation fired to backfill the lost ~0.20 R^2. With
-    the ALS now reconstructing against the CONTINUOUS y the capture is complete, so
-    the correct behaviour is the same as the He2 leg-3 control: a completely captured
-    pair is never escalated, and no ``esc_`` complement is admitted (it would carry
-    no genuine missing signal). The MI screen / gates still see the binned codes --
-    only the ALS reconstruction target changed."""
+    He3 capture was throttled to held-out R^2 ~0.80 because the prewarp ALS fit against the coarse 10-bin equal-frequency target codes the 2026-06-10 target-rebin
+    guard produces (the reconstruction is a least-squares solve and the binned codes cost it the degree-3 tail). That regression made the capture LOOK
+    underdelivering and the escalation fired to backfill the lost ~0.20 R^2. With the ALS now reconstructing against the CONTINUOUS y the capture is complete, so
+    the correct behaviour is the same as the He2 leg-3 control: a completely captured pair is never escalated, and no ``esc_`` complement is admitted (it would
+    carry no genuine missing signal). The MI screen / gates still see the binned codes -- only the ALS reconstruction target changed."""
     import numpy.linalg as la
 
     from mlframe.feature_selection.filters.mrmr import MRMR
@@ -140,9 +119,8 @@ def test_biz_val_escalation_skips_complete_he3_capture():
     sel.fit(df, pd.Series(y, name="y"))
     recipes = {r.name: r for r in (getattr(sel, "_engineered_recipes_", None) or [])}
     assert any("prewarp(x0)" in nm for nm in recipes), f"default prewarp should stay: {list(recipes)}"
-    # A COMPLETELY captured pair must never be escalated (same contract as the He2
-    # leg-3 control): the continuous-y ALS makes the He3 capture complete, so the
-    # (x0, x1) pair must NOT appear in any escalation round's eligible_pairs.
+    # A COMPLETELY captured pair must never be escalated (same contract as the He2 leg-3 control): the continuous-y ALS makes the He3 capture complete, so the (x0,
+    # x1) pair must NOT appear in any escalation round's eligible_pairs.
     assert list(getattr(sel, "fe_escalation_history_", []) or [])
     for h in getattr(sel, "fe_escalation_history_", []) or []:
         assert ("x0", "x1") not in (h.get("eligible_pairs") or []), "a COMPLETELY captured He3 pair must never be escalated"
@@ -161,15 +139,13 @@ def test_biz_val_escalation_skips_complete_he3_capture():
 
     pre_cols = [c for c in out.columns if "prewarp" in c and not c.startswith("esc_")]
     r2_default = _r2(pre_cols)
-    # The capture alone must reach near-exact held-out reconstruction (the recovered
-    # ~1.0; was throttled to ~0.80 under the target-rebin regression).
+    # The capture alone must reach near-exact held-out reconstruction (the recovered ~1.0; was throttled to ~0.80 under the target-rebin regression).
     assert r2_default >= 0.95, (
         f"the continuous-y prewarp ALS should capture He3 essentially exactly "
         f"(held-out R^2={r2_default:.4f}); a low value means the ALS reconstruction "
         f"target regressed back to the coarse binned codes"
     )
-    # No esc complement was needed for x0*x1; if one was admitted at all it must not
-    # have been for the already-complete He3 pair.
+    # No esc complement was needed for x0*x1; if one was admitted at all it must not have been for the already-complete He3 pair.
     esc_cols = [c for c in out.columns if c.startswith("esc_") and ("x0" in c and "x1" in c)]
     assert not esc_cols, f"no escalation complement should target the already-complete He3 pair: {esc_cols}"
 
@@ -180,8 +156,7 @@ def test_biz_val_escalation_skips_complete_he3_capture():
 
 
 def test_escalation_noise_control_zero_admissions():
-    """Pure-noise pairs FORCED into escalation (as if they passed the prescreen by
-    chance) must yield 0 admitted features: the held-out detector floors + maxT /
+    """Pure-noise pairs FORCED into escalation (as if they passed the prescreen by chance) must yield 0 admitted features: the held-out detector floors + maxT /
     permutation floors + S5 CMI gate are the hard noise gates."""
     from mlframe.feature_selection.filters._fe_auto_escalation import run_fe_auto_escalation
     from mlframe.feature_selection.filters.discretization import discretize_array
@@ -216,14 +191,10 @@ def test_escalation_noise_control_zero_admissions():
 
 
 def test_escalation_high_mi_pair_not_starved_by_many_rescue_pairs():
-    """A zero-admission failed pair with FAR higher joint MI than every rescue candidate
-    must still get a budget claim: pre-fix, ``eligible.sort(key=lambda e: (rescue, mi))``
-    gave rescue pairs ABSOLUTE priority over non-rescue ones regardless of MI, so when the
-    rescue set alone reached ``fe_escalation_max_pairs`` (measured live on the
-    ``sin(3.7*x0)*x1`` fixture: 8 low-MI (0.19-0.56) rescue candidates from noise-column
-    cross terms filled the whole default budget of 8) the one pair actually carrying the
-    signal (pair_mi=1.42, the highest of all 15 candidate pairs) was silently dropped from
-    ``eligible_idx`` and never proposed at all."""
+    """A zero-admission failed pair with FAR higher joint MI than every rescue candidate must still get a budget claim: pre-fix, ``eligible.sort(key=lambda e: (rescue,
+    mi))`` gave rescue pairs ABSOLUTE priority over non-rescue ones regardless of MI, so when the rescue set alone reached ``fe_escalation_max_pairs`` (measured
+    live on the ``sin(3.7*x0)*x1`` fixture: 8 low-MI (0.19-0.56) rescue candidates from noise-column cross terms filled the whole default budget of 8) the one pair
+    actually carrying the signal (pair_mi=1.42, the highest of all 15 candidate pairs) was silently dropped from ``eligible_idx`` and never proposed at all."""
     from mlframe.feature_selection.filters._fe_auto_escalation import run_fe_auto_escalation
     from mlframe.feature_selection.filters.discretization import discretize_array
     from mlframe.feature_selection.filters.mrmr import MRMR
@@ -237,8 +208,7 @@ def test_escalation_high_mi_pair_not_starved_by_many_rescue_pairs():
     sel.feature_names_in_ = list(X.columns)
     sel.fe_escalation_max_pairs = 8
 
-    # One genuinely high-MI zero-admission pair (0, 1), plus 8 rescue pairs (a la the
-    # prevalence-failed-synergy trigger) all carrying much lower MI than (0, 1) -
+    # One genuinely high-MI zero-admission pair (0, 1), plus 8 rescue pairs (a la the prevalence-failed-synergy trigger) all carrying much lower MI than (0, 1) -
     # exactly the shape the live fixture produced.
     high_mi_pair = (0, 1)
     rescue_pair_idx = [(0, 2), (0, 3), (0, 4), (0, 5), (1, 2), (1, 3), (1, 4), (1, 5)]
@@ -321,15 +291,13 @@ def test_fourier_adaptive_prewarp_replay_bit_identical(arg):
 
 
 # ---------------------------------------------------------------------------
-# F2-shape (c,d) proposer recovery (module-level; the end-to-end F2 verdict is
-# benchmark-documented, this pins the PROPOSER + GATE behaviour on clean codes)
+# F2-shape (c,d) proposer recovery (module-level; the end-to-end F2 verdict is benchmark-documented, this pins the PROPOSER + GATE behaviour on clean codes)
 # ---------------------------------------------------------------------------
 
 
 def test_escalation_poly_proposer_recovers_smooth_product_term():
-    """``t = log(2c)*sin(d/3)`` inside a mixed target: the rank-1 ALS escalation
-    proposer must reconstruct the genuine (c,d) form (corr vs truth >= 0.9) and the
-    gates must admit it on clean equal-frequency target codes."""
+    """``t = log(2c)*sin(d/3)`` inside a mixed target: the rank-1 ALS escalation proposer must reconstruct the genuine (c,d) form (corr vs truth >= 0.9) and the gates
+    must admit it on clean equal-frequency target codes."""
     from mlframe.feature_selection.filters._fe_auto_escalation import run_fe_auto_escalation
     from mlframe.feature_selection.filters.discretization import discretize_array
     from mlframe.feature_selection.filters.mrmr import MRMR
@@ -371,10 +339,9 @@ def test_escalation_poly_proposer_recovers_smooth_product_term():
 
 
 def test_target_rebin_guard_fires_on_heavy_tailed_continuous_target(caplog):
-    """A heavy-tailed continuous y under the default ``binning_scheme='mdlp'`` used to
-    get a degenerate self-referential encoding (37 bins, 84% of rows in ONE bin on the
-    F2 fixture) that blinded every downstream MI gate. The guard must re-bin the target
-    with the legacy equal-frequency quantile codes (and log that it did)."""
+    """A heavy-tailed continuous y under the default ``binning_scheme='mdlp'`` used to get a degenerate self-referential encoding (37 bins, 84% of rows in ONE bin on
+    the F2 fixture) that blinded every downstream MI gate. The guard must re-bin the target with the legacy equal-frequency quantile codes (and log that it did).
+    """
     import logging
 
     from mlframe.feature_selection.filters.mrmr import MRMR
@@ -400,10 +367,8 @@ def test_target_rebin_guard_fires_on_heavy_tailed_continuous_target(caplog):
 
 
 def test_find_underdelivering_pairs_memoizes_per_column_quantile_bin():
-    """A popular raw column recurring across many prospective pairs used to get its
-    O(n log n) quantile-bin recomputed once PER PAIR it participates in. Pins that
-    ``find_underdelivering_pairs`` now calls ``_quantile_bin`` on each RAW operand
-    column exactly ONCE per call, not once per (pair, operand) occurrence, while the
+    """A popular raw column recurring across many prospective pairs used to get its O(n log n) quantile-bin recomputed once PER PAIR it participates in. Pins that
+    ``find_underdelivering_pairs`` now calls ``_quantile_bin`` on each RAW operand column exactly ONCE per call, not once per (pair, operand) occurrence, while the
     returned trigger set is unchanged vs an unmemoized reference implementation."""
     from types import SimpleNamespace
 
@@ -422,8 +387,7 @@ def test_find_underdelivering_pairs_memoizes_per_column_quantile_bin():
 
     # 3 pairs all sharing raw column 'a' -- (a,b), (a,c), (a,d) -- 4 unique columns total.
     prospective_pairs = [((0, 1), 0.10), ((0, 2), 0.09), ((0, 3), 0.08)]
-    # v[2] (names) non-empty but v[1] (tvals) has 0 columns -> the capture loop never
-    # calls _quantile_bin, isolating the count to the raw-operand (ca, cb) memo.
+    # v[2] (names) non-empty but v[1] (tvals) has 0 columns -> the capture loop never calls _quantile_bin, isolating the count to the raw-operand (ca, cb) memo.
     empty_tvals = np.empty((n, 0), dtype=np.float64)
     prospective_additions = {
         (0, 1): (True, empty_tvals, ["cap"]),
@@ -450,8 +414,7 @@ def test_find_underdelivering_pairs_memoizes_per_column_quantile_bin():
 
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(esc, "_quantile_bin", _counting_qbin, raising=False)
-        # find_underdelivering_pairs imports _quantile_bin locally at call time from
-        # _mi_greedy_cmi_fe, so patch the source module's attribute.
+        # find_underdelivering_pairs imports _quantile_bin locally at call time from _mi_greedy_cmi_fe, so patch the source module's attribute.
         mp.setattr(mgcf, "_quantile_bin", _counting_qbin)
         out = esc.find_underdelivering_pairs(
             self_ns,
@@ -463,7 +426,6 @@ def test_find_underdelivering_pairs_memoizes_per_column_quantile_bin():
             done=set(),
         )
 
-    # 4 unique raw columns (a, b, c, d) touched across 3 pairs -> exactly 4 calls, not 6
-    # (2 per pair x 3 pairs, the pre-fix behaviour).
+    # 4 unique raw columns (a, b, c, d) touched across 3 pairs -> exactly 4 calls, not 6 (2 per pair x 3 pairs, the pre-fix behaviour).
     assert calls["n"] == 4, f"expected 4 memoized _quantile_bin calls (one per unique column), got {calls['n']}"
     assert out == [], "no pair should trigger escalation (0-column capture -> best_codes stays None)"

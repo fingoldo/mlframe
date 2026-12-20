@@ -3,42 +3,31 @@ Multi-tier feature-handling cache.
 
 Architecture:
 
-* **In-memory tier**: cheap session-keyed lookup. Within one
-  ``train_mlframe_models_suite()`` call, ``id(train_df)`` is safe
-  (we hold a strong ref) so no content hashing is done in hot path.
-  This avoids the 30s/fit overhead from arrow-buffer materialisation.
+* **In-memory tier**: cheap session-keyed lookup. Within one ``train_mlframe_models_suite()`` call, ``id(train_df)`` is safe (we hold a strong ref) so no
+  content hashing is done in hot path. This avoids the 30s/fit overhead from arrow-buffer materialisation.
 
-* **Disk tier (opt-in)**: ``cache.persistence != "off"`` activates
-  disk-backed storage with content-fingerprint-based keys (computed
-  ONCE per suite). Stores fp16 numpy arrays via the existing
+* **Disk tier (opt-in)**: ``cache.persistence != "off"`` activates disk-backed storage with content-fingerprint-based keys (computed ONCE per suite). Stores
+  fp16 numpy arrays via the existing
   :func:`mlframe.training.io.atomic_write_bytes` helper -- atomic
-  rename, tempfile cleanup on exception. Reads via memmap so
-  10 GB embedding caches don't double-allocate.
+  rename, tempfile cleanup on exception. Reads via memmap so 10 GB embedding caches don't double-allocate.
 
 Reuse semantics:
-  * ACROSS MODELS in same target iter: SAME ``InMemoryKey`` for all models (key is independent of
-    consumer model).
-  * ACROSS TARGETS in target loop: DIFFERENT ``InMemoryKey`` for target-encoder handlers -- the
-    ``train_idx_token`` slot carries a blake2b digest over the target content
-    (see ``apply._target_content_token``) so multi-target suites don't collide on the same encoder slot.
-    Text handlers fold a column-content token instead so OD-masked vs full-train fits are distinct
-    (the legacy literal-zero token collided across different row masks).
+  * ACROSS MODELS in same target iter: SAME ``InMemoryKey`` for all models (key is independent of consumer model).
+  * ACROSS TARGETS in target loop: DIFFERENT ``InMemoryKey`` for target-encoder handlers -- the ``train_idx_token`` slot carries a blake2b digest over the target
+    content (see ``apply._target_content_token``) so multi-target suites don't collide on the same encoder slot. Text handlers fold a column-content token instead
+    so OD-masked vs full-train fits are distinct (the legacy literal-zero token collided across different row masks).
   * ACROSS WEIGHT SCHEMAS: SAME ``InMemoryKey`` (params / provider / target content all unchanged).
-  * ACROSS sklearn.clone() boundaries: cache survives because the cache lives at the FHC layer, not
-    the model.
+  * ACROSS sklearn.clone() boundaries: cache survives because the cache lives at the FHC layer, not the model.
 
 Eviction:
   * Build the cache from ``FeatureHandlingConfig.resolved_cache``: ``fhc.cache`` keeps the user's ``None`` for an auto value.
-  * In-memory: LRU within ``cache.ram_max_gb``. ``cache.ram_reserve_gb``
-    floor on remaining system RAM via :func:`psutil.virtual_memory`.
-  * Disk: oldest-file-first (by mtime -- reads don't touch mtime, so this is write-order, not a true
-    access-order LRU) within ``cache.disk_evict_when_free_below_gb`` / ``cache.disk_min_free_gb``
-    thresholds, checked after every disk write.
+  * In-memory: LRU within ``cache.ram_max_gb``. ``cache.ram_reserve_gb`` floor on remaining system RAM via :func:`psutil.virtual_memory`.
+  * Disk: oldest-file-first (by mtime -- reads don't touch mtime, so this is write-order, not a true access-order LRU) within
+    ``cache.disk_evict_when_free_below_gb`` / ``cache.disk_min_free_gb`` thresholds, checked after every disk write.
 
 Eviction strategies:
   * "lru" -- straight LRU (default for in-memory).
-  * "size_weighted" -- score = ``size_gb / (recompute_time_s * (1 +
-    access_count))``; prefers evicting big-cheap entries.
+  * "size_weighted" -- score = ``size_gb / (recompute_time_s * (1 + access_count))``; prefers evicting big-cheap entries.
   * "lfu" -- least-frequently-used; ties broken by LRU.
 """
 
@@ -88,8 +77,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class _CacheEntry:
-    """In-memory cache entry. Tracks size + recompute time + access
-    count for eviction scoring."""
+    """In-memory cache entry. Tracks size + recompute time + access count for eviction scoring."""
     value: Any
     size_bytes: int
     recompute_time_s: float
@@ -103,11 +91,9 @@ class _CacheEntry:
 
 
 class FeatureCache:
-    """Two-tier cache. One instance per :class:`FeatureHandlingConfig`
-    (constructed lazily when the first handler runs).
+    """Two-tier cache. One instance per :class:`FeatureHandlingConfig` (constructed lazily when the first handler runs).
 
-    The cache is process-local. Cross-process locking on the disk
-    tier is not implemented (single-process workload).
+    The cache is process-local. Cross-process locking on the disk tier is not implemented (single-process workload).
 
     Public surface:
       * :meth:`get_or_compute(key, compute_fn)` -- the only consumer
@@ -123,9 +109,8 @@ class FeatureCache:
         # fingerprint and handed to get_or_compute(), so a fingerprint stored on the cache was never read.
         self._cfg = cache_cfg
         self._mem: OrderedDict[InMemoryKey, _CacheEntry] = OrderedDict()
-        # Map InMemoryKey -> matching DiskKey so we know where to look
-        # / write on the disk tier without re-materialising the full
-        # DiskKey from the InMemoryKey on every access.
+        # Map InMemoryKey -> matching DiskKey so we know where to look / write on the disk tier without re-materialising the full DiskKey from the InMemoryKey on every
+        # access.
         self._key_xref: Dict[InMemoryKey, DiskKey] = {}
         self._lock = threading.Lock()
         # Single-flight: one pending Event per in-memory key being computed; concurrent misses wait instead of recomputing (39-F29).
@@ -136,10 +121,9 @@ class FeatureCache:
         self._evictions = 0
 
     def __getstate__(self) -> dict:
-        """Drop the unpicklable ``threading.Lock`` (a fresh one is created in ``__setstate__``); no
-        pickling path currently reaches this class, but it's the same "live object survives only
-        because nobody pickles the parent yet" precondition that bit ``training/neural/ranker.py``'s
-        ``trainer_``/CUDA-tensor exclusion once already -- defensive guard against a future caller."""
+        """Drop the unpicklable ``threading.Lock`` (a fresh one is created in ``__setstate__``); no pickling path currently reaches this class, but it's the same "live
+        object survives only because nobody pickles the parent yet" precondition that bit ``training/neural/ranker.py``'s ``trainer_``/CUDA-tensor exclusion once
+        already -- defensive guard against a future caller."""
         state = self.__dict__.copy()
         state["_lock"] = None
         state["_inflight"] = {}
@@ -185,13 +169,11 @@ class FeatureCache:
     ) -> Any:
         """Two-tier lookup with fall-through to ``compute_fn``.
 
-        ``disk_key`` is required only when ``cache.persistence != "off"``;
-        the caller (phase E concat layer) builds it from the suite
+        ``disk_key`` is required only when ``cache.persistence != "off"``; the caller (phase E concat layer) builds it from the suite
         :class:`ContentFingerprint`.
 
-        ``size_estimator`` defaults to ``_default_size_estimator`` --
-        sufficient for ndarrays / sparse matrices / dense lists. Pass
-        a custom estimator only when the value is an opaque object.
+        ``size_estimator`` defaults to ``_default_size_estimator`` -- sufficient for ndarrays / sparse matrices / dense lists. Pass a custom estimator only when the
+        value is an opaque object.
         """
         # 1. In-memory tier, with single-flight: the first miss for a key is the leader and computes it; any other
         # caller for the same key waits for the leader, then re-checks memory (39-F29).
@@ -232,12 +214,8 @@ class FeatureCache:
         if self._cfg.persistence != "off" and disk_key is not None:
             disk_value = self._read_from_disk(disk_key)
             if disk_value is not None:
-                # FH-XREF-NO-EVICT: write xref under the same lock that
-                # owns ``_mem`` insertion + eviction so a concurrent
-                # eviction can't strand the xref while the mem entry is
-                # gone. Pre-fix the xref write was outside the lock and
-                # ran AFTER ``_insert_in_memory`` already released the
-                # lock -- a parallel get_or_compute could trigger
+                # FH-XREF-NO-EVICT: write xref under the same lock that owns ``_mem`` insertion + eviction so a concurrent eviction can't strand the xref while the mem entry is
+                # gone. Pre-fix the xref write was outside the lock and ran AFTER ``_insert_in_memory`` already released the lock -- a parallel get_or_compute could trigger
                 # eviction in the gap.
                 self._insert_in_memory(in_mem_key, disk_value, recompute_time_s=0.5, size_estimator=size_estimator, disk_key=disk_key)
                 with self._lock:
@@ -293,10 +271,7 @@ class FeatureCache:
             self._evict_if_needed_locked()
 
     def _evict_if_needed_locked(self) -> None:
-        """Evict from in-memory until under ``cache.ram_max_gb`` AND
-        system RAM headroom > ``cache.ram_reserve_gb``. Caller holds
-        ``self._lock``.
-        """
+        """Evict from in-memory until under ``cache.ram_max_gb`` AND system RAM headroom > ``cache.ram_reserve_gb``. Caller holds ``self._lock``."""
         ram_max_bytes = self._cfg.ram_max_gb * 1e9 if self._cfg.ram_max_gb else float("inf")
         reserve_bytes = self._cfg.ram_reserve_gb * 1e9 if self._cfg.ram_reserve_gb else 0.0
         strategy = self._cfg.eviction_strategy
@@ -319,10 +294,8 @@ class FeatureCache:
             if evict_key is None:
                 return
             self._mem.pop(evict_key)
-            # FH-XREF-NO-EVICT: drop the matching ``_key_xref`` entry alongside the ``_mem`` entry
-            # so the xref table can't grow monotonically while ``_mem`` evicts. Pre-fix the xref
-            # outlived the evicted mem entry, and a future ``get_or_compute`` hitting the disk tier
-            # would replay the orphan entry's stale ``DiskKey`` mapping.
+            # FH-XREF-NO-EVICT: drop the matching ``_key_xref`` entry alongside the ``_mem`` entry so the xref table can't grow monotonically while ``_mem`` evicts. Pre-fix
+            # the xref outlived the evicted mem entry, and a future ``get_or_compute`` hitting the disk tier would replay the orphan entry's stale ``DiskKey`` mapping.
             self._key_xref.pop(evict_key, None)
             self._evictions += 1
             # Low system RAM alone evicts ONE entry, then yields: psutil's 'available' does not drop as soon as a Python object is freed,
@@ -358,9 +331,7 @@ class FeatureCache:
     # ------------------------------------------------------------------
 
     def _disk_dir(self) -> str:
-        """Resolve the cache directory. ``cache.dir`` (None -> error
-        when persistence != "off"); ensures dir exists with mode 0o700 (cross-tenant leakage defence).
-        """
+        """Resolve the cache directory. ``cache.dir`` (None -> error when persistence != "off"); ensures dir exists with mode 0o700 (cross-tenant leakage defence)."""
         d = self._cfg.dir
         if d is None:
             raise RuntimeError(
@@ -388,8 +359,7 @@ class FeatureCache:
             logger.debug("_read_from_disk fell back to its default after %s", type(_exc).__name__)
             return None
         except CachePickleRefusedError:
-            # Surface the refusal up to the caller -- silent miss would
-            # hide a security policy decision the operator must see.
+            # Surface the refusal up to the caller -- silent miss would hide a security policy decision the operator must see.
             raise
         except Exception as e:  # pragma: no cover
             logger.warning("disk cache read of %s failed: %s; treating as miss", path, e)
@@ -406,10 +376,8 @@ class FeatureCache:
         except Exception as e:  # pragma: no cover
             logger.warning("disk cache write to %s failed: %s; in-memory still populated", path, e)
             return
-        # Write the sha256 sidecar so safe_load consumers can verify subsequent reads. Only matters
-        # for the pickle-fallback path (allow_pickle=True); the npz path is numeric-only and not
-        # an RCE vector, but the sidecar is cheap so we write it unconditionally to keep parity
-        # with composite_cache.
+        # Write the sha256 sidecar so safe_load consumers can verify subsequent reads. Only matters for the pickle-fallback path (allow_pickle=True); the npz path is
+        # numeric-only and not an RCE vector, but the sidecar is cheap so we write it unconditionally to keep parity with composite_cache.
         if allow_pickle:
             from mlframe.utils.safe_pickle import write_sidecar as _swrite
             try:
@@ -419,13 +387,10 @@ class FeatureCache:
         self._maybe_evict_disk()
 
     def _maybe_evict_disk(self) -> None:
-        """LRU-by-mtime disk-tier eviction against ``cache.disk_evict_when_free_below_gb`` /
-        ``cache.disk_min_free_gb`` -- documented since this module's introduction but never
-        implemented, so a long-running suite with disk persistence enabled grew the cache directory
-        without bound. Triggered after every disk write (cheap no-op check when free space is
-        already comfortably above the threshold); evicts the OLDEST ``.bin`` entries (by mtime,
-        since the disk tier has no separate access-order sidecar) until free space is back above
-        ``disk_min_free_gb``, or there is nothing left to evict.
+        """LRU-by-mtime disk-tier eviction against ``cache.disk_evict_when_free_below_gb`` / ``cache.disk_min_free_gb`` -- documented since this module's introduction but
+        never implemented, so a long-running suite with disk persistence enabled grew the cache directory without bound. Triggered after every disk write (cheap no-op
+        check when free space is already comfortably above the threshold); evicts the OLDEST ``.bin`` entries (by mtime, since the disk tier has no separate
+        access-order sidecar) until free space is back above ``disk_min_free_gb``, or there is nothing left to evict.
         """
         evict_below_gb = getattr(self._cfg, "disk_evict_when_free_below_gb", None)
         if not evict_below_gb:
@@ -440,10 +405,9 @@ class FeatureCache:
             return
         target_free_bytes = max(0.0, getattr(self._cfg, "disk_min_free_gb", 0.0) or 0.0) * 1e9
         if free_bytes >= target_free_bytes:
-            # Nothing to evict: the loop below breaks on this same condition at its FIRST iteration. Between the
-            # trigger (50 GB free by default) and the floor (5 GB) the pass used to run anyway -- a full listdir
-            # plus one getmtime stat per .bin file, then a sort -- and delete nothing, after every disk write.
-            # A dev box or container volume sitting at 30 GB free is squarely in that band.
+            # Nothing to evict: the loop below breaks on this same condition at its FIRST iteration. Between the trigger (50 GB free by default) and the floor (5 GB) the pass
+            # used to run anyway -- a full listdir plus one getmtime stat per .bin file, then a sort -- and delete nothing, after every disk write. A dev box or container
+            # volume sitting at 30 GB free is squarely in that band.
             return
         try:
             entries = [(os.path.join(d, fn), os.path.getmtime(os.path.join(d, fn))) for fn in os.listdir(d) if fn.endswith(".bin")]
@@ -475,8 +439,7 @@ class FeatureCache:
     # ------------------------------------------------------------------
 
     def clear(self) -> None:
-        """Wipe in-memory state. Disk left intact -- use the disk
-        eviction routine for that."""
+        """Wipe in-memory state. Disk left intact -- use the disk eviction routine for that."""
         with self._lock:
             self._mem.clear()
             self._key_xref.clear()
@@ -484,12 +447,10 @@ class FeatureCache:
     def purge_by_df_token(self, df_token: int) -> int:
         """Drop every in-memory entry whose ``InMemoryKey.df_token`` matches ``df_token``.
 
-        Must be called from ``_release_ctx_polars_frames`` (or any other code path that releases
-        the strong reference to a frame): once Python is free to recycle ``id(frame)``, a future
-        ``InMemoryKey`` lookup using the recycled id would silently collide with a cached entry
-        that belonged to the dropped frame and replay stale state. The session_id rotation in
-        ``reset_session`` already protects across *suite* boundaries, but mid-suite releases (one
-        suite, multiple tier transitions) live inside the same session and need this scrub.
+        Must be called from ``_release_ctx_polars_frames`` (or any other code path that releases the strong reference to a frame): once Python is free to recycle
+        ``id(frame)``, a future ``InMemoryKey`` lookup using the recycled id would silently collide with a cached entry that belonged to the dropped frame and replay
+        stale state. The session_id rotation in ``reset_session`` already protects across *suite* boundaries, but mid-suite releases (one suite, multiple tier
+        transitions) live inside the same session and need this scrub.
 
         Returns the count of dropped entries (for diagnostic logging).
         """
@@ -507,9 +468,8 @@ class FeatureCache:
 
 
 def _default_size_estimator(value: Any) -> int:
-    """Best-effort size in bytes. Specialised for numpy arrays and
-    scipy.sparse matrices; falls back to ``sys.getsizeof`` (which is
-    often wrong for nested objects, but a sane lower bound)."""
+    """Best-effort size in bytes. Specialised for numpy arrays and scipy.sparse matrices; falls back to ``sys.getsizeof`` (which is often wrong for nested objects, but
+    a sane lower bound)."""
     if isinstance(value, np.ndarray):
         return value.nbytes
     try:
@@ -522,28 +482,19 @@ def _default_size_estimator(value: Any) -> int:
 
 
 class CachePickleRefusedError(RuntimeError):
-    """Raised when a payload would require pickle (de)serialisation but
-    ``CacheConfig.allow_pickle`` is False. Cache directories with write
-    access by other principals make ``pickle.load`` an arbitrary-code
-    execution vector; we refuse by default and require explicit opt-in.
+    """Raised when a payload would require pickle (de)serialisation but ``CacheConfig.allow_pickle`` is False. Cache directories with write access by other principals
+    make ``pickle.load`` an arbitrary-code execution vector; we refuse by default and require explicit opt-in.
     """
 
 
 def _serialize(value: Any, fileobj: Any, *, allow_pickle: bool = False) -> None:
-    """Serialise to disk via numpy ``.npz``, dtype
-    preserved exactly via ``np.save`` so fp16 stored = fp16 loaded
-    (no silent fp32 promotion via pickle pathways).
+    """Serialise to disk via numpy ``.npz``, dtype preserved exactly via ``np.save`` so fp16 stored = fp16 loaded (no silent fp32 promotion via pickle pathways).
 
-    When ``allow_pickle=False`` (default) and ``value`` is not ndarray /
-    scipy-sparse, refuses rather than falling through to pickle. Set
-    ``allow_pickle=True`` via :class:`CacheConfig` only when the cache
-    directory is trusted (no concurrent write access by other
-    principals)."""
+    When ``allow_pickle=False`` (default) and ``value`` is not ndarray / scipy-sparse, refuses rather than falling through to pickle. Set ``allow_pickle=True`` via
+    :class:`CacheConfig` only when the cache directory is trusted (no concurrent write access by other principals)."""
     if isinstance(value, np.ndarray):
-        # Encode the "kind" sentinel as a uint8 array of ASCII bytes
-        # rather than an object-dtype array -- object dtype requires
-        # ``allow_pickle=True`` on the load side, which we now refuse
-        # by default for security. ``np.frombuffer`` keeps it numeric.
+        # Encode the "kind" sentinel as a uint8 array of ASCII bytes rather than an object-dtype array -- object dtype requires ``allow_pickle=True`` on the load side,
+        # which we now refuse by default for security. ``np.frombuffer`` keeps it numeric.
         kind_bytes = np.frombuffer(b"ndarray", dtype=np.uint8)
         np.savez(fileobj, kind=kind_bytes, value=value)
         return
@@ -592,34 +543,24 @@ def _read_verified_cache_payload(path: str) -> bytes:
 
 
 def _deserialize(path: str, *, allow_pickle: bool = False) -> Any:
-    """Inverse of :func:`_serialize`. Memmap on read for ndarray
-    payloads (fp16 memmap saves 5-10 GB peak RAM).
+    """Inverse of :func:`_serialize`. Memmap on read for ndarray payloads (fp16 memmap saves 5-10 GB peak RAM).
 
-    ``np.load`` is opened with ``allow_pickle=allow_pickle``; the
-    pickle-file fallback (legacy from the old write path) is only
-    reached when ``allow_pickle=True``. With the default False, a
-    pickle-only payload on disk raises :class:`CachePickleRefusedError`
-    instead of executing the pickle stream."""
+    ``np.load`` is opened with ``allow_pickle=allow_pickle``; the pickle-file fallback (legacy from the old write path) is only reached when ``allow_pickle=True``.
+    With the default False, a pickle-only payload on disk raises :class:`CachePickleRefusedError` instead of executing the pickle stream."""
     payload = _read_verified_cache_payload(path) if allow_pickle else None
     try:
-        # np.load returns an NpzFile wrapping a zipfile + mmap-backed handle
-        # when the payload is npz. Not closing it leaks one OS handle per
-        # cache read; on Windows this blocks later overwrite/eviction
-        # (PermissionError), on Linux it eventually hits EMFILE in long
-        # CV/RFECV loops. Use the with-block and materialise arrays via
-        # np.array(...) before exiting so the caller gets owned buffers
-        # (mmap views would go invalid on close).
+        # np.load returns an NpzFile wrapping a zipfile + mmap-backed handle when the payload is npz. Not closing it leaks one OS handle per cache read; on Windows this
+        # blocks later overwrite/eviction (PermissionError), on Linux it eventually hits EMFILE in long CV/RFECV loops. Use the with-block and materialise arrays via
+        # np.array(...) before exiting so the caller gets owned buffers (mmap views would go invalid on close).
         if payload is not None:
             # Unpickles the verified bytes, not the path: a file replaced on disk after the digest check is never read.
             loaded = np.load(io.BytesIO(payload), allow_pickle=True)  # deserialize-ok: the bytes were checked against the sha256 sidecar by _read_verified_cache_payload above
         else:
             loaded = np.load(path, allow_pickle=False, mmap_mode="r")  # reopen-ok: nothing is verified on this branch and allow_pickle=False cannot execute code; the verified bytes are read above
     except (OSError, zipfile.BadZipFile):
-        # OSError (PermissionError from a locked file on Windows, a genuine disk-read failure, ...) and
-        # zipfile.BadZipFile (a truncated npz from a crashed write) are real I/O/corruption failures, not
-        # a "this is a legacy pickle payload" signal -- let them propagate as themselves instead of being
-        # funnelled into an attempted-unpickle-of-non-pickle-bytes fallback below, which would previously
-        # raise a confusing UnpicklingError that hides the real underlying error.
+        # OSError (PermissionError from a locked file on Windows, a genuine disk-read failure, ...) and zipfile.BadZipFile (a truncated npz from a crashed write) are real
+        # I/O/corruption failures, not a "this is a legacy pickle payload" signal -- let them propagate as themselves instead of being funnelled into an
+        # attempted-unpickle-of-non-pickle-bytes fallback below, which would previously raise a confusing UnpicklingError that hides the real underlying error.
         raise
     except Exception:
         if payload is None:
@@ -628,26 +569,21 @@ def _deserialize(path: str, *, allow_pickle: bool = False) -> Any:
             )
         # Pickle fallback over the verified bytes, through the allowlisted unpickler.
         return _SafeUnpickler(io.BytesIO(payload)).load()
-    # ``np.load`` with ``allow_pickle=True`` on a pure-pickle file (no
-    # npy / npz magic header) returns the unpickled object directly.
-    # NpzFile exposes ``.files``; anything else is already the value.
+    # ``np.load`` with ``allow_pickle=True`` on a pure-pickle file (no npy / npz magic header) returns the unpickled object directly. NpzFile exposes ``.files``;
+    # anything else is already the value.
     if not isinstance(loaded, np.lib.npyio.NpzFile):
         return loaded
     # NpzFile path: materialise then close.
     with loaded as npz:
         kind_arr = npz.get("kind") if "kind" in npz.files else None
         if kind_arr is None:
-            # Older format without sentinel -- assume single array stored
-            # as 'value'.
+            # Older format without sentinel -- assume single array stored as 'value'.
             if "value" in npz.files:
                 return np.array(npz["value"])
             # fall through to first key
             return np.array(npz[npz.files[0]])
-        # ``kind`` is a uint8 ASCII-byte vector (post-audit format) OR a
-        # legacy object-dtype length-1 array. Decode both.
-        # Handle legacy bytes-typed object arrays too -- `str(b"ndarray") ==
-        # "b'ndarray'"` would silently miss the kind== checks below and
-        # raise ValueError("unknown serialised kind ...").
+        # ``kind`` is a uint8 ASCII-byte vector (post-audit format) OR a legacy object-dtype length-1 array. Decode both. Handle legacy bytes-typed object arrays too --
+        # `str(b"ndarray") == "b'ndarray'"` would silently miss the kind== checks below and raise ValueError("unknown serialised kind ...").
         if kind_arr.dtype == np.uint8:
             kind = bytes(kind_arr).decode("ascii")
         else:

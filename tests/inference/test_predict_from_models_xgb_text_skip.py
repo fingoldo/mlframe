@@ -1,22 +1,16 @@
 """Regression test for iter#52:
 
-predict_from_models passed the full input frame (including text_col) to
-each model's predict(). XGB / LGB sklearn wrappers reject object-dtype
-columns at predict time:
-    DataFrame.dtypes for data must be int, float, bool or category.
-    When categorical type is supplied, the experimental DMatrix parameter
-    `enable_categorical` must be set to `True`. Invalid columns: text_col: object
+predict_from_models passed the full input frame (including text_col) to each model's predict(). XGB / LGB sklearn wrappers reject object-dtype columns at
+predict time:
+    DataFrame.dtypes for data must be int, float, bool or category. When categorical type is supplied, the experimental DMatrix parameter `enable_categorical` must
+    be set to `True`. Invalid columns: text_col: object
 
-CatBoost accepts the same frame because trained CB models retain
-text_features metadata and auto-build a Pool. The asymmetry between
-frameworks meant predict_from_models() silently caught the exception per
-model (logger.error + continue), so an XGB-only suite returned a
-predictions dict that LOOKED ok but was actually empty.
+CatBoost accepts the same frame because trained CB models retain text_features metadata and auto-build a Pool. The asymmetry between frameworks meant
+predict_from_models() silently caught the exception per model (logger.error + continue), so an XGB-only suite returned a predictions dict that LOOKED ok but was
+actually empty.
 
-The fix subsets input_for_model to the model's own feature_names_in_
-(sklearn API used by XGB/LGB) or feature_names_ (CatBoost) before
-calling predict, dropping framework-incompatible columns symmetrically
-with the training-side per-strategy column selection.
+The fix subsets input_for_model to the model's own feature_names_in_ (sklearn API used by XGB/LGB) or feature_names_ (CatBoost) before calling predict, dropping
+framework-incompatible columns symmetrically with the training-side per-strategy column selection.
 """
 
 from __future__ import annotations
@@ -73,10 +67,8 @@ def _run_suite(df: pd.DataFrame, models_list):
 
 
 def test_predict_from_models_xgb_with_text_col():
-    """Training+predict pipeline must complete without text_col-related
-    framework errors. predict_from_models must return ``models_used``
-    containing the XGB regressor (it did not pre-fix, because XGB.predict
-    raised on object text_col and the silent except dropped it)."""
+    """Training+predict pipeline must complete without text_col-related framework errors. predict_from_models must return ``models_used`` containing the XGB regressor
+    (it did not pre-fix, because XGB.predict raised on object text_col and the silent except dropped it)."""
     pytest.importorskip("xgboost")
     df = _build_frame_with_text()
     fte = SimpleFeaturesAndTargetsExtractor(regression_targets=["y"])
@@ -97,8 +89,7 @@ def test_predict_from_models_xgb_with_text_col():
 
 
 def test_predict_from_models_lgb_with_text_col():
-    """Same contract for LGB. LGB sklearn rejects object dtypes the same
-    way as XGB."""
+    """Same contract for LGB. LGB sklearn rejects object dtypes the same way as XGB."""
     pytest.importorskip("lightgbm")
     df = _build_frame_with_text()
     fte = SimpleFeaturesAndTargetsExtractor(regression_targets=["y"])

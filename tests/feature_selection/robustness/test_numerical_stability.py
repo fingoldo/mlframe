@@ -3,19 +3,13 @@
 Eight stability properties pinned down by this module:
 
 1. Miller-Madow bias-correction reduces plug-in MI bias on independent fixtures at small n.
-2. ``compute_mi_from_classes`` is invariant under the integer ``dtype`` (int32 vs int64)
-   chosen for the joint-counts buffer.
-3. ``discretize_array`` produces identical bin assignments under float32 vs float64
-   for typical (non-pathological) inputs.
-4. Polars and pandas inputs route through the same logical MI pipeline and agree to
-   double precision.
-5. MI estimates remain finite under extreme class imbalance (no NaN / Inf even when
-   one class has a single observation in 1000).
-6. Entropy is invariant under arbitrary label permutations (it only depends on the
-   frequency multiset).
+2. ``compute_mi_from_classes`` is invariant under the integer ``dtype`` (int32 vs int64) chosen for the joint-counts buffer.
+3. ``discretize_array`` produces identical bin assignments under float32 vs float64 for typical (non-pathological) inputs.
+4. Polars and pandas inputs route through the same logical MI pipeline and agree to double precision.
+5. MI estimates remain finite under extreme class imbalance (no NaN / Inf even when one class has a single observation in 1000).
+6. Entropy is invariant under arbitrary label permutations (it only depends on the frequency multiset).
 7. ``entropy`` is protected against ``log(0)``: empty bins do not produce NaN / -Inf.
-8. ``_kl_divergence`` in ``cat_interactions`` epsilon-smooths zero cells so divergence
-   stays finite when one distribution has a zero probability cell.
+8. ``_kl_divergence`` in ``cat_interactions`` epsilon-smooths zero cells so divergence stays finite when one distribution has a zero probability cell.
 """
 
 from __future__ import annotations
@@ -75,12 +69,10 @@ def _mm_mi(x: np.ndarray, y: np.ndarray, kx: int, ky: int) -> float:
 
 
 def test_mi_miller_madow_reduces_bias():
-    """Plug-in MI on an independent pair (true MI = 0) is biased upward; Miller-Madow
-    reduces the bias materially at small n and both converge to 0 as n grows.
+    """Plug-in MI on an independent pair (true MI = 0) is biased upward; Miller-Madow reduces the bias materially at small n and both converge to 0 as n grows.
 
     Fixture: X uniform over 3 classes, Y uniform over 2 classes, independent. The
-    asymmetric (kx=3, ky=2) marginals keep the joint space small enough that the
-    Miller-Madow ``(k - 1)/(2n)`` correction takes a real bite at n=10 (~40% bias
+    asymmetric (kx=3, ky=2) marginals keep the joint space small enough that the Miller-Madow ``(k - 1)/(2n)`` correction takes a real bite at n=10 (~40% bias
     reduction) while the plug-in bias still exceeds 0.1 nat as required.
     """
     kx, ky = 3, 2
@@ -128,9 +120,8 @@ def test_mi_miller_madow_reduces_bias():
 def test_mi_float32_vs_float64_within_epsilon():
     """``compute_mi_from_classes`` is invariant to the joint-counts dtype.
 
-    ``dtype`` only controls the integer buffer that accumulates joint counts; the
-    log-arithmetic happens in float64 either way. int32 vs int64 must agree to
-    within 1e-6 (in practice they should be bit-exact for these counts).
+    ``dtype`` only controls the integer buffer that accumulates joint counts; the log-arithmetic happens in float64 either way. int32 vs int64 must agree to within
+    1e-6 (in practice they should be bit-exact for these counts).
     """
     rng = np.random.default_rng(0)
     n, kx, ky = 5000, 4, 3
@@ -155,14 +146,11 @@ def test_mi_float32_vs_float64_within_epsilon():
 
 
 def test_discretize_array_float32_vs_float64():
-    """For typical inputs the float32 and float64 discretizations yield identical
-    bin indices. Pathological cases that land a sample exactly on a percentile
-    edge are explicitly avoided (the input is jittered onto a coarse grid that's
-    representable bit-exactly in both precisions).
+    """For typical inputs the float32 and float64 discretizations yield identical bin indices. Pathological cases that land a sample exactly on a percentile edge are
+    explicitly avoided (the input is jittered onto a coarse grid that's representable bit-exactly in both precisions).
     """
     rng = np.random.default_rng(123)
-    # Use a coarse grid (multiples of 1/128) that is representable exactly in float32
-    # AND float64, so percentile boundaries don't shift between precisions.
+    # Use a coarse grid (multiples of 1/128) that is representable exactly in float32 AND float64, so percentile boundaries don't shift between precisions.
     base = rng.integers(0, 4096, size=2000).astype(np.float64) / 128.0
     x64 = base
     x32 = base.astype(np.float32)
@@ -182,9 +170,7 @@ def test_discretize_array_float32_vs_float64():
 
 
 def test_polars_input_matches_pandas_for_mi_direct():
-    """Both polars and pandas inputs flow through the same MI computation;
-    results must agree to double precision (1e-9).
-    """
+    """Both polars and pandas inputs flow through the same MI computation; results must agree to double precision (1e-9)."""
     pl = pytest.importorskip("polars")
 
     rng = np.random.default_rng(7)
@@ -193,11 +179,9 @@ def test_polars_input_matches_pandas_for_mi_direct():
     b = ((a + rng.integers(0, 2, n)) % 5).astype(np.int32)
     nbins = np.array([5, 5], dtype=np.int32)
 
-    # mi_direct itself takes a numpy ``factors_data`` matrix (already discretized).
-    # The polars vs pandas equivalence is therefore that the *upstream* discretized
-    # matrix is identical regardless of frame engine; we verify by constructing
-    # both frames over the same underlying values and running mi_direct over the
-    # extracted numpy arrays.
+    # mi_direct itself takes a numpy ``factors_data`` matrix (already discretized). The polars vs pandas equivalence is therefore that the *upstream* discretized
+    # matrix is identical regardless of frame engine; we verify by constructing both frames over the same underlying values and running mi_direct over the extracted
+    # numpy arrays.
     pdf = pd.DataFrame({"a": a, "b": b})
     pldf = pl.DataFrame({"a": a, "b": b})
 
@@ -232,9 +216,8 @@ def test_polars_input_matches_pandas_for_mi_direct():
 
 
 def test_compute_mi_from_classes_finite_at_extreme_imbalance():
-    """y with 999 zeros and a single 1-class observation must produce a finite,
-    non-negative MI (plug-in entropy is small but well-defined; the rare class
-    must not trigger a log(0) or div-by-zero).
+    """y with 999 zeros and a single 1-class observation must produce a finite, non-negative MI (plug-in entropy is small but well-defined; the rare class must not
+    trigger a log(0) or div-by-zero).
     """
     n = 1000
     rng = np.random.default_rng(2024)
@@ -261,12 +244,10 @@ def test_compute_mi_from_classes_finite_at_extreme_imbalance():
 
 @pytest.mark.fast
 def test_entropy_invariant_under_label_permutation():
-    """``entropy`` operates on the frequency multiset, not on label identity.
-    Permuting the underlying labels (which preserves the multiset of counts)
-    must yield the identical numeric value.
+    """``entropy`` operates on the frequency multiset, not on label identity. Permuting the underlying labels (which preserves the multiset of counts) must yield the
+    identical numeric value.
     """
-    # Build three label arrays that share the same frequency multiset {2, 2}
-    # but differ in label identity / ordering.
+    # Build three label arrays that share the same frequency multiset {2, 2} but differ in label identity / ordering.
     a = np.array([0, 0, 1, 1], dtype=np.int32)
     b = np.array([1, 1, 0, 0], dtype=np.int32)
     c = np.array([0, 1, 0, 1], dtype=np.int32)
@@ -291,10 +272,8 @@ def test_entropy_invariant_under_label_permutation():
 
 
 def test_log_zero_protection_in_entropy():
-    """A frequency vector with an exact zero cell must not break ``entropy``
-    via log(0). The implementation either clips zero cells or routes through
-    xlogy; either way the output must be finite and equal to the entropy
-    computed over the non-zero cells.
+    """A frequency vector with an exact zero cell must not break ``entropy`` via log(0). The implementation either clips zero cells or routes through xlogy; either way
+    the output must be finite and equal to the entropy computed over the non-zero cells.
     """
     # Three nominal classes (0, 1, 2); class 2 is empty.
     counts = np.array([10, 10, 0], dtype=np.float64)
@@ -315,9 +294,8 @@ def test_log_zero_protection_in_entropy():
 
 @pytest.mark.fast
 def test_kl_smoothing_in_cat_interactions():
-    """``_kl_divergence(p, q)`` must remain finite when ``q`` has a zero cell.
-    Without epsilon smoothing this would diverge via log(p/0). With smoothing
-    it stays finite, positive, and asymmetric (KL is not symmetric).
+    """``_kl_divergence(p, q)`` must remain finite when ``q`` has a zero cell. Without epsilon smoothing this would diverge via log(p/0). With smoothing it stays
+    finite, positive, and asymmetric (KL is not symmetric).
     """
     p = np.array([0.5, 0.5], dtype=np.float64)
     q = np.array([1.0, 0.0], dtype=np.float64)

@@ -1,5 +1,4 @@
-"""Wave 95 (2026-05-21): split helpers.py (1232 lines)
-into helpers.py (now 987 lines) + new _precompute.py (290 lines).
+"""Wave 95 (2026-05-21): split helpers.py (1232 lines) into helpers.py (now 987 lines) + new _precompute.py (290 lines).
 
 Moved to the sibling file:
   - get_trainset_features_stats / _polars (train-set min/max/cat-vals)
@@ -9,9 +8,7 @@ Moved to the sibling file:
   - precompute_trainset_features_stats (backend dispatcher)
   - precompute_all (one-shot helper)
 
-Original re-exports the 7 names so existing
-``from mlframe.training.helpers import precompute_all`` imports still
-resolve.
+Original re-exports the 7 names so existing ``from mlframe.training.helpers import precompute_all`` imports still resolve.
 """
 
 from __future__ import annotations
@@ -106,8 +103,7 @@ def test_precompute_dummy_and_composite_stubs_raise() -> None:
 
 
 def test_precompute_all_fills_only_stats_slot() -> None:
-    """precompute_all should populate trainset_features_stats and leave the
-    other slots at None so the suite's in-line compute still runs."""
+    """precompute_all should populate trainset_features_stats and leave the other slots at None so the suite's in-line compute still runs."""
     from mlframe.training.helpers import precompute_all
 
     df = pd.DataFrame({"x": [1.0, 2.0, 3.0]})

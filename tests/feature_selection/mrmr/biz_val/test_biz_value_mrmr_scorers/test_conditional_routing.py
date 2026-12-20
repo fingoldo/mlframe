@@ -1,51 +1,37 @@
-"""Layer 58 biz_value: CONDITIONAL BASIS ROUTING for the orthogonal-
-polynomial univariate FE path.
+"""Layer 58 biz_value: CONDITIONAL BASIS ROUTING for the orthogonal-polynomial univariate FE path.
 
-Validates ``hybrid_orth_mi_conditional_routing_fe`` introduced 2026-05-31
-(sibling module ``_orthogonal_routing_fe``): try every (pre_transform,
-basis, degree) cell per source column and keep ONLY the MI-uplift winner.
+Validates ``hybrid_orth_mi_conditional_routing_fe`` introduced 2026-05-31 (sibling module ``_orthogonal_routing_fe``): try every (pre_transform, basis, degree)
+cell per source column and keep ONLY the MI-uplift winner.
 
 Why this layer matters
 ----------------------
 
-Layer 21 picks ONE basis per source via the moment fingerprint and
-sweeps every degree. Layer 57 picks the best DEGREE per column. Both
-still assume one (basis, transform) pair per column; for two important
-regimes that assumption is wrong:
+Layer 21 picks ONE basis per source via the moment fingerprint and sweeps every degree. Layer 57 picks the best DEGREE per column. Both still assume one (basis,
+transform) pair per column; for two important regimes that assumption is wrong:
 
 * Heavy-tail x driving y = f(log x). Raw Hermite-on-x is dominated by
   the few extreme tail rows; Hermite-on-``log|x|`` recovers the signal.
-* Uniform x driving y = T_3(x). The fingerprint correctly picks
-  Chebyshev, but Chebyshev-on-raw vs Chebyshev-on-``tanh`` vs Hermite-on
-  -raw is target-dependent and the fingerprint cannot know which wins.
+* Uniform x driving y = T_3(x). The fingerprint correctly picks Chebyshev, but Chebyshev-on-raw vs Chebyshev-on-``tanh`` vs Hermite-on -raw is target-dependent
+  and the fingerprint cannot know which wins.
 
-Layer 58 fixes both by ACTUALLY EVALUATING every (pre_transform, basis,
-degree) cell against the target via batch MI and keeping the per-column
-argmax. Combinatorial space is bounded (4 transforms x 4 bases x
-``len(degrees)`` = 32 candidates per column); one batch MI call resolves
-the entire pool.
+Layer 58 fixes both by ACTUALLY EVALUATING every (pre_transform, basis, degree) cell against the target via batch MI and keeping the per-column argmax.
+Combinatorial space is bounded (4 transforms x 4 bases x ``len(degrees)`` = 32 candidates per column); one batch MI call resolves the entire pool.
 
 Contracts pinned
 ----------------
 
-* TestHeavyTailSignal: y = He_2(log x) on log-normal x; routing picks
-  the ``log_abs`` pre-transform on the source.
+* TestHeavyTailSignal: y = He_2(log x) on log-normal x; routing picks the ``log_abs`` pre-transform on the source.
 
-* TestBoundedSignalChebyshev: y = T_3(x) on uniform x; routing picks
-  Chebyshev for the source.
+* TestBoundedSignalChebyshev: y = T_3(x) on uniform x; routing picks Chebyshev for the source.
 
-* TestBestPerColumn: 3 cols with different optimal {basis, transform};
-  routing recovers each.
+* TestBestPerColumn: 3 cols with different optimal {basis, transform}; routing recovers each.
 
-* TestNoSpuriousNoise: pure-noise frame at p >= 16 emits no cols
-  (noise-aware MAD floor kicks in).
+* TestNoSpuriousNoise: pure-noise frame at p >= 16 emits no cols (noise-aware MAD floor kicks in).
 
-* TestDefaultDisabledByteIdentical: ``fe_hybrid_orth_conditional_routing_enable=False``
-  keeps ``feature_names_in_`` identical to a fit without the flag.
+* TestDefaultDisabledByteIdentical: ``fe_hybrid_orth_conditional_routing_enable=False`` keeps ``feature_names_in_`` identical to a fit without the flag.
 
-* TestPickleAndClone: sklearn-style ``clone`` preserves the new ctor
-  params; ``pickle`` round-trips a fitted MRMR with the per-column
-  chosen (basis, pre_transform, degree) triples intact.
+* TestPickleAndClone: sklearn-style ``clone`` preserves the new ctor params; ``pickle`` round-trips a fitted MRMR with the per-column chosen (basis,
+  pre_transform, degree) triples intact.
 
 Consolidated verbatim from test_biz_value_mrmr_layer58.py (per audit finding test_code_quality-16).
 """
@@ -97,8 +83,7 @@ _REPLAY_RTOL = max(1e-9, 8 * float(np.finfo(_crit_np_dtype()).eps))
 
 
 def _hermite_he(x: np.ndarray, n: int) -> np.ndarray:
-    """Probabilist's Hermite He_n via numpy poly eval (used by tests to
-    construct targets whose optimal basis is known)."""
+    """Probabilist's Hermite He_n via numpy poly eval (used by tests to construct targets whose optimal basis is known)."""
     coef = np.zeros(n + 1, dtype=np.float64)
     coef[n] = 1.0
     return np.polynomial.hermite_e.hermeval(x, coef)
@@ -110,12 +95,10 @@ def _build_heavy_tail(seed: int, n: int = 4000):
 
     Why signed: under quantile-bin MI a monotone transform (raw x ->
     log|x| for positive-only x) is rank-preserving so MI(raw_x; y) ==
-    MI(log_x; y). For routing to genuinely uplift over raw, the binary y
-    must NOT be a monotone function of raw x's rank. The signed sample
-    breaks that monotone link -- raw x rank carries only sign info; the
+    MI(log_x; y). For routing to genuinely uplift over raw, the binary y must NOT be a monotone function of raw x's rank. The signed sample breaks that monotone
+    link -- raw x rank carries only sign info; the
     signal lives in the magnitude of log|x|. ``log_abs`` reveals that
-    structure; raw Hermite cannot because the z-score collapses sign +
-    magnitude into one axis.
+    structure; raw Hermite cannot because the z-score collapses sign + magnitude into one axis.
     """
     rng = np.random.default_rng(seed)
     log_mag = rng.standard_normal(n) * 1.5
@@ -132,10 +115,7 @@ def _build_heavy_tail(seed: int, n: int = 4000):
 
 
 def _build_bounded_t3(seed: int, n: int = 4000):
-    """Uniform x in [-1, 1] driving y = T_3(x). Chebyshev T_3 on the
-    bounded source recovers the signal; Hermite-on-raw mis-stretches
-    the boundary.
-    """
+    """Uniform x in [-1, 1] driving y = T_3(x). Chebyshev T_3 on the bounded source recovers the signal; Hermite-on-raw mis-stretches the boundary."""
     rng = np.random.default_rng(seed)
     x = rng.uniform(-1.0, 1.0, n)
     # T_3(x) = 4 x^3 - 3 x
@@ -154,8 +134,7 @@ def _build_mixed_routing(seed: int, n: int = 4000):
     * x_unif    -- uniform driving T_3(x):         raw + chebyshev
     * x_gauss   -- gaussian driving He_3(x):       raw + hermite
 
-    Noise cols pad the source pool so the noise floor sees a healthy
-    raw-baseline distribution.
+    Noise cols pad the source pool so the noise floor sees a healthy raw-baseline distribution.
     """
     rng = np.random.default_rng(seed)
     x_lognorm = np.exp(rng.standard_normal(n) * 2.0)
@@ -233,9 +212,8 @@ class TestHeavyTailSignal:
         # x must be among the survivors
         srcs = {info["src"] for info in meta.values()}
         assert "x" in srcs, f"seed={seed}: heavy-tail source 'x' must survive routing gates; survivors={srcs}, meta={meta}"
-        # The chosen pre-transform for the x source must be log_abs (or any
-        # non-raw transform that handles heavy-tail) -- raw Hermite on a
-        # log-normal input is the failure mode this layer fixes.
+        # The chosen pre-transform for the x source must be log_abs (or any non-raw transform that handles heavy-tail) -- raw Hermite on a log-normal input is the failure
+        # mode this layer fixes.
         assert meta.values()
         for info in meta.values():
             if info["src"] == "x":
@@ -272,11 +250,8 @@ class TestBoundedSignalChebyshev:
         assert "x" in {
             info["src"] for info in meta.values()
         }, f"seed={seed}: bounded T_3 signal on 'x' must produce a routing column for 'x'; survivors={list(meta.values())}"
-        # The Chebyshev T_3 target is best captured by Chebyshev-of-degree-3.
-        # We require the basis to be chebyshev (other bases can produce
-        # numerically equivalent MI under quantile binning when the support
-        # is identical, but T_3 is the construction target -- if the
-        # routing picks anything else the layer's premise is broken).
+        # The Chebyshev T_3 target is best captured by Chebyshev-of-degree-3. We require the basis to be chebyshev (other bases can produce numerically equivalent MI
+        # under quantile binning when the support is identical, but T_3 is the construction target -- if the routing picks anything else the layer's premise is broken).
         for info in meta.values():
             if info["src"] == "x":
                 assert info["basis"] == "chebyshev", (
@@ -388,8 +363,7 @@ class TestDefaultDisabledByteIdentical:
         ).fit(X, y)
         added = list(getattr(m, "hybrid_orth_features_", []) or [])
         assert added, f"seed={seed}: routing flag ON should append at least one engineered column to hybrid_orth_features_; got {added}"
-        # At least one engineered column should reference the heavy-tail
-        # source 'x' (the only source carrying actual non-monotone signal).
+        # At least one engineered column should reference the heavy-tail source 'x' (the only source carrying actual non-monotone signal).
         srcs_in_names = [n.split("__", 1)[0] for n in added]
         assert "x" in srcs_in_names, f"seed={seed}: routing should pick the heavy-tail source 'x'; engineered names = {added}"
 
@@ -458,10 +432,8 @@ class TestRecipeReplay:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_recipe_replay_matches_fit_time_values(self, seed):
-        """Replay correctness: applying the orth_univariate recipe at
-        transform time produces exactly the fit-time engineered column
-        (modulo float epsilon). Validates that the recipe extras carry
-        enough state to reconstruct the chosen pre_transform path.
+        """Replay correctness: applying the orth_univariate recipe at transform time produces exactly the fit-time engineered column (modulo float epsilon). Validates that
+        the recipe extras carry enough state to reconstruct the chosen pre_transform path.
         """
         _, _, hybrid_with_recipes, _, _ = _import_routing_fe()
         X, y = _build_heavy_tail(seed)
@@ -479,8 +451,7 @@ class TestRecipeReplay:
         assert recipes, f"seed={seed}: routing emitted no recipe on the heavy-tail fixture"
         # Re-extract appended columns from X_aug.
         appended = [c for c in X_aug.columns if c not in X.columns]
-        # For each recipe, replay against the SAME X and compare row-by-row
-        # to the value stored in X_aug.
+        # For each recipe, replay against the SAME X and compare row-by-row to the value stored in X_aug.
         from mlframe.feature_selection.filters.engineered_recipes import (
             apply_recipe,
         )
@@ -495,11 +466,9 @@ class TestRecipeReplay:
 class TestRoutingCriterionCorrDefault:
     """The per-source ARGMAX routes by linear usability (|Pearson corr|), not MI.
 
-    A 2026-06-03 out-of-sample study over this exact (pre_transform x basis x
-    degree) space showed corr-routing near-oracle (OOS-linear R^2 0.81 vs MI 0.52;
+    A 2026-06-03 out-of-sample study over this exact (pre_transform x basis x degree) space showed corr-routing near-oracle (OOS-linear R^2 0.81 vs MI 0.52;
     MI picks an informative-but-non-linear cell -- log|x|/tanh + Laguerre -- in
-    23/30 cases). This mirrors the default Layer-21 router ``basis_route_by_signal``
-    so the two routers agree. The KEEP gate stays MI-based (relevance IS an MI
+    23/30 cases). This mirrors the default Layer-21 router ``basis_route_by_signal`` so the two routers agree. The KEEP gate stays MI-based (relevance IS an MI
     question); only the argmax switched.
     """
 

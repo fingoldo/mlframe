@@ -3,11 +3,9 @@
 * API9  -- ArithmAvgClassifier clips X into [0,1] like GeomAvgClassifier, so
   out-of-[0,1] inputs yield valid probabilities.
 * API29 -- Arithm/Geom fit raises when nprobs > n_features (short/empty slice).
-* API11 -- IdentityClassifier.predict_proba multiclass returns clipped,
-  row-normalised, classes_-aligned probabilities.
+* API11 -- IdentityClassifier.predict_proba multiclass returns clipped, row-normalised, classes_-aligned probabilities.
 * API30 -- MyDecorrelator.transform returns the same type as its input.
-* API28 -- EarlyStoppingWrapper._split shuffles/stratifies so a sorted-by-class
-  dataset does not produce a single-class validation fold.
+* API28 -- EarlyStoppingWrapper._split shuffles/stratifies so a sorted-by-class dataset does not produce a single-class validation fold.
 """
 
 import warnings
@@ -26,8 +24,7 @@ from mlframe.estimators.custom import (
 )
 
 # --------------------------------------------------------------------------- #
-# API9: ArithmAvgClassifier clips out-of-[0,1] inputs
-# --------------------------------------------------------------------------- #
+# API9: ArithmAvgClassifier clips out-of-[0,1] inputs --------------------------------------------------------------------------- #
 
 
 def test_arithm_clips_out_of_range_to_valid_probs():
@@ -43,8 +40,7 @@ def test_arithm_clips_out_of_range_to_valid_probs():
 
 
 # --------------------------------------------------------------------------- #
-# API29: nprobs > n_features guard (Arithm + Geom)
-# --------------------------------------------------------------------------- #
+# API29: nprobs > n_features guard (Arithm + Geom) --------------------------------------------------------------------------- #
 
 
 def test_arithm_fit_raises_on_nprobs_exceeding_features():
@@ -62,8 +58,7 @@ def test_geom_fit_raises_on_nprobs_exceeding_features():
 
 
 # --------------------------------------------------------------------------- #
-# API11: IdentityClassifier multiclass predict_proba
-# --------------------------------------------------------------------------- #
+# API11: IdentityClassifier multiclass predict_proba --------------------------------------------------------------------------- #
 
 
 def test_identity_classifier_multiclass_probs_normalised_and_aligned():
@@ -82,8 +77,7 @@ def test_identity_classifier_multiclass_probs_normalised_and_aligned():
 
 
 # --------------------------------------------------------------------------- #
-# API30: MyDecorrelator preserves input type
-# --------------------------------------------------------------------------- #
+# API30: MyDecorrelator preserves input type --------------------------------------------------------------------------- #
 
 
 def test_decorrelator_ndarray_in_ndarray_out():
@@ -111,8 +105,7 @@ def test_decorrelator_dataframe_in_dataframe_out():
 
 
 # --------------------------------------------------------------------------- #
-# API28: EarlyStoppingWrapper._split shuffles/stratifies
-# --------------------------------------------------------------------------- #
+# API28: EarlyStoppingWrapper._split shuffles/stratifies --------------------------------------------------------------------------- #
 
 
 def test_early_stopping_split_not_single_class_on_sorted_data():

@@ -8,8 +8,7 @@ Targets four patch families in ``_mrmr_fit_impl/_fit_impl_core.py`` and
 3. Never-empty rescue when the redundancy/cluster exclusion empties the pool.
 4. polars LazyFrame auto-collect + Struct rejection in fit().
 
-Tests ASSERT the correct behavior: they pass if the patch is sound, fail on a hole.
-All deterministic (fixed seeds), n<=2000, fe_max_steps small.
+Tests ASSERT the correct behavior: they pass if the patch is sound, fail on a hole. All deterministic (fixed seeds), n<=2000, fe_max_steps small.
 """
 
 from __future__ import annotations
@@ -81,9 +80,8 @@ def test_fe_max_steps_zero_blocks_even_explicitly_enabled_operators():
 def test_fe_max_steps_zero_keeps_genuine_raw_signal():
     """The genuine gcd-driving signal must survive at fe_max_steps=0 as the raw columns a, b.
 
-    No FE family runs under a zero budget any more, so the integer-lattice composite that used to be an
-    acceptable alternative capture is no longer built -- the raw operands are the only way the structure can
-    reach the support, which makes this a stricter check than before."""
+    No FE family runs under a zero budget any more, so the integer-lattice composite that used to be an acceptable alternative capture is no longer built -- the raw
+    operands are the only way the structure can reach the support, which makes this a stricter check than before."""
     X, y = _gcd_frame()
     sel = _mk(fe_max_steps=0, quantization_nbins=8)
     sel.fit(X, y)
@@ -94,8 +92,7 @@ def test_fe_max_steps_zero_keeps_genuine_raw_signal():
 
 
 def test_fe_max_steps_one_lets_discrete_fire():
-    """Positive control: at fe_max_steps>=1 the discrete family is no longer
-    gated off, so on a structure that needs it a discrete op CAN appear."""
+    """Positive control: at fe_max_steps>=1 the discrete family is no longer gated off, so on a structure that needs it a discrete op CAN appear."""
     X, y = _gcd_frame()
     sel = _mk(
         fe_max_steps=1,
@@ -106,8 +103,7 @@ def test_fe_max_steps_one_lets_discrete_fire():
         fe_pairwise_modular_enable=True,
     )
     sel.fit(X, y)
-    # Not asserting a discrete col MUST appear (data-dependent), only that the
-    # gate did not hard-block it: fit completes and support is non-empty.
+    # Not asserting a discrete col MUST appear (data-dependent), only that the gate did not hard-block it: fit completes and support is non-empty.
     assert _names_out(sel), "fe_max_steps=1 fit produced empty support"
 
 
@@ -117,9 +113,8 @@ def test_fe_max_steps_one_lets_discrete_fire():
 
 
 def test_three_mutually_redundant_raw_keep_exactly_one():
-    """Three near-identical copies of the signal column plus pure noise.
-    The dedup must keep exactly ONE of the trio (the strongest) and not
-    collapse the whole support, nor keep two redundant siblings."""
+    """Three near-identical copies of the signal column plus pure noise. The dedup must keep exactly ONE of the trio (the strongest) and not collapse the whole
+    support, nor keep two redundant siblings."""
     rng = np.random.default_rng(7)
     n = 1500
     a = rng.normal(size=n)
@@ -142,8 +137,7 @@ def test_three_mutually_redundant_raw_keep_exactly_one():
 
 
 def test_genuine_signal_not_dropped_when_clustered_with_near_dup():
-    """A cluster mixing a genuine independent signal with a near-duplicate of
-    ANOTHER column must not drop the genuine non-redundant column."""
+    """A cluster mixing a genuine independent signal with a near-duplicate of ANOTHER column must not drop the genuine non-redundant column."""
     rng = np.random.default_rng(11)
     n = 1500
     a = rng.normal(size=n)
@@ -166,9 +160,8 @@ def test_genuine_signal_not_dropped_when_clustered_with_near_dup():
 
 
 def test_mi_tie_breaks_to_lower_input_index_stable():
-    """Two truly identical columns (exact tie in cached MI). The patch tie-
-    breaks by lowest fit-time input index, so the FIRST column must survive,
-    deterministically and stably across reruns."""
+    """Two truly identical columns (exact tie in cached MI). The patch tie-breaks by lowest fit-time input index, so the FIRST column must survive, deterministically
+    and stably across reruns."""
     rng = np.random.default_rng(13)
     n = 1500
     a = rng.normal(size=n)
@@ -193,9 +186,8 @@ def test_mi_tie_breaks_to_lower_input_index_stable():
 
 
 def test_never_empty_rescue_keeps_one_of_collinear_pair():
-    """Two ~0.997-collinear columns each recorded as the other's redundant
-    member can empty the pool. The never-empty guarantee must keep exactly
-    one representative (the stronger), not return empty support."""
+    """Two ~0.997-collinear columns each recorded as the other's redundant member can empty the pool. The never-empty guarantee must keep exactly one representative
+    (the stronger), not return empty support."""
     rng = np.random.default_rng(17)
     n = 1500
     base = rng.normal(size=n)
@@ -215,8 +207,7 @@ def test_never_empty_rescue_keeps_one_of_collinear_pair():
 
 def test_rescue_does_not_invent_signal_from_pure_noise():
     """ADVERSARIAL: when the genuine columns are all redundant noise (no real
-    relevance), the rescued single column must be flagged uninformative
-    (fallback_used_), not silently presented as a confident selection."""
+    relevance), the rescued single column must be flagged uninformative (fallback_used_), not silently presented as a confident selection."""
     rng = np.random.default_rng(19)
     n = 1500
     base = rng.normal(size=n)  # unrelated to y
@@ -237,8 +228,7 @@ def test_rescue_does_not_invent_signal_from_pure_noise():
 
 
 def test_constant_columns_do_not_crash_rescue():
-    """A constant column has MI 0; the rescue must not crash and must keep the
-    informative column, never the constant."""
+    """A constant column has MI 0; the rescue must not crash and must keep the informative column, never the constant."""
     rng = np.random.default_rng(23)
     n = 1200
     a = rng.normal(size=n)
@@ -288,8 +278,7 @@ def test_polars_lazyframe_autocollected_with_warning():
 
 
 def test_polars_empty_frame_does_not_silently_pass():
-    """An empty polars frame (0 rows) must not silently produce a confident
-    selection -- it should error or fall back, never crash uncaught."""
+    """An empty polars frame (0 rows) must not silently produce a confident selection -- it should error or fall back, never crash uncaught."""
     pl = pytest.importorskip("polars")
     df = pl.DataFrame({"a": pl.Series("a", [], dtype=pl.Float64), "b": pl.Series("b", [], dtype=pl.Float64)})
     y = np.array([], dtype=int)
@@ -299,8 +288,7 @@ def test_polars_empty_frame_does_not_silently_pass():
 
 
 def test_polars_categorical_column_handled():
-    """A polars categorical column must either be handled or rejected cleanly,
-    never crash with an opaque internal error."""
+    """A polars categorical column must either be handled or rejected cleanly, never crash with an opaque internal error."""
     pl = pytest.importorskip("polars")
     rng = np.random.default_rng(37)
     n = 800

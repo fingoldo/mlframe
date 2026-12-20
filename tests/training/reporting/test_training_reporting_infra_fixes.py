@@ -15,13 +15,10 @@ import pytest
 def _suppress_noisy_logging_during_this_module():
     """Suppress WARNING-and-below logging while this module's tests run, then restore.
 
-    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching
-    ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a process-wide, manager-level
-    override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the
-    rest of this pytest-xdist worker's lifetime, silently swallowing every later test's
-    ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own
-    handler/level setup -- see the identical fix + incident writeup in
-    test_x_ml_correctness_meta_fixes.py.
+    A bare module-level ``logging.disable(logging.CRITICAL)`` used to sit here with no matching ``logging.disable(logging.NOTSET)`` -- ``logging.disable`` is a
+    process-wide, manager-level override (not scoped to one logger), so it fired at IMPORT time and stayed in effect for the rest of this pytest-xdist worker's
+    lifetime, silently swallowing every later test's ``logger.warning(...)``/``logger.debug(...)`` calls regardless of that test's own handler/level setup -- see
+    the identical fix + incident writeup in test_x_ml_correctness_meta_fixes.py.
     """
     logging.disable(logging.CRITICAL)
     yield
@@ -334,9 +331,8 @@ def test_pr4_per_series_flags_is_a_single_shared_implementation():
 def test_reporting_field_default_does_not_cache_transient_import_failure(monkeypatch):
     """A failed config import (import-cycle avoidance) must not pin None for the rest of the process.
 
-    The first call runs while ReportingConfig is unavailable, so it returns None. Once the config is importable
-    again the real default must come back. Caching the None would silently disable panel_emphasis="data_aware"'s
-    default detection for the whole process.
+    The first call runs while ReportingConfig is unavailable, so it returns None. Once the config is importable again the real default must come back. Caching the
+    None would silently disable panel_emphasis="data_aware"'s default detection for the whole process.
     """
     import mlframe.training.configs as cfg
     import mlframe.training.reporting._reporting as rep

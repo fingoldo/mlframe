@@ -1,38 +1,23 @@
 """Locks the Windows-aware (and Linux-aware) MLP runtime defaults.
 
-The 2026-05-12 fix turned MLP DataLoader workers / AMP precision / predict
-batch_size into auto-resolved defaults. The user explicitly warned that
-``num_workers > 0`` had caused **big problems on Windows** in past projects
-(spawn-based multiprocessing + CUDA tensor sharing on Windows hits silent
-hangs / OOM / 'Pin memory thread exited unexpectedly' errors).
+The 2026-05-12 fix turned MLP DataLoader workers / AMP precision / predict batch_size into auto-resolved defaults. The user explicitly warned that ``num_workers
+> 0`` had caused **big problems on Windows** in past projects (spawn-based multiprocessing + CUDA tensor sharing on Windows hits silent hangs / OOM / 'Pin
+memory thread exited unexpectedly' errors).
 
 A second audit pass exposed that the Linux/Mac path is no safer in our
 codebase: ``TorchDataset`` (mlframe/training/neural/data.py:62) holds the
-entire Polars / pandas frame in its closure. Fork-based workers on Linux
-share Arrow buffers via CoW initially, BUT Python refcount writes break CoW
-on every access and ``polars.DataFrame[indices]`` materialises copies on the
-per-row path -- on a 100 GB frame even partial CoW breakage swap-thrashes the
-box. So the contract this suite locks:
+entire Polars / pandas frame in its closure. Fork-based workers on Linux share Arrow buffers via CoW initially, BUT Python refcount writes break CoW on every
+access and ``polars.DataFrame[indices]`` materialises copies on the per-row path -- on a 100 GB frame even partial CoW breakage swap-thrashes the box. So the
+contract this suite locks:
 
-    1. ``num_workers`` defaults to 0 on EVERY OS (Windows / Linux / Mac).
-       Users opt in explicitly via
-       ``mlp_kwargs["dataloader_params"]["num_workers"]``.
-    2. ``persistent_workers`` / ``prefetch_factor`` are FORCED off when
-       ``num_workers == 0`` regardless of user override (PyTorch ValueError
-       guard).
-    3. ``pin_memory`` defaults to True on CUDA hosts, False otherwise -- no
-       worker-pickling landmine.
-    4. AMP precision auto-resolves to ``"bf16-mixed"`` only on Ampere+ (CC
-       major >= 8); older GPUs and CPU mode stay on ``"32-true"``. User
-       override always wins.
-    5. Train batch_size="auto" resolves at DataModule time, where the
-       feature width is known, and logs the selected value.
-    6. Predict batch_size adapts to memory + dataframe width: it picks the
-       biggest batch that fits ``mem_fraction`` of free memory at the
-       assumed dtype + activation overhead, clamped to ``[64, 16384]``.
-       Without a width hint or memory probe it returns the conservative
-       fallback (1024) -- still beats the old 64 default, won't OOM 30K-
-       feature scenarios where the user previously had to drop to 64.
+    1. ``num_workers`` defaults to 0 on EVERY OS (Windows / Linux / Mac). Users opt in explicitly via ``mlp_kwargs["dataloader_params"]["num_workers"]``.
+    2. ``persistent_workers`` / ``prefetch_factor`` are FORCED off when ``num_workers == 0`` regardless of user override (PyTorch ValueError guard).
+    3. ``pin_memory`` defaults to True on CUDA hosts, False otherwise -- no worker-pickling landmine.
+    4. AMP precision auto-resolves to ``"bf16-mixed"`` only on Ampere+ (CC major >= 8); older GPUs and CPU mode stay on ``"32-true"``. User override always wins.
+    5. Train batch_size="auto" resolves at DataModule time, where the feature width is known, and logs the selected value.
+    6. Predict batch_size adapts to memory + dataframe width: it picks the biggest batch that fits ``mem_fraction`` of free memory at the assumed dtype + activation
+       overhead, clamped to ``[64, 16384]``. Without a width hint or memory probe it returns the conservative fallback (1024) -- still beats the old 64 default, won't
+       OOM 30K-feature scenarios where the user previously had to drop to 64.
 """
 
 from __future__ import annotations
@@ -82,8 +67,7 @@ class TestDataLoaderDefaultsWindows:
         assert res["prefetch_factor"] is None
 
     def test_windows_user_can_explicitly_override_workers(self) -> None:
-        """User opts in by passing num_workers > 0 -- we honour it (with the
-        associated PyTorch-required flags) but the DEFAULT path remains 0."""
+        """User opts in by passing num_workers > 0 -- we honour it (with the associated PyTorch-required flags) but the DEFAULT path remains 0."""
         res = resolve_mlp_dataloader_defaults(
             user_overrides={"num_workers": 4},
             cpu_count=32,
@@ -114,9 +98,8 @@ class TestDataLoaderDefaultsWindows:
 
 
 class TestPinMemoryEnvOverride:
-    """``MLFRAME_MLP_PIN_MEMORY`` is a global escape hatch for driver/CUDA-toolkit combos that
-    crash during CachingHostAllocator/CUDAEvent teardown when pinned memory is in play -- it must
-    win over the auto-detected default but never over an explicit per-call override."""
+    """``MLFRAME_MLP_PIN_MEMORY`` is a global escape hatch for driver/CUDA-toolkit combos that crash during CachingHostAllocator/CUDAEvent teardown when pinned memory
+    is in play -- it must win over the auto-detected default but never over an explicit per-call override."""
 
     def test_unset_returns_none(self, monkeypatch) -> None:
         """Unset env var means "no override" (auto-detect keeps deciding)."""
@@ -160,9 +143,8 @@ class TestPinMemoryEnvOverride:
 
 
 class TestDataLoaderDefaultsPosix:
-    """Lock the Linux/Mac behaviour -- now ALSO defaulting to 0 workers
-    because ``TorchDataset`` holds the full Polars frame in its closure.
-    Fork-based workers + Polars indexing breaks Arrow CoW on big frames."""
+    """Lock the Linux/Mac behaviour -- now ALSO defaulting to 0 workers because ``TorchDataset`` holds the full Polars frame in its closure. Fork-based workers +
+    Polars indexing breaks Arrow CoW on big frames."""
 
     def test_posix_num_workers_is_zero_by_default(self) -> None:
         """Same as Windows -- the Polars-frame-in-closure landmine."""
@@ -184,8 +166,7 @@ class TestDataLoaderDefaultsPosix:
         assert res["prefetch_factor"] is None
 
     def test_posix_user_can_explicitly_override_workers(self) -> None:
-        """User opts in -- we honour the value AND set the PyTorch-required
-        persistent / prefetch defaults to non-trivial values."""
+        """User opts in -- we honour the value AND set the PyTorch-required persistent / prefetch defaults to non-trivial values."""
         res = resolve_mlp_dataloader_defaults(
             user_overrides={"num_workers": 4},
             cpu_count=8,
@@ -344,15 +325,12 @@ class TestPredictBatchSize:
             available_memory_bytes=None,
             cuda_available=False,
         ) in (_PREDICT_BATCH_FALLBACK, _PREDICT_BATCH_MAX)
-        # The first form (constant) fires when psutil + torch are both
-        # unavailable to probe. On a typical dev box psutil is installed -> memory IS
-        # probed and the resolver picks the adaptive size; that path is
-        # locked by the explicit-memory tests below.
+        # The first form (constant) fires when psutil + torch are both unavailable to probe. On a typical dev box psutil is installed -> memory IS probed and the resolver
+        # picks the adaptive size; that path is locked by the explicit-memory tests below.
 
     def test_narrow_dataframe_picks_max_batch(self) -> None:
         """25 features + 8 GB free -> batch capped at 16384, not unlimited."""
-        # budget = 8e9 * 0.25 = 2e9 ; per_row = 25 * 4 * 4 = 400 ; 2e9 / 400 = 5e6
-        # clamp to max=16384.
+        # budget = 8e9 * 0.25 = 2e9 ; per_row = 25 * 4 * 4 = 400 ; 2e9 / 400 = 5e6 clamp to max=16384.
         res = resolve_mlp_predict_batch_size(
             n_features=25,
             available_memory_bytes=8_000_000_000,
@@ -366,9 +344,8 @@ class TestPredictBatchSize:
           per_row = 30000 * 4 * 4 = 480000 bytes
           budget  = 4e9 * 0.25    = 1e9
           raw     = 1e9 / 480000  = 2083
-        -> clamped within [64, 16384] = 2083.
-        Still beats the old hardcoded 64 by 30x, AND won't OOM because we
-        only use 25% of free memory (room for the model + cuda streams).
+        -> clamped within [64, 16384] = 2083. Still beats the old hardcoded 64 by 30x, AND won't OOM because we only use 25% of free memory (room for the model + cuda
+        streams).
         """
         res = resolve_mlp_predict_batch_size(
             n_features=30_000,

@@ -1,8 +1,7 @@
 """Regression: the composite wrap-pass watchdog must still check a model whose target slice is an object array.
 
-``np.isfinite`` raises on an object-dtype slice, and the old watchdog swallowed that at DEBUG, so a schema-drifted target
-(numbers stored as objects) silently switched the check off. The watchdog now casts the target to float64 once; a target
-that cannot be cast reports that the check could not run, at WARNING.
+``np.isfinite`` raises on an object-dtype slice, and the old watchdog swallowed that at DEBUG, so a schema-drifted target (numbers stored as objects) silently
+switched the check off. The watchdog now casts the target to float64 once; a target that cannot be cast reports that the check could not run, at WARNING.
 """
 
 from __future__ import annotations

@@ -1,12 +1,10 @@
 """Regression tests for audits/mrmr_audit_2026-07-16/09_error_messages_ux.md.
 
 Covers: DeprecationWarning -> UserWarning for the conflicting random_seed/random_state values;
-groups-length mismatch now raises ValueError instead of silently degrading; group_aware_mi disabled
-by non-uniform sample_weight now also emits a UserWarning (matching the groups-ignored channel);
-the int64->int16 downcast-skip warning is no longer gated behind verbose; stability_selection_method's
-error message enumerates valid options; fe_auto's enabled-generators notice is user-visible; the polars
-bridge failure warning stays high-level (detail goes to logs); transform_usability's precondition error
-is ValueError (consistent with its sibling validation), not AttributeError.
+groups-length mismatch now raises ValueError instead of silently degrading; group_aware_mi disabled by non-uniform sample_weight now also emits a UserWarning
+(matching the groups-ignored channel); the int64->int16 downcast-skip warning is no longer gated behind verbose; stability_selection_method's error message
+enumerates valid options; fe_auto's enabled-generators notice is user-visible; the polars bridge failure warning stays high-level (detail goes to logs);
+transform_usability's precondition error is ValueError (consistent with its sibling validation), not AttributeError.
 """
 from __future__ import annotations
 
@@ -18,6 +16,7 @@ import pandas as pd
 import pytest
 
 from mlframe.feature_selection.filters.mrmr import MRMR
+from tests.conftest import skip_scale_test_under_numba_disabled_jit
 
 
 def _xy(n=300, seed=0):
@@ -88,20 +87,22 @@ def test_stability_selection_method_error_lists_valid_options():
         m.fit(X, y)
 
 
+# Full default-config MRMR fits: interpreted (nightly NUMBA_DISABLE_JIT=1) they exceeded the 1800 s timeout, and the pytest-timeout kill crashed the xdist worker (INTERNALERROR).
+@skip_scale_test_under_numba_disabled_jit
 def test_fe_auto_enabled_generators_emits_userwarning(monkeypatch):
     """When fe_auto enables any generators, the notice must be a user-visible UserWarning, not log-only.
 
-    The recommender is pinned rather than hoped for. Previously the test fitted a plain fixture and looped
-    over whatever warnings happened to match, so when `recommend_fe_flags_by_rules` stopped choosing anything
-    on that fixture -- it now returns nothing at n=300, 1200 or 3000 -- the loop ran zero times and the test
-    asserted nothing at all. The notice becoming log-only, or its wording drifting past the substring, would
-    have read as a pass. Forcing one flag on makes the branch under test run every time.
+    The recommender is pinned rather than hoped for. Previously the test fitted a plain fixture and looped over whatever warnings happened to match, so when
+    `recommend_fe_flags_by_rules` stopped choosing anything on that fixture -- it now returns nothing at n=300, 1200 or 3000 -- the loop ran zero times and the test
+    asserted nothing at all. The notice becoming log-only, or its wording drifting past the substring, would have read as a pass. Forcing one flag on makes the
+    branch under test run every time.
     """
     import mlframe.feature_selection.filters.mrmr._mrmr_class as mc
 
     monkeypatch.setattr(mc, "recommend_fe_flags_by_rules", lambda X, y: {"fe_count_encoding_enable": True})
     X, y = _xy(n=300)
-    m = MRMR(verbose=0, fe_auto=True, min_features_fallback=1, fe_max_steps=1)
+    # every fe_*_enable family defaults ON since 826abd493, so the flag fe_auto should enable is switched off explicitly
+    m = MRMR(verbose=0, fe_auto=True, min_features_fallback=1, fe_max_steps=1, fe_count_encoding_enable=False)
     assert m.fe_count_encoding_enable is False, "the fixture must start with the flag OFF, or fe_auto has nothing to enable"
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")

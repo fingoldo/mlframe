@@ -138,7 +138,7 @@ def compute_target_quantile_attention(
         seed: Random seed.
         n_quantiles: Number of buckets to split y into. 10 is standard; can be lower (e.g. 4) for small N where each bucket needs enough rows for a
             stable centroid.
-        similarity: "cosine" (default, requires L2-normalised X) or "rbf" (Gaussian kernel; needs ``rbf_gamma`` or it defaults to ``1 / d``).
+        similarity: "cosine" (default; rows are normalised internally) or "rbf" (Gaussian kernel; needs ``rbf_gamma`` or it defaults to ``1 / d``).
         rbf_gamma: Gaussian kernel coefficient for ``similarity="rbf"``; None means ``1 / d``.
         standardize: RobustScaler on X before similarity computation.
         column_prefix: Prefix of the output column names.

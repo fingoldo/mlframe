@@ -24,27 +24,23 @@ _IDENT = re.compile(r"[A-Za-z_]\w*")
 
 
 def _referenced_columns(mrmr) -> set:
-    """Set of identifier tokens that appear anywhere in a fitted selector's
-    ``get_feature_names_out()`` (raw column names AND the names of source
-    columns folded into engineered features such as ``div(a,reciproc(b))``).
+    """Set of identifier tokens that appear anywhere in a fitted selector's ``get_feature_names_out()`` (raw column names AND the names of source columns folded into
+    engineered features such as ``div(a,reciproc(b))``).
 
-    Under the full-mode default a synergy like ``y=a*b`` is recovered as one
-    engineered feature with an empty raw ``support_``; this helper lets the
-    membership assertions credit ``a`` and ``b`` as "selected" because they are
-    genuinely used by the surviving engineered feature. Function-name tokens
-    (div/add/log/...) are also returned but are harmless for an
-    ``expected_feature in referenced`` check since real column names never
-    collide with the FE op vocabulary in these fixtures.
+    Under the full-mode default a synergy like ``y=a*b`` is recovered as one engineered feature with an empty raw ``support_``; this helper lets the membership
+    assertions credit ``a`` and ``b`` as "selected" because they are genuinely used by the surviving engineered feature. Function-name tokens (div/add/log/...) are
+    also returned but are harmless for an ``expected_feature in referenced`` check since real column names never collide with the FE op vocabulary in these
+    fixtures.
     """
     names = list(mrmr.get_feature_names_out())
     referenced: set = set()
     for nm in names:
         for tok in _IDENT.findall(str(nm)):
             referenced.add(tok)
-            # ``_IDENT`` can't see the ``__`` FE-suffix boundary (``_`` is a word char), so
-            # ``b__He1_He1`` matches as one token -- also credit the source-column prefix.
+            # ``_IDENT`` can't see the ``__`` FE-suffix boundary (``_`` is a word char), so ``b__He1_He1`` matches as one token -- also credit the source-column prefix.
+            # A pair column ``(b__mul__a)`` names both operands: credit every ``__``-separated part, not just the prefix.
             if "__" in tok:
-                referenced.add(tok.split("__", 1)[0])
+                referenced.update(part for part in tok.split("__") if part)
     return referenced
 
 
@@ -76,18 +72,13 @@ class TestMRMRFeatureEngineering:
             warnings.simplefilter("ignore")
             mrmr.fit(X=df, y=y)
 
-        # Re-baselined for the full-mode default (use_simple_mode=False, prewarp
-        # ON by default): on this synergy target ``y=a**2/b + log(c)*sin(d)`` the FE
-        # pipeline recovers BOTH terms as engineered features with an EMPTY raw
+        # Re-baselined for the full-mode default (use_simple_mode=False, prewarp ON by default): on this synergy target ``y=a**2/b + log(c)*sin(d)`` the FE pipeline
+        # recovers BOTH terms as engineered features with an EMPTY raw
         # ``support_`` -- measured ``div(sqr(a),abs(b))`` (== a**2/|b|) and
-        # ``mul(prewarp(c),sin(d))`` (== log(c)*sin(d) via the learned pre-warp). The
-        # old "informative feature in support_ names" check then fails despite a
-        # PERFECT recovery (all 4 informative columns folded into 2 engineered
-        # survivors, noise 'e' dropped). Credit each source column when referenced by
-        # ANY selected feature (raw or engineered), mirroring the multiplicative /
-        # additive synergy tests. Still falsifiable: if FE failed to combine the
-        # pairs neither the informative columns nor a recovery would appear, and 'e'
-        # leaking into any survivor would still trip the noise assertion.
+        # ``mul(prewarp(c),sin(d))`` (== log(c)*sin(d) via the learned pre-warp). The old "informative feature in support_ names" check then fails despite a PERFECT
+        # recovery (all 4 informative columns folded into 2 engineered survivors, noise 'e' dropped). Credit each source column when referenced by ANY selected feature
+        # (raw or engineered), mirroring the multiplicative / additive synergy tests. Still falsifiable: if FE failed to combine the pairs neither the informative columns
+        # nor a recovery would appear, and 'e' leaking into any survivor would still trip the noise assertion.
         referenced = _referenced_columns(mrmr)
 
         # Noise feature 'e' must not be referenced by any selected feature.
@@ -118,12 +109,9 @@ class TestMRMRFeatureEngineering:
             mrmr.fit(X=df, y=y)
 
         # Re-baselined for the full-mode default (use_simple_mode=False, prewarp ON):
-        # the user's ticket target ``y=a**2/b + log(c)*sin(d)`` is recovered as
-        # ENGINEERED features (e.g. div(sqr(a),abs(b)) and mul(prewarp(c),sin(d)))
-        # with an empty raw ``support_``, so 'a'/'b' live INSIDE the engineered
-        # survivors rather than in raw support_ -- the old raw-name membership check
-        # then fails despite the intended recovery. Credit a/b when referenced by any
-        # selected feature, mirroring the synergy / multiplicative / additive tests.
+        # the user's ticket target ``y=a**2/b + log(c)*sin(d)`` is recovered as ENGINEERED features (e.g. div(sqr(a),abs(b)) and mul(prewarp(c),sin(d))) with an empty raw
+        # ``support_``, so 'a'/'b' live INSIDE the engineered survivors rather than in raw support_ -- the old raw-name membership check then fails despite the intended
+        # recovery. Credit a/b when referenced by any selected feature, mirroring the synergy / multiplicative / additive tests.
         referenced = _referenced_columns(mrmr)
 
         # Check that noise is not referenced by any selected feature.
@@ -138,25 +126,19 @@ class TestMRMRFeatureEngineering:
 
             y = a**2/b + f/5 + log(c)*sin(d)     ('f' is NOT a feature -> f/5 is irreducible noise)
 
-        (NB: the shared ``feature_engineering_example_data`` fixture intentionally drops f/5, testing the
-        easier noiseless target; this test uses the real noisy one so the redundancy gate is exercised
-        under realistic conditions.) The signal must be recovered as essentially ONE fused compound that
-        carries BOTH structural halves (an a/b term AND a c/d term), with the redundancy gate dropping any
-        standalone sub-fragment -- including raw operands like 'c' whose marginal signal toward y is ~0
-        (E[log(c)*sin(d)] over d~U(0,2pi) is ~0). Catches the fragmentation regression (full compound PLUS
-        redundant siblings such as raw 'c' / mul(log(c),sin(d)) / div(sqr(a),...)).
+        (NB: the shared ``feature_engineering_example_data`` fixture intentionally drops f/5, testing the easier noiseless target; this test uses the real noisy one so
+        the redundancy gate is exercised under realistic conditions.) The signal must be recovered as essentially ONE fused compound that carries BOTH structural halves
+        (an a/b term AND a c/d term), with the redundancy gate dropping any standalone sub-fragment -- including raw operands like 'c' whose marginal signal toward y is
+        ~0 (E[log(c)*sin(d)] over d~U(0,2pi) is ~0). Catches the fragmentation regression (full compound PLUS redundant siblings such as raw 'c' / mul(log(c),sin(d)) /
+        div(sqr(a),...)).
         """
-        # n=10_000 -> 30_000 (2026-08-18): CI (Linux) deterministically diverged from local (Windows)
-        # runs at n=10_000, picking a prewarp-wrapped compound over the clean library form -- both are
-        # monotone-MI-equivalent, so the winner is decided by mi_tie_band's noise-tolerant tie-break, and
-        # a single row landing on the opposite side of a quantile-bin boundary (plausible from ~1e-15 ULP
-        # libm differences in log/sin across platforms, compounded through the pipeline) is enough to move
-        # the computed MI outside that band on one platform but not the other. Unable to validate a targeted
-        # tie-break fix without a Linux environment (none available); 3x the row count instead, following
-        # the same evidence-based lever already confirmed to fix an identical-shaped sensitivity in the
-        # sibling test_engineered_unary_binary_transform_is_continuous (a**2/b recovery sharply stabilised
-        # between n=40_000 and n=60_000) -- more rows shrink both the sampling noise AND the relative
-        # weight any single boundary-row carries in the discretised joint distribution.
+        # n=10_000 -> 30_000 (2026-08-18): CI (Linux) deterministically diverged from local (Windows) runs at n=10_000, picking a prewarp-wrapped compound over the clean
+        # library form -- both are monotone-MI-equivalent, so the winner is decided by mi_tie_band's noise-tolerant tie-break, and a single row landing on the opposite
+        # side of a quantile-bin boundary (plausible from ~1e-15 ULP libm differences in log/sin across platforms, compounded through the pipeline) is enough to move the
+        # computed MI outside that band on one platform but not the other. Unable to validate a targeted tie-break fix without a Linux environment (none available); 3x
+        # the row count instead, following the same evidence-based lever already confirmed to fix an identical-shaped sensitivity in the sibling
+        # test_engineered_unary_binary_transform_is_continuous (a**2/b recovery sharply stabilised between n=40_000 and n=60_000) -- more rows shrink both the sampling
+        # noise AND the relative weight any single boundary-row carries in the discretised joint distribution.
         rng = np.random.default_rng(42)
         n = 30_000
         a = rng.random(n) + 0.1
@@ -211,10 +193,9 @@ class TestMRMRFeatureEngineering:
         # (3) exactly one fused compound (no duplicate near-identical compounds).
         assert len(full) == 1, f"expected exactly ONE fused compound, got {len(full)}: {full}"
 
-        # (4) the compound must be the CLEAN ADDITIVE-SEPARABLE form of add(div(sqr(a),b), mul(log(c),sin(d)))
-        #     -- NOT a monotone-distorted variant. MI is monotone-invariant, so the search can pick a warped
-        #     form (log(a**2/b), double-prewarp) that is MI-equivalent but ugly + less linearly usable. The
-        #     target is ADDITIVE (a**2/b + log(c)*sin(d)), so the recovered compound must be a SIGNED SUM of
+        # (4) the compound must be the CLEAN ADDITIVE-SEPARABLE form of add(div(sqr(a),b), mul(log(c),sin(d))) -- NOT a monotone-distorted variant. MI is
+        #     monotone-invariant, so the search can pick a warped form (log(a**2/b), double-prewarp) that is MI-equivalent but ugly + less linearly usable. The target is
+        #     ADDITIVE (a**2/b + log(c)*sin(d)), so the recovered compound must be a SIGNED SUM of
         #     the two CLEAN halves. Enforce:
         compound = full[0]
         #   (4a) no learned prewarp warp anywhere -- the inner log(c)*sin(d) is library-expressible, so a
@@ -230,31 +211,32 @@ class TestMRMRFeatureEngineering:
         #   (4c) the c/d half is the CLEAN log(c)*sin(d) (no warp), and (4d) the a/b half is NOT log-wrapped
         #        (the a**2/b term must stay magnitude-carrying, not collapsed to log(a**2/b)).
         assert "log(c)" in compound and "sin(d)" in compound, f"c/d half is not the clean log(c)*sin(d): {compound}"
-        assert "sqr(a)" in compound, f"a/b half is not the clean a**2 term: {compound}"
+        #   The a/b half may be spelled several ways that are the same function on b > 0 (``div(sqr(a),b)``, ``div(abs(b),invsquared((a__div__b)))`` = |b|*b**2/a**2...
+        #   inverted = a**2/b); the winner among exact equals is a tie-break, so check the VALUE: the compound must be the clean additive signal up to sign and scale.
+        _out = mrmr.transform(df)
+        _vals = np.asarray(_out[compound] if hasattr(_out, "columns") else _out[:, names.index(compound)], dtype=np.float64)
+        _clean = a**2 / b + np.log(c) * np.sin(d)
+        _r = abs(float(np.corrcoef(_vals, _clean)[0, 1]))
+        assert _r > 0.999, f"compound is not the clean a**2/b + log(c)*sin(d) signal (|corr|={_r:.5f}): {compound}"
         for _bad in ("log(div", "log(mul", "log(neg", "log(sub", "log(add"):
             assert _bad not in compound, f"a/b half is log-distorted ({_bad}...): {compound}"
 
     # ----------------------------------------------------------------------------------------------
-    # PREWARP vs CLEAN-LIBRARY-FORM enforcement pins (2026-06-20).
-    # MI is monotone-invariant, so on a target whose structure the elementary library ALREADY expresses
-    # (e.g. log(c)*sin(d)), a learned per-operand prewarp warp is only MONOTONE-equivalent and must LOSE
-    # to the clean library form (the magnitude-carrying a**2/b is more LINEARLY usable for an additive
-    # target than log(a**2/b)). But prewarp must STILL win where it is genuinely needed -- a NON-monotone
-    # inner the library cannot express. These two pins lock both sides so the enforcement can never
-    # silently regress into either "prewarp distorts a clean recovery" or "prewarp disabled".
+    # PREWARP vs CLEAN-LIBRARY-FORM enforcement pins (2026-06-20). MI is monotone-invariant, so on a target whose structure the elementary library ALREADY expresses
+    # (e.g. log(c)*sin(d)), a learned per-operand prewarp warp is only MONOTONE-equivalent and must LOSE to the clean library form (the magnitude-carrying a**2/b is
+    # more LINEARLY usable for an additive target than log(a**2/b)). But prewarp must STILL win where it is genuinely needed -- a NON-monotone inner the library
+    # cannot express. These two pins lock both sides so the enforcement can never silently regress into either "prewarp distorts a clean recovery" or "prewarp
+    # disabled".
     # ----------------------------------------------------------------------------------------------
 
     def test_clean_library_form_preferred_over_monotone_prewarp(self):
-        """ENFORCEMENT PIN: on a target the library already expresses (y = a**2/b + f/5 + log(c)*sin(d)),
-        NO selected feature may use a learned ``prewarp`` warp -- the clean library compound
-        ``add(div(sqr(a),b), mul(log(c),sin(d)))`` is more linearly usable and must win over the
-        monotone-MI-equivalent prewarp distortion (``sub(log(div(sqr(a),neg(b))),prewarp(mul(prewarp(c),
-        sin(d))))``). Guards the exact regression the user flagged.
+        """ENFORCEMENT PIN: on a target the library already expresses (y = a**2/b + f/5 + log(c)*sin(d)), NO selected feature may use a learned ``prewarp`` warp -- the
+        clean library compound ``add(div(sqr(a),b), mul(log(c),sin(d)))`` is more linearly usable and must win over the monotone-MI-equivalent prewarp distortion
+        (``sub(log(div(sqr(a),neg(b))),prewarp(mul(prewarp(c), sin(d))))``). Guards the exact regression the user flagged.
 
-        n=10_000 -> 30_000 (2026-08-18): same platform-crossing tie-break sensitivity fix as the sibling
-        ``test_feature_engineering_example_single_compound`` above -- see that test's docstring for the
-        full mechanism (a monotone-MI-equivalent tie whose winner is decided by mi_tie_band, sensitive to
-        a single quantile-bin-boundary row flip from cross-platform libm ULP differences)."""
+        n=10_000 -> 30_000 (2026-08-18): same platform-crossing tie-break sensitivity fix as the sibling ``test_feature_engineering_example_single_compound`` above --
+        see that test's docstring for the full mechanism (a monotone-MI-equivalent tie whose winner is decided by mi_tie_band, sensitive to a single
+        quantile-bin-boundary row flip from cross-platform libm ULP differences)."""
         rng = np.random.default_rng(42)
         n = 30_000
         a = rng.random(n) + 0.1
@@ -277,10 +259,9 @@ class TestMRMRFeatureEngineering:
         )
 
     def test_prewarp_retained_on_genuine_nonmonotone_inner(self):
-        """NON-REGRESSION PIN (other side of the enforcement): on a GENUINELY non-monotone inner the
-        elementary library CANNOT express -- y = (a**3 - 2a)*(b**2 - b) -- a learned prewarp form
-        (``mul(prewarp(a),prewarp(b))``) MUST still be selected. This guards the linear-usability
-        enforcement from over-correcting into "prewarp disabled"."""
+        """NON-REGRESSION PIN (other side of the enforcement): on a GENUINELY non-monotone inner the elementary library CANNOT express -- y = (a**3 - 2a)*(b**2 - b) -- a
+        learned prewarp form (``mul(prewarp(a),prewarp(b))``) MUST still be selected. This guards the linear-usability enforcement from over-correcting into "prewarp
+        disabled"."""
         rng = np.random.default_rng(7)
         n = 20_000
         a = rng.uniform(-2, 2, n)
@@ -308,21 +289,16 @@ class TestMRMRFeatureEngineering:
             warnings.simplefilter("ignore")
             mrmr.fit(X=df, y=y)
 
-        # Re-baselined for full-mode default (use_simple_mode=False): on the
-        # multiplicative target y=a*b full mode recovers the synergy as a SINGLE
-        # engineered feature (e.g. div(a,reciproc(b)) == a*b) with an EMPTY raw
-        # ``support_``, so the old "a and b both in support_ names" check fails
-        # despite a perfect recovery. Credit both source columns when they are
-        # referenced by ANY selected feature (raw or engineered). Still
-        # falsifiable: if FE failed to combine the pair, neither a nor b would
+        # Re-baselined for full-mode default (use_simple_mode=False): on the multiplicative target y=a*b full mode recovers the synergy as a SINGLE engineered feature
+        # (e.g. div(a,reciproc(b)) == a*b) with an EMPTY raw ``support_``, so the old "a and b both in support_ names" check fails despite a perfect recovery. Credit both
+        # source columns when they are referenced by ANY selected feature (raw or engineered). Still falsifiable: if FE failed to combine the pair, neither a nor b would
         # appear in any survivor.
         referenced = _referenced_columns(mrmr)
         assert len(expected_features) > 0
         for feat in expected_features:
             assert feat in referenced, f"Feature '{feat}' should be selected (raw or engineered); names={list(mrmr.get_feature_names_out())}"
 
-        # Noise feature should ideally not be selected
-        # (though with limited permutations it might be)
+        # Noise feature should ideally not be selected (though with limited permutations it might be)
 
     def test_additive_synergy(self, additive_synergy_data):
         """Test that MRMR detects additive relationships: y = a + b."""
@@ -334,12 +310,9 @@ class TestMRMRFeatureEngineering:
             warnings.simplefilter("ignore")
             mrmr.fit(X=df, y=y)
 
-        # Re-baselined for full-mode default (use_simple_mode=False): on the
-        # additive target y=a+b full mode recovers the synergy as a SINGLE
-        # engineered feature add(a,b) with an EMPTY raw ``support_``; the old
-        # "a and b both in support_ names" check then fails despite a perfect
-        # recovery. Credit both source columns when referenced by ANY selected
-        # feature (raw or engineered). Falsifiable as above.
+        # Re-baselined for full-mode default (use_simple_mode=False): on the additive target y=a+b full mode recovers the synergy as a SINGLE engineered feature add(a,b)
+        # with an EMPTY raw ``support_``; the old "a and b both in support_ names" check then fails despite a perfect recovery. Credit both source columns when referenced
+        # by ANY selected feature (raw or engineered). Falsifiable as above.
         referenced = _referenced_columns(mrmr)
         assert len(expected_features) > 0
         for feat in expected_features:

@@ -1,9 +1,8 @@
 """biz_value test for ``feature_engineering.polars_dynamic_window_aggregate``.
 
-The win: for large panel/time-series data, computing per-entity rolling-window aggregates via polars
-``group_by_dynamic`` should be dramatically faster than the equivalent pandas ``groupby().resample()`` while
-producing the same window aggregates (verified against a hand-computable small example, since polars and
-pandas use slightly different window-boundary conventions and won't produce identical row counts).
+The win: for large panel/time-series data, computing per-entity rolling-window aggregates via polars ``group_by_dynamic`` should be dramatically faster than the
+equivalent pandas ``groupby().resample()`` while producing the same window aggregates (verified against a hand-computable small example, since polars and pandas
+use slightly different window-boundary conventions and won't produce identical row counts).
 """
 
 from __future__ import annotations
@@ -48,10 +47,9 @@ def test_biz_val_polars_dynamic_window_aggregate_beats_pandas_resample_speed():
     x = rng.normal(0, 1, n_entities * n_days)
     df = pd.DataFrame({"entity": entity_ids, "t": t, "x": x})
 
-    # perf_counter (wall-clock), NOT process_time: polars dispatches internally across its own Rust
-    # thread pool, so process_time (summing CPU-seconds across every thread) systematically inflates
-    # the polars side relative to pandas' mostly-single-threaded groupby/resample -- the wrong metric
-    # for a genuinely parallel-internal library (same class of issue as prange numba kernels).
+    # perf_counter (wall-clock), NOT process_time: polars dispatches internally across its own Rust thread pool, so process_time (summing CPU-seconds across every
+    # thread) systematically inflates the polars side relative to pandas' mostly-single-threaded groupby/resample -- the wrong metric for a genuinely
+    # parallel-internal library (same class of issue as prange numba kernels).
     def _polars_run() -> float:
         """Wall seconds of one polars dynamic-window aggregate."""
         t0 = time.perf_counter()
@@ -128,9 +126,8 @@ def test_polars_dynamic_window_aggregate_multi_window_matches_hand_computed():
 
 
 def test_biz_val_polars_dynamic_window_aggregate_multi_window_beats_per_window_loop():
-    """The win: computing K window widths via ``periods=`` should be faster than calling this function once
-    per width, because the pandas->polars conversion, datetime cast, and sort are done once and reused across
-    all widths via polars lazy evaluation + ``collect_all``, instead of being repeated K times.
+    """The win: computing K window widths via ``periods=`` should be faster than calling this function once per width, because the pandas->polars conversion, datetime
+    cast, and sort are done once and reused across all widths via polars lazy evaluation + ``collect_all``, instead of being repeated K times.
     """
     # Both arms are sub-200ms here, the shape most sensitive to a single scheduler stall landing on one arm;
     # skip outright under detected host contention rather than flake on an unmeasurable ratio.
@@ -146,15 +143,12 @@ def test_biz_val_polars_dynamic_window_aggregate_multi_window_beats_per_window_l
 
     periods = ["7d", "14d", "21d", "30d"]
 
-    # perf_counter (wall-clock), not process_time -- see the identical polars-internal-parallelism
-    # rationale above. Floor loosened 0.85 -> 0.92: on CI's shared 2-vCPU runner the per-call fixed
-    # overhead (schema resolution, lazy-plan build) that periods= amortizes across widths is a smaller
-    # fraction of a wall-clock-inflated total than on a quiet dev box, compressing the ratio -- still
-    # catches a regression that drops the shared-prep reuse entirely (which would push ratio to ~1.0+).
-    # best-of-3 (min), not single-shot: a one-off timing under CI's full-matrix contention (~20 parallel
-    # pytest shards) produced a false failure (multi=0.1499s vs loop*0.92=0.1449s, a single noisy sample);
-    # taking the min across repeats filters transient scheduler noise while a genuine regression still
-    # loses on every repeat.
+    # perf_counter (wall-clock), not process_time -- see the identical polars-internal-parallelism rationale above. Floor loosened 0.85 -> 0.92: on CI's shared 2-vCPU
+    # runner the per-call fixed overhead (schema resolution, lazy-plan build) that periods= amortizes across widths is a smaller fraction of a wall-clock-inflated
+    # total than on a quiet dev box, compressing the ratio -- still catches a regression that drops the shared-prep reuse entirely (which would push ratio to ~1.0+).
+    # best-of-3 (min), not single-shot: a one-off timing under CI's full-matrix contention (~20 parallel pytest shards) produced a false failure (multi=0.1499s vs
+    # loop*0.92=0.1449s, a single noisy sample); taking the min across repeats filters transient scheduler noise while a genuine regression still loses on every
+    # repeat.
     def _run() -> tuple[dict, float]:
         """One timed call to the periods= multi-window path; returns (result, elapsed)."""
         t0 = time.perf_counter()

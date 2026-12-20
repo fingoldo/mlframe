@@ -1,7 +1,6 @@
-"""Wiring + regression tests for the functional-utility FS selectors (ForwardSelect /
-GreedyBackwardElimination / ZeroImportancePruning / CascadeSelect), wrapped by sklearn adapters in
-``mlframe.feature_selection.functional_adapters`` and reachable from the suite via
-``FeatureSelectionConfig.use_<sel>_fs`` + a ``_build_pre_pipelines`` branch (mirrors ACE/ShapProxiedFS).
+"""Wiring + regression tests for the functional-utility FS selectors (ForwardSelect / GreedyBackwardElimination / ZeroImportancePruning / CascadeSelect), wrapped
+by sklearn adapters in ``mlframe.feature_selection.functional_adapters`` and reachable from the suite via ``FeatureSelectionConfig.use_<sel>_fs`` + a
+``_build_pre_pipelines`` branch (mirrors ACE/ShapProxiedFS).
 """
 
 from __future__ import annotations
@@ -178,11 +177,10 @@ def _make_classification_frame_with_categorical(n=200, seed=0):
     ],
 )
 def test_selector_handles_raw_categorical_column_instead_of_crashing(flag, kwargs_field, kwargs):
-    """The default ``_default_tree_estimator`` is a plain sklearn RandomForest, which raises "could not convert
-    string to float" on ANY raw string column -- caught live via a fuzz combo where ``use_forward_select_fs``
-    (default-ON in FeatureSelectionConfig) silently dropped a whole CatBoost model+weight combo from the suite
-    because its categorical columns are kept as native strings (``skip_categorical_encoding=True``). Each selector
-    must ordinal-encode non-numeric columns internally instead of crashing."""
+    """The default ``_default_tree_estimator`` is a plain sklearn RandomForest, which raises "could not convert string to float" on ANY raw string column -- caught
+    live via a fuzz combo where ``use_forward_select_fs`` (default-ON in FeatureSelectionConfig) silently dropped a whole CatBoost model+weight combo from the suite
+    because its categorical columns are kept as native strings (``skip_categorical_encoding=True``). Each selector must ordinal-encode non-numeric columns
+    internally instead of crashing."""
     names_key = {
         "use_forward_select_fs": "ForwardSelect ",
         "use_greedy_backward_elimination_fs": "GreedyBackwardElimination ",
@@ -196,9 +194,8 @@ def test_selector_handles_raw_categorical_column_instead_of_crashing(flag, kwarg
     assert set(kept) <= set(df.columns)
 
 
-# --------------------------------------------------------------------------- regression: polars frame support (2026-07-12)
-# Surfaced by the 2026-07-12 default-on flip: the suite's pre-pipeline slot is polars-native, but these
-# selectors/adapters were only ever exercised with pandas while opt-in. Two distinct bugs found:
+# --------------------------------------------------------------------------- regression: polars frame support (2026-07-12) Surfaced by the 2026-07-12 default-on
+# flip: the suite's pre-pipeline slot is polars-native, but these selectors/adapters were only ever exercised with pandas while opt-in. Two distinct bugs found:
 #   1) ``_FunctionalSelectorBase.transform`` fell through to ``np.asarray(X)[:, support]`` for any non-pandas
 #      frame, silently dropping column names/dtypes -- downstream reporting (category_discriminability) then
 #      crashed on a bare ndarray with no ``.columns``.
@@ -235,13 +232,11 @@ def test_biz_cascade_select_accepts_polars_frame():
 
 
 def test_default_config_disables_all_four_new_flags():
-    """``FeatureSelectionConfig`` leaves all four selectors unconfigured (OFF) (2026-07-19 default-flip, superseding the
-    original 2026-07-12 default-ON flip this test used to pin): each is an O(features) or O(features^2)
-    per-round CV-refit selector (ForwardSelect / GreedyBackwardElimination / ZeroImportancePruning /
-    CascadeSelect) that can run for hours with no bound on real mlframe datasets with tens of thousands of
-    candidate features, so they are opt-in per-run rather than suite-wide defaults (see the field comments
-    in ``_feature_selection_config.py`` immediately above each flag). kwargs stay None (no forced overrides)
-    until a caller opts into custom selector params."""
+    """``FeatureSelectionConfig`` leaves all four selectors unconfigured (OFF) (2026-07-19 default-flip, superseding the original 2026-07-12 default-ON flip this test
+    used to pin): each is an O(features) or O(features^2) per-round CV-refit selector (ForwardSelect / GreedyBackwardElimination / ZeroImportancePruning /
+    CascadeSelect) that can run for hours with no bound on real mlframe datasets with tens of thousands of candidate features, so they are opt-in per-run rather
+    than suite-wide defaults (see the field comments in ``_feature_selection_config.py`` immediately above each flag). kwargs stay None (no forced overrides) until
+    a caller opts into custom selector params."""
     cfg = FeatureSelectionConfig()
     for selector in ("forward_select", "greedy_backward_elimination", "zero_importance_pruning", "cascade_select"):
         assert getattr(cfg, selector) is None
@@ -249,9 +244,8 @@ def test_default_config_disables_all_four_new_flags():
 
 
 def test_build_pre_pipelines_opt_out_bit_identical_without_new_flags():
-    """``_build_pre_pipelines`` defaults every new selector kwarg to False, matching
-    ``FeatureSelectionConfig``'s own default (both OFF) -- explicitly passing all four flags False still
-    reproduces the pre-existing pipeline list/names byte-for-byte."""
+    """``_build_pre_pipelines`` defaults every new selector kwarg to False, matching ``FeatureSelectionConfig``'s own default (both OFF) -- explicitly passing all four
+    flags False still reproduces the pre-existing pipeline list/names byte-for-byte."""
     pps_before, names_before = _build(use_mrmr_fs=True, mrmr_kwargs={})
     pps_after, names_after = _build(
         use_mrmr_fs=True,

@@ -1,14 +1,12 @@
 """Guard: no Python-3.10-only annotation form may appear in the dataset package's pydantic models.
 
 pydantic v2 EVALUATES annotations at class-creation time, so a PEP-604 ``X | None`` or a bare builtin
-generic ``dict[str, X]`` inside a ``BaseModel`` raises ``TypeError`` on IMPORT under Python 3.9 - which this
-project's ``requires-python`` still allows and which CI genuinely runs. ``from __future__ import
-annotations`` does not save a ``BaseModel`` (it saves plain dataclasses, which is what makes the mistake so
+generic ``dict[str, X]`` inside a ``BaseModel`` raises ``TypeError`` on IMPORT under Python 3.9 - which this project's ``requires-python`` still allows and
+which CI genuinely runs. ``from __future__ import annotations`` does not save a ``BaseModel`` (it saves plain dataclasses, which is what makes the mistake so
 easy to make), and mypy here targets 3.10 and stays silent.
 
-This is an AST guard rather than a real 3.9 import because no 3.9 interpreter in this environment has
-pydantic and numpy installed; a real ``py -3.9 -c "import mlframe.data.datasets"`` remains the stronger
-check wherever such an interpreter exists.
+This is an AST guard rather than a real 3.9 import because no 3.9 interpreter in this environment has pydantic and numpy installed; a real ``py -3.9 -c "import
+mlframe.data.datasets"`` remains the stronger check wherever such an interpreter exists.
 """
 
 import ast
@@ -20,8 +18,7 @@ import mlframe.data.datasets as datasets_pkg
 
 _PACKAGE_DIR = Path(datasets_pkg.__file__).resolve().parent
 
-# Builtin containers whose subscripted form (``dict[str, int]``) is a syntax error to EVALUATE on 3.9,
-# even though it parses there.
+# Builtin containers whose subscripted form (``dict[str, int]``) is a syntax error to EVALUATE on 3.9, even though it parses there.
 _BARE_GENERICS = {"dict", "list", "tuple", "set", "frozenset", "type"}
 
 

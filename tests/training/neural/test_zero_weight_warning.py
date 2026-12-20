@@ -1,12 +1,8 @@
-"""F-10 regression test: ``_compute_weighted_loss`` must emit a
-once-per-LightningModule WARN on the first all-zero ``sample_weight``
-batch.
+"""F-10 regression test: ``_compute_weighted_loss`` must emit a once-per-LightningModule WARN on the first all-zero ``sample_weight`` batch.
 
-Pre-fix the safe-divide path (``raw / clamp(weight_sum, 1e-12)``)
-silently returned 0 loss + 0 gradient with no log message. A user who
-accidentally fed all-zero weights (sample_weight pipeline bug, masked
-boolean → integer overflow, etc.) saw a flat val curve with no clue
-why. F-10 adds a one-shot warning so the operator gets a signal.
+Pre-fix the safe-divide path (``raw / clamp(weight_sum, 1e-12)``) silently returned 0 loss + 0 gradient with no log message. A user who accidentally fed
+all-zero weights (sample_weight pipeline bug, masked boolean → integer overflow, etc.) saw a flat val curve with no clue why. F-10 adds a one-shot warning so
+the operator gets a signal.
 """
 
 from __future__ import annotations
@@ -43,8 +39,7 @@ def _make_module() -> MLPTorchModel:
 
 
 def test_zero_weight_batch_emits_warning(caplog):
-    """First call with all-zero ``sample_weight`` must produce a WARN
-    log record from the mlframe neural-flat logger."""
+    """First call with all-zero ``sample_weight`` must produce a WARN log record from the mlframe neural-flat logger."""
     module = _make_module()
     preds = torch.tensor([1.0, 2.0, 3.0, 4.0], requires_grad=False)
     labels = torch.tensor([1.5, 1.5, 1.5, 1.5])
@@ -79,8 +74,7 @@ def test_warning_fires_only_once(caplog):
 
 def test_nonzero_weight_does_not_warn(caplog):
     """Sanity: a normal (nonzero) weight vector must NOT trigger the
-    warning -- the F-10 fix is opt-in to the zero-weight pathology and
-    must not pollute logs for healthy fits."""
+    warning -- the F-10 fix is opt-in to the zero-weight pathology and must not pollute logs for healthy fits."""
     module = _make_module()
     preds = torch.tensor([1.0, 2.0, 3.0, 4.0])
     labels = torch.tensor([1.5, 1.5, 1.5, 1.5])
@@ -95,9 +89,7 @@ def test_nonzero_weight_does_not_warn(caplog):
 
 
 def test_warning_resets_for_fresh_module(caplog):
-    """A FRESH LightningModule should not inherit the warned-flag from a
-    sibling -- each fit gets one warning. (No reset is needed; the flag
-    lives on the instance.)"""
+    """A FRESH LightningModule should not inherit the warned-flag from a sibling -- each fit gets one warning. (No reset is needed; the flag lives on the instance.)"""
     module_a = _make_module()
     module_b = _make_module()
     preds = torch.tensor([1.0, 2.0])

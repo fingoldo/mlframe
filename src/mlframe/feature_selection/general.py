@@ -29,11 +29,10 @@ from pyutilz.benchmarking import benchmark_algos_by_runtime
 
 from mlframe.feature_selection.mi import grok_compute_mutual_information, chatgpt_compute_mutual_information, deepseek_compute_mutual_information
 
-# Statistically-calibrated MI null. ``analytic_mi_null`` returns the Miller-Madow plug-in bias floor
-# ``(Bx-1)(By-1)/(2N)`` (the permutation-null MEAN) plus a chi-square G-test p-value; it is the same
-# machinery the modern filters/mrmr path uses. Reused here rather than reimplemented so the legacy
-# ``estimate_features_relevancy`` selection driver is calibrated to a nominal significance level with a
-# genuine multiple-comparison (Benjamini-Hochberg) correction instead of ad-hoc raw-MI exceedances.
+# Statistically-calibrated MI null. ``analytic_mi_null`` returns the Miller-Madow plug-in bias floor ``(Bx-1)(By-1)/(2N)`` (the permutation-null MEAN) plus a
+# chi-square G-test p-value; it is the same machinery the modern filters/mrmr path uses. Reused here rather than reimplemented so the legacy
+# ``estimate_features_relevancy`` selection driver is calibrated to a nominal significance level with a genuine multiple-comparison (Benjamini-Hochberg)
+# correction instead of ad-hoc raw-MI exceedances.
 from mlframe.feature_selection.filters import analytic_mi_null_batch
 from mlframe.utils.gpu_sync import synchronize_gpu_if_available
 
@@ -41,9 +40,8 @@ from mlframe.utils.gpu_sync import synchronize_gpu_if_available
 def _occupied_bins(codes: np.ndarray) -> int:
     """Number of distinct non-negative integer bin codes actually occupied in ``codes``.
 
-    This is ``Bx`` / ``By`` in the Miller-Madow bias term ``(Bx-1)(By-1)/(2N)`` and the G-test degrees
-    of freedom ``(Bx-1)(By-1)``. Counting OCCUPIED (not nominal) bins is what makes the bias floor and
-    the chi-square df match the actual contingency table, exactly as ``filters/_analytic_mi_null`` does.
+    This is ``Bx`` / ``By`` in the Miller-Madow bias term ``(Bx-1)(By-1)/(2N)`` and the G-test degrees of freedom ``(Bx-1)(By-1)``. Counting OCCUPIED (not nominal)
+    bins is what makes the bias floor and the chi-square df match the actual contingency table, exactly as ``filters/_analytic_mi_null`` does.
     """
     c = np.asarray(codes)
     if c.size == 0:
@@ -112,19 +110,15 @@ def estimate_features_relevancy(
     """Computes relevancy of all features to the targets, using integer bins computed at previous step.
     Suggests for droppping columns that have no firm impact on any of the targets.
 
-    A feature is deemed to impact the target only if it passes ALL THREE of the following. The observed
-    plug-in MI is first BIAS-CORRECTED by subtracting the Miller-Madow floor ``(Bx-1)(By-1)/(2N)`` (the
-    permutation-null mean), so raw-MI positive bias no longer counts as signal:
-        1. its bias-corrected MI exceeds the permuted-target MI in (1-max_permuted_prevalence_percent)
-           (default ALL) permutations tried;
+    A feature is deemed to impact the target only if it passes ALL THREE of the following. The observed plug-in MI is first BIAS-CORRECTED by subtracting the
+    Miller-Madow floor ``(Bx-1)(By-1)/(2N)`` (the permutation-null mean), so raw-MI positive bias no longer counts as signal:
+        1. its bias-corrected MI exceeds the permuted-target MI in (1-max_permuted_prevalence_percent) (default ALL) permutations tried;
         2. its bias-corrected MI is at least ``min_mi_prevalence`` times higher than the
            ``permuted_max_mi_quantile`` (default MAXIMUM) permuted MI across all features/permutations;
-        3. it survives a Benjamini-Hochberg FDR correction (at ``fdr_alpha``) over the per-feature
-           analytic G-test p-values ``chi2.sf(2*N*MI, (Bx-1)(By-1))`` - the multiple-comparison control
-           that keeps many independent noise features from over-selecting at scale.
+        3. it survives a Benjamini-Hochberg FDR correction (at ``fdr_alpha``) over the per-feature analytic G-test p-values ``chi2.sf(2*N*MI, (Bx-1)(By-1))`` - the
+           multiple-comparison control that keeps many independent noise features from over-selecting at scale.
 
-    The bias floor and p-values reuse ``feature_selection.filters._analytic_mi_null`` (the same
-    calibrated machinery as the modern filters/mrmr path).
+    The bias floor and p-values reuse ``feature_selection.filters._analytic_mi_null`` (the same calibrated machinery as the modern filters/mrmr path).
 
     Either min_randomized_permutations or max_runtime_mins should be specified.
 
@@ -176,9 +170,8 @@ def estimate_features_relevancy(
 
     feature_columns = cs.expand_selector(bins, cs.all() - cs.by_name(target_columns))
     if not feature_columns:
-        # A bins frame containing only target columns (no candidate features) has nothing to
-        # evaluate -- len(feature_columns) is later used as a division denominator (expected
-        # permutation-count sizing); return gracefully instead of a raw ZeroDivisionError.
+        # A bins frame containing only target columns (no candidate features) has nothing to evaluate -- len(feature_columns) is later used as a division denominator
+        # (expected permutation-count sizing); return gracefully instead of a raw ZeroDivisionError.
         logger.warning("estimate_features_relevancy: no candidate feature columns found (only target_columns present); nothing to evaluate.")
         return [], original_mi_results, {}, mi_algorithms_ranking
 
@@ -228,9 +221,8 @@ def _run_target_permutations(arr: np.ndarray, target_indices: list, target_colum
 
     for _permutation_id in tqdmu(range(num_randomized_permutations), desc="Permutation", leave=leave_progressbar):
 
-        # ``arr`` aliases the caller's ``bins.to_numpy(allow_copy=True)``; shuffling ``arr[:, idx]``
-        # (a view under basic indexing) in place would leave the caller's target columns permanently
-        # scrambled. Save each target column, permute a copy in place for the MI call, restore after.
+        # ``arr`` aliases the caller's ``bins.to_numpy(allow_copy=True)``; shuffling ``arr[:, idx]`` (a view under basic indexing) in place would leave the caller's
+        # target columns permanently scrambled. Save each target column, permute a copy in place for the MI call, restore after.
         saved_targets = {idx: arr[:, idx].copy() for idx in target_indices}
         try:
             for idx in target_indices:
@@ -286,8 +278,7 @@ def _aggregate_permuted_mis_per_target(target_indices, target_columns, all_permu
         all_permuted_mis[target_name] = np.hstack(all_permuted_mis[target_name])
         current_permuted_mis[target_name] = np.vstack(current_permuted_mis[target_name])
 
-        # Guard against the edge case where hstack yields a size-0 array
-        # (e.g. single-column frames where np.delete strips the only entry).
+        # Guard against the edge case where hstack yields a size-0 array (e.g. single-column frames where np.delete strips the only entry).
         if all_permuted_mis[target_name].size == 0 or current_permuted_mis[target_name].size == 0:
             if verbose:
                 logger.info("Skipping target=%s: permuted MI array is empty after stacking.", target_name)
@@ -308,10 +299,8 @@ def _aggregate_permuted_mis_per_target(target_indices, target_columns, all_permu
             # nanmax so NaN-MI permutations don't poison the max.
             baseline_mi = np.nanmax(all_permuted_mis[target_name]) * min_mi_prevalence
         else:
-            # nanquantile so degenerate target/feature pairs
-            # (which the MI estimator emits NaN for) don't make baseline_mi
-            # NaN -> downstream `passed_permutation` comparison would
-            # evaluate inconsistently (NaN <= x is always False).
+            # nanquantile so degenerate target/feature pairs (which the MI estimator emits NaN for) don't make baseline_mi NaN -> downstream `passed_permutation` comparison
+            # would evaluate inconsistently (NaN <= x is always False).
             baseline_mi = np.nanquantile(all_permuted_mis[target_name], permuted_max_mi_quantile) * min_mi_prevalence
 
         target_features_usefulness = np.zeros(bins.shape[1], dtype=np.int32)
@@ -327,11 +316,9 @@ def _aggregate_permuted_mis_per_target(target_indices, target_columns, all_permu
         passed_baseline = (observed_mi > baseline_mi).astype(np.int32)
         target_features_usefulness = target_features_usefulness + passed_baseline
 
-        # test #3: Benjamini-Hochberg FDR control across the per-feature analytic (G-test) p-values. This
-        # is the multiple-comparison control the ad-hoc per-feature exceedance lacked: with many noise
-        # features the raw ``>=`` test admits ~``max_permuted_prevalence_percent`` false positives PER
-        # feature (over-selection at scale), whereas BH bounds the expected false-discovery FRACTION of
-        # the selected set at ``fdr_alpha``. Targets/degenerate columns get p=1.0 above and never pass.
+        # test #3: Benjamini-Hochberg FDR control across the per-feature analytic (G-test) p-values. This is the multiple-comparison control the ad-hoc per-feature
+        # exceedance lacked: with many noise features the raw ``>=`` test admits ~``max_permuted_prevalence_percent`` false positives PER feature (over-selection at
+        # scale), whereas BH bounds the expected false-discovery FRACTION of the selected set at ``fdr_alpha``. Targets/degenerate columns get p=1.0 above and never pass.
         passed_fdr = _benjamini_hochberg_reject(p_values, fdr_alpha).astype(np.int32)
         target_features_usefulness = target_features_usefulness + passed_fdr
 
@@ -401,9 +388,8 @@ def run_efs(
         if columns_to_drop:
             df = df.drop(columns_to_drop)
 
-    # Build the augmented exclusion set locally instead of ``.update()``-ing the caller's argument: ``exclude_columns``
-    # is annotated ``list`` (no ``.update``) and mutating the caller's collection in place is a surprising side effect.
-    # The augmented set is handed back via the return value.
+    # Build the augmented exclusion set locally instead of ``.update()``-ing the caller's argument: ``exclude_columns`` is annotated ``list`` (no ``.update``) and
+    # mutating the caller's collection in place is a surprising side effect. The augmented set is handed back via the return value.
     exclude_columns_out = set(exclude_columns) | set(bins.columns)
 
     clean_ram()

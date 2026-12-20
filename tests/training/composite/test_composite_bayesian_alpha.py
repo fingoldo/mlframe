@@ -1,6 +1,5 @@
-"""Tests for ``bayesian_alpha_fit_bootstrap`` (the legacy bootstrap posterior
-that pre-dates the conjugate Normal-Inverse-Gamma implementation now exposed
-as :func:`bayesian_alpha_fit`).
+"""Tests for ``bayesian_alpha_fit_bootstrap`` (the legacy bootstrap posterior that pre-dates the conjugate Normal-Inverse-Gamma implementation now exposed as
+:func:`bayesian_alpha_fit`).
 
 Bootstrap posterior for the (alpha, beta) of ``linear_residual``. Lock:
 - Mean recovers the OLS point estimate within sampling error.

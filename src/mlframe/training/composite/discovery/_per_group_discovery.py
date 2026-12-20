@@ -1,18 +1,14 @@
 """Predict-time row routing for opt-in per-group composite discovery.
 
-``CompositeTargetDiscovery.fit`` (see ``_fit.py``'s trailing block, gated on
-``config.per_group_discovery_enabled``) delegates to ``_per_group.run_per_group_discovery``
-to populate ``self.specs_by_group_: dict[group_value, list[CompositeSpec]]`` -- one
-independently-discovered spec list per group with >= ``config.per_group_min_rows`` rows,
-alongside the always-present global ``self.specs_``. Groups absent from ``specs_by_group_``
-(too few rows, or unseen at predict time) have no entry, and must fall back to ``specs_``.
+``CompositeTargetDiscovery.fit`` (see ``_fit.py``'s trailing block, gated on ``config.per_group_discovery_enabled``) delegates to
+``_per_group.run_per_group_discovery`` to populate ``self.specs_by_group_: dict[group_value, list[CompositeSpec]]`` -- one independently-discovered spec list
+per group with >= ``config.per_group_min_rows`` rows, alongside the always-present global ``self.specs_``. Groups absent from ``specs_by_group_`` (too few rows,
+or unseen at predict time) have no entry, and must fall back to ``specs_``.
 
-This module supplies the row-routing counterpart to that discovery-time split, mirroring
-``GroupedBlockStacker``'s "one submodel per group, stitched back by a row mask" pattern
-(``grouped_block_stacking.py``) but applied to composite-spec forward-transform application
-instead of a trained submodel: for a given spec NAME, resolve each row's spec instance from
-its OWN group's spec list, falling back to the global spec of that name when the row's group
-has no per-group discovery result.
+This module supplies the row-routing counterpart to that discovery-time split, mirroring ``GroupedBlockStacker``'s "one submodel per group, stitched back by a
+row mask" pattern (``grouped_block_stacking.py``) but applied to composite-spec forward-transform application instead of a trained submodel: for a given spec
+NAME, resolve each row's spec instance from its OWN group's spec list, falling back to the global spec of that name when the row's group has no per-group
+discovery result.
 """
 from __future__ import annotations
 
@@ -35,15 +31,13 @@ def route_spec_column_by_group(
     df: Any,
     spec_name: str,
 ) -> np.ndarray:
-    """Compute a single per-row T-scale column for ``spec_name``, resolving EACH row's spec of that
-    name from its OWN group's spec list (``discovery.specs_by_group_``), falling back to the global
-    ``discovery.specs_`` for rows whose group is absent from ``specs_by_group_`` (below
+    """Compute a single per-row T-scale column for ``spec_name``, resolving EACH row's spec of that name from its OWN group's spec list
+    (``discovery.specs_by_group_``), falling back to the global ``discovery.specs_`` for rows whose group is absent from ``specs_by_group_`` (below
     ``per_group_min_rows`` at fit time, or an unseen group at predict time).
 
-    Requires ``discovery.config.per_group_discovery_enabled`` and ``discovery.config.per_group_column``
-    to have been set for the fit that produced ``discovery``. Rows whose resolved spec set contains no
-    spec named ``spec_name`` (e.g. that group's own discovery converged on a different spec) get ``NaN``,
-    same convention as ``CompositeTargetDiscovery.iter_transform``.
+    Requires ``discovery.config.per_group_discovery_enabled`` and ``discovery.config.per_group_column`` to have been set for the fit that produced ``discovery``.
+    Rows whose resolved spec set contains no spec named ``spec_name`` (e.g. that group's own discovery converged on a different spec) get ``NaN``, same convention
+    as ``CompositeTargetDiscovery.iter_transform``.
     """
     from .screening import _extract_column_array
     from ..transforms import get_transform

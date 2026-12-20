@@ -263,11 +263,8 @@ def test_pysr_polars_native_support_documented():
     )
     manifest_path = os.path.normpath(manifest_path)
     if not os.path.exists(manifest_path):
-        # The audit-trail DONE_*.json manifests live under audit/**/manifests/
-        # which is gitignored (per-machine artifacts; CLAUDE.md). On fresh
-        # checkouts the file legitimately won't be there yet. Skip rather
-        # than fail -- the sensor only enforces that, IF the manifest exists,
-        # it documents the PySR-polars finding correctly.
+        # The audit-trail DONE_*.json manifests live under audit/**/manifests/ which is gitignored (per-machine artifacts; CLAUDE.md). On fresh checkouts the file
+        # legitimately won't be there yet. Skip rather than fail -- the sensor only enforces that, IF the manifest exists, it documents the PySR-polars finding correctly.
         pytest.skip(f"Wave 16B manifest not present on this checkout (audit/**/manifests/DONE_*.json is gitignored): {manifest_path}")
 
     with open(manifest_path, "rb") as fh:

@@ -1,5 +1,4 @@
-"""cProfile harness for ``signal.detect_regime_changepoints`` (default njit backend) plus an A/B against the
-``ruptures`` backend.
+"""cProfile harness for ``signal.detect_regime_changepoints`` (default njit backend) plus an A/B against the ``ruptures`` backend.
 
 Run: ``python -m mlframe.signal._benchmarks.bench_changepoint_detection``
 """
@@ -54,8 +53,7 @@ if __name__ == "__main__":
         wall = time.perf_counter() - t0
         print(f"ruptures n={n:>7,} n_regimes={n_regimes:>3} -> {wall * 1000:9.2f} ms")
 
-    # return_segment_stats is O(n_regimes) post-processing on top of the njit PELT loop -- should add
-    # negligible wall time even at large n / many regimes.
+    # return_segment_stats is O(n_regimes) post-processing on top of the njit PELT loop -- should add negligible wall time even at large n / many regimes.
     for n, n_regimes in [(5_000, 10), (50_000, 10)]:
         y = _make_series(n, n_regimes, seed=0)
         t0 = time.perf_counter()

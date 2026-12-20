@@ -1,55 +1,33 @@
-"""Adversarial selection-masking biz_val: monotone-warped duplicate survivor +
-partial time-series look-ahead leak.
+"""Adversarial selection-masking biz_val: monotone-warped duplicate survivor + partial time-series look-ahead leak.
 
-Covers two gaps the rest of the suite leaves in shadow (audit keys
-gaps_selection_masking-07 and -12):
+Covers two gaps the rest of the suite leaves in shadow (audit keys gaps_selection_masking-07 and -12):
 
-(a) MONOTONE-WARPED DUPLICATE -- which of {raw f, warp g=exp(4 f)} survives
-    redundancy elimination. Binned MI / SU are monotone-invariant, so for a
-    strictly-monotone warp the relevance AND redundancy of f and g are
-    identical up to discretization jitter; the DCD anchor choice between them
-    is a tie broken by column order. If g wins, a downstream LINEAR model loses
-    the signal f carried (g's logistic fit is far worse) and nothing else in
-    the suite would notice -- this is the raw-column analogue of the FE-side
-    MI-monotone-invariance blind spot.
+(a) MONOTONE-WARPED DUPLICATE -- which of {raw f, warp g=exp(4 f)} survives redundancy elimination. Binned MI / SU are monotone-invariant, so for a
+    strictly-monotone warp the relevance AND redundancy of f and g are identical up to discretization jitter; the DCD anchor choice between them is a tie broken by
+    column order. If g wins, a downstream LINEAR model loses the signal f carried (g's logistic fit is far worse) and nothing else in the suite would notice -- this
+    is the raw-column analogue of the FE-side MI-monotone-invariance blind spot.
 
     Measured behaviour pinned here:
-      * MRMR (dcd_enable default ON): exactly ONE of {f, g} survives, and the
-        survivor is DETERMINISTIC for a fixed column order across 5 seeds. The
-        survivor FLIPS with column order (f when f precedes g, g when g
-        precedes f) -- the MI-monotone-invariance tie. The "survivor is always
-        the linear-usable raw f regardless of order" contract is the stronger
-        guarantee a linear downstream wants; current behaviour does NOT honour
-        it (order decides), so that side is xfail(strict=False).
-      * RFECV(make_pipeline(StandardScaler, LogisticRegression),
-        n_features_selection_rule='one_se_min'): f survives, g is dropped, on
-        ALL 5 seeds -- the linear estimator ranks f far above its exp-warp g.
+      * MRMR (dcd_enable default ON): exactly ONE of {f, g} survives, and the survivor is DETERMINISTIC for a fixed column order across 5 seeds. The survivor FLIPS
+        with column order (f when f precedes g, g when g precedes f) -- the MI-monotone-invariance tie. The "survivor is always the linear-usable raw f regardless of
+        order" contract is the stronger guarantee a linear downstream wants; current behaviour does NOT honour it (order decides), so that side is xfail(strict=False).
+      * RFECV(make_pipeline(StandardScaler, LogisticRegression), n_features_selection_rule='one_se_min'): f survives, g is dropped, on ALL 5 seeds -- the linear
+        estimator ranks f far above its exp-warp g.
 
-(b) PARTIAL TIME-SERIES LEAK -- an AR(1) series s_t=ar s_{t-1}+e_t, y_t=s_t,
-    with legit lag1..lag3 and a one-step-ahead look-ahead leak lead1=s_{t+1}.
-    By AR symmetry lead1 has the SAME marginal corr with y as lag1 (~ar=0.7) --
-    above every other legit lag, below any sane direct-leak threshold (0.95).
+(b) PARTIAL TIME-SERIES LEAK -- an AR(1) series s_t=ar s_{t-1}+e_t, y_t=s_t, with legit lag1..lag3 and a one-step-ahead look-ahead leak lead1=s_{t+1}. By AR
+    symmetry lead1 has the SAME marginal corr with y as lag1 (~ar=0.7) -- above every other legit lag, below any sane direct-leak threshold (0.95).
 
     Measured behaviour pinned here:
-      * MRMR (regression): lead1 reliably appears in support across seeds. BUT
-        the layer-17 gain-ratio audit (top-leak gain / top-legit gain >= 2x,
+      * MRMR (regression): lead1 reliably appears in support across seeds. BUT the layer-17 gain-ratio audit (top-leak gain / top-legit gain >= 2x,
         which fires on a DIRECT corr~1 leak) does NOT fire on this partial leak:
-        lead1 ties lag1 in marginal MI, so the ratio lands ~0.7-1.5, never >= 2.
-        The gain-ratio detector is structurally BLIND to a partial leak that
-        does not dominate the legit features -> that side is xfail(strict=False)
-        documenting the blind spot, while "lead1 surfaced to support" is a hard
-        assertion.
-      * RFECV(RandomForestRegressor): with leakage_corr_threshold=0.6 +
-        leakage_action='exclude', lead1 is EXCLUDED on all seeds; with the
-        production default threshold (0.95) lead1 is INCLUDED on all seeds.
-        Both sides are pinned so the default's partial-leak blind spot is
-        explicit.
+        lead1 ties lag1 in marginal MI, so the ratio lands ~0.7-1.5, never >= 2. The gain-ratio detector is structurally BLIND to a partial leak that does not dominate
+        the legit features -> that side is xfail(strict=False) documenting the blind spot, while "lead1 surfaced to support" is a hard assertion.
+      * RFECV(RandomForestRegressor): with leakage_corr_threshold=0.6 + leakage_action='exclude', lead1 is EXCLUDED on all seeds; with the production default
+        threshold (0.95) lead1 is INCLUDED on all seeds. Both sides are pinned so the default's partial-leak blind spot is explicit.
 
-Per CLAUDE.md "Every new ML trick gets a biz_val synthetic test" the
-quantitative floors here are set 5-15% below measured values; per the
-real-prod-bug rule, the two structurally-failing contracts (warp survivor not
-linear-preferred; gain-ratio blind to partial leak) are written to the CORRECT
-behaviour and marked xfail(strict=False) rather than weakened.
+Per CLAUDE.md "Every new ML trick gets a biz_val synthetic test" the quantitative floors here are set 5-15% below measured values; per the real-prod-bug rule,
+the two structurally-failing contracts (warp survivor not linear-preferred; gain-ratio blind to partial leak) are written to the CORRECT behaviour and marked
+xfail(strict=False) rather than weakened.
 """
 
 from __future__ import annotations
@@ -81,10 +59,8 @@ pytestmark = pytest.mark.timeout(1800)  # untimed biz_val real-fit tier: surface
 
 
 def _make_warp_frame(n: int = 3000, seed: int = 0, n_noise: int = 5, reverse: bool = False):
-    """f ~ N(0,1); g = exp(4 f) (strictly monotone, rank-identical to f, so binned
-    MI / SU(f, y) == SU(g, y) up to discretization jitter). y = (f + 0.3 N(0,1) > 0).
-    ``reverse`` reverses the column order so g precedes f (probes order-dependence
-    of the redundancy tie-break)."""
+    """f ~ N(0,1); g = exp(4 f) (strictly monotone, rank-identical to f, so binned MI / SU(f, y) == SU(g, y) up to discretization jitter). y = (f + 0.3 N(0,1) > 0).
+    ``reverse`` reverses the column order so g precedes f (probes order-dependence of the redundancy tie-break)."""
     rng = np.random.default_rng(seed)
     f = rng.standard_normal(n)
     g = np.exp(4.0 * f)
@@ -99,9 +75,8 @@ def _make_warp_frame(n: int = 3000, seed: int = 0, n_noise: int = 5, reverse: bo
 
 
 def _make_ar1_leak_frame(n: int = 2000, seed: int = 0, n_noise: int = 5, ar: float = AR_COEF):
-    """AR(1) s_t = ar s_{t-1} + e_t with y_t = s_t. Legit features lag1..lag3
-    (past values). Leak lead1 = s_{t+1} (one-step look-ahead): by AR symmetry
-    corr(lead1, y) == corr(lag1, y) ~= ar, above lag2/lag3 and below 0.95."""
+    """AR(1) s_t = ar s_{t-1} + e_t with y_t = s_t. Legit features lag1..lag3 (past values). Leak lead1 = s_{t+1} (one-step look-ahead): by AR symmetry corr(lead1, y)
+    == corr(lag1, y) ~= ar, above lag2/lag3 and below 0.95."""
     rng = np.random.default_rng(seed)
     e = rng.standard_normal(n + 2)
     s = np.zeros(n + 2)
@@ -161,9 +136,8 @@ def _names(sel):
 
 
 def _warp_survivors(names):
-    """Raw {f, g} survivors among selected names (engineered cols like
-    'f__relu_lt...' reference f -> counted toward f's survival, mirroring
-    signal_recovery_count crediting). Returns set subset of {'f', 'g'}."""
+    """Raw {f, g} survivors among selected names (engineered cols like 'f__relu_lt...' reference f -> counted toward f's survival, mirroring signal_recovery_count
+    crediting). Returns set subset of {'f', 'g'}."""
     out = set()
     for nm in names:
         if nm == "f" or nm.startswith("f__") or "f__" in nm or nm.startswith("f_relu"):
@@ -179,11 +153,9 @@ def _warp_survivors(names):
 
 
 class TestMRMRMonotoneWarpSurvivor:
-    """For g = exp(4 f) MRMR's DCD must keep exactly ONE of {f, g} (they are a
-    rank-identical redundant pair), and the choice must be deterministic for a
-    fixed column order. The survivor flips with column order (the MI-monotone-
-    invariance tie), so 'survivor is always the linear-usable raw f' is a
-    documented limitation, not the current contract."""
+    """For g = exp(4 f) MRMR's DCD must keep exactly ONE of {f, g} (they are a rank-identical redundant pair), and the choice must be deterministic for a fixed column
+    order. The survivor flips with column order (the MI-monotone-invariance tie), so 'survivor is always the linear-usable raw f' is a documented limitation, not
+    the current contract."""
 
     @pytest.mark.slow
     @pytest.mark.parametrize("seed", WARP_SEEDS)
@@ -211,8 +183,7 @@ class TestMRMRMonotoneWarpSurvivor:
 
     @pytest.mark.slow
     def test_warp_survivor_deterministic_for_fixed_order(self):
-        """For a FIXED column order (f before g) the survivor is identical across
-        all 5 seeds -- the tie-break is deterministic, not seed-flaky."""
+        """For a FIXED column order (f before g) the survivor is identical across all 5 seeds -- the tie-break is deterministic, not seed-flaky."""
         survivors_per_seed = []
         for seed in WARP_SEEDS:
             df, y = _make_warp_frame(seed=seed, reverse=False)
@@ -229,16 +200,12 @@ class TestMRMRMonotoneWarpSurvivor:
     @pytest.mark.slow
     @pytest.mark.parametrize("seed", WARP_SEEDS)
     def test_warp_survivor_is_linear_usable_f_regardless_of_order(self, seed):
-        """The contract a linear downstream wants: whichever order f and g appear
-        in, the SURVIVOR is the linear-usable raw f (not its exp-warp g).
+        """The contract a linear downstream wants: whichever order f and g appear in, the SURVIVOR is the linear-usable raw f (not its exp-warp g).
 
-        DCD's ``warp_tiebreak_prefer_linear`` (default ON) biases the redundancy-
-        resolution choice between strictly-monotone twins toward the more linearly-
-        usable leg: at the cluster-pruning point, when the candidate about to be
-        pruned as SU-redundant with the anchor is a raw-rank-corr>=0.99 twin AND
+        DCD's ``warp_tiebreak_prefer_linear`` (default ON) biases the redundancy-resolution choice between strictly-monotone twins toward the more linearly-usable leg:
+        at the cluster-pruning point, when the candidate about to be pruned as SU-redundant with the anchor is a raw-rank-corr>=0.99 twin AND
         strictly more linearly-usable (|corr(col, rank col)|), it DISPLACES the
-        anchor. Exactly one leg is kept either way, so f survives under both column
-        orders without any risk of emptying support_."""
+        anchor. Exactly one leg is kept either way, so f survives under both column orders without any risk of emptying support_."""
         keep = []
         for reverse in (False, True):
             df, y = _make_warp_frame(seed=seed, reverse=reverse)
@@ -255,10 +222,8 @@ class TestMRMRMonotoneWarpSurvivor:
 
 
 class TestRFECVMonotoneWarpLinearPrefersRaw:
-    """A StandardScaler+LogisticRegression pipeline ranks raw f far above its
-    exp-warp g (the exp distribution makes g's standardized coefficient nearly
-    useless). RFECV trimmed to a compact set (one_se_min) must keep f and drop g
-    on every seed."""
+    """A StandardScaler+LogisticRegression pipeline ranks raw f far above its exp-warp g (the exp distribution makes g's standardized coefficient nearly useless).
+    RFECV trimmed to a compact set (one_se_min) must keep f and drop g on every seed."""
 
     @pytest.mark.slow
     @pytest.mark.parametrize("seed", WARP_SEEDS)
@@ -291,11 +256,9 @@ class TestRFECVMonotoneWarpLinearPrefersRaw:
 
 
 class TestMRMRPartialTimeSeriesLeak:
-    """lead1 = s_{t+1} is a one-step look-ahead leak with corr(lead1, y) ~= 0.7
-    (it ties lag1 by AR symmetry). MRMR's relevance ranker surfaces it to support
-    -- but the layer-17 gain-ratio audit (designed for a DIRECT corr~1 leak that
-    dominates) is structurally blind to it because lead1 does not out-gain the
-    legit lag1."""
+    """lead1 = s_{t+1} is a one-step look-ahead leak with corr(lead1, y) ~= 0.7 (it ties lag1 by AR symmetry). MRMR's relevance ranker surfaces it to support -- but
+    the layer-17 gain-ratio audit (designed for a DIRECT corr~1 leak that dominates) is structurally blind to it because lead1 does not out-gain the legit lag1.
+    """
 
     @pytest.mark.slow
     @pytest.mark.parametrize("seed", LEAK_SEEDS)
@@ -319,10 +282,8 @@ class TestMRMRPartialTimeSeriesLeak:
     @pytest.mark.slow
     @pytest.mark.parametrize("seed", LEAK_SEEDS)
     def test_gain_ratio_flags_partial_leak(self, seed):
-        """Extends the layer-17 direct-leak gain-ratio detector to a partial leak.
-        Current behaviour: the ratio lead1_gain / best_lag_gain does NOT reach the
-        2x flag threshold (lead1 ties lag1), so the audit cannot flag the partial
-        leak (recorded as a known gap)."""
+        """Extends the layer-17 direct-leak gain-ratio detector to a partial leak. Current behaviour: the ratio lead1_gain / best_lag_gain does NOT reach the 2x flag
+        threshold (lead1 ties lag1), so the audit cannot flag the partial leak (recorded as a known gap)."""
         df, y = _make_ar1_leak_frame(seed=seed)
         sel = _fit_mrmr(df, y, seed)
         names = _names(sel)
@@ -348,10 +309,8 @@ class TestMRMRPartialTimeSeriesLeak:
 
 
 class TestRFECVPartialLeakThreshold:
-    """The leakage_corr scan catches a partial leak only if the threshold is
-    tightened below the leak's correlation. Pin BOTH sides so the production
-    default's blind spot is explicit: 0.6 excludes lead1; the default 0.95 (and
-    None=disabled) keeps it."""
+    """The leakage_corr scan catches a partial leak only if the threshold is tightened below the leak's correlation. Pin BOTH sides so the production default's blind
+    spot is explicit: 0.6 excludes lead1; the default 0.95 (and None=disabled) keeps it."""
 
     @pytest.mark.slow
     @pytest.mark.parametrize("seed", LEAK_SEEDS)
@@ -368,8 +327,7 @@ class TestRFECVPartialLeakThreshold:
     @pytest.mark.slow
     @pytest.mark.parametrize("seed", LEAK_SEEDS)
     def test_default_threshold_keeps_partial_leak(self, seed):
-        """Production default leakage_corr_threshold=0.95: the partial leak's
-        corr (~0.7) is below it, so lead1 is NOT caught -- the blind spot."""
+        """Production default leakage_corr_threshold=0.95: the partial leak's corr (~0.7) is below it, so lead1 is NOT caught -- the blind spot."""
         df, y = _make_ar1_leak_frame(seed=seed)
         est = RandomForestRegressor(n_estimators=40, random_state=0)
         sel = _fit_rfecv(df, y, estimator=est, leakage_corr_threshold=0.95, leakage_action="exclude")
@@ -402,12 +360,9 @@ def _binq(x, nb: int = 10):
 
 
 class TestWarpLinearTiebreakDirect:
-    """Unit-level proof that the DCD cluster-pruning tie-break keeps the linearly-
-    usable leg of a strictly-monotone twin pair. Probes ``discover_cluster_members``
-    directly with g (the exp-warp, linear-unusable) preselected as the anchor and f
-    (the linear-usable twin) as the candidate about to be pruned -- the regime the
-    end-to-end greedy hides because its relevance-tie ordering already happens to
-    pick f first, so this is the only place the mechanism is observable in isolation.
+    """Unit-level proof that the DCD cluster-pruning tie-break keeps the linearly-usable leg of a strictly-monotone twin pair. Probes ``discover_cluster_members``
+    directly with g (the exp-warp, linear-unusable) preselected as the anchor and f (the linear-usable twin) as the candidate about to be pruned -- the regime the
+    end-to-end greedy hides because its relevance-tie ordering already happens to pick f first, so this is the only place the mechanism is observable in isolation.
     The flag-OFF side pins the legacy column-order behaviour (anchor kept)."""
 
     def _setup(self, flag, seed=0, n=3000):
@@ -450,8 +405,7 @@ class TestWarpLinearTiebreakDirect:
         assert not bool(state.pool_pruned_mask[0]) and bool(state.pool_pruned_mask[1]), f"legacy: g kept, f pruned; mask={state.pool_pruned_mask.tolist()}"
 
     def test_non_twin_does_not_fire(self):
-        """A merely-correlated (NOT monotone-twin) candidate below the rank-corr band
-        must NOT trigger the displacement even when SU clusters it -- guards against
+        """A merely-correlated (NOT monotone-twin) candidate below the rank-corr band must NOT trigger the displacement even when SU clusters it -- guards against
         over-firing on ordinary collinearity."""
         from mlframe.feature_selection.filters._dynamic_cluster_discovery import (
             make_dcd_state,
@@ -461,8 +415,7 @@ class TestWarpLinearTiebreakDirect:
         rng = np.random.default_rng(1)
         n = 3000
         a = rng.standard_normal(n)
-        # c shares enough rank structure to cluster on SU but is NOT a strict monotone
-        # twin (rank-corr < 0.99): a heavy-noise linear mix.
+        # c shares enough rank structure to cluster on SU but is NOT a strict monotone twin (rank-corr < 0.99): a heavy-noise linear mix.
         c = a + 1.2 * rng.standard_normal(n)
         fac = np.column_stack([_binq(a), _binq(c)]).astype(np.int64)
         nbins = np.array([fac[:, 0].max() + 1, fac[:, 1].max() + 1], dtype=np.int64)
@@ -487,12 +440,11 @@ class TestNeverEmptyRawSupport:
     """The never-empty guarantee: a fit that confirms any feature must expose a NON-EMPTY SELECTION
     (``get_feature_names_out()``), and ``support_`` (the RAW indices) must stay within bounds.
 
-    Contract note: when the only confirmed feature is an engineered multi-parent interaction whose raw operands are
-    ALL fully subsumed by it, the fit deliberately leaves an ENGINEERED-ONLY support (empty ``support_``) rather than
-    re-attach a raw stand-in -- _fit_impl_core.py:9756-9764 documents this with measured evidence that re-attaching
-    resurrects the dropped operands or pulls in the next pure-noise column. The engineered feature replays from the
-    raw columns present in X, so the selection is complete and usable. Hence the invariant is on the SELECTION being
-    non-empty, not on ``support_`` specifically (a borderline binning shift can flip a case into engineered-only)."""
+    Contract note: when the only confirmed feature is an engineered multi-parent interaction whose raw operands are ALL fully subsumed by it, the fit deliberately
+    leaves an ENGINEERED-ONLY support (empty ``support_``) rather than re-attach a raw stand-in -- _fit_impl_core.py:9756-9764 documents this with measured evidence
+    that re-attaching resurrects the dropped operands or pulls in the next pure-noise column. The engineered feature replays from the raw columns present in X, so
+    the selection is complete and usable. Hence the invariant is on the SELECTION being non-empty, not on ``support_`` specifically (a borderline binning shift can
+    flip a case into engineered-only)."""
 
     @pytest.mark.parametrize("nbins", [5, 10, 20])
     def test_selection_never_empty_and_support_in_bounds(self, nbins):

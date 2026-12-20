@@ -1,20 +1,16 @@
 """Blocking meta-test: ``mlframe.benchmarking`` must stay a pure SINK of the import graph.
 
-The benchmarking harness imports ``feature_selection`` (a ~10-25s cold import) and is
-research-facing code with a much looser change cadence than the production packages. A
-single inbound edge from production would (a) drag that cold-import cost into every
-consumer of the importing package, and (b) let the harness join a strongly-connected
-component it can never be refactored out of.
+The benchmarking harness imports ``feature_selection`` (a ~10-25s cold import) and is research-facing code with a much looser change cadence than the production
+packages. A single inbound edge from production would (a) drag that cold-import cost into every consumer of the importing package, and (b) let the harness join
+a strongly-connected component it can never be refactored out of.
 
-There IS an import-linter ``forbidden`` contract expressing this rule in ``pyproject.toml``,
-but it does not enforce anything: ``run-import-linter`` sits in the ``lint-advisory`` CI job
-and the local pre-commit hook is ``stages: [manual]`` -- the ``[tool.importlinter]`` section
-header says so explicitly. This module is the real gate, and it blocks on every shard.
+There IS an import-linter ``forbidden`` contract expressing this rule in ``pyproject.toml``, but it does not enforce anything: ``run-import-linter`` sits in the
+``lint-advisory`` CI job and the local pre-commit hook is ``stages: [manual]`` -- the ``[tool.importlinter]`` section header says so explicitly. This module is
+the real gate, and it blocks on every shard.
 
-Deliberately mirrors ``test_no_import_cycles.py::_internal_imports``: only TOP-LEVEL imports
-count (``ast.iter_child_nodes``, not ``ast.walk``). A lazy import inside a function body does
-not participate in the module-load dependency graph, so it neither costs cold-import time at
-package load nor forms a load-time cycle -- the same deliberate choice the cycle detector makes.
+Deliberately mirrors ``test_no_import_cycles.py::_internal_imports``: only TOP-LEVEL imports count (``ast.iter_child_nodes``, not ``ast.walk``). A lazy import
+inside a function body does not participate in the module-load dependency graph, so it neither costs cold-import time at package load nor forms a load-time
+cycle -- the same deliberate choice the cycle detector makes.
 """
 
 from __future__ import annotations
@@ -69,9 +65,8 @@ def _targets_benchmarking(name: str) -> bool:
 def _top_level_internal_imports(tree: ast.AST, current: str) -> set[str]:
     """Collect in-package module names imported by ``tree`` at TOP LEVEL only.
 
-    Mirrors ``test_no_import_cycles.py::_internal_imports``: walks ``ast.iter_child_nodes``
-    rather than ``ast.walk`` so lazy in-function imports are ignored, but descends into
-    top-level ``if`` bodies (``try:``/``if`` guarded optional imports do execute at load).
+    Mirrors ``test_no_import_cycles.py::_internal_imports``: walks ``ast.iter_child_nodes`` rather than ``ast.walk`` so lazy in-function imports are ignored, but
+    descends into top-level ``if`` bodies (``try:``/``if`` guarded optional imports do execute at load).
 
     Args:
         tree: Parsed module AST.
@@ -140,13 +135,11 @@ def _scan_for_inbound_edges() -> list[str]:
 def test_gate_audits_this_checkout_not_a_sibling_worktree() -> None:
     """``import mlframe`` must resolve inside this checkout, or every source-scanning gate is auditing other code.
 
-    Under pytest this holds because ``pythonpath = ["src"]`` puts this checkout first, so it is normally a
-    no-op. It is worth pinning anyway: several editable installs share one site-packages on this machine and
-    the most recent ``pip install -e`` wins for all of them, so a bare ``python -c "import mlframe"`` here
-    resolves to a sibling worktree. Any check run outside pytest -- a smoke import in a script, a hand-run
-    validation -- silently reads that other tree. If the ``pythonpath`` setting is ever dropped, gates keyed
-    off ``mlframe.__file__`` (``test_no_import_cycles`` among them) would start passing against code nobody
-    is editing; this assertion turns that from silent into loud.
+    Under pytest this holds because ``pythonpath = ["src"]`` puts this checkout first, so it is normally a no-op. It is worth pinning anyway: several editable
+    installs share one site-packages on this machine and the most recent ``pip install -e`` wins for all of them, so a bare ``python -c "import mlframe"`` here
+    resolves to a sibling worktree. Any check run outside pytest -- a smoke import in a script, a hand-run validation -- silently reads that other tree. If the
+    ``pythonpath`` setting is ever dropped, gates keyed off ``mlframe.__file__`` (``test_no_import_cycles`` among them) would start passing against code nobody is
+    editing; this assertion turns that from silent into loud.
     """
     assert MLFRAME_DIR.is_dir(), f"package dir not found: {MLFRAME_DIR}"
     assert IMPORTED_MLFRAME_DIR == MLFRAME_DIR, (
@@ -159,9 +152,8 @@ def test_gate_audits_this_checkout_not_a_sibling_worktree() -> None:
 def test_no_production_module_top_level_imports_benchmarking() -> None:
     """No ``src/mlframe/**`` module outside ``benchmarking/`` may top-level-import it.
 
-    Passes vacuously while the package does not exist yet -- that is the point: the gate is in
-    place BEFORE the first line of the harness lands, so the very first inbound edge fails CI
-    instead of being discovered once it is load-bearing.
+    Passes vacuously while the package does not exist yet -- that is the point: the gate is in place BEFORE the first line of the harness lands, so the very first
+    inbound edge fails CI instead of being discovered once it is load-bearing.
     """
     assert MLFRAME_DIR.is_dir(), f"package dir not found: {MLFRAME_DIR}"
     offenders = _scan_for_inbound_edges()

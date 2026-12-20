@@ -1,49 +1,33 @@
 """Feature-distribution drift report -- per-feature train/val/test shift signal.
 
-OBSERVATIONAL ONLY. The 2026-05-22 review explicitly flagged 3 weaknesses
-in any "feature drift -> auto-action" coupling:
+OBSERVATIONAL ONLY. The 2026-05-22 review explicitly flagged 3 weaknesses in any "feature drift -> auto-action" coupling:
 
-1. **There is no operator**. The mlframe suite runs autonomously; "operator
-   reads the WARN and decides" is the wrong framing for an autonomous
-   pipeline. The sensor must produce signal the SYSTEM can use, not text
-   a human will read.
+1. **There is no operator**. The mlframe suite runs autonomously; "operator reads the WARN and decides" is the wrong framing for an autonomous pipeline. The
+   sensor must produce signal the SYSTEM can use, not text a human will read.
 
-2. **Drift does NOT prove model harm.** A 5-sigma drift on a feature with
-   FI=0 is harmless; a 2-sigma drift on a feature with FI=0.8 (dominant)
-   is potentially catastrophic. Per-feature z-score alone is NOT a
-   grounded "the model will fail" signal -- pairing with feature
-   importance is required for any actionable claim, and even then it's
-   a correlation not a guarantee.
+2. **Drift does NOT prove model harm.** A 5-sigma drift on a feature with FI=0 is harmless; a 2-sigma drift on a feature with FI=0.8 (dominant) is potentially
+   catastrophic. Per-feature z-score alone is NOT a grounded "the model will fail" signal -- pairing with feature importance is required for any actionable claim,
+   and even then it's a correlation not a guarantee.
 
-3. **Feature selection runs inside per-model pre_pipeline.** MRMR / RFECV
-   drop features before the model sees them; this sensor flags features
-   the model NEVER receives. Drift on a dropped feature is observationally
-   uninteresting.
+3. **Feature selection runs inside per-model pre_pipeline.** MRMR / RFECV drop features before the model sees them; this sensor flags features the model NEVER
+   receives. Drift on a dropped feature is observationally uninteresting.
 
-So the actionable layer in the protection stack is the K=2
-ensemble catastrophic-dropout (target-aware, measures actual MAE
-divergence after training). This sensor is COMPLEMENTARY: it stamps
-per-feature drift stats into metadata for post-mortem correlation
-("the K=2 dropout fired -- here are the drift candidates that MIGHT
-explain it") and surfaces an INFO line on extreme drift (>= 10x default
-threshold) where the correlation is strong enough to log without false-
-positive risk.
+So the actionable layer in the protection stack is the K=2 ensemble catastrophic-dropout (target-aware, measures actual MAE divergence after training). This
+sensor is COMPLEMENTARY: it stamps per-feature drift stats into metadata for post-mortem correlation ("the K=2 dropout fired -- here are the drift candidates
+that MIGHT explain it") and surfaces an INFO line on extreme drift (>= 10x default threshold) where the correlation is strong enough to log without
+false-positive risk.
 
 Implementation notes
 --------------------
 - Per-numeric-feature drift = (other_mean - train_mean) / train_std (z-score).
-- We only consider numeric columns; categorical drift via PSI is a
-  separate (more expensive) pass.
-- Default threshold 3.0 sigma for the metadata stamp; INFO-log fires at
-  3.0 sigma, WARN-log only at >= 10x sigma (extreme outliers where the
-  signal is strong enough to act on independently).
-- Report stamps into ``metadata["feature_distribution_drift"]`` so
-  observability tooling can plot per-feature drift trends.
+- We only consider numeric columns; categorical drift via PSI is a separate (more expensive) pass.
+- Default threshold 3.0 sigma for the metadata stamp; INFO-log fires at 3.0 sigma, WARN-log only at >= 10x sigma (extreme outliers where the signal is strong
+  enough to act on independently).
+- Report stamps into ``metadata["feature_distribution_drift"]`` so observability tooling can plot per-feature drift trends.
 
 Public API
 ----------
-``compute_feature_distribution_drift(train_df, val_df, test_df, *,
-warn_threshold_z=3.0) -> dict``
+``compute_feature_distribution_drift(train_df, val_df, test_df, *, warn_threshold_z=3.0) -> dict``
 """
 from __future__ import annotations
 
@@ -95,7 +79,7 @@ ROBUST_MLP_OVERRIDES_UNDER_DRIFT_CLASSIFICATION: dict[str, Any] = {
 }
 """Classification counterpart to ``ROBUST_MLP_OVERRIDES_UNDER_DRIFT``.
 
-Grounded by ``profiling/bench_mlp_robustness_sweep_classification.py``:
+Grounded by ``src/mlframe/training/neural/_benchmarks/bench_mlp_robustness_sweep_classification.py``:
 4 DGPs (linear_binary / interaction_binary / sinusoidal_binary /
 linear_multiclass_3) x 48 configs x 15 seeds = 2880 trials phase-1
 + 1344 trials phase-2 = 4224 trials. Per-metric cross-DGP min-max:
@@ -128,13 +112,13 @@ drift score exceeds ``WEIGHTED_DRIFT_NEURAL_OVERRIDE_THRESHOLD``.
 
 Grounded empirically by the 2026-05-22 sweep stack:
 
-A. ``profiling/bench_mlp_robustness_sweep.py`` (1,440 sklearn-MLP trials,
+A. ``src/mlframe/training/neural/_benchmarks/bench_mlp_robustness_sweep.py`` (1,440 sklearn-MLP trials,
    LINEAR DGP). Baseline sklearn defaults (alpha=1e-4, hidden=(100,),
    activation=relu) suffered mean MLP_excess_harm = 6.455 R^2 at
    drift_z=10 (catastrophic, matches a prod-log
    collapse). Identity-activation configs reduce harm by ~10000x.
 
-B. ``profiling/bench_mlp_robustness_sweep_nonlinear.py`` (3,520 trials
+B. ``src/mlframe/training/neural/_benchmarks/bench_mlp_robustness_sweep_nonlinear.py`` (3,520 trials
    across 4 DGPs: linear / quadratic_dominant / interaction (x_dom *
    x_2) / sinusoidal (5*sin(x_dom) + 3*x_dom)). Per-trial metrics: R^2
    gap, RMSE/y_std gap, MAE/y_std gap (mlframe.metrics.core fast_*
@@ -193,7 +177,7 @@ gates (e.g. linear-shape detector for classification)".
 Per-type empirical grounding (2026-05-22):
 
   regression -> 3.0
-    Paired study ``profiling/bench_drift_fi_vs_model_harm.py``
+    Paired study ``src/mlframe/training/neural/_benchmarks/bench_drift_fi_vs_model_harm.py``
     (570 trials, 9 drift_z levels x 3 drift_target modes x 30 seeds).
     Pearson(weighted_drift_score, MLP_excess_R^2_harm) = +0.834 overall.
     At threshold=3.0: precision=1.000, recall=0.883, zero false
@@ -203,7 +187,7 @@ Per-type empirical grounding (2026-05-22):
 
   classification -> 3.0 + linear-shape gate (see
     ``CLASSIFICATION_LINEAR_SHAPE_MAX_DELTA_VS_RAW_PCT``)
-    Paired study ``profiling/bench_drift_fi_vs_model_harm_classification.py``
+    Paired study ``src/mlframe/training/neural/_benchmarks/bench_drift_fi_vs_model_harm_classification.py``
     (810 trials, 3 binary DGPs x 9 drift_z x 30 seeds).
     Pearson(weighted_drift_score, MLP_excess_logloss) overall: r=-0.101
        per-DGP: linear=+0.233  interaction=-0.227  sinusoidal=-0.041
@@ -346,10 +330,8 @@ def _col_value_counts(df: Any, col: str) -> Optional[dict[Any, int]]:
             # pandas Series.value_counts(dropna=False) keeps NaN as its own bucket; convert via list-of-tuples then dict because pandas may use NaN keys that hash inconsistently.
             try:
                 _vc = df[col].value_counts(dropna=False)
-                # .tolist() converts the int64 counts to Python ints in bulk C;
-                # the per-item ``int(v)`` dict-comp over .items() boxes each count
-                # individually (1.9x at 20 cats, 4.5x at 2000). dict(zip(...)) is
-                # bit-identical (same keys, same Python-int values).
+                # .tolist() converts the int64 counts to Python ints in bulk C; the per-item ``int(v)`` dict-comp over .items() boxes each count individually (1.9x at 20 cats,
+                # 4.5x at 2000). dict(zip(...)) is bit-identical (same keys, same Python-int values).
                 return dict(zip(_vc.index.tolist(), _vc.values.tolist()))
             except Exception as exc:
                 logger.warning("drift: pandas value_counts on col %r failed: %r", col, exc, exc_info=True)
@@ -364,9 +346,8 @@ def _col_value_counts(df: Any, col: str) -> Optional[dict[Any, int]]:
                 _val_col = _cols[0]
                 _cnt_col = _cols[1] if len(_cols) > 1 else "count"
                 _vals = _vc[_val_col].to_list()
-                # to_list() on the integer count column already yields Python
-                # ints, so the per-item int() in the dict-comp is redundant
-                # boxing; dict(zip(...)) is bit-identical and skips it.
+                # to_list() on the integer count column already yields Python ints, so the per-item int() in the dict-comp is redundant boxing; dict(zip(...)) is bit-identical
+                # and skips it.
                 _cnts = _vc[_cnt_col].to_list()
                 return dict(zip(_vals, _cnts))
             except Exception as exc:
@@ -390,14 +371,9 @@ def _compute_categorical_psi(
 
     A category that appears in val/test but is absent from train contributes a positive PSI bucket (the new-category case) -- this is the desired behaviour for shift detection, since a new categorical level is exactly the kind of silent prod failure PSI is designed to surface.
 
-    iter432 size-aware dispatcher: the per-category Python loop with
-    dict.get + math.log dominates at large cat-cardinality (linear in
-    n_cats, ~10us / cat). Above the empirical 50-cat crossover the
-    numpy-vectorised path (np.maximum + np.log + np.sum on the
-    aligned arrays) is 2-3x faster: 100 cats 116us -> 51us, 1000 cats
-    1098us -> 356us. Below 50 cats the Python loop wins because
-    np.array() construction overhead dominates (10 cats: 12us -> 21us,
-    0.58x).
+    iter432 size-aware dispatcher: the per-category Python loop with dict.get + math.log dominates at large cat-cardinality (linear in n_cats, ~10us / cat). Above
+    the empirical 50-cat crossover the numpy-vectorised path (np.maximum + np.log + np.sum on the aligned arrays) is 2-3x faster: 100 cats 116us -> 51us, 1000 cats
+    1098us -> 356us. Below 50 cats the Python loop wins because np.array() construction overhead dominates (10 cats: 12us -> 21us, 0.58x).
     """
     n_train = sum(train_counts.values())
     n_other = sum(other_counts.values())
@@ -410,11 +386,8 @@ def _compute_categorical_psi(
     floor_train = float(bin_min_count) / float(n_train) if n_train > 0 else 0.0
     floor_other = float(bin_min_count) / float(n_other) if n_other > 0 else 0.0
     if n_cats >= 50:
-        # Vectorised path: build aligned probability arrays via dict.get,
-        # apply floor and log-ratio in one numpy expression. Bit-exact to
-        # the Python loop (same dict.get semantics, same float64 math,
-        # same set-union order via list(cats) -- order doesn't matter
-        # for a sum-reduction).
+        # Vectorised path: build aligned probability arrays via dict.get, apply floor and log-ratio in one numpy expression. Bit-exact to the Python loop (same dict.get
+        # semantics, same float64 math, same set-union order via list(cats) -- order doesn't matter for a sum-reduction).
         cats_list = list(cats)
         p_t = np.maximum(
             np.array([train_counts.get(c, 0) for c in cats_list], dtype=np.float64) / n_train,
@@ -458,12 +431,10 @@ def compute_categorical_drift_psi(
         train_counts = _col_value_counts(train_df, col)
         if not train_counts:
             continue
-        # A level-wise PSI compares per-level frequencies, so it only means something when the levels hold
-        # enough rows to estimate a frequency at all. A production run reported PSI=42.666 for a column with
-        # 981_873 levels over 2.18M rows -- 2.2 rows per level, where nearly every level is a singleton and
-        # the number is sampling noise, not drift. Reporting it on the same 0.10 / 0.25 scale as a 5-level
-        # column invites acting on it. Same floor the binning uses: at least ``bin_min_count`` rows per level
-        # on average.
+        # A level-wise PSI compares per-level frequencies, so it only means something when the levels hold enough rows to estimate a frequency at all. A production run
+        # reported PSI=42.666 for a column with 981_873 levels over 2.18M rows -- 2.2 rows per level, where nearly every level is a singleton and the number is sampling
+        # noise, not drift. Reporting it on the same 0.10 / 0.25 scale as a 5-level column invites acting on it. Same floor the binning uses: at least ``bin_min_count``
+        # rows per level on average.
         _n_levels = len(train_counts)
         _rows_per_level = sum(train_counts.values()) / max(_n_levels, 1)
         if _rows_per_level < bin_min_count:
@@ -531,27 +502,21 @@ def _col_to_numpy(df: Any, col: str) -> Optional[np.ndarray]:
     return None
 
 
-# Target-invariant z-stats cache. The per-feature train/val/test z-stats +
-# categorical PSI depend ONLY on the (train, val, test) frames + feature_names +
-# threshold -- NOT on feature_importance / target_type / linear_shape. The drift
-# sensor runs once per target on the SAME filtered frames, so this artefact is
-# recomputed identically per target. We cache the cheap-to-rebuild stats keyed on
-# a content signature and recompute
-# only the per-target FI-weighted aggregate. Bounded FIFO so it never grows on a
-# 100 GB workload; a single suite's targets share one signature -> one live entry.
+# Target-invariant z-stats cache. The per-feature train/val/test z-stats + categorical PSI depend ONLY on the (train, val, test) frames + feature_names +
+# threshold -- NOT on feature_importance / target_type / linear_shape. The drift sensor runs once per target on the SAME filtered frames, so this artefact is
+# recomputed identically per target. We cache the cheap-to-rebuild stats keyed on a content signature and recompute only the per-target FI-weighted aggregate.
+# Bounded FIFO so it never grows on a 100 GB workload; a single suite's targets share one signature -> one live entry.
 _DRIFT_INVARIANT_CACHE: dict[Any, dict[str, Any]] = {}
 _DRIFT_INVARIANT_CACHE_MAX: int = 8
-# Guards the check-then-evict-then-insert sequence below: concurrent joblib(backend="threading")
-# fits racing on the compound "len() >= MAX -> pop(next(iter(...))) -> insert" sequence could
-# double-evict, or hit StopIteration from ``next(iter(...))`` on an already-emptied dict.
+# Guards the check-then-evict-then-insert sequence below: concurrent joblib(backend="threading") fits racing on the compound "len() >= MAX -> pop(next(iter(...)))
+# -> insert" sequence could double-evict, or hit StopIteration from ``next(iter(...))`` on an already-emptied dict.
 _DRIFT_INVARIANT_CACHE_LOCK = threading.Lock()
 
 
 def _full_content_key(df: Any) -> Any:
     """Digest of every value of ``df`` plus its shape, columns and dtypes (audit 28-F15).
 
-    The former 4-row point sample let two same-shape frames with different interior values share one cached drift result
-    for the life of the process.
+    The former 4-row point sample let two same-shape frames with different interior values share one cached drift result for the life of the process.
     """
     if df is None:
         return None
@@ -577,9 +542,8 @@ def _drift_invariant_cache_key(
 ) -> Optional[Any]:
     """Content signature for the target-invariant drift stats; None = uncacheable.
 
-    Reuses ``_content_fingerprint_for_cache`` (point-samples 4 rows, O(n_cols), no
-    full materialisation) so the key tracks frame CONTENT, not id() (GC recycles
-    ids; the per-target loop persists the same frame object across targets).
+    Reuses ``_content_fingerprint_for_cache`` (point-samples 4 rows, O(n_cols), no full materialisation) so the key tracks frame CONTENT, not id() (GC recycles ids;
+    the per-target loop persists the same frame object across targets).
     """
     try:
         key = (
@@ -601,30 +565,24 @@ def _compute_drift_invariant(
     train_df: Any, val_df: Any, test_df: Any,
     *, warn_threshold_z: float, feature_names: Optional[list[str]],
 ) -> dict[str, Any]:
-    """Target-invariant half of the drift report: per-feature z-stats, the drift
-    candidate list, and the categorical PSI. Depends only on the frames + names +
+    """Target-invariant half of the drift report: per-feature z-stats, the drift candidate list, and the categorical PSI. Depends only on the frames + names +
     threshold; the caller layers the per-target FI-weighted aggregate on top.
     """
     cols = _numeric_columns(train_df) if feature_names is None else feature_names
     per_feature: dict[str, dict[str, float]] = {}
     candidates: list[tuple[str, float]] = []
-    # bench-attempt-rejected 2026-05-23: tried vectorising as
-    # train_df[cols].mean() + .std(ddof=0) once per side. profiling bench
-    # bench_feature_drift_vectorize.py shows loop=170ms vec=162ms (1.05x)
-    # at 200k x K=30, and vec is SLOWER at smaller sizes (0.42x at 10k x
-    # K=10) due to pandas Series-construction overhead. Per-col numpy
-    # path stays.
+    # bench-attempt-rejected 2026-05-23: tried vectorising as train_df[cols].mean() + .std(ddof=0) once per side. profiling bench bench_feature_drift_vectorize.py
+    # shows loop=170ms vec=162ms (1.05x) at 200k x K=30, and vec is SLOWER at smaller sizes (0.42x at 10k x K=10) due to pandas Series-construction overhead. Per-col
+    # numpy path stays.
     for col in cols:
         train_vals = _col_to_numpy(train_df, col)
         if train_vals is None:
             continue
         train_vals = np.ascontiguousarray(np.asarray(train_vals, dtype=np.float64))
-        # TRAIN is typically the largest split (70-80% of rows); folding the isfinite-mask
-        # copy + separate mean/std passes into one njit pass over the raw array (instead of
-        # filtering first, then running np.mean + np.std -- 2 more full passes over the
-        # filtered copy) matters here even though the earlier bench-attempt-rejected note
-        # above found vectorising ACROSS columns not worth it -- this is a different axis
-        # (per-column single-pass fusion), not the column-wide vectorisation that was tried.
+        # TRAIN is typically the largest split (70-80% of rows); folding the isfinite-mask copy + separate mean/std passes into one njit pass over the raw array (instead
+        # of filtering first, then running np.mean + np.std -- 2 more full passes over the filtered copy) matters here even though the earlier bench-attempt-rejected note
+        # above found vectorising ACROSS columns not worth it -- this is a different axis (per-column single-pass fusion), not the column-wide vectorisation that was
+        # tried.
         _train_min, _train_max, train_mean, train_std, _train_count = _finite_min_max_std_kernel(train_vals)
         if _train_count < 2:
             continue
@@ -668,23 +626,18 @@ def _compute_drift_invariant(
         if max_abs_z > warn_threshold_z:
             candidates.append((col, max_abs_z))
     candidates.sort(key=lambda pair: -pair[1])
-    # Categorical-side PSI (target-invariant too): same train/val/test trio. A caller-supplied
-    # `feature_names` restriction is intersected with the frame's ACTUAL categorical columns (not
-    # forwarded raw) so a caller restricting compute_feature_distribution_drift to a feature subset
-    # gets that restriction honored on the categorical side too, not just the numeric z-stat side
-    # above -- forwarding the raw list would let numeric column names in `feature_names` get treated
-    # as categorical (value_counts on floats), which compute_categorical_drift_psi's own default
-    # (_categorical_columns) never does.
+    # Categorical-side PSI (target-invariant too): same train/val/test trio. A caller-supplied `feature_names` restriction is intersected with the frame's ACTUAL
+    # categorical columns (not forwarded raw) so a caller restricting compute_feature_distribution_drift to a feature subset gets that restriction honored on the
+    # categorical side too, not just the numeric z-stat side above -- forwarding the raw list would let numeric column names in `feature_names` get treated as
+    # categorical (value_counts on floats), which compute_categorical_drift_psi's own default (_categorical_columns) never does.
     if feature_names is not None:
         _cat_set = set(_categorical_columns(train_df))  # built once, not once per feature (28-F71)
         _cat_feature_names = [c for c in feature_names if c in _cat_set]
         if _cat_feature_names:
             categorical_psi = compute_categorical_drift_psi(train_df, val_df, test_df, feature_names=_cat_feature_names)
         else:
-            # compute_categorical_drift_psi treats an EMPTY feature_names list as "not provided" (its
-            # own `cols = feature_names or _categorical_columns(...)` falls back on an empty list) --
-            # short-circuit here so a restriction with zero categorical overlap stays honored as zero,
-            # not silently widened back to every categorical column.
+            # compute_categorical_drift_psi treats an EMPTY feature_names list as "not provided" (its own `cols = feature_names or _categorical_columns(...)` falls back on an
+            # empty list) -- short-circuit here so a restriction with zero categorical overlap stays honored as zero, not silently widened back to every categorical column.
             categorical_psi = {
                 "per_feature": {},
                 "drift_candidates": [],
@@ -716,41 +669,30 @@ def compute_feature_distribution_drift(
     """Compute per-feature mean drift across train / val / test.
 
     Returns a dict with:
-      - ``per_feature``: ``{col: {"train_mean", "train_std", "val_z",
-        "test_z"}}`` for each numeric feature.
-      - ``drift_candidates``: list of (col, max_abs_z) where max_abs_z
-        exceeds ``warn_threshold_z``, sorted descending.
+      - ``per_feature``: ``{col: {"train_mean", "train_std", "val_z", "test_z"}}`` for each numeric feature.
+      - ``drift_candidates``: list of (col, max_abs_z) where max_abs_z exceeds ``warn_threshold_z``, sorted descending.
       - ``weighted_drift_score``: optional importance-weighted aggregate
         = sum(|z_i| * |fi_i|) / sum(|fi_i|). Populated only when
-        ``feature_importance`` is supplied. Higher = more risk because
-        the IMPORTANT features (high FI) are drifting; a non-FI-weighted
-        high-z on irrelevant features is much less worrying.
-      - ``recommend_neural_overrides``: dict of MLP HPT overrides to apply
-        for this target when ``weighted_drift_score >=
-        WEIGHTED_DRIFT_NEURAL_OVERRIDE_THRESHOLD`` (3.0 by default), or
-        ``None`` when no override is recommended. Keys are sklearn-MLP hyperparameter
-        names (``translate_sklearn_mlp_overrides_to_mlframe_mlp_kwargs`` maps them into ``mlp_kwargs``); values are the empirically-grounded settings from the
-        2026-05-22 robustness sweep that close the Ridge-vs-MLP gap on
-        drifted data. Downstream model-selection should merge this dict
-        into the MLP config for the target (not drop the model -- drop
-        loses stacking diversity).
+        ``feature_importance`` is supplied. Higher = more risk because the IMPORTANT features (high FI) are drifting; a non-FI-weighted high-z on irrelevant features is
+        much less worrying.
+      - ``recommend_neural_overrides``: dict of MLP HPT overrides to apply for this target when ``weighted_drift_score >= WEIGHTED_DRIFT_NEURAL_OVERRIDE_THRESHOLD``
+        (3.0 by default), or ``None`` when no override is recommended. Keys are sklearn-MLP hyperparameter names
+        (``translate_sklearn_mlp_overrides_to_mlframe_mlp_kwargs`` maps them into ``mlp_kwargs``); values are the empirically-grounded settings from the 2026-05-22
+        robustness sweep that close the Ridge-vs-MLP gap on drifted data. Downstream model-selection should merge this dict into the MLP config for the target (not drop
+        the model -- drop loses stacking diversity).
       - ``threshold``: the z-threshold that fired log lines.
       - ``n_numeric_features``: count of numeric features inspected.
 
-    The function never raises on missing val/test (returns z=NaN for the
-    missing slot). Per-feature z is NaN when train_std==0 (constant
-    feature -- no drift signal can be extracted).
+    The function never raises on missing val/test (returns z=NaN for the missing slot). Per-feature z is NaN when train_std==0 (constant feature -- no drift signal
+    can be extracted).
 
     Log level depends on the magnitude AND the FI-weighted score:
       - <3 sigma: silent.
       - 3-10 sigma: INFO log (observational; per-model FS may drop these).
-      - >=10 sigma OR weighted_drift_score >= 1.0: WARN log (correlation
-        with model harm is strong enough to escalate).
+      - >=10 sigma OR weighted_drift_score >= 1.0: WARN log (correlation with model harm is strong enough to escalate).
 
-    ``feature_importance`` is an optional dict ``{col: fi}`` from any
-    reasonable source (sklearn coef_ magnitudes, mlframe FI top-K, MRMR
-    scores). Missing columns get 0 weight. The aggregate skips features
-    with NaN z (constant features).
+    ``feature_importance`` is an optional dict ``{col: fi}`` from any reasonable source (sklearn coef_ magnitudes, mlframe FI top-K, MRMR scores). Missing columns
+    get 0 weight. The aggregate skips features with NaN z (constant features).
     """
     # Target-invariant stats (per-feature z + drift candidates + categorical PSI) are cached on a content signature and reused across the per-target loop; only
     # the FI-weighted aggregate below varies per target. Cache miss / an uncacheable (embedding) frame falls back to a fresh recompute.
@@ -774,30 +716,21 @@ def compute_feature_distribution_drift(
     categorical_psi = _invariant["categorical_psi"]
     weighted_score = fi_weighted_drift_score(per_feature, feature_importance)
 
-    # Pick the target-type-appropriate override family. Regression uses
-    # ROBUST_MLP_OVERRIDES_UNDER_DRIFT (alpha=1e-4, the score-is-linear
-    # winner). Classification uses ROBUST_MLP_OVERRIDES_UNDER_DRIFT_CLASSIFICATION
-    # (alpha=1.0, the log-loss winner -- sigmoid + softmax compress small
-    # weight differences so more L2 regularization is empirically better).
-    # When target_type is not supplied (legacy callers) fall back to the
-    # regression family for back-compat.
+    # Pick the target-type-appropriate override family. Regression uses ROBUST_MLP_OVERRIDES_UNDER_DRIFT (alpha=1e-4, the score-is-linear winner). Classification uses
+    # ROBUST_MLP_OVERRIDES_UNDER_DRIFT_CLASSIFICATION (alpha=1.0, the log-loss winner -- sigmoid + softmax compress small weight differences so more L2 regularization
+    # is empirically better). When target_type is not supplied (legacy callers) fall back to the regression family for back-compat.
     _is_classification = target_type is not None and str(target_type).lower() != "regression" and "ranking" not in str(target_type).lower()
     _override_family = ROBUST_MLP_OVERRIDES_UNDER_DRIFT_CLASSIFICATION if _is_classification else ROBUST_MLP_OVERRIDES_UNDER_DRIFT
-    # Pick the target-type-grouped threshold. Regression: 3.0 (universally
-    # grounded). Classification: 3.0 BUT additionally gated by the linear-
-    # shape detector below -- interaction-rich classification targets show
-    # NEGATIVE drift/harm correlation (MLP-with-relu beats LogReg under
-    # drift) so the identity-collapse override would actively hurt.
+    # Pick the target-type-grouped threshold. Regression: 3.0 (universally grounded). Classification: 3.0 BUT additionally gated by the linear-shape detector below --
+    # interaction-rich classification targets show NEGATIVE drift/harm correlation (MLP-with-relu beats LogReg under drift) so the identity-collapse override would
+    # actively hurt.
     _per_type_threshold = WEIGHTED_DRIFT_NEURAL_OVERRIDE_THRESHOLDS.get(
         "classification" if _is_classification else "regression",
     )
-    # Shape gate: applies to classification only. ``linear_shape_delta_vs_raw_pct``
-    # comes from ``baseline_diagnostics.init_score_baseline.delta_vs_raw_pct``:
-    # the relative gap between the linear baseline (LogisticRegression on
-    # top-FI features) and the LightGBM raw metric. When abs(delta) <=
-    # CLASSIFICATION_LINEAR_SHAPE_MAX_DELTA_VS_RAW_PCT the target is
-    # linear-shape and the override is empirically safe. Outside that
-    # band (or when the signal is unavailable) the override stays off.
+    # Shape gate: applies to classification only. ``linear_shape_delta_vs_raw_pct`` comes from ``baseline_diagnostics.init_score_baseline.delta_vs_raw_pct``:
+    # the relative gap between the linear baseline (LogisticRegression on top-FI features) and the LightGBM raw metric. When abs(delta) <=
+    # CLASSIFICATION_LINEAR_SHAPE_MAX_DELTA_VS_RAW_PCT the target is linear-shape and the override is empirically safe. Outside that band (or when the signal is
+    # unavailable) the override stays off.
     _shape_gate_passes = True
     if _is_classification:
         if linear_shape_delta_vs_raw_pct is None:
@@ -815,9 +748,8 @@ def compute_feature_distribution_drift(
             _detail += f", +{len(candidates) - max_features_in_log} more"
         # WARN only when (a) extreme drift (>=10x threshold) OR
         # (b) FI-weighted score >= 1.0 (important features are drifting). The
-        # plain "drift > 3 sigma" case is INFO-only because it's not a
-        # grounded harm signal -- per-model FS may drop the feature, or it
-        # may be FI~0 and the drift is irrelevant.
+        # plain "drift > 3 sigma" case is INFO-only because it's not a grounded harm signal -- per-model FS may drop the feature, or it may be FI~0 and the drift is
+        # irrelevant.
         _max_abs_z = candidates[0][1] if candidates else 0.0
         _escalate = _max_abs_z >= 10.0 * warn_threshold_z or (weighted_score is not None and weighted_score >= 1.0)
         _level = "warning" if _escalate else "info"
@@ -831,8 +763,7 @@ def compute_feature_distribution_drift(
             "actionable target-aware protection downstream. Top drifters: %s",
             len(candidates), warn_threshold_z, _max_abs_z, _ws_str, _override_str, _detail,
         )
-    # Categorical PSI is part of the target-invariant artefact (computed once,
-    # cached on the frame signature, reused across the per-target loop).
+    # Categorical PSI is part of the target-invariant artefact (computed once, cached on the frame signature, reused across the per-target loop).
     return {
         "per_feature": per_feature,
         "drift_candidates": [(c, z) for c, z in candidates],

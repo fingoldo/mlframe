@@ -1,8 +1,7 @@
 """Regression tests for numerical-stability audit fixes (audit2_numstab).
 
 Each asserts the fixed behavior on the input regime that triggered the pre-fix bug:
-cubic-mean negative-base NaN, Pearson product-overflow collapse, and chao-shen
-bincount crash / rare-category cancellation.
+cubic-mean negative-base NaN, Pearson product-overflow collapse, and chao-shen bincount crash / rare-category cancellation.
 """
 
 import numpy as np

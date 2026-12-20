@@ -1,15 +1,12 @@
 """Timestamp / period / monotonicity helpers for ``dummy_baselines``.
 
-Split out of ``dummy_baselines.py`` to keep the parent below the 1k-line
-monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports
-the moved helpers so the orchestrator continues to call them via the same
-names.
+Split out of ``dummy_baselines.py`` to keep the parent below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; the parent re-exports the moved
+helpers so the orchestrator continues to call them via the same names.
 
 What lives here:
   - ``_normalize_timestamps`` (Any -> int64 ns ndarray normalisation)
   - ``_is_temporally_monotonic`` (per-split monotonicity gate)
-  - ``_infer_ts_step_periods`` (detect periodic structure from step
-    spacings)
+  - ``_infer_ts_step_periods`` (detect periodic structure from step spacings)
   - ``_detect_acf_periods`` (ACF-based period detection)
   - ``_resolve_ts_periods`` (per-target period resolver)
 """
@@ -44,11 +41,9 @@ def _normalize_timestamps(ts: Any) -> np.ndarray | None:
 
             ts = _coerce_ts(ts.astype(np.int64)).view("int64")
         elif ts.dtype.kind == "O":
-            # Object array: could be pd.Timestamp instances, datetime strings, OR
-            # bare numeric ints that fell into an object Series (e.g. from a
-            # df['ts'].values on a mixed-dtype frame). Sniff the first non-null
-            # element: numeric ints go through the audit unit-detector to avoid
-            # the ns-default trap; otherwise let pandas parse strings / Timestamps.
+            # Object array: could be pd.Timestamp instances, datetime strings, OR bare numeric ints that fell into an object Series (e.g. from a df['ts'].values on a
+            # mixed-dtype frame). Sniff the first non-null element: numeric ints go through the audit unit-detector to avoid the ns-default trap; otherwise let pandas parse
+            # strings / Timestamps.
             _first_non_null = next(
                 (v for v in ts if v is not None and not (isinstance(v, float) and np.isnan(v))),
                 None,
@@ -59,10 +54,8 @@ def _normalize_timestamps(ts: Any) -> np.ndarray | None:
                 # coerce returns datetime64[ns]; view-cast directly to int64 ns since epoch.
                 ts = _coerce_ts(_num).view("int64")
             else:
-                # tz_convert(None) strips tz so the .view("int64") below produces ns-since-epoch
-                # rather than ns-since-tz-offset-epoch (which the prior .astype("datetime64[ns]")
-                # could not do at all on tz-aware DatetimeIndex -- raised TypeError that the outer
-                # try/except swallowed, returning None and silently disabling temporal logic).
+                # tz_convert(None) strips tz so the .view("int64") below produces ns-since-epoch rather than ns-since-tz-offset-epoch (which the prior .astype("datetime64[ns]")
+                # could not do at all on tz-aware DatetimeIndex -- raised TypeError that the outer try/except swallowed, returning None and silently disabling temporal logic).
                 _dti = pd.to_datetime(ts, utc=True, errors="coerce")
                 _n_nat = int(pd.isna(_dti).sum())
                 if _n_nat > 0:
@@ -71,25 +64,17 @@ def _normalize_timestamps(ts: Any) -> np.ndarray | None:
                     )
                 if getattr(_dti, "tz", None) is not None:
                     _dti = _dti.tz_convert(None)
-                # Pin the datetime64 unit to ns BEFORE .view("int64"). pandas
-                # 2.x can surface DatetimeIndex.to_numpy() at us / s units on
-                # some inputs (e.g. fresh-build pandas / arrow combos) and
-                # .view("int64") reads bytes as ints whose MEANING depends on
-                # the underlying unit. Downstream callers (and the test
-                # ::test_object_array_of_pd_timestamps_still_parsed) expect
-                # ns-since-epoch; a unit mismatch silently rounds the data
-                # into the 1970-epoch garbage band.
+                # Pin the datetime64 unit to ns BEFORE .view("int64"). pandas 2.x can surface DatetimeIndex.to_numpy() at us / s units on some inputs (e.g. fresh-build pandas /
+                # arrow combos) and .view("int64") reads bytes as ints whose MEANING depends on the underlying unit. Downstream callers (and the test
+                # ::test_object_array_of_pd_timestamps_still_parsed) expect ns-since-epoch; a unit mismatch silently rounds the data into the 1970-epoch garbage band.
                 ts = _dti.to_numpy(dtype="datetime64[ns]").view("int64")
         # Else assume already numeric (epoch ints, floats).
         return np.asarray(ts)
     except (TypeError, ValueError, AttributeError, pd.errors.OutOfBoundsDatetime) as _exc:
-        # Narrow swallow: only the failures we expect from malformed timestamp input
-        # (unsupported dtype, unparseable strings, out-of-range datetime, missing
-        # to_numpy attribute). Anything else (MemoryError, KeyboardInterrupt, our own
-        # bugs) propagates so the operator notices. Pre-fix this caught bare Exception
-        # and silently disabled every downstream temporal-monotonicity check with no
-        # log line; the next call to _is_temporally_monotonic then defaulted to
-        # "no temporal structure" without anyone knowing why.
+        # Narrow swallow: only the failures we expect from malformed timestamp input (unsupported dtype, unparseable strings, out-of-range datetime, missing to_numpy
+        # attribute). Anything else (MemoryError, KeyboardInterrupt, our own bugs) propagates so the operator notices. Pre-fix this caught bare Exception and silently
+        # disabled every downstream temporal-monotonicity check with no log line; the next call to _is_temporally_monotonic then defaulted to "no temporal structure"
+        # without anyone knowing why.
         logger.warning(
             "_normalize_timestamps: ts coercion failed (%s: %s); temporal-monotonicity "
             "checks for this split will be skipped. Inspect the ts column dtype/values.",
@@ -142,22 +127,19 @@ def _infer_ts_step_periods(ts_train: np.ndarray) -> tuple[str, list[int]]:
 def _detect_acf_periods(y_train: np.ndarray, n_train: int, random_state: int = 42) -> list[int]:
     """ACF-based period detection (differencing + stratified sample).
 
-    ACF of first-differenced y_train via mlframe's own FFT estimator (``reporting.charts.acf_fft``: demeaned,
-    biased 1/n, i.e. the statsmodels ``acf(fft=True)`` default -- numerically equal, pinned by a test). It used
-    statsmodels, whose import broke under pandas 3 with a TypeError that the ``except ImportError`` guard did not
-    catch; a numpy-only estimator cannot be broken by any pandas/statsmodels version pairing.
-    Returns top-2 peaks above 2/sqrt(n) threshold, filtered to ``2 <= P <= n_train // 4``.
+    ACF of first-differenced y_train via mlframe's own FFT estimator (``reporting.charts.acf_fft``: demeaned, biased 1/n, i.e. the statsmodels ``acf(fft=True)``
+    default -- numerically equal, pinned by a test). It used statsmodels, whose import broke under pandas 3 with a TypeError that the ``except ImportError`` guard
+    did not catch; a numpy-only estimator cannot be broken by any pandas/statsmodels version pairing. Returns top-2 peaks above 2/sqrt(n) threshold, filtered to ``2
+    <= P <= n_train // 4``.
 
-    ``random_state`` (default 42, preserving the prior hardcoded behavior when the caller doesn't thread
-    ``config.random_state`` through) seeds the stratified-window sampling used when ``n_train > 50_000`` --
-    without it, two suite runs configured with different seeds always sampled the identical ACF windows,
-    silently ignoring the caller's own reproducibility knob.
+    ``random_state`` (default 42, preserving the prior hardcoded behavior when the caller doesn't thread ``config.random_state`` through) seeds the
+    stratified-window sampling used when ``n_train > 50_000`` -- without it, two suite runs configured with different seeds always sampled the identical ACF
+    windows, silently ignoring the caller's own reproducibility knob.
     """
     from mlframe.reporting.charts import acf_fft
 
-    # Stratified sample: for very large n_train, take a
-    # uniform-random sample of contiguous-windowed sub-segments
-    # (preserves local autocorrelation). Cap at 50000 rows for ACF.
+    # Stratified sample: for very large n_train, take a uniform-random sample of contiguous-windowed sub-segments (preserves local autocorrelation). Cap at 50000 rows
+    # for ACF.
     if n_train > 50_000:
         rng = np.random.default_rng(random_state)
         # Take 5 contiguous windows of 10000 rows each, randomly placed.
@@ -170,8 +152,7 @@ def _detect_acf_periods(y_train: np.ndarray, n_train: int, random_state: int = 4
     else:
         y_sample = y_train
 
-    # First-differenced series: removes linear trend so
-    # ACF peaks reflect seasonality, not trend.
+    # First-differenced series: removes linear trend so ACF peaks reflect seasonality, not trend.
     if len(y_sample) < 30:
         return []
     try:

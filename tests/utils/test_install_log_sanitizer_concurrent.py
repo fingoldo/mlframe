@@ -27,3 +27,4 @@ def test_concurrent_install_returns_true_exactly_once():
     finally:
         uninstall_log_sanitizer()
         assert logging.getLogRecordFactory() is not None
+        install_log_sanitizer()  # importing mlframe installs it for the whole process; later tests in this worker rely on that

@@ -1,24 +1,20 @@
 """``GroupedBlockStacker``: one OOF submodel per redundant/correlated feature block, stacked by a meta-model.
 
 Source: Santander Value Prediction 2nd place -- "fit one model for each group of features [113 groups of 40],
-but only for rows that have at least one nonzero element [in that group]... stacked all 113 out-of-fold
-predictions and ran a second level fit." A production analog: sensor arrays / repeated measurement blocks
-where each block is individually informative but many rows have a whole block missing/degenerate (a sensor
-offline, a measurement type not collected for that entity), so a single global model wastes rows where any
-one feature is invalid, while per-block submodels each use every row where THEIR OWN block is valid.
+but only for rows that have at least one nonzero element [in that group]... stacked all 113 out-of-fold predictions and ran a second level fit." A production
+analog: sensor arrays / repeated measurement blocks where each block is individually informative but many rows have a whole block missing/degenerate (a sensor
+offline, a measurement type not collected for that entity), so a single global model wastes rows where any one feature is invalid, while per-block submodels
+each use every row where THEIR OWN block is valid.
 
-Feature-group source: mlframe's DCD (Dynamic Cluster Discovery, `feature_selection.filters
-._dynamic_cluster_discovery`) already detects correlated/redundant feature groups during MRMR's greedy
-selection loop, exposed post-fit via ``MRMR.dcd_["cluster_anchors_names"]`` (anchor column name -> list of
-member column names). This class does NOT reach into DCD's internals directly (that machinery is tightly
-coupled to MRMR's live greedy-selection state, not something to import into an unrelated meta-estimator) --
-instead it takes a plain ``{group_name: [column_names]}`` mapping as input, which a caller can populate FROM
-``dcd_summary(...)["cluster_anchors_names"]`` after an MRMR fit, or from any domain-known grouping (e.g. a
-known sensor-array layout). This keeps the two systems decoupled while still directly serving the idea's ask.
+Feature-group source: mlframe's DCD (Dynamic Cluster Discovery, `feature_selection.filters ._dynamic_cluster_discovery`) already detects correlated/redundant
+feature groups during MRMR's greedy selection loop, exposed post-fit via ``MRMR.dcd_["cluster_anchors_names"]`` (anchor column name -> list of member column
+names). This class does NOT reach into DCD's internals directly (that machinery is tightly coupled to MRMR's live greedy-selection state, not something to
+import into an unrelated meta-estimator) -- instead it takes a plain ``{group_name: [column_names]}`` mapping as input, which a caller can populate FROM
+``dcd_summary(...)["cluster_anchors_names"]`` after an MRMR fit, or from any domain-known grouping (e.g. a known sensor-array layout). This keeps the two
+systems decoupled while still directly serving the idea's ask.
 
-Reuses :func:`mlframe.training.composite.ensemble.feature_stacking.composite_oof_predictions` as the
-leakage-safe OOF engine per group (restricted to that group's valid rows), rather than reimplementing K-fold
-OOF plumbing.
+Reuses :func:`mlframe.training.composite.ensemble.feature_stacking.composite_oof_predictions` as the leakage-safe OOF engine per group (restricted to that
+group's valid rows), rather than reimplementing K-fold OOF plumbing.
 """
 from __future__ import annotations
 
@@ -51,9 +47,8 @@ def _discover_feature_groups(X: Any, y_arr: np.ndarray, corr_threshold: float) -
     Ranks columns by ``|corr(column, y)|`` (best-first, same ordering convention as an importance
     ranking), then greedily clusters them by pairwise ``|corr(col_i, col_j)| >= corr_threshold`` via
     :func:`mlframe.feature_selection.varying_size_top_k_subsets._cluster_anchors` -- the same
-    self-contained anchor-greedy rule DCD uses internally, reused here rather than reimplemented since
-    it already exists as a free function with no fitted-MRMR dependency (see that module's docstring).
-    A cluster of mutually-correlated columns is exactly a "redundant feature block" in this class's sense.
+    self-contained anchor-greedy rule DCD uses internally, reused here rather than reimplemented since it already exists as a free function with no fitted-MRMR
+    dependency (see that module's docstring). A cluster of mutually-correlated columns is exactly a "redundant feature block" in this class's sense.
     """
     if isinstance(X, pd.DataFrame):
         columns: list = list(X.columns)
@@ -103,26 +98,22 @@ class GroupedBlockStacker(RegressorMixin, BaseEstimator):
     Parameters
     ----------
     feature_groups
-        ``{group_name: [column names or indices]}`` -- one submodel is fit per group, using only that
-        group's columns. Typically sourced from DCD's ``cluster_anchors_names`` after an MRMR fit (see
-        module docstring), but any grouping works. ``None`` when ``auto_discover_blocks=True``.
+        ``{group_name: [column names or indices]}`` -- one submodel is fit per group, using only that group's columns. Typically sourced from DCD's
+        ``cluster_anchors_names`` after an MRMR fit (see module docstring), but any grouping works. ``None`` when ``auto_discover_blocks=True``.
     auto_discover_blocks
         Opt-in (default ``False``, prior default behavior unchanged). When ``True``, ``feature_groups``
         must be left ``None`` (or empty) -- blocks are discovered automatically at fit time by ranking
         columns by ``|corr(column, y)|`` and greedily clustering by pairwise ``|corr| >= block_corr_threshold``
-        (see :func:`_discover_feature_groups`). Use this when the caller has no pre-defined feature
-        grouping (no prior MRMR/DCD fit, no domain-known layout) but the feature matrix still contains
-        genuinely correlated blocks worth splitting into per-block submodels.
+        (see :func:`_discover_feature_groups`). Use this when the caller has no pre-defined feature grouping (no prior MRMR/DCD fit, no domain-known layout) but the
+        feature matrix still contains genuinely correlated blocks worth splitting into per-block submodels.
     block_corr_threshold
         Pairwise ``|Pearson corr|`` threshold for automatic block discovery (only used when
         ``auto_discover_blocks=True``). Higher = fewer, larger blocks.
     submodel_factory
-        Zero-arg callable returning a fresh unfitted estimator, used for EVERY group (clone-per-group via a
-        fresh factory call, not ``sklearn.clone`` of a single shared prototype, so each group's model is
-        fully independent).
+        Zero-arg callable returning a fresh unfitted estimator, used for EVERY group (clone-per-group via a fresh factory call, not ``sklearn.clone`` of a single shared
+        prototype, so each group's model is fully independent).
     meta_estimator
-        sklearn-compatible estimator prototype trained on the stacked per-group OOF prediction columns.
-        Cloned at fit time.
+        sklearn-compatible estimator prototype trained on the stacked per-group OOF prediction columns. Cloned at fit time.
     valid_row_predicate
         ``callable(X_group_array) -> (n,) bool array``. Defaults to :func:`_default_valid_row_mask` (at
         least one nonzero finite value in the group), matching the source technique exactly.
@@ -141,9 +132,8 @@ class GroupedBlockStacker(RegressorMixin, BaseEstimator):
     group_fill_values_
         ``{group_name: fallback meta-feature value for invalid rows}``.
     feature_groups_
-        The groups actually used to fit -- equal to ``feature_groups`` when supplied manually, or the
-        automatically-discovered mapping (``{"auto_<anchor>": [members]}``) when
-        ``auto_discover_blocks=True``. ``predict()`` always uses this fitted attribute.
+        The groups actually used to fit -- equal to ``feature_groups`` when supplied manually, or the automatically-discovered mapping (``{"auto_<anchor>":
+        [members]}``) when ``auto_discover_blocks=True``. ``predict()`` always uses this fitted attribute.
     """
 
     def __init__(
@@ -203,9 +193,8 @@ class GroupedBlockStacker(RegressorMixin, BaseEstimator):
 
             # sample_weight (full length n, aligned to y_arr) sliced to this group's valid rows -- matches
             # this cluster's own established pattern (segment_routed.py / count_weighted_blend.py):
-            # composite_oof_predictions further slices it PER FOLD internally. Previously dropped entirely
-            # for both the per-group OOF call and the full-data refit, so only the meta-model ever honored
-            # a caller-supplied sample_weight.
+            # composite_oof_predictions further slices it PER FOLD internally. Previously dropped entirely for both the per-group OOF call and the full-data refit, so only
+            # the meta-model ever honored a caller-supplied sample_weight.
             sw_group_valid = sample_weight[valid_mask] if sample_weight is not None else None
             oof_col = np.full(n, np.nan, dtype=np.float64)
             if valid_mask.sum() >= max(2, self.n_splits):

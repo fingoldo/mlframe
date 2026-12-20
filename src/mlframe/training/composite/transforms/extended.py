@@ -3,8 +3,7 @@
 Six bivariate transforms + two multi-base transforms. All shipped
 2026-05-26 to plug specific failure modes observed in production:
 
-* ``asinh_residual``: ``logratio`` requires strictly positive base;
-  many bivariate features (derivatives, distances, lag-deltas) can
+* ``asinh_residual``: ``logratio`` requires strictly positive base; many bivariate features (derivatives, distances, lag-deltas) can
   be negative. asinh-residual is log-like for ``|base| >> 1``,
   linear for ``|base| < 1``, and works on signed bases.
 
@@ -12,31 +11,22 @@ Six bivariate transforms + two multi-base transforms. All shipped
   centered_ratio shifts base by a learned offset so ``(base + c) > 0``
   on train, expanding the domain.
 
-* ``polynomial_residual_deg2``: ``linear_residual`` misses curvature;
-  this adds a quadratic term ``T = y - alpha1*base - alpha2*base^2 - beta``.
+* ``polynomial_residual_deg2``: ``linear_residual`` misses curvature; this adds a quadratic term ``T = y - alpha1*base - alpha2*base^2 - beta``.
 
-* ``rank_residual``: distribution-free monotone residual. Heavy-tail
-  targets where Yeo-Johnson doesn't fully whiten still respond to
-  rank-space ridge. Inverse uses train rank-to-value lookup.
+* ``rank_residual``: distribution-free monotone residual. Heavy-tail targets where Yeo-Johnson doesn't fully whiten still respond to rank-space ridge. Inverse
+  uses train rank-to-value lookup.
 
-* ``smoothing_spline_residual``: generalises ``monotonic_residual``
-  to arbitrary smooth (non-monotone) dependence. Scipy's
-  UnivariateSpline does heavy lifting.
+* ``smoothing_spline_residual``: generalises ``monotonic_residual`` to arbitrary smooth (non-monotone) dependence. Scipy's UnivariateSpline does heavy lifting.
 
-* ``reciprocal_residual``: ``T = 1/y - 1/base``. Niche but useful
-  when y has multiplicative jump dynamics.
+* ``reciprocal_residual``: ``T = 1/y - 1/base``. Niche but useful when y has multiplicative jump dynamics.
 
-* ``geometric_mean_residual`` (multi-base): ``T = y / geomean(bases)``.
-  Multi-base multiplicative variant of ``ratio``.
+* ``geometric_mean_residual`` (multi-base): ``T = y / geomean(bases)``. Multi-base multiplicative variant of ``ratio``.
 
-* ``pairwise_interaction_residual`` (multi-base): ``T = y - alpha *
-  prod(bases) - beta``. Bilinear/trilinear residual; catches
-  interaction terms that linear_residual_multi (additive) misses.
+* ``pairwise_interaction_residual`` (multi-base): ``T = y - alpha * prod(bases) - beta``. Bilinear/trilinear residual; catches interaction terms that
+  linear_residual_multi (additive) misses.
 
-Numba/cupy bench summary (2026-05-26): all 8 transforms are
-element-wise numpy or scipy-C-backed. JIT warm-up cost (~1-5s)
-exceeds the per-call benefit at discovery scales (~50-150 calls per
-transform per target). Numpy is correct here.
+Numba/cupy bench summary (2026-05-26): all 8 transforms are element-wise numpy or scipy-C-backed. JIT warm-up cost (~1-5s) exceeds the per-call benefit at
+discovery scales (~50-150 calls per transform per target). Numpy is correct here.
 
 # bench-attempt-rejected (2026-05-26, asinh_residual + reciprocal_residual):
 # numba @njit of forward/inverse: 1.2x speedup at n=1M warm, but
@@ -73,8 +63,7 @@ _SPLINE_DEFAULT_S_MULT: float = 1.0  # smoothing = m * var_noise * s_mult (scipy
 # ============================================================
 # arcsinh(x) = log(x + sqrt(x^2 + 1)). Defined on all real numbers,
 # log-like for |x| >> 1, linear for |x| << 1. The bivariate residual
-# T = arcsinh(y) - alpha * arcsinh(base) generalises logratio to
-# signed bases. Fitted alpha = OLS on train.
+# T = arcsinh(y) - alpha * arcsinh(base) generalises logratio to signed bases. Fitted alpha = OLS on train.
 
 def asinh_scale(x: np.ndarray) -> Any:
     """The unit arcsinh is taken in: median |x| per column (then the std, then 1.0), so the transform has one shape at every scale.
@@ -144,8 +133,7 @@ _asinh_residual_domain: Callable[[Optional[np.ndarray], np.ndarray], np.ndarray]
 # ============================================================
 # 2. centered_ratio: T = y / (base + c)
 # ============================================================
-# Extension of ratio to signed bases. ``c`` is fitted at train-time
-# so (base + c) is strictly positive on train (subject to eps floor).
+# Extension of ratio to signed bases. ``c`` is fitted at train-time so (base + c) is strictly positive on train (subject to eps floor).
 
 def _centered_ratio_fit(
     y: np.ndarray, base: np.ndarray,
@@ -272,9 +260,8 @@ _polynomial_residual_deg2_domain: Callable[[Optional[np.ndarray], np.ndarray], n
 # ============================================================
 # 4. rank_residual: T = rank(y)/n - alpha * rank(base)/n
 # ============================================================
-# Distribution-free monotone residual. Forward maps via the
-# train-fitted rank-to-value knot tables (one per axis). Inverse reads
-# the y table backwards to recover y.
+# Distribution-free monotone residual. Forward maps via the train-fitted rank-to-value knot tables (one per axis). Inverse reads the y table backwards to recover
+# y.
 
 _RANK_MAX_KNOTS: int = 2048
 """Cap on the rank-to-value knots ``rank_residual`` stores per axis. The params used to carry both full sorted train arrays (O(n): 160 MB at 10M
@@ -375,11 +362,8 @@ _rank_residual_domain: Callable[[Optional[np.ndarray], np.ndarray], np.ndarray] 
 # ============================================================
 # 5. smoothing_spline_residual: T = y - SmoothingSpline(base)
 # ============================================================
-# scipy UnivariateSpline fitted on (base, y) train pairs. Params store
-# the train (unique_b, yc_avg) arrays + smoothing-factor ``s``; the
-# spline is rebuilt at forward/inverse time. Same pattern as
-# ``monotonic_residual`` (which stores knots_x/knots_y and rebuilds
-# PchipInterpolator) so params are pickle-clean.
+# scipy UnivariateSpline fitted on (base, y) train pairs. Params store the train (unique_b, yc_avg) arrays + smoothing-factor ``s``; the spline is rebuilt at
+# forward/inverse time. Same pattern as ``monotonic_residual`` (which stores knots_x/knots_y and rebuilds PchipInterpolator) so params are pickle-clean.
 
 def _smoothing_spline_residual_fit(
     y: np.ndarray, base: np.ndarray,
@@ -409,15 +393,11 @@ def _smoothing_spline_residual_fit(
             "y_mean": float(yc.mean()),
         }
     yc_avg = np.bincount(inv_idx, weights=yc_s) / np.bincount(inv_idx)
-    # scipy UnivariateSpline's smoothing factor bounds the residual sum of
-    # squares: sum((y - g(b))^2) <= s, so the correct scale is m * var(noise),
-    # NOT m * std(signal). The previous m * std(yc_avg) over-smoothed badly
-    # (std not variance, and signal std not noise std) -- the spline absorbed
-    # the genuine signal into g(base), leaving residual ~ signal instead of
-    # noise. Estimate the noise variance robustly with the lag-1 first-
-    # difference (Rice / von Neumann) estimator on the base-sorted means:
-    # consecutive differences of a smooth curve are noise-dominated, so
-    # 0.5 * mean(diff^2) is a signal-curvature-robust noise-variance estimate.
+    # scipy UnivariateSpline's smoothing factor bounds the residual sum of squares: sum((y - g(b))^2) <= s, so the correct scale is m * var(noise), NOT m *
+    # std(signal). The previous m * std(yc_avg) over-smoothed badly (std not variance, and signal std not noise std) -- the spline absorbed the genuine signal into
+    # g(base), leaving residual ~ signal instead of noise. Estimate the noise variance robustly with the lag-1 first-difference (Rice / von Neumann) estimator on the
+    # base-sorted means:
+    # consecutive differences of a smooth curve are noise-dominated, so 0.5 * mean(diff^2) is a signal-curvature-robust noise-variance estimate.
     if yc_avg.size >= 2:
         d = np.diff(yc_avg)
         var_noise = 0.5 * float(np.mean(d * d))
@@ -591,8 +571,7 @@ def _reciprocal_residual_domain(
 # ============================================================
 # 7. geometric_mean_residual: T = y / geomean(bases)
 # ============================================================
-# Multi-base, multiplicative. Requires every base column > 0 on
-# the row (strict positivity). Inverse: y = T * geomean(bases).
+# Multi-base, multiplicative. Requires every base column > 0 on the row (strict positivity). Inverse: y = T * geomean(bases).
 
 def _geometric_mean_residual_fit(
     y: np.ndarray, base: np.ndarray,
@@ -651,9 +630,8 @@ def _geometric_mean_residual_domain(
 # ============================================================
 # 8. pairwise_interaction_residual: T = y - alpha*prod(bases) - beta
 # ============================================================
-# Multi-base, BILINEAR/multilinear. Captures pure interaction term;
-# residual after removing the multiplicative contribution. ``alpha``
-# fitted via OLS on (1, prod(bases)) train pairs.
+# Multi-base, BILINEAR/multilinear. Captures pure interaction term; residual after removing the multiplicative contribution. ``alpha`` fitted via OLS on (1,
+# prod(bases)) train pairs.
 
 def _pairwise_interaction_residual_fit(
     y: np.ndarray, base: np.ndarray,

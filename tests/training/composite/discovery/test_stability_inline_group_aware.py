@@ -1,9 +1,8 @@
 """Regression: ``fit_with_stability_check`` resamples whole GROUPS when a group key is configured.
 
-The inline stability driver (``discovery/__init__.py``) had its OWN row-level bootstrap, group-blind even on grouped data,
-so a spec that only memorised per-group levels survived (a group's rows sit in both the replicate and its complement).
-These tests pin that the inline path now routes through the group-aware ``_subsample_groups`` when ``group_column`` +
-``stability_group_aware`` are set, and falls back to the row draw (``np.random.Generator.choice``) otherwise.
+The inline stability driver (``discovery/__init__.py``) had its OWN row-level bootstrap, group-blind even on grouped data, so a spec that only memorised
+per-group levels survived (a group's rows sit in both the replicate and its complement). These tests pin that the inline path now routes through the group-aware
+``_subsample_groups`` when ``group_column`` + ``stability_group_aware`` are set, and falls back to the row draw (``np.random.Generator.choice``) otherwise.
 """
 
 from __future__ import annotations

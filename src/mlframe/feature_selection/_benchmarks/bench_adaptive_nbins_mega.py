@@ -10,11 +10,9 @@ Extends the WAVE 1 A/B bench with the new method families:
   * **median(FD, QS, KSG)** aggregator.
   * **GENIE(FD, QS, KSG)** aggregator.
 
-Designed to run AFTER the WAVE 1 A/B bench produces its delta table; this
-bench answers "given the WAVE 1 fixes are in, which method is the new best?".
+Designed to run AFTER the WAVE 1 A/B bench produces its delta table; this bench answers "given the WAVE 1 fixes are in, which method is the new best?".
 
-Sample-size grid is reduced ({500, 2000}) because MINE adds ~2s per fold and
-GPU compilation amortises; n=10000 included only for n_repeats=1 to bound cost.
+Sample-size grid is reduced ({500, 2000}) because MINE adds ~2s per fold and GPU compilation amortises; n=10000 included only for n_repeats=1 to bound cost.
 """
 from __future__ import annotations
 
@@ -145,8 +143,7 @@ def _binning_scorer(method: str, kw: Dict[str, Any], *, miller_madow: bool) -> C
     return _score
 
 
-# Mapping method -> (label, scoring callable). All binning methods use the
-# same _score_binning; KSG / MINE / fastMI / aggregator each have their own.
+# Mapping method -> (label, scoring callable). All binning methods use the same _score_binning; KSG / MINE / fastMI / aggregator each have their own.
 def _make_scorers() -> Dict[str, Callable]:
     scorers: Dict[str, Callable] = {}
     for method in ["quantile10", "sturges", "freedman_diaconis", "rice_capped", "knuth", "bayesian_blocks", "mdlp", "optimal_joint"]:

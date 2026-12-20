@@ -1,9 +1,8 @@
 """P-seam integration test: the gated matrix-backend hook at the FE pair-search entry.
 
-Default OFF -> byte-untouched legacy path. When MLFRAME_FE_MATRIX_P0 is ON, X is routed through the
-single-copy float32 matrix adapter (round-trip today); a real fit must still complete and recover the
-planted interactions (float32 may perturb the exact recipe spelling, so we assert the SIGNAL operands
-a,b,c,d are covered + noise e is not the only thing, not a byte-identical recipe string)."""
+Default OFF -> byte-untouched legacy path. When MLFRAME_FE_MATRIX_P0 is ON, X is routed through the single-copy float32 matrix adapter (round-trip today); a
+real fit must still complete and recover the planted interactions (float32 may perturb the exact recipe spelling, so we assert the SIGNAL operands a,b,c,d are
+covered + noise e is not the only thing, not a byte-identical recipe string)."""
 
 from __future__ import annotations
 

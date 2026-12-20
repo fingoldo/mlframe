@@ -2,16 +2,12 @@
 nonlinearities the pair-FE path structurally cannot.
 
 The always-on pair-FE path recovers PAIR interactions (a*b, a/b, |a-b|, max) but
-CANNOT express a single-variable nonlinearity -- no pairing of two columns makes
-a clean ``a**2`` out of one column, and on a symmetric domain raw ``a`` is
-uninformative about ``a**2`` (Pearson/MI ~0 because ``a**2`` is even). A
-data-driven recovery scan found this gap: with only the pair path, ``a**2`` is
+CANNOT express a single-variable nonlinearity -- no pairing of two columns makes a clean ``a**2`` out of one column, and on a symmetric domain raw ``a`` is
+uninformative about ``a**2`` (Pearson/MI ~0 because ``a**2`` is even). A data-driven recovery scan found this gap: with only the pair path, ``a**2`` is
 recovered at corr 0.016 with ZERO engineered features.
 
-``fe_univariate_basis_enable`` (DEFAULT True) runs the orthogonal-basis
-univariate stage (``a__T2`` ~ a**2, ``a__T3`` ~ a**3, ...), uplift-gated so it is
-near-no-op when there is no univariate nonlinearity. The DEFAULT MRMR now
-recovers single-variable quadratic / cubic / Gaussian-bump / abs signals; the
+``fe_univariate_basis_enable`` (DEFAULT True) runs the orthogonal-basis univariate stage (``a__T2`` ~ a**2, ``a__T3`` ~ a**3, ...), uplift-gated so it is
+near-no-op when there is no univariate nonlinearity. The DEFAULT MRMR now recovers single-variable quadratic / cubic / Gaussian-bump / abs signals; the
 pair-only path (flag OFF) does not -- pinned as the falsifiable contrast.
 """
 
@@ -31,8 +27,7 @@ _RAW = {"a", "b", "c", "d", "e"}
 
 
 def _make(make_true, n: int = 4000, seed: int = 0, noise: float = 0.1):
-    """Symmetric domain so univariate even/odd nonlinearities are NOT recoverable
-    from the raw column (raw a has ~0 correlation with a**2 on [-2.5, 2.5]).
+    """Symmetric domain so univariate even/odd nonlinearities are NOT recoverable from the raw column (raw a has ~0 correlation with a**2 on [-2.5, 2.5]).
 
     ``noise`` scales the additive ``e`` term on the target (``y = true + noise*std(true)*e``); pass ``noise=0.0`` for a clean
     target where the single-source univariate basis is the genuinely-optimal recoverer (a multi-source composite then has no
@@ -75,8 +70,7 @@ _UNIVARIATE_CASES = {
 
 @pytest.mark.parametrize("name", list(_UNIVARIATE_CASES))
 def test_default_recovers_single_var_nonlinearity(name):
-    """The DEFAULT MRMR (univariate-basis FE on) recovers the single-variable
-    nonlinearity -- no opt-in flag needed."""
+    """The DEFAULT MRMR (univariate-basis FE on) recovers the single-variable nonlinearity -- no opt-in flag needed."""
     make_true, floor = _UNIVARIATE_CASES[name]
     df, y, true = _make(make_true)
     MRMR.clear_fit_cache()
@@ -90,10 +84,8 @@ def test_default_recovers_single_var_nonlinearity(name):
 
 
 def _n_raw_sources(name):
-    """Count distinct raw single-letter vars (a-e) referenced in an engineered
-    feature name. Handles the basis separator (``a__T2`` -> {a}, since ``a`` is
-    the prefix before ``__``) and functional/pair forms
-    (``mul(prewarp(a),log(e))`` -> {a, e})."""
+    """Count distinct raw single-letter vars (a-e) referenced in an engineered feature name. Handles the basis separator (``a__T2`` -> {a}, since ``a`` is the prefix
+    before ``__``) and functional/pair forms (``mul(prewarp(a),log(e))`` -> {a, e})."""
     import re
 
     srcs = set()
@@ -107,12 +99,9 @@ def _n_raw_sources(name):
 
 
 def test_univariate_recovery_is_a_clean_single_source_feature():
-    """The univariate-basis FE recovers a**2 with a CLEAN single-source
-    univariate feature (``a__T2`` / ``a__He2`` -- references only ``a``), not a
-    noisy multi-variable pair hack. This is the qualitative win over the pair
-    path, which (when it recovers a univariate signal at all) must smuggle it
-    through a 2-variable feature like ``mul(prewarp(a), log(e))`` that pulls in
-    an unrelated column."""
+    """The univariate-basis FE recovers a**2 with a CLEAN single-source univariate feature (``a__T2`` / ``a__He2`` -- references only ``a``), not a noisy
+    multi-variable pair hack. This is the qualitative win over the pair path, which (when it recovers a univariate signal at all) must smuggle it through a
+    2-variable feature like ``mul(prewarp(a), log(e))`` that pulls in an unrelated column."""
     # Noise-free target so the single-source univariate basis (a__T2 ~ a**2) is the genuinely-optimal recoverer. On the default noisy y the
     # step-2 multi-step composite add(prewarp(e), a__T2) legitimately outscores it by ALSO capturing the +0.1*std*e term -- that composite is
     # a real improvement (composite discovery has its own tests), NOT the "unrelated-column 2-var pair hack" this test guards against. With no
@@ -133,16 +122,12 @@ def test_univariate_recovery_is_a_clean_single_source_feature():
 # ---------------------------------------------------------------------------
 # Signal-adaptive basis routing (2026-06-03): route the orthogonal-polynomial
 # basis by which one best LINEARISES y (max |corr| over degrees), not by x's
-# distribution moments alone. The moment router (basis_route_by_moments) sends a
-# heavy-tailed / skewed x to a bounded basis (Chebyshev / Laguerre) whose min-max
-# preprocessing is dominated by the outliers, mis-routing away from the z-scored
-# Hermite that actually linearises the target. Validated against MI / SU /
+# distribution moments alone. The moment router (basis_route_by_moments) sends a heavy-tailed / skewed x to a bounded basis (Chebyshev / Laguerre) whose min-max
+# preprocessing is dominated by the outliers, mis-routing away from the z-scored Hermite that actually linearises the target. Validated against MI / SU /
 # Spearman / Kendall / MIC / distance-correlation / Chatterjee-xi + four
 # ensembles + a leave-one-case-out learned meta-router: Pearson |corr| is the
-# near-oracle AND cheapest routing criterion for a linearisation FE (MI-family /
-# rank / dependence measures reward monotone-but-nonlinear association a linear
-# downstream cannot use; routing for the tree-oracle drove OOS-linear R^2
-# NEGATIVE).
+# near-oracle AND cheapest routing criterion for a linearisation FE (MI-family / rank / dependence measures reward monotone-but-nonlinear association a linear
+# downstream cannot use; routing for the tree-oracle drove OOS-linear R^2 NEGATIVE).
 # ---------------------------------------------------------------------------
 
 _ROUTING_BASES = ["hermite", "legendre", "chebyshev", "laguerre"]
@@ -211,8 +196,7 @@ class TestSignalAdaptiveBasisRouting:
         ), f"signal routing should materially beat moment routing on a heavy-tailed cubic: moment={b_mom}({c_mom:.3f}) signal={b_sig}({c_sig:.3f})"
 
     def test_falls_back_to_moments_without_usable_y(self):
-        """Degenerate y (constant) -> fall back to moment routing, so callers
-        without a usable target keep the legacy behaviour."""
+        """Degenerate y (constant) -> fall back to moment routing, so callers without a usable target keep the legacy behaviour."""
         from mlframe.feature_selection.filters._orthogonal_univariate_fe import (
             basis_route_by_signal,
         )

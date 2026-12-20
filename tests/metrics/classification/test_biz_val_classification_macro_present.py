@@ -1,9 +1,8 @@
 """qual-7 biz_value + regression: macro precision/recall/F1 averaged over PRESENT classes (sklearn semantics).
 
-``fast_classification_report``'s macro averages divided by ``nclasses``, so a class declared in ``nclasses`` but
-absent from both ``y_true`` and ``y_pred`` contributed a zeroed P/R/F1 and DEFLATED the macro means. sklearn's
-``classification_report`` macro-averages over the union of classes present in y_true or y_pred. ``macro_over_present``
-(default True) restores that; ``macro_over_present=False`` keeps the legacy divide-by-nclasses behaviour.
+``fast_classification_report``'s macro averages divided by ``nclasses``, so a class declared in ``nclasses`` but absent from both ``y_true`` and ``y_pred``
+contributed a zeroed P/R/F1 and DEFLATED the macro means. sklearn's ``classification_report`` macro-averages over the union of classes present in y_true or
+y_pred. ``macro_over_present`` (default True) restores that; ``macro_over_present=False`` keeps the legacy divide-by-nclasses behaviour.
 """
 
 from __future__ import annotations

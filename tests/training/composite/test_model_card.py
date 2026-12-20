@@ -1,13 +1,10 @@
 """Unit + biz_value tests for the composite-target model card.
 
-``composite_model_card`` orchestrates provenance / attribution / conformal
-state / leakage into one governance dict + markdown rendering.
+``composite_model_card`` orchestrates provenance / attribution / conformal state / leakage into one governance dict + markdown rendering.
 
 biz_value: the card for a fitted ``linear_residual`` composite contains every
-section non-empty -- identity, provenance formula, fitted params, training
-summary, evaluation metrics, base-vs-residual attribution, the leakage check,
-and the readiness flags -- and a no-data card still renders identity /
-provenance / params.
+section non-empty -- identity, provenance formula, fitted params, training summary, evaluation metrics, base-vs-residual attribution, the leakage check, and the
+readiness flags -- and a no-data card still renders identity / provenance / params.
 """
 
 from __future__ import annotations

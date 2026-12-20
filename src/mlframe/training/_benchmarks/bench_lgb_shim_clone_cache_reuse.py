@@ -1,11 +1,9 @@
 """Bench: does lgb_shim's module-level Dataset cache actually save wall-clock time in the
-composite-ensemble OOF refit pattern (repeated ``sklearn.clone()`` on the SAME X, once per
-component/weight-schema)?
+composite-ensemble OOF refit pattern (repeated ``sklearn.clone()`` on the SAME X, once per component/weight-schema)?
 
-xgb_shim's own module docstring cites a measured "20+s wasted per ensemble round" for the
-equivalent XGB DMatrix rebuild before its module-level cache landed. This bench reproduces the
-identical clone-per-component loop for BOTH shims side by side and reports the real number for
-LGB, with the cache enabled vs a forced-disabled control (``MLFRAME_LGB_CACHE_DISABLE=1``).
+xgb_shim's own module docstring cites a measured "20+s wasted per ensemble round" for the equivalent XGB DMatrix rebuild before its module-level cache landed.
+This bench reproduces the identical clone-per-component loop for BOTH shims side by side and reports the real number for LGB, with the cache enabled vs a
+forced-disabled control (``MLFRAME_LGB_CACHE_DISABLE=1``).
 
 Usage::
 

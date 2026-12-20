@@ -57,7 +57,8 @@ def _dense_small_ints(flat: np.ndarray, limit: int) -> "tuple[np.ndarray, int]":
 @njit(cache=True, nogil=True)
 def _joint_counts_kernel(cand: np.ndarray, src: np.ndarray, tgt: np.ndarray, n_src: int, n_tgt: int, limit: int) -> "tuple[np.ndarray, int]":
     """``(joint, K)``: the ``(n_src, K, n_tgt)`` table of counts of ``(source, candidate, target)`` where the non-negative integer ``cand`` is renumbered to ``0..K-1`` over its occupied values, in two
-    passes over the rows without the index temporaries of the ``bincount`` form. ``K = -1`` (nothing else valid) when a candidate value is negative or not below ``limit``."""
+    passes over the rows without the index temporaries of the ``bincount`` form. ``K = -1`` (nothing else valid) when a candidate value is negative or not below ``limit``.
+    """
     n = cand.shape[0]
     mx = 0
     for i in range(n):
@@ -102,7 +103,8 @@ def added_information_p(candidate: np.ndarray, source: "np.ndarray | None", y: n
     The arguments are integer codes (any labels, renumbered here). ``NaN`` when the table is too sparse for the chi-square approximation (expected count per cell under ``_MIN_EXPECTED_CELL``);
     ``1.0`` when the table has no degrees of freedom (a constant candidate or target).
 
-    ``y_dense`` / ``source_dense``: the :func:`_dense_codes` result of ``y`` / ``source`` when the caller scores many candidates against the same target or source (the renumbering is a pass over every row per call)."""
+    ``y_dense`` / ``source_dense``: the :func:`_dense_codes` result of ``y`` / ``source`` when the caller scores many candidates against the same target or source (the renumbering is a pass over every row per call).
+    """
     n = int(length_of(y))
     t, by = y_dense if y_dense is not None else _dense_codes(y)
     if source is None:
@@ -139,7 +141,8 @@ def added_information_p(candidate: np.ndarray, source: "np.ndarray | None", y: n
 def passes_added_information(scores: pd.DataFrame, alpha: Optional[float]) -> pd.Series:
     """Boolean mask over the rows of ``scores`` (column ``p_added``): the candidates whose p-value is below ``alpha / len(scores)``.
 
-    ``alpha=None`` keeps every row (the gate is off), and a row without a p-value (``NaN``: the table was too sparse to test) is kept, so the other gates of the family decide it as before."""
+    ``alpha=None`` keeps every row (the gate is off), and a row without a p-value (``NaN``: the table was too sparse to test) is kept, so the other gates of the family decide it as before.
+    """
     if alpha is None or "p_added" not in scores.columns:
         return pd.Series(True, index=scores.index)
     p = scores["p_added"].astype(float)

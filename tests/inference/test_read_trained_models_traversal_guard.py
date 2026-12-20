@@ -1,8 +1,7 @@
 """Regression test for audit2 F1: read_trained_models must block path traversal by DEFAULT.
 
-Pre-fix the commonpath containment check ran only when trusted_root was explicitly passed
-(it defaults to None), so a malicious featureset ("../.." / absolute path) escaped inference_folder
-and reached the joblib.load pickle. Now the check always runs, defaulting the root to inference_folder.
+Pre-fix the commonpath containment check ran only when trusted_root was explicitly passed (it defaults to None), so a malicious featureset ("../.." / absolute
+path) escaped inference_folder and reached the joblib.load pickle. Now the check always runs, defaulting the root to inference_folder.
 """
 
 import pandas as pd

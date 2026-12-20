@@ -1,15 +1,13 @@
 """Sensor for the extended ``_session_fixture_immutability_sensor`` coverage (B2 #28/#29 residue).
 
-Wave 3B added the tripwire for ``sample_regression_data`` and ``sample_classification_data``. Wave 10c extends the
-same registration to every remaining mutable session-scope fixture in ``tests/training/conftest.py``
-(``sample_polars_data``, ``sample_timeseries_data``, ``sample_categorical_data``,
-``sample_categorical_classification_data``, ``sample_large_regression_data``, ``sample_outlier_data``) so any of
-them being silently mutated by a downstream test surfaces at session teardown.
+Wave 3B added the tripwire for ``sample_regression_data`` and ``sample_classification_data``. Wave 10c extends the same registration to every remaining mutable
+session-scope fixture in ``tests/training/conftest.py`` (``sample_polars_data``, ``sample_timeseries_data``, ``sample_categorical_data``,
+``sample_categorical_classification_data``, ``sample_large_regression_data``, ``sample_outlier_data``) so any of them being silently mutated by a downstream
+test surfaces at session teardown.
 
-This file is a structural meta-sensor: it asserts the registration dictionaries pick up every relevant fixture once
-all of them have been consumed. We import the conftest module-level registries and exercise each fixture once to
-trigger registration; then we assert the bookkeeping dict contains all expected names. We do NOT mutate any
-fixture; the actual mutation-detection logic is in the autouse session fixture itself."""
+This file is a structural meta-sensor: it asserts the registration dictionaries pick up every relevant fixture once all of them have been consumed. We import
+the conftest module-level registries and exercise each fixture once to trigger registration; then we assert the bookkeeping dict contains all expected names. We
+do NOT mutate any fixture; the actual mutation-detection logic is in the autouse session fixture itself."""
 
 from __future__ import annotations
 
@@ -56,9 +54,8 @@ def test_session_fixture_immutability_sensor_registers_all_dataframes(
 
 
 def test_df_shape_signature_handles_polars(sample_polars_data) -> None:
-    """Polars DataFrames have ``df.columns`` as a plain list (not pandas Index). The signature helper must produce
-    a non-degenerate (non-None) tuple instead of crashing in the ``except`` branch and returning ``(None, None,
-    None)``."""
+    """Polars DataFrames have ``df.columns`` as a plain list (not pandas Index). The signature helper must produce a non-degenerate (non-None) tuple instead of
+    crashing in the ``except`` branch and returning ``(None, None, None)``."""
     from tests.training.conftest import _df_shape_signature
 
     pl_df, _feature_names, _y = sample_polars_data

@@ -1,9 +1,8 @@
 """biz_value test for ``feature_selection.filters.ks_stability_filter``.
 
-The win: a feature whose train/test distributions genuinely shifted is correctly flagged unstable (KS
-p-value <= 0.05), while a feature with matching train/test distributions is correctly left alone -- and
-dropping the flagged feature avoids feeding a model information it would apply inconsistently between train
-and serving.
+The win: a feature whose train/test distributions genuinely shifted is correctly flagged unstable (KS p-value <= 0.05), while a feature with matching train/test
+distributions is correctly left alone -- and dropping the flagged feature avoids feeding a model information it would apply inconsistently between train and
+serving.
 """
 
 from __future__ import annotations

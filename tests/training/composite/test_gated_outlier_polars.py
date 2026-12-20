@@ -1,9 +1,7 @@
-"""TRAINING_COMPOSITE_CORE_A-2 (2026-08-05 audit): GatedOutlierEstimator.fit's row-subsetting fell back to
-``np.asarray(X)[mask]`` for any X lacking ``.loc`` (e.g. a polars DataFrame), silently flattening it to a
-raw/object-dtype ndarray before fitting the regressor -- breaking feature-name and dtype consistency, unlike
-sibling composite modules (bagging.py, classification.py, glm.py) which handle polars explicitly. Fixed by
-adding a flavour-native ``_subset_rows`` helper (polars ``.filter`` / pandas ``.loc`` / ndarray boolean
-index), matching ``bagging.py``'s existing ``_take_rows`` pattern.
+"""TRAINING_COMPOSITE_CORE_A-2 (2026-08-05 audit): GatedOutlierEstimator.fit's row-subsetting fell back to ``np.asarray(X)[mask]`` for any X lacking ``.loc`` (e.g.
+a polars DataFrame), silently flattening it to a raw/object-dtype ndarray before fitting the regressor -- breaking feature-name and dtype consistency, unlike
+sibling composite modules (bagging.py, classification.py, glm.py) which handle polars explicitly. Fixed by adding a flavour-native ``_subset_rows`` helper
+(polars ``.filter`` / pandas ``.loc`` / ndarray boolean index), matching ``bagging.py``'s existing ``_take_rows`` pattern.
 """
 
 from __future__ import annotations
@@ -18,9 +16,8 @@ from mlframe.training.composite import GatedOutlierEstimator
 
 
 def test_gated_outlier_fit_on_polars_df_keeps_it_a_polars_frame_for_the_regressor():
-    """The regressor must receive a real polars DataFrame (feature names + dtypes intact), not a
-    flattened object-dtype ndarray -- verified by monkeypatching the regressor's .fit to capture its
-    actual X argument's type."""
+    """The regressor must receive a real polars DataFrame (feature names + dtypes intact), not a flattened object-dtype ndarray -- verified by monkeypatching the
+    regressor's .fit to capture its actual X argument's type."""
     rng = np.random.default_rng(0)
     n = 200
     f0 = rng.standard_normal(n)

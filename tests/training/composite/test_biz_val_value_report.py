@@ -1,10 +1,9 @@
 """Unit + biz_value tests for the composite-target VALUE report.
 
-``build_composite_value_report`` answers "did the composite earn its keep, and where?" -- a per-group
-RMSE breakdown (raw vs composite vs lag failsafe), the row-weighted net lift, the helped/hurt/tied
-tallies, and the count of groups where the composite is worse than the lag failsafe. The biz_value tests
-engineer a synthetic with a KNOWN helped subset and a KNOWN hurt subset and assert the report recovers
-both, the worse-than-lag set, and the sign of the net lift with quantitative floors.
+``build_composite_value_report`` answers "did the composite earn its keep, and where?" -- a per-group RMSE breakdown (raw vs composite vs lag failsafe), the
+row-weighted net lift, the helped/hurt/tied tallies, and the count of groups where the composite is worse than the lag failsafe. The biz_value tests engineer a
+synthetic with a KNOWN helped subset and a KNOWN hurt subset and assert the report recovers both, the worse-than-lag set, and the sign of the net lift with
+quantitative floors.
 """
 
 from __future__ import annotations
@@ -304,8 +303,7 @@ def test_biz_val_value_report_net_lift_sign_positive_when_helped_rows_dominate()
     y, raw, comp, lag, g, _helped, _hurt = _make_split_synthetic()
     rep = build_composite_value_report(y, raw, comp, g, y_pred_lag=lag)
     net = rep["aggregate"]["net_weighted_lift_over_raw"]
-    # Helped groups carry 8000 rows @ +0.70; hurt carry 1000 rows @ -1.0.
-    # Net = (8000*0.70 + 1000*-1.0)/9000 ~= +0.51. Floor ~15% inside.
+    # Helped groups carry 8000 rows @ +0.70; hurt carry 1000 rows @ -1.0. Net = (8000*0.70 + 1000*-1.0)/9000 ~= +0.51. Floor ~15% inside.
     assert net > 0.0, "net lift must be positive when helped rows dominate"
     assert net >= 0.43, f"net-lift floor (measured ~0.51): {net}"
     assert rep["aggregate"]["net_verdict"] == "composite helped overall"
@@ -314,8 +312,7 @@ def test_biz_val_value_report_net_lift_sign_positive_when_helped_rows_dominate()
 def test_biz_val_value_report_net_lift_sign_flips_when_hurt_dominates():
     """Regression sensor: enlarge the hurt groups so hurt rows dominate -> net must go NEGATIVE.
 
-    If a future change swapped raw/composite or mislabeled the split, the sign would not track the
-    engineered dominance and this pair of sign tests would fail.
+    If a future change swapped raw/composite or mislabeled the split, the sign would not track the engineered dominance and this pair of sign tests would fail.
     """
     rng = np.random.default_rng(1)
     ys, raws, comps, gids = [], [], [], []

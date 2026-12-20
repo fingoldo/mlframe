@@ -1,18 +1,14 @@
 """Advisory report: complex PRIVATE functions/methods without a docstring.
 
-[tool.interrogate]'s ``ignore-private = true`` is a sound blanket default (avoids reopening the
-whole 100%-coverage campaign for every trivial internal helper), but it has a real blind spot: a
-private function can be genuinely complex (this codebase's own mccabe threshold comment already
-notes a median complexity of 30, with real outliers past 100) and STILL carry zero docstring,
-since interrogate never looks at it. Flagged in the 2026-07-18 architecture review as worth
-closing, but lower priority than a live bug -- this is a coverage-SHAPE gap, not a correctness
-one, so it stays advisory (a warning, not a failure) rather than blocking the whole test suite on
-writing docstrings for dozens of legacy complex private functions in one pass.
+[tool.interrogate]'s ``ignore-private = true`` is a sound blanket default (avoids reopening the whole 100%-coverage campaign for every trivial internal helper),
+but it has a real blind spot: a private function can be genuinely complex (this codebase's own mccabe threshold comment already notes a median complexity of 30,
+with real outliers past 100) and STILL carry zero docstring, since interrogate never looks at it. Flagged in the 2026-07-18 architecture review as worth
+closing, but lower priority than a live bug -- this is a coverage-SHAPE gap, not a correctness one, so it stays advisory (a warning, not a failure) rather than
+blocking the whole test suite on writing docstrings for dozens of legacy complex private functions in one pass.
 
-Cross-references ruff's own C901 (mccabe complexity, --select C90) findings against each flagged
-function's actual docstring presence (ast.get_docstring) -- reuses the SAME threshold as
-[tool.ruff.lint.mccabe] max-complexity so "complex" means the same thing here as it does in the
-mccabe advisory report already wired into CI (lint-advisory.yml).
+Cross-references ruff's own C901 (mccabe complexity, --select C90) findings against each flagged function's actual docstring presence (ast.get_docstring) --
+reuses the SAME threshold as [tool.ruff.lint.mccabe] max-complexity so "complex" means the same thing here as it does in the mccabe advisory report already
+wired into CI (lint-advisory.yml).
 """
 
 from __future__ import annotations

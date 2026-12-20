@@ -1,16 +1,13 @@
 """Bit-identity pins for two REJECTED report/metrics micro-leads.
 
-Both leads were measured and rejected (see the sibling benches); these tests
-pin the NUMERICAL equivalence the benches relied on, so a future re-attempt
-knows the blocker is structural/perf, not correctness.
+Both leads were measured and rejected (see the sibling benches); these tests pin the NUMERICAL equivalence the benches relied on, so a future re-attempt knows
+the blocker is structural/perf, not correctness.
 
-  * report-one-hot: a vectorized scatter one-hot equals the legacy
-    ``column_stack`` of K ``==`` comparisons (rejected: slower at the report
+  * report-one-hot: a vectorized scatter one-hot equals the legacy ``column_stack`` of K ``==`` comparisons (rejected: slower at the report
     regime once the raw-label->column map is included). Bench:
     ``mlframe/training/_benchmarks/bench_report_one_hot.py``.
-  * ks-shared-sort: KS computed from a reversed AUC-descending order equals
-    KS from its own ascending sort (rejected: AUC sort is locked inside the
-    batched/GPU ``compute_batch_aucs`` and threading an (N,K) order matrix
+  * ks-shared-sort: KS computed from a reversed AUC-descending order equals KS from its own ascending sort (rejected: AUC sort is locked inside the batched/GPU
+    ``compute_batch_aucs`` and threading an (N,K) order matrix
     back is a memory-costly restructure, not a micro-change). Bench:
     ``mlframe/metrics/_benchmarks/bench_ks_shared_sort.py``.
 """
@@ -51,8 +48,7 @@ def test_one_hot_vectorized_equals_column_stack(label_offset: int, k: int) -> No
 
 
 def test_one_hot_unknown_label_yields_zero_row() -> None:
-    # A target not in ``classes`` must map to an all-zero one-hot row in both
-    # the legacy and the validity-masked vectorized paths.
+    # A target not in ``classes`` must map to an all-zero one-hot row in both the legacy and the validity-masked vectorized paths.
     """One hot unknown label yields zero row."""
     targets = np.array([0, 1, 2, 99], dtype=np.int64)
     classes = [0, 1, 2]
@@ -84,8 +80,7 @@ def test_ks_from_reversed_desc_sort_is_bit_identical(seed: int) -> None:
 
 
 def test_ks_shared_sort_identical_on_ties() -> None:
-    # Tied scores are the dangerous case for any reorder. A reversed
-    # descending order must still fold ties identically to the ascending sort.
+    # Tied scores are the dangerous case for any reorder. A reversed descending order must still fold ties identically to the ascending sort.
     """Ks shared sort identical on ties."""
     ys = np.array([0.5, 0.5, 0.5, 0.2, 0.2, 0.9], dtype=np.float64)
     yt = np.array([1, 0, 1, 0, 1, 0], dtype=np.int64)

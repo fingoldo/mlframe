@@ -1,9 +1,7 @@
 """TF-IDF sparse pass-through regression tests (2026-05-15).
 
-Before the fix, ``apply_preprocessing_extensions`` densified every TF-IDF
-column via ``.toarray()`` (~40 GB for max_features=5000, 1M rows). After
-the fix, ``tfidf_keep_sparse=True`` (default) wraps the csr_matrix in a
-``pd.DataFrame.sparse.from_spmatrix(...)`` so peak memory stays sparse.
+Before the fix, ``apply_preprocessing_extensions`` densified every TF-IDF column via ``.toarray()`` (~40 GB for max_features=5000, 1M rows). After the fix,
+``tfidf_keep_sparse=True`` (default) wraps the csr_matrix in a ``pd.DataFrame.sparse.from_spmatrix(...)`` so peak memory stays sparse.
 """
 
 from __future__ import annotations
@@ -101,8 +99,7 @@ def test_sparse_uses_less_memory(small_text_df):
 
     mem_sparse = out_sparse.memory_usage(deep=True).sum()
     mem_dense = out_dense.memory_usage(deep=True).sum()
-    # Strict assertion: TF-IDF is sparse by nature so this should be a
-    # noticeable difference even on 60 rows × 200 features.
+    # Strict assertion: TF-IDF is sparse by nature so this should be a noticeable difference even on 60 rows × 200 features.
     assert mem_sparse < mem_dense, f"Expected sparse to be smaller; got sparse={mem_sparse} bytes vs dense={mem_dense} bytes"
 
 
@@ -125,11 +122,9 @@ def test_sparse_and_dense_produce_equivalent_values(small_text_df):
     # Same shape and same column order.
     assert out_s.shape == out_d.shape
     assert list(out_s.columns) == list(out_d.columns)
-    # Compare dense materialisations: sparse must equal dense element-wise.
-    # Sparse-passthrough leaves NaN cells where dense fills 0 on some
-    # pandas/scipy combos (sparse fill_value=NaN vs 0). Treat NaN-vs-0 as
-    # equal for the bizvalue contract (downstream consumers fillna(0)
-    # before fit); use equal_nan + a tiny atol to absorb f64 noise.
+    # Compare dense materialisations: sparse must equal dense element-wise. Sparse-passthrough leaves NaN cells where dense fills 0 on some pandas/scipy combos
+    # (sparse fill_value=NaN vs 0). Treat NaN-vs-0 as equal for the bizvalue contract (downstream consumers fillna(0) before fit); use equal_nan + a tiny atol to
+    # absorb f64 noise.
     a_s = out_s.to_numpy()
     a_d = out_d.to_numpy()
     # Replace NaN in sparse view with 0 (the dense materialised value).
@@ -142,12 +137,10 @@ def test_sparse_and_dense_produce_equivalent_values(small_text_df):
 
 
 def test_sparse_dataframe_supports_to_numpy(small_text_df):
-    """Dense-only backends (HGB / RF / MLP) call ``.to_numpy()`` on input;
-    sparse-dtype columns must densify implicitly, no special handling needed.
+    """Dense-only backends (HGB / RF / MLP) call ``.to_numpy()`` on input; sparse-dtype columns must densify implicitly, no special handling needed.
 
-    pandas SparseArray.to_numpy() materialises NaN at unfilled cells when
-    the sparse fill_value is NaN; downstream code paths fillna(0) before
-    consumption. Accept either all-finite or NaN-at-sparse-cells as the
+    pandas SparseArray.to_numpy() materialises NaN at unfilled cells when the sparse fill_value is NaN; downstream code paths fillna(0) before consumption. Accept
+    either all-finite or NaN-at-sparse-cells as the
     contract: the bizvalue check is "densification works", not "no NaN".
     """
     cfg = PreprocessingExtensionsConfig(
@@ -158,8 +151,7 @@ def test_sparse_dataframe_supports_to_numpy(small_text_df):
     out, _, _, _ = apply_preprocessing_extensions(small_text_df, None, None, cfg, verbose=0)
     arr = out.to_numpy()
     assert arr.shape == out.shape
-    # Accept NaN at sparse-fill cells; assert finiteness after the
-    # standard fillna(0) downstream consumers apply.
+    # Accept NaN at sparse-fill cells; assert finiteness after the standard fillna(0) downstream consumers apply.
     assert np.isfinite(np.nan_to_num(arr, nan=0.0)).all()
 
 

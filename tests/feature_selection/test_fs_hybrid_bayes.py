@@ -1,8 +1,7 @@
 """Behavioural tests for the hierarchical posterior over an arm's pooled advantage.
 
-The quadrature is checked against properties that hold for any correct random-effects fit -- shrinkage
-towards the pooled mean, heterogeneity that grows when scenarios disagree, a ROPE curve that is a genuine
-CDF -- plus one closed-form anchor: when the scenarios agree exactly, the posterior for the pooled effect
+The quadrature is checked against properties that hold for any correct random-effects fit -- shrinkage towards the pooled mean, heterogeneity that grows when
+scenarios disagree, a ROPE curve that is a genuine CDF -- plus one closed-form anchor: when the scenarios agree exactly, the posterior for the pooled effect
 must collapse onto the fixed-effect answer, which is computable by hand.
 """
 

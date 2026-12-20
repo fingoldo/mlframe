@@ -6,18 +6,15 @@ Composes two existing mlframe pieces rather than reimplementing either:
   importance as a drift score (the Kaggle "will my CV transfer" diagnostic).
 - ``feature_engineering.grouped.per_group_rank`` — within-group rank transform.
 
-A feature that drifts in absolute LEVEL between train and test (e.g. a volume/count aggregate that grows
-over time) but is still informative in its RELATIVE ordering within a natural grouping (e.g. rank among all
-entities at the same ``time_id``) does not need to be dropped — converting it to a within-group rank strips
-the level drift while keeping the relative signal, exactly the remediation Optiver's 1st-place solution
-applied to `order_count`/`total_volume`. Dropping flagged features outright throws away real signal;
-blanket-keeping them risks a model that overfits to the train-only regime.
+A feature that drifts in absolute LEVEL between train and test (e.g. a volume/count aggregate that grows over time) but is still informative in its RELATIVE
+ordering within a natural grouping (e.g. rank among all entities at the same ``time_id``) does not need to be dropped — converting it to a within-group rank
+strips the level drift while keeping the relative signal, exactly the remediation Optiver's 1st-place solution applied to `order_count`/`total_volume`. Dropping
+flagged features outright throws away real signal; blanket-keeping them risks a model that overfits to the train-only regime.
 
-For SEVERELY drifting features the rank transform is not always enough — a feature whose within-group rank
-is itself still separable (e.g. its rank distribution shifts because the group composition itself changed
-between train and test) keeps leaking. ``drop_n_std``/``auto_tune_drop_threshold`` add an opt-in second,
-higher severity tier: features that clear that higher bar get dropped outright instead of rank-transformed,
-while everything between the two thresholds still gets the (cheaper, signal-preserving) rank remedy.
+For SEVERELY drifting features the rank transform is not always enough — a feature whose within-group rank is itself still separable (e.g. its rank distribution
+shifts because the group composition itself changed between train and test) keeps leaking. ``drop_n_std``/``auto_tune_drop_threshold`` add an opt-in second,
+higher severity tier: features that clear that higher bar get dropped outright instead of rank-transformed, while everything between the two thresholds still
+gets the (cheaper, signal-preserving) rank remedy.
 """
 from __future__ import annotations
 
@@ -87,10 +84,9 @@ def _select_drop_threshold(
     from mlframe.feature_engineering.grouped import per_group_rank
     from mlframe.reporting.charts.drift import adversarial_auc
 
-    # The search scores candidates on rows it did NOT derive its importances or its flags from. Scoring the
-    # remediated versions of the very rows the importances came from measures how well a threshold de-drifts
-    # THOSE rows; the winner does not have to be the one that transfers, and the post-remediation AUC that
-    # motivated the choice is optimistic with nothing in the return value saying so.
+    # The search scores candidates on rows it did NOT derive its importances or its flags from. Scoring the remediated versions of the very rows the importances came
+    # from measures how well a threshold de-drifts THOSE rows; the winner does not have to be the one that transfers, and the post-remediation AUC that motivated the
+    # choice is optimistic with nothing in the return value saying so.
     rng = np.random.default_rng(auto_tune_seed)
 
     def _split(n: int) -> tuple[np.ndarray, np.ndarray]:
@@ -174,39 +170,32 @@ def remediate_drifting_features(
     train_df, test_df
         Feature frames sharing the same columns.
     group_col
-        Column defining the natural grouping for the rank transform (e.g. ``time_id``, ``date``). Must be
-        present in both frames; never itself flagged/remediated.
+        Column defining the natural grouping for the rank transform (e.g. ``time_id``, ``date``). Must be present in both frames; never itself flagged/remediated.
     feature_names
         Columns to scan for drift. Defaults to every shared column except ``group_col``.
     n_std
-        A feature is flagged when its adversarial-validation gain importance exceeds
-        ``mean(importances) + n_std * std(importances)`` — an anomaly threshold relative to the OTHER
-        features' importance distribution, not an absolute magic number, so it adapts to how many features
-        are scanned and how separable the dataset is overall.
+        A feature is flagged when its adversarial-validation gain importance exceeds ``mean(importances) + n_std * std(importances)`` — an anomaly threshold relative to
+        the OTHER features' importance distribution, not an absolute magic number, so it adapts to how many features are scanned and how separable the dataset is
+        overall.
     rank_pct
         Passed to ``per_group_rank`` — ``True`` returns normalised ``[0, 1]`` ranks (the default; comparable
         across groups of different sizes), ``False`` returns raw integer ranks.
     drop_n_std
-        Opt-in second, higher severity threshold (in the same ``mean + k * std`` units as ``n_std``; must be
-        ``> n_std``). Features whose importance clears ``mean + drop_n_std * std`` are DROPPED outright from
-        both frames instead of rank-transformed; features between the two thresholds still get the rank
-        remedy. ``None`` (the default) disables the tier entirely — every flagged feature is rank-transformed,
-        identical to the original single-remedy behaviour.
+        Opt-in second, higher severity threshold (in the same ``mean + k * std`` units as ``n_std``; must be ``> n_std``). Features whose importance clears ``mean +
+        drop_n_std * std`` are DROPPED outright from both frames instead of rank-transformed; features between the two thresholds still get the rank remedy. ``None``
+        (the default) disables the tier entirely — every flagged feature is rank-transformed, identical to the original single-remedy behaviour.
     auto_tune_drop_threshold
-        When ``True``, ignore any explicit ``drop_n_std`` and instead search ``auto_tune_candidates`` for the
-        drop threshold that minimises the POST-remediation adversarial AUC on the scanned columns (a held-out
-        re-check via ``adversarial_auc``, reusing the same helper this function already depends on), breaking
-        ties toward the higher threshold (drops fewer features for the same de-drifting effect). Adds one
-        extra ``adversarial_auc`` call per candidate — opt-in because it is materially more expensive than the
-        default single-pass remediation.
+        When ``True``, ignore any explicit ``drop_n_std`` and instead search ``auto_tune_candidates`` for the drop threshold that minimises the POST-remediation
+        adversarial AUC on the scanned columns (a held-out re-check via ``adversarial_auc``, reusing the same helper this function already depends on), breaking ties
+        toward the higher threshold (drops fewer features for the same de-drifting effect). Adds one extra ``adversarial_auc`` call per candidate — opt-in because it is
+        materially more expensive than the default single-pass remediation.
     auto_tune_candidates
         Candidate ``k`` values (std multiples, each must be ``> n_std``) to search when
         ``auto_tune_drop_threshold=True``. Defaults to ``n_std + [0.5, 1.0, 1.5, 2.0, 3.0]``.
     auto_tune_holdout
-        Fraction of rows (of each frame) reserved for the auto-tune re-check. The search fits its own
-        importances on the remaining rows and scores every candidate on these held-out ones, so the chosen
-        threshold is not the one that best de-drifts the rows it was derived from. Ignored unless
-        ``auto_tune_drop_threshold=True``; the returned remediation always uses the full-data importances.
+        Fraction of rows (of each frame) reserved for the auto-tune re-check. The search fits its own importances on the remaining rows and scores every candidate on
+        these held-out ones, so the chosen threshold is not the one that best de-drifts the rows it was derived from. Ignored unless ``auto_tune_drop_threshold=True``;
+        the returned remediation always uses the full-data importances.
     auto_tune_seed
         Seed for that row split, so the search is reproducible.
     **adversarial_kwargs

@@ -1,14 +1,11 @@
 """Null (target-permutation) importance: a per-feature significance test against a shuffled-target baseline.
 
-Raw model importance (gain/split/Gini) is not a significance test — a pure-noise feature can still pick up
-nonzero importance by chance (a high-cardinality noise column especially: a tree finds SOME split that
-reduces impurity purely by luck). ``null_importance_filter`` builds each feature's own null distribution of
-importance under a target with NO real relationship to the features (shuffled ``y``, refit ``n_shuffles``
-times) and keeps a feature only when its REAL importance clears a high percentile of its OWN null draws —
-a feature is significant relative to what pure chance alone would produce for it, not relative to an
-arbitrary global threshold. Distinct from feature-permutation MI elsewhere in this package (which shuffles a
-FEATURE column to estimate that feature's own marginal contribution); this shuffles the TARGET to build a
-chance baseline for every feature's importance score.
+Raw model importance (gain/split/Gini) is not a significance test — a pure-noise feature can still pick up nonzero importance by chance (a high-cardinality
+noise column especially: a tree finds SOME split that reduces impurity purely by luck). ``null_importance_filter`` builds each feature's own null distribution
+of importance under a target with NO real relationship to the features (shuffled ``y``, refit ``n_shuffles`` times) and keeps a feature only when its REAL
+importance clears a high percentile of its OWN null draws — a feature is significant relative to what pure chance alone would produce for it, not relative to an
+arbitrary global threshold. Distinct from feature-permutation MI elsewhere in this package (which shuffles a FEATURE column to estimate that feature's own
+marginal contribution); this shuffles the TARGET to build a chance baseline for every feature's importance score.
 """
 from __future__ import annotations
 
@@ -48,10 +45,9 @@ def null_importance_filter(
     y
         ``(n_samples,)`` target array.
     importance_fn
-        ``importance_fn(X, y) -> (n_features,)`` array of per-feature importances (e.g. a closure that fits
-        a model and returns ``model.feature_importances_``). Called once with the real ``y`` and once per
-        shuffle with a permuted ``y`` — ``n_shuffles + 1`` total fits, so keep this cheap (few trees /
-        shallow depth) relative to the caller's main model.
+        ``importance_fn(X, y) -> (n_features,)`` array of per-feature importances (e.g. a closure that fits a model and returns ``model.feature_importances_``). Called
+        once with the real ``y`` and once per shuffle with a permuted ``y`` — ``n_shuffles + 1`` total fits, so keep this cheap (few trees / shallow depth) relative to
+        the caller's main model.
     n_shuffles
         Number of target-permutation refits used to build each feature's null distribution.
     percentile
@@ -60,14 +56,11 @@ def null_importance_filter(
     random_state
         Seed for the shuffle sequence (reproducible null distribution).
     return_margin_score
-        Opt-in. When True, also returns ``margin_score``: a z-score-style
-        ``(real_importance - null_median) / null_std`` per feature, letting callers RANK surviving features
-        by how far above the permutation-noise floor they sit, rather than only getting the binary
-        ``keep_mask`` decision. The percentile test alone can't distinguish a feature that barely clears its
-        null bar from one that towers over it — both just get ``True``. Zero/near-zero ``null_std`` (a
-        feature the tree never used in any shuffle) is clamped to a small epsilon so the score stays finite
-        instead of returning +/-inf. Does not affect ``keep_mask``/``threshold``/any existing key: opting in
-        only adds one new key to the returned dict.
+        Opt-in. When True, also returns ``margin_score``: a z-score-style ``(real_importance - null_median) / null_std`` per feature, letting callers RANK surviving
+        features by how far above the permutation-noise floor they sit, rather than only getting the binary ``keep_mask`` decision. The percentile test alone can't
+        distinguish a feature that barely clears its null bar from one that towers over it — both just get ``True``. Zero/near-zero ``null_std`` (a feature the tree
+        never used in any shuffle) is clamped to a small epsilon so the score stays finite instead of returning +/-inf. Does not affect ``keep_mask``/``threshold``/any
+        existing key: opting in only adds one new key to the returned dict.
 
     Returns
     -------
@@ -76,8 +69,7 @@ def null_importance_filter(
         ``threshold`` ``(n_features,)`` (the per-feature percentile cutoff), ``keep_mask`` ``(n_features,)``
         boolean, and (only when ``return_margin_score=True``) ``margin_score`` ``(n_features,)``.
     """
-    # n_shuffles<1 left null_importances shaped (0, n_features),
-    # and np.percentile on an empty axis raised an unhelpful `IndexError: index -1 is out of bounds`.
+    # n_shuffles<1 left null_importances shaped (0, n_features), and np.percentile on an empty axis raised an unhelpful `IndexError: index -1 is out of bounds`.
     if n_shuffles < 1:
         raise ValueError(f"null_importance_filter: n_shuffles must be >= 1; got {n_shuffles}")
 

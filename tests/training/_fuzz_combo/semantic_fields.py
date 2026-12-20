@@ -100,10 +100,9 @@ def frame_row_id_column(combo: FuzzCombo) -> Optional[str]:
 
 
 def linear_family_for_combo(combo: FuzzCombo) -> str:
-    """Linear estimator family the run actually trains in place of ``"linear"``: the suite takes the family from the
-    ``linear_model_type_cfg`` combo axis (see ``combo._canonical_linear_model_type``), never from ``LinearModelConfig.model_type``
-    itself (excluded at ``_configure_training_learning_rate_float_trees``) -- mirroring that axis here keeps this field consistent
-    with what the suite actually builds, regardless of whether generic-randomizer mode is on."""
+    """Linear estimator family the run actually trains in place of ``"linear"``: the suite takes the family from the ``linear_model_type_cfg`` combo axis (see
+    ``combo._canonical_linear_model_type``), never from ``LinearModelConfig.model_type`` itself (excluded at ``_configure_training_learning_rate_float_trees``) --
+    mirroring that axis here keeps this field consistent with what the suite actually builds, regardless of whether generic-randomizer mode is on."""
     return combo._canonical_linear_model_type()
 
 
@@ -377,8 +376,7 @@ def _gen_mlp_drop_pattern(rng, ctx, model) -> Dict[str, Any]:
 def _write_split_ids_file(combo: FuzzCombo, rng: np.random.Generator, reuse: Sequence[str]) -> str:
     """Write a ``split_ids.parquet`` keyed on ``ROW_ID_COLUMN`` for this combo's row count and return its path.
 
-    Layout mirrors a real earlier run: oldest rows train, then calib / val / test blocks; a few ids absent from the frame exercise the
-    "absent ids" warning path.
+    Layout mirrors a real earlier run: oldest rows train, then calib / val / test blocks; a few ids absent from the frame exercise the "absent ids" warning path.
     """
     import pandas as pd
 

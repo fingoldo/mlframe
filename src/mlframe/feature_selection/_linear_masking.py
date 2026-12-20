@@ -1,16 +1,16 @@
 """Linear-redundancy (masking) test shared by selectors that otherwise judge each feature on relevance alone.
 
-A relevance test (contrast/shadow importance, marginal CV gain) passes every member of a collinear block: with an
-exact identity ``x3 = 2*x1 - x2`` or a near-duplicate pair all members look relevant, and the selected subset ends up
-with a singular or near-singular Gram. ``linear_r2`` measures how much of a candidate the already-kept columns
-explain linearly; a candidate at R^2 >= 0.95 (VIF >= 20, the conventional severe-collinearity line) carries no
-information the kept set lacks.
+A relevance test (contrast/shadow importance, marginal CV gain) passes every member of a collinear block: with an exact identity ``x3 = 2*x1 - x2`` or a
+near-duplicate pair all members look relevant, and the selected subset ends up with a singular or near-singular Gram. ``linear_r2`` measures how much of a
+candidate the already-kept columns explain linearly; a candidate at R^2 >= 0.95 (VIF >= 20, the conventional severe-collinearity line) carries no information
+the kept set lacks.
 """
 from __future__ import annotations
 
 from typing import cast
 
 import numpy as np
+from mlframe._finite import all_finite
 
 from mlframe.feature_selection.filters.shared import crit_np_dtype as _crit_np_dtype
 # R^2 above which a candidate counts as linearly masked by the kept columns. 0.95 == VIF 20.
@@ -20,8 +20,7 @@ DEFAULT_MASKING_R2 = 0.95
 def linear_r2(kept: np.ndarray, candidate: np.ndarray) -> float:
     """R^2 of an intercept least-squares fit of ``candidate`` (n,) on ``kept`` (n, k), over rows finite in both.
 
-    Returns 1.0 for a (finite-rows) constant candidate - an intercept model already carries it - and 0.0 when too
-    few finite rows remain to fit."""
+    Returns 1.0 for a (finite-rows) constant candidate - an intercept model already carries it - and 0.0 when too few finite rows remain to fit."""
     kept = np.asarray(kept, dtype=_crit_np_dtype())
     if kept.ndim == 1:
         kept = kept[:, None]
@@ -83,7 +82,7 @@ def drop_linearly_masked(X: np.ndarray, accepted: np.ndarray, importance: np.nda
     out = np.asarray(accepted, dtype=bool).copy()
     imp = np.nan_to_num(np.asarray(importance, dtype=_crit_np_dtype()), nan=-np.inf)
     order = sorted(np.nonzero(out)[0].tolist(), key=lambda j: (-float(imp[j]), j))
-    if order and np.isfinite(np.asarray(X)[:, order]).all():
+    if order and all_finite(np.asarray(X)[:, order]):
         _drop_linearly_masked_incremental(np.asarray(X), out, order, max_r2)
         return cast(np.ndarray, out)
     kept: list[int] = []

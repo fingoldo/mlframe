@@ -1,7 +1,6 @@
-"""CORE_INFRA_MISC-5: _disable_broken_cupy's module docstring documents gpu_disable_errors as holding
-'0 or 1 entries' per process, but the NVRTC-probe-failure branch appended two near-duplicate messages,
-violating that invariant. Pins the fix by simulating a broken cupy probe and checking exactly one entry
-is appended.
+"""CORE_INFRA_MISC-5: _disable_broken_cupy's module docstring documents gpu_disable_errors as holding '0 or 1 entries' per process, but the NVRTC-probe-failure
+branch appended two near-duplicate messages, violating that invariant. Pins the fix by simulating a broken cupy probe and checking exactly one entry is
+appended.
 """
 
 from __future__ import annotations

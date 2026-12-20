@@ -2,18 +2,14 @@
 TDD pack for the phase-A surface of ``mlframe.training.feature_handling``:
 
   * ``FeatureHandlingConfig`` top-level + 6 sub-configs.
-  * ``TextHandlerSpec`` / ``CatHandlerSpec`` with discriminated-union
-    params (round-3 R2-5 lock).
-  * Compat matrix + early validation with difflib suggestions
-    (round-2 U-R2-29).
+  * ``TextHandlerSpec`` / ``CatHandlerSpec`` with discriminated-union params (round-3 R2-5 lock).
+  * Compat matrix + early validation with difflib suggestions (round-2 U-R2-29).
   * Auto-derived memory budgets, cgroup-aware (round-3 R2-1).
   * Preset factories.
   * Effective handler chain assembly (defaults + per_model override
     + append).
 
-The tests are the contract -- the implementation in phases B-G reads
-these fields by attribute, so any behaviour change must update the
-tests first.
+The tests are the contract -- the implementation in phases B-G reads these fields by attribute, so any behaviour change must update the tests first.
 """
 
 from __future__ import annotations
@@ -54,10 +50,7 @@ from mlframe.training.feature_handling import (
 
 
 class TestTypedDictParamsExtraForbid:
-    """Round-2 U-R2-25: ``params: Dict[str, Any]`` was a typo amnesty
-    zone. Each TypedDict now uses ``extra="forbid"`` so misspelled
-    fields raise immediately.
-    """
+    """Round-2 U-R2-25: ``params: Dict[str, Any]`` was a typo amnesty zone. Each TypedDict now uses ``extra="forbid"`` so misspelled fields raise immediately."""
 
     def test_tfidf_params_typo_raises(self):
         """Tfidf params typo raises."""
@@ -97,10 +90,8 @@ class TestTypedDictParamsExtraForbid:
 
 
 class TestHandlerSpecMethodKindMatch:
-    """Round-3 R2-5: Pydantic Union[TfidfParams, HashingParams, ...]
-    silent mismatch — without the ``model_post_init`` check, a
-    ``method="hashing"`` with ``params=TfidfParams()`` could route to
-    the wrong class. Lock the validator.
+    """Round-3 R2-5: Pydantic Union[TfidfParams, HashingParams, ...] silent mismatch — without the ``model_post_init`` check, a ``method="hashing"`` with
+    ``params=TfidfParams()`` could route to the wrong class. Lock the validator.
     """
 
     def test_text_method_matches_tfidf_params(self):
@@ -154,10 +145,7 @@ class TestHandlerSpecMethodKindMatch:
 
 
 class TestCompatMatrixValidation:
-    """Round-2 U-R2-29: every misconfig must fail BEFORE fit with a
-    readable message that includes valid options + close-match
-    suggestion.
-    """
+    """Round-2 U-R2-29: every misconfig must fail BEFORE fit with a readable message that includes valid options + close-match suggestion."""
 
     def test_typo_method_yields_difflib_suggestion(self):
         """Typo method yields difflib suggestion."""
@@ -183,8 +171,7 @@ class TestCompatMatrixValidation:
         ids=["native_text", "as_embedding_feature"],
     )
     def test_text_method_only_for_cb(self, method, kwargs, raise_pattern):
-        # cb supports the method, xgb does not. Collapsed pair of
-        # ``test_native_text_only_for_cb`` + ``test_as_embedding_feature_only_for_cb``.
+        # cb supports the method, xgb does not. Collapsed pair of ``test_native_text_only_for_cb`` + ``test_as_embedding_feature_only_for_cb``.
         """Text method only for cb."""
         validate_handler_for_model("cb", Axis.TEXT, method, **kwargs)
         with pytest.raises(ValueError, match=raise_pattern):
@@ -194,9 +181,8 @@ class TestCompatMatrixValidation:
         # neural model -> ok
         """Learnable text embedding neural only."""
         validate_handler_for_model("mlp", Axis.TEXT, "learnable_text_embedding")
-        # non-neural -> "requires a neural model" message (cross-cutting
-        # rule wins over matrix lookup so users see the actionable
-        # explanation, not just "method not in valid set").
+        # non-neural -> "requires a neural model" message (cross-cutting rule wins over matrix lookup so users see the actionable explanation, not just "method not in
+        # valid set").
         with pytest.raises(ValueError, match="neural"):
             validate_handler_for_model("xgb", Axis.TEXT, "learnable_text_embedding")
         with pytest.raises(ValueError, match="neural"):
@@ -246,8 +232,7 @@ class TestFhcValidateAgainstModels:
             bad.validate_against_models(["xgb"])
 
     def test_combined_error_lists_all_mismatches(self):
-        # mlp: cat="native" not allowed (mlp cat must be embedding/ordinal/onehot/drop)
-        # xgb: text="learnable_text_embedding" not allowed (neural-only)
+        # mlp: cat="native" not allowed (mlp cat must be embedding/ordinal/onehot/drop) xgb: text="learnable_text_embedding" not allowed (neural-only)
         """Combined error lists all mismatches."""
         fhc = FeatureHandlingConfig(
             per_model={
@@ -278,10 +263,8 @@ class TestFhcValidateAgainstModels:
 class TestAutoDeriveMemory:
     """Round-3 R2-1 + plan §1.1 + user-confirmed sub-configs nesting.
 
-    Mock psutil.virtual_memory at construction time so tests are
-    deterministic across machines (round-3 R2-1c). We mock the
-    module-level psutil call inside ``system.py`` so the validator
-    sees the mocked value.
+    Mock psutil.virtual_memory at construction time so tests are deterministic across machines (round-3 R2-1c). We mock the module-level psutil call inside
+    ``system.py`` so the validator sees the mocked value.
     """
 
     @pytest.mark.parametrize(
@@ -317,8 +300,7 @@ class TestAutoDeriveMemory:
             assert abs(fhc.resolved_cache.ram_reserve_gb - expected_reserve) < 0.01
 
     def test_auto_derive_with_cgroup_limit_uses_min(self):
-        """Inside a 4 GB container on a 64 GB host, budget derives
-        from the cgroup limit, not host RAM."""
+        """Inside a 4 GB container on a 64 GB host, budget derives from the cgroup limit, not host RAM."""
         with (
             mock.patch("mlframe.training.feature_handling.system.psutil.virtual_memory") as mock_vm,
             mock.patch(
@@ -328,8 +310,7 @@ class TestAutoDeriveMemory:
         ):
             mock_vm.return_value = mock.MagicMock(total=int(64 * 1e9))
             fhc = FeatureHandlingConfig()
-            # 4 GB total -> 0.7 fraction = 2.8 GB; reserve floor 2.0;
-            # cache_ram = 2.8 * 0.3 = 0.84
+            # 4 GB total -> 0.7 fraction = 2.8 GB; reserve floor 2.0; cache_ram = 2.8 * 0.3 = 0.84
             assert abs(fhc.resolved_memory.budget_gb - 2.8) < 0.01
             assert abs(fhc.resolved_cache.ram_reserve_gb - 2.0) < 0.01
 
@@ -339,8 +320,7 @@ class TestAutoDeriveMemory:
         assert fhc.memory.budget_gb == 99.0
 
     def test_invalid_budget_on_tiny_machine_raises(self):
-        """1 GB total + keep_free_min=2 -> ram_max + reserve > total
-        -> ValueError at construction."""
+        """1 GB total + keep_free_min=2 -> ram_max + reserve > total -> ValueError at construction."""
         with (
             mock.patch("mlframe.training.feature_handling.system.psutil.virtual_memory") as mock_vm,
             mock.patch(
@@ -387,9 +367,8 @@ class TestSubConfigExtraForbid:
         "config_cls,bad_kwargs",
         [
             # "presistence" (transposed letters) is not a real field; genuine typo of "persistence".  # codespell:ignore presistence
-            # A prior version of this parametrization used the correctly-spelled "persistence" -- a
-            # real, valid CacheConfig field -- which pydantic's extra="forbid" naturally accepts
-            # rather than rejects, so the test silently exercised no typo-detection at all.
+            # A prior version of this parametrization used the correctly-spelled "persistence" -- a real, valid CacheConfig field -- which pydantic's extra="forbid" naturally
+            # accepts rather than rejects, so the test silently exercised no typo-detection at all.
             (CacheConfig, {"presistence": "off"}),  # typo  # codespell:ignore presistence
             (MemoryConfig, {"budgett_gb": 16.0}),
             (PricingConfig, {"capacity_usd": 5.0}),
@@ -475,11 +454,8 @@ class TestPresetFactories:
         assert fhc.default_text[0].method == "tfidf"
         assert fhc.default_text[0].params.max_features == 10000
         assert fhc.default_text[0].params.ngram_range == (1, 3)
-        # Phase Q (2026-05-09) flipped the universal cat default from
-        # "native" (works only for cb/xgb/lgb/tabnet) to "ordinal"
-        # (works for ALL model kinds). The cat=native restriction caused
-        # validate_against_models() to reject HGB/MLP/linear/etc users
-        # of the preset; "ordinal" passes validation everywhere.
+        # Phase Q (2026-05-09) flipped the universal cat default from "native" (works only for cb/xgb/lgb/tabnet) to "ordinal" (works for ALL model kinds). The cat=native
+        # restriction caused validate_against_models() to reject HGB/MLP/linear/etc users of the preset; "ordinal" passes validation everywhere.
         assert fhc.default_cat[0].method == "ordinal"
 
     def test_cb_native_only(self):

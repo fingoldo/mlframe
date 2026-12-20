@@ -1,9 +1,8 @@
 """Round-2 R2r-7: does reducing the RFECV interior-CV fold count change the SELECTION / downstream AUC?
 
-R2r-7 (early-stopped / reduced-fold interior CV) is a SPEED lever that "changes the MBH search trajectory (risk)".
-Discriminating test: fit RFECV at cv in {2,3,5} and compare downstream AUC + selection Jaccard vs the cv=3 default.
-If selection + AUC are stable across folds -> reduced folds is a SAFE speed lever; if they drift -> it is
-correctness-affecting (the flagged risk) and must be gated. Impurity importance (fast; the question is fold count).
+R2r-7 (early-stopped / reduced-fold interior CV) is a SPEED lever that "changes the MBH search trajectory (risk)". Discriminating test: fit RFECV at cv in
+{2,3,5} and compare downstream AUC + selection Jaccard vs the cv=3 default. If selection + AUC are stable across folds -> reduced folds is a SAFE speed lever;
+if they drift -> it is correctness-affecting (the flagged risk) and must be gated. Impurity importance (fast; the question is fold count).
 """
 from __future__ import annotations
 import os, sys, time

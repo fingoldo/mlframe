@@ -1,10 +1,9 @@
 """A recurrent inverse must not let one out-of-domain base row move the rows around it.
 
-``predict`` inverts over the whole base sequence for a recurrent transform, so whatever stands in for a NaN base is carried
-through the recurrence into every LATER row. Those rows are returned as real predictions (only the flagged row itself is
-replaced by the fallback), so a placeholder unrelated to the data silently biases them. The contract here is the one fit already
-keeps for its own dropped rows: carry the last valid base forward, which makes the surviving rows equal to what a caller gets by
-gap-filling the base themselves.
+``predict`` inverts over the whole base sequence for a recurrent transform, so whatever stands in for a NaN base is carried through the recurrence into every
+LATER row. Those rows are returned as real predictions (only the flagged row itself is replaced by the fallback), so a placeholder unrelated to the data
+silently biases them. The contract here is the one fit already keeps for its own dropped rows: carry the last valid base forward, which makes the surviving rows
+equal to what a caller gets by gap-filling the base themselves.
 """
 
 from __future__ import annotations

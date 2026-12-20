@@ -1,14 +1,12 @@
 """The apply side recomputed its NaN fill from the frame it was applied to, and wrote it into the output.
 
-`apply_gaussian_power_transform` documents itself as replaying "the SAME function that was measured and
-selected, not a freshly-refit one". That held for the Box-Cox lambda and the Yeo-Johnson power, and not for the
-median used to fill non-finite cells: that was recomputed from whatever frame was passed in. Applying to
-validation data therefore imputed with validation statistics, and at single-row inference the "median" is that
-one row's own value, so a missing cell was filled from an unrelated observed cell.
+`apply_gaussian_power_transform` documents itself as replaying "the SAME function that was measured and selected, not a freshly-refit one". That held for the
+Box-Cox lambda and the Yeo-Johnson power, and not for the median used to fill non-finite cells: that was recomputed from whatever frame was passed in. Applying
+to validation data therefore imputed with validation statistics, and at single-row inference the "median" is that one row's own value, so a missing cell was
+filled from an unrelated observed cell.
 
-Second defect in the same line: the filled values were written into the output, so missingness silently vanished
-from the frame and every previously-NaN row came back holding a transform of the training median -- an
-imputation the docstring never mentions and the caller never asked for.
+Second defect in the same line: the filled values were written into the output, so missingness silently vanished from the frame and every previously-NaN row
+came back holding a transform of the training median -- an imputation the docstring never mentions and the caller never asked for.
 """
 
 from __future__ import annotations
@@ -47,8 +45,7 @@ class TestTheFittedFillIsReplayed:
         train, res = searched
         shifted = pd.DataFrame({"x": train["x"].to_numpy() * 100.0})
         with_nan = apply_gaussian_power_transform(shifted, res)
-        # The finite rows are what the fill can influence; transform them with an explicitly-pinned median and
-        # confirm the function landed on the same numbers.
+        # The finite rows are what the fill can influence; transform them with an explicitly-pinned median and confirm the function landed on the same numbers.
         pinned = apply_gaussian_power_transform(shifted, {"x": {**res["x"], "fill_median": res["x"]["fill_median"]}})
         assert np.allclose(with_nan["x"].to_numpy(), pinned["x"].to_numpy(), equal_nan=True)
 

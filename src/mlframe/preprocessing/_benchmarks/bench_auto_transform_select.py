@@ -2,9 +2,8 @@
 
 Run: ``python -m mlframe.preprocessing._benchmarks.bench_auto_transform_select``
 
-Cost is dominated by ``n_columns * n_candidate_transforms * n_splits`` probe-model fits -- an offline
-preprocessing-decision tool run once per dataset, not a hot inner-loop kernel. The opt-in multivariate-probe
-path multiplies that by the cost of a small GBM fit (vs. a 1-feature LogisticRegression/Ridge fit) on a
+Cost is dominated by ``n_columns * n_candidate_transforms * n_splits`` probe-model fits -- an offline preprocessing-decision tool run once per dataset, not a
+hot inner-loop kernel. The opt-in multivariate-probe path multiplies that by the cost of a small GBM fit (vs. a 1-feature LogisticRegression/Ridge fit) on a
 ``2 + n_context_features`` column matrix, profiled separately below.
 """
 from __future__ import annotations

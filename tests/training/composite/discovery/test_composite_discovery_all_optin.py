@@ -1,5 +1,4 @@
-"""Kitchen-sink integration: a CompositeTargetDiscovery run with EVERY opt-in
-capability enabled at once (most now default-ON) completes cleanly, stays
+"""Kitchen-sink integration: a CompositeTargetDiscovery run with EVERY opt-in capability enabled at once (most now default-ON) completes cleanly, stays
 train-only + deterministic, and the all-OFF config reproduces the bare baseline."""
 
 from __future__ import annotations
@@ -111,8 +110,7 @@ class TestAllOptInKitchenSink:
             auto_base_structural_boost=False,
         )
         disc, _ = _fit(off)
-        # The all-off run still completes and produces a (possibly empty) list;
-        # no opt-in spec leaks into specs_ (region/interaction are stash-only and
-        # auto-chain is off). The region-adaptive artefact is absent or empty.
+        # The all-off run still completes and produces a (possibly empty) list; no opt-in spec leaks into specs_ (region/interaction are stash-only and auto-chain is
+        # off). The region-adaptive artefact is absent or empty.
         assert isinstance(disc.specs_, list)
         assert not getattr(disc, "region_adaptive_specs_", [])

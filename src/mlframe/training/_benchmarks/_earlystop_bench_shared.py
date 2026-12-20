@@ -1,7 +1,5 @@
-"""Shared scenario-building helpers for the early-stopping-family benches
-(``bench_val_size_earlystop.py`` / ``bench_early_stopping_rounds_rule.py``): independently
-duplicated across those scripts, consolidated here so a fix can't silently drift out of sync
-across copies.
+"""Shared scenario-building helpers for the early-stopping-family benches (``bench_val_size_earlystop.py`` / ``bench_early_stopping_rounds_rule.py``):
+independently duplicated across those scripts, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 

@@ -1,15 +1,11 @@
-"""Wave 98 (2026-05-21): split training/composite_screening.py
-(1160 lines) into composite_screening.py (now 539 lines) + new
-_composite_screening_tiny.py (667 lines).
+"""Wave 98 (2026-05-21): split training/composite_screening.py (1160 lines) into composite_screening.py (now 539 lines) + new _composite_screening_tiny.py (667
+lines).
 
-Moved to the sibling file: the tiny-model RMSE / CV helpers
-(_silence_tiny_model_output, _build_tiny_model, _tiny_cv_rmse_raw_y,
+Moved to the sibling file: the tiny-model RMSE / CV helpers (_silence_tiny_model_output, _build_tiny_model, _tiny_cv_rmse_raw_y,
 _tiny_cv_rmse_y_scale_multiseed, _tiny_cv_rmse_raw_y_multiseed,
 _per_bin_rmse, _tiny_cv_rmse_y_scale).
 
-Original re-exports all 7 so existing
-``from mlframe.training.composite.discovery.screening import _build_tiny_model``
-imports continue to work.
+Original re-exports all 7 so existing ``from mlframe.training.composite.discovery.screening import _build_tiny_model`` imports continue to work.
 """
 
 from __future__ import annotations

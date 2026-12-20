@@ -1,9 +1,8 @@
 """Tests for the cross-split OVERFITTING panel (charts/split_comparison.py).
 
-Covers figure structure (grouped-bar metrics-per-split + delta-table/verdict), per-split metric presence, delta-table
-correctness, the overfit traffic-light flag logic (red/amber/green at the gap thresholds), missing-split + degenerate
-(single-class) handling, precomputed-metrics short-circuit, the biz_value flip (memorize-train synthetic -> big gap +
-RED, well-generalizing synthetic -> small gap + GREEN) for both classification and regression, and a bounded cProfile.
+Covers figure structure (grouped-bar metrics-per-split + delta-table/verdict), per-split metric presence, delta-table correctness, the overfit traffic-light
+flag logic (red/amber/green at the gap thresholds), missing-split + degenerate (single-class) handling, precomputed-metrics short-circuit, the biz_value flip
+(memorize-train synthetic -> big gap + RED, well-generalizing synthetic -> small gap + GREEN) for both classification and regression, and a bounded cProfile.
 """
 
 from __future__ import annotations
@@ -239,9 +238,8 @@ def test_single_class_split_annotated_and_excluded():
     }
     fig = compose_split_comparison_figure(per_split, task="classification")
     bar = next(p for p in _flat(fig) if isinstance(p, BarPanelSpec))
-    # Each label carries its own row count now (REPORTING_CHARTS_C-3: a train-test gap read without the n behind
-    # it is unreadable, and the fixed AMBER line fired on pure noise at a few hundred rows). What this test is
-    # actually about is WHICH splits survive, so assert the split identity and let the label carry its n.
+    # Each label carries its own row count now (REPORTING_CHARTS_C-3: a train-test gap read without the n behind it is unreadable, and the fixed AMBER line fired on
+    # pure noise at a few hundred rows). What this test is actually about is WHICH splits survive, so assert the split identity and let the label carry its n.
     assert tuple(lab.split(" (")[0] for lab in bar.series_labels) == ("train", "test")  # val excluded
     assert all("n=" in lab for lab in bar.series_labels)
     table = next(p for p in _flat(fig) if isinstance(p, AnnotationPanelSpec))

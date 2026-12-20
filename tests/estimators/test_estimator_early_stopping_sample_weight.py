@@ -1,11 +1,8 @@
 """Regression tests for EstimatorWithEarlyStopping sample-weight propagation.
 
-The CatBoost early-stopping branch splits X/y into train/val internally. A
-full-length ``sample_weight`` passed through ``fit_params`` must be split the
-same way: the train-fold weights go to ``fit``, the val-fold weights feed the
-``eval_set`` Pool. Before the fix the full-length weight reached the smaller
-train fold and CatBoost raised a length-mismatch error (a silent desync that
-also misaligned weights to rows when lengths happened to match).
+The CatBoost early-stopping branch splits X/y into train/val internally. A full-length ``sample_weight`` passed through ``fit_params`` must be split the same
+way: the train-fold weights go to ``fit``, the val-fold weights feed the ``eval_set`` Pool. Before the fix the full-length weight reached the smaller train fold
+and CatBoost raised a length-mismatch error (a silent desync that also misaligned weights to rows when lengths happened to match).
 """
 
 import numpy as np
@@ -53,8 +50,7 @@ def test_regressor_early_stopping_sample_weight_split_aligns():
 
 
 def test_early_stopping_weights_are_honored_not_just_length_matched():
-    # Extreme weights must measurably change the fitted model vs uniform weights,
-    # proving the train-fold weights actually reach fit (not silently dropped).
+    # Extreme weights must measurably change the fitted model vs uniform weights, proving the train-fold weights actually reach fit (not silently dropped).
     """Early stopping weights are honored not just length matched."""
     X, y, _ = _data(n=300, seed=2)
     w = np.where(y == 1, 50.0, 0.01)

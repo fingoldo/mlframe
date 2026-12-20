@@ -1,9 +1,8 @@
 """CPX31 regression: the outer-loop ``fi_run_order`` keys-rebuild must stay behaviourally identical.
 
-``run_outer_loop_iteration`` used to pass ``fi_run_order=list(state.feature_importances.keys())`` to
-``get_next_features_subset`` on EVERY outer iteration -- O(steps^2) over a run on the growing
-``feature_importances`` dict. The list is only consumed when ``fi_decay_rate > 0`` (age-weighted FI
-voting). The fix skips the materialisation when ``fi_decay_rate == 0`` (default), passing ``None``.
+``run_outer_loop_iteration`` used to pass ``fi_run_order=list(state.feature_importances.keys())`` to ``get_next_features_subset`` on EVERY outer iteration --
+O(steps^2) over a run on the growing ``feature_importances`` dict. The list is only consumed when ``fi_decay_rate > 0`` (age-weighted FI voting). The fix skips
+the materialisation when ``fi_decay_rate == 0`` (default), passing ``None``.
 
 Identity guarantees pinned here:
   1. With decay OFF (default), the spied ``fi_run_order`` arg is ``None`` (skipped) -- yet the RFECV fit

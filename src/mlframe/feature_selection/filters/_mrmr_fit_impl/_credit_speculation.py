@@ -58,10 +58,13 @@ class SpeculativeCredit:
         from mlframe.feature_selection.filters._fe_unary_credit import credit_unary_forms
 
         from mlframe.feature_selection.filters._fe_family_timing import fe_family_timer
+        from mlframe.feature_selection.filters.engineered_recipes import current_replay_scope, joined_replay_scope
+
+        scope = current_replay_scope()  # the run replays the engineered columns the choice beside it replays: on the starter's replay scope they are read back once
 
         def run() -> Any:
             """The credit on the worker thread, timed as its own interval so the execution log shows the overlap (the adopted or discarded run)."""
-            with fe_family_timer("stage:unary_credit_speculative"):
+            with joined_replay_scope(scope), fe_family_timer("stage:unary_credit_speculative"):
                 return credit_unary_forms(self._overlay, X, y, names, seed=seed, verbose=verbose)
 
         self._overlay = _Overlay(mrmr)

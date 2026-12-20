@@ -1,21 +1,15 @@
 """Bench: probability_separation_score SEQ kernel -- alloc-heavy vs fused scalar.
 
-The current ``_probability_separation_score_seq`` (in
-``mlframe/metrics/_log_loss_and_separation.py``) builds a boolean mask
-``idx = y_true == class_label`` (length-n alloc), then ``idx.sum()``, then a
-fancy-indexed copy ``y_prob[idx]`` (alloc), then ``np.mean`` (full pass) and
-``np.std`` (which itself builds another temporary + two passes). For the
-in-class subset of size m this is ~3 array allocations and ~4 passes.
+The current ``_probability_separation_score_seq`` (in ``mlframe/metrics/_log_loss_and_separation.py``) builds a boolean mask ``idx = y_true == class_label``
+(length-n alloc), then ``idx.sum()``, then a fancy-indexed copy ``y_prob[idx]`` (alloc), then ``np.mean`` (full pass) and ``np.std`` (which itself builds
+another temporary + two passes). For the in-class subset of size m this is ~3 array allocations and ~4 passes.
 
-The fused variant walks ``y_true``/``y_prob`` ONCE accumulating count + sum,
-then ONCE more for the centred SSE -- zero allocations. This is the seq path
-that serves all n < _PARALLEL_MULTILABEL_THRESHOLD (50k), i.e. every typical
-classification/regression report shape.
+The fused variant walks ``y_true``/``y_prob`` ONCE accumulating count + sum, then ONCE more for the centred SSE -- zero allocations. This is the seq path that
+serves all n < _PARALLEL_MULTILABEL_THRESHOLD (50k), i.e. every typical classification/regression report shape.
 
 Identity: bit-equivalent modulo FP reduction order; np.mean/np.std use
-pairwise summation while the fused form is a plain running sum, so a
-single-ULP (~1e-15 relative) delta is expected and acceptable (the score is
-a reporting diagnostic, not a selection decision).
+pairwise summation while the fused form is a plain running sum, so a single-ULP (~1e-15 relative) delta is expected and acceptable (the score is a reporting
+diagnostic, not a selection decision).
 
 Run:
     CUDA_VISIBLE_DEVICES="" python -m mlframe.metrics._benchmarks.bench_prob_separation_seq_fused

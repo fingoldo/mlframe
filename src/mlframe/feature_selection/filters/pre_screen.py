@@ -1,8 +1,6 @@
-"""Backward-compat shim. The canonical home for the unsupervised pre-screen filter
-moved to ``mlframe.feature_selection.pre_screen`` (one level up) so importing it
-does not trigger ``filters/__init__.py``'s star-import of ``_legacy``, which in turn
-cascades into ``_numba_utils`` and 32 @njit decorator inits at module load (~0.8s on
-cold-start measured 2026-05-20 on Windows; numba ``caching.py`` stat-check storm).
+"""Backward-compat shim. The canonical home for the unsupervised pre-screen filter moved to ``mlframe.feature_selection.pre_screen`` (one level up) so importing it
+does not trigger ``filters/__init__.py``'s star-import of ``_legacy``, which in turn cascades into ``_numba_utils`` and 32 @njit decorator inits at module load
+(~0.8s on cold-start measured 2026-05-20 on Windows; numba ``caching.py`` stat-check storm).
 
 Old import path still works:
 

@@ -40,7 +40,10 @@ def test_a_float32_column_asked_as_float64_goes_up_as_float32_with_the_same_valu
     many = R.resident_operands(cols[1:], dtype=np.float64)
     assert len(many) == 3
     assert one.dtype == cp.float64 and all(m.dtype == cp.float64 for m in many)
-    assert seen and all(d == np.float32 for d, _ in seen)
+    # the block's split into its columns uploads one table of their device addresses (uint64, one per column): not column data
+    data = [(d, size) for d, size in seen if not (d == np.uint64 and size == len(many))]
+    assert data and all(d == np.float32 for d, _ in data)
+    assert sum(size for _, size in data) == 4 * 5000, "every column went up once, as float32"
     np.testing.assert_array_equal(cp.asnumpy(one), cols[0].astype(np.float64))
     for got, want in zip(many, cols[1:]):
         np.testing.assert_array_equal(cp.asnumpy(got), want.astype(np.float64))

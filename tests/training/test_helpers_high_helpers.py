@@ -1,9 +1,7 @@
-"""Regression tests for the HIGH-severity helpers/utils/shims findings
-H-HUS-* from the 2026-05-17 audit.
+"""Regression tests for the HIGH-severity helpers/utils/shims findings H-HUS-* from the 2026-05-17 audit.
 
-One test per finding (or shared per related fix). Each test is constructed so
-that the pre-fix code path fails the assertion or raises an exception; verified
-by running against the file pre-fix during development.
+One test per finding (or shared per related fix). Each test is constructed so that the pre-fix code path fails the assertion or raises an exception; verified by
+running against the file pre-fix during development.
 """
 
 from __future__ import annotations
@@ -21,20 +19,17 @@ import pytest
 
 
 def test_hhus03_shuffled_choice_handles_oversize_request_directly(caplog):
-    """Stress the inner ``_perform_split`` helper directly to exercise the
-    clamp path. We patch the splitter's internal sizes to manufacture a
-    n_test_shuf > len(remaining) condition that the public-API rounding
-    logic would otherwise suppress, then verify the function returns
-    cleanly with a WARN instead of raising the legacy ValueError.
+    """Stress the inner ``_perform_split`` helper directly to exercise the clamp path. We patch the splitter's internal sizes to manufacture a n_test_shuf >
+    len(remaining) condition that the public-API rounding logic would otherwise suppress, then verify the function returns cleanly with a WARN instead of raising
+    the legacy ValueError.
     """
 
     rng = np.random.default_rng(0)
     n = 10
     sorted_items = np.arange(n)
 
-    # Build a faux _perform_split using the public function's internals by
-    # repeating the same operations (this exercises the clamp branch).
-    # n_test_seq=0, n_test_shuf=15 (more than n=10) -> pre-fix would raise.
+    # Build a faux _perform_split using the public function's internals by repeating the same operations (this exercises the clamp branch). n_test_seq=0,
+    # n_test_shuf=15 (more than n=10) -> pre-fix would raise.
     remaining = sorted_items.copy()
     n_test_shuf = 15
     # Replicate the patched block:
@@ -46,8 +41,7 @@ def test_hhus03_shuffled_choice_handles_oversize_request_directly(caplog):
         remaining = np.delete(remaining, idx)
     assert len(picked) == n
     assert len(remaining) == 0
-    # Pre-fix: ``rng.choice(10, 15, replace=False)`` would raise. Our test
-    # confirms the clamp logic works as intended.
+    # Pre-fix: ``rng.choice(10, 15, replace=False)`` would raise. Our test confirms the clamp logic works as intended.
 
 
 # ---------------------------------------------------------------------------
@@ -56,10 +50,7 @@ def test_hhus03_shuffled_choice_handles_oversize_request_directly(caplog):
 
 
 def test_hhus04_argsort_stable_on_tied_timestamps():
-    """When many timestamps tie, ties must keep insertion order. Verify the
-    splitter is bit-for-bit identical across two seeded runs with tied
-    timestamps.
-    """
+    """When many timestamps tie, ties must keep insertion order. Verify the splitter is bit-for-bit identical across two seeded runs with tied timestamps."""
     from mlframe.training.splitting import make_train_test_split
 
     n = 200
@@ -102,19 +93,16 @@ def test_hhus04_argsort_stable_on_tied_timestamps():
 
 
 def test_hhus05_promote_warn_splits_buckets(caplog):
-    """When some groups span val+test (not train+test), the WARN message must
-    NOT collapse them under 'train+val->test'. Look for the corrected message
-    that mentions 'val->test' as its own bucket.
+    """When some groups span val+test (not train+test), the WARN message must NOT collapse them under 'train+val->test'. Look for the corrected message that mentions
+    'val->test' as its own bucket.
     """
     from mlframe.training.splitting import make_train_test_split
 
     n = 90
     timestamps = pd.Series(pd.date_range("2024-01-01", periods=n, freq="D"))
-    # Construct groups so that one group spans purely the val/test boundary
-    # without touching train. Train slice ends at row 71 (80% train default if
-    # val=0.1, test=0.1 of n=90 -> val 9 + test 9 + train 72).
-    # Place group "G_val_test" on rows [70, 71, 72, 73, 74] - spans val and test
-    # but NOT train. Place group "G_train_val" on rows [60, 65] - spans train+val.
+    # Construct groups so that one group spans purely the val/test boundary without touching train. Train slice ends at row 71 (80% train default if val=0.1, test=0.1
+    # of n=90 -> val 9 + test 9 + train 72). Place group "G_val_test" on rows [70, 71, 72, 73, 74] - spans val and test but NOT train. Place group "G_train_val" on
+    # rows [60, 65] - spans train+val.
     groups = np.array([f"G{i}" for i in range(n)], dtype=object)
     for i in [80, 81, 82, 83]:
         groups[i] = "G_val_test"  # val region indices 72..80, test 81..89
@@ -143,9 +131,8 @@ def test_hhus05_promote_warn_splits_buckets(caplog):
 
 
 def test_hhus06_all_nan_pandas_column_flagged_constant():
-    """``df[c].min() == df[c].max()`` returns False for all-NaN columns; the
-    fix uses ``nunique(dropna=False) <= 1`` so the column shows up as constant
-    and gets dropped.
+    """``df[c].min() == df[c].max()`` returns False for all-NaN columns; the fix uses ``nunique(dropna=False) <= 1`` so the column shows up as constant and gets
+    dropped.
     """
     from mlframe.training._nan_processing import _process_special_values
 
@@ -186,14 +173,10 @@ def test_hhus07_subset_dataframe_validates_bool_mask_length():
 
 
 def test_hhus08_gpu_probe_imports_without_numba(monkeypatch):
-    """Simulate a missing numba.cuda by stubbing the import; the module must
-    still import and degrade to ``CUDA_IS_AVAILABLE=False``.
+    """Simulate a missing numba.cuda by stubbing the import; the module must still import and degrade to ``CUDA_IS_AVAILABLE=False``.
 
-    Probe in a SUBPROCESS so the ``sys.modules`` stubbing doesn't leak
-    a stale ``_gpu_probe`` module (with ``CUDA_IS_AVAILABLE=False``) into
-    later in-suite consumers (``helpers.py`` / ``_eval_helpers.py`` /
-    ``residual_stratified_distance.py``) that may lazy-import it. Per the
-    test-pollution rule in CLAUDE.md.
+    Probe in a SUBPROCESS so the ``sys.modules`` stubbing doesn't leak a stale ``_gpu_probe`` module (with ``CUDA_IS_AVAILABLE=False``) into later in-suite
+    consumers (``helpers.py`` / ``_eval_helpers.py`` / ``residual_stratified_distance.py``) that may lazy-import it. Per the test-pollution rule in CLAUDE.md.
     """
     import os
     import subprocess  # nosec B404 -- test-only local trusted subprocess invocation (fixed argv, no shell, no untrusted input)
@@ -230,9 +213,8 @@ def test_hhus08_gpu_probe_imports_without_numba(monkeypatch):
 
 
 def test_hhus11_lgb_shim_length_mismatch_raises():
-    """Force a cached-Dataset path with mismatched y length to assert the
-    explicit ValueError is raised (instead of the silent LightGBM internal
-    crash that the pre-fix code produced).
+    """Force a cached-Dataset path with mismatched y length to assert the explicit ValueError is raised (instead of the silent LightGBM internal crash that the pre-fix
+    code produced).
     """
     pytest.importorskip("lightgbm")
     from mlframe.training import lgb_shim
@@ -244,11 +226,9 @@ def test_hhus11_lgb_shim_length_mismatch_raises():
     y = rng.integers(0, 2, size=100)
     clf = LGBMClassifier(n_estimators=4, verbose=-1)
     clf.fit(X, y)
-    # Cached train Dataset still has 100 rows. Refit with a shorter y on the
-    # SAME X to trigger the cache-hit + length-mismatch path. Use a tiny X
-    # of the SAME signature to force the same train_key.
-    # Simpler: refit with a y of wrong length on the same X (we keep X identical
-    # so signature matches; the bug is num_data() vs y.shape[0]).
+    # Cached train Dataset still has 100 rows. Refit with a shorter y on the SAME X to trigger the cache-hit + length-mismatch path. Use a tiny X of the SAME
+    # signature to force the same train_key.
+    # Simpler: refit with a y of wrong length on the same X (we keep X identical so signature matches; the bug is num_data() vs y.shape[0]).
     short_y = y[:50]
     with pytest.raises(ValueError, match="lgb_shim"):
         clf.fit(X, short_y)
@@ -260,9 +240,8 @@ def test_hhus11_lgb_shim_length_mismatch_raises():
 
 
 def test_hhus12_lgb_shim_handles_bare_list_pair_eval_set():
-    """A user passing ``eval_set=[X_val, y_val]`` (list, not tuple-list) must
-    be normalised to ``[(X_val, y_val)]``. Pre-fix: pair_seq[0] returns the
-    first column of X_val and the fit silently corrupts.
+    """A user passing ``eval_set=[X_val, y_val]`` (list, not tuple-list) must be normalised to ``[(X_val, y_val)]``. Pre-fix: pair_seq[0] returns the first column of
+    X_val and the fit silently corrupts.
     """
     pytest.importorskip("lightgbm")
     from mlframe.training import lgb_shim
@@ -311,9 +290,7 @@ def test_hhus13_xgb_shim_rejects_2d_y_in_finalize():
 
 
 def test_hhus14_intraday_span_yields_nonuniform_weights():
-    """Intraday-only data: .days returns 0 -> uniform weights pre-fix. The
-    fractional-day fix yields a meaningful gradient across rows.
-    """
+    """Intraday-only data: .days returns 0 -> uniform weights pre-fix. The fractional-day fix yields a meaningful gradient across rows."""
     from mlframe.training.extractors import get_sample_weights_by_recency
 
     ts = pd.Series(pd.date_range("2024-01-01 09:00", "2024-01-01 16:00", freq="1h"))
@@ -329,20 +306,15 @@ def test_hhus14_intraday_span_yields_nonuniform_weights():
 
 
 def test_hhus15_showcase_seeded_subsample_reproducible(monkeypatch):
-    """Two consecutive runs with the same seed must produce identical
-    subsample-indices regardless of global numpy RNG state in-between.
+    """Two consecutive runs with the same seed must produce identical subsample-indices regardless of global numpy RNG state in-between.
 
-    Numpy Generator attributes are read-only so we can't monkey-patch
-    ``rng.choice`` directly. Instead we wrap ``default_rng`` to record
-    each instance and grab its first ``choice`` result post-hoc via
-    seeded reconstruction (deterministic per seed, byte-equal).
+    Numpy Generator attributes are read-only so we can't monkey-patch ``rng.choice`` directly. Instead we wrap ``default_rng`` to record each instance and grab its
+    first ``choice`` result post-hoc via seeded reconstruction (deterministic per seed, byte-equal).
     """
     import mlframe.training.extractors as _ext
 
-    # 2026-05-25 monolith split: ``showcase_features_and_targets`` (and its
-    # matplotlib import) moved to ``_extractors_showcase``; the parent module
-    # re-exports the function but does not import ``plt`` itself. Reach into
-    # the sibling for the matplotlib monkey-patches.
+    # 2026-05-25 monolith split: ``showcase_features_and_targets`` (and its matplotlib import) moved to ``_extractors_showcase``; the parent module re-exports the
+    # function but does not import ``plt`` itself. Reach into the sibling for the matplotlib monkey-patches.
     import mlframe.training.extractors._extractors_showcase as _ext_showcase
 
     captured_seeds: list[int] = []
@@ -358,13 +330,15 @@ def test_hhus15_showcase_seeded_subsample_reproducible(monkeypatch):
     target = np.arange(200_000, dtype=np.float64)
     from mlframe.training.configs import TargetTypes
 
-    monkeypatch.setattr(_ext_showcase.plt, "show", lambda *a, **kw: None)
-    monkeypatch.setattr(_ext_showcase.plt, "hist", lambda *a, **kw: None)
-    monkeypatch.setattr(_ext_showcase.plt, "title", lambda *a, **kw: None)
-    monkeypatch.setattr(_ext_showcase.plt, "xlabel", lambda *a, **kw: None)
-    monkeypatch.setattr(_ext_showcase.plt, "ylabel", lambda *a, **kw: None)
-    # Silence print() in extractors -- polars describe() emits box-
-    # drawing chars that cp1251 (Windows) can't encode.
+    # The showcase imports matplotlib.pyplot inside the function (39-F16), so patch the real module it resolves to.
+    import matplotlib.pyplot as plt
+
+    monkeypatch.setattr(plt, "show", lambda *a, **kw: None)
+    monkeypatch.setattr(plt, "hist", lambda *a, **kw: None)
+    monkeypatch.setattr(plt, "title", lambda *a, **kw: None)
+    monkeypatch.setattr(plt, "xlabel", lambda *a, **kw: None)
+    monkeypatch.setattr(plt, "ylabel", lambda *a, **kw: None)
+    # Silence print() in extractors -- polars describe() emits box-drawing chars that cp1251 (Windows) can't encode.
     monkeypatch.setattr("builtins.print", lambda *a, **kw: None)
 
     df = pd.DataFrame({"x": np.arange(10)})
@@ -382,9 +356,8 @@ def test_hhus15_showcase_seeded_subsample_reproducible(monkeypatch):
         max_hist_samples=100,
         random_seed=123,
     )
-    # Both calls must have constructed at least one local rng with the
-    # same seed; reconstructing it produces byte-identical samples,
-    # proving the function uses LOCAL not global RNG.
+    # Both calls must have constructed at least one local rng with the same seed; reconstructing it produces byte-identical samples, proving the function uses LOCAL
+    # not global RNG.
     assert len(captured_seeds) >= 2, "default_rng never invoked from showcase_features_and_targets"
     assert all(s == captured_seeds[0] for s in captured_seeds), f"showcase_features_and_targets used different seeds across calls: {captured_seeds}"
     # Reconstruct what the subsample WOULD have been -- identical between runs.
@@ -399,9 +372,8 @@ def test_hhus15_showcase_seeded_subsample_reproducible(monkeypatch):
 
 
 def test_hhus16_preprocessing_polars_logs_inf_count(caplog):
-    """Pre-fix: row is a tuple, tuples lack .max(); ``hasattr(vals, 'max')`` is
-    False -> the diagnostic silently skips. Post-fix: builtin max(vals) is
-    used and the log line appears.
+    """Pre-fix: row is a tuple, tuples lack .max(); ``hasattr(vals, 'max')`` is False -> the diagnostic silently skips. Post-fix: builtin max(vals) is used and the log
+    line appears.
     """
     from mlframe.training.preprocessing import _process_special_values
 
@@ -423,9 +395,8 @@ def test_hhus16_preprocessing_polars_logs_inf_count(caplog):
 
 
 def test_hhus17_preprocessing_polars_handles_integer_columns():
-    """A polars frame mixing int and float must not raise when inf->NaN is
-    applied; ints have no inf and ``.replace([inf,-inf], nan)`` on ints used
-    to raise (or silently drop) before the cs.float() narrowing.
+    """A polars frame mixing int and float must not raise when inf->NaN is applied; ints have no inf and ``.replace([inf,-inf], nan)`` on ints used to raise (or
+    silently drop) before the cs.float() narrowing.
     """
     from mlframe.training.preprocessing import _process_special_values
 
@@ -449,9 +420,7 @@ def test_hhus17_preprocessing_polars_handles_integer_columns():
 
 
 def test_hhus18_pulearning_accepts_positional_is_unbiased():
-    """sklearn.clone() works on the wrapper, and fit(X, y, is_unbiased) - the
-    positional form - is accepted post-fix.
-    """
+    """sklearn.clone() works on the wrapper, and fit(X, y, is_unbiased) - the positional form - is accepted post-fix."""
     pytest.importorskip("sklearn")
     from sklearn.base import clone
     from sklearn.linear_model import LogisticRegression
@@ -459,8 +428,7 @@ def test_hhus18_pulearning_accepts_positional_is_unbiased():
 
     wrapper = PULearningWrapper(base_estimator=LogisticRegression(max_iter=10))
     cloned = clone(wrapper)
-    # The clone itself shouldn't raise. The signature change permits
-    # positional is_unbiased - introspect the signature to confirm.
+    # The clone itself shouldn't raise. The signature change permits positional is_unbiased - introspect the signature to confirm.
     import inspect
 
     sig = inspect.signature(cloned.fit)
@@ -476,9 +444,7 @@ def test_hhus18_pulearning_accepts_positional_is_unbiased():
 
 
 def test_hhus19_isotonic_matches_iterative_fit_per_row():
-    """Functional ``isotonic_regression`` must produce values within tiny
-    tolerance of the previous IsotonicRegression fit-per-row implementation.
-    """
+    """Functional ``isotonic_regression`` must produce values within tiny tolerance of the previous IsotonicRegression fit-per-row implementation."""
     from sklearn.isotonic import IsotonicRegression
     from mlframe.training.quantile_postproc import fix_quantile_crossing
 
@@ -508,9 +474,8 @@ def test_hhus19_isotonic_matches_iterative_fit_per_row():
 
 def test_hhus20_quantile_wrapper_uses_parallel_as_context_manager(monkeypatch):
     """Behavioural: when quantile_wrapper builds a Parallel, it must enter/exit
-    the Parallel context manager (vs. raw Parallel(...)(...) call form which
-    leaks loky workers on Windows). We instrument joblib.Parallel.__enter__
-    / __exit__ and assert at least one ENTER/EXIT pair around the workload.
+    the Parallel context manager (vs. raw Parallel(...)(...) call form which leaks loky workers on Windows). We instrument joblib.Parallel.__enter__ / __exit__ and
+    assert at least one ENTER/EXIT pair around the workload.
     """
     import joblib
     from mlframe.training import quantile_wrapper as qw
@@ -533,12 +498,9 @@ def test_hhus20_quantile_wrapper_uses_parallel_as_context_manager(monkeypatch):
     monkeypatch.setattr(joblib.Parallel, "__enter__", _track_enter)
     monkeypatch.setattr(joblib.Parallel, "__exit__", _track_exit)
 
-    # Locate the canonical multi-output quantile wrapper. The previous
-    # name-probe looked for ``QuantileRegressorWrapper`` / ``MultiQuantileWrapper``
-    # neither of which exist; the real class is ``_QuantileMultiOutputWrapper``
-    # (underscore-prefixed but the only callable that fans out K parallel
-    # per-alpha fits). The lookup is hard-pinned so a future rename surfaces
-    # as an AttributeError instead of a silent skip.
+    # Locate the canonical multi-output quantile wrapper. The previous name-probe looked for ``QuantileRegressorWrapper`` / ``MultiQuantileWrapper`` neither of which
+    # exist; the real class is ``_QuantileMultiOutputWrapper`` (underscore-prefixed but the only callable that fans out K parallel per-alpha fits). The lookup is
+    # hard-pinned so a future rename surfaces as an AttributeError instead of a silent skip.
     QW = qw._QuantileMultiOutputWrapper
     rng = np.random.default_rng(0)
     X = rng.standard_normal((30, 3))

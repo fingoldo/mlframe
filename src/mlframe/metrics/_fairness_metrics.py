@@ -1,22 +1,14 @@
 """Fairness / robustness subgrouping + metrics for ``mlframe.metrics.core``.
 
-Split out from ``core.py`` to keep that file below the 1k-line monolith
-threshold. Behaviour preserved bit-for-bit; every moved symbol is
-re-exported from ``core`` so existing
-``from mlframe.metrics.core import create_fairness_subgroups`` (and the
-other moved names) imports continue to work.
+Split out from ``core.py`` to keep that file below the 1k-line monolith threshold. Behaviour preserved bit-for-bit; every moved symbol is re-exported from
+``core`` so existing ``from mlframe.metrics.core import create_fairness_subgroups`` (and the other moved names) imports continue to work.
 
 What lives here:
-  - ``create_fairness_subgroups`` (auto-bin numeric + categorical features
-    with low-pop merge/exclude policy)
-  - ``create_fairness_subgroups_indices`` (project bins into per-split index
-    arrays)
-  - ``create_robustness_standard_bins`` (the ``**ORDER**`` / ``**RANDOM**``
-    pseudo-features)
-  - ``compute_fairness_metrics`` (per-bin metric values + Tukey-fence
-    outlier-flagging + top-N best/worst formatting)
-  - ``robust_mlperf_metric`` (boosting-callable scoring fn that combines
-    whole-set metric with per-subgroup mean +/- stdev)
+  - ``create_fairness_subgroups`` (auto-bin numeric + categorical features with low-pop merge/exclude policy)
+  - ``create_fairness_subgroups_indices`` (project bins into per-split index arrays)
+  - ``create_robustness_standard_bins`` (the ``**ORDER**`` / ``**RANDOM**`` pseudo-features)
+  - ``compute_fairness_metrics`` (per-bin metric values + Tukey-fence outlier-flagging + top-N best/worst formatting)
+  - ``robust_mlperf_metric`` (boosting-callable scoring fn that combines whole-set metric with per-subgroup mean +/- stdev)
   - Backward-compatible aliases: ``create_robustness_subgroups`` etc.
 """
 from __future__ import annotations
@@ -46,25 +38,21 @@ def create_fairness_subgroups(
 ) -> dict:
     """Create subgroups for fairness evaluation across demographic/categorical features.
 
-    Fairness analysis evaluates model performance consistency across different
-    demographic groups (e.g., age, gender, region) or categorical segments to
-    ensure the model doesn't discriminate against specific subpopulations.
+    Fairness analysis evaluates model performance consistency across different demographic groups (e.g., age, gender, region) or categorical segments to ensure the
+    model doesn't discriminate against specific subpopulations.
 
-    Subgrouping splits observations into bins for which ML metrics are calculated separately.
-    Use this when you need consistent & fair performance across subgroups - different geographical
-    regions, client types, demographic segments, etc.
+    Subgrouping splits observations into bins for which ML metrics are calculated separately. Use this when you need consistent & fair performance across
+    subgroups - different geographical regions, client types, demographic segments, etc.
 
-    For categorical variables, each category forms a natural bin.
-    Low-populated categories (<min_pop_cat_thresh) are merged into a single 'rarevals' bin or excluded.
-    Subgroups can have different weights (by default equal).
+    For categorical variables, each category forms a natural bin. Low-populated categories (<min_pop_cat_thresh) are merged into a single 'rarevals' bin or
+    excluded. Subgroups can have different weights (by default equal).
 
     How metrics are adjusted: From/to the original metric on entire dataset, weighted sum of stdevs over
     subgroups is deducted/added (depending on greater_is_better). An ideally fair model has zero stdevs.
 
     Final ML report includes: subgroup name, nbins, metric stdev, outliers, best/worst bins & performance."""
 
-    # Bad values used to slip past as ``assert`` under -O and crashed
-    # deeper in pandas grouping with an opaque message.
+    # Bad values used to slip past as ``assert`` under -O and crashed deeper in pandas grouping with an opaque message.
     if isinstance(min_pop_cat_thresh, float):
         if not (0 < min_pop_cat_thresh < 1.0):
             raise ValueError(f"min_pop_cat_thresh (float) must be in (0, 1); got {min_pop_cat_thresh!r}.")
@@ -89,17 +77,12 @@ def create_fairness_subgroups(
 
         val_cnts = feature_vals.value_counts()
 
-        # qcut requires a NUMERIC dtype (it computes quantile cut-points).
-        # A prior blacklist ``not in ("category","object","date","datetime")``
-        # silently let pandas StringDtype / pyarrow large_string slip past
-        # ("string" is none of those names) and pd.qcut then crashed deep in
-        # pyarrow with ``ArrowNotImplementedError: Function 'quantile' has
-        # no kernel matching input types (large_string)`` (observed on S:
-        # in fuzz_3way c0133_7257609a-cb_hgb_lgb_linear-pl_utf8-n5000;
-        # the ``pl_utf8`` input type converted to pyarrow-backed large_string
-        # on the pandas side). Switch to ``is_numeric_dtype`` so the gate is
-        # whitelist-style: only int/float/bool/numeric extension types reach
-        # qcut; everything else uses the value_counts categorical path below.
+        # qcut requires a NUMERIC dtype (it computes quantile cut-points). A prior blacklist ``not in ("category","object","date","datetime")`` silently let pandas
+        # StringDtype / pyarrow large_string slip past ("string" is none of those names) and pd.qcut then crashed deep in pyarrow with ``ArrowNotImplementedError:
+        # Function 'quantile' has no kernel matching input types (large_string)`` (observed on S:
+        # in fuzz_3way c0133_7257609a-cb_hgb_lgb_linear-pl_utf8-n5000; the ``pl_utf8`` input type converted to pyarrow-backed large_string on the pandas side). Switch to
+        # ``is_numeric_dtype`` so the gate is
+        # whitelist-style: only int/float/bool/numeric extension types reach qcut; everything else uses the value_counts categorical path below.
         if pd.api.types.is_numeric_dtype(feature_vals):
             # An infinite value becomes an infinite quantile edge, and pandas then fails building the interval labels ("missing values must be
             # missing in the same location both left and right sides"). Rows with no finite value belong to no bin, the same as NaN rows.
@@ -112,8 +95,7 @@ def create_fairness_subgroups(
                 feature_vals = pd.qcut(feature_vals, q=cont_nbins, labels=None, duplicates="drop")  # use qcut for equipopulated binning
                 val_cnts = feature_vals.value_counts()  # this needs recalculation now
 
-        # use categories as natural bins. ensure that low-populated cats are merged if possible (merge_lowpop_cats)
-        # or excluded (exclude_terminal_lowpop_cats).
+        # use categories as natural bins. ensure that low-populated cats are merged if possible (merge_lowpop_cats) or excluded (exclude_terminal_lowpop_cats).
 
         rarecats = val_cnts[val_cnts < min_pop_cat_thresh]
         if len(rarecats) > 0:
@@ -149,19 +131,16 @@ def create_fairness_subgroups_indices(
 ) -> dict:
     """Create index mappings for fairness subgroups across train/val/test splits.
 
-    Converts fairness subgroups (demographic/categorical bins) into index arrays
-    for each data split, enabling per-subgroup metric computation.
+    Converts fairness subgroups (demographic/categorical bins) into index arrays for each data split, enabling per-subgroup metric computation.
     """
     if group_weights is None:
         group_weights = {}
     res: dict = {}  # dual-keyed by BOTH split-name (str) and split-length (int), see comment below
-    # Each split's partition is keyed by BOTH a stable split-name identity ("train"/"val"/"test")
-    # and the split length. The length key exists only because boosters call the eval metric on
-    # raw numpy arrays and can distinguish splits solely by ``len(y_true)`` (see robust_mlperf_metric).
-    # Pre-fix the result was keyed by length ALONE, so equal-sized val/test collided -- the second
-    # split silently overwrote the first, corrupting whichever split's partition was looked up by
-    # length. Keying by name retains both partitions; the length lookup additionally guards against a
-    # collision overwriting a NON-identical partition (different rows -> a real mis-grouping).
+    # Each split's partition is keyed by BOTH a stable split-name identity ("train"/"val"/"test") and the split length. The length key exists only because boosters
+    # call the eval metric on raw numpy arrays and can distinguish splits solely by ``len(y_true)`` (see robust_mlperf_metric). Pre-fix the result was keyed by length
+    # ALONE, so equal-sized val/test collided -- the second split silently overwrote the first, corrupting whichever split's partition was looked up by length. Keying
+    # by name retains both partitions; the length lookup additionally guards against a collision overwriting a NON-identical partition (different rows -> a real
+    # mis-grouping).
     for split_name, arr in (("train", train_idx), ("test", test_idx), ("val", val_idx)):
         npoints = len(arr)
         fairness_subgroups_indices = {}
@@ -172,10 +151,8 @@ def create_fairness_subgroups_indices(
             else:
                 bins = group_params.get("bins")
                 # SILENT-CORRECTNESS bug under -O when this was an ``assert``:
-                # a non-unique bins.index makes ``bins.loc[arr]`` return
-                # multiple rows per key, silently corrupting the fairness-eval
-                # output with duplicated/oversized partitions. Loud failure
-                # required.
+                # a non-unique bins.index makes ``bins.loc[arr]`` return multiple rows per key, silently corrupting the fairness-eval output with duplicated/oversized partitions.
+                # Loud failure required.
                 if not bins.index.is_unique:
                     raise ValueError(
                         "create_fairness_subgroups_indices: group_params['bins'] "
@@ -215,10 +192,9 @@ def create_fairness_subgroups_indices(
 
         # Stable identity key: both equal-sized splits are retained here, never overwritten.
         res[split_name] = fairness_subgroups_indices
-        # Length key for the booster eval-metric path (raw-numpy callers see only len(y_true)). On an
-        # equal-length val/test collision the booster cannot tell the two apart anyway, so the
-        # length lookup is intrinsically ambiguous: keep the train partition's slot intact and warn,
-        # rather than silently overwriting it with a different split's (potentially different) rows.
+        # Length key for the booster eval-metric path (raw-numpy callers see only len(y_true)). On an equal-length val/test collision the booster cannot tell the two
+        # apart anyway, so the length lookup is intrinsically ambiguous: keep the train partition's slot intact and warn, rather than silently overwriting it with a
+        # different split's (potentially different) rows.
         if npoints in res and res[npoints] is not fairness_subgroups_indices:
             log_throttle(
                 logger,
@@ -238,15 +214,12 @@ def create_fairness_subgroups_indices(
 def create_robustness_standard_bins(group_name: str, npoints: int, cont_nbins: int, seed: int = 0) -> tuple:
     """Build the ``**ORDER**`` / ``**RANDOM**`` pseudo-feature bin labels for robustness subgrouping.
 
-    Splits ``npoints`` rows into ``cont_nbins`` contiguous equal-size bins (the final bin absorbs the
-    remainder so every cell is defined). For ``group_name == "**RANDOM**"`` the labels are shuffled with a
-    seeded RNG (reproducible baseline). Returns ``(bins, unique_bins)`` where ``bins`` is the per-row label
-    array and ``unique_bins`` is the range of label ids.
+    Splits ``npoints`` rows into ``cont_nbins`` contiguous equal-size bins (the final bin absorbs the remainder so every cell is defined). For ``group_name ==
+    "**RANDOM**"`` the labels are shuffled with a seeded RNG (reproducible baseline). Returns ``(bins, unique_bins)`` where ``bins`` is the per-row label array and
+    ``unique_bins`` is the range of label ids.
     """
     step_size = npoints // cont_nbins
-    # int16 wraps if cont_nbins > 32767. Use a range-aware narrowest dtype
-    # that fits the caller's cont_nbins-1 max so unusual callers don't wrap
-    # silently.
+    # int16 wraps if cont_nbins > 32767. Use a range-aware narrowest dtype that fits the caller's cont_nbins-1 max so unusual callers don't wrap silently.
     _bin_dtype: type
     if cont_nbins - 1 <= np.iinfo(np.int8).max:
         _bin_dtype = np.int8
@@ -265,8 +238,7 @@ def create_robustness_standard_bins(group_name: str, npoints: int, cont_nbins: i
         bins[start:stop] = i
         start = stop
     if group_name == "**RANDOM**":
-        # local seeded generator: the global np.random.shuffle is unseeded -> the random
-        # fairness baseline differed run-to-run; same inputs+seed must give the same bins.
+        # local seeded generator: the global np.random.shuffle is unseeded -> the random fairness baseline differed run-to-run; same inputs+seed must give the same bins.
         np.random.default_rng(seed).shuffle(bins)
 
     return bins, unique_bins
@@ -281,10 +253,9 @@ def _per_bin_metric_perfs(bins: Any, unique_bins: Any, metrics: dict, y_true: np
             unique_bins = bins.unique()
         else:
             unique_bins = np.unique(bins)
-    # Factorize the bins ONCE into integer codes instead of rescanning ``bins == bin_name`` (a full
-    # O(N) string/object equality) for every bin -> O(N*B). The per-bin boolean masks then come from
-    # cheap int-code comparisons; row positions are preserved so each y_true[idx]/y_pred[idx] subset is
-    # bit-identical. ~10-28x faster on string bins at N=50k-200k (bench_fairness_bin_masks.py).
+    # Factorize the bins ONCE into integer codes instead of rescanning ``bins == bin_name`` (a full O(N) string/object equality) for every bin -> O(N*B). The per-bin
+    # boolean masks then come from cheap int-code comparisons; row positions are preserved so each y_true[idx]/y_pred[idx] subset is bit-identical. ~10-28x faster on
+    # string bins at N=50k-200k (bench_fairness_bin_masks.py).
     _bins_arr = np.asarray(bins)
     _codes, _code_uniques = pd.factorize(_bins_arr)
     _code_of = {u: i for i, u in enumerate(_code_uniques)}
@@ -332,23 +303,18 @@ def compute_fairness_metrics(
 ) -> pd.DataFrame:
     """Compute fairness metrics across demographic/categorical subgroups.
 
-    Evaluates model performance consistency across different subpopulations
-    to identify potential bias or discrimination. * is added to the bin name
-    if bin's metric is an outlier (computed using Tukey's fence & IQR).
+    Evaluates model performance consistency across different subpopulations to identify potential bias or discrimination. * is added to the bin name if bin's metric
+    is an outlier (computed using Tukey's fence & IQR).
 
     ``metric_std`` is the across-subgroup dispersion of model performance: it estimates the population dispersion of subgroup performance from a small sample of K
     subgroups (typically 2-10). ``ddof=1`` (Bessel, default) is the unbiased sample-variance / less-biased sample-std convention used everywhere else in mlframe and
     by pandas / R; the legacy population estimator ``ddof=0`` systematically UNDER-reports dispersion at small K, making a model look fairer than it is. Pass
     ``ddof=0`` for the old behaviour."""
 
-    # Signature declares np.ndarray for y_true / y_pred but upstream
-    # report_regression_model_perf threads through whatever the model
-    # returned, which can be a polars Series for native polars-fastpath
-    # models. The bin loop below builds idx as a pandas boolean Series
-    # (when ``bins`` is a pandas Series) and then does y_pred[idx]; polars
-    # Series.__getitem__ rejects pandas-Series keys with TypeError. Coerce
-    # to numpy at the boundary so the bin loop sees a uniform indexable
-    # surface regardless of caller-side carrier type.
+    # Signature declares np.ndarray for y_true / y_pred but upstream report_regression_model_perf threads through whatever the model returned, which can be a polars
+    # Series for native polars-fastpath models. The bin loop below builds idx as a pandas boolean Series (when ``bins`` is a pandas Series) and then does y_pred[idx];
+    # polars Series.__getitem__ rejects pandas-Series keys with TypeError. Coerce to numpy at the boundary so the bin loop sees a uniform indexable surface regardless
+    # of caller-side carrier type.
     if hasattr(y_true, "to_numpy"):
         y_true = y_true.to_numpy()
     else:
@@ -393,34 +359,24 @@ def compute_fairness_metrics(
                     npoints_to=npoints_arr.max(),
                 )
 
-                # ``np.array(list(metric_perf.values()))`` materialised an
-                # intermediate Python list (one allocation + one ndarray
-                # alloc). ``np.fromiter`` consumes the dict_values view
-                # directly: one buffer alloc, ~2x less peak memory on
-                # large groupings. Performance is sub-second here, but
-                # the cleaner shape also makes the dtype contract
-                # explicit (was object-dtype-by-accident if any metric
-                # returned non-float).
+                # ``np.array(list(metric_perf.values()))`` materialised an intermediate Python list (one allocation + one ndarray alloc). ``np.fromiter`` consumes the dict_values
+                # view directly: one buffer alloc, ~2x less peak memory on large groupings. Performance is sub-second here, but the cleaner shape also makes the dtype contract
+                # explicit (was object-dtype-by-accident if any metric returned non-float).
                 # ``numba.njit`` was considered but is not applicable:
-                # ``metric_func`` is a Python callable / closure (sklearn
-                # metric), ``metric_perf`` is a sorted Python dict, and
-                # the dominant cost upstream is the per-bin metric call
-                # itself, not the quantile compute. Numba would not
-                # touch the bottleneck.
+                # ``metric_func`` is a Python callable / closure (sklearn metric), ``metric_perf`` is a sorted Python dict, and the dominant cost upstream is the per-bin metric
+                # call itself, not the quantile compute. Numba would not touch the bottleneck.
                 performances = np.fromiter(
                     metric_perf.values(),
                     dtype=np.float64,
                     count=len(metric_perf),
                 )
-                # ``nanquantile`` so a NaN bin (degenerate metric) doesn't
-                # poison the Tukey outlier thresholds below.
+                # ``nanquantile`` so a NaN bin (degenerate metric) doesn't poison the Tukey outlier thresholds below.
                 quantiles = np.nanquantile(performances, q=quantiles_to_compute)
                 iqr = quantiles[-1] - quantiles[0]
                 min_boundary = quantiles[0] - tukey_mult * iqr
                 max_boundary = quantiles[-1] + tukey_mult * iqr
 
-                # nanmean / nanstd so the metric_mean / metric_std columns
-                # aren't silently NaN whenever a single bin emits NaN.
+                # nanmean / nanstd so the metric_mean / metric_std columns aren't silently NaN whenever a single bin emits NaN.
                 line["metric_mean"] = float(np.nanmean(performances))
                 # Bessel-corrected sample std (ddof default 1): the K subgroup metrics are a sample, and ddof=0 systematically under-reports the dispersion at small K.
                 n_finite = int(np.sum(~np.isnan(performances)))
@@ -459,9 +415,8 @@ def robust_mlperf_metric(
     ddof: int = 1,
     sample_weight: Optional[np.ndarray] = None,
 ) -> float:
-    """Bins indices need to be aware of arr sizes: boostings can call the metric on
-    multiple sets of different lengths - train, val, etc. Arrays will be pure numpy, so no other means to
-    distinguish except the arr size.
+    """Bins indices need to be aware of arr sizes: boostings can call the metric on multiple sets of different lengths - train, val, etc. Arrays will be pure numpy, so
+    no other means to distinguish except the arr size.
 
     ``sample_weight`` (per row) reaches ``metric`` sliced like ``y_true``, whole set and every subgroup alike; it is not
     passed at all when None, so metrics without the parameter keep working.

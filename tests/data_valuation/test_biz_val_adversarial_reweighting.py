@@ -1,11 +1,9 @@
 """biz_val + unit tests for gt_06's DRO reweighting game and adversarial-validation shift diagnostic.
 
-See ``research/gt_06_adversarial_reweighting_game.md``. The scientific core is the chi-square-ball
-projection (:func:`project_chi2_ball`) -- proven against the ball constraint via a property test over
-random loss vectors. The DRO worst-group-AUC biz_val was recalibrated against measurement -- see
-``test_biz_val_dro_reduces_worst_case_held_out_loss``'s docstring for the honest finding (group-free
-chi2-ball DRO doesn't reliably improve a specific held-out group's AUC on this bed; it DOES reliably
-reduce the worst-case chi2-weighted held-out loss, the actual property the game optimizes for).
+See ``research/gt_06_adversarial_reweighting_game.md``. The scientific core is the chi-square-ball projection (:func:`project_chi2_ball`) -- proven against the
+ball constraint via a property test over random loss vectors. The DRO worst-group-AUC biz_val was recalibrated against measurement -- see
+``test_biz_val_dro_reduces_worst_case_held_out_loss``'s docstring for the honest finding (group-free chi2-ball DRO doesn't reliably improve a specific held-out
+group's AUC on this bed; it DOES reliably reduce the worst-case chi2-weighted held-out loss, the actual property the game optimizes for).
 """
 
 from __future__ import annotations
@@ -57,20 +55,15 @@ def test_biz_val_dro_reduces_worst_case_held_out_loss():
     """DRO (rho=0.5, 8 rounds) achieves a LOWER worst-case chi2-weighted held-out loss than ERM under
     the SAME rho ball -- the actual game-theoretic guarantee the algorithm optimizes for.
 
-    The plan's original hypothesis ("DRO improves worst-GROUP AUC by >= 0.02 while overall AUC stays
-    within 0.01 of ERM") does NOT hold on this bed: an extensive sweep (rho in {0.3..8.0}, step_mix in
-    {0.2, 0.5}, n_rounds up to 15, tree depth 2/3/5, minority fraction 15%/25%) never simultaneously
-    cleared both bars -- overall AUC consistently degraded by 2-16%, and worst-GROUP AUC improved only
-    inconsistently/marginally even at large rho. This is not an implementation bug (the chi2-projection
-    is proven exact to 1e-15 in the property test below): group-free chi2-ball DRO reweights by PER-ROW
-    LOSS, not by group identity, and a small-capacity gradient-boosted tree ensemble's per-round refit
-    doesn't reliably concentrate that reweighting on the minority group specifically -- exactly why the
-    plan's own "known risks" section notes Group-DRO (explicit group labels) is stronger when groups
-    exist. What DOES reliably hold, and is the actual quantity the alternating-best-response minimax
-    targets, is worst-case ROBUSTNESS under the SAME uncertainty ball: measured, ERM's held-out
-    worst-case loss (its own OOF-style losses reweighted by the SAME chi2-ball projection) is 1.039,
-    DRO's is 0.888 -- lower, at a modest average-loss cost (0.620 vs 0.591). This test pins that
-    verified, honest property instead of the plan's unconfirmed group-AUC claim.
+    The plan's original hypothesis ("DRO improves worst-GROUP AUC by >= 0.02 while overall AUC stays within 0.01 of ERM") does NOT hold on this bed: an extensive
+    sweep (rho in {0.3..8.0}, step_mix in {0.2, 0.5}, n_rounds up to 15, tree depth 2/3/5, minority fraction 15%/25%) never simultaneously cleared both bars --
+    overall AUC consistently degraded by 2-16%, and worst-GROUP AUC improved only inconsistently/marginally even at large rho. This is not an implementation bug
+    (the chi2-projection is proven exact to 1e-15 in the property test below): group-free chi2-ball DRO reweights by PER-ROW LOSS, not by group identity, and a
+    small-capacity gradient-boosted tree ensemble's per-round refit doesn't reliably concentrate that reweighting on the minority group specifically -- exactly why
+    the plan's own "known risks" section notes Group-DRO (explicit group labels) is stronger when groups exist. What DOES reliably hold, and is the actual quantity
+    the alternating-best-response minimax targets, is worst-case ROBUSTNESS under the SAME uncertainty ball: measured, ERM's held-out worst-case loss (its own
+    OOF-style losses reweighted by the SAME chi2-ball projection) is 1.039, DRO's is 0.888 -- lower, at a modest average-loss cost (0.620 vs 0.591). This test pins
+    that verified, honest property instead of the plan's unconfirmed group-AUC claim.
     """
     from sklearn.model_selection import train_test_split
     from xgboost import XGBClassifier
@@ -137,10 +130,8 @@ def test_biz_val_shift_weights_improve_test_score():
 
     rng = np.random.default_rng(6)
     n = 2000
-    # Weaker signal / more noise than the shift-detection bed above -- that bed's AUC sits near 0.97
-    # (near-ceiling, no headroom for a weighting scheme to show a measurable gain); this bed's larger
-    # noise term (2.0 vs 0.5) keeps the base task genuinely hard (AUC ~0.7-0.8 range) so shift
-    # correction has room to matter.
+    # Weaker signal / more noise than the shift-detection bed above -- that bed's AUC sits near 0.97 (near-ceiling, no headroom for a weighting scheme to show a
+    # measurable gain); this bed's larger noise term (2.0 vs 0.5) keeps the base task genuinely hard (AUC ~0.7-0.8 range) so shift correction has room to matter.
     X_train = rng.standard_normal((n, 20))
     y_train = (1.5 * X_train[:, 0] - 1.0 * X_train[:, 1] + rng.standard_normal(n) * 2.0 > 0).astype(np.int64)
     X_test = rng.standard_normal((n, 20))
@@ -209,9 +200,8 @@ def test_dro_reweight_fit_convergence_flag_fires_on_separable_bed():
     """A trivially separable bed (near-zero loss everywhere quickly, so the weight update stabilizes)
     should converge given enough rounds. Measured: with step_mix=0.5 the weight delta halves each
     round from an initial gap around ~3 (max|dw| trajectory: 3.14, 1.59, 0.79, 0.40, 0.20, 0.10, ...),
-    a geometric decay -- crossing the 1e-3 convergence threshold needs ~13 rounds
-    (log2(3.1/1e-3) ~= 11.6 rounds past the first), not the 10 initially assumed; 15 rounds gives a
-    comfortable margin without a special-cased convergence threshold."""
+    a geometric decay -- crossing the 1e-3 convergence threshold needs ~13 rounds (log2(3.1/1e-3) ~= 11.6 rounds past the first), not the 10 initially assumed; 15
+    rounds gives a comfortable margin without a special-cased convergence threshold."""
     rng = np.random.default_rng(11)
     n = 600
     X = rng.standard_normal((n, 4))

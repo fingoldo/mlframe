@@ -2,10 +2,9 @@
 
 Iter 78 mechanism. Adversarial agent's #2 ranked.
 
-For each feature j: substitute x[j] with the global median of x[j] over the train fold (a cheap, always-in-distribution
-stand-in for the originally-envisioned per-leaf conditional median of a depth-3 LGB tree, deliberately simplified from
-the first implementation of this mechanism for per-call speed — see the ``simplified: use global median`` comment at
-the substitution site); re-predict with baseline; record Δ_j = p_substituted - p_original. Emit aggregates: top-k Δ
+For each feature j: substitute x[j] with the global median of x[j] over the train fold (a cheap, always-in-distribution stand-in for the originally-envisioned
+per-leaf conditional median of a depth-3 LGB tree, deliberately simplified from the first implementation of this mechanism for per-call speed — see the
+``simplified: use global median`` comment at the substitution site); re-predict with baseline; record Δ_j = p_substituted - p_original. Emit aggregates: top-k Δ
 magnitudes, signed sum, L2 norm.
 
 5 features per row.
@@ -94,10 +93,9 @@ def compute_counterfactual_substitution_features(
 
         n_q = Xq_s.shape[0]
         deltas = np.zeros((n_q, d), dtype=np.float32)
-        # Batched substitution: stack d copies of Xq_s vertically into one (d*n_q, d) matrix,
-        # set block j's column j to its global median, then do a SINGLE predict over the stack
-        # and reshape back. Bit-identical to per-feature predict for tree models (per-row independent),
-        # but amortizes LightGBM's per-call overhead across all d perturbations. Gated on stack size:
+        # Batched substitution: stack d copies of Xq_s vertically into one (d*n_q, d) matrix, set block j's column j to its global median, then do a SINGLE predict over
+        # the stack and reshape back. Bit-identical to per-feature predict for tree models (per-row independent), but amortizes LightGBM's per-call overhead across all d
+        # perturbations. Gated on stack size:
         # above _MAX_STACK_ELEMS floats fall back to the per-feature loop to bound peak RAM.
         stack_elems = d * n_q * d
         if stack_elems <= _MAX_STACK_ELEMS and d > 1:

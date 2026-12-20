@@ -68,8 +68,7 @@ class TestFiDecay:
     """Groups tests covering TestFiDecay."""
     def test_decay_weights_shift_ranking_toward_recent_runs(self):
         # Earlier run says A best, latest run says B best.
-        # Without decay: tied.
-        # With decay rate=0.5 (heavy): latest run wins -> B first.
+        # Without decay: tied. With decay rate=0.5 (heavy): latest run wins -> B first.
         """Decay weights shift ranking toward recent runs."""
         fi = {
             "r0_oldest": {"A": 1.0, "B": 0.0, "C": 0.5},
@@ -93,8 +92,7 @@ class TestFiDecay:
             fi_missing_policy="worst",
             run_weights=weights,
         )
-        # Under heavy decay, the latest run (B-favouring) dominates -> B must rank
-        # at least as high as A in the decayed output.
+        # Under heavy decay, the latest run (B-favouring) dominates -> B must rank at least as high as A in the decayed output.
         assert out_decay.index("B") <= out_decay.index("A"), f"Decay should push B up; got {out_decay}"
 
 
@@ -150,9 +148,8 @@ class TestCoefScaleSource:
         y_train = X_train @ beta + rng.normal(scale=0.1, size=n)
         y_test = X_test @ beta + rng.normal(scale=0.1, size=n)
         model = Ridge().fit(X_train, y_train)
-        # Default coef_scale_source='train' uses X_train stds. Force importance_getter='coef_'
-        # explicitly: 'auto' now resolves to permutation importance on small data (accuracy-first
-        # default), which bypasses the coef-rescale branch this test validates.
+        # Default coef_scale_source='train' uses X_train stds. Force importance_getter='coef_' explicitly: 'auto' now resolves to permutation importance on small data
+        # (accuracy-first default), which bypasses the coef-rescale branch this test validates.
         fi_train = get_feature_importances(
             model=model,
             current_features=list(range(p)),
@@ -191,8 +188,7 @@ class TestMulticlassCoefAggregation:
         y = (X[:, 0] > 0.5).astype(int) + (X[:, 1] > 0.5).astype(int) * 2
         # sklearn 1.7+ dropped multi_class=; wrap in OvR explicitly so coef_ ends up 2-D.
         model = OneVsRestClassifier(LogisticRegression(max_iter=400)).fit(X, y)
-        # OneVsRestClassifier doesn't expose coef_ directly in some sklearn versions;
-        # stack manually for the test.
+        # OneVsRestClassifier doesn't expose coef_ directly in some sklearn versions; stack manually for the test.
         coefs = np.array([est.coef_.ravel() for est in model.estimators_])
 
         # Wrap into an object that get_feature_importances can read.
@@ -201,9 +197,8 @@ class TestMulticlassCoefAggregation:
             coef_ = coefs
 
         model = _Wrap()
-        # Force importance_getter='coef_' explicitly: 'auto' now resolves to permutation importance
-        # on small data (accuracy-first default), which bypasses the multiclass coef-aggregation
-        # branch this test validates. (The _Wrap object only exposes coef_, not feature_importances_.)
+        # Force importance_getter='coef_' explicitly: 'auto' now resolves to permutation importance on small data (accuracy-first default), which bypasses the multiclass
+        # coef-aggregation branch this test validates. (The _Wrap object only exposes coef_, not feature_importances_.)
         fi_max = get_feature_importances(
             model=model,
             current_features=list(range(p)),
@@ -234,9 +229,8 @@ class TestMultiEstimatorAmGmFallback:
     def test_am_falls_back_to_borda_on_multi(self, caplog):
         """Am falls back to borda on multi."""
         X, y = make_classification(n_samples=200, n_features=8, n_informative=4, random_state=0)
-        # The F6 multi-estimator+AM/GM warning fires in RFECV.__init__ (not .fit), so the
-        # constructor call itself must be inside the caplog capture scope -- it was outside it here,
-        # meaning the warning was always emitted before caplog started listening.
+        # The F6 multi-estimator+AM/GM warning fires in RFECV.__init__ (not .fit), so the constructor call itself must be inside the caplog capture scope -- it was
+        # outside it here, meaning the warning was always emitted before caplog started listening.
         with caplog.at_level(logging.WARNING, logger="mlframe.feature_selection.wrappers.rfecv"):
             rfecv = RFECV(
                 estimators=[LogisticRegression(max_iter=300), RandomForestClassifier(n_estimators=10)],
@@ -271,8 +265,7 @@ class TestMultiEstimatorAmGmFallback:
 class TestCpiKnobs:
     """Groups tests covering TestCpiKnobs."""
     def test_max_depth_none_grows_deeper(self):
-        # Validate that passing max_depth=None to the helper actually grows
-        # an unconstrained tree (min_samples_leaf-bounded).
+        # Validate that passing max_depth=None to the helper actually grows an unconstrained tree (min_samples_leaf-bounded).
         """Max depth none grows deeper."""
         from sklearn.linear_model import LinearRegression
 
@@ -303,8 +296,7 @@ class TestCpiKnobs:
 class TestNanScoreFiDropped:
     """Groups tests covering TestNanScoreFiDropped."""
     def test_nan_score_fi_dropped_by_default(self):
-        # Construct a scenario where one estimator returns NaN score on a fold.
-        # We use a callable scorer that returns NaN for fold-0 only.
+        # Construct a scenario where one estimator returns NaN score on a fold. We use a callable scorer that returns NaN for fold-0 only.
         """Nan score fi dropped by default."""
         from sklearn.metrics import make_scorer
 

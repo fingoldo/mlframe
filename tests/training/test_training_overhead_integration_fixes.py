@@ -2,14 +2,11 @@
 
 Plan: C:/Users/TheLocalCommander/.claude/plans/jolly-wishing-deer.md
 
-Covers Fixes 2, 3A, 3B, 4, 5, 6, 7, 8. Fix 1's end-to-end behaviour is
-exercised indirectly via the LGB-on-Polars-input test (post-Fix-1 path
-that also hits Fix 4's defence-in-depth setter patch). Full suite
-integration (`train_mlframe_models_suite`) is out of scope for this file
-— the heavy end-to-end runs live in test_all_models.py.
+Covers Fixes 2, 3A, 3B, 4, 5, 6, 7, 8. Fix 1's end-to-end behaviour is exercised indirectly via the LGB-on-Polars-input test (post-Fix-1 path that also hits Fix
+4's defence-in-depth setter patch). Full suite integration (`train_mlframe_models_suite`) is out of scope for this file — the heavy end-to-end runs live in
+test_all_models.py.
 
-Key constraint (user memory): full tests, no --fast. These tests are all
-individually cheap (<5 s each on CPU) so the wall-clock cost is modest.
+Key constraint (user memory): full tests, no --fast. These tests are all individually cheap (<5 s each on CPU) so the wall-clock cost is modest.
 """
 
 import hashlib
@@ -41,8 +38,7 @@ _requires_cb_pool_reuse = pytest.mark.skipif(not _cb_pool_reuse_supported(), rea
 
 
 def test_fix2_pre_fit_warning_removed():
-    """The pre-fit Enum-dispatch warning function must be gone so CB fits
-    on aligned Enum frames no longer emit spurious 2-min-fallback claims."""
+    """The pre-fit Enum-dispatch warning function must be gone so CB fits on aligned Enum frames no longer emit spurious 2-min-fallback claims."""
     from mlframe.training import trainer
 
     assert not hasattr(trainer, "_warn_on_unsupported_polars_dtypes"), (
@@ -53,8 +49,7 @@ def test_fix2_pre_fit_warning_removed():
 
 
 def test_fix2_schema_dump_reframes_enum_as_info_not_culprit():
-    """Post-fail schema dump: Enum without nulls must be reported for
-    visibility, not flagged as the cause of 'No matching signature found'."""
+    """Post-fail schema dump: Enum without nulls must be reported for visibility, not flagged as the cause of 'No matching signature found'."""
     from mlframe.training.trainer import _polars_schema_diagnostic
 
     enum_dt = pl.Enum(["red", "green", "blue"])
@@ -76,8 +71,7 @@ def test_fix2_schema_dump_reframes_enum_as_info_not_culprit():
 
 
 def test_fix3a_deep_false_on_pandas_uses_shallow_accounting():
-    """deep=False path returns pointer-size totals for object columns —
-    orders of magnitude faster on frames with million-unique strings.
+    """deep=False path returns pointer-size totals for object columns — orders of magnitude faster on frames with million-unique strings.
 
     A pyutilz that accepts the ``deep`` kwarg without honouring it returns the same value for both branches and fails here.
     """
@@ -92,18 +86,14 @@ def test_fix3a_deep_false_on_pandas_uses_shallow_accounting():
     shallow = get_df_memory_consumption(df, deep=False)
     deep = get_df_memory_consumption(df, deep=True)
     assert shallow < deep, f"shallow must be < deep (got shallow={shallow}, deep={deep})"
-    # Index + int64 column alone is already ~8k bytes; object pointer sizes
-    # add another ~8k (shallow), while deep adds ~64k (1000*64). Just check
-    # the shallow didn't accidentally return the deep value.
+    # Index + int64 column alone is already ~8k bytes; object pointer sizes add another ~8k (shallow), while deep adds ~64k (1000*64). Just check the shallow didn't
+    # accidentally return the deep value.
     assert shallow < 30_000, f"shallow should be << deep; got shallow={shallow}"
 
 
 def test_fix3a_default_deep_true_preserves_behaviour():
-    """Library default stays ``deep=True`` for back-compat with every
-    caller that predates Fix 3A. mlframe's specific heuristic call site
-    passes ``deep=False`` explicitly (see trainer.py
-    ``configure_training_params``). This test asserts the library
-    default is unchanged."""
+    """Library default stays ``deep=True`` for back-compat with every caller that predates Fix 3A. mlframe's specific heuristic call site passes ``deep=False``
+    explicitly (see trainer.py ``configure_training_params``). This test asserts the library default is unchanged."""
     from pyutilz.data.pandaslib import get_df_memory_consumption
 
     df = pd.DataFrame({"s": ["abcdef"] * 500})
@@ -116,8 +106,7 @@ def test_fix3a_default_deep_true_preserves_behaviour():
 
 
 def test_fix3a_polars_branch_unchanged():
-    """Polars frames go through .estimated_size() — O(cols). deep flag is
-    a no-op here; result is the same regardless."""
+    """Polars frames go through .estimated_size() — O(cols). deep flag is a no-op here; result is the same regardless."""
     from pyutilz.data.pandaslib import get_df_memory_consumption
 
     pdf = pl.DataFrame({"i": np.arange(500), "s": ["x"] * 500})
@@ -132,8 +121,7 @@ def test_fix3a_polars_branch_unchanged():
 
 
 def test_fix3b_select_target_accepts_size_kwargs():
-    """select_target must accept train_df_size_bytes / val_df_size_bytes
-    kwargs. Checked via inspect so we don't have to run the full function."""
+    """select_target must accept train_df_size_bytes / val_df_size_bytes kwargs. Checked via inspect so we don't have to run the full function."""
     import inspect
     from mlframe.training.train_eval import select_target
 
@@ -158,13 +146,10 @@ def test_fix3b_configure_training_params_accepts_size_kwargs():
 
 
 def test_fix4_lgb_accepts_polars_input_after_shim():
-    """Without the shim, LGB 4.6.0 + sklearn 1.8 crashes with
-    AttributeError on non-pandas X. After the shim, fit completes.
+    """Without the shim, LGB 4.6.0 + sklearn 1.8 crashes with AttributeError on non-pandas X. After the shim, fit completes.
 
-    Wave-1.5 audit (2026-05-17) moved the patch installer out of
-    module-import side effects into ``apply_third_party_patches_once()``;
-    call it explicitly here so the sensor exercises the shim, not the
-    accidental side-effect chain."""
+    Wave-1.5 audit (2026-05-17) moved the patch installer out of module-import side effects into ``apply_third_party_patches_once()``; call it explicitly here so
+    the sensor exercises the shim, not the accidental side-effect chain."""
     pytest.importorskip("lightgbm")
     import lightgbm as _lgb
     from mlframe.training._model_factories import apply_third_party_patches_once
@@ -187,8 +172,7 @@ def test_fix4_lgb_accepts_polars_input_after_shim():
 
 
 def test_fix4_shim_is_idempotent():
-    """Re-importing trainer should not re-install the setter; the marker
-    attribute is set on first install and gates subsequent calls."""
+    """Re-importing trainer should not re-install the setter; the marker attribute is set on first install and gates subsequent calls."""
     from mlframe.training import trainer
 
     trainer._patch_lgb_feature_names_in_setter()  # call twice
@@ -205,9 +189,7 @@ def test_fix4_shim_is_idempotent():
 
 
 def test_fix5_upfront_filter_preserves_valid_group_aucs():
-    """Upfront filter must produce bit-identical valid-group AUCs vs the
-    pre-filter path. We compute directly via compute_grouped_group_aucs as
-    the reference."""
+    """Upfront filter must produce bit-identical valid-group AUCs vs the pre-filter path. We compute directly via compute_grouped_group_aucs as the reference."""
     from mlframe.metrics.core import fast_aucs_per_group_optimized, compute_grouped_group_aucs
 
     rng = np.random.default_rng(1337)
@@ -277,11 +259,8 @@ def test_fix5_upfront_filter_faster_on_skewed_workload(monkeypatch):
 
 
 def test_fix6_use_text_features_false_suppresses_auto_promotion():
-    """With use_text_features=False, high-cardinality columns must NOT
-    be promoted to text_features — but they MUST appear in the
-    ``auto_detected_high_card_to_drop`` return list so the caller
-    drops them entirely (prevents XGB QuantileDMatrix OOM + CB
-    artefact bloat; see Fix 6 correction 2026-04-22)."""
+    """With use_text_features=False, high-cardinality columns must NOT be promoted to text_features — but they MUST appear in the ``auto_detected_high_card_to_drop``
+    return list so the caller drops them entirely (prevents XGB QuantileDMatrix OOM + CB artefact bloat; see Fix 6 correction 2026-04-22)."""
     from mlframe.training.core import _auto_detect_feature_types
     from mlframe.training.configs import FeatureTypesConfig
 
@@ -316,13 +295,10 @@ def test_fix6_use_text_features_false_suppresses_auto_promotion():
 
 
 def test_fix6_use_text_features_false_with_explicit_list_rejected_at_config_time():
-    """The 2026-04-21 semantics that let an explicit ``text_features`` list
-    override ``use_text_features=False`` were subsequently identified as a
-    bug-hiding combination: an operator composing presets (e.g. tfidf_only
-    -> text_features=[...] then lite_mode flipping use_text_features=False)
-    silently lost their text columns to the cat path. The post-2026-05-20
-    validator now rejects this combination at config-construction time so
-    the operator is forced to make the intent explicit."""
+    """The 2026-04-21 semantics that let an explicit ``text_features`` list override ``use_text_features=False`` were subsequently identified as a bug-hiding
+    combination: an operator composing presets (e.g. tfidf_only -> text_features=[...] then lite_mode flipping use_text_features=False) silently lost their text
+    columns to the cat path. The post-2026-05-20 validator now rejects this combination at config-construction time so the operator is forced to make the intent
+    explicit."""
     from mlframe.training.configs import FeatureTypesConfig
     from pydantic import ValidationError
 
@@ -332,16 +308,11 @@ def test_fix6_use_text_features_false_with_explicit_list_rejected_at_config_time
 
 def test_fix6_use_text_features_false_end_to_end_xgb_does_not_see_highcard(tmp_path):
     """Regression test for the 2026-04-22 prod OOM:
-    ``use_text_features=False`` on a frame with a high-cardinality
-    string column MUST result in XGB training on a df that does NOT
-    contain that column. Before the fix, the col silently stayed as
-    cat_feature, XGB's QuantileDMatrix tried to build a 2M-level cat
-    index on 9M rows, and the process was killed with MemoryError.
+    ``use_text_features=False`` on a frame with a high-cardinality string column MUST result in XGB training on a df that does NOT contain that column. Before the
+    fix, the col silently stayed as cat_feature, XGB's QuantileDMatrix tried to build a 2M-level cat index on 9M rows, and the process was killed with MemoryError.
 
-    This is the test that would have caught the bug the original
-    Fix 6 unit-test suite missed — it exercises the real contract
-    (what reaches fit / what's persisted in metadata), not just the
-    helper's return value in isolation."""
+    This is the test that would have caught the bug the original Fix 6 unit-test suite missed — it exercises the real contract (what reaches fit / what's persisted
+    in metadata), not just the helper's return value in isolation."""
     pytest.importorskip("xgboost")
     from mlframe.training.core import train_mlframe_models_suite
     from mlframe.training.configs import FeatureTypesConfig, PreprocessingBackendConfig, OutputConfig, ReportingConfig
@@ -349,9 +320,8 @@ def test_fix6_use_text_features_false_end_to_end_xgb_does_not_see_highcard(tmp_p
 
     rng = np.random.default_rng(0)
     n = 800
-    # 400 unique tokens > default cat_text_cardinality_threshold (300) —
-    # would auto-promote to text_features under use_text_features=True,
-    # would auto-drop under use_text_features=False.
+    # 400 unique tokens > default cat_text_cardinality_threshold (300) — would auto-promote to text_features under use_text_features=True, would auto-drop under
+    # use_text_features=False.
     vocab = [f"tok_{i}" for i in range(400)]
     df = pl.DataFrame(
         {
@@ -403,8 +373,7 @@ def test_fix6_use_text_features_false_end_to_end_xgb_does_not_see_highcard(tmp_p
         verbose=0,
     )
 
-    # Contract: the high-card column must be absent from the trained
-    # input schema — XGB never saw it.
+    # Contract: the high-card column must be absent from the trained input schema — XGB never saw it.
     trained_cols = metadata["columns"]
     trained_cols = list(trained_cols) if not isinstance(trained_cols, list) else trained_cols
     assert (
@@ -421,10 +390,8 @@ def test_fix6_use_text_features_false_end_to_end_xgb_does_not_see_highcard(tmp_p
 
 
 def test_fix7_lazy_start_defers_elapsed_counter(monkeypatch):
-    """Bar's start_t must be reset when the first item yields, not when the iterable is
-    constructed -- prevents the stale-timer artefact. Pre-fix this test used time.sleep(0.5)
-    to simulate idle; we now drive a controlled clock to assert the start_t resets exactly
-    at first yield, eliminating flakiness on slow CI."""
+    """Bar's start_t must be reset when the first item yields, not when the iterable is constructed -- prevents the stale-timer artefact. Pre-fix this test used
+    time.sleep(0.5) to simulate idle; we now drive a controlled clock to assert the start_t resets exactly at first yield, eliminating flakiness on slow CI."""
     import time as real_time
     from pyutilz.system import tqdmu_lazy_start
 
@@ -472,8 +439,7 @@ def test_fix8_fingerprint_deterministic():
 
 
 def test_fix8_fingerprint_role_sensitivity():
-    """Same df, same column set, but role changes (cat <-> text) must
-    produce a different hash — they result in different fit-time behaviour."""
+    """Same df, same column set, but role changes (cat <-> text) must produce a different hash — they result in different fit-time behaviour."""
     from mlframe.training.utils import compute_model_input_fingerprint
 
     df = pl.DataFrame(
@@ -491,9 +457,8 @@ def test_fix8_fingerprint_lgb_vs_cb_on_same_df():
     """Both models receive columns {a, b, c} where c is text-promoted.
     - CB: c plays role=text (supports_text_features=True)
     - LGB: c is dropped at tier build -> only {a, b}, role=numeric/cat
-    Thus their fingerprints differ, not because of a flag, but because they
-    truly see different schemas. This is the correctness payoff vs hashing
-    config flags (user's explicit concern in the plan)."""
+    Thus their fingerprints differ, not because of a flag, but because they truly see different schemas. This is the correctness payoff vs hashing config flags
+    (user's explicit concern in the plan)."""
     from mlframe.training.utils import compute_model_input_fingerprint
 
     df_cb = pl.DataFrame(
@@ -510,16 +475,14 @@ def test_fix8_fingerprint_lgb_vs_cb_on_same_df():
 
 
 def test_fix8_fingerprint_utf8_and_string_aliases_collapse():
-    """pl.Utf8 and pl.String are aliases in polars 1.x. Hash must not
-    flip when a column's dtype string swaps between them."""
+    """pl.Utf8 and pl.String are aliases in polars 1.x. Hash must not flip when a column's dtype string swaps between them."""
     from mlframe.training.utils import _canonical_dtype_str
 
     assert _canonical_dtype_str(pl.Utf8) == _canonical_dtype_str(pl.String)
 
 
 def test_fix8_fingerprint_enum_category_drift_invalidates():
-    """A val-set Enum with extra categories produces a different hash
-    than the train-set Enum — correct cache-invalidation signal."""
+    """A val-set Enum with extra categories produces a different hash than the train-set Enum — correct cache-invalidation signal."""
     from mlframe.training.utils import compute_model_input_fingerprint
 
     df_train = pl.DataFrame(
@@ -540,9 +503,7 @@ def test_fix8_fingerprint_enum_category_drift_invalidates():
 
 
 def test_fix8_fingerprint_json_canonicalisation_uses_sorted_keys():
-    """Per-user memory rule: JSON serialisation for hashing must
-    sort_keys=True. We verify by mirroring the canonical payload and
-    reproducing the hash."""
+    """Per-user memory rule: JSON serialisation for hashing must sort_keys=True. We verify by mirroring the canonical payload and reproducing the hash."""
     from mlframe.training.utils import compute_model_input_fingerprint
 
     df = pl.DataFrame(
@@ -552,8 +513,7 @@ def test_fix8_fingerprint_json_canonicalisation_uses_sorted_keys():
         }
     )
     got_hash, schema = compute_model_input_fingerprint(df, cat_features=["a"])
-    # Prod hashes an orjson canonical with ``OPT_SORT_KEYS`` (compact separators,
-    # nested keys sorted). Mirror that here so the reproduction matches byte-for-byte.
+    # Prod hashes an orjson canonical with ``OPT_SORT_KEYS`` (compact separators, nested keys sorted). Mirror that here so the reproduction matches byte-for-byte.
     import orjson
 
     payload = {
@@ -570,8 +530,7 @@ def test_fix8_fingerprint_json_canonicalisation_uses_sorted_keys():
     canonical = orjson.dumps(payload, default=str, option=orjson.OPT_SORT_KEYS)
     expected = hashlib.sha256(canonical).hexdigest()[:10]
     assert got_hash == expected
-    # Sanity: dropping the sort-keys option yields insertion-order serialisation,
-    # which must NOT reproduce the sorted-keys hash (proves sort_keys is load-bearing).
+    # Sanity: dropping the sort-keys option yields insertion-order serialisation, which must NOT reproduce the sorted-keys hash (proves sort_keys is load-bearing).
     unsorted = orjson.dumps(payload, default=str)
     if unsorted != canonical:
         assert hashlib.sha256(unsorted).hexdigest()[:10] != got_hash
@@ -591,12 +550,10 @@ def test_fix8_behavior_config_has_hash_suffix_flag():
 
 
 def test_fix9_build_logging_fires_on_dmatrix(caplog):
-    """Every xgb.DMatrix construction must emit one INFO ``[dataset-build]``
-    log line with shape + duration + callsite."""
+    """Every xgb.DMatrix construction must emit one INFO ``[dataset-build]`` log line with shape + duration + callsite."""
     from mlframe.training import trainer  # noqa: F401
 
-    # Lazy-applied patches: invoke explicitly (see comment on
-    # test_fix9_build_logging_fires_on_pool).
+    # Lazy-applied patches: invoke explicitly (see comment on test_fix9_build_logging_fires_on_pool).
     from mlframe.training._model_factories import apply_third_party_patches_once
 
     apply_third_party_patches_once()
@@ -612,14 +569,11 @@ def test_fix9_build_logging_fires_on_dmatrix(caplog):
 
 
 def test_fix9_build_logging_fires_on_pool(caplog):
-    """Every catboost.Pool construction must emit one INFO
-    ``[dataset-build]`` log line."""
+    """Every catboost.Pool construction must emit one INFO ``[dataset-build]`` log line."""
     from mlframe.training import trainer  # noqa: F401
 
-    # The third-party-patches are now applied lazily (deferred from
-    # module-import to suite-entry / factory call). Invoke explicitly so
-    # the test exercises the post-patch path regardless of whether the
-    # suite has been entered in this process.
+    # The third-party-patches are now applied lazily (deferred from module-import to suite-entry / factory call). Invoke explicitly so the test exercises the
+    # post-patch path regardless of whether the suite has been entered in this process.
     from mlframe.training._model_factories import apply_third_party_patches_once
 
     apply_third_party_patches_once()
@@ -667,8 +621,7 @@ def test_internal_loop_build_demoted_to_debug_via_stack_scan(caplog):
 
 
 def test_fix9_build_logging_fires_on_lgb_dataset(caplog):
-    """Every lightgbm.Dataset construction must emit one INFO
-    ``[dataset-build]`` log line."""
+    """Every lightgbm.Dataset construction must emit one INFO ``[dataset-build]`` log line."""
     from mlframe.training import trainer  # noqa: F401
     from mlframe.training._model_factories import apply_third_party_patches_once
 
@@ -686,11 +639,9 @@ def test_fix9_build_logging_fires_on_lgb_dataset(caplog):
 
 
 def test_fix9_build_logging_skips_introspection_when_disabled_but_still_builds(caplog):
-    """When the build logger is below INFO (the default), the wrapper must skip its stack-walking
-    introspection (_infer_callsite / _originates_in_internal_loop) -- verified indirectly by asserting no
-    [dataset-build] record is emitted -- while still constructing the underlying object correctly and
-    propagating exceptions from the real constructor (a `return` mistakenly placed in the wrapper's
-    `finally` block would silently swallow such an exception instead)."""
+    """When the build logger is below INFO (the default), the wrapper must skip its stack-walking introspection (_infer_callsite / _originates_in_internal_loop) --
+    verified indirectly by asserting no [dataset-build] record is emitted -- while still constructing the underlying object correctly and propagating exceptions
+    from the real constructor (a `return` mistakenly placed in the wrapper's `finally` block would silently swallow such an exception instead)."""
     from mlframe.training import trainer  # noqa: F401
     from mlframe.training._model_factories import apply_third_party_patches_once
 
@@ -712,17 +663,15 @@ def test_fix9_build_logging_skips_introspection_when_disabled_but_still_builds(c
 
 
 def test_fix9_build_logger_patch_is_idempotent():
-    """Re-importing trainer / re-invoking the patcher is a no-op — double
-    wrapping would cause each build to log twice."""
+    """Re-importing trainer / re-invoking the patcher is a no-op — double wrapping would cause each build to log twice."""
     from mlframe.training import trainer
 
     trainer._patch_dataset_constructors_with_logging()
     trainer._patch_dataset_constructors_with_logging()
     import xgboost as xgb
 
-    # Check that the outermost wrapper points to our logged __init__ once.
-    # The marker attr is set True on first install; re-install checks the
-    # own-dict marker and early-returns.
+    # Check that the outermost wrapper points to our logged __init__ once. The marker attr is set True on first install; re-install checks the own-dict marker and
+    # early-returns.
     assert xgb.DMatrix.__dict__.get("_mlframe_build_logger_installed", False)
 
 
@@ -732,8 +681,7 @@ def test_fix9_build_logger_patch_is_idempotent():
 
 
 def test_fix9_capability_detection_returns_booleans():
-    """``_detect_dataset_reuse_capabilities`` returns a dict with bool
-    flags for every installed library."""
+    """``_detect_dataset_reuse_capabilities`` returns a dict with bool flags for every installed library."""
     from mlframe.training.core import _detect_dataset_reuse_capabilities
 
     caps = _detect_dataset_reuse_capabilities()
@@ -756,10 +704,8 @@ def test_fix9_capability_detection_returns_booleans():
 
 @_requires_cb_pool_reuse
 def test_fix9_cb_pool_label_swap_detected_on_current_install():
-    """The reuse fast-path is conditional on ``Pool.set_label`` / ``set_weight``
-    being present, so this test only sensors the path on installs that ACTUALLY
-    expose them (catboost >= 1.2.x). Older builds skip — the dispatcher falls
-    back to rebuilding the Pool and the rest of the suite still works."""
+    """The reuse fast-path is conditional on ``Pool.set_label`` / ``set_weight`` being present, so this test only sensors the path on installs that ACTUALLY expose
+    them (catboost >= 1.2.x). Older builds skip — the dispatcher falls back to rebuilding the Pool and the rest of the suite still works."""
     from mlframe.training.core import _detect_dataset_reuse_capabilities
 
     caps = _detect_dataset_reuse_capabilities()
@@ -775,8 +721,7 @@ def test_fix9_cb_pool_label_swap_detected_on_current_install():
 
 @_requires_cb_pool_reuse
 def test_fix9_cb_pool_reuse_weight_only_swap_no_rebuild():
-    """Same train_df + same label + different weight → cache hit on the
-    second fit, no new Pool constructor call."""
+    """Same train_df + same label + different weight → cache hit on the second fit, no new Pool constructor call."""
     from mlframe.training import trainer
 
     pytest.importorskip("catboost")
@@ -805,8 +750,7 @@ def test_fix9_cb_pool_reuse_weight_only_swap_no_rebuild():
         build_count["n"] += 1
         return orig_init(self, *args, **kwargs)
 
-    # Temporarily replace __init__ (over top of the existing build-logger
-    # wrapper — both fire, order doesn't matter for the counter).
+    # Temporarily replace __init__ (over top of the existing build-logger wrapper — both fire, order doesn't matter for the counter).
     cb.Pool.__init__ = counting_init
     try:
         m1 = cb.CatBoostClassifier(iterations=3, verbose=False)
@@ -832,18 +776,14 @@ def test_fix9_cb_pool_reuse_weight_only_swap_no_rebuild():
     finally:
         cb.Pool.__init__ = orig_init
 
-    # Exactly 1 Pool build for the 2 fits. Pre-Fix-9 this would have
-    # been at least 2 (one per fit) as CB's wrapper always rebuilds.
+    # Exactly 1 Pool build for the 2 fits. Pre-Fix-9 this would have been at least 2 (one per fit) as CB's wrapper always rebuilds.
     assert build_count["n"] == 1, f"expected 1 Pool build across 2 weight-only fits; got {build_count['n']}"
 
 
 def test_honor_user_dtype_preserves_polars_categorical():
-    """honor_user_dtype=True: pre-cast pl.Categorical column stays a
-    cat_feature even when cardinality exceeds the text-promotion threshold.
-    Same df with default config (honor_user_dtype=False) promotes it.
-    The signal that distinguishes "user cast to Categorical explicitly"
-    from "raw String that happens to be high-cardinality" is the dtype
-    coming into the function."""
+    """honor_user_dtype=True: pre-cast pl.Categorical column stays a cat_feature even when cardinality exceeds the text-promotion threshold. Same df with default
+    config (honor_user_dtype=False) promotes it. The signal that distinguishes "user cast to Categorical explicitly" from "raw String that happens to be
+    high-cardinality" is the dtype coming into the function."""
     from mlframe.training.core import _auto_detect_feature_types
     from mlframe.training.configs import FeatureTypesConfig
 
@@ -881,9 +821,8 @@ def test_honor_user_dtype_preserves_polars_categorical():
 
 
 def test_honor_user_dtype_still_promotes_raw_string():
-    """honor_user_dtype=True gates ONLY the pre-cast categorical path.
-    Raw pl.Utf8 / pl.String columns are still auto-promotion candidates —
-    there's no user intent encoded in their dtype."""
+    """honor_user_dtype=True gates ONLY the pre-cast categorical path. Raw pl.Utf8 / pl.String columns are still auto-promotion candidates — there's no user intent
+    encoded in their dtype."""
     from mlframe.training.core import _auto_detect_feature_types
     from mlframe.training.configs import FeatureTypesConfig
 
@@ -905,8 +844,7 @@ def test_honor_user_dtype_still_promotes_raw_string():
 
 
 def test_honor_user_dtype_pandas_category_parity():
-    """Symmetry check: pandas ``category`` dtype gets the same treatment
-    as pl.Categorical when honor_user_dtype=True."""
+    """Symmetry check: pandas ``category`` dtype gets the same treatment as pl.Categorical when honor_user_dtype=True."""
     from mlframe.training.core import _auto_detect_feature_types
     from mlframe.training.configs import FeatureTypesConfig
 
@@ -938,16 +876,11 @@ def test_honor_user_dtype_pandas_category_parity():
 
 
 def test_align_polars_categorical_dicts_no_test_leakage(tmp_path):
-    """2026-04-22 future-leakage fix: category dict alignment must
-    compute its Enum vocabulary from train + val ONLY. Test-set
-    categories must NOT leak into the Enum — otherwise we're
-    seeding training-time preprocessing with held-out data and
-    invalidating the test as a future-unseen-data proxy.
+    """2026-04-22 future-leakage fix: category dict alignment must compute its Enum vocabulary from train + val ONLY. Test-set categories must NOT leak into the Enum —
+    otherwise we're seeding training-time preprocessing with held-out data and invalidating the test as a future-unseen-data proxy.
 
-    This test constructs a frame where the test split has a
-    category ('test_only_cat') that does NOT appear in train or
-    val. After training, the persisted Enum vocabulary for that
-    column must NOT contain 'test_only_cat'."""
+    This test constructs a frame where the test split has a category ('test_only_cat') that does NOT appear in train or val. After training, the persisted Enum
+    vocabulary for that column must NOT contain 'test_only_cat'."""
     pytest.importorskip("catboost")
     from mlframe.training.core import train_mlframe_models_suite
     from mlframe.training import (
@@ -975,13 +908,9 @@ def test_align_polars_categorical_dicts_no_test_leakage(tmp_path):
             np.array(["test_only_cat"] * n_te, dtype=object),
         ]
     )
-    # 2026-04-28: include a strictly-monotonic timestamps column so the
-    # splitter takes the temporal-ordering path rather than the
-    # auto-stratify path that batch 3 added for classification targets.
-    # Auto-stratify would shuffle rows across train/val/test and put
-    # ``test_only_cat`` rows into train (defeating the test scenario,
-    # which assumes chronological splitting). Timestamps force the
-    # chronological branch, preserving the original construction.
+    # 2026-04-28: include a strictly-monotonic timestamps column so the splitter takes the temporal-ordering path rather than the auto-stratify path that batch 3
+    # added for classification targets. Auto-stratify would shuffle rows across train/val/test and put ``test_only_cat`` rows into train (defeating the test scenario,
+    # which assumes chronological splitting). Timestamps force the chronological branch, preserving the original construction.
     import datetime as _dt
 
     ts = pl.Series(
@@ -997,12 +926,9 @@ def test_align_polars_categorical_dicts_no_test_leakage(tmp_path):
         }
     )
 
-    # Use the timestamped extractor variant so the suite's auto-stratify
-    # gate (added 2026-04-27 batch 3) sees ``timestamps is not None`` and
-    # takes the temporal-ordering split path. Without timestamps, the
-    # binary-classification target triggers ``StratifiedShuffleSplit``,
-    # which scatters ``test_only_cat`` rows into train and defeats this
-    # test's chronological-split scenario.
+    # Use the timestamped extractor variant so the suite's auto-stratify gate (added 2026-04-27 batch 3) sees ``timestamps is not None`` and takes the
+    # temporal-ordering split path. Without timestamps, the binary-classification target triggers ``StratifiedShuffleSplit``, which scatters ``test_only_cat`` rows
+    # into train and defeats this test's chronological-split scenario.
     from .shared import TimestampedFeaturesExtractor
 
     fte = TimestampedFeaturesExtractor(
@@ -1062,8 +988,7 @@ def test_align_polars_categorical_dicts_no_test_leakage(tmp_path):
         verbose=0,
     )
 
-    # Contract: the Enum / Categorical vocabulary for 'my_cat' must be
-    # a subset of {A, B, C} — test_only_cat must NOT have leaked in.
+    # Contract: the Enum / Categorical vocabulary for 'my_cat' must be a subset of {A, B, C} — test_only_cat must NOT have leaked in.
     cats_seen = None
     for entry in metadata.get("model_schemas", {}).values():
         schema = entry.get("input_schema", [])
@@ -1073,8 +998,7 @@ def test_align_polars_categorical_dicts_no_test_leakage(tmp_path):
                 break
         if cats_seen is not None:
             break
-    # dtype string for pl.Enum(...) includes the category list; assert
-    # test_only_cat is absent from it (strict substring check).
+    # dtype string for pl.Enum(...) includes the category list; assert test_only_cat is absent from it (strict substring check).
     assert cats_seen is not None, "'my_cat' not found in any model_schema"
     assert (
         "test_only_cat" not in cats_seen
@@ -1083,11 +1007,9 @@ def test_align_polars_categorical_dicts_no_test_leakage(tmp_path):
 
 @_requires_cb_pool_reuse
 def test_orch1_cb_val_pool_reuse_across_weight_swaps():
-    """Orch-1 (2026-04-21): val Pool also reused across weight fits.
-    Pre-Orch-1 each CB fit rebuilt both train AND val Pools; the train
-    side got Fix 9.4.3, the val side stayed on rebuild-every-fit. This
-    test counts constructor calls across 3 weight-only fits and asserts
-    one train Pool build + one val Pool build (was 3+3)."""
+    """Orch-1 (2026-04-21): val Pool also reused across weight fits. Pre-Orch-1 each CB fit rebuilt both train AND val Pools; the train side got Fix 9.4.3, the val
+    side stayed on rebuild-every-fit. This test counts constructor calls across 3 weight-only fits and asserts one train Pool build + one val Pool build (was
+    3+3)."""
     from mlframe.training import trainer
 
     pytest.importorskip("catboost")
@@ -1138,22 +1060,16 @@ def test_orch1_cb_val_pool_reuse_across_weight_swaps():
         cb.Pool.__init__ = orig_init
 
     # Exactly 2 Pool builds (1 train + 1 val) for 3 fits. Pre-Orch-1:
-    # 6 builds total (3 train rebuilds × pre-Fix-9.4.3 would be that;
-    # with 9.4.3 train=1 but val=3; now val=1 too).
+    # 6 builds total (3 train rebuilds × pre-Fix-9.4.3 would be that; with 9.4.3 train=1 but val=3; now val=1 too).
     assert build_count["n"] == 2, f"expected 1 train + 1 val Pool build (2 total) across 3 weight-only fits; got {build_count['n']}"
 
 
 @_requires_cb_pool_reuse
 def test_fix943_cb_val_pool_reused_on_predict_path_too():
-    """Fix 9.4.3 correction (2026-04-22): the val Pool cached at
-    fit time MUST be reused on the subsequent predict_proba /
-    predict path too. Pre-fix the metrics path called
-    ``model.predict_proba(val_df)`` with a raw DataFrame, CB's
-    sklearn wrapper rebuilt a fresh Pool at the C++ boundary →
-    53-66 s wasted per metrics invocation on the 7M-row prod run
-    (2026-04-22 log). This test counts Pool constructor calls
-    across (1) fit and (2) predict_proba on the SAME val frame;
-    total must be 2 (1 train + 1 val at fit, 0 at predict)."""
+    """Fix 9.4.3 correction (2026-04-22): the val Pool cached at fit time MUST be reused on the subsequent predict_proba / predict path too. Pre-fix the metrics path
+    called ``model.predict_proba(val_df)`` with a raw DataFrame, CB's sklearn wrapper rebuilt a fresh Pool at the C++ boundary → 53-66 s wasted per metrics
+    invocation on the 7M-row prod run (2026-04-22 log). This test counts Pool constructor calls across (1) fit and (2) predict_proba on the SAME val frame; total
+    must be 2 (1 train + 1 val at fit, 0 at predict)."""
     from mlframe.training import trainer
 
     pytest.importorskip("catboost")
@@ -1219,10 +1135,8 @@ def test_fix943_cb_val_pool_reused_on_predict_path_too():
 
 @_requires_cb_pool_reuse
 def test_fix9_cb_stale_cat_features_filtered():
-    """If ``fit_params['cat_features']`` contains a name absent from
-    train_df.columns (e.g. after MRMR dropped it), ``_maybe_get_or_build_cb_pool``
-    should narrow to the intersection so the subsequent fit doesn't
-    raise ``ValueError: 'feat' is not in list``."""
+    """If ``fit_params['cat_features']`` contains a name absent from train_df.columns (e.g. after MRMR dropped it), ``_maybe_get_or_build_cb_pool`` should narrow to
+    the intersection so the subsequent fit doesn't raise ``ValueError: 'feat' is not in list``."""
     from mlframe.training import trainer
 
     pytest.importorskip("catboost")

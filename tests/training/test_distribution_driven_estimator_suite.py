@@ -1,9 +1,8 @@
 """E3: distribution-driven composite estimator is actually trained in the suite.
 
-When the target-distribution analyzer flags a heavy-tail regression target and
-``behavior_config.distribution_driven_estimator=True``, the suite appends the recommended
-``TailCompositeEstimator`` to the model list (auto base_column + light GBM base) so it trains/evaluates
-alongside the requested models, and stamps the decision into ``metadata["distribution_driven_estimator"]``.
+When the target-distribution analyzer flags a heavy-tail regression target and ``behavior_config.distribution_driven_estimator=True``, the suite appends the
+recommended ``TailCompositeEstimator`` to the model list (auto base_column + light GBM base) so it trains/evaluates alongside the requested models, and stamps
+the decision into ``metadata["distribution_driven_estimator"]``.
 """
 
 from __future__ import annotations
@@ -19,9 +18,8 @@ def _heavy_tail_frame(seed=7, n=1600):
     rng = np.random.default_rng(seed)
     x0 = rng.normal(size=n).astype(np.float32)
     x1 = rng.normal(size=n).astype(np.float32)
-    # Heavy-tailed (Student-t, df=2.5 -> high excess kurtosis) noise so the analyzer flags heavy_tail;
-    # x0 carries the body signal so the auto-picked base_column is meaningful.
-    # df=2 Student-t scaled x3 -> excess kurtosis ~60 (>> analyzer's 5.0 heavy_tail threshold); x0 carries body signal.
+    # Heavy-tailed (Student-t, df=2.5 -> high excess kurtosis) noise so the analyzer flags heavy_tail; x0 carries the body signal so the auto-picked base_column is
+    # meaningful. df=2 Student-t scaled x3 -> excess kurtosis ~60 (>> analyzer's 5.0 heavy_tail threshold); x0 carries body signal.
     noise = 3.0 * rng.standard_t(2.0, size=n)
     y = (2.0 * x0 - x1 + noise).astype(np.float32)
     return pl.DataFrame({"f0": x0, "f1": x1, "target": y})

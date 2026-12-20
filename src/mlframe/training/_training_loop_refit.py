@@ -2,16 +2,12 @@
 
 Two narrow refit policies:
 
-- ``_maybe_refit_on_degenerate_best_iter`` -- if a CatBoost / LGB / XGB
-  fit converged at ``best_iter < threshold`` under a robust loss
-  (Huber/MAE/L1/quantile), refit with the RMSE-family default.
-- ``_maybe_refit_on_collapsed_predictions`` -- if a Lightning MLP /
-  recurrent regressor emits near-constant predictions on the train set,
-  refit with ``output_activation='linear'``.
+- ``_maybe_refit_on_degenerate_best_iter`` -- if a CatBoost / LGB / XGB fit converged at ``best_iter < threshold`` under a robust loss (Huber/MAE/L1/quantile),
+  refit with the RMSE-family default.
+- ``_maybe_refit_on_collapsed_predictions`` -- if a Lightning MLP / recurrent regressor emits near-constant predictions on the train set, refit with
+  ``output_activation='linear'``.
 
-Carved out to drop the parent ``_training_loop.py`` below the 1k-LOC
-monolith threshold; re-exported from the parent so existing callers
-keep working unchanged.
+Carved out to drop the parent ``_training_loop.py`` below the 1k-LOC monolith threshold; re-exported from the parent so existing callers keep working unchanged.
 """
 from __future__ import annotations
 
@@ -34,9 +30,8 @@ _MIN_BEST_ITER_FRACTION: float = 0.05
 
 _BOOSTING_FAMILIES: tuple[str, ...] = ("CatBoost", "LGB", "XGB")
 
-# Per-backend parameter name carrying the max-iterations budget.
-# Used to derive the adaptive threshold so we don't refit users who
-# explicitly chose a tiny iteration budget.
+# Per-backend parameter name carrying the max-iterations budget. Used to derive the adaptive threshold so we don't refit users who explicitly chose a tiny
+# iteration budget.
 _MAX_ITER_PARAM: dict[str, tuple[str, ...]] = {
     "CatBoost": ("iterations", "n_estimators", "num_boost_round"),
     "LGB": ("n_estimators", "num_boost_round", "num_iterations"),
@@ -50,10 +45,8 @@ _RMSE_FALLBACK: dict[str, tuple[str, str, str, str]] = {
     "XGB": ("objective", "reg:squarederror", "eval_metric", "rmse"),
 }
 
-# Lowercase substrings that indicate the current loss is a robust /
-# non-default surface (Huber / MAE / L1 / quantile). Only models
-# currently on such a loss are refit candidates -- a legitimate
-# iter=2 convergence under RMSE is left alone.
+# Lowercase substrings that indicate the current loss is a robust / non-default surface (Huber / MAE / L1 / quantile). Only models currently on such a loss are
+# refit candidates -- a legitimate iter=2 convergence under RMSE is left alone.
 _NON_DEFAULT_LOSS_TOKENS: tuple[str, ...] = (
     "huber", "mae", "absoluteerror", "_l1", "pseudohuber", "quantile",
 )
@@ -62,10 +55,9 @@ _NON_DEFAULT_LOSS_TOKENS: tuple[str, ...] = (
 def _discard_stale_catboost_snapshot(params: dict[str, Any]) -> None:
     """Delete the snapshot the degenerate fit left behind, so the RMSE refit starts fresh instead of resuming from it.
 
-    The GPU budget guard turns on ``save_snapshot`` for the whole guarded fit, and the refit runs inside it. CatBoost
-    resumes from an existing snapshot file and refuses when the loss differs ("Saved model's params are different from
-    current model's params"), which left a production target on its best_iter=2 Huber fit. The refit then writes its own
-    snapshot to the same path, so the budget still applies to it.
+    The GPU budget guard turns on ``save_snapshot`` for the whole guarded fit, and the refit runs inside it. CatBoost resumes from an existing snapshot file and
+    refuses when the loss differs ("Saved model's params are different from current model's params"), which left a production target on its best_iter=2 Huber fit.
+    The refit then writes its own snapshot to the same path, so the budget still applies to it.
     """
     snap = params.get("snapshot_file")
     if not (params.get("save_snapshot") and snap):
@@ -102,11 +94,8 @@ def _maybe_refit_on_degenerate_best_iter(
 ) -> int | None:
     """Detect degenerate ES + refit booster with RMSE-family default.
 
-    Returns the post-refit ``best_iteration`` when a refit happened,
-    else ``None`` (callers keep their original best_iter). The
-    in-place ``set_params`` + ``fit`` is the same lifecycle the trainer
-    used for the first fit so downstream code (predict, save) is
-    transparent.
+    Returns the post-refit ``best_iteration`` when a refit happened, else ``None`` (callers keep their original best_iter). The in-place ``set_params`` + ``fit`` is
+    the same lifecycle the trainer used for the first fit so downstream code (predict, save) is transparent.
     """
     _backend_prefix = next(
         (p for p in _BOOSTING_FAMILIES if model_type_name.startswith(p)),
@@ -123,11 +112,8 @@ def _maybe_refit_on_degenerate_best_iter(
     except Exception as e:
         logger.debug("get_params() failed during refit fallback resolution: %s", e)
         _cur_params = {}
-    # Adaptive threshold: respect the user's iteration budget. We only
-    # treat best_iter as degenerate if BOTH (a) it is absolutely small
-    # AND (b) it is a tiny fraction of the configured max-iterations.
-    # A user who set ``iterations=2`` and got best_iter=1 chose that
-    # budget deliberately; we must not silently swap their loss.
+    # Adaptive threshold: respect the user's iteration budget. We only treat best_iter as degenerate if BOTH (a) it is absolutely small AND (b) it is a tiny fraction
+    # of the configured max-iterations. A user who set ``iterations=2`` and got best_iter=1 chose that budget deliberately; we must not silently swap their loss.
     _max_iter = None
     for _max_key in _MAX_ITER_PARAM.get(_backend_prefix, ()):
         _v = _cur_params.get(_max_key)
@@ -154,12 +140,9 @@ def _maybe_refit_on_degenerate_best_iter(
         str(_max_iter) if _max_iter is not None else "?", _adaptive_floor,
         _cur_loss, _loss_key, _loss_val, _metric_key, _metric_val,
     )
-    # CatBoost (and some XGB versions) raise on ``set_params`` after fit
-    # (``CatBoostError: You can't change params of fitted model``). Try
-    # the in-place set_params + fit path FIRST; on any exception that
-    # blocks it, fall back to rebuilding a fresh instance with the
-    # merged params, fitting it, then atomically copying its __dict__
-    # into the original model_obj so the caller's reference stays valid.
+    # CatBoost (and some XGB versions) raise on ``set_params`` after fit (``CatBoostError: You can't change params of fitted model``). Try the in-place set_params +
+    # fit path FIRST; on any exception that blocks it, fall back to rebuilding a fresh instance with the merged params, fitting it, then atomically copying its
+    # __dict__ into the original model_obj so the caller's reference stays valid.
     _new_loss_params = {_loss_key: _loss_val, _metric_key: _metric_val}
     _refit_path = "set_params"
     if _backend_prefix == "CatBoost":
@@ -168,8 +151,7 @@ def _maybe_refit_on_degenerate_best_iter(
         model_obj.set_params(**_new_loss_params)
         model_obj.fit(train_df, train_target, **fit_params)
     except Exception as _refit_err:
-        # Rebuild fresh and swap in-place. ``type(model_obj)(**merged)``
-        # creates a new instance with the same backend wrapper class.
+        # Rebuild fresh and swap in-place. ``type(model_obj)(**merged)`` creates a new instance with the same backend wrapper class.
         try:
             _refit_path = "fresh-instance"
             _merged_params = dict(_cur_params)
@@ -177,8 +159,7 @@ def _maybe_refit_on_degenerate_best_iter(
             _cls = type(model_obj)
             _new_model = _cls(**_merged_params)
             _new_model.fit(train_df, train_target, **fit_params)
-            # Atomic state swap: keeps caller's reference identity stable
-            # so downstream code (predict, save, FI) keeps working.
+            # Atomic state swap: keeps caller's reference identity stable so downstream code (predict, save, FI) keeps working.
             model_obj.__dict__.clear()
             model_obj.__dict__.update(_new_model.__dict__)
         except Exception as _rebuild_err:
@@ -224,9 +205,8 @@ would just re-run a deliberately tiny fit on a different loss."""
 def _eval_set_xy(fit_params: dict[str, Any]) -> tuple[Any, Any] | None:
     """``(X_val, y_val)`` from whichever early-stopping convention ``fit_params`` carries, or None.
 
-    ``eval_set`` is ``(X, y)`` (LGB / MLP) or ``[(X, y), ...]`` (XGB / CB); separate ``X_val`` / ``y_val`` keys are
-    the sklearn-HGB convention. A CatBoost ``Pool`` exposes neither, so it answers None and the caller skips --
-    better than guessing at Pool internals.
+    ``eval_set`` is ``(X, y)`` (LGB / MLP) or ``[(X, y), ...]`` (XGB / CB); separate ``X_val`` / ``y_val`` keys are the sklearn-HGB convention. A CatBoost ``Pool``
+    exposes neither, so it answers None and the caller skips -- better than guessing at Pool internals.
     """
     x_val, y_val = fit_params.get("X_val"), fit_params.get("y_val")
     if x_val is not None and y_val is not None:
@@ -285,14 +265,12 @@ def _maybe_refit_on_saturated_best_iter(
 ) -> int | None:
     """Refit on the RMSE family when a ROBUST loss ran to the iteration cap and lost to a constant predictor.
 
-    The mirror image of :func:`_maybe_refit_on_degenerate_best_iter`. That one catches a robust loss whose gradient
-    collapses, stopping early. This one catches the opposite: a robust loss whose eval surface keeps improving
-    while the reported metric diverges, so early stopping never fires and provides no protection at all.
+    The mirror image of :func:`_maybe_refit_on_degenerate_best_iter`. That one catches a robust loss whose gradient collapses, stopping early. This one catches the
+    opposite: a robust loss whose eval surface keeps improving while the reported metric diverges, so early stopping never fires and provides no protection at all.
 
-    The mechanism is not a bug in Huber -- it is what bounded influence means. Huber stops caring about large
-    residuals, which is exactly the population RMSE and R^2 are made of, so a model can buy bulk accuracy by paying
-    in the tail for every one of its iterations. A production fit did that for 1000 of 1000 iterations and reached
-    val R^2 = -4.61 against a per-group-mean baseline's +0.029, with predictions 26.7 target-sigma from y.
+    The mechanism is not a bug in Huber -- it is what bounded influence means. Huber stops caring about large residuals, which is exactly the population RMSE and
+    R^2 are made of, so a model can buy bulk accuracy by paying in the tail for every one of its iterations. A production fit did that for 1000 of 1000 iterations
+    and reached val R^2 = -4.61 against a per-group-mean baseline's +0.029, with predictions 26.7 target-sigma from y.
 
     Fires only when all three hold, so a legitimately budget-capped fit is never silently re-run on another loss:
     early stopping saturated the budget, the loss is a robust / non-default one, and R^2 on the early-stopping rows
@@ -481,45 +459,31 @@ def _maybe_refit_on_collapsed_predictions(
     fit_params: dict[str, Any],
     logger_: logging.Logger,
 ) -> bool:
-    """Detect near-constant prediction collapse on Lightning MLP /
-    recurrent regressors and refit with the bounded output activation
-    removed.
+    """Detect near-constant prediction collapse on Lightning MLP / recurrent regressors and refit with the bounded output activation removed.
 
-    Production failure mode: the BN-equipped MLP defaults
-    use ``output_activation='tanh_train_range'`` to hard-cap regression
-    outputs. On extreme-AR / extreme-kurt targets the inner pre-
-    activation saturates and the destandardised prediction collapses
-    to a single rail (observed R^2 = -30 with predictions clustered at
-    +-scale around y_train_mean). The booster ``best_iter < 3``
-    detector doesn't catch this -- Lightning has no ``best_iteration``
-    attribute on regression heads.
+    Production failure mode: the BN-equipped MLP defaults use ``output_activation='tanh_train_range'`` to hard-cap regression outputs. On extreme-AR / extreme-kurt
+    targets the inner pre-activation saturates and the destandardised prediction collapses to a single rail (observed R^2 = -30 with predictions clustered at
+    +-scale around y_train_mean). The booster ``best_iter < 3`` detector doesn't catch this -- Lightning has no ``best_iteration`` attribute on regression heads.
 
     Detection: ``predict(X_train).std() / y_train.std() <
-    _COLLAPSED_PRED_STD_FRACTION``. Architecture-agnostic; any model
-    that ends up emitting a near-constant prediction triggers.
+    _COLLAPSED_PRED_STD_FRACTION``. Architecture-agnostic; any model that ends up emitting a near-constant prediction triggers.
 
-    Retry strategy (regression-only): set ``network_params['output_-
-    activation'] = 'linear'`` on the inner Lightning estimator and
-    refit. The bounded output is the most common collapse vector on
-    this codebase; removing it lets the inner net find a non-trivial
-    fit. If that also fails, the chart still shows the (bad) refit so
-    the operator sees truthful R^2 < 0.
+    Retry strategy (regression-only): set ``network_params['output_- activation'] = 'linear'`` on the inner Lightning estimator and refit. The bounded output is the
+    most common collapse vector on this codebase; removing it lets the inner net find a non-trivial fit. If that also fails, the chart still shows the (bad) refit
+    so the operator sees truthful R^2 < 0.
 
     Skipped when:
     - Train target is not 1-D (multi-output / classification heads).
     - Train target std is zero (degenerate; pred ratio undefined).
     - Model has no ``network_params`` attribute (non-Lightning path).
-    - Lightning ``max_epochs <= 2`` (user chose a tiny budget on
-      purpose; symmetric to ``_MIN_BEST_ITER_FRACTION`` gate on
-      boosters).
+    - Lightning ``max_epochs <= 2`` (user chose a tiny budget on purpose; symmetric to ``_MIN_BEST_ITER_FRACTION`` gate on boosters).
     """
     _target = _finite_regression_target_std(train_target)
     if _target is None:
         return False
     _y, _y_std = _target
-    # ``network_params`` lives on the Lightning estimator wrapped by
-    # ``CompositeTargetEstimator`` / ``_TTRWithEvalSetScaling`` /
-    # Pipeline; walk the common nesting paths to find it.
+    # ``network_params`` lives on the Lightning estimator wrapped by ``CompositeTargetEstimator`` / ``_TTRWithEvalSetScaling`` / Pipeline; walk the common nesting
+    # paths to find it.
     _inner = model_obj
     _visited: set[int] = set()
     _inner = _unwrap_inner_estimators(_inner, _visited)
@@ -552,13 +516,9 @@ def _maybe_refit_on_collapsed_predictions(
     if _ratio >= _COLLAPSED_PRED_STD_FRACTION:
         return False
 
-    # LADDER refactor: previous policy stripped the output
-    # bound (``output_activation='tanh_train_range' -> 'linear'``), but
-    # removing the bound trades collapse for catastrophic
-    # extrapolation -- predictions blow far outside y_train range and
-    # the envelope-clip + ensemble dummy-floor have to clean up. The
-    # bound is correct; the saturation is the symptom of an unhealthy
-    # inner network. Try architectural fixes that PRESERVE the bound:
+    # LADDER refactor: previous policy stripped the output bound (``output_activation='tanh_train_range' -> 'linear'``), but removing the bound trades collapse for
+    # catastrophic extrapolation -- predictions blow far outside y_train range and the envelope-clip + ensemble dummy-floor have to clean up. The bound is correct;
+    # the saturation is the symptom of an unhealthy inner network. Try architectural fixes that PRESERVE the bound:
     #
     #   1. Enable BatchNorm (the dominant cure for saturated inner
     #      pre-activations under LeakyReLU + Adam + no normalisation).
@@ -567,8 +527,7 @@ def _maybe_refit_on_collapsed_predictions(
     #   3. Last-resort: bump dropout (regularises away the collapsed
     #      basin).
     #
-    # Each rung tried in order, stop at the first that produces a
-    # non-collapsed fit. tanh_train_range stays put throughout.
+    # Each rung tried in order, stop at the first that produces a non-collapsed fit. tanh_train_range stays put throughout.
     _net_params = dict(_inner.network_params)
     _orig_snapshot = dict(_net_params)
     _ladder: list[tuple[str, dict]] = []
@@ -582,13 +541,11 @@ def _maybe_refit_on_collapsed_predictions(
     ):
         return True
 
-    # All ladder rungs exhausted. `_inner.network_params` already reflects the LAST-attempted rung
-    # (set at the top of the loop, line ~319, before that rung's fit) and `_inner.network` (the live
-    # torch weights) was fit under that SAME candidate -- the two must stay in sync. Restoring
-    # `_orig_snapshot` here (the pre-collapse, collapse-TRIGGERING config) would make network_params
-    # describe an architecture the live network was never actually fit under; any later caller that
-    # reads it (get_params()/sklearn.clone(), e.g. trainer.py's OOF stacking path) would silently
-    # rebuild a fresh instance from the WRONG, known-bad config instead of the last-tried one.
+    # All ladder rungs exhausted. `_inner.network_params` already reflects the LAST-attempted rung (set at the top of the loop, line ~319, before that rung's fit) and
+    # `_inner.network` (the live torch weights) was fit under that SAME candidate -- the two must stay in sync. Restoring `_orig_snapshot` here (the pre-collapse,
+    # collapse-TRIGGERING config) would make network_params describe an architecture the live network was never actually fit under; any later caller that reads it
+    # (get_params()/sklearn.clone(), e.g. trainer.py's OOF stacking path) would silently rebuild a fresh instance from the WRONG, known-bad config instead of the
+    # last-tried one.
     logger_.warning(
         "[pred-collapse] %s ladder exhausted without recovering a "
         "healthy fit; keeping last attempt (network_params reflects "
@@ -623,10 +580,9 @@ def _unwrap_inner_estimators(_inner, _visited):
 def _maybe_refit_on_best_iter_pathology(**kwargs: Any) -> "int | None":
     """Both sides of the early-stopping failure class on one call; the new best_iter, or None when neither refit ran.
 
-    ``_maybe_refit_on_degenerate_best_iter`` covers ES firing far too early (a collapsed robust-loss gradient).
-    ``_maybe_refit_on_saturated_best_iter`` covers the other half: a robust loss whose eval surface keeps improving
-    while the reported metric diverges, so ES never fires and the fit runs to the cap unprotected. They are exclusive
-    by construction, so the saturated check runs only when the degenerate one did not refit.
+    ``_maybe_refit_on_degenerate_best_iter`` covers ES firing far too early (a collapsed robust-loss gradient). ``_maybe_refit_on_saturated_best_iter`` covers the
+    other half: a robust loss whose eval surface keeps improving while the reported metric diverges, so ES never fires and the fit runs to the cap unprotected. They
+    are exclusive by construction, so the saturated check runs only when the degenerate one did not refit.
     """
     new_best_iter = _maybe_refit_on_degenerate_best_iter(**kwargs)
     if new_best_iter is not None:

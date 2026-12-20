@@ -1,12 +1,10 @@
 """LENKOR: a learned metric as a coordinate-descent-tuned deformed combination of per-block similarities (PZAD recsys).
 
-Dyakonov's LENKOR technique (Бизнес-Информатика 2012 №1(19) pp.32-39; ECML-PKDD 2011 Discovery Challenge, 1st
-place) builds a similarity between two objects as a DEFORMED weighted combination of per-attribute-block
-sub-similarities: ``sim(x, z) = f( Σ_b c_b · sim_b(x, z) )``, where each ``sim_b`` compares one block (authors,
-category, title, co-view counts, ...), the weights ``c_b`` are tuned by coordinate descent DIRECTLY on the target
-functional, and ``f`` is an optional nonlinear deformation (nesting sqrt's, slide 96). Unlike Mahalanobis metric
-learning (NCA/LMNN, which learn a linear map on raw features), this learns to COMBINE already-computed heterogeneous
-similarity matrices — the natural tool when "how to compare projects is unclear, but how to compare their authors /
+Dyakonov's LENKOR technique (Бизнес-Информатика 2012 №1(19) pp.32-39; ECML-PKDD 2011 Discovery Challenge, 1st place) builds a similarity between two objects as
+a DEFORMED weighted combination of per-attribute-block sub-similarities: ``sim(x, z) = f( Σ_b c_b · sim_b(x, z) )``, where each ``sim_b`` compares one block
+(authors, category, title, co-view counts, ...), the weights ``c_b`` are tuned by coordinate descent DIRECTLY on the target functional, and ``f`` is an optional
+nonlinear deformation (nesting sqrt's, slide 96). Unlike Mahalanobis metric learning (NCA/LMNN, which learn a linear map on raw features), this learns to
+COMBINE already-computed heterogeneous similarity matrices — the natural tool when "how to compare projects is unclear, but how to compare their authors /
 sponsors / fields is clear" (slide 84).
 
 `fit_composite_similarity(block_sims, y)` coordinate-descent-tunes the block weights to maximize a leave-one-out
@@ -75,8 +73,34 @@ def _knn_loo_predict_impl(S, y, k, classification):
     return out
 
 
+def _knn_loo_predict_numpy(S: np.ndarray, y: np.ndarray, k: int, classification: bool) -> np.ndarray:
+    """Vectorised twin of :func:`_knn_loo_predict_impl` for installs without numba (O(n^2 log n) in numpy instead of a Python triple loop).
+
+    Same selection rule as the loop: the ``k`` largest similarities among ``j != i`` (which of several EQUAL similarities straddling the k-th place
+    is kept is arbitrary in both implementations), ``-inf``/NaN similarities never selected, non-positive weights clamped to ``1e-12``.
+    """
+    sims = np.array(S, dtype=np.float64)
+    n = sims.shape[0]
+    np.fill_diagonal(sims, -np.inf)
+    kk = min(int(k), n - 1)
+    out = np.zeros(n, dtype=np.float64)
+    if kk > 0:
+        order = np.argsort(-sims, axis=1, kind="stable")[:, :kk]
+        vals = np.take_along_axis(sims, order, axis=1)
+        valid = vals > -np.inf
+        w = np.where(valid, np.where(vals <= 0.0, 1e-12, vals), 0.0)
+        wsum = w.sum(axis=1)
+        acc = (w * np.asarray(y, dtype=np.float64)[order]).sum(axis=1)
+        out = np.where(wsum > 0.0, acc / np.where(wsum > 0.0, wsum, 1.0), 0.0)
+    if classification:
+        out = np.where(out >= 0.5, 1.0, 0.0)
+    return np.asarray(out, dtype=np.float64)
+
+
 if _HAS_NUMBA:
     _knn_loo_predict_impl = numba.njit(cache=True, nogil=True)(_knn_loo_predict_impl)
+else:
+    _knn_loo_predict_impl = _knn_loo_predict_numpy
 
 
 def _loo_class_vote(S: np.ndarray, y: np.ndarray, k: int) -> np.ndarray:

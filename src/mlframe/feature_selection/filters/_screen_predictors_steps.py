@@ -21,8 +21,7 @@ logger = logging.getLogger(__name__)
 def _short_name(name, maxlen: int = 28) -> str:
     """Truncate a (possibly long engineered) feature name for live progress-bar display.
 
-    Keeps the head and tail so both the operation and the operand stay legible
-    (``mul(log(c),sin(d))`` -> ``mul(log(..in(d))``). Robust to non-str input.
+    Keeps the head and tail so both the operation and the operand stay legible (``mul(log(c),sin(d))`` -> ``mul(log(..in(d))``). Robust to non-str input.
     """
     try:
         s = str(name)
@@ -59,10 +58,8 @@ def _log_added_predictor(cand_name: Any, best_gain: Any, confidence: Any, full_n
 
 def _update_confirmed_postfix(predictors_pbar: Any, cand_name: Any, best_gain: Any, best_confirmed_gain: float, best_confirmed_name: Any, ndigits: int) -> tuple:
     """Surface the winning feature + its mrmr_gain on the "Confirmed predictors" bar; returns the updated running ``(best_gain, best_name)`` leader."""
-    # Live progress: surface the winning feature + its mrmr_gain on the
-    # "Confirmed predictors" bar. ``best_gain`` was just computed by
-    # confirm_one_predictor - display-only, zero extra MI work. Track the
-    # strongest-confirmed so the postfix always names the current leader.
+    # Live progress: surface the winning feature + its mrmr_gain on the "Confirmed predictors" bar. ``best_gain`` was just computed by confirm_one_predictor -
+    # display-only, zero extra MI work. Track the strongest-confirmed so the postfix always names the current leader.
     try:
         _g = float(best_gain)
         if _g > best_confirmed_gain:
@@ -125,19 +122,17 @@ def _screen_predictors_step2_interactions_order_subsets(
         ctx.failed_candidates = failed_candidates
         ctx.num_possible_candidates = num_possible_candidates
 
-        # Running leader for the live "Confirmed predictors" postfix (reset per
-        # interactions_order). ``_best_confirmed_gain`` starts at -inf so the first
-        # confirmed feature - even a negative-gain one - becomes the displayed top.
+        # Running leader for the live "Confirmed predictors" postfix (reset per interactions_order). ``_best_confirmed_gain`` starts at -inf so the first confirmed
+        # feature - even a negative-gain one - becomes the displayed top.
         _best_confirmed_gain = float("-inf")
         _best_confirmed_name = None
         for _n_confirmed_predictors in (predictors_pbar := tqdmu(range(len(candidates)), leave=False, desc="Confirmed predictors", disable=not verbose)):
             if st.run_out_of_time or _stop_file_detected(stop_file):
                 break
 
-            # The full single-predictor confirmation cycle (score all candidates, then permutation-confirm in
-            # expected-gain order with partial-gain recompute/retry + patience accounting) lives in the
-            # ``confirm_one_predictor`` primitive (``_confirm_predictor.py``), keeping this file below the
-            # 1k-line monolith threshold and the frequently patched confirmation math in one place.
+            # The full single-predictor confirmation cycle (score all candidates, then permutation-confirm in expected-gain order with partial-gain recompute/retry + patience
+            # accounting) lives in the ``confirm_one_predictor`` primitive (``_confirm_predictor.py``), keeping this file below the 1k-line monolith threshold and the
+            # frequently patched confirmation math in one place.
             (best_candidate, best_gain, confidence, st.run_out_of_time, nconsec_unconfirmed, total_checked, total_disproved, patience_triggered) = confirm_one_predictor(
                 ctx, nconsec_unconfirmed=nconsec_unconfirmed, total_checked=total_checked, total_disproved=total_disproved, patience_triggered=patience_triggered
             )
@@ -149,8 +144,7 @@ def _screen_predictors_step2_interactions_order_subsets(
             # Add best candidate to the list, if criteria are met, or proceed to the next interactions_order
             # ---------------------------------------------------------------------------------------------------------------
 
-            # Abs/relative/maxT-FDR gain-floor gate: Miller-Madow correction, diminishing-
-            # returns relative floor, and the maxT permutation-null floor all live in
+            # Abs/relative/maxT-FDR gain-floor gate: Miller-Madow correction, diminishing-returns relative floor, and the maxT permutation-null floor all live in
             # ``compute_selection_gate`` (``_screen_predictors_gate.py``).
             _gate_passed, _best_gain_for_gate = compute_selection_gate(
                 min_relevance_gain=min_relevance_gain, interactions_order=interactions_order, best_candidate=best_candidate, best_gain=best_gain,
@@ -164,17 +158,11 @@ def _screen_predictors_step2_interactions_order_subsets(
                         selected_vars.append(var)
                         if interactions_order > 1:
                             selected_interactions_vars.append(var)
-                        # Dynamic Cluster Discovery hook.
-                        # After each accepted predictor, prune the Pool by
-                        # SU(c, var) > tau_cluster. Mutates ``pool_pruned_mask``
-                        # in-place (Critic1/B-1: NO mutation of candidates
-                        # list — uses ``should_skip_candidate``'s mask check).
+                        # Dynamic Cluster Discovery hook. After each accepted predictor, prune the Pool by SU(c, var) > tau_cluster. Mutates ``pool_pruned_mask`` in-place (Critic1/B-1:
+                        # NO mutation of candidates list — uses ``should_skip_candidate``'s mask check).
                         if dcd_state is not None:
-                            # DCD discover/swap block carved into ``_screen_dcd_swap.py``
-                            # (Tier E). The helper threads the loop-locals it reads/writes
-                            # explicitly and RETURNS the four matrix refs it reassigns on a
-                            # committed swap; ``dcd_state`` / ``selected_vars`` / ``predictors``
-                            # / ``ctx`` / the caches are mutated in place. Behaviour is
+                            # DCD discover/swap block carved into ``_screen_dcd_swap.py`` (Tier E). The helper threads the loop-locals it reads/writes explicitly and RETURNS the four matrix
+                            # refs it reassigns on a committed swap; ``dcd_state`` / ``selected_vars`` / ``predictors`` / ``ctx`` / the caches are mutated in place. Behaviour is
                             # byte-for-byte identical to the prior inline block.
                             from mlframe.feature_selection.filters._screen_dcd_swap import screen_dcd_discover_and_swap
 

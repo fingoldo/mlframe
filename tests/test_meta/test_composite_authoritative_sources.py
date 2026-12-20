@@ -1,9 +1,8 @@
 """Composite status comes from the spec-name set, and a target slot is filled through one helper.
 
-Two defects shared a shape: code decided something a registry or spec set already knew. ``is_composite_target_name`` guesses
-from the name, so it missed runtime-registered chain targets and matched dashed raw ones; a bare ``target_by_type[tt][name] =``
-overwrote whatever sat in that slot, so a spec named like an existing target replaced that target's values in silence.
-Both are structural, so both are checked here by AST rather than by a test per consumer.
+Two defects shared a shape: code decided something a registry or spec set already knew. ``is_composite_target_name`` guesses from the name, so it missed
+runtime-registered chain targets and matched dashed raw ones; a bare ``target_by_type[tt][name] =`` overwrote whatever sat in that slot, so a spec named like an
+existing target replaced that target's values in silence. Both are structural, so both are checked here by AST rather than by a test per consumer.
 """
 
 from __future__ import annotations
@@ -85,10 +84,9 @@ def test_the_scans_see_what_they_claim_to_see():
 
 
 # (c) One construction site per registry adapter. The extended registry once rebuilt six adapter tuples out of the same
-# fit/forward/inverse functions the base registry had wrapped, so the two copies could drift (one carried a fix, the other
-# did not). ``Transform(...)`` is built only in the registry modules and the chain factory, and a registry ``fit`` is
-# wrapped into a ``Transform`` in one module only. Sharing forward/inverse under a different fit is a different transform
-# (``linear_residual_multi_robust`` reuses the multi-base apply with a robust fit), so the adapter's identity is its fit.
+# fit/forward/inverse functions the base registry had wrapped, so the two copies could drift (one carried a fix, the other did not). ``Transform(...)`` is built
+# only in the registry modules and the chain factory, and a registry ``fit`` is wrapped into a ``Transform`` in one module only. Sharing forward/inverse under a
+# different fit is a different transform (``linear_residual_multi_robust`` reuses the multi-base apply with a robust fit), so the adapter's identity is its fit.
 _TRANSFORM_BUILD_ALLOWED = {
     "training/composite/transforms/registry.py",
     "training/composite/transforms/_registry_extended.py",

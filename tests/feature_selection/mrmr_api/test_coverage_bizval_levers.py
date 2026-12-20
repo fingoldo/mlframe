@@ -1,8 +1,7 @@
 """biz_value QUANTITATIVE-win coverage for MRMR statistical levers.
 
-Per CLAUDE.md "Every new ML trick gets a biz_value synthetic test": each lever below has a synthetic
-where the trick should CLEARLY win, and a quantitative floor pinned 5-15% below the development-time
-measured value so a real regression trips while seed noise does not.
+Per CLAUDE.md "Every new ML trick gets a biz_value synthetic test": each lever below has a synthetic where the trick should CLEARLY win, and a quantitative
+floor pinned 5-15% below the development-time measured value so a real regression trips while seed noise does not.
 
 Levers covered (each compared against its closest baseline = the lever OFF / a coarser setting):
 
@@ -146,10 +145,9 @@ def test_biz_val_quantization_nbins_captures_oscillatory_signal():
 
 
 def test_biz_val_cmi_gate_drops_redundant_keeps_private_drops_noise():
-    """The CMI redundancy gate (constant-free replacement for the prevalence-ratio gate) admits exactly
-    ONE of a collinear duplicate PAIR plus a genuinely-private interaction feature, and rejects pure
-    noise. A prevalence-ratio gate tuned to drop the duplicate would also drop the weaker private
-    feature; the CMI gate keeps it because it carries information the admitted support does not.
+    """The CMI redundancy gate (constant-free replacement for the prevalence-ratio gate) admits exactly ONE of a collinear duplicate PAIR plus a genuinely-private
+    interaction feature, and rejects pure noise. A prevalence-ratio gate tuned to drop the duplicate would also drop the weaker private feature; the CMI gate keeps
+    it because it carries information the admitted support does not.
 
     Measured: private excess ~0.21 (admitted), noise excess ~0.012 (rejected below floor/rel-bar),
     exactly one of {genuine, redundant} admitted as the seed, the other dropped as redundant."""
@@ -187,9 +185,8 @@ def test_biz_val_cmi_gate_drops_redundant_keeps_private_drops_noise():
 
 
 def test_biz_val_jmim_captures_xor_synergy_no_harm_vs_fleuret():
-    """On a pure-XOR target both the Fleuret (default) and JMIM redundancy aggregators must recover the
-    synergy and let a downstream depth-4 tree separate the classes perfectly. JMIM must be NO WORSE
-    than Fleuret (the closest baseline). Measured: both reach CV-AUC 1.0; floor 0.95, jmim >= fleuret - 0.02."""
+    """On a pure-XOR target both the Fleuret (default) and JMIM redundancy aggregators must recover the synergy and let a downstream depth-4 tree separate the classes
+    perfectly. JMIM must be NO WORSE than Fleuret (the closest baseline). Measured: both reach CV-AUC 1.0; floor 0.95, jmim >= fleuret - 0.02."""
     from sklearn.tree import DecisionTreeClassifier
     from sklearn.model_selection import cross_val_score
     from mlframe.feature_selection.filters import MRMR

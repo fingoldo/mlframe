@@ -73,8 +73,8 @@ class TestDropPolicy:
     def test_nan_heavy_column_survives_a_catboost_only_run(self, caplog):
         """The defect: a CatBoost-only run dropped a column whose emptiness the model handles by design."""
         train, val, test = _frames()
-        # The module logs under the SUITE logger, not its own module name, so the mini-HPT phase reads as one stream.
-        with caplog.at_level(logging.INFO, logger="mlframe.training.core._main_train_suite"):
+        # The decision is logged by the module that makes it, under its own logger name (audit 37-F44), so capture at that level.
+        with caplog.at_level(logging.INFO, logger="mlframe.training.core._main_train_suite_target_distribution"):
             train, val, test, dropped = _maybe_auto_drop_after_feature_analyzer(
                 fd_report=_report(),
                 train_df=train,
@@ -158,8 +158,8 @@ class TestTheLabelStatesTheRealThreshold:
     def test_label_is_derived_not_hardcoded(self, caplog):
         """It said 50% while the threshold was 0.99; the number now comes from the constant itself."""
         train, val, test = _frames()
-        # The module logs under the SUITE logger, not its own module name, so the mini-HPT phase reads as one stream.
-        with caplog.at_level(logging.INFO, logger="mlframe.training.core._main_train_suite"):
+        # The decision is logged by the module that makes it, under its own logger name (audit 37-F44), so capture at that level.
+        with caplog.at_level(logging.INFO, logger="mlframe.training.core._main_train_suite_target_distribution"):
             _maybe_auto_drop_after_feature_analyzer(
                 fd_report=_report(),
                 train_df=train,

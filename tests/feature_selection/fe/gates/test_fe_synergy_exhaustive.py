@@ -1,13 +1,11 @@
 """SECOND FUNNEL STAGE -- GPU-exhaustive synergy sweep (fe_synergy_exhaustive).
 
 Three checks:
-  * decision-logic unit test: "never" always pre-rank; "auto" escalates to exhaustive when affordable
-    (GPU + predicted wall-time <= budget) and falls back to pre-rank when over budget; "force" fires
-    whenever a GPU is present; the throughput is sourced from the kernel_tuning cache / fallback (NEVER
-    hardcoded into the decision).
-  * PARITY (needs CUDA): on a frame with p <= cap the exhaustive path and the capped/auto path select the
-    SAME features (the cap/pre-rank are a no-op below the cap, so forcing exhaustive must not change the
-    result).
+  * decision-logic unit test: "never" always pre-rank; "auto" escalates to exhaustive when affordable (GPU + predicted wall-time <= budget) and falls back to
+    pre-rank when over budget; "force" fires whenever a GPU is present; the throughput is sourced from the kernel_tuning cache / fallback (NEVER hardcoded into the
+    decision).
+  * PARITY (needs CUDA): on a frame with p <= cap the exhaustive path and the capped/auto path select the SAME features (the cap/pre-rank are a no-op below the
+    cap, so forcing exhaustive must not change the result).
   * BIZ_VALUE (needs CUDA): on a WIDE perfectly-balanced (L=0) interaction frame (p=400 > cap), the
     exhaustive sweep recovers the planted operands that the O(p) pre-rank PROVABLY cannot.
 
@@ -84,10 +82,9 @@ def test_auto_escalates_to_exhaustive_when_affordable():
 
 
 def test_default_budget_is_bounded_not_unlimited():
-    # Regression sensor for the 2026-07-09 fix: "nothing set" (no explicit override, no max_runtime_mins)
-    # used to resolve to budget=None (UNLIMITED), which made auto ALWAYS escalate to the full C(p,2) GPU
-    # sweep regardless of predicted cost -- a real production incident ran unbounded for hours. The
-    # resolved budget must now be the finite default, never None/unlimited.
+    # Regression sensor for the 2026-07-09 fix: "nothing set" (no explicit override, no max_runtime_mins) used to resolve to budget=None (UNLIMITED), which made auto
+    # ALWAYS escalate to the full C(p,2) GPU sweep regardless of predicted cost -- a real production incident ran unbounded for hours. The resolved budget must now be
+    # the finite default, never None/unlimited.
     """Default budget is bounded not unlimited."""
     budget = _resolve_exhaustive_budget_seconds(_Knobs("auto"))
     assert budget is not None
@@ -96,9 +93,8 @@ def test_default_budget_is_bounded_not_unlimited():
 
 
 def test_auto_declines_when_no_budget_set_and_sweep_too_expensive():
-    # Companion to test_default_budget_is_bounded_not_unlimited: with NOTHING explicitly set, a sweep wide
-    # enough to blow the new finite default budget must fall back to pre-rank -- proving the bounded
-    # default actually GATES the decision, not just that the resolver returns a finite number in isolation.
+    # Companion to test_default_budget_is_bounded_not_unlimited: with NOTHING explicitly set, a sweep wide enough to blow the new finite default budget must fall back
+    # to pre-rank -- proving the bounded default actually GATES the decision, not just that the resolver returns a finite number in isolation.
     """Auto declines when no budget set and sweep too expensive."""
     use, reason = decide_exhaustive_sweep(_Knobs("auto"), n_samples=2_000_000, n_raw=10_000, verbose=0)
     assert use is False, reason
@@ -126,11 +122,9 @@ def test_throughput_sourced_not_hardcoded():
 
 
 def test_force_ignores_budget():
-    # "force" means the user accepts the wall-time: it fires regardless of the budget AND regardless of
-    # GPU presence -- decide_exhaustive_sweep's own "force" branch returns True unconditionally, predicting
-    # cost on whichever backend (CUDA or CPU njit-prange) is actually available so the decision stays
-    # hardware-independent (a CPU fallback backend was added 2026-06-22, commit 58a2a3582; this test's
-    # earlier GPU-gated expectation predates that change and was never updated). Contrast
+    # "force" means the user accepts the wall-time: it fires regardless of the budget AND regardless of GPU presence -- decide_exhaustive_sweep's own "force" branch
+    # returns True unconditionally, predicting cost on whichever backend (CUDA or CPU njit-prange) is actually available so the decision stays hardware-independent (a
+    # CPU fallback backend was added 2026-06-22, commit 58a2a3582; this test's earlier GPU-gated expectation predates that change and was never updated). Contrast
     # test_auto_declines_when_over_budget, whose "auto" mode DOES still gate on affordability.
     """Force ignores budget."""
     use, reason = decide_exhaustive_sweep(_Knobs("force", budget=1e-9), n_samples=200_000, n_raw=5_000, verbose=0)
@@ -191,9 +185,8 @@ OPERANDS = (7, 95)  # the planted balanced XOR pair
 
 
 def _make_balanced_l0(seed):
-    """ONE perfectly-balanced sign-product pair on a wide frame: the operands carry ZERO main-effect leak
-    (L=0), so every univariate (and higher-moment) score vs y is zero in expectation -- the irreducible case
-    the O(p) pre-rank cannot rank. Only the exhaustive C(p,2) joint-MI sweep recovers it."""
+    """ONE perfectly-balanced sign-product pair on a wide frame: the operands carry ZERO main-effect leak (L=0), so every univariate (and higher-moment) score vs y is
+    zero in expectation -- the irreducible case the O(p) pre-rank cannot rank. Only the exhaustive C(p,2) joint-MI sweep recovers it."""
     rng = np.random.default_rng(seed)
     X = rng.standard_normal((N_BIZ, P_BIZ))
     ia, ib = OPERANDS
@@ -206,10 +199,9 @@ def _make_balanced_l0(seed):
 
 
 def _operands_recovered(feature_names, operands):
-    """A planted operand counts as recovered when it appears as a selected raw column OR inside any
-    engineered feature name (e.g. ``add(sign(f7),sign(f95))`` recovers both f7 and f95 as the pair). This
-    is the correct "recovers the planted pair" criterion: once the interaction column is built, MRMR may
-    drop the redundant raw operands -- the engineered feature IS the recovery."""
+    """A planted operand counts as recovered when it appears as a selected raw column OR inside any engineered feature name (e.g. ``add(sign(f7),sign(f95))`` recovers
+    both f7 and f95 as the pair). This is the correct "recovers the planted pair" criterion: once the interaction column is built, MRMR may drop the redundant raw
+    operands -- the engineered feature IS the recovery."""
     recovered = set()
     for op in operands:
         for nm in feature_names:
@@ -224,18 +216,15 @@ def test_biz_value_exhaustive_recovers_balanced_operands_prerank_cannot():
     """Biz value exhaustive recovers balanced operands prerank cannot."""
     X, y, operands = _make_balanced_l0(0)
 
-    # PRE-RANK path (never): the legacy pre-rank-only behaviour. The O(p) propensity score is blind to a
-    # PERFECTLY balanced pair, but NB at FINITE n the planted "balanced" pair is only APPROXIMATELY balanced,
-    # so the capped synergy sweep on the top-CAP pre-ranked columns can OCCASIONALLY recover it too (recovering
-    # genuine signal is fine -- not a bug). Truly-irreducible invisibility holds only in the n->inf limit. So we
-    # do NOT assert the pre-rank recovers strictly fewer (that was a finite-n knife-edge); we assert the ROBUST
-    # facts below: the exhaustive sweep RELIABLY recovers BOTH operands, and is never worse than the pre-rank.
+    # PRE-RANK path (never): the legacy pre-rank-only behaviour. The O(p) propensity score is blind to a PERFECTLY balanced pair, but NB at FINITE n the planted
+    # "balanced" pair is only APPROXIMATELY balanced, so the capped synergy sweep on the top-CAP pre-ranked columns can OCCASIONALLY recover it too (recovering
+    # genuine signal is fine -- not a bug). Truly-irreducible invisibility holds only in the n->inf limit. So we do NOT assert the pre-rank recovers strictly fewer
+    # (that was a finite-n knife-edge); we assert the ROBUST facts below: the exhaustive sweep RELIABLY recovers BOTH operands, and is never worse than the pre-rank.
     m_prerank = MRMR(fe_synergy_exhaustive="never", fe_synergy_prerank=True, fe_synergy_screen_max_features=CAP_BIZ)
     m_prerank.fit(X, y)
     rec_prerank = _operands_recovered(m_prerank.get_feature_names_out(), operands)
 
-    # FORCE path: the full C(p,2) joint-MI sweep ranks the balanced pair at the top, and the per-pair search
-    # builds the interaction feature from BOTH operands.
+    # FORCE path: the full C(p,2) joint-MI sweep ranks the balanced pair at the top, and the per-pair search builds the interaction feature from BOTH operands.
     m_exh = MRMR(fe_synergy_exhaustive="force", fe_synergy_screen_max_features=CAP_BIZ, fe_synergy_exhaustive_max_seconds=180.0)
     m_exh.fit(X, y)
     rec_exh = _operands_recovered(m_exh.get_feature_names_out(), operands)
@@ -245,10 +234,9 @@ def test_biz_value_exhaustive_recovers_balanced_operands_prerank_cannot():
     assert rec_exh == operands, f"exhaustive did not recover the full planted pair: {sorted(rec_exh)} != {sorted(operands)}"
     assert len(rec_exh) >= len(rec_prerank), f"exhaustive recovered FEWER than pre-rank: exhaustive {sorted(rec_exh)}, pre-rank {sorted(rec_prerank)}"
 
-    # THE FIX (default "auto"): this frame (p=120, n=6000) is cheap to sweep exhaustively, so the DEFAULT auto
-    # escalates to the exhaustive path and ALSO recovers the balanced pair -- i.e. the default is NOT blind to
-    # the irreducible case when it can afford completeness. (auto only falls back to the pre-rank on frames too
-    # wide to sweep within fe_synergy_exhaustive_max_seconds.)
+    # THE FIX (default "auto"): this frame (p=120, n=6000) is cheap to sweep exhaustively, so the DEFAULT auto escalates to the exhaustive path and ALSO recovers the
+    # balanced pair -- i.e. the default is NOT blind to the irreducible case when it can afford completeness. (auto only falls back to the pre-rank on frames too wide
+    # to sweep within fe_synergy_exhaustive_max_seconds.)
     m_auto = MRMR(fe_synergy_exhaustive="auto", fe_synergy_screen_max_features=CAP_BIZ, fe_synergy_exhaustive_max_seconds=180.0)
     m_auto.fit(X, y)
     rec_auto = _operands_recovered(m_auto.get_feature_names_out(), operands)

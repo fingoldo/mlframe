@@ -1,46 +1,29 @@
-"""Layer 76 biz_value: META-SCORER auto-selection that LEARNS from cheap
-signal characteristics ("data fingerprints") and dispatches to the
-predicted-best scorer of the Layer 21 / 65 / 66 / 67 / 71 / 72 / 74
-family.
+"""Layer 76 biz_value: META-SCORER auto-selection that LEARNS from cheap signal characteristics ("data fingerprints") and dispatches to the predicted-best scorer
+of the Layer 21 / 65 / 66 / 67 / 71 / 72 / 74 family.
 
-Validates ``fingerprint_signal`` / ``predict_best_scorer`` /
-``hybrid_orth_mi_meta_fe`` (sibling module
-``_orthogonal_meta_scorer_fe``) introduced 2026-06-01. Layer 75 pinned
-the empirical 5-fixture x 8-scorer AUC matrix and showed that different
-scorers win on different signal characters. Layer 76 distils a 5-rule
-deterministic cascade from that matrix that PREDICTS the L75 winner
-from cheap fingerprints alone (sub-second compute) and dispatches
-only the predicted-best scorer -- saving ~(n_scorers - 1) end-to-end
-runs versus Layers 68 (bootstrap LCB) / 69 (rank fusion).
+Validates ``fingerprint_signal`` / ``predict_best_scorer`` / ``hybrid_orth_mi_meta_fe`` (sibling module ``_orthogonal_meta_scorer_fe``) introduced 2026-06-01.
+Layer 75 pinned the empirical 5-fixture x 8-scorer AUC matrix and showed that different scorers win on different signal characters. Layer 76 distils a 5-rule
+deterministic cascade from that matrix that PREDICTS the L75 winner from cheap fingerprints alone (sub-second compute) and dispatches only the predicted-best
+scorer -- saving ~(n_scorers - 1) end-to-end runs versus Layers 68 (bootstrap LCB) / 69 (rank fusion).
 
 Contracts pinned
 ----------------
 
-* ``TestMetaPicksPluginOnLinear``: linear-monotone fingerprint dispatches
-  to ``plug_in`` for every seed (L75 linear_monotone winner).
+* ``TestMetaPicksPluginOnLinear``: linear-monotone fingerprint dispatches to ``plug_in`` for every seed (L75 linear_monotone winner).
 * ``TestMetaPicksHsicOnQuadratic``: symmetric quadratic signal (Pearson
   ~ 0, Spearman ~ 0, |x - mean| Pearson > 0) dispatches to ``hsic`` for
   every seed (L75 quadratic winner).
-* ``TestMetaPicksCmimOnRedundant``: heavily-duplicating candidate pool
-  (inter_x_max_corr >= 0.95) dispatches to ``cmim`` for every seed (winner of
-  the L75 slot historically LABELLED ``xor_redundant``; that fixture's data is
-  a quadratic target over near-duplicate columns and contains no XOR, so it is
-  called ``redundant_quadratic`` here and built by
-  ``_build_redundant_quadratic``).
-* ``TestMetaMatchesL75OnAtLeastThree``: for the 5 L75-spec fixtures the
-  meta-selected scorer matches an L75 EMPIRICAL winner on >= 3 of 5
-  fixtures (under the L75 matrix: plug_in wins linear_monotone &
-  heavy_tail [tied with copula]; hsic wins quadratic; jmim wins
-  non_monotone_cubic [hsic ties at +0.011 lift over plug_in]; cmim wins
-  redundant_quadratic).
-* ``TestAucCompetitiveWithEnsemble``: meta-augmented LogReg AUC on a
-  mixed-signal fixture >= ensemble (Layer 69)-augmented AUC - 0.01;
-  meta saves compute without giving up AUC on routable signals.
-* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves
-  ``hybrid_orth_features_`` empty.
-* ``TestPickleAndClone``: ``clone`` preserves ctor params (including
-  ``force_scorer``); ``pickle`` preserves appended features, recipe
-  round-trip, chosen-scorer attribute, and fingerprint dict.
+* ``TestMetaPicksCmimOnRedundant``: heavily-duplicating candidate pool (inter_x_max_corr >= 0.95) dispatches to ``cmim`` for every seed (winner of the L75 slot
+  historically LABELLED ``xor_redundant``; that fixture's data is a quadratic target over near-duplicate columns and contains no XOR, so it is called
+  ``redundant_quadratic`` here and built by ``_build_redundant_quadratic``).
+* ``TestMetaMatchesL75OnAtLeastThree``: for the 5 L75-spec fixtures the meta-selected scorer matches an L75 EMPIRICAL winner on >= 3 of 5 fixtures (under the
+  L75 matrix: plug_in wins linear_monotone & heavy_tail [tied with copula]; hsic wins quadratic; jmim wins non_monotone_cubic [hsic ties at +0.011 lift over
+  plug_in]; cmim wins redundant_quadratic).
+* ``TestAucCompetitiveWithEnsemble``: meta-augmented LogReg AUC on a mixed-signal fixture >= ensemble (Layer 69)-augmented AUC - 0.01; meta saves compute
+  without giving up AUC on routable signals.
+* ``TestDefaultDisabledByteIdentical``: master switch OFF leaves ``hybrid_orth_features_`` empty.
+* ``TestPickleAndClone``: ``clone`` preserves ctor params (including ``force_scorer``); ``pickle`` preserves appended features, recipe round-trip, chosen-scorer
+  attribute, and fingerprint dict.
 
 NEVER xfail.
 """
@@ -86,8 +69,7 @@ def _import_meta_fe():
 from tests.feature_selection.conftest import make_fast_mrmr as _make_mrmr
 
 # ---------------------------------------------------------------------------
-# Fixture builders -- mirror the L75 5-fixture roster so the meta-cascade's
-# predictions can be cross-validated against the L75 empirical matrix
+# Fixture builders -- mirror the L75 5-fixture roster so the meta-cascade's predictions can be cross-validated against the L75 empirical matrix
 # ---------------------------------------------------------------------------
 
 
@@ -168,11 +150,8 @@ def _build_heavy_tail(seed: int, n: int = 1500):
 
 from tests.feature_selection._biz_val_synth import _build_redundant_quadratic
 
-# L75 empirical winners (or runner-up scorers within 0.011 absolute lift
-# of the winner -- the L75 docstring's documented tie margin). The L76
-# cascade is judged against this set, not against a single point estimate,
-# because L75 itself pins ALTERNATE READING markers on the cubic and
-# heavy_tail fixtures.
+# L75 empirical winners (or runner-up scorers within 0.011 absolute lift of the winner -- the L75 docstring's documented tie margin). The L76 cascade is judged
+# against this set, not against a single point estimate, because L75 itself pins ALTERNATE READING markers on the cubic and heavy_tail fixtures.
 _L75_ACCEPTABLE_WINNERS = {
     "linear_monotone": {"plug_in", "ksg", "copula", "dcor", "hsic"},
     "quadratic": {"hsic", "plug_in", "copula", "dcor", "jmim", "tc", "cmim"},
@@ -189,10 +168,8 @@ _L75_ACCEPTABLE_WINNERS = {
 
 
 class TestMetaPicksPluginOnLinear:
-    """The L75 linear_monotone fixture is the sanity case: marginal MI
-    works perfectly on the He_2 / He_3 expansions of the source columns
-    so plug_in is the cheap correct choice. The L76 cascade's rule 5
-    (default -> plug_in) MUST fire for every seed."""
+    """The L75 linear_monotone fixture is the sanity case: marginal MI works perfectly on the He_2 / He_3 expansions of the source columns so plug_in is the cheap
+    correct choice. The L76 cascade's rule 5 (default -> plug_in) MUST fire for every seed."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_meta_picks_plug_in(self, seed):
@@ -212,9 +189,7 @@ class TestMetaPicksPluginOnLinear:
 class TestMetaPicksHsicOnQuadratic:
     """The L75 quadratic fixture is Pearson-blind (signal is x^2, so
     Pearson(x, y) ~ 0 by symmetry); however the |x - mean| Pearson
-    fingerprint catches the symmetric non-monotone dependence (the
-    cheap dcor_proxy fires). Rule 3 of the cascade MUST dispatch to
-    'hsic' for every seed."""
+    fingerprint catches the symmetric non-monotone dependence (the cheap dcor_proxy fires). Rule 3 of the cascade MUST dispatch to 'hsic' for every seed."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_meta_picks_hsic(self, seed):
@@ -232,13 +207,10 @@ class TestMetaPicksHsicOnQuadratic:
 
 
 class TestMetaPicksCmimOnRedundant:
-    """The L75 redundant fixture (labelled ``xor_redundant`` in the L75
-    matrix, though it holds no XOR) is the L74 CMIM-winning case:
-    inter_x_max_corr >= 0.95 (the x_dup_* columns are near-copies of
-    x1). Rule 1 of the cascade fires on that CORRELATION alone -- the
-    contract never depended on synergy in the target, which is why
-    renaming the builder to ``_build_redundant_quadratic`` leaves the
-    assertion intact. Rule 1 MUST dispatch to 'cmim' for every seed."""
+    """The L75 redundant fixture (labelled ``xor_redundant`` in the L75 matrix, though it holds no XOR) is the L74 CMIM-winning case:
+    inter_x_max_corr >= 0.95 (the x_dup_* columns are near-copies of x1). Rule 1 of the cascade fires on that CORRELATION alone -- the contract never depended on
+    synergy in the target, which is why renaming the builder to ``_build_redundant_quadratic`` leaves the assertion intact. Rule 1 MUST dispatch to 'cmim' for every
+    seed."""
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_meta_picks_cmim(self, seed):
@@ -256,16 +228,12 @@ class TestMetaPicksCmimOnRedundant:
 
 
 class TestMetaMatchesL75OnAtLeastThree:
-    """The L76 spec calls for the meta-selected scorer to match the L75
-    EMPIRICAL winner on >= 3 of 5 fixtures. The L75 docstring documents
-    ALTERNATE READING markers on cubic (predicted dCor, observed JMIM)
-    and heavy_tail (predicted copula, observed plug_in), so we accept
-    any scorer within the L75 documented tie margin (0.011 absolute
-    AUC) as a valid winner for those two fixtures.
+    """The L76 spec calls for the meta-selected scorer to match the L75 EMPIRICAL winner on >= 3 of 5 fixtures. The L75 docstring documents ALTERNATE READING markers
+    on cubic (predicted dCor, observed JMIM) and heavy_tail (predicted copula, observed plug_in), so we accept any scorer within the L75 documented tie margin
+    (0.011 absolute AUC) as a valid winner for those two fixtures.
 
-    Concretely the L75-acceptable winner sets are documented inline
-    above; we average across seeds and require the cascade's majority
-    pick per fixture to land in the acceptable set on >= 3 fixtures.
+    Concretely the L75-acceptable winner sets are documented inline above; we average across seeds and require the cascade's majority pick per fixture to land in
+    the acceptable set on >= 3 fixtures.
     """
 
     def test_meta_matches_l75_on_three_of_five(self):
@@ -325,18 +293,12 @@ def _augment_test(X_tr, X_tr_aug, X_te, degrees=(2, 3), basis="hermite"):
 
 
 class TestAucCompetitiveWithEnsemble:
-    """End-to-end biz_value: meta-cascade AUC on a mixed-signal fixture
-    is competitive with the Layer 69 ensemble (rank fusion across the
-    plug_in / ksg / copula / dcor / hsic pool). Floor: meta_AUC >=
-    ensemble_AUC - 0.01.
+    """End-to-end biz_value: meta-cascade AUC on a mixed-signal fixture is competitive with the Layer 69 ensemble (rank fusion across the plug_in / ksg / copula / dcor
+    / hsic pool). Floor: meta_AUC >= ensemble_AUC - 0.01.
 
-    The ensemble runs ALL five scorers and fuses ranks; meta runs ONE
-    scorer chosen from the fingerprint. The contract pins that ROUTING
-    by fingerprint does not sacrifice end-to-end AUC vs the full
-    ensemble on signals the cascade was designed for. Fixture is the
-    L75 quadratic case (HSIC-routed by the cascade) -- ensemble's
-    rank-fusion of {plug_in, ksg, copula, dcor, hsic} also picks the
-    HSIC-favoured He_2 columns so the AUCs sit within the 0.01 floor.
+    The ensemble runs ALL five scorers and fuses ranks; meta runs ONE scorer chosen from the fingerprint. The contract pins that ROUTING by fingerprint does not
+    sacrifice end-to-end AUC vs the full ensemble on signals the cascade was designed for. Fixture is the L75 quadratic case (HSIC-routed by the cascade) --
+    ensemble's rank-fusion of {plug_in, ksg, copula, dcor, hsic} also picks the HSIC-favoured He_2 columns so the AUCs sit within the 0.01 floor.
     """
 
     def test_meta_auc_within_001_of_ensemble(self):
@@ -498,12 +460,10 @@ class TestPickleAndClone:
 
 
 class TestSubsampleDecisionRecipesAtPosition:
-    """``_group4.py`` calls ``fe_decide_on_subsample`` on ``hybrid_orth_mi_meta_fe_with_recipes``, whose return layout is
-    ``(X_aug, scores, recipes, chosen, fp)`` - recipes at index 2, not last. Without ``recipes_at=2`` the wrapper reads
-    ``fp`` (a dict) as the recipe list, and ``for r in recipes: r.name`` raises ``AttributeError`` on its string keys
-    once the subsample path actually runs (``shared_subsample_idx`` or ``subsample_n > 0``). Found 2026-11-11 from a
-    live ``MLFRAME.fit`` warning ("hybrid_orth meta-scorer FE raised AttributeError: 'str' object has no attribute
-    'name'") at 100000 rows."""
+    """``_group4.py`` calls ``fe_decide_on_subsample`` on ``hybrid_orth_mi_meta_fe_with_recipes``, whose return layout is ``(X_aug, scores, recipes, chosen, fp)`` -
+    recipes at index 2, not last. Without ``recipes_at=2`` the wrapper reads ``fp`` (a dict) as the recipe list, and ``for r in recipes: r.name`` raises
+    ``AttributeError`` on its string keys once the subsample path actually runs (``shared_subsample_idx`` or ``subsample_n > 0``). Found 2026-11-11 from a live
+    ``MLFRAME.fit`` warning ("hybrid_orth meta-scorer FE raised AttributeError: 'str' object has no attribute 'name'") at 100000 rows."""
 
     def _run(self, *, recipes_at):
         """Call fe_decide_on_subsample on the meta-scorer family with a forced subsample; recipes_at=None omits the kwarg (the buggy default)."""

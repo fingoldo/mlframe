@@ -1,18 +1,14 @@
 """D5 regression (2026-06-22): __setstate__ legacy defaults must not DRIFT from the ctor.
 
-``__setstate__`` injects defaults for attribute-less legacy pickles. Historically those defaults
-were hand-written literals that could (and did -- ``cluster_aggregate_mode``) silently drift from
-the constructor default, so an old pickle resurrected to a DIFFERENT configuration than a freshly
-constructed estimator. The fix derives every shared ctor-param default from the single source of
-truth (``_ctor_defaults()`` reading ``__init__``'s signature), exempting only an explicit, documented
-``_SETSTATE_LEGACY_OVERRIDES`` allowlist of intentional legacy-byte-equivalence divergences.
+``__setstate__`` injects defaults for attribute-less legacy pickles. Historically those defaults were hand-written literals that could (and did --
+``cluster_aggregate_mode``) silently drift from the constructor default, so an old pickle resurrected to a DIFFERENT configuration than a freshly constructed
+estimator. The fix derives every shared ctor-param default from the single source of truth (``_ctor_defaults()`` reading ``__init__``'s signature), exempting
+only an explicit, documented ``_SETSTATE_LEGACY_OVERRIDES`` allowlist of intentional legacy-byte-equivalence divergences.
 
-These tests pin that invariant BEHAVIOURALLY (no ``inspect.getsource`` source-text inspection,
-per feedback_behavioral_tests): they resurrect an attribute-less legacy pickle via
-``__setstate__({})`` and compare the resulting live attributes against a fresh ctor. After the D5
-overlay, an attribute-less pickle's injected value for a shared key equals the ctor default UNLESS
-the key is on ``_SETSTATE_LEGACY_OVERRIDES`` (which keeps its legacy literal). So the live
-post-setstate attributes ARE the effective legacy defaults -- the exact thing we need to assert.
+These tests pin that invariant BEHAVIOURALLY (no ``inspect.getsource`` source-text inspection, per feedback_behavioral_tests): they resurrect an attribute-less
+legacy pickle via ``__setstate__({})`` and compare the resulting live attributes against a fresh ctor. After the D5 overlay, an attribute-less pickle's injected
+value for a shared key equals the ctor default UNLESS the key is on ``_SETSTATE_LEGACY_OVERRIDES`` (which keeps its legacy literal). So the live post-setstate
+attributes ARE the effective legacy defaults -- the exact thing we need to assert.
 """
 
 from __future__ import annotations
@@ -51,8 +47,7 @@ def test_override_allowlist_is_actually_divergent():
     """Every key on the override allowlist MUST genuinely differ from the ctor default --
     otherwise it is dead allowlist noise hiding a key that should be auto-sourced.
 
-    The overlay SKIPS override keys, so the resurrected legacy attr keeps its legacy literal;
-    comparing it to the ctor default proves the divergence is real."""
+    The overlay SKIPS override keys, so the resurrected legacy attr keeps its legacy literal; comparing it to the ctor default proves the divergence is real."""
     m = _legacy_setstate_attrs()
     ctor = MRMR._ctor_defaults()
     assert len(MRMR._SETSTATE_LEGACY_OVERRIDES) > 0
@@ -66,8 +61,7 @@ def test_override_allowlist_is_actually_divergent():
 
 
 def test_legacy_empty_pickle_matches_ctor_for_shared_keys():
-    """An attribute-less legacy pickle, refit, must equal a fresh ctor for every shared,
-    non-override key."""
+    """An attribute-less legacy pickle, refit, must equal a fresh ctor for every shared, non-override key."""
     fresh = MRMR()
     ctor = MRMR._ctor_defaults()
     overrides = set(MRMR._SETSTATE_LEGACY_OVERRIDES)

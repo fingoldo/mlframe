@@ -89,10 +89,11 @@ def test_validate_inputs_memory_cap_uses_available_ram_not_absolute(monkeypatch)
 
     monkeypatch.setattr(psutil, "virtual_memory", lambda: _FakeVM())
 
-    # Build a SHAPE that exceeds the old 1e9 cell ceiling but stays under the new RAM-relative cap. ~5_000_000 rows * 250 cols = 1.25e9 cells -> ~5 GB int32 working set; clearly under 128 GB half-RAM headroom.
+    # Build a SHAPE that exceeds the old 1e9 cell ceiling but stays under the new RAM-relative cap. ~5_000_000 rows * 1000 cols = 5e9 cells -> ~5 GB at the
+    # int8 codes the guard sizes by since 77dca3c52 (20 GB at int32); under 128 GB half-RAM headroom, above the 4 GB of the tiny host below.
     class _FakeFrame:
         """Groups tests covering FakeFrame."""
-        shape = (5_000_000, 250)
+        shape = (5_000_000, 1000)
 
     sel = _fast_mrmr()
     # _validate_inputs is the only thing under test -- y is provided to satisfy the duplicate-column check path. The full fit would OOM the test runner; intercepting after _validate_inputs is sufficient.
@@ -121,9 +122,9 @@ def test_validate_inputs_memory_cap_rejects_when_footprint_exceeds_half_ram(monk
     monkeypatch.setattr(psutil, "virtual_memory", lambda: _FakeVM())
 
     class _FakeFrame:
-        # 1_000_000 rows * 500 cols = 5e8 cells -> ~2 GB int32, exceeds half-of-2GB headroom of 1 GB.
+        # 4_000_000 rows * 500 cols = 2e9 cells -> ~2 GB even at the one-byte int8 codes the guard sizes by (77dca3c52), above the 1 GB headroom.
         """Groups tests covering FakeFrame."""
-        shape = (1_000_000, 500)
+        shape = (4_000_000, 500)
 
     sel = _fast_mrmr()
     with pytest.raises(ValueError, match=r"available RAM"):
@@ -259,11 +260,9 @@ def test_transform_column_drift_raises():
     """Drop a selected column post-fit; transform must raise RuntimeError, not KeyError."""
     df, y = _make_data(seed=23)
     sel = _fast_mrmr().fit(df, y)
-    # A fit on informative data must select at least one feature; the first selected
-    # name on this seed is a raw column, so dropping it makes transform's support_
-    # check fail. Asserting non-emptiness first keeps the raises unconditional: an
-    # empty get_feature_names_out regression now fails here instead of silently
-    # skipping the drift guard.
+    # A fit on informative data must select at least one feature; the first selected name on this seed is a raw column, so dropping it makes transform's support_
+    # check fail. Asserting non-emptiness first keeps the raises unconditional: an empty get_feature_names_out regression now fails here instead of silently skipping
+    # the drift guard.
     names = sel.get_feature_names_out()
     assert len(names) >= 1
     drop_col = str(names[0])
@@ -285,9 +284,8 @@ def test_transform_all_cols_selected_identity_fast_path():
     assert isinstance(out, pd.DataFrame)
     assert out.shape == (df.shape[0], len(names))
     assert list(out.columns) == names
-    # Identity fast path only when the selection is exactly the raw input columns
-    # (no engineered features). On this fixture MRMR may pick a subset, so the
-    # identity equality is asserted only when that precondition actually holds.
+    # Identity fast path only when the selection is exactly the raw input columns (no engineered features). On this fixture MRMR may pick a subset, so the identity
+    # equality is asserted only when that precondition actually holds.
     if names == list(df.columns):
         assert out.equals(df)
 

@@ -3,11 +3,9 @@ fe_expansion.md "Row-wise ordinal-pattern (Bandt-Pompe permutation) encoding").
 
 Run: ``python -m mlframe.feature_selection._benchmarks.bench_ordinal_pattern_cprofile``
 
-Cost is one ``np.argsort(axis=1)`` (cheap, K is small: 3-5) plus a Python-level per-row dict lookup
-mapping each row's sort-order tuple to its precomputed lexicographic rank -- expect the per-row loop
-to dominate at large n, since it is not yet vectorized (a future optimization: a single combinatorial
-number-system encode of the K columns' argsort output would replace the per-row dict lookup with one
-vectorized arithmetic expression).
+Cost is one ``np.argsort(axis=1)`` (cheap, K is small: 3-5) plus a Python-level per-row dict lookup mapping each row's sort-order tuple to its precomputed
+lexicographic rank -- expect the per-row loop to dominate at large n, since it is not yet vectorized (a future optimization: a single combinatorial
+number-system encode of the K columns' argsort output would replace the per-row dict lookup with one vectorized arithmetic expression).
 """
 
 from __future__ import annotations

@@ -34,8 +34,7 @@ def render_risk_coverage_diagnostic(
     ``confidence_source`` names where the confidence came from. Anything but ``"model"`` is a PROXY, and its metrics are
     stored as ``risk_coverage_proxy_aurc`` / ``risk_coverage_proxy_selective_gain`` with the source recorded beside
     them: the regression path ranks by distance from the prediction mean, which shows a "selective gain" for nearly any
-    model because central predictions tend to have smaller errors, and under the generic keys that read as evidence the
-    model has usable uncertainty.
+    model because central predictions tend to have smaller errors, and under the generic keys that read as evidence the model has usable uncertainty.
     """
     from mlframe.reporting.diagnostics_dispatch import _record, _record_path, _save_spec
 

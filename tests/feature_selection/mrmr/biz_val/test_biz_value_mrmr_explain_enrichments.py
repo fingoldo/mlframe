@@ -1,16 +1,14 @@
 """Wave-2 W4 biz_value: two assemblable enrichments on ``MRMR.explain_selection()``.
 
-(a) WHAT-IF-FLIP preview -- "relaxing knob X by one band would re-admit N ledger
-    candidates at margin > -delta". PURE COUNT over the recorded ledger, NO refit.
+(a) WHAT-IF-FLIP preview -- "relaxing knob X by one band would re-admit N ledger candidates at margin > -delta". PURE COUNT over the recorded ledger, NO refit.
 (b) PER-FEATURE MI/gain ATTRIBUTION -- each surviving feature line shows its MRMR
     gain to y (the cached selection score), ordered so the top-signal survivor leads.
 
 DECISIVE CROSS-CHECK
 --------------------
-The what-if preview count is asserted to EQUAL the actual number of re-admits when the
-flag is really flipped one band and the fit re-run, restricted to the candidates the
-ledger recorded (the preview's universe). Both pure-additive metadata; selection is
-byte-identical (the preview never refits, never mutates state).
+The what-if preview count is asserted to EQUAL the actual number of re-admits when the flag is really flipped one band and the fit re-run, restricted to the
+candidates the ledger recorded (the preview's universe). Both pure-additive metadata; selection is byte-identical (the preview never refits, never mutates
+state).
 """
 
 from __future__ import annotations
@@ -85,9 +83,8 @@ def test_whatif_count_matches_ledger_margin_arithmetic():
     report = est.explain_selection()
 
     led = est.fe_rejection_ledger_
-    # The canonical frame deterministically drives FE gates to record rejections, so the
-    # ledger MUST be populated; an empty ledger here is a regression in the rejection-ledger
-    # plumbing, not a vacuous skip.
+    # The canonical frame deterministically drives FE gates to record rejections, so the ledger MUST be populated; an empty ledger here is a regression in the
+    # rejection-ledger plumbing, not a vacuous skip.
     assert led is not None and not led.empty, "fe_rejection_ledger_ unexpectedly empty on the canonical frame"
 
     gate_col = led["gate"].astype(str)
@@ -107,21 +104,16 @@ def test_whatif_count_matches_ledger_margin_arithmetic():
 
 
 def test_whatif_preview_is_a_valid_upper_bound_on_actual_flag_flip_refit():
-    """CROSS-CHECK: for the engineered_mi_prevalence gate, the preview's re-admit count is an
-    UPPER BOUND on the REAL number of candidates that end up surviving once the flag is flipped
-    one band (0.90 -> 0.80) and the fit re-run -- restricted to the ledger's recorded universe.
+    """CROSS-CHECK: for the engineered_mi_prevalence gate, the preview's re-admit count is an UPPER BOUND on the REAL number of candidates that end up surviving once
+    the flag is flipped one band (0.90 -> 0.80) and the fit re-run -- restricted to the ledger's recorded universe.
 
-    NOT exact equality (that was the pre-fix assertion here, and it is empirically false): FE
-    candidate generation is a GREEDY, INCREMENTAL search, so relaxing an early gate's threshold
-    changes which candidates get GENERATED in later search rounds, not just whether previously-
-    generated candidates individually pass this one gate. A margin-arithmetic preview over the
-    ORIGINAL run's ledger cannot see that path-dependency -- confirmed by direct repro: relaxing
-    fe_min_engineered_mi_prevalence 0.90->0.80 on the canonical frame previewed 7 re-admits, but
-    0 of those 7 candidate names appeared anywhere in the relaxed run's ledger OR final survivor
-    set (the greedy search took a different path and never re-generated them). The preview can
-    only ever OVER-predict re-admits this way (a real refit re-admits a subset of what the margin
-    arithmetic flags as clearing the relaxed floor), never under-predict, since the margin bound
-    is a necessary condition for re-admission through THIS gate specifically.
+    NOT exact equality (that was the pre-fix assertion here, and it is empirically false): FE candidate generation is a GREEDY, INCREMENTAL search, so relaxing an
+    early gate's threshold changes which candidates get GENERATED in later search rounds, not just whether previously-generated candidates individually pass this
+    one gate. A margin-arithmetic preview over the ORIGINAL run's ledger cannot see that path-dependency -- confirmed by direct repro: relaxing
+    fe_min_engineered_mi_prevalence 0.90->0.80 on the canonical frame previewed 7 re-admits, but 0 of those 7 candidate names appeared anywhere in the relaxed run's
+    ledger OR final survivor set (the greedy search took a different path and never re-generated them). The preview can only ever OVER-predict re-admits this way (a
+    real refit re-admits a subset of what the margin arithmetic flags as clearing the relaxed floor), never under-predict, since the margin bound is a necessary
+    condition for re-admission through THIS gate specifically.
     """
     X, y = _canonical_frame()
     est = _fe_on(fe_min_engineered_mi_prevalence=0.90)
@@ -139,18 +131,16 @@ def test_whatif_preview_is_a_valid_upper_bound_on_actual_flag_flip_refit():
     # candidates the gate recorded, with their observed value (= margin + threshold).
     recorded = led.loc[g].copy()
     recorded["_margin"] = margin[g]
-    # Only candidates this gate actually BLOCKED (margin < 0, observed below the floor) that would clear the
-    # relaxed floor (margin > -delta) are previewed as re-admitted; margin >= 0 candidates cleared this gate
-    # and were dropped downstream, so they are never previewed as re-admitted by relaxing THIS gate.
+    # Only candidates this gate actually BLOCKED (margin < 0, observed below the floor) that would clear the relaxed floor (margin > -delta) are previewed as
+    # re-admitted; margin >= 0 candidates cleared this gate and were dropped downstream, so they are never previewed as re-admitted by relaxing THIS gate.
     preview_mask = (recorded["_margin"] > -delta) & (recorded["_margin"] < 0)
     preview_count = int(preview_mask.sum())
     preview_cands = set(recorded.loc[preview_mask, "candidate"].astype(str))
     assert preview_count > 0, "canonical frame must produce a non-trivial preview to exercise this cross-check"
 
-    # ACTUAL one-band flip refit: lower the threshold and re-fit for real. A candidate genuinely
-    # re-admitted must actually SURVIVE (appear in the final selected feature set) -- "absent from
-    # this gate's blocked list in the relaxed ledger" is NOT sufficient proof of re-admission,
-    # since a greedy search can simply never re-generate the candidate at all (see docstring).
+    # ACTUAL one-band flip refit: lower the threshold and re-fit for real. A candidate genuinely re-admitted must actually SURVIVE (appear in the final selected
+    # feature set) -- "absent from this gate's blocked list in the relaxed ledger" is NOT sufficient proof of re-admission, since a greedy search can simply never
+    # re-generate the candidate at all (see docstring).
     est_relaxed = _fe_on(fe_min_engineered_mi_prevalence=0.90 - delta)
     est_relaxed.fit(X, y)
     survivors_relaxed = set(map(str, est_relaxed.get_feature_names_out()))
@@ -170,8 +160,7 @@ def test_whatif_preview_is_a_valid_upper_bound_on_actual_flag_flip_refit():
 
 
 def test_attribution_column_populated_and_ordered():
-    """Each surviving feature line shows a gain= attribution, and they are ordered
-    descending by gain (top-signal survivor first)."""
+    """Each surviving feature line shows a gain= attribution, and they are ordered descending by gain (top-signal survivor first)."""
     X, y = _canonical_frame()
     est = _fe_on()
     est.fit(X, y)

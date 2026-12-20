@@ -34,13 +34,10 @@ def _validate_score_ensemble_inputs(
     """
     res: dict[str, Any] = {}
 
-    # SINGLE-MEMBER: short-circuit when only one member is supplied. There is no ensemble to score;
-    # historically the caller filtered K==1 but score_ensemble itself silently iterated every flavour
-    # over a 1-member tensor (the rrf/median/harm reduction is a no-op). Returning a sentinel-only
-    # dict ({"_reason": "single_member"}) signals "no ensemble built" to the caller without raising,
-    # AND lets finalize / metadata distinguish "single-member suite" from "ensemble failed silently"
-    # (Low-9). The sentinel key starts with ``_`` so it is filtered out by the ensemble-iteration
-    # logic in callers that iterate ``res.items()`` for real flavours.
+    # SINGLE-MEMBER: short-circuit when only one member is supplied. There is no ensemble to score; historically the caller filtered K==1 but score_ensemble itself
+    # silently iterated every flavour over a 1-member tensor (the rrf/median/harm reduction is a no-op). Returning a sentinel-only dict ({"_reason": "single_member"})
+    # signals "no ensemble built" to the caller without raising, AND lets finalize / metadata distinguish "single-member suite" from "ensemble failed silently"
+    # (Low-9). The sentinel key starts with ``_`` so it is filtered out by the ensemble-iteration logic in callers that iterate ``res.items()`` for real flavours.
     if len(level_models_and_predictions) < 2:
         if verbose and len(level_models_and_predictions) == 1:
             logger.info("[ensemble] only one member supplied; nothing to ensemble. Returning sentinel result.")
@@ -52,16 +49,13 @@ def _validate_score_ensemble_inputs(
             res["_n_members"] = 0
         return res, False, ensembling_methods, ensure_prob_limits
 
-    # Uniformity gate: mixing a classifier (probs available) with a regressor (probs == None)
-    # in one ensemble silently miscategorises the suite. The historical dispatch only
-    # inspected member[0]; member[1] could disagree with no error. Validate up front.
+    # Uniformity gate: mixing a classifier (probs available) with a regressor (probs == None) in one ensemble silently miscategorises the suite. The historical
+    # dispatch only inspected member[0]; member[1] could disagree with no error. Validate up front.
     if level_models_and_predictions:
         def _has_probs(m) -> bool:
             """Classifier-like check: True if ANY of oof/val/test/train probs is populated on ``m``, so a member is not mis-classified as a regressor just because its val_probs happens to be None."""
-            # ``oof_probs`` MUST be inspected too: a member with val_probs=None but oof_probs
-            # populated (rare: trainer stamped OOF but disabled val-metric computation; or
-            # cross_val_predict-only fits) is classifier-like, not regressor-like. Pre-fix the
-            # check skipped oof_probs and mis-classified those members as regression.
+            # ``oof_probs`` MUST be inspected too: a member with val_probs=None but oof_probs populated (rare: trainer stamped OOF but disabled val-metric computation; or
+            # cross_val_predict-only fits) is classifier-like, not regressor-like. Pre-fix the check skipped oof_probs and mis-classified those members as regression.
             return any(getattr(m, attr, None) is not None for attr in ("oof_probs", "val_probs", "test_probs", "train_probs"))
 
         _probs_flags = [_has_probs(m) for m in level_models_and_predictions]
@@ -84,13 +78,11 @@ def _validate_score_ensemble_inputs(
     # Rank-fusion flavours (rrf / rank_average) are filtered by target type in ``flavour_policy.filter_flavours_for_target_type``,
     # called by ``score_ensemble`` right after this prelude; keeping the decision in one place lets learning-to-rank keep them.
 
-    # Multi-level stacking requires OOF predictions on EVERY member: the level-2 (and deeper) meta-learner consumes
-    # level-1 ensemble outputs as features, and if any member contributes an in-sample ``train_preds`` row instead of
-    # a ``cross_val_predict`` OOF row the meta-learner sees leaked targets. Fail fast rather than silently fold the
-    # leakage forward. Single-level (``max_ensembling_level == 1``) aggregation tolerates missing OOF by falling back
-    # to ``train_*`` because no downstream meta-learner consumes the train slice in that case. Membership uses
-    # ``isinstance(..., np.ndarray)`` for the same reason as ``_oof_or_train``: MagicMock test doubles fabricate
-    # any attribute on access, so ``is None`` would never fire on a real-world stub.
+    # Multi-level stacking requires OOF predictions on EVERY member: the level-2 (and deeper) meta-learner consumes level-1 ensemble outputs as features, and if any
+    # member contributes an in-sample ``train_preds`` row instead of a ``cross_val_predict`` OOF row the meta-learner sees leaked targets. Fail fast rather than
+    # silently fold the leakage forward. Single-level (``max_ensembling_level == 1``) aggregation tolerates missing OOF by falling back to ``train_*`` because no
+    # downstream meta-learner consumes the train slice in that case. Membership uses ``isinstance(..., np.ndarray)`` for the same reason as ``_oof_or_train``:
+    # MagicMock test doubles fabricate any attribute on access, so ``is None`` would never fire on a real-world stub.
     if max_ensembling_level > 1:
         _oof_attr = "oof_probs" if not is_regression else "oof_preds"
         _missing_oof = [i for i, m in enumerate(level_models_and_predictions) if not isinstance(getattr(m, _oof_attr, None), np.ndarray)]

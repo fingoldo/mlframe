@@ -1,9 +1,8 @@
 """Regression: score_ensemble must reject a mixed classifier+regressor
 member list, not silently miscategorise it.
 
-Pre-fix: dispatch keyed off ``level_models_and_predictions[0]`` only.
-A classifier at index 0 + regressor at index 1 quietly ran the
-classification path on the regressor's predictions.
+Pre-fix: dispatch keyed off ``level_models_and_predictions[0]`` only. A classifier at index 0 + regressor at index 1 quietly ran the classification path on the
+regressor's predictions.
 """
 
 from __future__ import annotations

@@ -11,11 +11,9 @@ Two micro-benches, both bench-gated (numba threshold 1.5x, cupy threshold 5%):
   GPU, computes mean / std, standardises, and downloads. Bench gates the cupy path at >5%
   speedup; below threshold the cupy variant is NOT enabled in production.
 
-Both benches use ``time.perf_counter`` with a warmup pass to absorb JIT compile cost and a
-median-of-N sample so a single outlier (Windows scheduler hiccup, NTFS flush) does not poison
-the result. Target shape is the user-specified 200 cols x 10M rows; the harness scales DOWN if
-free RAM is insufficient (200 * 10M * 8 B = 16 GB) so the bench runs end-to-end on a 32 GB box
-without OOM.
+Both benches use ``time.perf_counter`` with a warmup pass to absorb JIT compile cost and a median-of-N sample so a single outlier (Windows scheduler hiccup,
+NTFS flush) does not poison the result. Target shape is the user-specified 200 cols x 10M rows; the harness scales DOWN if free RAM is insufficient (200 * 10M *
+8 B = 16 GB) so the bench runs end-to-end on a 32 GB box without OOM.
 """
 from __future__ import annotations
 
@@ -156,8 +154,7 @@ def _polars_fastpath_path(X) -> Any:
 
 
 def _cupy_path(X) -> Any:
-    """Candidate GPU implementation. Upload numeric block, fill NaN with column mean,
-    standardise, download. Single H2D + D2H; per-column work runs on GPU."""
+    """Candidate GPU implementation. Upload numeric block, fill NaN with column mean, standardise, download. Single H2D + D2H; per-column work runs on GPU."""
     import cupy as cp
     arr = X.to_numpy()
     g = cp.asarray(arr)

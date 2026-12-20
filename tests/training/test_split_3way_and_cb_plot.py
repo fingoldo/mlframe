@@ -1,10 +1,8 @@
 """Regression tests for the two perf wins:
 
-1. ``_stratified_split_3way`` -- single greedy pass replacing the double
-   ``MultilabelStratifiedShuffleSplit`` carve. Must stay a valid, disjoint,
-   deterministic, label-balanced multilabel split.
-2. ``_maybe_disable_cb_plot`` -- inject ``plot=False`` for CatBoost fits outside
-   an interactive notebook (pure-config, no numerics change).
+1. ``_stratified_split_3way`` -- single greedy pass replacing the double ``MultilabelStratifiedShuffleSplit`` carve. Must stay a valid, disjoint, deterministic,
+   label-balanced multilabel split.
+2. ``_maybe_disable_cb_plot`` -- inject ``plot=False`` for CatBoost fits outside an interactive notebook (pure-config, no numerics change).
 """
 
 from __future__ import annotations
@@ -56,8 +54,7 @@ def test_3way_label_balance_comparable_to_two_call_path():
 
     tr, va, te = _stratified_split_3way(idx, 0.2, 0.2, y, random_state=5)
 
-    # New split's per-label deviation must be no worse than a loose bound that
-    # the old two-call path also satisfies (both are good stratifiers).
+    # New split's per-label deviation must be no worse than a loose bound that the old two-call path also satisfies (both are good stratifiers).
     for fold in (tr, va, te):
         dev = np.abs(y[fold].mean(0) - glob).max()
         assert dev < 0.05, f"label-rate deviation {dev} too large"
@@ -100,11 +97,10 @@ def test_cb_plot_disabled_headless():
 
 
 def test_iterative_stratification_njit_matches_reference_quality():
-    # Pin for the 2026-07-31 njit port of iterstrat.IterativeStratification (50.8x measured at 2M rows;
-    # cProfile found the pure-Python reference costing 35% of a 2M-row multilabel fit's wall time). Tie
-    # breaking uses an independent RNG stream (selection-equivalence, not bit-identical -- see
-    # _iterative_stratification_njit.py's module docstring), so this pins STRATIFICATION QUALITY
-    # (per-fold/per-label deviation from the requested r) matching the reference, not exact assignment.
+    # Pin for the 2026-07-31 njit port of iterstrat.IterativeStratification (50.8x measured at 2M rows; cProfile found the pure-Python reference costing 35% of a
+    # 2M-row multilabel fit's wall time). Tie breaking uses an independent RNG stream (selection-equivalence, not bit-identical -- see
+    # _iterative_stratification_njit.py's module docstring), so this pins STRATIFICATION QUALITY (per-fold/per-label deviation from the requested r) matching the
+    # reference, not exact assignment.
     """Iterative stratification njit matches reference quality."""
     from iterstrat.ml_stratifiers import IterativeStratification as IterativeStratificationRef
     from sklearn.utils import check_random_state

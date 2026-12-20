@@ -25,14 +25,9 @@ logger = logging.getLogger("mlframe.training.core._phase_helpers_fit_split")
 def _log_group_stratify_mode(_groups: Any, _stratify_y: Any) -> None:
     """Log which splitter route a group-aware split with stratification labels takes."""
 
-    # Group + bucket combination: ``make_train_test_split`` now routes
-    # the 1-D case through sklearn's ``StratifiedGroupKFold`` (sklearn
-    # >=1.0) which preserves the class / regression-bucket distribution
-    # while keeping whole groups together -- both invariants honoured by
-    # the same splitter. The 2-D multilabel case still requires
-    # ``MultilabelStratifiedGroupKFold`` from iterative-stratification;
-    # the splitter detects + falls back to GroupShuffleSplit when that
-    # package is absent.
+    # Group + bucket combination: ``make_train_test_split`` now routes the 1-D case through sklearn's ``StratifiedGroupKFold`` (sklearn >=1.0) which preserves the
+    # class / regression-bucket distribution while keeping whole groups together -- both invariants honoured by the same splitter. The 2-D multilabel case still
+    # requires ``MultilabelStratifiedGroupKFold`` from iterative-stratification; the splitter detects + falls back to GroupShuffleSplit when that package is absent.
     if _groups is not None and _stratify_y is not None:
         _strat_arr = np.asarray(_stratify_y)
         if _strat_arr.ndim == 2:
@@ -78,12 +73,9 @@ def _run_split_data(
     from ._phase_helpers_fit_split import _apply_purged_embargoes
 
     with phase("split_data"):
-        # Dynamically derive the kwargs the splitter accepts by inspecting
-        # its signature, then drop any TrainingSplitConfig field not in
-        # that set. Static exclude lists drift: observed in prod two
-        # consecutive TypeErrors (composite_cardinality_cap
-        # then bucket_stratify) because new caller-side fields shipped
-        # without exclude updates. Caller-side fields documented:
+        # Dynamically derive the kwargs the splitter accepts by inspecting its signature, then drop any TrainingSplitConfig field not in that set. Static exclude lists
+        # drift: observed in prod two consecutive TypeErrors (composite_cardinality_cap then bucket_stratify) because new caller-side fields shipped without exclude
+        # updates. Caller-side fields documented:
         #   usegroups -- derives groups upstream
         #   calib_size -- carves a disjoint calibration slice from train (return_calib=True below)
         #   composite_cardinality_cap -- bucket-stratify gate (line ~139)
@@ -186,10 +178,9 @@ def _record_split_outputs(
 
 def _carve_calib_df(df: Any, calib_idx: Any) -> Any:
     """Carve the disjoint calib slice (calib_size>0) as its own raw frame, same schema as train_df, or None when there is none."""
-    # Carve the disjoint calib slice (calib_size>0) as its own raw frame, same schema as train_df, while ``df`` is still
-    # alive (the caller nulls ``ctx.df`` right after this phase). The slice is a small fraction of train; subsetting is a
-    # format-native ``df[calib_idx]`` / ``.iloc`` view, never a full-frame clone. The trainer transforms it through the
-    # same fitted pre_pipeline as test and runs predict_proba so finalize can auto-calibrate.
+    # Carve the disjoint calib slice (calib_size>0) as its own raw frame, same schema as train_df, while ``df`` is still alive (the caller nulls ``ctx.df`` right
+    # after this phase). The slice is a small fraction of train; subsetting is a format-native ``df[calib_idx]`` / ``.iloc`` view, never a full-frame clone. The
+    # trainer transforms it through the same fitted pre_pipeline as test and runs predict_proba so finalize can auto-calibrate.
     calib_df = None
     if calib_idx is not None and len(calib_idx) > 0 and df is not None:
         if isinstance(df, pl.DataFrame):
@@ -217,9 +208,8 @@ def _post_split_cleanup(df_size_mb: float, verbose: bool) -> float:
     _rss_before_mb = get_process_rss_mb()
     baseline_rss_mb = maybe_clean_ram_and_gpu(_rss_before_mb, df_size_mb, verbose=verbose, reason="post-split (del df)")
     if verbose:
-        # Report what the cleanup ACTUALLY released rather than announcing an intention: a production log printed
-        # "Deleting original DataFrame to free RAM..." and then the same 45.4GB it printed before, because the
-        # split frames are views over the source buffers and the source name is dropped by the caller, not here.
+        # Report what the cleanup ACTUALLY released rather than announcing an intention: a production log printed "Deleting original DataFrame to free RAM..." and then
+        # the same 45.4GB it printed before, because the split frames are views over the source buffers and the source name is dropped by the caller, not here.
         _freed_mb = _rss_before_mb - get_process_rss_mb()
         if _freed_mb >= 64.0:
             logger.info("Post-split cleanup released %.1fGB.", _freed_mb / 1024.0)

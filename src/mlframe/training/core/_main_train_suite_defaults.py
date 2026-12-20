@@ -1,7 +1,6 @@
 """Default-extractor construction for ``train_mlframe_models_suite``.
 
-Carved out of ``_main_train_suite.py`` to keep the orchestration facade under
-its LOC budget. Re-exported from the parent so historical import sites resolve
+Carved out of ``_main_train_suite.py`` to keep the orchestration facade under its LOC budget. Re-exported from the parent so historical import sites resolve
 transparently.
 """
 from __future__ import annotations
@@ -39,15 +38,13 @@ def _infer_target_is_classification(values: Any) -> bool:
 def _build_default_extractor(df: Union[pl.DataFrame, pd.DataFrame, str], target_name: str):
     """Construct a ``SimpleFeaturesAndTargetsExtractor`` from ``target_name`` alone.
 
-    Infers the task type from the target column's dtype/cardinality: a continuous
-    float target becomes a regression target, a low-cardinality int/categorical/string
-    target becomes a classification target. Used only when the caller omits an explicit
-    extractor (the ergonomic ``train_mlframe_models_suite(df, target_name="y")`` path).
+    Infers the task type from the target column's dtype/cardinality: a continuous float target becomes a regression target, a low-cardinality int/categorical/string
+    target becomes a classification target. Used only when the caller omits an explicit extractor (the ergonomic ``train_mlframe_models_suite(df, target_name="y")``
+    path).
     """
     from ..extractors import SimpleFeaturesAndTargetsExtractor
 
-    # Read just the target column so the dtype can be inspected without loading the
-    # full frame when a parquet path was supplied.
+    # Read just the target column so the dtype can be inspected without loading the full frame when a parquet path was supplied.
     if isinstance(df, str):
         available = list(pl.read_parquet_schema(df))
         if target_name not in available:
@@ -55,8 +52,7 @@ def _build_default_extractor(df: Union[pl.DataFrame, pd.DataFrame, str], target_
         target_values = pl.read_parquet(df, columns=[target_name])[target_name]
     else:
         if target_name not in df.columns:
-            # No extractor supplied AND the target column is absent, so no default can be
-            # inferred. Surface as a ValueError naming ``features_and_targets_extractor`` -- the
+            # No extractor supplied AND the target column is absent, so no default can be inferred. Surface as a ValueError naming ``features_and_targets_extractor`` -- the
             # caller must either pass one explicitly or a ``target_name`` that exists in ``df``.
             raise ValueError(
                 f"target_name '{target_name}' not found in df columns and no "

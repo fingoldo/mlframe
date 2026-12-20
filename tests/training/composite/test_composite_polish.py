@@ -2,16 +2,11 @@
 
 - ``derive_seeds`` deterministic + change-on-input + 32-bit unsigned int.
 - ``env_signature`` returns dict with library version strings.
-- ``detect_gpu_in_use`` returns empty list when no GPU library is
-  configured (the only deterministic check we can make in CI).
-- ``CompositeCrossTargetEnsemble.cap_inference_components`` keeps top-N
-  by absolute weight, preserves linear_stack intercept, no-ops when
-  N >= K.
-- Auto-skip metadata: when a target_type is unsupported (LtR /
-  multiclass / quantile / multilabel / binary), the failures map
-  records the skip reason explicitly.
-- Multilabel regression target rejected with "multilabel target
-  unsupported" reason -- explicit metadata, not silent skip.
+- ``detect_gpu_in_use`` returns empty list when no GPU library is configured (the only deterministic check we can make in CI).
+- ``CompositeCrossTargetEnsemble.cap_inference_components`` keeps top-N by absolute weight, preserves linear_stack intercept, no-ops when N >= K.
+- Auto-skip metadata: when a target_type is unsupported (LtR / multiclass / quantile / multilabel / binary), the failures map records the skip reason
+  explicitly.
+- Multilabel regression target rejected with "multilabel target unsupported" reason -- explicit metadata, not silent skip.
 """
 
 from __future__ import annotations
@@ -82,8 +77,7 @@ class TestEnvSignature:
         # numpy is a hard dep of mlframe, must be present.
         assert sig.get("numpy") is not None
         assert isinstance(sig["numpy"], str)
-        # The dict should contain our targeted libraries (value may
-        # be None if optional dep not installed -- that's the contract).
+        # The dict should contain our targeted libraries (value may be None if optional dep not installed -- that's the contract).
         for libname in ("pandas", "polars", "sklearn", "scipy"):
             assert libname in sig
 
@@ -100,8 +94,7 @@ class TestDetectGpuInUse:
         assert detect_gpu_in_use([]) == []
 
     def test_no_gpu_libraries_skipped(self) -> None:
-        # 'linear' family does not use GPU; the result should not
-        # claim catboost / xgboost / lightgbm GPU.
+        # 'linear' family does not use GPU; the result should not claim catboost / xgboost / lightgbm GPU.
         """No gpu libraries skipped."""
         result = detect_gpu_in_use(["linear", "ridge"])
         assert result == []
@@ -184,9 +177,7 @@ class TestCapInferenceComponents:
             strategy="oof_weighted",
         )
         capped = ens.cap_inference_components(2)
-        # Top-2 are b (0.5) and c (0.45). After re-norm: b=0.526, c=0.474.
-        # Predict on dummy input; predictions are 2.0 and 3.0; weighted
-        # mean ~ 2.474.
+        # Top-2 are b (0.5) and c (0.45). After re-norm: b=0.526, c=0.474. Predict on dummy input; predictions are 2.0 and 3.0; weighted mean ~ 2.474.
         pred = capped.predict(np.zeros((5, 1)))
         assert np.all(np.isfinite(pred))
         assert 2.0 < pred[0] < 3.0

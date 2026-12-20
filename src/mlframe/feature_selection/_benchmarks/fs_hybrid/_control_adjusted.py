@@ -1,9 +1,8 @@
 """Skill measured against the matched-cardinality control, not against the null alone.
 
-`all-features` answers "is selecting better than not selecting". It does not answer "is THIS selector better
-than picking the same number of columns at random", and on a bed where most columns are noise those are very
-different questions: on madelon under a linear model the random control already beats the null, so a raw
-delta credits every arm with skill that needed no target at all.
+`all-features` answers "is selecting better than not selecting". It does not answer "is THIS selector better than picking the same number of columns at random",
+and on a bed where most columns are noise those are very different questions: on madelon under a linear model the random control already beats the null, so a
+raw delta credits every arm with skill that needed no target at all.
 
 Two controls, and they measure different things:
 
@@ -11,9 +10,8 @@ Two controls, and they measure different things:
 - `variance-sort` is the unsupervised-ranking control. Its delta is what marginal scale alone buys, which on
   a bed whose construction leaks relevance into variance can be most of the apparent win.
 
-An arm's adjusted skill is its delta minus the control's, on the same bed, model and K, paired over the same
-seeds. Reported alongside the raw delta rather than replacing it: a reader who wants "better than doing
-nothing" still has it, and the gap between the two numbers is itself the finding.
+An arm's adjusted skill is its delta minus the control's, on the same bed, model and K, paired over the same seeds. Reported alongside the raw delta rather than
+replacing it: a reader who wants "better than doing nothing" still has it, and the gap between the two numbers is itself the finding.
 """
 
 from __future__ import annotations
@@ -24,15 +22,14 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 
 from ._leaderboard import NULL_ARM, extract_long_rows
-from ._paired_stats import average_over_cv_seed
+from ._paired_stats import average_over_cv_seed, paired_t_test
 
 logger = logging.getLogger(__name__)
 
 VARIANCE_CONTROL = "variance-sort"
 
-# An empty report cell has exactly two honest meanings and they are NOT the same claim. Rendering both as
-# a bare dash is the defect this vocabulary exists to prevent: the reader could not tell "this question
-# does not apply to this row" from "nobody answered this question".
+# An empty report cell has exactly two honest meanings and they are NOT the same claim. Rendering both as a bare dash is the defect this vocabulary exists to
+# prevent: the reader could not tell "this question does not apply to this row" from "nobody answered this question".
 STATUS_COMPUTED = "computed"
 STATUS_NOT_APPLICABLE = "not_applicable"
 STATUS_NOT_COMPUTED = "not_computed"
@@ -119,13 +116,10 @@ def control_adjusted_table(
 
     out: List[Dict[str, Any]] = []
     for scenario in scenarios:
-        # Resolved per SCENARIO: the cardinality control is named after this bed's own k, so one globally
-        # resolved name yields an empty series on every bed whose k differs -- and the column silently
-        # reads as "not applicable" instead of "not computed".
-        # Resolved from the RECORDS too, not from the scored rows: an arm that ran but produced no cell at this
-        # (model, K) must read as "ran, no usable cell here", not as "was never on the bed" -- the
-        # cardinality control has `score_kind='none'` and therefore no matched-K row at all, which is a
-        # different fact from its absence and is the one a reader needs in order to act.
+        # Resolved per SCENARIO: the cardinality control is named after this bed's own k, so one globally resolved name yields an empty series on every bed whose k
+        # differs -- and the column silently reads as "not applicable" instead of "not computed". Resolved from the RECORDS too, not from the scored rows: an arm that ran
+        # but produced no cell at this (model, K) must read as "ran, no usable cell here", not as "was never on the bed" -- the cardinality control has
+        # `score_kind='none'` and therefore no matched-K row at all, which is a different fact from its absence and is the one a reader needs in order to act.
         random_arm = _random_control_name({str(r.get("arm")) for r in records if str(r.get("scenario")) == scenario})
         null = _paired_series(rows, NULL_ARM, scenario)
         rnd = _paired_series(rows, random_arm, scenario) if random_arm else {}
@@ -193,10 +187,19 @@ def format_control_block(records: Sequence[Dict[str, Any]], model: str, k_label:
 
 
 def controls_that_beat_the_null(records: Sequence[Dict[str, Any]], model: str, k_label: str) -> List[Tuple[str, str, float]]:
-    """`(scenario, control, delta)` wherever a control itself beats the null, which caps every arm's real credit."""
+    """`(scenario, control, delta)` wherever a control itself beats the null, which caps every arm's real credit.
+
+    "Beats" is the suite's own definition: a positive mean paired delta whose two-sided paired t test rejects at 0.05 (``paired_t_test``). A zero-spread positive
+    delta over at least two seeds has no p-value but is a real, constant difference, so it counts too.
+    """
+    rows = average_over_cv_seed(extract_long_rows(records, model=model, k_label=k_label, metric="roc_auc"))
     hits: List[Tuple[str, str, float]] = []
     for row in control_adjusted_table(records, model=model, k_label=k_label):
         if row["arm"] in (VARIANCE_CONTROL,) or str(row["arm"]).startswith("random-"):
-            if float(row["delta_vs_null"]) > 0:
-                hits.append((str(row["scenario"]), str(row["arm"]), float(row["delta_vs_null"])))
+            scenario, arm = str(row["scenario"]), str(row["arm"])
+            series, null = _paired_series(rows, arm, scenario), _paired_series(rows, NULL_ARM, scenario)
+            result = paired_t_test([series[s] - null[s] for s in sorted(set(series) & set(null))])
+            beats = result.beats_null() if result.p_value is not None else bool(result.m >= 2 and result.mean_delta > 0)
+            if beats:
+                hits.append((scenario, arm, float(row["delta_vs_null"])))
     return sorted(hits, key=lambda t: -t[2])

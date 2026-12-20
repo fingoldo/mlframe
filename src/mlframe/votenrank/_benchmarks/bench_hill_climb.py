@@ -64,9 +64,7 @@ if __name__ == "__main__":
     with profile_block(15, header="[bagged path]"):
         _run_bagged(100_000, 50, 60, 1, n_bags=10)
 
-    # Rejected optimization attempt: batching `trial_sum = running_sum + preds[j]` across all candidates into
-    # one `(n_models, n_samples)` vectorized numpy op (instead of n_models separate per-candidate array adds)
-    # measured 0.38x (SLOWER, not faster) at n_samples=100_000, n_models=50 -- materializing the full candidate
-    # matrix every iteration costs more in memory traffic than it saves in per-call numpy dispatch overhead.
-    # The O(iterations * n_models * n_samples) cost is inherent to evaluating an arbitrary caller-supplied
-    # metric_fn against every candidate at every greedy step; left as the simple per-candidate loop.
+    # Rejected optimization attempt: batching `trial_sum = running_sum + preds[j]` across all candidates into one `(n_models, n_samples)` vectorized numpy op (instead
+    # of n_models separate per-candidate array adds) measured 0.38x (SLOWER, not faster) at n_samples=100_000, n_models=50 -- materializing the full candidate matrix
+    # every iteration costs more in memory traffic than it saves in per-call numpy dispatch overhead. The O(iterations * n_models * n_samples) cost is inherent to
+    # evaluating an arbitrary caller-supplied metric_fn against every candidate at every greedy step; left as the simple per-candidate loop.

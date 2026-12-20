@@ -17,12 +17,10 @@ def _stamp_cat_code_maps(cat_fe_state, _x_for_cat, data=None, cols=None) -> None
 
     _col_index = {str(c): i for i, c in enumerate(cols)} if cols is not None else {}
 
-    # ``categorize_dataset`` factorises ALL categorical columns as ONE block and applies the NaN +1
-    # shift to the WHOLE block when ANY column in it has a NaN. So even a NaN-FREE categorical source
-    # gets its codes shifted +1 at fit time. Compute the block-level NaN flag ONCE (mirroring
-    # ``categorize_dataset``'s ``select_dtypes`` block selection exactly) and thread it into every map
-    # build; a per-column flag would off-by-one the NaN-free partner of a NaN-bearing column - the
-    # same silent train/serve skew, for the mixed-block case the per-column path never handled.
+    # ``categorize_dataset`` factorises ALL categorical columns as ONE block and applies the NaN +1 shift to the WHOLE block when ANY column in it has a NaN. So even
+    # a NaN-FREE categorical source gets its codes shifted +1 at fit time. Compute the block-level NaN flag ONCE (mirroring ``categorize_dataset``'s ``select_dtypes``
+    # block selection exactly) and thread it into every map build; a per-column flag would off-by-one the NaN-free partner of a NaN-bearing column - the same silent
+    # train/serve skew, for the mixed-block case the per-column path never handled.
     _block_has_nan: bool | None = None
     try:
         _cat_block = _x_for_cat.select_dtypes(include=("category", "object", "string", "bool"))
@@ -117,24 +115,21 @@ def _run_categorical_fe(
             verbose=verbose,
         )
         self._cat_fe_state_ = cat_fe_state
-        # Register engineered cat features as categorical_vars so the downstream numeric-FE step excludes them
-        # from numeric_vars_to_consider; without this, k-way cat engineered cols enter prospective_pairs and
-        # check_prospective_fe_pairs hits KeyError reading them from X (which lacks engineered cols).
-        # Engineered cat cols are appended at the end of data/cols at positions [_n_cols_before_cat_fe..].
+        # Register engineered cat features as categorical_vars so the downstream numeric-FE step excludes them from numeric_vars_to_consider; without this, k-way cat
+        # engineered cols enter prospective_pairs and check_prospective_fe_pairs hits KeyError reading them from X (which lacks engineered cols). Engineered cat cols are
+        # appended at the end of data/cols at positions [_n_cols_before_cat_fe..].
         _n_cat_fe_added = data.shape[1] - _n_cols_before_cat_fe
         if _n_cat_fe_added > 0:
             categorical_vars = list(categorical_vars) + list(range(_n_cols_before_cat_fe, data.shape[1]))
         # Persist cache for next fit() call
         if cat_fe_state.streaming_cache_out:
             self._cat_fe_cache_ = cat_fe_state.streaming_cache_out
-        # Stamp the fit-time categorical -> integer-code mapping onto every cat-FE recipe whose source columns are
-        # categorical / string. Without this, ``transform`` on a raw frame routes string source values through
-        # ``astype(int64)`` -> ValueError -> all-zero codes, so the carefully-discovered cat-interaction (factorize /
-        # target_encoding) feature collapses to a CONSTANT column at serving time - a silent train/serve skew (the
-        # FS-side analog of the 4b299e25 neural ``_apply_cat_codes`` bug). ``categorize_dataset`` codes Categorical via
-        # ``.cat.codes`` (category order) and object/string via ``pd.factorize`` (first-appearance order, training-data
-        # dependent); only a stored map can reproduce those codes at transform. The map is built ONCE per distinct source
-        # column from the raw ``_x_for_cat`` frame and shared across recipes referencing that column.
+        # Stamp the fit-time categorical -> integer-code mapping onto every cat-FE recipe whose source columns are categorical / string. Without this, ``transform`` on a
+        # raw frame routes string source values through ``astype(int64)`` -> ValueError -> all-zero codes, so the carefully-discovered cat-interaction (factorize /
+        # target_encoding) feature collapses to a CONSTANT column at serving time - a silent train/serve skew (the FS-side analog of the 4b299e25 neural
+        # ``_apply_cat_codes`` bug). ``categorize_dataset`` codes Categorical via ``.cat.codes`` (category order) and object/string via ``pd.factorize`` (first-appearance
+        # order, training-data dependent); only a stored map can reproduce those codes at transform. The map is built ONCE per distinct source column from the raw
+        # ``_x_for_cat`` frame and shared across recipes referencing that column.
         if cat_fe_state.recipes and not _is_polars_input and hasattr(_x_for_cat, "columns"):
             _stamp_cat_code_maps(cat_fe_state, _x_for_cat, data, cols)
         # Cat-FE recipes feed the same engineered_recipes dict numeric FE uses; the fit-end splitter copies
@@ -158,11 +153,10 @@ def _collect_numeric_raw_values(self, cat_fe_cfg, categorical_vars, target_indic
 
         _cat_idx_set = set(int(c) for c in categorical_vars)
         _tgt_idx_set = set(int(t) for t in target_indices)
-        # RAW input columns only: pre-FE recipes (haar / ratio / grouped-agg ...) appended engineered numeric
-        # columns to data / cols / X before this step. Crossing those is unreplayable - the engineered source
-        # is absent from the user's raw frame at transform time -> NaN column / silent feature drop. Restrict to
-        # ``feature_names_in_`` (the raw user columns, set above, excludes engineered names).
-        # feature_names_in_ is an ndarray; "or []" would test truthiness and raise on a multi-element array.
+        # RAW input columns only: pre-FE recipes (haar / ratio / grouped-agg ...) appended engineered numeric columns to data / cols / X before this step. Crossing those
+        # is unreplayable - the engineered source is absent from the user's raw frame at transform time -> NaN column / silent feature drop. Restrict to
+        # ``feature_names_in_`` (the raw user columns, set above, excludes engineered names). feature_names_in_ is an ndarray; "or []" would test truthiness and raise on
+        # a multi-element array.
         _fni_raw = getattr(self, "feature_names_in_", None)
         _raw_name_set = set(_fni_raw) if _fni_raw is not None else set()
         _num_raw_values = {}

@@ -1,15 +1,13 @@
 """``MultiTaskAuxiliaryLossRegressor``: shared-trunk NN, primary regression head + weighted auxiliary heads.
 
 Source: LANL Earthquake Prediction 1st place -- an NN trained with time-to-failure MAE loss plus an
-additional binary logloss ("ttf < 0.5") and an additional MAE loss on "time-since-failure", weighted lower,
-specifically to fix weird spikes near event boundaries. Genuine multi-task learning: one shared trunk, three
-heads, one joint backpropagated loss (weighted sum) -- distinct from every OTHER stacking/blending estimator
-built this session (those all fit SEPARATE models and combine their outputs post-hoc; here the auxiliary
-signal shapes the SAME shared representation the primary head reads from, during training itself).
+additional binary logloss ("ttf < 0.5") and an additional MAE loss on "time-since-failure", weighted lower, specifically to fix weird spikes near event
+boundaries. Genuine multi-task learning: one shared trunk, three heads, one joint backpropagated loss (weighted sum) -- distinct from every OTHER
+stacking/blending estimator built this session (those all fit SEPARATE models and combine their outputs post-hoc; here the auxiliary signal shapes the SAME
+shared representation the primary head reads from, during training itself).
 
-Deliberately built as a small self-contained raw-PyTorch MLP rather than wired into mlframe's full
-PyTorch-Lightning NN infra (``training/neural/``, confirmed via search-for-reuse to support only HOMOGENEOUS
-multi-output regression/multi-label heads, one loss type, not a weighted sum of heterogeneous named losses)
+Deliberately built as a small self-contained raw-PyTorch MLP rather than wired into mlframe's full PyTorch-Lightning NN infra (``training/neural/``, confirmed
+via search-for-reuse to support only HOMOGENEOUS multi-output regression/multi-label heads, one loss type, not a weighted sum of heterogeneous named losses)
 -- same lower-integration-risk rationale already used for the swap-noise DAE (``denoising_autoencoder.py``):
 avoids touching Lightning's large, heavily-tested training loop for a bottleneck-scale use case.
 """
@@ -138,10 +136,8 @@ class MultiTaskAuxiliaryLossRegressor(RegressorMixin, BaseEstimator):
                 optimizer.step()
                 self.train_losses_.append(float(loss.item()))
         else:
-            # Mini-batch SGD: reshuffle row order once per epoch (seeded off random_state so the
-            # per-epoch batch composition is reproducible), one optimizer step per batch, epoch loss
-            # = the mean of that epoch's per-batch losses (a diagnostics-only summary, not the loss
-            # actually backpropagated on any single step).
+            # Mini-batch SGD: reshuffle row order once per epoch (seeded off random_state so the per-epoch batch composition is reproducible), one optimizer step per batch,
+            # epoch loss = the mean of that epoch's per-batch losses (a diagnostics-only summary, not the loss actually backpropagated on any single step).
             rng = np.random.default_rng(self.random_state)
             bs = int(self.batch_size)
             for _ in range(self.n_epochs):

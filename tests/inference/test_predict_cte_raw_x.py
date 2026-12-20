@@ -1,10 +1,9 @@
 """The two pipeline stages a composite wrapper needs, checked against an oracle at every predict entry point.
 
-``CompositeTargetEstimator`` fits ``alpha, beta`` on the RAW base column at discovery time, while the inner model it wraps is
-trained on the entry's ``pre_pipeline`` output (StandardScaler / imputer / encoder). One frame cannot serve both: handing the
-wrapper the pre-pipeline-scaled frame collapses ``y = t_hat + alpha*base + beta`` to residual scale, and handing it the raw frame
-feeds the inner features it was not trained on. The wrapper therefore carries ``inner_pre_pipeline_`` and derives the inner's
-frame itself (or takes it as ``inner_X``), and every entry point must hand it the raw, suite-stage frame.
+``CompositeTargetEstimator`` fits ``alpha, beta`` on the RAW base column at discovery time, while the inner model it wraps is trained on the entry's
+``pre_pipeline`` output (StandardScaler / imputer / encoder). One frame cannot serve both: handing the wrapper the pre-pipeline-scaled frame collapses ``y =
+t_hat + alpha*base + beta`` to residual scale, and handing it the raw frame feeds the inner features it was not trained on. The wrapper therefore carries
+``inner_pre_pipeline_`` and derives the inner's frame itself (or takes it as ``inner_X``), and every entry point must hand it the raw, suite-stage frame.
 
 The oracle each test compares against is "inner on pre_pipeline(X), base read raw" computed directly from the fitted pieces.
 """

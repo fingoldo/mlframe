@@ -1,11 +1,10 @@
 """Nothing in the suite orchestrators mutates models or metadata after the last save.
 
-``finalize_suite`` saved metadata and persisted the ``_CT_ENSEMBLE__*`` entries, and then composite post-processing
-created those entries, wrapped the composite models in place and stamped their metadata, so a reloaded suite served the
-unwrapped inner models in T-scale and lacked the ensemble. This walks ``training/core``: a mutator is any function that
-assigns into ``models[...]`` / ``metadata[...]`` or sets ``.model``, or calls one (transitively); a persister is a save
-entry point, or a function whose last save follows its last mutation. In every orchestrator function that saves, no
-mutator may be called after the last persister.
+``finalize_suite`` saved metadata and persisted the ``_CT_ENSEMBLE__*`` entries, and then composite post-processing created those entries, wrapped the composite
+models in place and stamped their metadata, so a reloaded suite served the unwrapped inner models in T-scale and lacked the ensemble. This walks
+``training/core``: a mutator is any function that assigns into ``models[...]`` / ``metadata[...]`` or sets ``.model``, or calls one (transitively); a persister
+is a save entry point, or a function whose last save follows its last mutation. In every orchestrator function that saves, no mutator may be called after the
+last persister.
 """
 
 from __future__ import annotations

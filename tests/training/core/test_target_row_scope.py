@@ -265,10 +265,13 @@ def test_a_narrowing_that_would_not_fit_in_the_commit_headroom_is_warned_about(m
     assert scope.warn_if_narrowing_exceeds_headroom(ctx, rows) is None
 
 
-def test_the_pipeline_cache_drops_one_row_groups_entries():
+def test_the_pipeline_cache_drops_one_row_groups_entries(monkeypatch):
     """The pipeline cache drops one row groups entries."""
+    import mlframe.training.strategies.pipeline_cache as pipeline_cache
     from mlframe.training.strategies.pipeline_cache import PipelineCache
 
+    # the cache re-reads free RAM on every set and caps any limit at it; a host with under 16 GiB free (a macOS CI runner) would keep only the newest key
+    monkeypatch.setattr(pipeline_cache, "_resolve_pipeline_cache_budget", lambda fraction=None: 1 << 30)
     cache = PipelineCache(verbose=False, bytes_limit=10**9)
     frame = pd.DataFrame({"x": np.arange(5.0)})
     for key in ("lgb_rowsaaaa1111", "lgb_rowsbbbb2222", "lgb"):

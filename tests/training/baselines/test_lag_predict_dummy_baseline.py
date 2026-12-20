@@ -1,22 +1,14 @@
 """Regression test for the ``lag_predict`` dummy baseline.
 
-For strongly auto-regressive regression targets (e.g. TVT-style data
-where ``lag1_corr ~ 0.999`` within groups), the dumbest possible
-prediction -- ``y_hat = lag_target_value`` in the same row -- can
-dramatically outperform mean / median baselines AND sometimes the
-user's trained models. Production TVT 2026-05-23: BaselineDiagnostics
-measured ``init_score(TVT_prev)`` RMSE=8.06 vs Ridge raw RMSE=11.63 --
-a 31% improvement available for free, but the framework didn't expose
+For strongly auto-regressive regression targets (e.g. TVT-style data where ``lag1_corr ~ 0.999`` within groups), the dumbest possible prediction -- ``y_hat =
+lag_target_value`` in the same row -- can dramatically outperform mean / median baselines AND sometimes the user's trained models. Production TVT 2026-05-23:
+BaselineDiagnostics measured ``init_score(TVT_prev)`` RMSE=8.06 vs Ridge raw RMSE=11.63 -- a 31% improvement available for free, but the framework didn't expose
 it as a dummy baseline.
 
-The new baseline scans for a column matching ``{target_name}_prev``,
-``{target_name}_lag_1``, ``{target_name}_lag1``, or
-``{target_name}_lag`` in ``train_X`` / ``val_X`` / ``test_X``. If
-found, ``y_hat`` for each row equals that column's value. The
-existing dummy-strongest-pick logic then surfaces this baseline when
-it beats mean / median / per_group_mean. The cross-target verdict
-formatter flags ``MODELS_BARELY_BEAT_TRIVIAL`` when the user's best
-model RMSE is within 1.5x of lag_predict.
+The new baseline scans for a column matching ``{target_name}_prev``, ``{target_name}_lag_1``, ``{target_name}_lag1``, or ``{target_name}_lag`` in ``train_X`` /
+``val_X`` / ``test_X``. If found, ``y_hat`` for each row equals that column's value. The existing dummy-strongest-pick logic then surfaces this baseline when it
+beats mean / median / per_group_mean. The cross-target verdict formatter flags ``MODELS_BARELY_BEAT_TRIVIAL`` when the user's best model RMSE is within 1.5x of
+lag_predict.
 """
 
 from __future__ import annotations
@@ -90,8 +82,7 @@ class TestLagPredictBaseline:
         assert extras["lag_predict"]["feature_used"] == "TVT_prev"
 
     def test_lag_predict_beats_mean_baseline_on_ar1(self) -> None:
-        """The whole point: on AR(1) data the lag baseline should
-        crush the mean baseline. Verifies the RMSE delta exists."""
+        """The whole point: on AR(1) data the lag baseline should crush the mean baseline. Verifies the RMSE delta exists."""
         from mlframe.training.baselines._dummy_baseline_regression import (
             _compute_regression_baselines,
         )

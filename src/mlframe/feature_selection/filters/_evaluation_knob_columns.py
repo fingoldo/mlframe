@@ -29,10 +29,9 @@ def _materialise_knob_columns(
 ) -> dict:
     """Materialise the candidate, target and selected-set columns the research knobs share.
 
-    Carved out of ``evaluate_candidate`` to keep it under its length ceiling. RelaxMRMR, PID, the CMI-permutation stop and CPT all want
-    the same three things, and each block used to materialise all of them for itself: with two knobs on, the same candidate was factorised
-    twice in one call, and the target and selected set, fixed for the whole greedy round, were rebuilt per candidate. The round's hoist is
-    used when the driver supplied it.
+    Carved out of ``evaluate_candidate`` to keep it under its length ceiling. RelaxMRMR, PID, the CMI-permutation stop and CPT all want the same three things, and
+    each block used to materialise all of them for itself: with two knobs on, the same candidate was factorised twice in one call, and the target and selected set,
+    fixed for the whole greedy round, were rebuilt per candidate. The round's hoist is used when the driver supplied it.
 
     Args:
         factors_data: the binned design the columns are materialised from.

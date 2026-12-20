@@ -4,16 +4,11 @@ Run::
 
     python -m mlframe.metrics._benchmarks.bench_extended_metric_blocks
 
-Confirms the per-block speedup numbers cited in the docstrings of
-``fast_regression_metrics_block_extended`` / the binary confusion and
-probability blocks / the multilabel block. Numbers feed directly into
-the in-source perf comments per the project rule
-"document the achieved performance of the chosen variant".
+Confirms the per-block speedup numbers cited in the docstrings of ``fast_regression_metrics_block_extended`` / the binary confusion and probability blocks / the
+multilabel block. Numbers feed directly into the in-source perf comments per the project rule "document the achieved performance of the chosen variant".
 
-The bench warms each kernel once (numba JIT) before timing, runs three
-size regimes (10k / 500k / 5M for regression+binary; 10k / 100k / 1M
-for multilabel where K=20 multiplies the cost), and prints a small
-table per block.
+The bench warms each kernel once (numba JIT) before timing, runs three size regimes (10k / 500k / 5M for regression+binary; 10k / 100k / 1M for multilabel where
+K=20 multiplies the cost), and prints a small table per block.
 """
 from __future__ import annotations
 
@@ -63,8 +58,7 @@ from mlframe.metrics.core import (
 
 
 def _timeit(fn: Callable, *args, n_repeat: int = 5) -> float:
-    """Median of n_repeat runs in milliseconds. Median dodges the GC-
-    spike outliers a single timed run would catch."""
+    """Median of n_repeat runs in milliseconds. Median dodges the GC-spike outliers a single timed run would catch."""
     times = []
     for _ in range(n_repeat):
         t0 = time.perf_counter()

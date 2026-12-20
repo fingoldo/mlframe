@@ -12,8 +12,7 @@ from mlframe.training.composite.cv import (
 )
 
 
-# --------------------------------------------------------------------------- #
-# Unit tests
+# --------------------------------------------------------------------------- # Unit tests
 # --------------------------------------------------------------------------- #
 def test_n_splits_respected():
     """N splits respected."""
@@ -142,17 +141,13 @@ def test_purged_oof_holdout_bad_args():
         purged_oof_holdout(100, holdout_frac=0.99, purge=200)
 
 
-# --------------------------------------------------------------------------- #
-# biz_value: purged CV must report the HONEST (worse) score on an
-# autocorrelated, overlapping-label series where naive KFold leaks via adjacency.
-# --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------- # biz_value: purged CV must report the HONEST (worse) score on an autocorrelated,
+# overlapping-label series where naive KFold leaks via adjacency. --------------------------------------------------------------------------- #
 def _make_autocorrelated_overlap_series(n=2000, h=20, seed=0):
     """AR(1) feature; label = forward rolling mean over the next h steps.
 
-    Adjacent rows share h-1 of their label-window terms, so train rows next to a
-    test fold leak the test answer. A memorisation-prone model (1-NN in time on
-    the AR feature) scores spuriously well under KFold(shuffle) and honestly
-    poorly under a purged forward walk.
+    Adjacent rows share h-1 of their label-window terms, so train rows next to a test fold leak the test answer. A memorisation-prone model (1-NN in time on the AR
+    feature) scores spuriously well under KFold(shuffle) and honestly poorly under a purged forward walk.
     """
     rng = np.random.default_rng(seed)
     eps = rng.standard_normal(n)
@@ -183,8 +178,7 @@ def test_biz_val_purged_cv_reports_honest_lower_score_than_leaky_kfold():
     """Purged CV score must be materially LOWER (honest) than leaky KFold.
 
     Measured: KFold(shuffle) R^2 ~0.93 vs PurgedTimeSeriesSplit ~0.55 with a
-    purge spanning the full label window. Floor the leakage gap at 0.15 to catch
-    a regression where purge/embargo silently stops removing overlap rows.
+    purge spanning the full label window. Floor the leakage gap at 0.15 to catch a regression where purge/embargo silently stops removing overlap rows.
     """
     from sklearn.model_selection import KFold
 

@@ -1,9 +1,8 @@
 """The over-materialisation prunes read provenance, so they work on real column names.
 
-Both prunes decided a candidate's raw coverage by matching ``(?<![A-Za-z0-9_])([a-z](?:[a-z]?\\d+)?)(?![A-Za-z0-9_])`` against the rendered
-feature name. That matches the ``a`` / ``b`` / ``c`` / ``d`` of the fixtures every comment in the block cites, and matches nothing in
-``mul(log(revenue),sin(customer_age))``. On any real frame the coverage sets came back empty and both prunes short-circuited, so the
-documented over-materialisation control silently did not exist.
+Both prunes decided a candidate's raw coverage by matching ``(?<![A-Za-z0-9_])([a-z](?:[a-z]?\\d+)?)(?![A-Za-z0-9_])`` against the rendered feature name. That
+matches the ``a`` / ``b`` / ``c`` / ``d`` of the fixtures every comment in the block cites, and matches nothing in ``mul(log(revenue),sin(customer_age))``. On
+any real frame the coverage sets came back empty and both prunes short-circuited, so the documented over-materialisation control silently did not exist.
 
 The step already knows each candidate's operands: ``prospective_additions`` is keyed by the operand indices, and engineered operands carry
 their own ``src_names``. Resolving that chain gives the same answer for ``a`` and for ``revenue``.

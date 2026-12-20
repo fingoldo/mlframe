@@ -1,11 +1,10 @@
 """The batched-CPU pair-MI retry must write canonical ``(low, high)`` keys (mrmr_audit_2026-09-14 FE_STEP-1).
 
-When the loky pair-MI pool fails, ``compute_pair_mis_and_floor`` retries through the batched CPU dispatcher and prefills
-the fit-persistent ``cached_MIs``. The primary prefill canonicalises every key with ``tuple(sorted(...))`` -- with a
-comment explaining why -- but the retry path did not. The dispatcher takes pairs by POSITION in its ``ids`` array, and
-that array comes from iterating ``numeric_vars_to_consider``, a set, whose order is not ascending once a large id
-collides into a small id's hash slot. The retry then stores ``(40, 8)`` where the primary path stores ``(8, 40)``: one
-logical pair under two keys, ranked twice, and a de-dup that misses it on the next FE step.
+When the loky pair-MI pool fails, ``compute_pair_mis_and_floor`` retries through the batched CPU dispatcher and prefills the fit-persistent ``cached_MIs``. The
+primary prefill canonicalises every key with ``tuple(sorted(...))`` -- with a comment explaining why -- but the retry path did not. The dispatcher takes pairs
+by POSITION in its ``ids`` array, and that array comes from iterating ``numeric_vars_to_consider``, a set, whose order is not ascending once a large id collides
+into a small id's hash slot. The retry then stores ``(40, 8)`` where the primary path stores ``(8, 40)``: one logical pair under two keys, ranked twice, and a
+de-dup that misses it on the next FE step.
 
 The pre-existing loky-failure test asserts only call counts and uses ``set(range(10))``, whose iteration IS ascending,
 so it could never observe this. This fixture forces a non-ascending order and asserts that precondition explicitly.

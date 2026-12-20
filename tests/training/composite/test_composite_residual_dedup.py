@@ -1,15 +1,11 @@
 """Regression coverage for ``residual_dedup_indices`` (DX12).
 
-``residual_dedup_indices`` is production-wired into the CompositeCrossTarget
-ensemble build (``core/_phase_composite_post_xt_ensemble/__init__.py:629``,
-opt-in behind ``ct_ensemble_dedup_enabled``) but previously shipped with ZERO
-tests. It greedily drops near-duplicate ensemble members by honest-OOF residual
-correlation, keeping the lower-RMSE member of each redundant pair, and never
-dropping below ``min_keep`` survivors.
+``residual_dedup_indices`` is production-wired into the CompositeCrossTarget ensemble build (``core/_phase_composite_post_xt_ensemble/__init__.py:629``, opt-in
+behind ``ct_ensemble_dedup_enabled``) but previously shipped with ZERO tests. It greedily drops near-duplicate ensemble members by honest-OOF residual
+correlation, keeping the lower-RMSE member of each redundant pair, and never dropping below ``min_keep`` survivors.
 
-This file pins the full contract so a future refactor of the keep-best-first
-logic / the ``min_keep`` floor / the NaN-row guard cannot silently regress
-ensemble member selection (which tilts the downstream NNLS stacking weights).
+This file pins the full contract so a future refactor of the keep-best-first logic / the ``min_keep`` floor / the NaN-row guard cannot silently regress ensemble
+member selection (which tilts the downstream NNLS stacking weights).
 """
 
 from __future__ import annotations
@@ -31,8 +27,7 @@ def _redundant_block(base: np.ndarray, rng: np.random.Generator, eps: float = 1e
 class TestResidualDedupKeepBestFirst:
     """Groups tests covering residual dedup keep best first."""
     def test_redundant_pair_keeps_lower_rmse_member(self) -> None:
-        """Two near-duplicate members + one independent: the redundant pair is
-        collapsed to its LOWER-RMSE member; the independent member survives."""
+        """Two near-duplicate members + one independent: the redundant pair is collapsed to its LOWER-RMSE member; the independent member survives."""
         rng = np.random.default_rng(0)
         n = 500
         base = rng.normal(size=n)
@@ -47,8 +42,7 @@ class TestResidualDedupKeepBestFirst:
         assert drop == [0], f"expected weaker redundant member (0) dropped, got {drop}"
 
     def test_lowest_rmse_member_always_kept(self) -> None:
-        """The globally best member (lowest OOF RMSE) must survive no matter how
-        redundant it is with the rest."""
+        """The globally best member (lowest OOF RMSE) must survive no matter how redundant it is with the rest."""
         rng = np.random.default_rng(1)
         n = 600
         base = rng.normal(size=n)
@@ -111,8 +105,7 @@ class TestResidualDedupMinKeepFloor:
 class TestResidualDedupNaNRowGuard:
     """Groups tests covering residual dedup na n row guard."""
     def test_too_few_finite_rows_keeps_all(self) -> None:
-        """When jointly-finite rows < 3, correlation is undefined -> keep all
-        (rather than silently correlating on a 1-2 row sample)."""
+        """When jointly-finite rows < 3, correlation is undefined -> keep all (rather than silently correlating on a 1-2 row sample)."""
         # Each row has exactly one NaN, so NO row is jointly finite except the last.
         resid = np.array(
             [
@@ -128,8 +121,7 @@ class TestResidualDedupNaNRowGuard:
         assert drop == []
 
     def test_nan_rows_masked_not_member_dropping(self) -> None:
-        """A handful of NaN rows must be masked, NOT cause a whole member to be
-        dropped. The redundant pair is still detected on the finite rows."""
+        """A handful of NaN rows must be masked, NOT cause a whole member to be dropped. The redundant pair is still detected on the finite rows."""
         rng = np.random.default_rng(6)
         n = 500
         base = rng.normal(size=n)
@@ -148,8 +140,7 @@ class TestResidualDedupNaNRowGuard:
         assert drop == [0]
 
     def test_constant_member_not_dropped(self) -> None:
-        """A zero-variance member yields NaN correlations; a NaN corr is treated
-        as 'not redundant' so the constant member is not spuriously dropped."""
+        """A zero-variance member yields NaN correlations; a NaN corr is treated as 'not redundant' so the constant member is not spuriously dropped."""
         rng = np.random.default_rng(7)
         n = 400
         const = np.full(n, 3.0)
@@ -183,8 +174,7 @@ class TestResidualDedupContract:
         assert keep == [0, 1, 2, 3]
 
     def test_threshold_controls_aggressiveness(self) -> None:
-        """A moderately-correlated pair is dropped at a low threshold and kept at
-        a high one (the gate is genuinely threshold-driven)."""
+        """A moderately-correlated pair is dropped at a low threshold and kept at a high one (the gate is genuinely threshold-driven)."""
         rng = np.random.default_rng(10)
         n = 2000
         a = rng.normal(size=n)
@@ -198,9 +188,8 @@ class TestResidualDedupContract:
         assert drop_hi == [], f"corr~0.7 < 0.95 -> keep all; got drop={drop_hi}"
 
     def test_returned_indices_are_python_int(self) -> None:
-        """Returned indices index Python lists in production; they must be usable
-        as such. We accept numpy integers (valid list indices) but require they
-        are integral and within range."""
+        """Returned indices index Python lists in production; they must be usable as such. We accept numpy integers (valid list indices) but require they are integral and
+        within range."""
         rng = np.random.default_rng(11)
         n = 500
         base = rng.normal(size=n)
@@ -213,17 +202,15 @@ class TestResidualDedupContract:
             assert 0 <= int(idx) < resid.shape[1]
 
     def test_public_and_direct_imports_are_same_function(self) -> None:
-        """The function is re-exported from the composite package (the import the
-        production caller uses) and lives in the stacking module."""
+        """The function is re-exported from the composite package (the import the production caller uses) and lives in the stacking module."""
         assert residual_dedup_indices is residual_dedup_indices_direct
 
 
 class TestResidualDedupProductionShape:
     """Groups tests covering residual dedup production shape."""
     def test_pred_minus_y_residual_dedup_matches_caller(self) -> None:
-        """Mirror the production call: residual = oof_pred - y_holdout, oof_rmses
-        from the same predictions. A duplicated component (identical predictions)
-        must be deduped, keeping the better-RMSE original."""
+        """Mirror the production call: residual = oof_pred - y_holdout, oof_rmses from the same predictions. A duplicated component (identical predictions) must be
+        deduped, keeping the better-RMSE original."""
         rng = np.random.default_rng(12)
         n = 600
         y = rng.normal(size=n)
@@ -236,9 +223,8 @@ class TestResidualDedupProductionShape:
         resid = preds - y[:, None]
         oof_rmses = np.sqrt(np.mean(resid**2, axis=0))
         keep, drop = residual_dedup_indices(resid, oof_rmses, corr_threshold=0.95, min_keep=2)
-        # The redundant pair is {0, 3}: exactly ONE survives -- the lower-RMSE one --
-        # and the other is dropped. (We don't presume which clone wins; the contract
-        # is 'keep the stronger of the redundant pair'.)
+        # The redundant pair is {0, 3}: exactly ONE survives -- the lower-RMSE one -- and the other is dropped. (We don't presume which clone wins; the contract is 'keep
+        # the stronger of the redundant pair'.)
         redundant_pair = {0, 3}
         kept_of_pair = redundant_pair & set(int(i) for i in keep)
         dropped_of_pair = redundant_pair & set(int(i) for i in drop)

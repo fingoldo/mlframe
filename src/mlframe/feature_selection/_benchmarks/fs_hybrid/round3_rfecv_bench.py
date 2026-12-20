@@ -1,12 +1,10 @@
 """Round-3 RFECV levers: R3-2 (one_se rule audit) + R3-1 (post-selection survivor pairwise-product FE).
 
-R3-2: the RFECVSel adapter forces n_features_selection_rule='one_se_min' (parsimony); does 'one_se_max' / 'argmax'
-recover more true bases / higher downstream AUC? (cheap config flip).
-R3-1: RFECV eliminates by MARGINAL importance so it cannot keep a pure-interaction operand alone, and has no FE ->
-+0.04 below mrmr_fe. Take the RFECV survivors, form pairwise products/squares of the top-k survivors, and KEEP a
-product only if adding it lifts 3-fold CV AUC (vs the survivor set) by > 1 SE. This builds the interaction term from
-the small survivor pool (where both operands usually survive), gated by honest CV -- sidestepping the closed
-interaction-RANKING failure. Measures whether the true inf_4*inf_5 gets formed + the downstream AUC lift.
+R3-2: the RFECVSel adapter forces n_features_selection_rule='one_se_min' (parsimony); does 'one_se_max' / 'argmax' recover more true bases / higher downstream
+AUC? (cheap config flip). R3-1: RFECV eliminates by MARGINAL importance so it cannot keep a pure-interaction operand alone, and has no FE -> +0.04 below
+mrmr_fe. Take the RFECV survivors, form pairwise products/squares of the top-k survivors, and KEEP a product only if adding it lifts 3-fold CV AUC (vs the
+survivor set) by > 1 SE. This builds the interaction term from the small survivor pool (where both operands usually survive), gated by honest CV -- sidestepping
+the closed interaction-RANKING failure. Measures whether the true inf_4*inf_5 gets formed + the downstream AUC lift.
 """
 from __future__ import annotations
 import os, sys, time, itertools

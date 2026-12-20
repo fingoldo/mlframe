@@ -1,34 +1,24 @@
 """M2: per-fold transform refit closes the in-fold transform-leakage gap.
 
-The leak (finding M2, ``discovery/_eval.py`` global fit at line ~71 +
-``discovery/_screening_tiny._tiny_cv_rmse_y_scale``): a candidate transform's
-``fitted_params`` (e.g. ``linear_residual``'s alpha/beta, or a flexible
-spline/poly residual's coefficients) are fit ONCE on every valid TRAIN row,
-then those GLOBAL params are reused to compute ``T = forward(y, base, params)``
-for every inner tiny-CV fold -- including each fold's held-out validation rows.
-Because the global fit already absorbed the structure of the rows that later
-become a fold's validation set, the held-out RMSE the tiny-CV reports is
+The leak (finding M2, ``discovery/_eval.py`` global fit at line ~71 + ``discovery/_screening_tiny._tiny_cv_rmse_y_scale``): a candidate transform's
+``fitted_params`` (e.g. ``linear_residual``'s alpha/beta, or a flexible spline/poly residual's coefficients) are fit ONCE on every valid TRAIN row, then those
+GLOBAL params are reused to compute ``T = forward(y, base, params)`` for every inner tiny-CV fold -- including each fold's held-out validation rows. Because the
+global fit already absorbed the structure of the rows that later become a fold's validation set, the held-out RMSE the tiny-CV reports is
 OPTIMISTIC: the params peeked at the very rows they are scored against. This
-optimism is largest for FLEXIBLE transforms (high-degree poly / spline
-residuals) on smaller samples, where the global fit can absorb noise.
+optimism is largest for FLEXIBLE transforms (high-degree poly / spline residuals) on smaller samples, where the global fit can absorb noise.
 
 The cure -- and the ``_eval``-side contract this file pins -- is
 :func:`refit_transform_on_fold`: re-fit the transform params on each fold's
-TRAIN rows ONLY, then ``forward``/``inverse`` the held-out fold with those
-fold-local params. A held-out fold scored that way is honest by construction
-(its params never saw it).
+TRAIN rows ONLY, then ``forward``/``inverse`` the held-out fold with those fold-local params. A held-out fold scored that way is honest by construction (its
+params never saw it).
 
 These tests:
 
-* ``test_biz_val_perfold_refit_removes_global_fit_optimism`` -- the biz_value
-  test. On a synthetic where a flexible residual transform overfits the global
-  sample, the honest per-fold-refit held-out RMSE is materially WORSE (larger)
-  than the optimistic global-fit number, i.e. the leak inflated the score and
-  the refit removes that inflation. A regression that silently drops the
-  per-fold refit (reverting to global params) collapses the gap and fails.
-* unit tests pinning the ``refit_transform_on_fold`` contract: no-leakage by
-  construction (only fold rows enter the fit), degenerate-fold ``None``
-  fallback, fitted-domain refinement, and groups threading.
+* ``test_biz_val_perfold_refit_removes_global_fit_optimism`` -- the biz_value test. On a synthetic where a flexible residual transform overfits the global
+  sample, the honest per-fold-refit held-out RMSE is materially WORSE (larger) than the optimistic global-fit number, i.e. the leak inflated the score and the
+  refit removes that inflation. A regression that silently drops the per-fold refit (reverting to global params) collapses the gap and fails.
+* unit tests pinning the ``refit_transform_on_fold`` contract: no-leakage by construction (only fold rows enter the fit), degenerate-fold ``None`` fallback,
+  fitted-domain refinement, and groups threading.
 """
 
 from __future__ import annotations
@@ -42,11 +32,9 @@ from mlframe.training.composite.discovery._eval import refit_transform_on_fold
 from mlframe.training.composite.transforms import Transform
 
 # ----------------------------------------------------------------------
-# A flexible polynomial-residual transform whose global fit overfits a
-# small noisy sample. ``T = y - poly_d(base)`` where ``poly_d`` is the
-# degree-``d`` least-squares fit of y on base. With ``d`` high relative to
-# n, the global fit chases noise -> exactly the regime where reusing the
-# global params on held-out fold rows is optimistic.
+# A flexible polynomial-residual transform whose global fit overfits a small noisy sample. ``T = y - poly_d(base)`` where ``poly_d`` is the degree-``d``
+# least-squares fit of y on base. With ``d`` high relative to n, the global fit chases noise -> exactly the regime where reusing the global params on held-out
+# fold rows is optimistic.
 # ----------------------------------------------------------------------
 _POLY_DEGREE = 13
 
@@ -101,9 +89,8 @@ def _make_data(n: int = 220, seed: int = 7):
     """Make data."""
     rng = np.random.default_rng(seed)
     base = np.sort(rng.uniform(-2.5, 2.5, size=n))
-    # True mean is a gentle cubic; the residual T = y - true(base) is pure
-    # noise. A flexible degree-9 GLOBAL poly fit will absorb part of that noise
-    # (overfit), which is what the held-out fold then unfairly benefits from.
+    # True mean is a gentle cubic; the residual T = y - true(base) is pure noise. A flexible degree-9 GLOBAL poly fit will absorb part of that noise (overfit), which
+    # is what the held-out fold then unfairly benefits from.
     true_g = 0.4 * base**3 - 1.1 * base
     noise = rng.normal(0.0, 1.0, size=n)
     y = true_g + noise
@@ -128,12 +115,9 @@ def _cv_heldout_rmse(
 ) -> float:
     """Held-out CV RMSE mirroring the tiny-CV structure.
 
-    Downstream "model" is the simplest honest baseline: predict the TRAIN-fold
-    mean of T, then invert with the params actually used for that fold. This
-    isolates the transform-leakage effect (no tree noise). With
-    ``per_fold_refit=False`` the params are the GLOBAL fit (leaky); with
-    ``True`` the params are refit on each fold's TRAIN rows via
-    ``refit_transform_on_fold`` (honest).
+    Downstream "model" is the simplest honest baseline: predict the TRAIN-fold mean of T, then invert with the params actually used for that fold. This isolates the
+    transform-leakage effect (no tree noise). With ``per_fold_refit=False`` the params are the GLOBAL fit (leaky); with ``True`` the params are refit on each fold's
+    TRAIN rows via ``refit_transform_on_fold`` (honest).
     """
     n = y.shape[0]
     folds = _kfold_indices(n, k, seed)
@@ -169,21 +153,16 @@ def _cv_heldout_rmse(
 # biz_value
 # ----------------------------------------------------------------------
 def test_biz_val_perfold_refit_removes_global_fit_optimism():
-    """Global-fit reuse reports an OPTIMISTIC held-out RMSE; per-fold refit is
-    honest and strictly worse.
+    """Global-fit reuse reports an OPTIMISTIC held-out RMSE; per-fold refit is honest and strictly worse.
 
     Measured (8-seed sweep): mean honest RMSE 1.140 vs optimistic 0.973 =
-    ratio 1.171 on the degree-13 poly residual + cubic+noise synthetic (the
-    flexible global fit absorbs noise -> the leaky held-out score is flattered).
-    Floor 1.10 (~6% below the measured 1.171) so seed noise does not trip it; a
-    regression in ``refit_transform_on_fold`` that hands back the global params
-    collapses the gap (ratio -> 1.0) and fails.
+    ratio 1.171 on the degree-13 poly residual + cubic+noise synthetic (the flexible global fit absorbs noise -> the leaky held-out score is flattered). Floor 1.10
+    (~6% below the measured 1.171) so seed noise does not trip it; a regression in ``refit_transform_on_fold`` that hands back the global params collapses the gap
+    (ratio -> 1.0) and fails.
 
     Scope: this drives ``refit_transform_on_fold`` through a CV loop written here,
-    so it certifies the helper, not that production calls it. That the screening
-    CV itself scores folds with per-fold params is pinned against the real
-    ``_tiny_cv_rmse_y_scale`` in
-    ``screening/test_tiny_cv_refits_transform_per_fold.py``.
+    so it certifies the helper, not that production calls it. That the screening CV itself scores folds with per-fold params is pinned against the real
+    ``_tiny_cv_rmse_y_scale`` in ``screening/test_tiny_cv_refits_transform_per_fold.py``.
     """
     transform = _make_poly_transform()
     k = 5
@@ -212,17 +191,15 @@ def test_biz_val_perfold_refit_removes_global_fit_optimism():
         hon_rmses.append(hon)
     mean_opt = float(np.mean(opt_rmses))
     mean_hon = float(np.mean(hon_rmses))
-    # The honest (per-fold-refit) RMSE must be MATERIALLY larger than the
-    # leaky global-fit RMSE: the global fit's optimism is real and the refit
-    # removes it. Floor 10% gap; measured gap is ~17%.
+    # The honest (per-fold-refit) RMSE must be MATERIALLY larger than the leaky global-fit RMSE: the global fit's optimism is real and the refit removes it. Floor 10%
+    # gap; measured gap is ~17%.
     assert mean_hon >= mean_opt * 1.10, (
         f"per-fold refit should expose global-fit optimism: "
         f"honest mean RMSE {mean_hon:.4f} vs optimistic {mean_opt:.4f} "
         f"(ratio {mean_hon / mean_opt:.3f}); a ratio ~1.0 means the per-fold "
         f"refit was silently dropped (leak reinstated)."
     )
-    # And per seed the honest number is never BETTER than the leaky one by
-    # more than tiny noise -- the leak can only inflate (lower) the score.
+    # And per seed the honest number is never BETTER than the leaky one by more than tiny noise -- the leak can only inflate (lower) the score.
     assert list(zip(opt_rmses, hon_rmses))
     for o, h in zip(opt_rmses, hon_rmses):
         assert (
@@ -234,9 +211,8 @@ def test_biz_val_perfold_refit_removes_global_fit_optimism():
 # unit: refit_transform_on_fold contract
 # ----------------------------------------------------------------------
 def test_refit_only_sees_fold_rows():
-    """No leakage by construction: the params returned for a fold are computed
-    ONLY from the rows handed in (identical to fitting the transform directly on
-    those rows), never from the global sample."""
+    """No leakage by construction: the params returned for a fold are computed ONLY from the rows handed in (identical to fitting the transform directly on those
+    rows), never from the global sample."""
     transform = _make_poly_transform()
     y, base = _make_data(n=180, seed=3)
     folds = _kfold_indices(180, 5, seed=11)
@@ -260,8 +236,7 @@ def test_refit_only_sees_fold_rows():
 
 
 def test_refit_returns_none_on_too_few_rows():
-    """A fold with fewer than ``min_valid_rows`` valid rows returns None so the
-    caller keeps the global params (bit-stable fallback, never a crash)."""
+    """A fold with fewer than ``min_valid_rows`` valid rows returns None so the caller keeps the global params (bit-stable fallback, never a crash)."""
     transform = _make_poly_transform()
     y = np.array([1.0])
     base = np.array([0.5])
@@ -269,8 +244,7 @@ def test_refit_returns_none_on_too_few_rows():
 
 
 def test_refit_drops_invalid_domain_rows():
-    """Pre-fit domain filter drops non-finite rows; the returned mask marks
-    exactly the surviving rows and the fit uses only those."""
+    """Pre-fit domain filter drops non-finite rows; the returned mask marks exactly the surviving rows and the fit uses only those."""
     transform = _make_poly_transform()
     y = np.array([0.0, 1.0, np.nan, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])
     base = np.array([0.1, 0.2, 0.3, np.inf, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0])
@@ -283,8 +257,7 @@ def test_refit_drops_invalid_domain_rows():
 
 
 def test_refit_returns_none_on_degenerate_params():
-    """A fit that flags ``is_degenerate`` yields None so the caller does not
-    score the held-out fold on a near-identity refit."""
+    """A fit that flags ``is_degenerate`` yields None so the caller does not score the held-out fold on a near-identity refit."""
 
     def _degen_fit(y, base):
         """Degen fit."""
@@ -303,14 +276,11 @@ def test_refit_returns_none_on_degenerate_params():
 
 
 def test_refit_fitted_domain_refinement_narrows_mask():
-    """A ``domain_check_fitted`` hook that drops rows once params exist narrows
-    the returned mask (T15 parity)."""
+    """A ``domain_check_fitted`` hook that drops rows once params exist narrows the returned mask (T15 parity)."""
 
     def _fit(y, base):
-        # Offset chosen so that base + offset <= 0 for the most-negative
-        # bases -> the fitted-domain hook (base + offset > 0) drops them,
-        # exercising the T15 narrowing path. (A params-free domain_check
-        # cannot see this offset, so it lets those rows through.)
+        # Offset chosen so that base + offset <= 0 for the most-negative bases -> the fitted-domain hook (base + offset > 0) drops them, exercising the T15 narrowing
+        # path. (A params-free domain_check cannot see this offset, so it lets those rows through.)
         """Fit."""
         return {"offset": 0.8}
 
@@ -353,20 +323,17 @@ def test_refit_fitted_domain_refinement_narrows_mask():
     out = refit_transform_on_fold(transform, y, base)
     assert out is not None
     params, valid = out
-    # The fitted-domain hook keeps only rows with base + offset > 0; with the
-    # fitted offset=0.8 that drops base=-1.0 only. Compute the expected mask
-    # from the actual fitted offset.
+    # The fitted-domain hook keeps only rows with base + offset > 0; with the fitted offset=0.8 that drops base=-1.0 only. Compute the expected mask from the actual
+    # fitted offset.
     offset = float(params["offset"])
     expected = np.isfinite(base) & np.isfinite(y) & ((base + offset) > 0.0)
     np.testing.assert_array_equal(valid, expected)
-    # The fitted-domain refinement must have actually narrowed something
-    # relative to the params-free pre-fit mask, exercising the T15 path.
+    # The fitted-domain refinement must have actually narrowed something relative to the params-free pre-fit mask, exercising the T15 path.
     assert int(valid.sum()) < int((np.isfinite(base) & np.isfinite(y)).sum())
 
 
 def test_refit_threads_groups_when_fit_accepts():
-    """``groups_fold`` is passed to a grouped fit only when the fit signature
-    accepts it, and sliced to the surviving rows."""
+    """``groups_fold`` is passed to a grouped fit only when the fit signature accepts it, and sliced to the surviving rows."""
     seen: dict[str, Any] = {}
 
     def _grouped_fit(y, base, groups=None):
@@ -396,8 +363,7 @@ def test_refit_threads_groups_when_fit_accepts():
 
 
 def test_refit_groups_ignored_when_fit_rejects():
-    """A 2-arg fit (no ``groups``) never receives the kwarg even if groups are
-    supplied -- no TypeError, no leakage."""
+    """A 2-arg fit (no ``groups``) never receives the kwarg even if groups are supplied -- no TypeError, no leakage."""
     transform = _make_poly_transform()  # fit(y, base) -- no groups param
     y, base = _make_data(n=60, seed=2)
     groups = np.zeros(60, dtype=int)

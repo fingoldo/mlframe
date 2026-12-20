@@ -1,8 +1,7 @@
 """Target-type / edge-case robustness guards for the wrapper selectors.
 
-A supported target type or realistic degenerate frame must never crash a public wrapper selector with an OBSCURE
-internal traceback (numba TypingError, sklearn stratify "least populated class", LGBM 1d-array). Unsupported target
-shapes must raise a CLEAR, actionable error at fit entry instead.
+A supported target type or realistic degenerate frame must never crash a public wrapper selector with an OBSCURE internal traceback (numba TypingError, sklearn
+stratify "least populated class", LGBM 1d-array). Unsupported target shapes must raise a CLEAR, actionable error at fit entry instead.
 """
 
 from __future__ import annotations
@@ -50,8 +49,7 @@ def test_shapproxied_accepts_single_column_2d_with_hint():
 
 
 def test_hybrid_rejects_regression_target_clearly():
-    """Pre-fix a continuous target crashed inside train_test_split's stratify with an opaque message; now it must
-    raise a clear classification-only ValueError."""
+    """Pre-fix a continuous target crashed inside train_test_split's stratify with an opaque message; now it must raise a clear classification-only ValueError."""
     from mlframe.feature_selection.hybrid_selector import HybridSelector
 
     X, s0, s1 = _Xy()

@@ -1,9 +1,8 @@
 """Three contract breaks where the code and its own docstring disagreed.
 
-  * `justify_estimator(refit=False)` documents "``est`` is returned unfitted" but returned `None`, which is the
-    same value the below-threshold rejection returns. A caller branching on `if fitted_model is None: fall back
-    to random sampling` therefore abandoned ML-guided sampling on a PASSING gate, and `get_model` cached that
-    `None` as the model.
+  * `justify_estimator(refit=False)` documents "``est`` is returned unfitted" but returned `None`, which is the same value the below-threshold rejection returns.
+    A caller branching on `if fitted_model is None: fall back to random sampling` therefore abandoned ML-guided sampling on a PASSING gate, and `get_model` cached
+    that `None` as the model.
   * `EarlyStoppingWrapper.max_runtime_mins` is documented and computed into a deadline that the `staged` backend
     was never handed, so its stage sweep ran to the full budget regardless of the clock.
   * `get_models_raw_predictions(trained_models, X, Y)` never read `Y`, yet required it positionally -- inviting
@@ -71,9 +70,8 @@ class TestTheStagedBackendHonoursTheRuntimeCap:
     def test_the_deadline_reaches_the_staged_fit(self, monkeypatch):
         """A wrapper call with `max_runtime_mins` set must FORWARD it to the staged fit, not drop it.
 
-        Observed through a spy on `_fit_staged` rather than by searching `fit`'s source for the call text,
-        which broke on any harmless rewrite of that line while passing for an implementation that computed a
-        deadline and then discarded it.
+        Observed through a spy on `_fit_staged` rather than by searching `fit`'s source for the call text, which broke on any harmless rewrite of that line while
+        passing for an implementation that computed a deadline and then discarded it.
         """
         from sklearn.ensemble import GradientBoostingClassifier
 
@@ -102,8 +100,7 @@ class TestTheStagedBackendHonoursTheRuntimeCap:
         before = time.monotonic()
         EarlyStoppingWrapper(**kw, max_runtime_mins=10.0).fit(X, y)
         assert len(seen) == 1, f"_fit_staged should be called exactly once per fit, got {len(seen)} call(s)"
-        # A real, finite deadline roughly 10 minutes out -- not inf, and not a value the wrapper computed and
-        # then discarded on the way down.
+        # A real, finite deadline roughly 10 minutes out -- not inf, and not a value the wrapper computed and then discarded on the way down.
         assert np.isfinite(seen[0]), f"max_runtime_mins was set but the staged fit received {seen[0]!r}"
         assert before + 60.0 < seen[0] < before + 11 * 60.0, f"the forwarded deadline is not ~10 minutes out: {seen[0] - before:.1f}s from now"
 

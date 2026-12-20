@@ -1,8 +1,7 @@
 """Variance-aware WIN rule for the round-4 benches (audit 12-F61).
 
-A fixed ``mean delta >= +0.005`` over two seeds cannot tell a real lift from seed noise. :func:`paired_win` takes the
-per-seed deltas of a variant against its reference and calls a WIN only when the mean delta clears BOTH the fixed
-threshold and the spread of the per-seed deltas.
+A fixed ``mean delta >= +0.005`` over two seeds cannot tell a real lift from seed noise. :func:`paired_win` takes the per-seed deltas of a variant against its
+reference and calls a WIN only when the mean delta clears BOTH the fixed threshold and the spread of the per-seed deltas.
 """
 from __future__ import annotations
 

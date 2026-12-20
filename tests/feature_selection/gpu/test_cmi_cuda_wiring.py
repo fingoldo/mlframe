@@ -1,15 +1,13 @@
 """Wiring + parity gate for the batched-GPU conditional-MI cache pre-fill in the MRMR greedy loop.
 
-The batched CUDA conditional-MI kernel (``info_theory._cmi_cuda``) is bit-parity (<~1e-9) with the
-serial CPU ``conditional_mi``. The production greedy redundancy loop (``filters/evaluation.py``)
-runs inside ``@njit`` and cannot call cupy, so the win is realised by PRE-POPULATING the
+The batched CUDA conditional-MI kernel (``info_theory._cmi_cuda``) is bit-parity (<~1e-9) with the serial CPU ``conditional_mi``. The production greedy
+redundancy loop (``filters/evaluation.py``) runs inside ``@njit`` and cannot call cupy, so the win is realised by PRE-POPULATING the
 ``cached_cond_MIs`` dict (``_prefill_cond_MIs_gpu``) with batched I(X; Y | Z) values BEFORE the
 njit loop runs; the loop then hits the cache and skips the scalar path.
 
-HARD GATE (this test): MRMR's final selection + per-feature gain MUST be IDENTICAL with the GPU
-pre-fill ON vs OFF (the kernel is bit-parity, so selection cannot change). We also assert the
-pre-fill actually engages (the dispatch is called and fills cache slots), and that the dispatch
-is invoked when the pre-fill path is active vs never when it is disabled.
+HARD GATE (this test): MRMR's final selection + per-feature gain MUST be IDENTICAL with the GPU pre-fill ON vs OFF (the kernel is bit-parity, so selection
+cannot change). We also assert the pre-fill actually engages (the dispatch is called and fills cache slots), and that the dispatch is invoked when the pre-fill
+path is active vs never when it is disabled.
 
 RAM-light by mandate: n ~ 8000, p ~ 300, single process.
 """
@@ -33,9 +31,8 @@ _HAS_GPU = cupy_available()
 
 
 def _make_frame(seed: int = 20260619, n: int = 8000, p: int = 300):
-    """Planted-signal classification frame: a handful of informative columns drive a binary target,
-    the rest are noise. Small enough for the RAM budget, large enough that ``n*p`` clears the GPU
-    dispatch gate (n*p ~ 2.4M >= 1M, p >= 64)."""
+    """Planted-signal classification frame: a handful of informative columns drive a binary target, the rest are noise. Small enough for the RAM budget, large enough
+    that ``n*p`` clears the GPU dispatch gate (n*p ~ 2.4M >= 1M, p >= 64)."""
     rng = np.random.default_rng(seed)
     informative = 6
     Z = rng.normal(size=(n, informative))
@@ -60,12 +57,9 @@ def _fit_mrmr(X, y):
         use_simple_mode=False,  # MUST be off so the conditional-MI redundancy branch runs
         max_runtime_mins=None,
         verbose=0,
-        # The GPU cache pre-fill is wired into the parallel worker entry
-        # (``_evaluate_candidates_inner``), which ``screen_predictors`` uses for the
-        # redundancy loop when ``n_workers > 1`` and the feasible candidate set is large --
-        # the production regime for a wide (p~300) frame. ``n_workers=2`` keeps the RAM
-        # budget while exercising that path (threading backend -> same process, so the
-        # monkeypatch on the dispatch symbol applies).
+        # The GPU cache pre-fill is wired into the parallel worker entry (``_evaluate_candidates_inner``), which ``screen_predictors`` uses for the redundancy loop when
+        # ``n_workers > 1`` and the feasible candidate set is large -- the production regime for a wide (p~300) frame. ``n_workers=2`` keeps the RAM budget while
+        # exercising that path (threading backend -> same process, so the monkeypatch on the dispatch symbol applies).
         n_workers=2,
     )
     with warnings.catch_warnings():
@@ -162,12 +156,10 @@ def test_prefill_key_format_matches_evaluate_gain():
 
 def test_prefill_dispatches_only_cache_missing_pairs(monkeypatch):
     """Regression (wellbore-100k profile): the greedy loop calls the prefill EVERY round with the full
-    selected_vars list, but each round adds ONE new z -- the old code recomputed the WHOLE
-    (candidates x selected_vars) CMI matrix per round and discarded the already-cached values at write
-    time (4375 dispatches / ~500s of _cpu_cmi_loop, mostly redundant). The prefill must dispatch only
-    the (cand, z) pairs missing from cached_cond_MIs: a fully-cached z is skipped outright (no dispatch),
-    a partially-cached z dispatches only the missing candidate subset, and cached values are never
-    overwritten."""
+    selected_vars list, but each round adds ONE new z -- the old code recomputed the WHOLE (candidates x selected_vars) CMI matrix per round and discarded the
+    already-cached values at write time (4375 dispatches / ~500s of _cpu_cmi_loop, mostly redundant). The prefill must dispatch only the (cand, z) pairs missing
+    from cached_cond_MIs: a fully-cached z is skipped outright (no dispatch), a partially-cached z dispatches only the missing candidate subset, and cached values
+    are never overwritten."""
     from mlframe.feature_selection.filters._numba_utils import arr2str
 
     rng = np.random.default_rng(0)
@@ -212,9 +204,8 @@ def test_prefill_dispatches_only_cache_missing_pairs(monkeypatch):
 
 
 def test_prefill_no_op_when_no_gpu_keeps_cpu_path(monkeypatch):
-    """No-GPU graceful path: with the env switch ON but no CUDA device, MRMR must still fit and
-    produce a valid selection (the dispatch falls back to the exact CPU loop / pre-fill is harmless).
-    Always exercised regardless of hardware."""
+    """No-GPU graceful path: with the env switch ON but no CUDA device, MRMR must still fit and produce a valid selection (the dispatch falls back to the exact CPU
+    loop / pre-fill is harmless). Always exercised regardless of hardware."""
     if _HAS_GPU:
         pytest.skip("GPU present; CPU-fallback graceful path covered by the parity test")
     sel, _n, _w = _run(monkeypatch, gpu_on=True, count_dispatch=False)

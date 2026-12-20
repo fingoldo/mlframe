@@ -92,11 +92,9 @@ def precompute_hurst_exponent(
     if max_window <= min_window:
         return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.float64)
 
-    # Geometric ladder: log10-spaced floats cast to int. With the default windows_log_step=0.25,
-    # `min_window` is the first ladder rung exactly. For larger log_steps the first rung can be
-    # `int(10**ceil(log10(min_window) / log_step) * log_step)` which may overshoot `min_window`,
-    # leaving a small gap at the lower end - this is by design (no R/S estimate below the
-    # explicit min_window). Pass `min_window=2` and `windows_log_step <= 0.25` for full coverage.
+    # Geometric ladder: log10-spaced floats cast to int. With the default windows_log_step=0.25, `min_window` is the first ladder rung exactly. For larger log_steps
+    # the first rung can be `int(10**ceil(log10(min_window) / log_step) * log_step)` which may overshoot `min_window`, leaving a small gap at the lower end - this is
+    # by design (no R/S estimate below the explicit min_window). Pass `min_window=2` and `windows_log_step <= 0.25` for full coverage.
     raw_sizes = (10.0 ** np.arange(np.log10(min_window), np.log10(max_window), windows_log_step)).astype(np.int64)
     window_sizes = np.unique(raw_sizes)
 
@@ -140,8 +138,7 @@ def compute_hurst_exponent(
     Returns ``(H, c)`` such that ``E[R/S(n)] ~= c * n**H``.  Returns ``(nan, nan)`` when the array
     is too short or the R/S ladder is degenerate (no positive points to log-fit).
 
-    ``max_window=None`` resolves to ``len(arr) - 1`` inside the kernel; the sentinel must be an int
-    because the kernel is ``@njit`` and cannot accept ``None``.
+    ``max_window=None`` resolves to ``len(arr) - 1`` inside the kernel; the sentinel must be an int because the kernel is ``@njit`` and cannot accept ``None``.
     """
     if len(arr) < min_window:
         return np.nan, np.nan
@@ -159,9 +156,8 @@ def compute_hurst_exponent(
     window_sizes_arr = np.asarray(window_sizes, dtype=float)
     if np.any(rs_arr <= 0) or np.any(window_sizes_arr <= 0):
         return np.nan, np.nan
-    # Closed-form 2-parameter OLS for the single-regressor log-log fit ``y = h*xv + c``: the covariance
-    # normal equations give the same slope/intercept as ``np.linalg.lstsq`` without an SVD of an (M x 2)
-    # design matrix or the vstack/ones-column assembly. ~1.5x faster on the R/S ladder; matches lstsq to <1e-15.
+    # Closed-form 2-parameter OLS for the single-regressor log-log fit ``y = h*xv + c``: the covariance normal equations give the same slope/intercept as
+    # ``np.linalg.lstsq`` without an SVD of an (M x 2) design matrix or the vstack/ones-column assembly. ~1.5x faster on the R/S ladder; matches lstsq to <1e-15.
     xv = np.log10(window_sizes_arr)
     yv = np.log10(rs_arr)
     xm = xv.mean()
@@ -177,12 +173,9 @@ def compute_hurst_exponent(
 # =============================================================================
 # Rolling-window variants + sister fractal metrics (DFA, Higuchi).
 #
-# All three are O(K * N) per group when run as rolling features at
-# window size K -- naive numpy would be O(K^2 * N). The numba kernels
-# below collapse the inner per-window loop and parallelise across
-# windows via ``prange``. Sister to ``compute_hurst_rs`` which already
-# lives above; the single-window primitives expose the same surface
-# so callers can use them in either streaming or rolling mode.
+# All three are O(K * N) per group when run as rolling features at window size K -- naive numpy would be O(K^2 * N). The numba kernels below collapse the inner
+# per-window loop and parallelise across windows via ``prange``. Sister to ``compute_hurst_rs`` which already lives above; the single-window primitives expose the
+# same surface so callers can use them in either streaming or rolling mode.
 # =============================================================================
 
 
@@ -204,9 +197,8 @@ def _hurst_rs_single(x: np.ndarray) -> float:
         acc += y[i]
         z[i] = acc
     rng_v = z.max() - z.min()
-    # ddof=1 (sample std), matching compute_hurst_rs's own explicit ddof=1 convention -- x.std() (ddof=0)
-    # here previously diverged from it by ~2.6% at K=20 despite this function's docstring claiming the
-    # "same definition", a real formula split between the rolling and multi-scale Hurst feature families.
+    # ddof=1 (sample std), matching compute_hurst_rs's own explicit ddof=1 convention -- x.std() (ddof=0) here previously diverged from it by ~2.6% at K=20 despite
+    # this function's docstring claiming the "same definition", a real formula split between the rolling and multi-scale Hurst feature families.
     var = (y * y).sum() / (n - 1)
     sd = np.sqrt(var)
     scale = np.max(np.abs(x))
@@ -221,9 +213,8 @@ def _rolling_hurst_kernel(
 ) -> None:
     """Per-row R/S Hurst over a trailing K-window.
 
-    For row i >= K-1, out[i] = log(R/S(arr[i-K+1:i+1])) / log(K). For
-    rows i < K-1 the kernel leaves ``out[i]`` at the caller-supplied
-    sentinel (typically NaN); see ``rolling_hurst`` below.
+    For row i >= K-1, out[i] = log(R/S(arr[i-K+1:i+1])) / log(K). For rows i < K-1 the kernel leaves ``out[i]`` at the caller-supplied sentinel (typically NaN); see
+    ``rolling_hurst`` below.
     """
     n = arr.size
     for i in prange(K - 1, n):
@@ -234,10 +225,8 @@ def _rolling_hurst_kernel(
 def dfa_alpha(x: np.ndarray) -> float:
     """Detrended Fluctuation Analysis alpha exponent on one window.
 
-    Standard DFA-1 (linear detrend) on log-spaced subwindow sizes.
-    Returns the slope of log F(s) vs log s. alpha ~ 0.5 = white noise;
-    alpha > 0.5 = persistent (long-memory); alpha < 0.5 = anti-
-    persistent (mean-reverting).
+    Standard DFA-1 (linear detrend) on log-spaced subwindow sizes. Returns the slope of log F(s) vs log s. alpha ~ 0.5 = white noise; alpha > 0.5 = persistent
+    (long-memory); alpha < 0.5 = anti-persistent (mean-reverting).
     """
     n = x.size
     if n < 50:
@@ -301,10 +290,8 @@ def _rolling_dfa_kernel(arr: np.ndarray, K: int, out: np.ndarray) -> None:
 def higuchi_fd(x: np.ndarray, kmax: int = 8) -> float:
     """Higuchi fractal dimension on one window.
 
-    Standard impl: for each k in 1..kmax compute average curve-length
-    L_m(k) over offsets m, then fit log L(k) ~ log(1/k). The slope is
-    the fractal dimension. kmax=8 is the conventional default for
-    biomedical signals; raise for longer windows.
+    Standard impl: for each k in 1..kmax compute average curve-length L_m(k) over offsets m, then fit log L(k) ~ log(1/k). The slope is the fractal dimension.
+    kmax=8 is the conventional default for biomedical signals; raise for longer windows.
     """
     n = x.size
     if n < kmax * 4:
@@ -353,17 +340,13 @@ def _per_group_rolling(
 ) -> np.ndarray:
     """Shared per-group dispatch for the three rolling kernels above.
 
-    When ``group_ids`` is None, runs the kernel on the entire array
-    (single group). When supplied, uses
-    ``feature_engineering.grouped.iter_group_segments`` so per-group
-    boundary handling is consistent with the rest of the rolling
-    module family.
+    When ``group_ids`` is None, runs the kernel on the entire array (single group). When supplied, uses ``feature_engineering.grouped.iter_group_segments`` so
+    per-group boundary handling is consistent with the rest of the rolling module family.
     """
     arr = np.ascontiguousarray(values, dtype=np.float64)
     out = np.full(arr.size, np.nan, dtype=np.float64)
     if group_ids is None:
-        # The kernel runs on 0-filled data; a window holding a non-finite value is then reported as NaN, not as a finite
-        # value computed from the fill (audit 24-F34).
+        # The kernel runs on 0-filled data; a window holding a non-finite value is then reported as NaN, not as a finite value computed from the fill (audit 24-F34).
         arr_finite = np.where(np.isfinite(arr), arr, 0.0)
         kernel(arr_finite, *kernel_args, out)
         _nan_windows_with_nonfinite(arr, out, window_K)
@@ -405,11 +388,8 @@ def rolling_hurst(
 ) -> np.ndarray:
     """Rolling R/S Hurst exponent inside trailing K-windows per group.
 
-    Per-row output: log(R/S(window)) / log(K). Equivalent to a single-
-    scale R/S Hurst (no log-log fit across scales; one scale = K).
-    For multi-scale estimation, call ``compute_hurst_exponent`` on
-    each window's full range; the rolling variant trades scale-
-    diversity for speed.
+    Per-row output: log(R/S(window)) / log(K). Equivalent to a single-scale R/S Hurst (no log-log fit across scales; one scale = K). For multi-scale estimation,
+    call ``compute_hurst_exponent`` on each window's full range; the rolling variant trades scale-diversity for speed.
 
     ``window_K >= 20`` enforced (R/S is unstable on tiny windows).
     """
@@ -426,9 +406,8 @@ def rolling_dfa_alpha(
 ) -> np.ndarray:
     """Rolling DFA-1 alpha exponent inside trailing K-windows per group.
 
-    ``window_K >= 50`` enforced; DFA needs at least a few log-spaced
-    subwindow sizes to fit the F(s) vs s slope. ``50`` admits
-    [10, 20] subwindow scales (n // 2 = 25 limit).
+    ``window_K >= 50`` enforced; DFA needs at least a few log-spaced subwindow sizes to fit the F(s) vs s slope. ``50`` admits [10, 20] subwindow scales (n // 2 =
+    25 limit).
     """
     if window_K < 50:
         raise ValueError(f"window_K must be >= 50 for DFA, got {window_K}")
@@ -444,8 +423,7 @@ def rolling_higuchi_fd(
 ) -> np.ndarray:
     """Rolling Higuchi fractal dimension inside trailing K-windows per group.
 
-    ``window_K >= kmax * 4`` enforced; below that the L(k) fit has
-    fewer than 2 valid points and the kernel returns NaN.
+    ``window_K >= kmax * 4`` enforced; below that the L(k) fit has fewer than 2 valid points and the kernel returns NaN.
     """
     if window_K < kmax * 4:
         raise ValueError(f"window_K must be >= kmax*4 ({kmax * 4}) for Higuchi, got {window_K}")
@@ -461,16 +439,11 @@ def multi_scale_hurst(
 ) -> tuple:
     """Hurst exponent on disjoint scale ranges (short / mid / long).
 
-    Reuses ``precompute_hurst_exponent`` for the R/S ladder, then fits
-    log-log H separately on scale segments ``(min_window, breaks[0])``,
-    ``(breaks[0], breaks[1])``, ``(breaks[1], n-1)``. Returns
-    ``(H_short, H_mid, H_long, c_short, c_mid, c_long)``; NaN where a
-    segment has fewer than 2 ladder rungs.
+    Reuses ``precompute_hurst_exponent`` for the R/S ladder, then fits log-log H separately on scale segments ``(min_window, breaks[0])``, ``(breaks[0],
+    breaks[1])``, ``(breaks[1], n-1)``. Returns ``(H_short, H_mid, H_long, c_short, c_mid, c_long)``; NaN where a segment has fewer than 2 ladder rungs.
 
-    Use case: regime detection across multiple time horizons (intraday
-    vs daily vs weekly memory in finance; alpha-vs-gamma in EEG).
-    Single primitive replaces 3 separate `compute_hurst_exponent` calls
-    with disjoint min/max windows.
+    Use case: regime detection across multiple time horizons (intraday vs daily vs weekly memory in finance; alpha-vs-gamma in EEG). Single primitive replaces 3
+    separate `compute_hurst_exponent` calls with disjoint min/max windows.
     """
     arr = np.asarray(arr, dtype=np.float64)
     if arr.size < min_window:
@@ -512,14 +485,10 @@ def multi_scale_hurst(
 def dfa_alpha2_quadratic(x: np.ndarray) -> float:
     """DFA-2 (quadratic detrending) alpha exponent on one window.
 
-    Same algorithm as ``dfa_alpha`` but each sub-segment is detrended
-    by a quadratic fit (not linear). DFA-1 misattributes polynomial
-    trends as long-range correlation, inflating alpha; DFA-2 removes
-    that bias. The ratio DFA-2 / DFA-1 is itself a feature that
-    detects whether long-memory is real vs a smooth trend.
+    Same algorithm as ``dfa_alpha`` but each sub-segment is detrended by a quadratic fit (not linear). DFA-1 misattributes polynomial trends as long-range
+    correlation, inflating alpha; DFA-2 removes that bias. The ratio DFA-2 / DFA-1 is itself a feature that detects whether long-memory is real vs a smooth trend.
 
-    Use case: climate / battery decay / HRV signals with trend +
-    curvature where DFA-1 is biased.
+    Use case: climate / battery decay / HRV signals with trend + curvature where DFA-1 is biased.
     """
     n = x.size
     if n < 50:
@@ -689,18 +658,14 @@ def multifractal_dfa(
 ) -> np.ndarray:
     """Multifractal DFA: emit H(q) for each q in ``q_values``.
 
-    Standard DFA collapses the H(q) spectrum into one scalar (q=2).
-    Multifractal DFA varies q over [-5, 5] to expose the singularity
-    spectrum. ``q_values`` typically ``[-5, -3, -1, 2, 3, 5]`` (omit
-    q=0 — needs separate log-form handling). Returns shape
-    ``(len(q_values),)`` Hurst exponents.
+    Standard DFA collapses the H(q) spectrum into one scalar (q=2). Multifractal DFA varies q over [-5, 5] to expose the singularity spectrum. ``q_values``
+    typically ``[-5, -3, -1, 2, 3, 5]`` (omit q=0 — needs separate log-form handling). Returns shape ``(len(q_values),)`` Hurst exponents.
 
     Derived features (compute outside this kernel):
     * ``mfdfa_width = max(H) - min(H)`` — multifractality strength
     * ``mfdfa_asymmetry = (H_neg_q + H_pos_q - 2*H_q2) / mfdfa_width``
 
-    Use case: finance (vol clustering, regime), turbulence, EEG
-    seizure-onset, HRV classification.
+    Use case: finance (vol clustering, regime), turbulence, EEG seizure-onset, HRV classification.
     """
     n = x.size
     out = np.full(q_values.size, np.nan)

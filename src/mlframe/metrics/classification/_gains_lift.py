@@ -3,17 +3,13 @@
 The scoring-and-curves lecture (Дьяконов 2020) covers, beyond ROC/PR/AUC/KS (already in mlframe),
 the single-population ranking-evaluation curves used for marketing / targeting decisions:
 
-- **Cumulative gains curve** (aka CAP / Lorenz curve, slides 36-51): sort objects by score descending;
-  the x-axis is the fraction of the population targeted (``PR = (TP+FP)/m``) and the y-axis is the
-  fraction of positives captured (``gain = TPR``). "If we call the top 20%, what share of responders
-  do we reach?"
+- **Cumulative gains curve** (aka CAP / Lorenz curve, slides 36-51): sort objects by score descending; the x-axis is the fraction of the population targeted
+  (``PR = (TP+FP)/m``) and the y-axis is the fraction of positives captured (``gain = TPR``). "If we call the top 20%, what share of responders do we reach?"
 - **Lift curve** (slides 53-54): ``lift = gain / fraction_targeted`` -- how many times better than random
   targeting the top-k is. Tends to 1 as the whole population is targeted.
-- **Gains table** (slide 58, the decile "Gains Table"): per-decile cumulative captured-% and lift, the
-  table a business reads to pick how deep to call.
-- **exploss** (slides 19-22): a proper scoring rule ``y·sqrt((1-a)/a) + (1-y)·sqrt(a/(1-a))`` whose
-  per-object minimizer is the true probability (like log-loss / Brier); the boosting exponential loss
-  written on the probability scale.
+- **Gains table** (slide 58, the decile "Gains Table"): per-decile cumulative captured-% and lift, the table a business reads to pick how deep to call.
+- **exploss** (slides 19-22): a proper scoring rule ``y·sqrt((1-a)/a) + (1-y)·sqrt(a/(1-a))`` whose per-object minimizer is the true probability (like log-loss
+  / Brier); the boosting exponential loss written on the probability scale.
 
 These differ from mlframe's per-group LTR lift (`metrics.ranking`) -- here it is one population, binary y.
 """
@@ -55,9 +51,8 @@ def _sorted_cumulative(y_true: np.ndarray, y_score: np.ndarray):
 def cumulative_gains_curve(y_true: np.ndarray, y_score: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Cumulative gains (CAP) curve. Returns ``(fraction_targeted, gain)`` arrays, both starting at 0.
 
-    ``fraction_targeted[i]`` = share of the population in the top-i by score; ``gain[i]`` = share of all
-    positives captured there. The diagonal is random targeting; a perfect model rises to 1 by the
-    positive-prevalence fraction.
+    ``fraction_targeted[i]`` = share of the population in the top-i by score; ``gain[i]`` = share of all positives captured there. The diagonal is random targeting;
+    a perfect model rises to 1 by the positive-prevalence fraction.
     """
     n, cum_pos, total_pos = _sorted_cumulative(y_true, y_score)
     if n == 0 or total_pos == 0:

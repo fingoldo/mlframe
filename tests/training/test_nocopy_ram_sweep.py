@@ -1,10 +1,8 @@
 """Regression tests for the 100GB-no-copy rule (CLAUDE.md "Memory / RAM constraints").
 
-Each site below used a deep ``df.copy()`` purely as a mutate-and-restore guard for a per-column
-cast/fill of a FEW columns. A deep copy clones the (large) untouched columns too -> OOM on a 100+ GB
-frame. The fix is ``copy(deep=False)``: untouched column buffers are SHARED with the caller frame and
-full-column reassignment never writes back into it. These tests fail on the pre-fix deep-copy code
-(``np.shares_memory`` is False after a deep copy) and pass after.
+Each site below used a deep ``df.copy()`` purely as a mutate-and-restore guard for a per-column cast/fill of a FEW columns. A deep copy clones the (large)
+untouched columns too -> OOM on a 100+ GB frame. The fix is ``copy(deep=False)``: untouched column buffers are SHARED with the caller frame and full-column
+reassignment never writes back into it. These tests fail on the pre-fix deep-copy code (``np.shares_memory`` is False after a deep copy) and pass after.
 """
 
 from __future__ import annotations

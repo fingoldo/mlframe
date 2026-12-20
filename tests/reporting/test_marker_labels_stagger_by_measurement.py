@@ -1,10 +1,8 @@
 """Alternating vline/vspan labels by INDEX fixes a pair and does nothing for three.
 
-Rows 0, 1, 0 puts the first and third of three change points a few pixels apart straight back on top of
-each other, which is exactly the threshold-sweep panel this staggering exists for (F1-optimal,
-Youden-optimal and cost-optimal thresholds routinely land within a percent of each other). And measuring
-the labels against the range of the MARKERS rather than of the axis made three points spanning 2% of a
-unit axis look as though each had the whole panel to itself.
+Rows 0, 1, 0 puts the first and third of three change points a few pixels apart straight back on top of each other, which is exactly the threshold-sweep panel
+this staggering exists for (F1-optimal, Youden-optimal and cost-optimal thresholds routinely land within a percent of each other). And measuring the labels
+against the range of the MARKERS rather than of the axis made three points spanning 2% of a unit axis look as though each had the whole panel to itself.
 """
 
 from __future__ import annotations

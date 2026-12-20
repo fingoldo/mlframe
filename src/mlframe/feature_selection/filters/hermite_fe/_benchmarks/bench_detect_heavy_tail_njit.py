@@ -1,10 +1,9 @@
 """Isolation microbench: _detect_heavy_tail numpy vs njit.
 
-The predicate is called per-column many times inside the FE preprocess/warp search loop (10098 calls / 11.0s cumtime in
-the MRMR scene profile, iter49). The numpy body walks the finite subset several times: isfinite-filter, median (sort),
-MAD median (second sort), abs-dev recompute, threshold count, masked max + masked min. An njit single-pass kernel fuses
-the dev pass + masked reductions and keeps the two medians (unavoidable sorts) inside one compiled frame, removing the
-Python-level temporaries (boolean masks, intermediate float64 arrays) the numpy path allocates each call.
+The predicate is called per-column many times inside the FE preprocess/warp search loop (10098 calls / 11.0s cumtime in the MRMR scene profile, iter49). The
+numpy body walks the finite subset several times: isfinite-filter, median (sort), MAD median (second sort), abs-dev recompute, threshold count, masked max +
+masked min. An njit single-pass kernel fuses the dev pass + masked reductions and keeps the two medians (unavoidable sorts) inside one compiled frame, removing
+the Python-level temporaries (boolean masks, intermediate float64 arrays) the numpy path allocates each call.
 
 Run: PYTHONPATH=<worktree>/src python bench_detect_heavy_tail_njit.py
 """

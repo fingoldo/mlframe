@@ -3,10 +3,9 @@
 Lifted out of the suite body (at its length ceiling) so the loop can grow the per-target row handling that targets with
 missing labels need without touching it again.
 
-The unsupervised pre-screen runs here, once, before any target. It used to run inside the first target's
-``_train_one_target``, which sits inside ``target_scoped_frames``: on a suite with per-target supervised columns the
-scope restored the pre-screen frames on exit while ``_pre_screen_done`` stayed latched, so every later target trained
-on the columns the screen had dropped.
+The unsupervised pre-screen runs here, once, before any target. It used to run inside the first target's ``_train_one_target``, which sits inside
+``target_scoped_frames``: on a suite with per-target supervised columns the scope restored the pre-screen frames on exit while ``_pre_screen_done`` stayed
+latched, so every later target trained on the columns the screen had dropped.
 
 A target with missing labels (``target_null_policy="drop_rows"``) trains inside ``target_row_scope``: the context is
 narrowed to its labelled rows and restored afterwards. A fully labelled target runs exactly as before.
@@ -30,9 +29,8 @@ from ._target_row_scope import target_row_scope
 def _training_order(ctx: Any, target_by_type: dict, metadata: dict) -> "tuple[list, dict]":
     """The targets to train as ``[(rows, [(type, name, values, working), ...]), ...]``, and the original key order.
 
-    Fully labelled targets come first, in their original order, under ``rows=None``. Targets with missing labels follow,
-    one group per distinct set of rows (largest labelled train first, original order inside), so a group's frames are
-    narrowed once for all of its targets. Targets the per-split thresholds skip are left out.
+    Fully labelled targets come first, in their original order, under ``rows=None``. Targets with missing labels follow, one group per distinct set of rows (largest
+    labelled train first, original order inside), so a group's frames are narrowed once for all of its targets. Targets the per-split thresholds skip are left out.
     """
     plain: list = []
     groups: dict = {}
@@ -73,8 +71,7 @@ def _restore_key_order(per_type: dict, original_order: dict) -> None:
 def train_every_target(ctx: Any, target_by_type: dict, metadata: dict, pr: Any) -> None:
     """Train every (target type, target) pair in ``target_by_type`` through ``pr._train_one_target``.
 
-    ``pr`` is the ``_phase_runners`` module, passed in rather than imported so the tests that patch
-    ``pr._train_one_target`` keep patching the call this loop makes.
+    ``pr`` is the ``_phase_runners`` module, passed in rather than imported so the tests that patch ``pr._train_one_target`` keep patching the call this loop makes.
     """
     _maybe_run_unsupervised_pre_screen(ctx, None)
     order, original_order = _training_order(ctx, target_by_type, metadata)

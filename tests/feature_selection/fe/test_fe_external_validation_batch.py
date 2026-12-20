@@ -1,18 +1,11 @@
-"""Bit-identity test for the BATCHED external-validation MI sweep in
-``check_prospective_fe_pairs`` (2026-06-07 perf optimization).
+"""Bit-identity test for the BATCHED external-validation MI sweep in ``check_prospective_fe_pairs`` (2026-06-07 perf optimization).
 
-The external-validation tie-break computes, per leader config,
-``best_valid_mi = max over (external_factor x binary_func) of
-mi_direct(discretize_array(binary_func(param_a, param_b)))``. The optimization
-replaces that per-candidate ``discretize_array`` + ``mi_direct`` double loop
-(the dominant serial FE hotspot at wide p) with ONE
-``discretize_2d_quantile_batch`` + ONE ``_dispatch_batch_mi_with_noise_gate``,
-then a ``max``. This test asserts the batched ``best_valid_mi`` is BIT-IDENTICAL
-to the per-candidate reduction on the default FE path (``parallelism='outer'``,
-``n_workers=1``, ``base_seed=0``, ``npermutations < 32`` -> CPU ``parallel_mi_prange``),
-including on candidate columns carrying NaN/inf (from div-by-zero / log of
-negatives / overflow), which the per-candidate ``discretize_array`` bins via
-NaN-ignoring ``np.nanpercentile`` + ``searchsorted`` exactly as the batch does.
+The external-validation tie-break computes, per leader config, ``best_valid_mi = max over (external_factor x binary_func) of
+mi_direct(discretize_array(binary_func(param_a, param_b)))``. The optimization replaces that per-candidate ``discretize_array`` + ``mi_direct`` double loop (the
+dominant serial FE hotspot at wide p) with ONE ``discretize_2d_quantile_batch`` + ONE ``_dispatch_batch_mi_with_noise_gate``, then a ``max``. This test asserts
+the batched ``best_valid_mi`` is BIT-IDENTICAL to the per-candidate reduction on the default FE path (``parallelism='outer'``, ``n_workers=1``, ``base_seed=0``,
+``npermutations < 32`` -> CPU ``parallel_mi_prange``), including on candidate columns carrying NaN/inf (from div-by-zero / log of negatives / overflow), which
+the per-candidate ``discretize_array`` bins via NaN-ignoring ``np.nanpercentile`` + ``searchsorted`` exactly as the batch does.
 """
 
 from __future__ import annotations
@@ -54,8 +47,7 @@ def _make_y(n, n_classes, seed):
 def _candidate_columns(n, K, seed):
     """K raw float candidate columns mimicking ``binary_func(param_a, param_b)``
     outputs: includes div-by-zero (inf), log-of-negative (nan), overflow, and
-    plain informative/noise columns -- the exact value pathologies the FE
-    external-validation sweep feeds into discretize_array."""
+    plain informative/noise columns -- the exact value pathologies the FE external-validation sweep feeds into discretize_array."""
     rng = np.random.default_rng(seed)
     a = rng.standard_normal((n, 1)).astype(np.float32)
     cols = []
@@ -146,17 +138,15 @@ def test_external_validation_batch_bit_identical(n, K, nbins, npermutations, min
         npermutations,
         float(min_nonzero_confidence),
     )
-    # EXACT equality -- the external-validation MI feeds the secondary tie-break,
-    # so any drift can change which engineered form MRMR keeps.
+    # EXACT equality -- the external-validation MI feeds the secondary tie-break, so any drift can change which engineered form MRMR keeps.
     assert (
         got == ref
     ), f"batched best_valid_mi != per-candidate: n={n} K={K} nbins={nbins} nperm={npermutations} mnc={min_nonzero_confidence}: got={got!r} ref={ref!r}"
 
 
 def test_external_validation_batch_handles_nan_inf_columns():
-    """Columns that are entirely inf/nan after a bin_func must bin + score
-    identically in both paths (no nan_to_num is applied -- nanpercentile ignores
-    NaN, searchsorted routes NaN to the rightmost bin, identically per-column)."""
+    """Columns that are entirely inf/nan after a bin_func must bin + score identically in both paths (no nan_to_num is applied -- nanpercentile ignores NaN,
+    searchsorted routes NaN to the rightmost bin, identically per-column)."""
     n = 400
     classes_y, freqs_y = _make_y(n, n_classes=2, seed=11)
     classes_y_safe = classes_y.copy()
@@ -175,10 +165,8 @@ def test_external_validation_batch_handles_nan_inf_columns():
 
 
 # ---------------------------------------------------------------------------
-# njit per-column searchsorted in discretize_2d_quantile_batch (2026-06-07).
-# Must be byte-identical to the per-column ``discretize_array(method='quantile')``
-# the FE pair-search historically called, including NaN/inf -> rightmost bin and
-# float32 vs float64 buffer dtypes (the chunk path feeds float32, ext-val float64).
+# njit per-column searchsorted in discretize_2d_quantile_batch (2026-06-07). Must be byte-identical to the per-column ``discretize_array(method='quantile')`` the
+# FE pair-search historically called, including NaN/inf -> rightmost bin and float32 vs float64 buffer dtypes (the chunk path feeds float32, ext-val float64).
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("n,K,nbins", [(200, 7, 5), (500, 33, 10), (1000, 16, 8), (300, 4, 3)])
 @pytest.mark.parametrize("buf_dtype", [np.float32, np.float64])
@@ -215,19 +203,14 @@ def test_discretize_2d_quantile_batch_constant_and_tie_columns():
 
 def test_discretize_2d_quantile_batch_no_full_buffer_float64_copy(monkeypatch):
     """REGRESSION (2026-06-07): the njit-searchsorted optimisation must NOT upcast the
-    full-width float32 FE buffer to a float64 copy. The original optimisation did
-    ``arr_c = np.ascontiguousarray(arr2d, dtype=np.float64)`` which DOUBLED a multi-GB
-    float32 buffer into float64 and OOM-crashed ``MRMR.fit`` on the wide canonical
-    fixture (20000 x ~19000 cols -> 2.9 GiB float64 alloc on top of numpy.percentile's
-    own copy). The fix passes ``arr2d`` at its native float32 dtype to the kernel (numba
-    promotes per-element against the float64 edges, byte-identically). This test pins
-    that contract: discretising a float32 buffer must never request a float64-dtyped
-    ``ascontiguousarray`` of an array as large as the buffer.
+    full-width float32 FE buffer to a float64 copy. The original optimisation did ``arr_c = np.ascontiguousarray(arr2d, dtype=np.float64)`` which DOUBLED a multi-GB
+    float32 buffer into float64 and OOM-crashed ``MRMR.fit`` on the wide canonical fixture (20000 x ~19000 cols -> 2.9 GiB float64 alloc on top of
+    numpy.percentile's own copy). The fix passes ``arr2d`` at its native float32 dtype to the kernel (numba promotes per-element against the float64 edges,
+    byte-identically). This test pins that contract: discretising a float32 buffer must never request a float64-dtyped ``ascontiguousarray`` of an array as large as
+    the buffer.
 
-    We spy on ``np.ascontiguousarray`` inside the discretization module: a float64 cast
-    of an array with >= n_rows*n_cols elements is the forbidden full-buffer upcast. (The
-    small ``edges[1:-1]`` float64 contiguity call is allowed -- it is (n_bins-1) x n_cols,
-    far smaller than the buffer.)
+    We spy on ``np.ascontiguousarray`` inside the discretization module: a float64 cast of an array with >= n_rows*n_cols elements is the forbidden full-buffer
+    upcast. (The small ``edges[1:-1]`` float64 contiguity call is allowed -- it is (n_bins-1) x n_cols, far smaller than the buffer.)
     """
     import mlframe.feature_selection.filters.discretization as _disc_mod
 
@@ -262,11 +245,9 @@ def test_discretize_2d_quantile_batch_no_full_buffer_float64_copy(monkeypatch):
 
 # ---------------------------------------------------------------------------
 # njit external-validation candidate materialisation (_materialise_extval_njit):
-# ALL (external_factor x bin_func) columns in one nogil kernel. Must produce the
-# DISCRETISED codes identical to the numpy bin_funcs the per-candidate path used
-# (raw float64, no nan_to_num) -- signed-zero / last-bit raw differences are
-# allowed only insofar as they vanish under discretisation, so we compare the
-# CODES (what actually feeds MI), the contract that matters for selection.
+# ALL (external_factor x bin_func) columns in one nogil kernel. Must produce the DISCRETISED codes identical to the numpy bin_funcs the per-candidate path used
+# (raw float64, no nan_to_num) -- signed-zero / last-bit raw differences are allowed only insofar as they vanish under discretisation, so we compare the CODES
+# (what actually feeds MI), the contract that matters for selection.
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("n,n_ext", [(200, 5), (500, 12), (800, 3)])
 @pytest.mark.parametrize("a_dtype", [np.float32, np.float64])
@@ -295,8 +276,7 @@ def test_materialise_extval_njit_codes_match_numpy(n, n_ext, a_dtype):
                 ref[:, col] = fn(param_a, pb_mat[:, e])
                 col += 1
 
-    # Compare DISCRETISED codes (the MI-relevant contract). Quantile binning of
-    # the two raw buffers must be byte-identical.
+    # Compare DISCRETISED codes (the MI-relevant contract). Quantile binning of the two raw buffers must be byte-identical.
     got_codes = discretize_2d_quantile_batch(out, n_bins=10, dtype=np.int32)
     ref_codes = discretize_2d_quantile_batch(ref, n_bins=10, dtype=np.int32)
     assert np.array_equal(got_codes, ref_codes), (
@@ -306,11 +286,9 @@ def test_materialise_extval_njit_codes_match_numpy(n, n_ext, a_dtype):
 
 
 # ---------------------------------------------------------------------------
-# OPT4 (2026-06-07): _quantile_edges_2d_njit replaces np.percentile(axis=0) in
-# discretize_2d_quantile_batch (the FE sweep's dominant numpy hotspot: ndarray.partition
-# = ~20% of fit, re-partitioning the whole buffer once per quantile). Must be BIT-IDENTICAL
-# to np.percentile(method='linear') for BOTH float32 and float64 (numpy sorts in the array
-# dtype but lerps in float64), across ties / constant / heavy-tail columns and any nbins.
+# OPT4 (2026-06-07): _quantile_edges_2d_njit replaces np.percentile(axis=0) in discretize_2d_quantile_batch (the FE sweep's dominant numpy hotspot:
+# ndarray.partition = ~20% of fit, re-partitioning the whole buffer once per quantile). Must be BIT-IDENTICAL to np.percentile(method='linear') for BOTH float32
+# and float64 (numpy sorts in the array dtype but lerps in float64), across ties / constant / heavy-tail columns and any nbins.
 # ---------------------------------------------------------------------------
 from mlframe.feature_selection.filters.discretization import _quantile_edges_2d_njit
 

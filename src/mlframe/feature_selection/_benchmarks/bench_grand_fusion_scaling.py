@@ -1,8 +1,7 @@
 """Grand-fusion (GPU gen+discretize+noise-gate) vs the PRODUCTION CPU dispatch -- crossover bench.
 
-HONEST baseline: the CPU side is ``_dispatch_batch_mi_with_noise_gate`` itself (NOT a forced permutation
-loop), so its analytic large-n shortcut is active -- i.e. exactly what production runs. Default
-``fe_npermutations=3``. Measures the per-pair candidate-MI step (one operand pair's 384 unary x binary
+HONEST baseline: the CPU side is ``_dispatch_batch_mi_with_noise_gate`` itself (NOT a forced permutation loop), so its analytic large-n shortcut is active --
+i.e. exactly what production runs. Default ``fe_npermutations=3``. Measures the per-pair candidate-MI step (one operand pair's 384 unary x binary
 combos: generate -> discretize -> noise-gated MI) and asserts the SAME winning candidate is chosen.
 
 Measured (GTX 1050 Ti, 2026-06-20), argmax preserved at every n:

@@ -1,10 +1,8 @@
 """Regression: ``FeatureTypesConfig.datetime_methods`` lets the user pick
-which datetime decomposition columns are emitted. Pre-fix the set was
-hardcoded to {day, weekday, month, hour} and no override surface existed.
+which datetime decomposition columns are emitted. Pre-fix the set was hardcoded to {day, weekday, month, hour} and no override surface existed.
 
-Per the richness-first policy the default keeps backward-compat (same
-four columns) BUT new methods (year / dayofyear / minute / second /
-is_weekend) become available via the config.
+Per the richness-first policy the default keeps backward-compat (same four columns) BUT new methods (year / dayofyear / minute / second / is_weekend) become
+available via the config.
 """
 
 from __future__ import annotations
@@ -16,8 +14,7 @@ import pytest
 
 
 def test_feature_types_config_accepts_datetime_methods():
-    """The field must exist on FeatureTypesConfig (extra='forbid' would
-    otherwise reject construction)."""
+    """The field must exist on FeatureTypesConfig (extra='forbid' would otherwise reject construction)."""
     from mlframe.training.configs import FeatureTypesConfig
 
     cfg = FeatureTypesConfig(datetime_methods={"year", "ordinal_day"})
@@ -29,8 +26,7 @@ def test_feature_types_config_default_keeps_backcompat():
     from mlframe.training.configs import FeatureTypesConfig
 
     cfg = FeatureTypesConfig()
-    # New methods should be available as a strict superset; default at
-    # least includes the legacy four.
+    # New methods should be available as a strict superset; default at least includes the legacy four.
     default = cfg.datetime_methods
     assert {"day", "weekday", "month", "hour"}.issubset(default), f"backward-compat broken: default datetime_methods = {default}"
 
@@ -38,12 +34,10 @@ def test_feature_types_config_default_keeps_backcompat():
 @pytest.mark.parametrize("backend", ["polars", "pandas"])
 def test_suite_dt_method_widths_do_not_truncate_day_of_year(backend):
     """Regression: the fit-pipeline phase built ``{method: int8}`` for every method except
-    ``year``, silently truncating ``day_of_year`` (1..366) -- pandas wrapped 305 -> 49 (mod 256),
-    polars strict-cast crashed mid-pipeline. The phase now sources per-method widths from the
-    canonical ``_DEFAULT_DATE_METHODS`` (int16 fallback), so wide date fields survive intact.
+    ``year``, silently truncating ``day_of_year`` (1..366) -- pandas wrapped 305 -> 49 (mod 256), polars strict-cast crashed mid-pipeline. The phase now sources
+    per-method widths from the canonical ``_DEFAULT_DATE_METHODS`` (int16 fallback), so wide date fields survive intact.
 
-    This reconstructs the phase's exact dtype-map expression and exercises the real
-    ``create_date_features`` so a revert to a flat int8 map re-breaks the test.
+    This reconstructs the phase's exact dtype-map expression and exercises the real ``create_date_features`` so a revert to a flat int8 map re-breaks the test.
     """
     from mlframe.feature_engineering.basic import create_date_features, _DEFAULT_DATE_METHODS
 
@@ -65,8 +59,7 @@ def test_suite_dt_method_widths_do_not_truncate_day_of_year(backend):
 
 
 def test_create_date_features_emits_year_and_dayofyear_when_requested():
-    """End-to-end: pass a config that asks for year+dayofyear, verify the
-    resulting frame has those columns."""
+    """End-to-end: pass a config that asks for year+dayofyear, verify the resulting frame has those columns."""
     from mlframe.feature_engineering.basic import create_date_features
 
     df = pl.DataFrame(

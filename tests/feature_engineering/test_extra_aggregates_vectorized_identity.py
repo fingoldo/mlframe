@@ -2,9 +2,8 @@
 
 The softmax-weight recompute, ``y_skew`` and ``x_centroid_dist`` were per-query Python loops; they are now fixed-k batched gather + einsum/broadcast reductions
 (5-10x faster at n_queries up to 100k, called once per head per fold in the row-attention OOF loop). einsum reorders the float32 reduction, so the contract is
-<=1 float32 ULP, not bit-identical. ``y_iqr`` is now also batched (one axis argsort + take_along_axis + cumsum, then a fused njit interp kernel); its tie ordering
-can differ from the per-row argsort by <=1 ULP. The degenerate-softmax uniform-1/k fallback
-must be preserved on non-finite logits.
+<=1 float32 ULP, not bit-identical. ``y_iqr`` is now also batched (one axis argsort + take_along_axis + cumsum, then a fused njit interp kernel); its tie
+ordering can differ from the per-row argsort by <=1 ULP. The degenerate-softmax uniform-1/k fallback must be preserved on non-finite logits.
 """
 
 from __future__ import annotations

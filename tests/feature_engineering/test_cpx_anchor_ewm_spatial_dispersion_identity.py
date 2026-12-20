@@ -1,18 +1,13 @@
 """Identity-pin regression tests for two algorithmic-complexity optimizations.
 
-CPX2 -- ``anchor.anchor_ewm_features``: O(A^2)-per-segment decayed-sum replaced
-by an O(1)-per-step EWMA recurrence (running accumulators). Output must stay
+CPX2 -- ``anchor.anchor_ewm_features``: O(A^2)-per-segment decayed-sum replaced by an O(1)-per-step EWMA recurrence (running accumulators). Output must stay
 bit-identical up to FP reduction-order (~1e-9).
 
-CPX6 -- ``spatial.knn_label_dispersion_features``: per-query np.bincount /
-np.unique Python loop replaced by dense label codes + np.add.at over an
-(n_q, k) count matrix. Output must stay bit-identical (~1e-9).
+CPX6 -- ``spatial.knn_label_dispersion_features``: per-query np.bincount / np.unique Python loop replaced by dense label codes + np.add.at over an (n_q, k)
+count matrix. Output must stay bit-identical (~1e-9).
 
-Each test pins the NEW output against an independent reference computation of
-the SAME math (not the production code), so it fails if the optimization ever
-regresses to wrong numbers. The benches in
-``src/mlframe/feature_engineering/_benchmarks/`` additionally A/B against the
-real ``git show HEAD`` baseline.
+Each test pins the NEW output against an independent reference computation of the SAME math (not the production code), so it fails if the optimization ever
+regresses to wrong numbers. The benches in ``src/mlframe/feature_engineering/_benchmarks/`` additionally A/B against the real ``git show HEAD`` baseline.
 """
 
 from __future__ import annotations
@@ -61,7 +56,7 @@ def test_cpx2_anchor_ewm_identity(half_life):
     is_anchor = rng.random(n) < 0.2
     label = np.where(is_anchor, np.cumsum(rng.standard_normal(n)) * 0.05, np.nan)
 
-    out = anchor_ewm_features(label, is_anchor, half_life_rows=half_life)
+    out = anchor_ewm_features(label, is_anchor, half_life_rows=half_life, strictly_past=False)
     val_key = f"ewm_anchor_value_H{int(half_life)}"
     slope_key = f"ewm_anchor_slope_H{int(half_life)}"
     ref_val, ref_slope = _ewm_reference(label, is_anchor, half_life)
@@ -80,7 +75,7 @@ def test_cpx2_anchor_ewm_grouped_identity():
     label = np.where(is_anchor, rng.standard_normal(n), np.nan)
     gids = np.sort(rng.integers(0, 8, size=n))
 
-    out = anchor_ewm_features(label, is_anchor, gids, half_life_rows=20.0)
+    out = anchor_ewm_features(label, is_anchor, gids, half_life_rows=20.0, strictly_past=False)
     # Compute the per-group reference independently.
     val_ref = np.full(n, np.nan)
     slope_ref = np.full(n, np.nan)

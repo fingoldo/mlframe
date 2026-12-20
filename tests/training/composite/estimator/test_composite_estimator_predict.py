@@ -1,9 +1,7 @@
 """Regression sensors for the 2026-06-10 composite-estimator predict audit.
 
-- E1 (P0): multi-base domain-violation fallback crashed -- np.where broadcast
-  a (n,) row mask against the (n,K) base matrix (ValueError for K>=2).
-- E3: predict_quantile crashed for every requires_base=False (unary)
-  transform because it extracted a base column unconditionally.
+- E1 (P0): multi-base domain-violation fallback crashed -- np.where broadcast a (n,) row mask against the (n,K) base matrix (ValueError for K>=2).
+- E3: predict_quantile crashed for every requires_base=False (unary) transform because it extracted a base column unconditionally.
 """
 
 from __future__ import annotations

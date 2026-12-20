@@ -1,23 +1,16 @@
 """
-Tests for the phase-B provider registry + lifecycle (round-3 R2-2,
-chaos C3, C5, C18, C22; perf F1).
+Tests for the phase-B provider registry + lifecycle (round-3 R2-2, chaos C3, C5, C18, C22; perf F1).
 
 Coverage:
-  * ``acquire_provider`` context manager: load on first acquire, drop
-    on last release (when not in LRU strong-keep tier).
-  * Reference counting: A.acquire / B.acquire / A.release / B.release
-    -> load 1x, unload 1x only on final release. (round-3 chaos C22)
-  * Concurrent acquire (TOCTOU race): two threads on same signature
-    load the provider exactly once. (round-3 R2-2)
-  * LRU strong-keep tier: keep_n_providers=2 holds two recent
-    providers across release-zero, evicts oldest on third.
+  * ``acquire_provider`` context manager: load on first acquire, drop on last release (when not in LRU strong-keep tier).
+  * Reference counting: A.acquire / B.acquire / A.release / B.release -> load 1x, unload 1x only on final release. (round-3 chaos C22)
+  * Concurrent acquire (TOCTOU race): two threads on same signature load the provider exactly once. (round-3 R2-2)
+  * LRU strong-keep tier: keep_n_providers=2 holds two recent providers across release-zero, evicts oldest on third.
   * shutdown_all() releases everything; provider_status() reflects.
-  * prewarm() schedules background load via Future, exception
-    propagates on wait_prewarm. (round-3 chaos C3)
+  * prewarm() schedules background load via Future, exception propagates on wait_prewarm. (round-3 chaos C3)
 
-The tests use a ``DummyProvider`` mock so they don't touch HF / network /
-GPU. The HF provider has its own integration test in
-``test_hf_provider.py`` (heavy, optionally skipped).
+The tests use a ``DummyProvider`` mock so they don't touch HF / network / GPU. The HF provider has its own integration test in ``test_hf_provider.py`` (heavy,
+optionally skipped).
 """
 
 from __future__ import annotations
@@ -43,8 +36,7 @@ from mlframe.training.feature_handling import (
 
 
 class _DummyProvider:
-    """Minimal Frozen-protocol-shaped mock. Records acquire/release
-    calls for assertion."""
+    """Minimal Frozen-protocol-shaped mock. Records acquire/release calls for assertion."""
 
     def __init__(self, signature: str, dim: int = 4, fail_on_acquire: bool = False):
         self._signature = signature
@@ -84,9 +76,8 @@ class _DummyProvider:
 
 @pytest.fixture(autouse=True)
 def _shutdown_after_each_test():
-    """Each test starts with a clean registry. shutdown_all() at the
-    end purges any provider state leaked by failures so a single
-    error doesn't poison subsequent tests."""
+    """Each test starts with a clean registry. shutdown_all() at the end purges any provider state leaked by failures so a single error doesn't poison subsequent
+    tests."""
     shutdown_all()
     yield
     shutdown_all()
@@ -94,8 +85,7 @@ def _shutdown_after_each_test():
 
 @pytest.fixture
 def cache_cfg():
-    """CacheConfig with a small explicit keep_n_providers so tests are
-    deterministic regardless of GPU availability."""
+    """CacheConfig with a small explicit keep_n_providers so tests are deterministic regardless of GPU availability."""
     return CacheConfig(persistence="off", keep_n_providers=2)
 
 
@@ -114,15 +104,11 @@ class TestAcquireReleaseLifecycle:
             assert got is p
             assert p.acquire_calls == 1
             assert p.release_calls == 0
-        # Released after exit -- but in LRU tier so stays loaded.
-        # release_calls bumps only when LRU evicts.
-        # Since keep_n=2 and we only loaded one, it stays.
+        # Released after exit -- but in LRU tier so stays loaded. release_calls bumps only when LRU evicts. Since keep_n=2 and we only loaded one, it stays.
         assert p.release_calls == 0
 
     def test_release_when_not_in_lru_after_final_refcount_drop(self, cache_cfg):
-        # keep_n=0 -> immediate release after refcount==0.
-        # We can't set keep_n=0 (validator), so verify with keep_n=1
-        # and a second provider that evicts the first.
+        # keep_n=0 -> immediate release after refcount==0. We can't set keep_n=0 (validator), so verify with keep_n=1 and a second provider that evicts the first.
         """Release when not in lru after final refcount drop."""
         p1 = _DummyProvider("sig-1")
         p2 = _DummyProvider("sig-2")
@@ -138,8 +124,7 @@ class TestAcquireReleaseLifecycle:
         assert p2.release_calls == 0
 
     def test_refcount_two_acquires_one_load(self, cache_cfg):
-        """A.acquire / B.acquire / A.release / B.release ->
-        load 1x, NOT unloaded mid-use (round-3 chaos C22)."""
+        """A.acquire / B.acquire / A.release / B.release -> load 1x, NOT unloaded mid-use (round-3 chaos C22)."""
         p = _DummyProvider("sig-rc")
         with acquire_provider(p, cache_cfg) as a:
             with acquire_provider(p, cache_cfg) as b:
@@ -162,11 +147,9 @@ class TestConcurrentAcquire:
         original_acquire = p.acquire
         n_workers = 4
 
-        # Deterministic race-widening: a threading.Barrier inside the acquire forces all workers
-        # to reach the load critical section simultaneously, so the TOCTOU window is opened
-        # explicitly rather than depending on time.sleep(0.05) and CPU scheduling. The lock
-        # serialising acquire_provider MUST still produce a single load -- that's the contract
-        # under test.
+        # Deterministic race-widening: a threading.Barrier inside the acquire forces all workers to reach the load critical section simultaneously, so the TOCTOU window
+        # is opened explicitly rather than depending on time.sleep(0.05) and CPU scheduling. The lock serialising acquire_provider MUST still produce a single load --
+        # that's the contract under test.
         barrier = threading.Barrier(n_workers, timeout=5.0)
 
         def _race_acquire():
@@ -284,9 +267,7 @@ class TestPrewarm:
         assert p.acquire_calls == 1
 
     def test_prewarm_exception_surfaces_via_wait(self):
-        """Round-3 chaos C3: previously naked threading.Thread swallowed
-        exceptions to stderr; main thread never knew. Future.result()
-        propagates."""
+        """Round-3 chaos C3: previously naked threading.Thread swallowed exceptions to stderr; main thread never knew. Future.result() propagates."""
         p = _DummyProvider("sig-prewarm-fail", fail_on_acquire=True)
         prewarm(p)
         with pytest.raises(RuntimeError, match="synthetic acquire failure"):
@@ -299,14 +280,10 @@ class TestPrewarm:
 
 
 class TestContextManagerOnly:
-    """Round-3 chaos C22 -- public API is acquire_provider() context
-    manager, NOT the provider's own .acquire() / .release(). The
-    provider methods are still public on the protocol (for the
-    registry to call), but consumers should not use them directly.
+    """Round-3 chaos C22 -- public API is acquire_provider() context manager, NOT the provider's own .acquire() / .release(). The provider methods are still public on
+    the protocol (for the registry to call), but consumers should not use them directly.
 
-    This test pins the structural contract: ``acquire_provider``
-    returns a context manager, and the registry tracks lifecycle
-    without naked manipulation.
+    This test pins the structural contract: ``acquire_provider`` returns a context manager, and the registry tracks lifecycle without naked manipulation.
     """
 
     def test_acquire_provider_is_context_manager(self, cache_cfg):
@@ -329,8 +306,7 @@ class TestContextManagerOnly:
                 raise ValueError("user error")
         except ValueError:
             pass
-        # p1 still in LRU tier despite exception -- exception in
-        # the with-body doesn't break refcount semantic.
+        # p1 still in LRU tier despite exception -- exception in the with-body doesn't break refcount semantic.
         # Force eviction:
         with acquire_provider(p2, cfg):
             pass

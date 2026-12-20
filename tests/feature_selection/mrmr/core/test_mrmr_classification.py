@@ -30,13 +30,9 @@ class TestMRMRClassification:
             warnings.simplefilter("ignore")
             mrmr.fit(X, y)
 
-        # Re-baselined for full-mode default (use_simple_mode=False): full mode
-        # de-duplicates the correlated informative columns into ENGINEERED
-        # combinations (e.g. add(informative_1,neg(informative_2))) that live in
-        # get_feature_names_out(), NOT in the raw integer ``support_`` array, so
-        # the old ``support_ & informative`` overlap undercounts a correct
-        # selection (it sees support_==[]). Credit engineered features that
-        # reference an informative column. Still falsifiable: an all-noise
+        # Re-baselined for full-mode default (use_simple_mode=False): full mode de-duplicates the correlated informative columns into ENGINEERED combinations (e.g.
+        # add(informative_1,neg(informative_2))) that live in get_feature_names_out(), NOT in the raw integer ``support_`` array, so the old ``support_ & informative``
+        # overlap undercounts a correct selection (it sees support_==[]). Credit engineered features that reference an informative column. Still falsifiable: an all-noise
         # selection references none of the informative columns.
         from tests.feature_selection._biz_val_synth import signal_recovery_count
 
@@ -47,11 +43,8 @@ class TestMRMRClassification:
         """Test MRMR on imbalanced classification data.
 
         B15 (post-plan default flip): with the new ``fe_fallback_to_all=False``
-        default, MRMR returns ``n_features_=0`` when the screening pass
-        rejects every candidate at the configured permutation budget on
-        a 95/5 imbalance. The legacy fallback masked this rejection by
-        running FE on all features. We pin ``fe_fallback_to_all=True``
-        here to keep asserting that the legacy path still works for
+        default, MRMR returns ``n_features_=0`` when the screening pass rejects every candidate at the configured permutation budget on a 95/5 imbalance. The legacy
+        fallback masked this rejection by running FE on all features. We pin ``fe_fallback_to_all=True`` here to keep asserting that the legacy path still works for
         callers who opt in.
         """
         X, y, _informative_indices = imbalanced_classification_data

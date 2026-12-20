@@ -1,9 +1,8 @@
 """Regression test for MRMR._FIT_CACHE y-collision.
 
-Pre-fix, the cache key was ``(_content_array_signature(X), _content_array_signature(y), params_sig)``
-where ``_content_array_signature`` samples y at 10 evenly-spaced positions. Two targets whose 10
-sampled cells happen to coincide (e.g. both balanced binary in those positions) collide on the y
-signature and the second fit incorrectly replays the first fit's ``support_``.
+Pre-fix, the cache key was ``(_content_array_signature(X), _content_array_signature(y), params_sig)`` where ``_content_array_signature`` samples y at 10
+evenly-spaced positions. Two targets whose 10 sampled cells happen to coincide (e.g. both balanced binary in those positions) collide on the y signature and the
+second fit incorrectly replays the first fit's ``support_``.
 
 Post-fix the cache key folds in (1) the y column name / Series.name and (2) a full blake2b over the
 y content, so distinct targets always produce distinct cache keys.
@@ -83,10 +82,8 @@ def test_target_name_signature_uses_series_name():
 
 
 def test_mrmr_cache_does_not_collide_on_distinct_targets_with_shared_samples():
-    """End-to-end: two MRMR fits on the SAME X but DIFFERENT y must produce different support_,
-    even when the y's 10-cell content signature is identical. Pre-fix the second fit replayed the
-    first fit's ``support_`` from the cache; post-fix the cache key carries the full y hash so the
-    second fit recomputes from scratch.
+    """End-to-end: two MRMR fits on the SAME X but DIFFERENT y must produce different support_, even when the y's 10-cell content signature is identical. Pre-fix the
+    second fit replayed the first fit's ``support_`` from the cache; post-fix the cache key carries the full y hash so the second fit recomputes from scratch.
     """
     MRMR._FIT_CACHE.clear()
     try:

@@ -22,6 +22,7 @@ logger = logging.getLogger("mlframe.feature_selection.filters.mrmr")
 # ``joint_cardinality_cap`` in the Python callers and passed to the kernels as ``cap``) for hosts that want a different RAM budget. The triple kernel dense-renumbers occupied cells so its WORKING histogram is
 # bounded by ``n``, but the ``remap`` table it must allocate is sized by the raw product - the same OOM hazard, gated identically.
 from mlframe.utils.log_throttle import log_throttle
+from mlframe._numba_lcg import umuladd
 
 MAX_JOINT_CARDINALITY = 64_000_000
 _CAP_ENV = "MLFRAME_BATCH_JOINT_CARD_CAP"
@@ -30,9 +31,8 @@ _CAP_ENV = "MLFRAME_BATCH_JOINT_CARD_CAP"
 def joint_cardinality_cap() -> int:
     """The joint-histogram cell cap: ``MLFRAME_BATCH_JOINT_CARD_CAP`` when set to a positive int, else 64M.
 
-    Read on every call, not at import: the njit kernels take it as an argument because a module-level constant is
-    compiled into their on-disk cache, so an operator changing the variable would get the old cap back from the cache.
-    An unparseable value is reported and ignored rather than breaking the import.
+    Read on every call, not at import: the njit kernels take it as an argument because a module-level constant is compiled into their on-disk cache, so an operator
+    changing the variable would get the old cap back from the cache. An unparseable value is reported and ignored rather than breaking the import.
     """
     raw = os.environ.get(_CAP_ENV, "").strip()
     if not raw:
@@ -50,10 +50,9 @@ def joint_cardinality_cap() -> int:
 def check_joint_cardinality(*cards: int, cap: "int | None" = None, what: str = "joint") -> None:
     """Raise ValueError if the dense joint product of ``cards`` exceeds ``cap`` (default 64M cells / 512 MiB int64).
 
-    Shared guard for the pure-Python estimator entry points (PID / BUR / JMIM / RelaxMRMR) that dense-allocate a
-    ``prod(cards)`` histogram with no per-kernel cap of their own. Staged multiply-with-division so a billion-scale
-    product cannot wrap int64 and silently pass the check (the same overflow trap the njit kernels guard against).
-    ``cap`` defaults to :func:`joint_cardinality_cap`.
+    Shared guard for the pure-Python estimator entry points (PID / BUR / JMIM / RelaxMRMR) that dense-allocate a ``prod(cards)`` histogram with no per-kernel cap of
+    their own. Staged multiply-with-division so a billion-scale product cannot wrap int64 and silently pass the check (the same overflow trap the njit kernels guard
+    against). ``cap`` defaults to :func:`joint_cardinality_cap`.
     """
     cap = joint_cardinality_cap() if cap is None else int(cap)
     prod = 1
@@ -248,37 +247,29 @@ def batch_pair_mi_prange(
     :meth:`MRMR._run_fe_step` with a single numba ``prange`` over all pairs. Each
     iteration:
 
-      1. Builds the joint class encoding for ``(factors_data[:, a], factors_data[:, b])``
-         in-place into a thread-local buffer (no Python objects, no dict lookups,
-         GIL released throughout).
+      1. Builds the joint class encoding for ``(factors_data[:, a], factors_data[:, b])`` in-place into a thread-local buffer (no Python objects, no dict lookups, GIL
+         released throughout).
       2. Counts joint-class frequencies.
       3. Calls :func:`compute_mi_from_classes` with the just-computed marginal.
 
-    Pre-fix (iter-371 1M cb multiclass + MRMR + binary=medium) used joblib loky
-    with per-worker mmap of the entire ``factors_data`` array; threading (Layer 1)
-    already removed the copy cost, this kernel removes the joblib threadpool
-    dispatch overhead AND the Python wrapper GIL contention between numba calls.
-    Pair MI now scales bit-for-bit linearly across physical cores.
+    Pre-fix (iter-371 1M cb multiclass + MRMR + binary=medium) used joblib loky with per-worker mmap of the entire ``factors_data`` array; threading (Layer 1)
+    already removed the copy cost, this kernel removes the joblib threadpool dispatch overhead AND the Python wrapper GIL contention between numba calls. Pair MI
+    now scales bit-for-bit linearly across physical cores.
 
     Notes:
-      * No permutation testing is run here. Callers that need a confidence gate
-        should fall back to per-pair ``mi_direct`` afterwards for the surviving
-        candidates - the bench harness shows that's a small fraction of pairs.
-      * ``factors_data`` MUST be pre-binned (categorical / ordinal int dtype);
-        ``categorize_dataset`` produces this format. Passing a float matrix
-        gives undefined results.
-      * The joint encoding uses ``a * nbins[b] + b`` which is monotone in
-        ``(a, b)`` - the same convention :func:`merge_vars` uses, so this
-        kernel and the legacy path produce numerically identical MIs on the
-        same inputs (verified by ``test_batch_pair_mi_prange_matches_merge_vars``).
+      * No permutation testing is run here. Callers that need a confidence gate should fall back to per-pair ``mi_direct`` afterwards for the surviving candidates -
+        the bench harness shows that's a small fraction of pairs.
+      * ``factors_data`` MUST be pre-binned (categorical / ordinal int dtype); ``categorize_dataset`` produces this format. Passing a float matrix gives undefined
+        results.
+      * The joint encoding uses ``a * nbins[b] + b`` which is monotone in ``(a, b)`` - the same convention :func:`merge_vars` uses, so this kernel and the legacy path
+        produce numerically identical MIs on the same inputs (verified by ``test_batch_pair_mi_prange_matches_merge_vars``).
     """
     n_samples = factors_data.shape[0]
     n_pairs = pair_a.shape[0]
     out = np.empty(n_pairs, dtype=np.float64)  # Intentional float64: accumulator or output buffer; statistic at float64
     n_classes_y = freqs_y.shape[0]
 
-    # Empty factors_data divides by zero in `1/n_samples`
-    # inside the per-pair MI inner loop; return zeros (no-information baseline).
+    # Empty factors_data divides by zero in `1/n_samples` inside the per-pair MI inner loop; return zeros (no-information baseline).
     if n_samples == 0:
         out[:] = 0.0
         return out
@@ -290,13 +281,11 @@ def batch_pair_mi_prange(
         nb_a = int(nbins[a])
         nb_b = int(nbins[b])
 
-        # Skip-and-sentinel a pathologically high-cardinality pair: allocating a (joint_card, n_classes_y) histogram for a huge
-        # nb_a*nb_b would OOM the worker. MI=0.0 is the no-information value the FE noise-gate treats as uninformative.
-        # Test the cap via division BEFORE multiplying: nb_a*nb_b is int64 and would wrap silently on billion-scale
-        # cardinalities, producing a small/negative joint_card that passes the cap and then either mis-sizes the
-        # histogram (silent corruption) or asks np.zeros for a negative dimension (hard error).
-        # The real allocation is (joint_card, n_classes_y), so the cap must bound nb_a*nb_b*n_classes_y, not
-        # just joint_card - a high n_classes_y otherwise multiplies the histogram past the 512 MiB budget.
+        # Skip-and-sentinel a pathologically high-cardinality pair: allocating a (joint_card, n_classes_y) histogram for a huge nb_a*nb_b would OOM the worker. MI=0.0 is
+        # the no-information value the FE noise-gate treats as uninformative. Test the cap via division BEFORE multiplying: nb_a*nb_b is int64 and would wrap silently on
+        # billion-scale cardinalities, producing a small/negative joint_card that passes the cap and then either mis-sizes the histogram (silent corruption) or asks
+        # np.zeros for a negative dimension (hard error). The real allocation is (joint_card, n_classes_y), so the cap must bound nb_a*nb_b*n_classes_y, not just
+        # joint_card - a high n_classes_y otherwise multiplies the histogram past the 512 MiB budget.
         if nb_a <= 0 or nb_b <= 0 or n_classes_y <= 0 or nb_b > cap // n_classes_y or nb_a > cap // (nb_b * n_classes_y):
             out[p] = 0.0
             continue
@@ -379,11 +368,14 @@ def batch_pair_mi_prange_fm(fm: np.ndarray, pair_a: np.ndarray, pair_b: np.ndarr
 
 def batch_pair_mi_prange_cols(factors_data: np.ndarray, pair_a: np.ndarray, pair_b: np.ndarray, nbins: np.ndarray, classes_y: np.ndarray, freqs_y: np.ndarray, cap: int = MAX_JOINT_CARDINALITY) -> np.ndarray:
     """The CPU batch pair MI with contiguous column reads: the columns the pairs use are copied once into a feature-major matrix (rows of the copy are columns of ``factors_data``), so every pair reads two
-    contiguous arrays instead of two strided ones (on a wide matrix each strided read is a cache miss per row). Values equal :func:`batch_pair_mi_prange` bit for bit, which stays as the reference."""
+    contiguous arrays instead of two strided ones (on a wide matrix each strided read is a cache miss per row). Values equal :func:`batch_pair_mi_prange` bit for bit, which stays as the reference.
+    """
     if pair_a.shape[0] == 0 or factors_data.shape[0] == 0:
         return np.asarray(batch_pair_mi_prange(factors_data, pair_a, pair_b, nbins, classes_y, freqs_y, cap))
     used = np.unique(np.concatenate((pair_a, pair_b)))
-    fm = np.ascontiguousarray(factors_data[:, used].T)
+    from .._fast_host_ops import rows_of_columns
+
+    fm = rows_of_columns([factors_data[:, j] for j in used.tolist()])  # gathered and transposed in one tiled pass (a fancy index of int8 code columns is 160 times slower)
     return np.asarray(batch_pair_mi_prange_fm(fm, np.searchsorted(used, pair_a), np.searchsorted(used, pair_b), np.ascontiguousarray(nbins[used]), classes_y, freqs_y, cap))
 
 
@@ -448,33 +440,24 @@ def batch_triple_mi_prange(
 ) -> np.ndarray:
     """Vectorised batch JOINT MI ``I((x_a, x_b, x_c); y)`` over an array of (a, b, c) variable-index triples.
 
-    The order-3 twin of :func:`batch_pair_mi_prange` - the per-shuffle kernel the
-    order-3 Westfall-Young maxT permutation-null floor
-    (:func:`pooled_triple_permutation_null_joint_mi_floor`) runs to bound the best-of-pool
-    chance-max 3-way joint MI, and the same plug-in estimator a 3-way candidate's observed
-    joint MI is scored with, so the floor is on the exact scale of the values it gates.
+    The order-3 twin of :func:`batch_pair_mi_prange` - the per-shuffle kernel the order-3 Westfall-Young maxT permutation-null floor
+    (:func:`pooled_triple_permutation_null_joint_mi_floor`) runs to bound the best-of-pool chance-max 3-way joint MI, and the same plug-in estimator a 3-way
+    candidate's observed joint MI is scored with, so the floor is on the exact scale of the values it gates.
 
-    The naive 3-way joint cardinality ``nb_a*nb_b*nb_c`` blows up the per-triple histogram
-    (10^3 = 1000 cells at nbins=10, far beyond the ``n`` distinct rows actually present and
-    a memory hazard at higher nbins). This kernel DENSE-RENUMBERS the 3-way joint to its
-    OCCUPIED classes (cardinality <= n) before the MI reduction, exactly as ``merge_vars``
-    prunes empty joint cells:
+    The naive 3-way joint cardinality ``nb_a*nb_b*nb_c`` blows up the per-triple histogram (10^3 = 1000 cells at nbins=10, far beyond the ``n`` distinct rows
+    actually present and a memory hazard at higher nbins). This kernel DENSE-RENUMBERS the 3-way joint to its OCCUPIED classes (cardinality <= n) before the MI
+    reduction, exactly as ``merge_vars`` prunes empty joint cells:
 
       1. Per row build the raw 3-way code ``ra = (va*nb_b + vb)*nb_c + vc`` into a thread-local
          buffer (monotone in (a, b, c), same encoding convention as ``merge_vars``).
-      2. Dense-renumber the raw codes via a hash-free direct-address remap table of size
-         ``nb_a*nb_b*nb_c`` (zeroed once per triple): first pass marks occupied raw codes,
-         a prefix-style scan assigns each occupied raw code a dense id in ``[0, n_dense)``,
-         ``n_dense <= n``. (The remap table is the only allocation that scales with the raw
-         cardinality; for nbins ~ 10 it is a 1000-int8 scratch, trivially stack/pool-allocated.)
-      3. Accumulate the dense joint-with-y counts ``(dense_x, y)`` and the dense-x marginal,
-         then the standard plug-in ``sum jf * log(jf / (px * py))`` MI.
+      2. Dense-renumber the raw codes via a hash-free direct-address remap table of size ``nb_a*nb_b*nb_c`` (zeroed once per triple): first pass marks occupied raw
+         codes, a prefix-style scan assigns each occupied raw code a dense id in ``[0, n_dense)``, ``n_dense <= n``. (The remap table is the only allocation that scales
+         with the raw cardinality; for nbins ~ 10 it is a 1000-int8 scratch, trivially stack/pool-allocated.)
+      3. Accumulate the dense joint-with-y counts ``(dense_x, y)`` and the dense-x marginal, then the standard plug-in ``sum jf * log(jf / (px * py))`` MI.
 
-    BIT-CONSISTENT with the pair kernel's MI reduction (same ``jf * log(jf / (px * py))``
-    accumulation, same double ``inv_n`` normalisation), differing only in the 3-way dense
-    code construction. ``factors_data`` MUST be the ordinal-encoded (int) screening matrix;
-    a float matrix gives undefined results. Returns ``double[n_triples]``; an empty
-    ``factors_data`` yields all-zero (no-information baseline), matching the pair kernel.
+    BIT-CONSISTENT with the pair kernel's MI reduction (same ``jf * log(jf / (px * py))`` accumulation, same double ``inv_n`` normalisation), differing only in the
+    3-way dense code construction. ``factors_data`` MUST be the ordinal-encoded (int) screening matrix; a float matrix gives undefined results. Returns
+    ``double[n_triples]``; an empty ``factors_data`` yields all-zero (no-information baseline), matching the pair kernel.
     """
     n_samples = factors_data.shape[0]
     n_triples = triple_a.shape[0]
@@ -494,10 +477,9 @@ def batch_triple_mi_prange(
         nb_b = int(nbins[b])
         nb_c = int(nbins[c])
 
-        # Skip-and-sentinel a pathologically high-cardinality triple: the dense-renumber bounds the WORKING histogram to n_dense<=n, but the
-        # direct-address ``remap`` table below is sized by the raw product and is the OOM hazard. MI=0.0 is the gate's uninformative sentinel.
-        # Test the cap via staged division BEFORE multiplying: nb_a*nb_b*nb_c is int64 and wraps silently on
-        # billion-scale cardinalities, defeating the cap and asking np.full for a negative/overflowed dimension.
+        # Skip-and-sentinel a pathologically high-cardinality triple: the dense-renumber bounds the WORKING histogram to n_dense<=n, but the direct-address ``remap``
+        # table below is sized by the raw product and is the OOM hazard. MI=0.0 is the gate's uninformative sentinel. Test the cap via staged division BEFORE multiplying:
+        # nb_a*nb_b*nb_c is int64 and wraps silently on billion-scale cardinalities, defeating the cap and asking np.full for a negative/overflowed dimension.
         if nb_a <= 0 or nb_b <= 0 or nb_c <= 0 or nb_b > cap // nb_c or nb_a > cap // (nb_b * nb_c):
             out[p] = 0.0
             continue
@@ -529,11 +511,10 @@ def batch_triple_mi_perm_batched(
     freqs_y: np.ndarray,
     cap: int = MAX_JOINT_CARDINALITY,
 ) -> np.ndarray:
-    """Permutation-batched TRIPLE joint MI for the order-3 maxT null: joint MI of every (a,b,c) triple vs EACH of
-    the ``K`` permuted targets in ``y_perms`` (shape ``(K, n)``), returned as ``(K, n_triples)``. The order-3 twin
-    of :func:`batch_pair_mi_perm_batched`: the dense-renumbered 3-way joint code and its x-marginal are INVARIANT
-    under a y-permutation (they depend only on the fixed (X_a, X_b, X_c) columns), so the raw-code build + dense
-    remap run ONCE per triple and are reused across all K shuffles; only the ``(dense_x, y_perm)`` contingency +
+    """Permutation-batched TRIPLE joint MI for the order-3 maxT null: joint MI of every (a,b,c) triple vs EACH of the ``K`` permuted targets in ``y_perms`` (shape
+    ``(K, n)``), returned as ``(K, n_triples)``. The order-3 twin of :func:`batch_pair_mi_perm_batched`: the dense-renumbered 3-way joint code and its x-marginal
+    are INVARIANT under a y-permutation (they depend only on the fixed (X_a, X_b, X_c) columns), so the raw-code build + dense remap run ONCE per triple and are
+    reused across all K shuffles; only the ``(dense_x, y_perm)`` contingency +
     MI sum re-run per shuffle. Bit-identical to calling :func:`batch_triple_mi_prange` once per shuffle (max|d|=0)
     - same dense-renumber, same ``jf*log(jf/(px*py))`` reduction order."""
     n = factors_data.shape[0]
@@ -616,16 +597,13 @@ def _perm_failcount_col(
     locals_mat: np.ndarray, freqs_y: np.ndarray, n: int, npermutations: int,
     original_mi_k: float, use_su: bool, dtype, stop_at: int = 0,
 ) -> int:
-    """Permutation fail-count for ONE densified column ``k`` against all ``npermutations`` pre-shuffled
-    ``locals_mat[i]`` y-vectors. BIT-IDENTICAL to looping ``_relevance_from_dense(..., locals_mat[i], ...)``
-    and counting ``mi_perm >= original_mi_k`` - same joint-count increments, same ``jf*log(jf/(px*py))``
-    accumulation order - but (F1/F2, 2026-06-22, cProfile-driven): the column's dense codes are copied to a
-    CONTIGUOUS buffer ONCE (unit-stride vs the strided classes_dense[r,k] gather re-read per perm) and ONE
-    ``joint`` histogram is reused across perms (re-zeroed) instead of a fresh np.zeros per (perm,col). Called
-    from a prange over k, so each thread owns its column -> no cross-thread races (nfk is returned, not shared).
-    ``stop_at > 0`` returns as soon as ``stop_at`` permutations have failed: the batch callers only test
-    ``nfailed >= max_failed``, so the remaining shuffles cannot change the verdict (a noise candidate usually fails
-    the first one). ``stop_at == 0`` counts every permutation.
+    """Permutation fail-count for ONE densified column ``k`` against all ``npermutations`` pre-shuffled ``locals_mat[i]`` y-vectors. BIT-IDENTICAL to looping
+    ``_relevance_from_dense(..., locals_mat[i], ...)`` and counting ``mi_perm >= original_mi_k`` - same joint-count increments, same ``jf*log(jf/(px*py))``
+    accumulation order - but (F1/F2, 2026-06-22, cProfile-driven): the column's dense codes are copied to a CONTIGUOUS buffer ONCE (unit-stride vs the strided
+    classes_dense[r,k] gather re-read per perm) and ONE ``joint`` histogram is reused across perms (re-zeroed) instead of a fresh np.zeros per (perm,col). Called
+    from a prange over k, so each thread owns its column -> no cross-thread races (nfk is returned, not shared). ``stop_at > 0`` returns as soon as ``stop_at``
+    permutations have failed: the batch callers only test ``nfailed >= max_failed``, so the remaining shuffles cannot change the verdict (a noise candidate usually
+    fails the first one). ``stop_at == 0`` counts every permutation.
     """
     K_y = len(freqs_y)
     col_codes = np.empty(n, dtype=classes_dense.dtype)
@@ -673,20 +651,15 @@ def _dense_encode_and_relevance(
     Replicates ``merge_vars`` for a single variable per column (histogram, prune empty bins, renumber to a dense ``0..Kx-1`` range)."""
     n = disc_2d.shape[0]
     K = disc_2d.shape[1]
-    # Per-column densified codes + dense marginals, replicating ``merge_vars`` for a single
-    # variable: histogram, prune empty bins, renumber to a dense 0..Kx-1 range.
-    # OPT-B: ``classes_dense`` holds DENSE codes in ``[0, n_dense) <= n_bins``, so it
-    # is sized by the narrow ``classes_dtype`` (int8 on the FE path where n_bins ~10) instead of
-    # the int32 ``dtype``. This is the SAME (n, K) shape as ``disc_2d`` - on the scene 2407x64152
-    # chunk that is 147 MiB int8 vs 589 MiB int32 (the allocation that OOM'd RAM-tight hosts), and
-    # it halves/quarters the bandwidth of the strided ``classes_dense[r, k]`` gathers re-read once
-    # per permutation in ``_relevance_from_dense``. BIT-IDENTICAL: the codes are non-negative
-    # ordinals only ever READ as histogram indices (``joint_counts[classes_dense[r,k], ...]``), so
-    # the narrower storage width does not change a single count; ``joint_counts`` itself stays at
-    # The wide ``dtype`` (the actual counter). Default ``classes_dtype=int16``: the dense
-    # codes are in ``[0, n_dense) <= n_bins``, so int16 holds any realistic nbins (<32768) and HALVES
-    # this (n, K) buffer vs the old int32 default for EVERY caller (not just those that opted into int8),
-    # value-identical. Callers with a known-narrower disc dtype (int8) still pass it and win further.
+    # Per-column densified codes + dense marginals, replicating ``merge_vars`` for a single variable: histogram, prune empty bins, renumber to a dense 0..Kx-1 range.
+    # OPT-B: ``classes_dense`` holds DENSE codes in ``[0, n_dense) <= n_bins``, so it is sized by the narrow ``classes_dtype`` (int8 on the FE path where n_bins ~10)
+    # instead of the int32 ``dtype``. This is the SAME (n, K) shape as ``disc_2d`` - on the scene 2407x64152 chunk that is 147 MiB int8 vs 589 MiB int32 (the
+    # allocation that OOM'd RAM-tight hosts), and it halves/quarters the bandwidth of the strided ``classes_dense[r, k]`` gathers re-read once per permutation in
+    # ``_relevance_from_dense``. BIT-IDENTICAL: the codes are non-negative ordinals only ever READ as histogram indices (``joint_counts[classes_dense[r,k], ...]``),
+    # so the narrower storage width does not change a single count; ``joint_counts`` itself stays at The wide ``dtype`` (the actual counter). Default
+    # ``classes_dtype=int16``: the dense codes are in ``[0, n_dense) <= n_bins``, so int16 holds any realistic nbins (<32768) and HALVES this (n, K) buffer vs the old
+    # int32 default for EVERY caller (not just those that opted into int8), value-identical. Callers with a known-narrower disc dtype (int8) still pass it and win
+    # further.
     classes_dense: np.ndarray = np.zeros((n, K), dtype=classes_dtype)
     freqs_dense = np.zeros((K, max_nbins), dtype=np.float64)  # Intentional float64: accumulator or output buffer; statistic at float64
     kx = np.zeros(K, dtype=np.int64)
@@ -720,8 +693,7 @@ def _dense_encode_and_relevance(
         wpos = 0
         for c in range(nb_k):
             if counts[c] != 0:
-                # ``counts[c] / n`` (NOT ``counts[c] * (1/n)``) to be bit-identical to
-                # ``merge_vars``' ``freqs / len(factors_data)`` array division.
+                # ``counts[c] / n`` (NOT ``counts[c] * (1/n)``) to be bit-identical to ``merge_vars``' ``freqs / len(factors_data)`` array division.
                 freqs_dense[k, wpos] = counts[c] / n
                 wpos += 1
         for r in range(n):
@@ -741,10 +713,10 @@ def _shuffled_y_matrix(classes_y_safe: np.ndarray, npermutations: int, base_seed
     ny = classes_y_safe.shape[0]
     locals_mat = np.empty((npermutations, ny), dtype=classes_y_safe.dtype)
     for i in range(npermutations):
-        state = np.uint64(base_seed) * np.uint64(2654435761) + np.uint64(i + 1)
+        state = umuladd(np.uint64(base_seed), np.uint64(2654435761), np.uint64(i + 1))
         local = classes_y_safe.copy()
         for j in range(ny - 1, 0, -1):
-            state = state * np.uint64(6364136223846793005) + np.uint64(1442695040888963407)
+            state = umuladd(state, np.uint64(6364136223846793005), np.uint64(1442695040888963407))
             kk = int(state >> np.uint64(33)) % (j + 1)
             tmp = local[j]
             local[j] = local[kk]
@@ -767,37 +739,28 @@ def batch_mi_with_noise_gate(
     dtype: type = np.int32,
     classes_dtype: type = np.int16,
 ) -> np.ndarray:
-    """Batched FE-candidate MI + permutation noise-gate, BIT-IDENTICAL to a per-column
-    ``mi_direct`` loop on the default FE path (``parallelism='outer'``, ``n_workers=1``,
-    which routes to ``parallel_mi_prange``, ``base_seed=0``).
+    """Batched FE-candidate MI + permutation noise-gate, BIT-IDENTICAL to a per-column ``mi_direct`` loop on the default FE path (``parallelism='outer'``,
+    ``n_workers=1``, which routes to ``parallel_mi_prange``, ``base_seed=0``).
 
-    For each candidate column ``k`` of ``disc_2d[:, k]`` (ordinal-encoded into
-    ``factors_nbins[k]`` bins) this returns ``fe_mi[k]`` - the plug-in (or SU) MI of the
+    For each candidate column ``k`` of ``disc_2d[:, k]`` (ordinal-encoded into ``factors_nbins[k]`` bins) this returns ``fe_mi[k]`` - the plug-in (or SU) MI of the
     densified column against ``y``, ZEROED when the permutation noise-gate rejects it.
 
-    The bit-identity hinges on the per-permutation shuffle in ``parallel_mi_prange`` being
-    seeded ONLY by ``(base_seed, i)`` - never by the candidate's ``classes_x``. So every
-    candidate is tested against the SAME ``npermutations`` shuffles of ``y``. This kernel
-    exploits that: for each permutation ``i`` it shuffles ``classes_y_safe`` ONCE with the
-    identical LCG/Fisher-Yates, then scores ALL ``K`` columns against that single shuffled
-    ``y`` - amortising both the shuffle and the per-permutation MI across the batch.
+    The bit-identity hinges on the per-permutation shuffle in ``parallel_mi_prange`` being seeded ONLY by ``(base_seed, i)`` - never by the candidate's
+    ``classes_x``. So every candidate is tested against the SAME ``npermutations`` shuffles of ``y``. This kernel exploits that: for each permutation ``i`` it
+    shuffles ``classes_y_safe`` ONCE with the identical LCG/Fisher-Yates, then scores ALL ``K`` columns against that single shuffled ``y`` - amortising both the
+    shuffle and the per-permutation MI across the batch.
 
     Rejection contract (matches ``mi_direct`` non-null path exactly):
-      * ``max_failed = max(reject_count(npermutations, min_nonzero_confidence), 1)`` when
-        ``npermutations > 0``.
-      * ``fe_mi[k] = 0.0`` iff ``original_mi[k] > 0`` AND ``npermutations > 0`` AND
-        ``nfailed[k] >= max_failed`` (where ``nfailed[k]`` counts permutations whose
+      * ``max_failed = max(reject_count(npermutations, min_nonzero_confidence), 1)`` when ``npermutations > 0``.
+      * ``fe_mi[k] = 0.0`` iff ``original_mi[k] > 0`` AND ``npermutations > 0`` AND ``nfailed[k] >= max_failed`` (where ``nfailed[k]`` counts permutations whose
         ``mi_perm >= original_mi[k]``). Otherwise ``fe_mi[k] = original_mi[k]``.
 
     NOTE: ``original_mi[k]`` is computed against ``classes_y`` + ``freqs_y`` (mirroring
-    ``mi_direct``'s observed-MI line), while the permutations shuffle ``classes_y_safe``
-    (mirroring the ``classes_y_safe if not None else classes_y`` arg ``parallel_mi_prange``
-    receives). In normal FE operation those two arrays are value-equal copies.
+    ``mi_direct``'s observed-MI line), while the permutations shuffle ``classes_y_safe`` (mirroring the ``classes_y_safe if not None else classes_y`` arg
+    ``parallel_mi_prange`` receives). In normal FE operation those two arrays are value-equal copies.
 
-    Densified columns are materialised into flat padded buffers (``classes_dense`` of
-    shape ``(n, K)`` and ``freqs_dense`` of shape ``(K, max_nbins)`` with per-column lengths
-    ``kx``) rather than a typed list of arrays, so the parallel-reduction columns stay
-    contiguous and prange-safe.
+    Densified columns are materialised into flat padded buffers (``classes_dense`` of shape ``(n, K)`` and ``freqs_dense`` of shape ``(K, max_nbins)`` with
+    per-column lengths ``kx``) rather than a typed list of arrays, so the parallel-reduction columns stay contiguous and prange-safe.
     """
     n = disc_2d.shape[0]
     K = disc_2d.shape[1]
@@ -811,10 +774,9 @@ def batch_mi_with_noise_gate(
         nb_k = int(factors_nbins[k])
         if nb_k > max_nbins:
             max_nbins = nb_k
-    # Dense codes live in [0, max_nbins); if classes_dtype cannot represent max_nbins-1 the store WRAPS
-    # silently into a negative bucket -> wrong MI / wrong noise-gate verdict. The dispatch layer widens the
-    # dtype for its own call sites, but direct and GPU-resident callers pass classes_dtype themselves, so
-    # fail loudly here rather than returning a plausible-but-wrong number.
+    # Dense codes live in [0, max_nbins); if classes_dtype cannot represent max_nbins-1 the store WRAPS silently into a negative bucket -> wrong MI / wrong noise-gate
+    # verdict. The dispatch layer widens the dtype for its own call sites, but direct and GPU-resident callers pass classes_dtype themselves, so fail loudly here
+    # rather than returning a plausible-but-wrong number.
     if max_nbins > 1 and classes_dtype(max_nbins - 1) != max_nbins - 1:
         raise ValueError("batch_mi_with_noise_gate: factors_nbins exceeds classes_dtype capacity; widen classes_dtype (int32).")
 
@@ -836,13 +798,11 @@ def batch_mi_with_noise_gate(
 
     nfailed = np.zeros(K, dtype=np.int64)
 
-    # F1 (cProfile-driven): precompute ALL npermutations shuffled y-vectors ONCE (serial; the
-    # EXACT same (base_seed, i)-seeded Fisher-Yates as parallel_mi_prange, just hoisted out of the scoring
-    # loop), then prange over COLUMNS with a serial perm-inner loop - instead of a serial perm-outer loop
-    # re-entering an inner prange npermutations times. This removes npermutations-1 fork/join barriers and
-    # keeps all cores saturated regardless of K. Bit-identical: the shuffle arithmetic/order is unchanged;
-    # nfailed[k] is an integer count of mi_perm>=original_mi[k], so reordering the (i,k) iteration leaves
-    # each per-column count identical; each prange thread owns its own k (writes nfailed[k] privately).
+    # F1 (cProfile-driven): precompute ALL npermutations shuffled y-vectors ONCE (serial; the EXACT same (base_seed, i)-seeded Fisher-Yates as parallel_mi_prange,
+    # just hoisted out of the scoring loop), then prange over COLUMNS with a serial perm-inner loop - instead of a serial perm-outer loop re-entering an inner prange
+    # npermutations times. This removes npermutations-1 fork/join barriers and keeps all cores saturated regardless of K. Bit-identical: the shuffle arithmetic/order
+    # is unchanged; nfailed[k] is an integer count of mi_perm>=original_mi[k], so reordering the (i,k) iteration leaves each per-column count identical; each prange
+    # thread owns its own k (writes nfailed[k] privately).
     locals_mat = _shuffled_y_matrix(classes_y_safe, npermutations, base_seed)
 
     for k in prange(K):
@@ -871,10 +831,9 @@ def _max_nbins_checked(factors_nbins, K, classes_dtype):
         nb_k = int(factors_nbins[k])
         if nb_k > max_nbins:
             max_nbins = nb_k
-    # Dense codes live in [0, max_nbins); if classes_dtype cannot represent max_nbins-1 the store WRAPS
-    # silently into a negative bucket -> wrong MI / wrong noise-gate verdict. The dispatch layer widens the
-    # dtype for its own call sites, but direct and GPU-resident callers pass classes_dtype themselves, so
-    # fail loudly here rather than returning a plausible-but-wrong number.
+    # Dense codes live in [0, max_nbins); if classes_dtype cannot represent max_nbins-1 the store WRAPS silently into a negative bucket -> wrong MI / wrong noise-gate
+    # verdict. The dispatch layer widens the dtype for its own call sites, but direct and GPU-resident callers pass classes_dtype themselves, so fail loudly here
+    # rather than returning a plausible-but-wrong number.
     if max_nbins > 1 and classes_dtype(max_nbins - 1) != max_nbins - 1:
         raise ValueError("batch_mi_with_noise_gate: factors_nbins exceeds classes_dtype capacity; widen classes_dtype (int32).")
     return max_nbins
@@ -934,15 +893,12 @@ def batch_mi_with_noise_gate_v2(
     dtype: type = np.int32,
     classes_dtype: type = np.int16,
 ) -> np.ndarray:
-    """FUSED-OBSERVED-MI twin of :func:`batch_mi_with_noise_gate` (F2, 2026-06-22). BIT-IDENTICAL output
-    (same dense codes, same observed MI, same permutation noise-gate, same shuffle stream) - the ONLY
-    change is that the per-column observed-MI pass writes the dense codes AND accumulates the joint with y
-    in ONE n-row loop (``_densify_and_relevance_fused``) instead of writing the dense codes then re-reading
-    them in a SECOND strided pass (the legacy ``classes_dense[r,k]=...`` loop + ``_relevance_from_dense``).
-    The observed-MI sweep is the dominant CPU FE cost at the canonical 30k-subsample chunk (measured ~5.8s
-    of the ~7s per chunk EVEN with npermutations=0), so collapsing its double column-pass to a single pass
-    is the largest selection-safe lever. The permutation path below is verbatim from the original kernel
-    (it re-reads ``classes_dense`` per shuffle, which the fused pass still fully populates). Dispatched via
+    """FUSED-OBSERVED-MI twin of :func:`batch_mi_with_noise_gate` (F2, 2026-06-22). BIT-IDENTICAL output (same dense codes, same observed MI, same permutation
+    noise-gate, same shuffle stream) - the ONLY change is that the per-column observed-MI pass writes the dense codes AND accumulates the joint with y in ONE n-row
+    loop (``_densify_and_relevance_fused``) instead of writing the dense codes then re-reading them in a SECOND strided pass (the legacy ``classes_dense[r,k]=...``
+    loop + ``_relevance_from_dense``). The observed-MI sweep is the dominant CPU FE cost at the canonical 30k-subsample chunk (measured ~5.8s of the ~7s per chunk
+    EVEN with npermutations=0), so collapsing its double column-pass to a single pass is the largest selection-safe lever. The permutation path below is verbatim
+    from the original kernel (it re-reads ``classes_dense`` per shuffle, which the fused pass still fully populates). Dispatched via
     :func:`select_batch_mi_kernel` (KTC-gated); the original kernel remains the fallback / small-size path."""
     n = disc_2d.shape[0]
     K = disc_2d.shape[1]

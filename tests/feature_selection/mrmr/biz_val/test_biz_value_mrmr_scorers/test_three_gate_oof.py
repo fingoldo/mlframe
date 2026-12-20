@@ -1,39 +1,29 @@
 """Layer 63 biz_value: THREE-GATE + K-fold OOF MI for hybrid orth-poly FE.
 
-Validates ``score_features_by_kfold_oof_mi`` /
-``hybrid_orth_mi_three_gate_fe`` introduced 2026-05-31 (sibling module
-``_orthogonal_three_gate_mi_fe``): K-fold OOF MI regularises away the
-plug-in ``(K-1)/(2n)`` bias, and a third gate
+Validates ``score_features_by_kfold_oof_mi`` / ``hybrid_orth_mi_three_gate_fe`` introduced 2026-05-31 (sibling module ``_orthogonal_three_gate_mi_fe``): K-fold
+OOF MI regularises away the plug-in ``(K-1)/(2n)`` bias, and a third gate
 ``CMI(candidate; y | current_support) >= cmi_min`` catches duplicate
 signal that two-gate Layer 21 / bootstrap-only Layer 62 still admit.
 
 What the contract classes pin
 -----------------------------
 
-* ``TestOofMiVsPlugIn``: on a noise-only frame, plug-in MI inflates a few
-  basis columns above zero; OOF MI demotes them by averaging out the
-  in-sample bias. Specifically: the maximum noise OOF MI is materially
-  smaller than the maximum plug-in MI across seeds.
+* ``TestOofMiVsPlugIn``: on a noise-only frame, plug-in MI inflates a few basis columns above zero; OOF MI demotes them by averaging out the in-sample bias.
+  Specifically: the maximum noise OOF MI is materially smaller than the maximum plug-in MI across seeds.
 
-* ``TestThreeGateRejectsAlreadyExplained``: with ``x1__He2`` already in
-  the support, ``x1__T2`` (Chebyshev T_2 of x1, equally monotone in
+* ``TestThreeGateRejectsAlreadyExplained``: with ``x1__He2`` already in the support, ``x1__T2`` (Chebyshev T_2 of x1, equally monotone in
   ``|x1|``) has high marginal OOF MI but near-zero CMI given x1__He2;
   Gate 3 drops it.
 
-* ``TestCombinedWinsOverBootstrap``: on a fixture where Layer 62
-  bootstrap and the three-gate selector disagree, three-gate finds the
-  genuinely new x__He3 signal that bootstrap missed because bootstrap
-  has no notion of conditional redundancy.
+* ``TestCombinedWinsOverBootstrap``: on a fixture where Layer 62 bootstrap and the three-gate selector disagree, three-gate finds the genuinely new x__He3
+  signal that bootstrap missed because bootstrap has no notion of conditional redundancy.
 
-* ``TestDefaultDisabledByteIdentical``: ``fe_hybrid_orth_three_gate_enable=False``
-  (the default) leaves ``hybrid_orth_features_`` empty on a clean frame.
+* ``TestDefaultDisabledByteIdentical``: ``fe_hybrid_orth_three_gate_enable=False`` (the default) leaves ``hybrid_orth_features_`` empty on a clean frame.
 
-* ``TestEnableAppendsEngineered``: turning the flag on appends at least
-  one x1-basis column on a clean quadratic-signal frame.
+* ``TestEnableAppendsEngineered``: turning the flag on appends at least one x1-basis column on a clean quadratic-signal frame.
 
-* ``TestPickleAndClone``: sklearn ``clone`` preserves the 3 ctor params;
-  ``pickle`` preserves ``hybrid_orth_features_`` AND the orth_univariate
-  recipes round-trip.
+* ``TestPickleAndClone``: sklearn ``clone`` preserves the 3 ctor params; ``pickle`` preserves ``hybrid_orth_features_`` AND the orth_univariate recipes
+  round-trip.
 
 NEVER xfail. NEVER mask bugs via runtime workarounds.
 
@@ -117,15 +107,10 @@ def _build_quadratic_signal(seed: int, n: int = 2000, n_noise: int = 5):
 
 
 def _build_noise_only(seed: int, n: int = 2000, n_cols: int = 6):
-    """Pure-noise frame: no column carries actual signal. Plug-in MI
-    inflates some basis columns above zero from finite-sample bias; OOF
-    MI should average that out.
+    """Pure-noise frame: no column carries actual signal. Plug-in MI inflates some basis columns above zero from finite-sample bias; OOF MI should average that out.
 
-    ``n=2000`` is the minimum sample size at which 5-fold OOF folds
-    (n_test=400 each) are large enough for the Miller-Madow corrected
-    per-fold estimator's residual variance to be smaller than the
-    plug-in bias on the full frame -- below this n the per-fold variance
-    of the unbiased estimator can flip the MEAN comparison on
+    ``n=2000`` is the minimum sample size at which 5-fold OOF folds (n_test=400 each) are large enough for the Miller-Madow corrected per-fold estimator's residual
+    variance to be smaller than the plug-in bias on the full frame -- below this n the per-fold variance of the unbiased estimator can flip the MEAN comparison on
     individual seeds (cf. Paninski 2003 small-n entropy variance).
     """
     rng = np.random.default_rng(int(seed))
@@ -136,24 +121,16 @@ def _build_noise_only(seed: int, n: int = 2000, n_cols: int = 6):
 
 
 def _build_cubic_plus_quadratic(seed: int, n: int = 2000):
-    """y is the SIGN of the He_3 polynomial of x1, i.e.
-    ``y = sign(x1^3 - 3 x1)``. This signal has three sign-changing roots
-    (x1 = -sqrt(3), 0, +sqrt(3)) so the marginal MI(x1; y) on quantile
-    bins is LOW (every quantile bin contains a roughly even mix of both
-    classes inside the +-1 sigma core) while ``x1__He3`` -- which IS the
-    polynomial whose sign defines y -- has near-maximal MI. Crucially:
-      * ``x1__He2`` (even function of x1) ALSO has low MI here because
-        the He_3 signal is ODD; He_2 cannot separate the sign of an odd
-        cubic.
-      * In the support setup ``x1__He2`` is placed there to act as a
-        "wrong basis quadratic" -- it does NOT cover the He_3 signal, so
+    """y is the SIGN of the He_3 polynomial of x1, i.e. ``y = sign(x1^3 - 3 x1)``. This signal has three sign-changing roots (x1 = -sqrt(3), 0, +sqrt(3)) so the
+    marginal MI(x1; y) on quantile bins is LOW (every quantile bin contains a roughly even mix of both classes inside the +-1 sigma core) while ``x1__He3`` -- which
+    IS the polynomial whose sign defines y -- has near-maximal MI. Crucially:
+      * ``x1__He2`` (even function of x1) ALSO has low MI here because the He_3 signal is ODD; He_2 cannot separate the sign of an odd cubic.
+      * In the support setup ``x1__He2`` is placed there to act as a "wrong basis quadratic" -- it does NOT cover the He_3 signal, so
         CMI(x1__He3; y | x1__He2) ~= MI(x1__He3; y) and Gate 3 passes.
-      * The uplift gate ``MI(x1__He3; y) / MI(x1; y) >> 1`` then admits
-        x1__He3 cleanly.
+      * The uplift gate ``MI(x1__He3; y) / MI(x1; y) >> 1`` then admits x1__He3 cleanly.
 
-    This decoupling is essential: a y that depends on x1 monotonically
-    (or via a polynomial whose root structure tracks the quantile bins)
-    leaks signal into the raw x1 MI baseline and kills the uplift gate.
+    This decoupling is essential: a y that depends on x1 monotonically (or via a polynomial whose root structure tracks the quantile bins) leaks signal into the raw
+    x1 MI baseline and kills the uplift gate.
     """
     rng = np.random.default_rng(int(seed))
     x1 = rng.standard_normal(n)
@@ -161,12 +138,9 @@ def _build_cubic_plus_quadratic(seed: int, n: int = 2000):
     for k in range(4):
         cols[f"noise_{k}"] = rng.standard_normal(n)
     X = pd.DataFrame(cols)
-    # He_3(x) = x^3 - 3x. Sign is +/- in three regions; quantile-bin MI
-    # of raw x1 against this sign is small, MI of He_3 against the sign
-    # is near maximal.
+    # He_3(x) = x^3 - 3x. Sign is +/- in three regions; quantile-bin MI of raw x1 against this sign is small, MI of He_3 against the sign is near maximal.
     he3 = x1**3 - 3.0 * x1
-    # Tiny noise so the sign boundary is non-deterministic enough to
-    # avoid a pathological perfect-separability path.
+    # Tiny noise so the sign boundary is non-deterministic enough to avoid a pathological perfect-separability path.
     y = ((he3 + 0.05 * rng.standard_normal(n)) > 0).astype(int)
     return X, pd.Series(y)
 
@@ -186,17 +160,11 @@ class TestOofMiVsPlugIn:
     """On a noise-only frame, K-fold OOF MI demotes inflated plug-in MI estimates."""
 
     def test_oof_mi_lower_than_plug_in_on_noise(self):
-        """Across noise-only seeds the MEAN engineered OOF MI sits below
-        the MEAN engineered plug-in MI on the SAME frame -- because the
-        plug-in estimator over-counts joint-cell occupancy on the rows
-        it was binned from, whereas the Miller-Madow corrected K-fold
-        OOF MI subtracts that bias per fold and averages.
+        """Across noise-only seeds the MEAN engineered OOF MI sits below the MEAN engineered plug-in MI on the SAME frame -- because the plug-in estimator over-counts
+        joint-cell occupancy on the rows it was binned from, whereas the Miller-Madow corrected K-fold OOF MI subtracts that bias per fold and averages.
 
-        We assert on the MEAN, not the MAX: max-of-12 noise columns is
-        dominated by per-column finite-sample variance, which can flip
-        either way on small noise frames. The MEAN is the unbiased
-        measurement of "average MI inflation" -- the quantity Gate 2
-        actually cares about for floor placement.
+        We assert on the MEAN, not the MAX: max-of-12 noise columns is dominated by per-column finite-sample variance, which can flip either way on small noise frames.
+        The MEAN is the unbiased measurement of "average MI inflation" -- the quantity Gate 2 actually cares about for floor placement.
         """
         score_oof, _, _ = _import_three_gate_fe()
         gen, score_pt = _import_point_estimate_fe()
@@ -210,18 +178,14 @@ class TestOofMiVsPlugIn:
             mean_oof = float(sc_oof["engineered_mi_oof"].mean())
             if mean_oof < mean_pt:
                 n_seeds_with_reduction += 1
-        # Bias regularisation must fire on the strict majority of seeds.
-        # Not 100 % -- finite-sample variance can flip a borderline seed.
+        # Bias regularisation must fire on the strict majority of seeds. Not 100 % -- finite-sample variance can flip a borderline seed.
         assert (
             n_seeds_with_reduction >= 4
         ), f"OOF MI failed to reduce mean engineered MI on noise frames on {6 - n_seeds_with_reduction} of 6 seeds; bias-regularisation claim violated."
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_oof_mi_signal_still_high(self, seed):
-        """OOF MI must NOT collapse the legitimate signal. On the clean
-        quadratic-signal frame, x1__He2's OOF MI stays above every
-        noise column's OOF MI.
-        """
+        """OOF MI must NOT collapse the legitimate signal. On the clean quadratic-signal frame, x1__He2's OOF MI stays above every noise column's OOF MI."""
         score_oof, _, _ = _import_three_gate_fe()
         gen, _ = _import_point_estimate_fe()
         X, y = _build_quadratic_signal(seed)
@@ -247,12 +211,10 @@ class TestThreeGateRejectsAlreadyExplained:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_cmi_collapses_for_other_basis_quadratic(self, seed):
-        """With x1__He2 in the support, a fresh basis call generating
-        ``x1__T2`` / ``x1__L2`` finds them with near-zero CMI given
+        """With x1__He2 in the support, a fresh basis call generating ``x1__T2`` / ``x1__L2`` finds them with near-zero CMI given
         x1__He2 -- they describe the SAME function of |x1| in a
-        different basis. Mechanism check: ``cmi_support`` column for
-        any other-basis quadratic on x1 must be strictly below cmi_min
-        (1e-3 default) when x1__He2 sits in current_support.
+        different basis. Mechanism check: ``cmi_support`` column for any other-basis quadratic on x1 must be strictly below cmi_min (1e-3 default) when x1__He2 sits in
+        current_support.
         """
         _, three_gate, _ = _import_three_gate_fe()
         gen, _ = _import_point_estimate_fe()
@@ -260,10 +222,8 @@ class TestThreeGateRejectsAlreadyExplained:
         # Build He support first.
         eng_he = gen(X, degrees=(2,), basis="hermite")
         support = pd.DataFrame({"x1__He2": eng_he["x1__He2"].values})
-        # Now run the three-gate scoring with mixed bases. We feed
-        # ``basis='chebyshev'`` so the generator emits ``x1__T2`` / etc;
-        # CMI given the He support must collapse for that other-basis
-        # quadratic.
+        # Now run the three-gate scoring with mixed bases. We feed ``basis='chebyshev'`` so the generator emits ``x1__T2`` / etc; CMI given the He support must collapse
+        # for that other-basis quadratic.
         _X_aug, scores = three_gate(
             X,
             y.values,
@@ -280,17 +240,11 @@ class TestThreeGateRejectsAlreadyExplained:
         cmi = float(row["cmi_support"].iloc[0])
         # The two quadratics describe the SAME function of |x1| up to an
         # affine reparametrisation, so CMI(x1__T2; y | x1__He2) should
-        # collapse near zero in the continuous limit. With 10-bin
-        # quantile binning we leave a finite-sample residual CMI in the
-        # 0.003 - 0.025 range (seed-dependent); the threshold here is
-        # chosen above that residual band so the contract is "CMI is
-        # SMALL compared to the marginal MI of x1__T2 (~0.5 nats)",
-        # NOT "exactly zero". The realistic operating ``cmi_min`` for
-        # Gate 3 is ~0.05, well above the binning residual -- pinned in
-        # the end-to-end test below.
+        # collapse near zero in the continuous limit. With 10-bin quantile binning we leave a finite-sample residual CMI in the 0.003 - 0.025 range (seed-dependent); the
+        # threshold here is chosen above that residual band so the contract is "CMI is SMALL compared to the marginal MI of x1__T2 (~0.5 nats)", NOT "exactly zero". The
+        # realistic operating ``cmi_min`` for Gate 3 is ~0.05, well above the binning residual -- pinned in the end-to-end test below.
         marginal_mi_t2 = float(row["engineered_mi_oof"].iloc[0])
-        # Ratio test: CMI must be < 10 % of the marginal MI -- the
-        # signal is "almost fully explained by x1__He2".
+        # Ratio test: CMI must be < 10 % of the marginal MI -- the signal is "almost fully explained by x1__He2".
         assert cmi < 0.10 * marginal_mi_t2, (
             f"seed={seed}: CMI(x1__T2; y | x1__He2) = {cmi:.5f} is not "
             f"a small fraction of the marginal MI {marginal_mi_t2:.5f}; "
@@ -299,13 +253,9 @@ class TestThreeGateRejectsAlreadyExplained:
 
     @pytest.mark.parametrize("seed", SEEDS)
     def test_other_basis_quadratic_excluded_from_winners(self, seed):
-        """End-to-end: with x1__He2 already in support and a realistic
-        cmi_min above the discrete-binning residual (T_2 and He_2 are
-        affinely equivalent in the CONTINUOUS limit but 10-bin quantile
-        binning leaves a tiny residual CMI), the chebyshev-basis x1__T2
-        candidate is REJECTED by Gate 3 even though its marginal OOF
-        MI is high. ``cmi_min=0.05`` is the realistic operating point;
-        below ~0.03 binning artefacts dominate genuine conditional info.
+        """End-to-end: with x1__He2 already in support and a realistic cmi_min above the discrete-binning residual (T_2 and He_2 are affinely equivalent in the CONTINUOUS
+        limit but 10-bin quantile binning leaves a tiny residual CMI), the chebyshev-basis x1__T2 candidate is REJECTED by Gate 3 even though its marginal OOF MI is
+        high. ``cmi_min=0.05`` is the realistic operating point; below ~0.03 binning artefacts dominate genuine conditional info.
         """
         _, three_gate, _ = _import_three_gate_fe()
         gen, _ = _import_point_estimate_fe()
@@ -339,15 +289,10 @@ class TestCombinedWinsOverBootstrap:
     """Three-gate admits genuinely new conditional signal that a support-blind bootstrap selector would miss."""
 
     def test_three_gate_promotes_he3_when_he2_in_support(self):
-        """On a cubic+quadratic fixture x1__He3 carries genuinely NEW
-        signal beyond x1__He2. With x1__He2 already in support:
-          * Three-gate ranks x1__He3 above noise (CMI stays positive)
-            on the strict majority of seeds.
-        The bootstrap path has no notion of conditioning on support, so
-        the contract is one-sided: three-gate must SUCCEED at admitting
-        x1__He3 in the presence of x1__He2, regardless of what bootstrap
-        does. (The biz_value is the gate that knows about support, not
-        a head-to-head ranking against a support-blind algorithm.)
+        """On a cubic+quadratic fixture x1__He3 carries genuinely NEW signal beyond x1__He2. With x1__He2 already in support:
+          * Three-gate ranks x1__He3 above noise (CMI stays positive) on the strict majority of seeds.
+        The bootstrap path has no notion of conditioning on support, so the contract is one-sided: three-gate must SUCCEED at admitting x1__He3 in the presence of
+        x1__He2, regardless of what bootstrap does. (The biz_value is the gate that knows about support, not a head-to-head ranking against a support-blind algorithm.)
         """
         _, three_gate, _ = _import_three_gate_fe()
         gen, _ = _import_point_estimate_fe()

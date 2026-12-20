@@ -1,14 +1,10 @@
 """Tests for ``mlframe.feature_selection.importance.plot_feature_importance``:
 
-* **inline display fix (2026-05-11)** -- the renderer-induced Agg
-  backend mutation in ``reporting/renderers/matplotlib.py`` made
-  ``plt.show()`` a no-op inside Jupyter; the FI plotter now uses
-  ``IPython.display.display(fig)`` when ``__IPYTHON__`` is defined so
-  inline display works regardless of the global matplotlib backend.
-* **top-N text log (2026-05-11)** -- new ``log_top_n`` / ``log_fi``
-  knobs default-ON emit a compact one-paragraph string of the top-N
-  feature importances via ``logger.info`` whether or not a plot is
-  rendered.
+* **inline display fix (2026-05-11)** -- the renderer-induced Agg backend mutation in ``reporting/renderers/matplotlib.py`` made ``plt.show()`` a no-op inside
+  Jupyter; the FI plotter now uses ``IPython.display.display(fig)`` when ``__IPYTHON__`` is defined so inline display works regardless of the global matplotlib
+  backend.
+* **top-N text log (2026-05-11)** -- new ``log_top_n`` / ``log_fi`` knobs default-ON emit a compact one-paragraph string of the top-N feature importances via
+  ``logger.info`` whether or not a plot is rendered.
 """
 
 from __future__ import annotations
@@ -35,8 +31,7 @@ from mlframe.feature_selection.importance import (
 class TestTopNTextLog:
     """Groups tests covering TestTopNTextLog."""
     def test_format_top_fi_includes_names_and_values(self) -> None:
-        """The formatter emits `feature_name=value` pairs in descending
-        order."""
+        """The formatter emits `feature_name=value` pairs in descending order."""
         import pandas as pd
 
         sorted_df = pd.DataFrame(
@@ -60,8 +55,7 @@ class TestTopNTextLog:
         assert "N_total=4" in text
 
     def test_logger_emits_top_n_when_log_fi_true(self, caplog) -> None:
-        """``log_fi=True`` (default) emits the top-N FI line via
-        ``logger.info``."""
+        """``log_fi=True`` (default) emits the top-N FI line via ``logger.info``."""
         fi = np.array([0.4, 0.3, 0.2, 0.05, 0.05])
         columns = ["f0", "f1", "f2", "f3", "f4"]
         with caplog.at_level(logging.INFO, logger="mlframe.feature_selection.importance"):
@@ -83,8 +77,7 @@ class TestTopNTextLog:
         assert "f0=" in line and "f1=" in line and "f2=" in line
 
     def test_logger_silent_when_log_fi_false(self, caplog) -> None:
-        """``log_fi=False`` suppresses the log line even with
-        ``log_top_n > 0``."""
+        """``log_fi=False`` suppresses the log line even with ``log_top_n > 0``."""
         fi = np.array([0.4, 0.3, 0.2])
         columns = ["a", "b", "c"]
         with caplog.at_level(logging.INFO, logger="mlframe.feature_selection.importance"):
@@ -139,21 +132,13 @@ class TestTopNTextLog:
 class TestInlineDisplayDoesNotLeakFigures:
     """2026-05-26 Jupyter double-render fix.
 
-    The pre-fix behaviour left every displayed figure alive in
-    matplotlib's pyplot registry under the assumption that closing
-    would lose the inline render. In reality
-    ``IPython.display.display(fig)`` serialises the figure into the
-    kernel's display channel synchronously, so subsequent
-    ``plt.close(fig)`` only frees the matplotlib backing. Without the
-    close, the inline backend's end-of-cell auto-flush re-renders the
-    leaked figures, producing the "толпа FI графиков" wave the user
-    observed after a long composite-ensemble pipeline.
+    The pre-fix behaviour left every displayed figure alive in matplotlib's pyplot registry under the assumption that closing would lose the inline render. In
+    reality ``IPython.display.display(fig)`` serialises the figure into the kernel's display channel synchronously, so subsequent ``plt.close(fig)`` only frees the
+    matplotlib backing. Without the close, the inline backend's end-of-cell auto-flush re-renders the leaked figures, producing the "толпа FI графиков" wave the
+    user observed after a long composite-ensemble pipeline.
 
-    Regression coverage: simulate the Jupyter detection branch
-    (``__IPYTHON__`` builtin set + ``IPython.display`` available),
-    fire ``plot_feature_importance``, and assert the post-render
-    matplotlib figure manager is empty for any figure handle the
-    function created.
+    Regression coverage: simulate the Jupyter detection branch (``__IPYTHON__`` builtin set + ``IPython.display`` available), fire ``plot_feature_importance``, and
+    assert the post-render matplotlib figure manager is empty for any figure handle the function created.
     """
 
     def test_jupyter_inline_does_not_leak_figs_into_registry(self) -> None:
@@ -182,9 +167,7 @@ class TestInlineDisplayDoesNotLeakFigures:
                 plot_file="",
             )
 
-            # Post-render: every figure created during the call must
-            # be closed (not just hidden). Leaked figures cause the
-            # double-render bug.
+            # Post-render: every figure created during the call must be closed (not just hidden). Leaked figures cause the double-render bug.
             after = plt.get_fignums()
             assert after == [], (
                 f"plot_feature_importance leaked {len(after)} figure(s) "
@@ -202,10 +185,8 @@ class TestInlineDisplayDoesNotLeakFigures:
 class TestInlineDisplayPath:
     """Groups tests covering TestInlineDisplayPath."""
     def test_no_jupyter_falls_through_to_plt_show(self, monkeypatch) -> None:
-        """Outside a Jupyter / IPython kernel, the function falls
-        through to ``plt.show()`` (the legacy behaviour). The test
-        verifies the function doesn't crash even on the Agg backend
-        when no kernel is present.
+        """Outside a Jupyter / IPython kernel, the function falls through to ``plt.show()`` (the legacy behaviour). The test verifies the function doesn't crash even on
+        the Agg backend when no kernel is present.
         """
         import sys
 
@@ -216,8 +197,7 @@ class TestInlineDisplayPath:
             ipython_value = builtins_dict["__IPYTHON__"]
             del builtins_dict["__IPYTHON__"]
         try:
-            # ``ps1`` absent -> non-interactive script. Short-circuit
-            # path fires; no plot rendered. Function returns the DF.
+            # ``ps1`` absent -> non-interactive script. Short-circuit path fires; no plot rendered. Function returns the DF.
             monkeypatch.delattr(sys, "ps1", raising=False)
             fi = np.array([0.5, 0.3, 0.2])
             columns = ["x", "y", "z"]
@@ -241,16 +221,12 @@ class TestInlineDisplayPath:
 
 
 class TestRendererDoesNotMutateBackend:
-    """Lock-in: ``reporting/renderers/matplotlib.py`` must NOT call
-    ``matplotlib.use(...)`` (this was the production root cause of FI
-    plots not showing in Jupyter -- once Agg got locked in globally,
-    downstream ``plt.show()`` calls were no-ops). The renderer creates
-    its own ``FigureCanvasAgg(fig)`` explicitly; that's enough for the
-    save path."""
+    """Lock-in: ``reporting/renderers/matplotlib.py`` must NOT call ``matplotlib.use(...)`` (this was the production root cause of FI plots not showing in Jupyter --
+    once Agg got locked in globally, downstream ``plt.show()`` calls were no-ops). The renderer creates its own ``FigureCanvasAgg(fig)`` explicitly; that's enough
+    for the save path."""
 
     def test_renderer_source_does_not_call_matplotlib_use(self) -> None:
-        # Resolve the prod renderer file via the package import (robust to test layout).
-        # Skipping on missing-path was masking a real wiring bug; assert the file exists.
+        # Resolve the prod renderer file via the package import (robust to test layout). Skipping on missing-path was masking a real wiring bug; assert the file exists.
         """Renderer source does not call matplotlib use."""
         from pathlib import Path
         import mlframe.reporting.renderers.matplotlib as _renderer_mod
@@ -259,9 +235,7 @@ class TestRendererDoesNotMutateBackend:
         assert src.exists(), f"renderer source unexpectedly missing at {src}"
         text = src.read_text(encoding="utf-8")
         # Allow ``matplotlib.use`` ONLY inside comments / docstrings.
-        # The simplest lock: there must be NO ``matplotlib.use(`` call
-        # outside a string / comment context. Crude but effective: count
-        # uncommented occurrences.
+        # The simplest lock: there must be NO ``matplotlib.use(`` call outside a string / comment context. Crude but effective: count uncommented occurrences.
         lines = text.splitlines()
         offending = [(i + 1, line) for i, line in enumerate(lines) if "matplotlib.use(" in line and not line.lstrip().startswith("#")]
         assert not offending, (

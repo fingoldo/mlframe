@@ -1,9 +1,8 @@
 """iter83 bench: prediction-stability uncertainty-calibration Spearman at N=200k.
 
-The OLD ``_spearman`` ran two ``_rankdata`` passes, each a full ``np.argsort`` plus a pure-Python while-loop to average tied
-ranks -- 200k Python iterations on the sorted array. Routing the whole-vector rank+Pearson through the existing njit batched
-kernel (``spearmanr_batched_numba`` on a 1-row batch) does the argsort + tie-average in machine code, same average-rank
-convention, bit-identical.
+The OLD ``_spearman`` ran two ``_rankdata`` passes, each a full ``np.argsort`` plus a pure-Python while-loop to average tied ranks -- 200k Python iterations on
+the sorted array. Routing the whole-vector rank+Pearson through the existing njit batched kernel (``spearmanr_batched_numba`` on a 1-row batch) does the
+argsort + tie-average in machine code, same average-rank convention, bit-identical.
 
 Run: ``python -m mlframe.reporting._benchmarks.bench_prediction_stability_spearman_iter83``
 

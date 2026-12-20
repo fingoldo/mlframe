@@ -299,11 +299,9 @@ def test_f11_fast_concordance_index_raises_clean_error_on_length_mismatch():
 
 def test_f12_ice_kernel_roc_pr_accumulators_survive_more_than_127_positives():
     """F12: total_pos/tps/fps accumulate int8 y_true elements starting from the bare literal 0, which numpy's
-    runtime value-based casting narrows the running total to int8 -- silently wraps under normal numba JIT,
-    but raises OverflowError under NUMBA_DISABLE_JIT=1 (pure Python/numpy, used to measure @njit body coverage)
-    once a class has more than 127 positives. Fixed by seeding the accumulators from np.int64(0). Uses N=200
-    with 150 positives (> int8's 127 max) -- the sibling F8 out-of-range test at N=200/100 positives predates
-    this fix and never had enough positives to trip it."""
+    runtime value-based casting narrows the running total to int8 -- silently wraps under normal numba JIT, but raises OverflowError under NUMBA_DISABLE_JIT=1 (pure
+    Python/numpy, used to measure @njit body coverage) once a class has more than 127 positives. Fixed by seeding the accumulators from np.int64(0). Uses N=200 with
+    150 positives (> int8's 127 max) -- the sibling F8 out-of-range test at N=200/100 positives predates this fix and never had enough positives to trip it."""
     from mlframe.metrics.classification._classification_report import _batch_per_class_ice_kernel
 
     N = 200

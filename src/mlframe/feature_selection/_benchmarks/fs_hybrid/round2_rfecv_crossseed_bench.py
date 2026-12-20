@@ -1,9 +1,8 @@
 """Round-2 RFECV R2r-2: cross-bootstrap support_ aggregation vs single-fit (variance reduction).
 
-For each outer seed: single RFECV fit vs an AGGREGATE that frequency-votes support_ over B bootstrap resamples
-of the train (keep features selected in >= half the B fits). Measures (i) downstream AUC mean + ITS cross-seed
-std (the robustness target) and (ii) selection stability (Jaccard of selected sets across outer seeds).
-Impurity importance (fast) - the question is about the SELECTION aggregation, not the importance metric.
+For each outer seed: single RFECV fit vs an AGGREGATE that frequency-votes support_ over B bootstrap resamples of the train (keep features selected in >= half
+the B fits). Measures (i) downstream AUC mean + ITS cross-seed std (the robustness target) and (ii) selection stability (Jaccard of selected sets across outer
+seeds). Impurity importance (fast) - the question is about the SELECTION aggregation, not the importance metric.
 """
 from __future__ import annotations
 from typing import Any

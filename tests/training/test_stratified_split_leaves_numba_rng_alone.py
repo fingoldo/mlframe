@@ -1,13 +1,11 @@
 """The stratified splitter must not reposition numba's global RNG stream for the rest of the thread.
 
-`_iterative_stratification_njit` calls `np.random.seed(seed)` inside `@njit` scope. That sets *numba's*
-per-thread global stream, not numpy's, and numba exposes no portable `get_state` -- so without an explicit
-restore, every later njit kernel on that thread draws from wherever the splitter's draws happened to leave
-the stream, and nothing in the caller can see it happen.
+`_iterative_stratification_njit` calls `np.random.seed(seed)` inside `@njit` scope. That sets *numba's* per-thread global stream, not numpy's, and numba exposes
+no portable `get_state` -- so without an explicit restore, every later njit kernel on that thread draws from wherever the splitter's draws happened to leave the
+stream, and nothing in the caller can see it happen.
 
-No current consumer is actually shifted (the numba-RNG users in the package re-seed per row or per
-permutation before drawing), which is why this went unnoticed. The invariant is what matters: the next
-unseeded numba draw added anywhere would silently inherit the splitter's position.
+No current consumer is actually shifted (the numba-RNG users in the package re-seed per row or per permutation before drawing), which is why this went
+unnoticed. The invariant is what matters: the next unseeded numba draw added anywhere would silently inherit the splitter's position.
 
 `feature_selection/filters/screen.py` is the codebase's own worked example of the hazard, and its
 entropy-derived save/restore now lives in `mlframe.utils.rng_scope` so both sites share one implementation.
@@ -46,10 +44,9 @@ def _draws_after_seed(seed: int, body) -> np.ndarray:
 def test_the_scope_moves_the_stream_off_where_the_block_left_it():
     """After the scope, the stream must not be sitting where the block's own draws left it.
 
-    Compared against a deterministic reference -- the position an UNSCOPED block leaves -- rather than
-    against a second scoped run. The restore is entropy-derived, so two scoped runs differ for reasons
-    that have nothing to do with the fix, and an assertion resting on that is measuring the entropy
-    source rather than the scope.
+    Compared against a deterministic reference -- the position an UNSCOPED block leaves -- rather than against a second scoped run. The restore is entropy-derived,
+    so two scoped runs differ for reasons that have nothing to do with the fix, and an assertion resting on that is measuring the entropy source rather than the
+    scope.
     """
     def _unscoped():
         """The pre-fix shape: seed numba, consume draws, leave the stream there."""
@@ -86,11 +83,10 @@ def test_without_the_scope_the_block_dictates_what_follows():
 def test_every_restore_seed_is_one_numba_can_accept():
     """The restore is best-effort, so a seed numba rejects makes the scope silently do nothing.
 
-    A compiled @njit body accepts any int64 seed, but under NUMBA_DISABLE_JIT=1 an @njit function runs as
-    plain Python, so np.random.seed(s) becomes numpy's own call, which enforces 0 <= s < 2**32 regardless
-    of numba's own wider type. A seed drawn from the full int64 range crosses that line on essentially
-    every call in that mode. That landed in a debug log and left the stream exactly where the guarded
-    block put it -- the scope failing, invisibly, whenever tests run under NUMBA_DISABLE_JIT=1.
+    A compiled @njit body accepts any int64 seed, but under NUMBA_DISABLE_JIT=1 an @njit function runs as plain Python, so np.random.seed(s) becomes numpy's own
+    call, which enforces 0 <= s < 2**32 regardless of numba's own wider type. A seed drawn from the full int64 range crosses that line on essentially every call in
+    that mode. That landed in a debug log and left the stream exactly where the guarded block put it -- the scope failing, invisibly, whenever tests run under
+    NUMBA_DISABLE_JIT=1.
     """
     from pyutilz.data.numbalib import set_numba_random_seed
 

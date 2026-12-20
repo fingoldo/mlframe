@@ -4,13 +4,11 @@ Source: 3rd_jane-street-market-prediction.md -- a 49-layer MLP built from a trun
 skip-connected into every subsequent residual block 1..23. Distinct from mlframe's existing
 `_ResidualLinearBlock` (`training/neural/flat.py`), which only skip-connects a block's own IMMEDIATE
 predecessor (standard adjacent-layer ResNet skip): here ONE shared low-level representation is re-injected at
-EVERY later block, not just handed down block-to-block -- as the network gets deep, adjacent-only skips still
-let the original trunk signal dilute/degrade across many hops; re-injecting it directly at every block keeps
-it available at full strength no matter how deep the tower gets.
+EVERY later block, not just handed down block-to-block -- as the network gets deep, adjacent-only skips still let the original trunk signal dilute/degrade
+across many hops; re-injecting it directly at every block keeps it available at full strength no matter how deep the tower gets.
 
-Standalone `nn.Module` + a self-contained training loop, matching the `FixedSparseLinear`/`Tabular1DCNNRegressor`
-precedent (raw-PyTorch pieces for niche architectures, not routed through mlframe's Lightning-based estimator
-infra).
+Standalone `nn.Module` + a self-contained training loop, matching the `FixedSparseLinear`/`Tabular1DCNNRegressor` precedent (raw-PyTorch pieces for niche
+architectures, not routed through mlframe's Lightning-based estimator infra).
 """
 from __future__ import annotations
 
@@ -24,7 +22,7 @@ from torch import nn
 
 from ._mlp_predict_shared import mlp_predict
 from sklearn.utils.validation import check_is_fitted
-from ._finite_input import _refuse_nonfinite
+from ._finite_input import _preserve_torch_rng, _refuse_nonfinite, _refuse_nonfinite_y
 
 
 class _TrunkInjectedBlock(nn.Module):
@@ -38,9 +36,8 @@ class _TrunkInjectedBlock(nn.Module):
 
     def forward(self, x: torch.Tensor, trunk: torch.Tensor) -> torch.Tensor:
         """Add the trunk representation into ``x``, transform, and residual-add the result back onto ``x``."""
-        # trunk is re-injected (added) at THIS block's input, on top of the running residual carry from x --
-        # the block sees both "what the tower has computed so far" and "the original trunk representation",
-        # not just the former (which is all an adjacent-only skip would give it this many hops downstream).
+        # trunk is re-injected (added) at THIS block's input, on top of the running residual carry from x -- the block sees both "what the tower has computed so far" and
+        # "the original trunk representation", not just the former (which is all an adjacent-only skip would give it this many hops downstream).
         h: torch.Tensor = self.act(self.norm(self.linear(x + trunk)))
         return x + h
 
@@ -88,12 +85,13 @@ class TrunkResidualMLPRegressor(RegressorMixin, BaseEstimator):
         self.learning_rate = learning_rate
         self.random_state = random_state
 
+    @_preserve_torch_rng
     def fit(self, X: np.ndarray, y: np.ndarray) -> "TrunkResidualMLPRegressor":
         """Train the trunk-residual MLP module with full-batch Adam."""
         if np.ndim(X) == 2:
             self.n_features_in_ = int(np.shape(X)[1])
         X_arr = _refuse_nonfinite(X, "TrunkResidualMLPRegressor")
-        y_arr = np.asarray(y, dtype=np.float32).reshape(-1)
+        y_arr = _refuse_nonfinite_y(y, "TrunkResidualMLPRegressor")
 
         torch.manual_seed(self.random_state)
         self.model_ = _TrunkResidualMLPModule(n_features=X_arr.shape[1], trunk_dim=self.trunk_dim, n_blocks=self.n_blocks)
@@ -115,21 +113,17 @@ class TrunkResidualMLPRegressor(RegressorMixin, BaseEstimator):
     predict = mlp_predict
 
     # ------------------------------------------------------------------
-    # Opt-in seed-ensemble: fit()/predict() above are untouched by any of this --
-    # a caller who never invokes fit_seed_ensemble/predict_std gets bit-identical
-    # single-seed behavior. Full-batch Adam training here is seed-sensitive (small
-    # data, few epochs converge to different local optima per init) enough that a
-    # single seed's point estimate can be noisy; a seed-ensemble trades K-fold
-    # training cost for a lower-variance averaged prediction plus an epistemic
-    # per-row std, without guessing K up front (see seed_ensemble_variance_curve).
+    # Opt-in seed-ensemble: fit()/predict() above are untouched by any of this -- a caller who never invokes fit_seed_ensemble/predict_std gets bit-identical
+    # single-seed behavior. Full-batch Adam training here is seed-sensitive (small data, few epochs converge to different local optima per init) enough that a single
+    # seed's point estimate can be noisy; a seed-ensemble trades K-fold training cost for a lower-variance averaged prediction plus an epistemic per-row std, without
+    # guessing K up front (see seed_ensemble_variance_curve).
     # ------------------------------------------------------------------
 
     def fit_seed_ensemble(self, X: np.ndarray, y: np.ndarray, n_seeds: int = 8, base_random_state: Optional[int] = None) -> "TrunkResidualMLPRegressor":
         """Fit ``n_seeds`` independently-seeded clones of this estimator on the SAME (X, y).
 
-        Each clone differs only in ``random_state`` (init + training draw the same data). Also fits ``self``
-        on the base ``random_state`` so ``predict``/``predict_ensemble_mean`` are both usable afterward.
-        Stores the fitted clones in ``ensemble_members_`` (list, length ``n_seeds``).
+        Each clone differs only in ``random_state`` (init + training draw the same data). Also fits ``self`` on the base ``random_state`` so
+        ``predict``/``predict_ensemble_mean`` are both usable afterward. Stores the fitted clones in ``ensemble_members_`` (list, length ``n_seeds``).
         """
         if n_seeds < 1:
             raise ValueError(f"TrunkResidualMLPRegressor.fit_seed_ensemble: n_seeds must be >=1, got {n_seeds}.")
@@ -180,17 +174,13 @@ class TrunkResidualMLPRegressor(RegressorMixin, BaseEstimator):
     ) -> Dict[str, List[float]]:
         """Diagnose the minimal seed-ensemble size ``K`` that stabilizes predictions, WITHOUT guessing.
 
-        Fits ``max(k_values)`` seeded members once (reusing ``fit_seed_ensemble``) to get a converged estimate
-        of the per-row across-seed std ``sigma`` (the noise floor a single extra seed contributes). The
-        variance of a K-member ensemble MEAN is ``sigma^2 / K`` (standard-error-of-the-mean scaling for K
-        exchangeable draws of the same noise source), so its std shrinks as ``sigma / sqrt(K)`` -- reported per
-        requested K WITHOUT re-fitting per K. This is the quantity that actually stabilizes as K grows (unlike
-        the raw across-member spread, which converges UP to sigma as K grows, not down): it shows diminishing
-        returns (halving from K=1 to K=8 removes far more std than halving from K=8 to K=16), letting callers
-        pick the smallest K past the knee instead of an arbitrary default.
+        Fits ``max(k_values)`` seeded members once (reusing ``fit_seed_ensemble``) to get a converged estimate of the per-row across-seed std ``sigma`` (the noise floor
+        a single extra seed contributes). The variance of a K-member ensemble MEAN is ``sigma^2 / K`` (standard-error-of-the-mean scaling for K exchangeable draws of
+        the same noise source), so its std shrinks as ``sigma / sqrt(K)`` -- reported per requested K WITHOUT re-fitting per K. This is the quantity that actually
+        stabilizes as K grows (unlike the raw across-member spread, which converges UP to sigma as K grows, not down): it shows diminishing returns (halving from K=1 to
+        K=8 removes far more std than halving from K=8 to K=16), letting callers pick the smallest K past the knee instead of an arbitrary default.
 
-        Returns ``{"k_values": [...], "mean_std": [...]}`` (``mean_std`` = mean-over-rows predicted std of the
-        K-ensemble mean estimate), both sorted ascending by K.
+        Returns ``{"k_values": [...], "mean_std": [...]}`` (``mean_std`` = mean-over-rows predicted std of the K-ensemble mean estimate), both sorted ascending by K.
         """
         k_sorted = sorted(set(int(k) for k in k_values))
         if any(k < 1 for k in k_sorted):

@@ -142,10 +142,9 @@ def test_lgb_shim_monotonic_stops_early():
 
 
 def test_lgb_shim_logs_which_mechanism_stopped_training(caplog):
-    """Both native ``early_stopping_round`` and the monotonic-decline detector roll the booster back to
-    the same best_iteration, so an operator cannot tell them apart from the iteration count alone. The
-    monotonic detector already logs its own firing; this pins the complementary case -- when IT is
-    disabled and native ES is what actually stopped the fit -- which previously had no log line at all."""
+    """Both native ``early_stopping_round`` and the monotonic-decline detector roll the booster back to the same best_iteration, so an operator cannot tell them apart
+    from the iteration count alone. The monotonic detector already logs its own firing; this pins the complementary case -- when IT is disabled and native ES is
+    what actually stopped the fit -- which previously had no log line at all."""
     pytest.importorskip("lightgbm")
     import logging
 
@@ -223,8 +222,7 @@ def test_xgb_shim_monotonic_stops_early():
 
 
 def test_xgb_callback_stamps_best_iteration_on_stop():
-    """On stop the callback must stamp ``best_iteration`` on the booster so predict truncates to the
-    pre-decline best, NOT score with the full overfit-tail booster."""
+    """On stop the callback must stamp ``best_iteration`` on the booster so predict truncates to the pre-decline best, NOT score with the full overfit-tail booster."""
     pytest.importorskip("xgboost")
     from mlframe.training.callbacks.monotonic_decline import _make_xgb_monotonic_callback
 
@@ -255,8 +253,7 @@ def test_xgb_callback_stamps_best_iteration_on_stop():
 
 def test_biz_xgb_monotonic_predict_uses_best_iteration_not_full_booster():
     """Biz_value: XGB monotonic-stop holdout RMSE must equal the BEST-iteration prediction, not the
-    full overfit booster. Regression sensor for D1 -- pre-fix the booster keeps the post-best tail and
-    predict scores all rounds, inflating holdout error."""
+    full overfit booster. Regression sensor for D1 -- pre-fix the booster keeps the post-best tail and predict scores all rounds, inflating holdout error."""
     pytest.importorskip("xgboost")
     from mlframe.training.xgb_shim import XGBRegressorWithDMatrixReuse
 
@@ -337,11 +334,9 @@ def test_cb_callback_unknown_max_metric_does_not_stop_improving_curve():
 
 
 def test_monotonic_n3_does_not_false_stop_on_realistic_noisy_improving_curve():
-    """Pinned baseline for a future noise-gate. A genuinely-improving max-metric val curve whose noise
-    produces unlucky down-ticks -- but NOT 3-in-a-row, since each dip bounces back the next step -- must
-    NOT be stopped by fixed-N=3 before the true best. This is the realistic noise shape (a down-tick is
-    almost always followed by a bounce, which resets the streak). If this FAILS, N=3 is too aggressive on
-    realistic noise: report loudly, do not mask.
+    """Pinned baseline for a future noise-gate. A genuinely-improving max-metric val curve whose noise produces unlucky down-ticks -- but NOT 3-in-a-row, since each
+    dip bounces back the next step -- must NOT be stopped by fixed-N=3 before the true best. This is the realistic noise shape (a down-tick is almost always
+    followed by a bounce, which resets the streak). If this FAILS, N=3 is too aggressive on realistic noise: report loudly, do not mask.
 
     NOTE (D4 verdict): on the PATHOLOGICAL shape of 3 STRICTLY-consecutive declines, N=3 *does* false-stop
     before a later recovery -- see ``test_monotonic_n3_false_stops_on_three_consecutive_declines`` which
@@ -358,9 +353,8 @@ def test_monotonic_n3_does_not_false_stop_on_realistic_noisy_improving_curve():
 
 
 def test_monotonic_n3_false_stops_on_three_consecutive_declines():
-    """D4 honest finding (NOT masked): 3 STRICTLY-consecutive declines DO trip fixed-N=3 even when the
-    curve later recovers past the best. Pins the current aggressive behaviour so a future noise-gate
-    change has a baseline to move; the recovery at the tail is never reached because the stop fires first."""
+    """D4 honest finding (NOT masked): 3 STRICTLY-consecutive declines DO trip fixed-N=3 even when the curve later recovers past the best. Pins the current aggressive
+    behaviour so a future noise-gate change has a baseline to move; the recovery at the tail is never reached because the stop fires first."""
     from mlframe.estimators.early_stopping_monotonic import MonotonicDeclineStopper
 
     s = MonotonicDeclineStopper(3, mode="max")
@@ -374,9 +368,8 @@ def test_monotonic_n3_false_stops_on_three_consecutive_declines():
 
 
 def test_universal_callback_has_no_worsening_detector():
-    """The OLD budget-scaled worsening detector was REMOVED from UniversalCallback (benchmarked no-op +
-    worst test accuracy). The fixed-N MonotonicDeclineStopper (wired into the shims) is now the SOLE
-    monotonic stop, so UniversalCallback no longer carries any worsening machinery."""
+    """The OLD budget-scaled worsening detector was REMOVED from UniversalCallback (benchmarked no-op + worst test accuracy). The fixed-N MonotonicDeclineStopper
+    (wired into the shims) is now the SOLE monotonic stop, so UniversalCallback no longer carries any worsening machinery."""
     from mlframe.training.callbacks._callbacks import UniversalCallback
 
     cb = UniversalCallback(patience=10, monitor_dataset="valid_0", monitor_metric="rmse", mode="min", verbose=0)

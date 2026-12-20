@@ -1,13 +1,11 @@
 """Under the default `selection="inner_cv"`, `pick_best_calibrator` ran a bootstrap whose result it threw away.
 
-Both the point estimate and the interval were reassigned from the held-out inner-CV block a few lines later, so
-per candidate the function paid 1000 ECE resamples plus a BCa jackknife for a number nothing read. Worse, the
-shared resample matrix is refused above a 1 GiB ceiling: at `n_oof = 300_000` with the defaults the build is
-1.2 GiB, so the whole call died with `MemoryError` computing a value that was going to be discarded.
+Both the point estimate and the interval were reassigned from the held-out inner-CV block a few lines later, so per candidate the function paid 1000 ECE
+resamples plus a BCa jackknife for a number nothing read. Worse, the shared resample matrix is refused above a 1 GiB ceiling: at `n_oof = 300_000` with the
+defaults the build is 1.2 GiB, so the whole call died with `MemoryError` computing a value that was going to be discarded.
 
-The second finding in the same function: `_bootstrap_ece_with_indices` derived the BCa acceleration term with
-the generic O(max_n * n) gather even though the O(n) closed form for ECE ships in the same package and is
-already wired into two other bootstrap call sites.
+The second finding in the same function: `_bootstrap_ece_with_indices` derived the BCa acceleration term with the generic O(max_n * n) gather even though the
+O(n) closed form for ECE ships in the same package and is already wired into two other bootstrap call sites.
 """
 
 from __future__ import annotations
@@ -66,9 +64,8 @@ class TestTheSameOofPathIsUnchanged:
     def test_same_oof_is_numerically_unchanged_by_the_new_jackknife(self, oof, monkeypatch):
         """The closed form must be a speedup, not a different answer. Forcing the old path must give the same CI.
 
-        Note this path does NOT return an interval bracketing its own point estimate, and that is not a defect
-        introduced here: an isotonic fit scored on the data it was fitted on has an in-sample ECE of ~1e-15 while
-        every resample of it scores ~0.01. That optimism is exactly what `selection="inner_cv"` exists to remove.
+        Note this path does NOT return an interval bracketing its own point estimate, and that is not a defect introduced here: an isotonic fit scored on the data it
+        was fitted on has an in-sample ECE of ~1e-15 while every resample of it scores ~0.01. That optimism is exactly what `selection="inner_cv"` exists to remove.
         """
         fast = pol.pick_best_calibrator(None, None, *oof, selection="same_oof", n_bootstrap=100)
         monkeypatch.setattr(pol, "_jackknife_ece", lambda *a, **k: None)

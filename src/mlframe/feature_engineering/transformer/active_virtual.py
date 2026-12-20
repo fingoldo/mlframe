@@ -64,9 +64,8 @@ def _filter_boundary_virtuals(X_train: np.ndarray, y_train: np.ndarray, virtuals
         keep_mask = np.abs(pred - y_median) < margin_threshold * y_std
     filtered = virtuals[keep_mask]
     if filtered.shape[0] < 10:
-        # Fallback: keep top-N most uncertain virtuals.
-        # lexsort with row-index tiebreak so tied uncertainty
-        # (rounded proba/pred values) gives deterministic top-K across runs.
+        # Fallback: keep top-N most uncertain virtuals. lexsort with row-index tiebreak so tied uncertainty (rounded proba/pred values) gives deterministic top-K across
+        # runs.
         if task == "binary":
             uncertainty = -np.abs(proba - 0.5)  # higher = more uncertain
             top_k = min(max(10, len(virtuals) // 5), len(virtuals))
@@ -111,9 +110,8 @@ def compute_active_virtual_features(
     def _process(Xt: np.ndarray, Xq: np.ndarray, y_t: np.ndarray, fold_seed: int) -> np.ndarray:
         """Run one fold/mode pass: standardize, SMOTE + boundary-filter the positive cloud, then compute per-query k-NN distances and log-gaps.
 
-        Returns an ``(n_query, 2 * len(_K_SCALES))`` matrix: k-NN distances to the boundary-augmented positive
-        cloud followed by the signed log-gap vs the negative cloud. Falls back to all-zero features when either
-        cloud has fewer than 2 rows (insufficient support to fit the aux LGB or run SMOTE).
+        Returns an ``(n_query, 2 * len(_K_SCALES))`` matrix: k-NN distances to the boundary-augmented positive cloud followed by the signed log-gap vs the negative
+        cloud. Falls back to all-zero features when either cloud has fewer than 2 rows (insufficient support to fit the aux LGB or run SMOTE).
         """
         if standardize:
             from sklearn.preprocessing import RobustScaler

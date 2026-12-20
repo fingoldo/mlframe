@@ -1,9 +1,8 @@
 """Regression tests for the GPU-resident / GPU-infra findings of the mrmr audit fix wave.
 
-CPU-testable via monkeypatch (fake cupy / module globals) -- none require a real CUDA device. Pins that the
-order-2 pair-maxT resident floor trips its circuit breaker on a device fault (instead of silently swallowing
-it so the breaker never arms), that the extval materialiser rejects a too-narrow code dtype up front, and
-that the batch-pair usability-corr dispatcher honors the GPU opt-out even over an explicit force_backend.
+CPU-testable via monkeypatch (fake cupy / module globals) -- none require a real CUDA device. Pins that the order-2 pair-maxT resident floor trips its circuit
+breaker on a device fault (instead of silently swallowing it so the breaker never arms), that the extval materialiser rejects a too-narrow code dtype up front,
+and that the batch-pair usability-corr dispatcher honors the GPU opt-out even over an explicit force_backend.
 """
 
 from __future__ import annotations

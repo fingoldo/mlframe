@@ -1,8 +1,7 @@
 """A/B bench: ks_shift._ks_and_wasserstein per-query Python loop vs numba njit(prange).
 
-OLD path (git HEAD ks_shift.py): a `for i in range(n_q)` Python loop, each iteration doing
-np.searchsorted + np.abs + .max() + np.diff + weighted sum — n_q Python-frame round-trips with
-many small temporaries (diff, widths, global_ranks) allocated per row.
+OLD path (git HEAD ks_shift.py): a `for i in range(n_q)` Python loop, each iteration doing np.searchsorted + np.abs + .max() + np.diff + weighted sum — n_q
+Python-frame round-trips with many small temporaries (diff, widths, global_ranks) allocated per row.
 
 NEW candidate: a single numba njit(parallel=True) kernel that does the searchsorted-equivalent
 (global sorted is monotone -> binary search) + the KS-sup + W1 trapezoid inline, no per-row temps.

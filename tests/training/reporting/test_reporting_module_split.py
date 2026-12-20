@@ -1,16 +1,10 @@
-"""Wave 97 (2026-05-21): split training/_reporting.py (1223 lines)
-into _reporting.py (now 709 lines) + new _reporting_probabilistic.py
-(577 lines).
+"""Wave 97 (2026-05-21): split training/_reporting.py (1223 lines) into _reporting.py (now 709 lines) + new _reporting_probabilistic.py (577 lines).
 
-The ~520-line ``report_probabilistic_model_perf`` function moved to
-the sibling file; the original re-exports it so existing
-``from mlframe.training.reporting._reporting import report_probabilistic_model_perf``
-imports continue to work.
+The ~520-line ``report_probabilistic_model_perf`` function moved to the sibling file; the original re-exports it so existing ``from
+mlframe.training.reporting._reporting import report_probabilistic_model_perf`` imports continue to work.
 
-The sibling lazy-imports ``_canonical_multilabel_y`` and ``_maybe_display``
-from the parent module's partially-loaded state (the parent's bottom
-re-export triggers our load AFTER those helpers are defined at the
-parent's module top, so the partial-module lookup succeeds).
+The sibling lazy-imports ``_canonical_multilabel_y`` and ``_maybe_display`` from the parent module's partially-loaded state (the parent's bottom re-export
+triggers our load AFTER those helpers are defined at the parent's module top, so the partial-module lookup succeeds).
 """
 
 from __future__ import annotations
@@ -56,12 +50,10 @@ def test_sibling_owns_the_moved_symbol() -> None:
 
 
 def test_sibling_resolves_parent_helpers_at_runtime() -> None:
-    """Every probabilistic-report sibling that uses _canonical_multilabel_y or _maybe_display must resolve
-    it to the parent's definition (not a local shadow).
+    """Every probabilistic-report sibling that uses _canonical_multilabel_y or _maybe_display must resolve it to the parent's definition (not a local shadow).
 
-    Later complexity splits carved report bodies further (``_maybe_display`` is now used from
-    ``_reporting_probabilistic_helpers``), so the check follows the helpers to whichever sibling holds them
-    and requires each helper to be held by at least one sibling, keeping the test's subject.
+    Later complexity splits carved report bodies further (``_maybe_display`` is now used from ``_reporting_probabilistic_helpers``), so the check follows the
+    helpers to whichever sibling holds them and requires each helper to be held by at least one sibling, keeping the test's subject.
     """
     import importlib
     import pkgutil

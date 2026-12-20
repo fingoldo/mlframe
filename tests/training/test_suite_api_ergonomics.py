@@ -1,12 +1,10 @@
 """API/UX ergonomics contract for ``train_mlframe_models_suite``.
 
 Covers three ergonomic guarantees:
-  1. Default extractor: omitting ``features_and_targets_extractor`` builds a
-     ``SimpleFeaturesAndTargetsExtractor`` from ``target_name`` (task type inferred)
-     and trains equivalently to an explicit extractor, for regression AND classification.
+  1. Default extractor: omitting ``features_and_targets_extractor`` builds a ``SimpleFeaturesAndTargetsExtractor`` from ``target_name`` (task type inferred) and
+     trains equivalently to an explicit extractor, for regression AND classification.
   3. ``SuiteResult`` is fully tuple-back-compatible AND exposes new accessors.
-  4. Top-level lazy resolution: ``mlframe.train_mlframe_models_suite`` resolves and
-     plain ``import mlframe`` does NOT eager-load the heavy training stack.
+  4. Top-level lazy resolution: ``mlframe.train_mlframe_models_suite`` resolves and plain ``import mlframe`` does NOT eager-load the heavy training stack.
 
 Item numbers refer to the ergonomics task scope.
 """
@@ -175,8 +173,7 @@ def test_default_extractor_classification_matches_explicit(tmp_path):
 
 
 def test_default_extractor_infers_classification_for_low_cardinality_int():
-    """Unit-level: task-type inference routes low-cardinality int -> classification,
-    continuous float -> regression."""
+    """Unit-level: task-type inference routes low-cardinality int -> classification, continuous float -> regression."""
     from mlframe.training.core._main_train_suite import _build_default_extractor
 
     df_clf = pd.DataFrame({"target": np.array([0, 1, 0, 1, 1, 0] * 20, dtype=np.int64)})

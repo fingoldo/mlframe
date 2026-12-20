@@ -1,26 +1,20 @@
 """Multilabel quality-visualisation panels.
 
-Each panel builder takes ``(y_true, y_pred_proba, label_names)`` and
-returns one ``PanelSpec``. Inputs are 2-D ``(N, K)`` arrays.
+Each panel builder takes ``(y_true, y_pred_proba, label_names)`` and returns one ``PanelSpec``. Inputs are 2-D ``(N, K)`` arrays.
 
-Token catalogue (all 7):
+Token catalogue (all 8):
 - ``PR_F1``        — per-label precision/recall/F1 grouped bar
 - ``ROC``          — per-label ROC curves overlaid
 - ``CALIB_GRID``   — per-label reliability curves overlaid
 - ``COOCCURRENCE`` — true × predicted label co-occurrence heatmap
-                     (off-diagonal = labels co-predicted; diagonal = own
-                     label recall)
+                     (off-diagonal = labels co-predicted; diagonal = own label recall)
 - ``CARDINALITY``  — distribution of #labels per row (pred vs true grouped bar)
 - ``JACCARD_DIST`` — per-row Jaccard score histogram
 - ``HAMMING_DIST`` — per-row Hamming distance histogram
 - ``THRESHOLD_SWEEP`` — per-label F1 across a shared threshold grid as a
-                     label x threshold heatmap; the F1-optimal threshold per
-                     label is marked in the row label. Picking one global 0.5
-                     cutoff across labels is wrong when labels have different
-                     base rates; this surfaces the per-label optimum at a
-                     glance. Vectorised via a per-label probability histogram +
-                     reverse-cumsum (no per-threshold recompute, no per-label
-                     argsort) over a shared <=200-point grid.
+                     label x threshold heatmap; the F1-optimal threshold per label is marked in the row label. Picking one global 0.5 cutoff across labels is wrong when labels have
+                     different base rates; this surfaces the per-label optimum at a glance. Vectorised via a per-label probability histogram + reverse-cumsum (no per-threshold
+                     recompute, no per-label argsort) over a shared <=200-point grid.
 """
 
 from __future__ import annotations
@@ -95,11 +89,9 @@ def _select_overlay_labels(y_true: np.ndarray, y_proba: np.ndarray, top_n: int) 
 def _per_label_prf1(y_true: np.ndarray, y_pred: np.ndarray):
     """Vectorised per-label precision / recall / F1 for the positive class.
 
-    Replaces K separate ``precision_recall_fscore_support`` calls with one
-    pass of per-column confusion counts. ``y_true`` / ``y_pred`` are (N, K)
-    {0,1}; the 2-bit code ``2*true + pred`` per column maps to TN/FP/FN/TP,
-    tallied with a single bincount over the flattened (column, code) index.
-    ``zero_division=0`` semantics (sklearn default) for empty denominators.
+    Replaces K separate ``precision_recall_fscore_support`` calls with one pass of per-column confusion counts. ``y_true`` / ``y_pred`` are (N, K) {0,1}; the 2-bit
+    code ``2*true + pred`` per column maps to TN/FP/FN/TP, tallied with a single bincount over the flattened (column, code) index. ``zero_division=0`` semantics
+    (sklearn default) for empty denominators.
     """
     yt = (np.asarray(y_true) == 1).astype(np.intp)
     yp = (np.asarray(y_pred) == 1).astype(np.intp)
@@ -242,8 +234,7 @@ def _calib_grid_panel(y_true, y_proba, labels, *, label_subset=None) -> LinePane
         pooled_sums += sums
         pooled_counts += counts
         pooled_pred_sums += pred_sums
-        # Support-weighted ECE from the same per-bin counts, so each curve's label carries how far it sits from the
-        # diagonal AND how many rows drew it.
+        # Support-weighted ECE from the same per-bin counts, so each curve's label carries how far it sits from the diagonal AND how many rows drew it.
         _n_k = float(counts.sum())
         _ece_k = float(np.sum(counts[nz] * np.abs(observed[nz] - pred_sums[nz] / counts[nz])) / _n_k) if _n_k else float("nan")  # confidence = the bin's mean prediction, not its centre (20-F8)
         series_labels.append(f"{_legend_name(labels[k])} (ECE={_ece_k:.3f}, n={int(_n_k):,})")
@@ -286,14 +277,10 @@ def _calib_grid_panel(y_true, y_proba, labels, *, label_subset=None) -> LinePane
 
 
 def _cooccurrence_panel(y_true, y_proba, labels) -> HeatmapPanelSpec:
-    """Co-occurrence: how often each label was predicted (cols)
-    when each label was true (rows). Diagonal = recall; off-diagonal =
-    label confusion."""
+    """Co-occurrence: how often each label was predicted (cols) when each label was true (rows). Diagonal = recall; off-diagonal = label confusion."""
     K = y_true.shape[1]
-    # counts[i, j] = #rows where label i is true AND label j is predicted
-    # = (true^T @ pred)[i, j]; a single GEMM replaces the K x K x O(N) double
-    # loop (5x on 200k rows / K=10). Rows with no true samples stay zero.
-    # Counts are integers <= N, exactly representable in float32 only while N < 2**24; the cast halves the (N, K)
+    # counts[i, j] = #rows where label i is true AND label j is predicted = (true^T @ pred)[i, j]; a single GEMM replaces the K x K x O(N) double loop (5x on 200k
+    # rows / K=10). Rows with no true samples stay zero. Counts are integers <= N, exactly representable in float32 only while N < 2**24; the cast halves the (N, K)
     # memory traffic for ~1.55x. Above 16.7M rows float32 starts skipping integers and P(pred|true) goes silently
     # wrong, so the bound the old comment merely ASSERTED is now enforced -- this codebase targets 100+ GB frames.
     _gemm_dtype = np.float32 if y_true.shape[0] < 2**24 else np.float64
@@ -320,12 +307,10 @@ def _cooccurrence_panel(y_true, y_proba, labels) -> HeatmapPanelSpec:
 
 
 def _cardinality_panel(y_true, y_proba, labels) -> BarPanelSpec:
-    """Bar plot of label cardinality distribution: how many labels per
-    row, predicted vs true. Reveals over- / under-prediction."""
+    """Bar plot of label cardinality distribution: how many labels per row, predicted vs true. Reveals over- / under-prediction."""
     y_pred = (y_proba >= _COOCCURRENCE_THRESHOLD).astype(np.int8)
     K = y_true.shape[1]
-    # Cardinality (#labels per row) is in 0..K by construction, so bincount
-    # tallies both histograms directly -- replaces two O(N) Python loops (14x).
+    # Cardinality (#labels per row) is in 0..K by construction, so bincount tallies both histograms directly -- replaces two O(N) Python loops (14x).
     true_card = y_true.sum(axis=1).astype(np.intp)
     pred_card = y_pred.sum(axis=1).astype(np.intp)
     true_counts = np.bincount(true_card, minlength=K + 1)[: K + 1].astype(np.int64)
@@ -343,10 +328,8 @@ def _cardinality_panel(y_true, y_proba, labels) -> BarPanelSpec:
 def _jaccard_dist_panel(y_true, y_proba, labels) -> HistogramPanelSpec:
     """Per-row Jaccard score distribution.
 
-    The numba path materialises one ``out`` buffer and walks rows in
-    parallel via ``prange``; ``y_true`` is coerced to int8 and
-    ``y_proba`` to float32 (matches the input dtypes already produced
-    upstream) so the kernel JIT-compiles once and caches.
+    The numba path materialises one ``out`` buffer and walks rows in parallel via ``prange``; ``y_true`` is coerced to int8 and ``y_proba`` to float32 (matches the
+    input dtypes already produced upstream) so the kernel JIT-compiles once and caches.
     """
     from ._jaccard_kernel import jaccard_rows
     from ._sampling import prebin_histogram
@@ -409,11 +392,10 @@ def _uniform_unit_grid(thresholds: np.ndarray) -> bool:
 def _grid_fire_index(pk: np.ndarray, thresholds: np.ndarray) -> np.ndarray:
     """Per-probability count of grid thresholds it fires at (proba >= t), i.e. searchsorted-right.
 
-    For the uniform ``linspace(0, 1, T)`` grid the index is ``floor(p*(T-1)) + 1`` with a one-step
-    comparison correction for the floating-point rounding at exact grid points, making it BIT-IDENTICAL
-    to ``np.searchsorted(thresholds, pk, 'right')`` -- the index picks the F1-optimal threshold, so an
-    off-by-one column shift would silently move the chosen cutoff and is not acceptable. The hot sweep
-    uses the fused njit kernel below; this stays as the readable reference + the non-uniform fallback.
+    For the uniform ``linspace(0, 1, T)`` grid the index is ``floor(p*(T-1)) + 1`` with a one-step comparison correction for the floating-point rounding at exact
+    grid points, making it BIT-IDENTICAL to ``np.searchsorted(thresholds, pk, 'right')`` -- the index picks the F1-optimal threshold, so an off-by-one column shift
+    would silently move the chosen cutoff and is not acceptable. The hot sweep uses the fused njit kernel below; this stays as the readable reference + the
+    non-uniform fallback.
     """
     T = thresholds.shape[0]
     if _uniform_unit_grid(thresholds):
@@ -429,9 +411,8 @@ def _grid_fire_index(pk: np.ndarray, thresholds: np.ndarray) -> np.ndarray:
 def _f1_sweep_uniform_grid(yt: np.ndarray, P: np.ndarray, T: int):
     """Fused single-pass (K, T) F1 sweep on the uniform unit grid via the njit kernel (or numpy fallback).
 
-    One typed O(N) pass per label accumulates the positive/negative grid-fire histograms with the exact
-    fire index inline (no length-n temporaries), then reverse-cumsums to TP(t)/FP(t). Bit-identical to the
-    ``_grid_fire_index`` reference by construction (same integer index). Falls back to the vectorised numpy
+    One typed O(N) pass per label accumulates the positive/negative grid-fire histograms with the exact fire index inline (no length-n temporaries), then
+    reverse-cumsums to TP(t)/FP(t). Bit-identical to the ``_grid_fire_index`` reference by construction (same integer index). Falls back to the vectorised numpy
     path when numba is unavailable.
     """
     try:
@@ -449,15 +430,13 @@ def _f1_sweep_uniform_grid(yt: np.ndarray, P: np.ndarray, T: int):
 def _per_label_f1_sweep(y_true: np.ndarray, y_proba: np.ndarray, thresholds: np.ndarray) -> np.ndarray:
     """(K, T) F1 matrix: F1 of each label at each shared threshold, fully vectorised.
 
-    For label k and threshold grid edge ``t``, the operating point predicts positive where
-    ``proba_k >= t``. TP(t) / FP(t) are decreasing step functions of t; rather than recompute per
-    threshold (or argsort per label), each label's positive- and negative-class probabilities are
-    histogrammed into the ``T`` grid bins ONCE and reverse-cumsummed, so TP(t) = #positives with proba in
-    [t, 1] and FP(t) = #negatives with proba in [t, 1] fall straight out. One O(N) pass per label, no sort.
+    For label k and threshold grid edge ``t``, the operating point predicts positive where ``proba_k >= t``. TP(t) / FP(t) are decreasing step functions of t;
+    rather than recompute per threshold (or argsort per label), each label's positive- and negative-class probabilities are histogrammed into the ``T`` grid bins
+    ONCE and reverse-cumsummed, so TP(t) = #positives with proba in [t, 1] and FP(t) = #negatives with proba in [t, 1] fall straight out. One O(N) pass per label,
+    no sort.
 
-    On the standard uniform unit grid the per-label pass is a fused njit kernel (no length-n temporaries);
-    otherwise the readable numpy histogram path runs. ``thresholds`` is ascending in [0, 1]; F1 is reported
-    at each grid point (predict-positive when proba >= threshold), zero-division -> 0 (sklearn default).
+    On the standard uniform unit grid the per-label pass is a fused njit kernel (no length-n temporaries); otherwise the readable numpy histogram path runs.
+    ``thresholds`` is ascending in [0, 1]; F1 is reported at each grid point (predict-positive when proba >= threshold), zero-division -> 0 (sklearn default).
     """
     yt = np.asarray(y_true) == 1
     P = np.asarray(y_proba, dtype=np.float64)
@@ -476,8 +455,7 @@ def _per_label_f1_sweep(y_true: np.ndarray, y_proba: np.ndarray, thresholds: np.
         idx = _grid_fire_index(pk, thresholds)
         pos_idx = idx[pos_mask]
         neg_idx = idx[~pos_mask]
-        # bincount over 0..T then drop the final "fires nowhere" overflow bin, reverse-cumsum to get
-        # cumulative "fires at grid point >= j" counts.
+        # bincount over 0..T then drop the final "fires nowhere" overflow bin, reverse-cumsum to get cumulative "fires at grid point >= j" counts.
         pos_hist = np.bincount(pos_idx, minlength=T + 1)[1:].astype(np.float64)
         neg_hist = np.bincount(neg_idx, minlength=T + 1)[1:].astype(np.float64)
         tp = np.cumsum(pos_hist[::-1])[::-1]
@@ -492,11 +470,10 @@ def _per_label_f1_sweep(y_true: np.ndarray, y_proba: np.ndarray, thresholds: np.
 def _threshold_sweep_panel(y_true, y_proba, labels) -> PanelSpec:
     """Per-label F1 across a shared threshold grid as a label x threshold heatmap.
 
-    Each row is one label's F1 curve over the threshold grid; the cell color is the F1. The F1-optimal
-    threshold per label is folded into the row label (``name @t*=0.37``) so the operator reads off the
-    per-label cutoff directly -- a single global 0.5 is wrong when labels have different base rates. The
-    sweep is vectorised per label via a probability histogram + reverse-cumsum (no per-threshold recompute,
-    no per-label argsort); the grid is capped at ``_SWEEP_N_THRESHOLDS`` points.
+    Each row is one label's F1 curve over the threshold grid; the cell color is the F1. The F1-optimal threshold per label is folded into the row label (``name
+    @t*=0.37``) so the operator reads off the per-label cutoff directly -- a single global 0.5 is wrong when labels have different base rates. The sweep is
+    vectorised per label via a probability histogram + reverse-cumsum (no per-threshold recompute, no per-label argsort); the grid is capped at
+    ``_SWEEP_N_THRESHOLDS`` points.
     """
     P = np.asarray(y_proba, dtype=np.float64)
     K = P.shape[1]
@@ -549,9 +526,8 @@ _TOKEN_BUILDERS: Dict[str, Callable] = {
 
 ALLOWED_MULTILABEL_PANEL_TOKENS = frozenset(_TOKEN_BUILDERS)
 
-# One sentence per token, joined for the tokens ACTUALLY rendered (see ``_captions.caption_for_tokens``). The
-# figure-level caption used to describe the DEFAULT template, so a caller asking for a narrower mix read about
-# panels that were not on their figure.
+# One sentence per token, joined for the tokens ACTUALLY rendered (see ``_captions.caption_for_tokens``). The figure-level caption used to describe the DEFAULT
+# template, so a caller asking for a narrower mix read about panels that were not on their figure.
 _TOKEN_CAPTIONS: Dict[str, str] = {
     "ROC": ("The per-label ROC curves answer ranking one label at a time; labels differ enormously in prevalence, so they are not comparable by eye."),
     "PR_F1": ("Per-label precision, recall and F1 expose the labels the model simply never predicts, which a macro average hides."),

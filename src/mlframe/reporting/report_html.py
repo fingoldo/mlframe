@@ -1,15 +1,13 @@
 """Single combined HTML report per (model, split) so a DS does not hunt scattered chart files.
 
-A training suite drops many per-(model, split) chart artifacts (calibration PNG, ROC PNG, drift
-heatmap, SHAP summary, ...) across a directory. This module assembles them into ONE navigable,
-dependency-free HTML page: a sticky sidebar grouped by section, and each chart inline as an ``<img>``
-(PNG, by relative path or small-PNG base64) or an embedded plotly HTML fragment (reused verbatim).
+A training suite drops many per-(model, split) chart artifacts (calibration PNG, ROC PNG, drift heatmap, SHAP summary, ...) across a directory. This module
+assembles them into ONE navigable, dependency-free HTML page: a sticky sidebar grouped by section, and each chart inline as an ``<img>`` (PNG, by relative path
+or small-PNG base64) or an embedded plotly HTML fragment (reused verbatim).
 
-This is ASSEMBLY ONLY -- it never re-renders, re-bins, or re-plots. The PNGs and plotly fragments were
-already produced by the renderers; ``build_combined_report`` only stitches references / fragments into a
-template. PNG mode needs NO CDN (the page is just text + ``<img>`` tags resolving relative paths); plotly
-fragments embed whatever plotly.js loader the renderer baked in. File size therefore stays ~the size of
-the HTML scaffold plus any base64-inlined small PNGs -- the referenced PNGs are NOT duplicated into the page.
+This is ASSEMBLY ONLY -- it never re-renders, re-bins, or re-plots. The PNGs and plotly fragments were already produced by the renderers;
+``build_combined_report`` only stitches references / fragments into a template. PNG mode needs NO CDN (the page is just text + ``<img>`` tags resolving relative
+paths); plotly fragments embed whatever plotly.js loader the renderer baked in. File size therefore stays ~the size of the HTML scaffold plus any base64-inlined
+small PNGs -- the referenced PNGs are NOT duplicated into the page.
 """
 
 from __future__ import annotations
@@ -17,19 +15,19 @@ from __future__ import annotations
 import base64
 import html
 import os
+import pathlib
+import urllib.parse
 from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 import logging
 
 logger = logging.getLogger(__name__)
 
-# Small PNGs are inlined as base64 (one self-contained file, no broken relative links when the page is
-# moved); larger ones are referenced by relative path so the HTML stays light. 256 KB keeps a typical
-# 80-100 KB chart inline while a heavy hexbin/heatmap stays external.
+# Small PNGs are inlined as base64 (one self-contained file, no broken relative links when the page is moved); larger ones are referenced by relative path so the
+# HTML stays light. 256 KB keeps a typical 80-100 KB chart inline while a heavy hexbin/heatmap stays external.
 DEFAULT_INLINE_PNG_MAX_BYTES: int = 256 * 1024
-# Cumulative cap on base64-inlined image bytes for ONE report. The per-file cap above bounds a single
-# image; without a total, a 200-chart report inlines ~50 MB into one document. Past this, charts still
-# render -- they just reference their PNG on disk instead of carrying it.
+# Cumulative cap on base64-inlined image bytes for ONE report. The per-file cap above bounds a single image; without a total, a 200-chart report inlines ~50 MB
+# into one document. Past this, charts still render -- they just reference their PNG on disk instead of carrying it.
 DEFAULT_INLINE_TOTAL_MAX_BYTES: int = 16 * 1024 * 1024
 # Marker plotly writes at the head of an inlined bundle, used to spot (and drop) repeated copies.
 _PLOTLY_JS_MARKER: str = "plotly.js v"
@@ -92,14 +90,12 @@ def _img_tag(
     Reading a small PNG to inline it is the only IO this module does; it never opens a large PNG (size is
     checked via ``os.path.getsize`` first), so a heavy chart costs one ``stat`` and a relative-path string.
 
-    ``alt`` is the chart's label + caption. Every image used to ship ``alt=""``, which is unreadable to a
-    screen reader and leaves a blank box when the file fails to load -- for a report whose entire content is
-    images, that is the whole document.
+    ``alt`` is the chart's label + caption. Every image used to ship ``alt=""``, which is unreadable to a screen reader and leaves a blank box when the file fails
+    to load -- for a report whose entire content is images, that is the whole document.
 
-    ``budget`` is a one-element mutable carrying the bytes inlined SO FAR. The per-file cap bounds one image
-    but says nothing about the total, so a 200-chart report could inline ~50 MB into a single document that no
-    browser opens comfortably. Once the cumulative budget is spent later charts fall back to relative
-    references even when individually small; ``None`` disables the accounting.
+    ``budget`` is a one-element mutable carrying the bytes inlined SO FAR. The per-file cap bounds one image but says nothing about the total, so a 200-chart report
+    could inline ~50 MB into a single document that no browser opens comfortably. Once the cumulative budget is spent later charts fall back to relative references
+    even when individually small; ``None`` disables the accounting.
     """
     try:
         size = os.path.getsize(png_path)
@@ -113,8 +109,12 @@ def _img_tag(
         if budget is not None:
             budget[0] += size
         return f'<img loading="lazy" alt="{alt_attr}" src="data:image/png;base64,{b64}"/>'
-    rel = os.path.relpath(png_path, out_dir) if out_dir else png_path
-    rel = rel.replace(os.sep, "/")
+    try:
+        rel = os.path.relpath(png_path, out_dir) if out_dir else png_path
+        rel = urllib.parse.quote(rel.replace(os.sep, "/"), safe="/:")
+    except ValueError:
+        # Different Windows drives have no relative path: link the PNG by absolute file: URI instead.
+        rel = pathlib.Path(os.path.abspath(png_path)).as_uri()
     return f'<img loading="lazy" alt="{alt_attr}" src="{html.escape(rel)}"/>'
 
 
@@ -162,16 +162,14 @@ def build_combined_report(
 ) -> str:
     """Assemble ``chart_entries`` into one navigable, dependency-free HTML file at ``out_path``.
 
-    The page has a sticky top bar (title + ``subtitle`` context line), a sticky side table-of-contents
-    that jumps to every section (and, indented, to each chart), and one collapsible ``<details>`` block
-    per section -- the first section is open by default so the report greets the reader with content.
+    The page has a sticky top bar (title + ``subtitle`` context line), a sticky side table-of-contents that jumps to every section (and, indented, to each chart),
+    and one collapsible ``<details>`` block per section -- the first section is open by default so the report greets the reader with content.
 
     Parameters
     ----------
     chart_entries : sequence of ChartEntry / dict / ``(section, label, png[, fragment])`` tuples.
-        The already-produced artifacts for one (model, split). PNGs are referenced (relative path) or
-        inlined (base64, when under ``inline_png_max_bytes``); plotly HTML fragments are embedded verbatim.
-        A malformed entry is skipped with an inline note rather than aborting the whole report.
+        The already-produced artifacts for one (model, split). PNGs are referenced (relative path) or inlined (base64, when under ``inline_png_max_bytes``); plotly HTML
+        fragments are embedded verbatim. A malformed entry is skipped with an inline note rather than aborting the whole report.
     title : page title + headline shown in the top bar.
     out_path : destination ``.html`` file. Its parent directory anchors the relative ``<img>`` paths.
     subtitle : optional context line under the title (e.g. ``"LightGBM / holdout - generated 2026-06-11"``).
@@ -181,9 +179,8 @@ def build_combined_report(
     Returns
     -------
     str
-        ``out_path`` (the written file). The page contains one TOC entry + one collapsible section per
-        distinct section and one panel per entry, opens as valid standalone HTML, and -- in reference
-        (non-inline) PNG mode -- does NOT duplicate the underlying chart bytes.
+        ``out_path`` (the written file). The page contains one TOC entry + one collapsible section per distinct section and one panel per entry, opens as valid
+        standalone HTML, and -- in reference (non-inline) PNG mode -- does NOT duplicate the underlying chart bytes.
     """
     descriptions = dict(section_descriptions or {})
     out_dir = os.path.dirname(os.path.abspath(out_path))
@@ -230,9 +227,8 @@ def build_combined_report(
 
         desc = descriptions.get(sec, "")
         desc_html = f'<p class="secdesc">{html.escape(desc)}</p>' if desc else ""
-        # Every section opens. With only the first one open, a sidebar anchor jumped to a COLLAPSED
-        # <details> (so the target was invisible), and printing or exporting to PDF captured exactly one
-        # section of content. The sections are collapsible by hand; they just do not start that way.
+        # Every section opens. With only the first one open, a sidebar anchor jumped to a COLLAPSED <details> (so the target was invisible), and printing or exporting to
+        # PDF captured exactly one section of content. The sections are collapsible by hand; they just do not start that way.
         is_open = " open"
         main_parts.append(
             f'<details class="section" id="{sec_id}"{is_open}>'
@@ -282,10 +278,9 @@ def _render_entry_body(
         alt = entry.label if not entry.caption else f"{entry.label}. {entry.caption}"
         return _img_tag(entry.png_path, out_dir, inline_png_max_bytes, alt=alt, budget=budget)
     if entry.plotly_html_fragment:
-        # Fragment is reused verbatim -- the renderer already produced it; we do not re-render or sanitise the
-        # chart. The ONE thing stripped is a REPEATED inline plotly.js bundle: a fragment written with
-        # include_plotlyjs=True carries the whole library, so an N-chart report shipped N copies and made the
-        # browser parse and re-run the loader N times. Keep the first, drop the rest -- they define the same global.
+        # Fragment is reused verbatim -- the renderer already produced it; we do not re-render or sanitise the chart. The ONE thing stripped is a REPEATED inline
+        # plotly.js bundle: a fragment written with include_plotlyjs=True carries the whole library, so an N-chart report shipped N copies and made the browser parse and
+        # re-run the loader N times. Keep the first, drop the rest -- they define the same global.
         return _dedupe_plotly_js(entry.plotly_html_fragment, seen_plotly_js)
     return '<div class="missing">no png_path or plotly_html_fragment provided</div>'
 
@@ -293,18 +288,15 @@ def _render_entry_body(
 def _dedupe_plotly_js(fragment: str, seen: Optional[set]) -> str:
     """Drop an inline ``plotly.js`` bundle from ``fragment`` when an earlier fragment already carried one.
 
-    Detected by the marker plotly writes at the head of its inlined bundle. Fragments that merely REFERENCE a
-    CDN copy, or that were written with ``include_plotlyjs=False``, carry no bundle and pass through untouched.
-    ``seen`` is the caller's per-report set; ``None`` disables the deduplication.
+    Detected by the marker plotly writes at the head of its inlined bundle. Fragments that merely REFERENCE a CDN copy, or that were written with
+    ``include_plotlyjs=False``, carry no bundle and pass through untouched. ``seen`` is the caller's per-report set; ``None`` disables the deduplication.
     """
     if seen is None or _PLOTLY_JS_MARKER not in fragment:
         return fragment
     if "plotly.js" in seen:
-        # Find the script CONTAINING the marker, rather than assuming the bundle is the FIRST script. It is not
-        # when plotly emits a config or `require` shim ahead of it: the marker check then ran against that first
-        # script, came back False, and the fragment passed through whole -- so a 20-chart report still shipped 20
-        # copies of a 3-4 MB bundle, the exact cost this function exists to avoid. `seen` was already marked, so
-        # no later fragment was stripped either.
+        # Find the script CONTAINING the marker, rather than assuming the bundle is the FIRST script. It is not when plotly emits a config or `require` shim ahead of it:
+        # the marker check then ran against that first script, came back False, and the fragment passed through whole -- so a 20-chart report still shipped 20 copies of a
+        # 3-4 MB bundle, the exact cost this function exists to avoid. `seen` was already marked, so no later fragment was stripped either.
         marker_at = fragment.find(_PLOTLY_JS_MARKER)
         start = fragment.rfind("<script", 0, marker_at)
         end = fragment.find("</script>", marker_at)

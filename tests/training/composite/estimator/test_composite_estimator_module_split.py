@@ -1,14 +1,10 @@
 """Module-split sensor for the composite-target estimator package.
 
-The ``CompositeTargetEstimator`` class lives in ``composite/estimator/_estimator.py``
-and is re-exported from the ``composite.estimator`` package facade so every existing
-caller (``from mlframe.training.composite import CompositeTargetEstimator``) keeps
-working unchanged.
+The ``CompositeTargetEstimator`` class lives in ``composite/estimator/_estimator.py`` and is re-exported from the ``composite.estimator`` package facade so
+every existing caller (``from mlframe.training.composite import CompositeTargetEstimator``) keeps working unchanged.
 
-The sibling imports the top-level helpers (_y_train_clip_bounds, _extract_base,
-_extract_groups, _extract_base_matrix, _is_polars_df) from the facade's partial-module
-state -- the facade's bottom re-export triggers the sibling load AFTER those helpers
-are bound.
+The sibling imports the top-level helpers (_y_train_clip_bounds, _extract_base, _extract_groups, _extract_base_matrix, _is_polars_df) from the facade's
+partial-module state -- the facade's bottom re-export triggers the sibling load AFTER those helpers are bound.
 """
 
 from __future__ import annotations
@@ -28,8 +24,7 @@ def test_class_still_importable_from_facade() -> None:
 
 
 def test_extract_helpers_still_importable() -> None:
-    """The top-level helpers stay in the facade; the sibling pulls them
-    back via partial-module import."""
+    """The top-level helpers stay in the facade; the sibling pulls them back via partial-module import."""
     from mlframe.training.composite.estimator import (
         _y_train_clip_bounds,
         _extract_base,
@@ -75,12 +70,10 @@ def test_sibling_owns_the_moved_class() -> None:
 
 
 def test_sibling_helpers_resolve_to_parent_definitions() -> None:
-    """The sibling's top-level import of facade helpers must resolve to
-    the facade's definitions, not a re-defined local copy.
+    """The sibling's top-level import of facade helpers must resolve to the facade's definitions, not a re-defined local copy.
 
-    Stale expectation fixed: _y_train_clip_bounds and _is_polars_df are no longer imported by
-    _estimator.py (the helpers moved to _input_extract and the sibling only imports the three
-    extractors it uses), so the identity check covers exactly those names.
+    Stale expectation fixed: _y_train_clip_bounds and _is_polars_df are no longer imported by _estimator.py (the helpers moved to _input_extract and the sibling
+    only imports the three extractors it uses), so the identity check covers exactly those names.
     """
     from mlframe.training.composite import estimator
     from mlframe.training.composite.estimator import _estimator

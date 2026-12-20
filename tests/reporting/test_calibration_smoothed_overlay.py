@@ -138,9 +138,8 @@ class TestSmoothedOverlayBizValue:
         assert smoothed_err <= 0.5 * binned_err, f"smoothed {smoothed_err:.4f} should be <=50% of binned {binned_err:.4f}"
 
     def test_biz_val_smoothed_is_bin_count_invariant(self):
-        """The smoothed curve is fit on raw pairs, so its population-weighted error is identical across nbins; the
-        binned points' error moves materially as nbins goes 5->20 (measured spread ~0.07). Assert the smoothed error
-        spread is far smaller than the binned spread AND essentially zero."""
+        """The smoothed curve is fit on raw pairs, so its population-weighted error is identical across nbins; the binned points' error moves materially as nbins goes
+        5->20 (measured spread ~0.07). Assert the smoothed error spread is far smaller than the binned spread AND essentially zero."""
         y, score, k = _overconfident(n=40000)
         truth = _true_map(score, k)
         from sklearn.isotonic import IsotonicRegression

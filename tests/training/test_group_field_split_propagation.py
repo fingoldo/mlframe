@@ -1,12 +1,8 @@
-"""End-to-end test that ``group_field`` in SimpleFeaturesAndTargetsExtractor
-propagates to ``make_train_test_split`` and groups stay within one split.
+"""End-to-end test that ``group_field`` in SimpleFeaturesAndTargetsExtractor propagates to ``make_train_test_split`` and groups stay within one split.
 
-User-reported confusion 2026-05-18: passed ``group_field="well_id"`` plus
-``TrainingSplitConfig(val_placement="backward")`` (no timestamps), saw the
-warning "val/test rows are randomly mixed across time" and assumed groups
-were being ignored. They WEREN'T - groups were respected; only TEMPORAL
-ordering was downgraded. This test pins the behaviour: every group ends
-up entirely in train OR val OR test, never split across.
+User-reported confusion 2026-05-18: passed ``group_field="well_id"`` plus ``TrainingSplitConfig(val_placement="backward")`` (no timestamps), saw the warning
+"val/test rows are randomly mixed across time" and assumed groups were being ignored. They WEREN'T - groups were respected; only TEMPORAL ordering was
+downgraded. This test pins the behaviour: every group ends up entirely in train OR val OR test, never split across.
 """
 
 from __future__ import annotations
@@ -27,8 +23,7 @@ def _splitter_kwargs(cfg):
 
 
 class TestGroupFieldEndToEnd:
-    """``group_field`` from extractor must reach the splitter and prevent
-    per-row group leakage."""
+    """``group_field`` from extractor must reach the splitter and prevent per-row group leakage."""
 
     def _build_problem(self, n_groups: int = 20, rows_per_group: int = 100, seed: int = 42):
         """Build problem."""
@@ -99,9 +94,7 @@ class TestGroupFieldEndToEnd:
 
     @pytest.mark.timeout(900)
     def test_use_groups_false_explicitly_disables(self) -> None:
-        """When ``use_groups=False`` the splitter ignores group_ids and
-        runs IID row-shuffle (per-well leakage allowed). Documents the
-        explicit-opt-out path."""
+        """When ``use_groups=False`` the splitter ignores group_ids and runs IID row-shuffle (per-well leakage allowed). Documents the explicit-opt-out path."""
         from mlframe.training.extractors import SimpleFeaturesAndTargetsExtractor
         from mlframe.training.configs import TrainingSplitConfig
         from mlframe.training.splitting import make_train_test_split
@@ -122,8 +115,7 @@ class TestGroupFieldEndToEnd:
             val_placement="backward",
             use_groups=False,  # explicit opt-out
         )
-        # When the suite's phase code derives _groups, use_groups=False
-        # makes _groups=None. We replicate that here.
+        # When the suite's phase code derives _groups, use_groups=False makes _groups=None. We replicate that here.
         _groups = group_ids if cfg.use_groups else None
         train_idx, val_idx, test_idx, *_ = make_train_test_split(
             df=df_out,
@@ -132,22 +124,19 @@ class TestGroupFieldEndToEnd:
             groups=_groups,
             **_splitter_kwargs(cfg),
         )
-        # With use_groups=False the IID path is used; with 1000 rows
-        # across 20 wells, wells very likely leak across splits.
+        # With use_groups=False the IID path is used; with 1000 rows across 20 wells, wells very likely leak across splits.
         wells = df["well_id"].values
         wells_train = set(wells[train_idx])
         wells_val = set(wells[val_idx])
         wells_test = set(wells[test_idx])
         any_overlap = bool((wells_train & wells_val) or (wells_train & wells_test) or (wells_val & wells_test))
-        # Probabilistically guaranteed with these sizes; if this ever
-        # flakes, increase n_groups / rows_per_group.
+        # Probabilistically guaranteed with these sizes; if this ever flakes, increase n_groups / rows_per_group.
         assert any_overlap, "use_groups=False should produce well leakage on this size; got isolated wells across splits which is suspicious"
 
 
 class TestSplitterEmitsGroupAwareInfoLine:
-    """The splitter must log a clear "Group-aware splitting: ENABLED/disabled"
-    info line so the operator sees the active mode without grepping for
-    GroupShuffleSplit internals."""
+    """The splitter must log a clear "Group-aware splitting: ENABLED/disabled" info line so the operator sees the active mode without grepping for GroupShuffleSplit
+    internals."""
 
     def test_enabled_log_when_groups_supplied(self, caplog) -> None:
         """Enabled log when groups supplied."""

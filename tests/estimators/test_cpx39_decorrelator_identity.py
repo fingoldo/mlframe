@@ -17,12 +17,9 @@ def _reference_double_loop(X: pd.DataFrame, threshold: float) -> set:
         # Greedy rule (audit 03-F7): only a KEPT earlier column can drop column i.
         for j in range(i):
             if j not in correlated_features and abs(corr_matrix.iloc[i, j]) > threshold:
-                # POSITIONS, not labels. Production canonicalises ``correlated_features_`` to integer
-                # positions so a fit on a DataFrame and a transform on an ndarray agree; emitting
-                # ``corr_matrix.columns[i]`` here matched only because ``_make`` returns a default
-                # RangeIndex, where labels happen to equal positions. On a named-column frame the two
-                # disagreed outright ({3} vs {'d'}), so this test could not be extended to named columns
-                # and did not guard the canonicalisation at all.
+                # POSITIONS, not labels. Production canonicalises ``correlated_features_`` to integer positions so a fit on a DataFrame and a transform on an ndarray agree;
+                # emitting ``corr_matrix.columns[i]`` here matched only because ``_make`` returns a default RangeIndex, where labels happen to equal positions. On a named-column
+                # frame the two disagreed outright ({3} vs {'d'}), so this test could not be extended to named columns and did not guard the canonicalisation at all.
                 correlated_features.add(i)
     return correlated_features
 
@@ -59,9 +56,8 @@ def test_dropped_set_identical_to_double_loop(seed, threshold):
 def test_dropped_set_is_positions_on_a_named_column_frame(seed, threshold):
     """Named columns, where a label-emitting reference would disagree with production outright.
 
-    This is the case the RangeIndex fixture could not distinguish: ``correlated_features_`` must be integer
-    positions whatever the frame's labels are, so that a fit on a DataFrame still applies to a transform on
-    an ndarray.
+    This is the case the RangeIndex fixture could not distinguish: ``correlated_features_`` must be integer positions whatever the frame's labels are, so that a fit
+    on a DataFrame still applies to a transform on an ndarray.
     """
     X = _make_named(seed=seed)
     dec = MyDecorrelator(threshold=threshold).fit(X)

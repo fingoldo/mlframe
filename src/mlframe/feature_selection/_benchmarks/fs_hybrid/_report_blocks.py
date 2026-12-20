@@ -1,8 +1,7 @@
 """The report's blocks: each renders one section of the pre-registered decision tables as text lines.
 
-Carved out of `analyze`, which had become a list of section renderers with the report's assembly at the
-bottom. The blocks are independent -- each takes the cell records and returns its own lines -- so they live
-together here and `analyze.format_report` is left doing only what its name says: choosing the order.
+Carved out of `analyze`, which had become a list of section renderers with the report's assembly at the bottom. The blocks are independent -- each takes the
+cell records and returns its own lines -- so they live together here and `analyze.format_report` is left doing only what its name says: choosing the order.
 """
 
 from __future__ import annotations
@@ -64,9 +63,8 @@ def _fmt(value: Any, digits: int = 4) -> str:
 def _fmt_stat(value: Any, stat: Any, digits: int = 4) -> str:
     """Format a test statistic, naming WHY it is absent instead of printing one ambiguous placeholder.
 
-    A missing `t` or `p` has two unrelated causes here and they are not the same claim: fewer than two
-    paired seeds means the test was NOT COMPUTED, while a zero-variance difference means the statistic does
-    not exist at all -- every seed moved by the same amount, which is a result, not a gap in the data.
+    A missing `t` or `p` has two unrelated causes here and they are not the same claim: fewer than two paired seeds means the test was NOT COMPUTED, while a
+    zero-variance difference means the statistic does not exist at all -- every seed moved by the same amount, which is a result, not a gap in the data.
     """
     if value is not None:
         return _fmt(value, digits)
@@ -116,10 +114,9 @@ def reliability_block(records: Sequence[Dict[str, Any]]) -> List[str]:
         )
 
     lines.append("")
-    # Gate beds are excluded from the aggregate on purpose. On a null bed `y` is independent of `X`, so ~0.5 is
-    # the CORRECT answer and an arm that selects nothing earns it; averaging that in with the signal beds
-    # penalises exactly the behaviour the gate rewards. Gate beds are judged on their own metric (how much an
-    # arm selects from pure noise), which the headline block reports separately.
+    # Gate beds are excluded from the aggregate on purpose. On a null bed `y` is independent of `X`, so ~0.5 is the CORRECT answer and an arm that selects nothing
+    # earns it; averaging that in with the signal beds penalises exactly the behaviour the gate rewards. Gate beds are judged on their own metric (how much an arm
+    # selects from pure noise), which the headline block reports separately.
     signal_records = [r for r in records if str(r.get("scenario")) not in GATE_SCENARIOS]
     skipped = sorted({str(r.get("scenario")) for r in records} & set(GATE_SCENARIOS))
     lines.append("  intention-to-treat mean roc_auc over SIGNAL beds only (crashed cells charged the base rate 0.5):")
@@ -138,8 +135,7 @@ def reliability_block(records: Sequence[Dict[str, Any]]) -> List[str]:
             values: List[Any] = list(by_arm[arm])
             n_scored = len(values)
             values += [None] * max(0, totals[arm] - len(values))
-            # The denominator is printed, never inferred: an ITT mean whose n is invisible cannot be told
-            # apart from a mean over a handful of surviving cells.
+            # The denominator is printed, never inferred: an ITT mean whose n is invisible cannot be told apart from a mean over a handful of surviving cells.
             lines.append(
                 f"    {model:<10} {arm:<28} itt={intention_to_treat_mean(values, base_rate_value=0.5):.4f} "
                 f"(n={len(values)} cells, of which {n_scored} scored and {len(values) - n_scored} charged the base rate)"
@@ -150,10 +146,9 @@ def reliability_block(records: Sequence[Dict[str, Any]]) -> List[str]:
 def control_adjusted_block(records: Sequence[Dict[str, Any]], models: Sequence[str], k_labels: Sequence[str]) -> List[str]:
     """Render, per `(model, K)`, each arm's delta net of the matched-cardinality and variance controls.
 
-    The headline block credits an arm for beating `all-features`. That is not the same as skill: on a bed
-    where most columns are noise, a random subset of the SAME cardinality already beats the null, and on
-    `madelon` under `logistic` it does so by +0.0171 (p=0.001). Whatever a control earns without using the
-    target is not the arm's; printing the raw delta alone overstates every arm on that bed.
+    The headline block credits an arm for beating `all-features`. That is not the same as skill: on a bed where most columns are noise, a random subset of the SAME
+    cardinality already beats the null, and on `madelon` under `logistic` it does so by +0.0171 (p=0.001). Whatever a control earns without using the target is not
+    the arm's; printing the raw delta alone overstates every arm on that bed.
     """
     lines = [
         "",
@@ -212,9 +207,8 @@ def declaration_block(records: Sequence[Dict[str, Any]]) -> List[str]:
 def pooled_block(records: Sequence[Dict[str, Any]], models: Sequence[str], k_labels: Sequence[str]) -> List[str]:
     """Render the hierarchical pooled-effect block, on normalized skill, for the first matched K.
 
-    One K rather than all of them: the pooled fit answers "how large is this arm's advantage across beds and
-    does it depend on the bed", and repeating it per K turns a summary into another leaderboard. The first
-    matched label is the tightest budget, where selection has to earn its place most clearly.
+    One K rather than all of them: the pooled fit answers "how large is this arm's advantage across beds and does it depend on the bed", and repeating it per K
+    turns a summary into another leaderboard. The first matched label is the tightest budget, where selection has to earn its place most clearly.
     """
     from ._bayes import hierarchical_report
 

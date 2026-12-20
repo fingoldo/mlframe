@@ -1,29 +1,25 @@
 """Tier-1 benchmark gate: a handful of real cells, with committed numbers, on every run of this suite.
 
-This repository contains roughly two hundred `bench_*` and `profile_*` scripts and fourteen workflows, and
-none of them runs a benchmark. Results land in a gitignored directory, get read once, and the next change to
-a selector is measured against nobody. A one-off campaign shares that fate by construction, so the smallest
-possible slice of the benchmark runs here instead, with the numbers it produced written down.
+This repository contains roughly two hundred `bench_*` and `profile_*` scripts and fourteen workflows, and none of them runs a benchmark. Results land in a
+gitignored directory, get read once, and the next change to a selector is measured against nobody. A one-off campaign shares that fate by construction, so the
+smallest possible slice of the benchmark runs here instead, with the numbers it produced written down.
 
 What it pins is chosen so that only a real change can move it:
 
 * the difficulty of each bed, through the `all-features` null's downstream AUC. If a generator changes, this
   moves first, and everything computed on that bed afterwards is a different question.
-* a known blindness: on `xor3_plus_marginal_decoy` a marginal-greedy selector recovers NONE of the three
-  parity operands, because each has zero marginal mutual information with the target by construction while
-  the decoy has plenty. Recovery above zero here means either the bed stopped being a parity bed or the arm
+* a known blindness: on `xor3_plus_marginal_decoy` a marginal-greedy selector recovers NONE of the three parity operands, because each has zero marginal mutual
+  information with the target by construction while the decoy has plenty. Recovery above zero here means either the bed stopped being a parity bed or the arm
   stopped being marginal -- both worth a failing test.
 * the variance-sort tripwire, which must not look like a selector. It ignores the target entirely, so
   whenever it recovers a real support the bed has leaked variance ordering into relevance.
 
-**Updating these numbers is allowed and is not an add-only ratchet.** When a deliberate change moves a band,
-re-run this file, replace the entry, and say in the commit message which change moved it and why the new
-value is right. What is not allowed is widening a band to make a failure go away without that sentence.
+**Updating these numbers is allowed and is not an add-only ratchet.** When a deliberate change moves a band, re-run this file, replace the entry, and say in the
+commit message which change moved it and why the new value is right. What is not allowed is widening a band to make a failure go away without that sentence.
 
 Timing: the six cells themselves cost about fifteen seconds in a warm process. A cold one pays another
-thirty-odd for first-call compilation of the numba kernels and the downstream booster, which the rest of the
-suite pays anyway. `mrmr` is exercised only on the narrow parity bed, where it costs two seconds; on the
-wider bed its feature-engineering machinery costs forty-six, which is what would have made this gate too
+thirty-odd for first-call compilation of the numba kernels and the downstream booster, which the rest of the suite pays anyway. `mrmr` is exercised only on the
+narrow parity bed, where it costs two seconds; on the wider bed its feature-engineering machinery costs forty-six, which is what would have made this gate too
 slow to keep and therefore not a gate at all.
 """
 

@@ -1,8 +1,7 @@
-"""Regression test (audit4-P1): when ``must_include`` covers EVERY column, the RFECV search universe (the
-must_include complement) is empty, so the optimiser evaluates only ``nfeatures==0`` and sets ``support_=[]``.
-The must_include glue in ``_finalize`` was gated on ``len(support_)>0``, so it was SKIPPED on that empty
-support_ -- silently DROPPING the pinned features, leaving ``n_features_=0`` and a shape-inconsistent
-(length-0) ``support_`` despite pins being requested. The pins must always survive.
+"""Regression test (audit4-P1): when ``must_include`` covers EVERY column, the RFECV search universe (the must_include complement) is empty, so the optimiser
+evaluates only ``nfeatures==0`` and sets ``support_=[]``. The must_include glue in ``_finalize`` was gated on ``len(support_)>0``, so it was SKIPPED on that
+empty support_ -- silently DROPPING the pinned features, leaving ``n_features_=0`` and a shape-inconsistent (length-0) ``support_`` despite pins being
+requested. The pins must always survive.
 """
 
 import warnings
@@ -54,8 +53,7 @@ def test_must_include_covering_all_columns_retains_pins():
 
 
 def test_must_include_subset_still_retained_when_optimiser_picks_nothing_else():
-    """A partial must_include over a weak/near-noise universe: even if the optimiser adds nothing, the pins
-    survive (and n_features_ >= number of pins)."""
+    """A partial must_include over a weak/near-noise universe: even if the optimiser adds nothing, the pins survive (and n_features_ >= number of pins)."""
     X, y = _data(n_features=6, seed=7)
     pins = ["f4", "f5"]
     rfecv = _fit(must_include=pins)

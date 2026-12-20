@@ -1,9 +1,7 @@
-"""RESIDENT UPLOAD (wave 10, 2026-07-13): ``rank_bin_codes_gpu_resident`` / ``rank_bin_codes_batch_gpu_resident``
-previously rebuilt (host cumsum) AND re-uploaded (H2D) the ``_bin_boundaries(n, n_bins)`` vector on EVERY
-call, even though it depends ONLY on ``(n, n_bins)`` -- both fit-constant across a whole FE scan (n = the
-dataset row count, n_bins = a fixed hyperparameter). A module-level ``_BIN_BOUNDARIES_CACHE`` (mirroring
-``_gpu_resident_fe._QLEVELS_CACHE`` / ``_quantile_levels_dev`` exactly) now builds it once per ``(n, n_bins)``
-and shares the device array across calls.
+"""RESIDENT UPLOAD (wave 10, 2026-07-13): ``rank_bin_codes_gpu_resident`` / ``rank_bin_codes_batch_gpu_resident`` previously rebuilt (host cumsum) AND re-uploaded
+(H2D) the ``_bin_boundaries(n, n_bins)`` vector on EVERY call, even though it depends ONLY on ``(n, n_bins)`` -- both fit-constant across a whole FE scan (n =
+the dataset row count, n_bins = a fixed hyperparameter). A module-level ``_BIN_BOUNDARIES_CACHE`` (mirroring ``_gpu_resident_fe._QLEVELS_CACHE`` /
+``_quantile_levels_dev`` exactly) now builds it once per ``(n, n_bins)`` and shares the device array across calls.
 
 Skips when cupy is unavailable (CI without a GPU)."""
 
@@ -127,9 +125,8 @@ def test_cached_boundaries_bit_identical_to_fresh_upload():
 
 
 def test_oom_notes_the_shared_cooldown(monkeypatch):
-    """GPU11-13: this call site has no cushion pre-check of its own, so an OutOfMemoryError from
-    device_argsort must arm the shared _fe_gpu_vram cooldown (note_gpu_oom) before failing open to None,
-    letting other call sites skip their own doomed attempt for the cooldown window."""
+    """GPU11-13: this call site has no cushion pre-check of its own, so an OutOfMemoryError from device_argsort must arm the shared _fe_gpu_vram cooldown
+    (note_gpu_oom) before failing open to None, letting other call sites skip their own doomed attempt for the cooldown window."""
     from mlframe.feature_selection.filters import _fe_gpu_vram, _gpu_resident_rank_bin as rb
 
     _fe_gpu_vram._reset_gpu_oom_cooldown()

@@ -1,10 +1,9 @@
 """biz_value test for ``feature_engineering.row_wise_summary_stats``.
 
-The win: when the target depends on the DISPERSION (std) across a block of otherwise-uninformative feature
-columns, a tree model trained on the raw columns alone must implicitly reconstruct cross-column spread from
-individual per-column splits -- a genuinely harder learning problem than being handed the row-wise std
-directly. Adding row-wise summary-statistic columns (mean/std/quantiles) should recover the true signal far
-better, mirroring the Ubiquant Market Prediction 2nd place's per-row cross-sectional "macro" features.
+The win: when the target depends on the DISPERSION (std) across a block of otherwise-uninformative feature columns, a tree model trained on the raw columns
+alone must implicitly reconstruct cross-column spread from individual per-column splits -- a genuinely harder learning problem than being handed the row-wise
+std directly. Adding row-wise summary-statistic columns (mean/std/quantiles) should recover the true signal far better, mirroring the Ubiquant Market Prediction
+2nd place's per-row cross-sectional "macro" features.
 """
 
 from __future__ import annotations
@@ -72,9 +71,8 @@ def test_row_wise_summary_stats_groups_default_none_is_bit_identical_to_prior_be
 def _make_multi_scale_dataset(n: int, d_signal: int, d_noise_scale: int, seed: int):
     """Two feature families with very different scales; target depends only on the SMALL-scale family's dispersion.
 
-    signal_* columns: N(0, 1) -- their row-wise std carries the target signal.
-    bigscale_* columns: N(0, 200) -- irrelevant to the target, but their huge scale dominates any FLAT
-    (all-columns-together) mean/std, drowning out the signal family's dispersion.
+    signal_* columns: N(0, 1) -- their row-wise std carries the target signal. bigscale_* columns: N(0, 200) -- irrelevant to the target, but their huge scale
+    dominates any FLAT (all-columns-together) mean/std, drowning out the signal family's dispersion.
     """
     rng = np.random.default_rng(seed)
     signal = rng.normal(scale=1.0, size=(n, d_signal))
@@ -134,11 +132,10 @@ def test_row_wise_summary_stats_grouped_matches_manual_per_group_calls():
 
 
 def test_row_wise_summary_stats_nan_path_matches_numpy_nanquantile_nanmedian():
-    """The NaN-present path routes quantiles (and median, as q=0.5) through an njit per-row kernel instead of
-    ``np.nanquantile``/``np.nanmedian`` (apply_along_axis, ~7x slower at n=200k -- see bench_row_wise_summary.py).
-    Pin the njit path to agree with the exact numpy reference to within float64 rounding-order noise, on a
-    block with NaN present, varying row-completeness (some rows all-finite, some with several NaN, one
-    all-NaN row) so every branch of the per-row kernel (m==0, m==1, m>1) is exercised.
+    """The NaN-present path routes quantiles (and median, as q=0.5) through an njit per-row kernel instead of ``np.nanquantile``/``np.nanmedian`` (apply_along_axis,
+    ~7x slower at n=200k -- see bench_row_wise_summary.py). Pin the njit path to agree with the exact numpy reference to within float64 rounding-order noise, on a
+    block with NaN present, varying row-completeness (some rows all-finite, some with several NaN, one all-NaN row) so every branch of the per-row kernel (m==0,
+    m==1, m>1) is exercised.
     """
     rng = np.random.default_rng(3)
     n, d = 500, 12

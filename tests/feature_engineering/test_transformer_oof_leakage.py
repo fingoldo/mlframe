@@ -48,9 +48,8 @@ def test_a2_06_rff_mode_a_oof_shape_and_no_self_fit() -> None:
 def test_a2_06_biz_value_oof_less_optimistic_than_in_sample() -> None:
     """biz_value: in-sample RFF features fit a downstream linear model with lower CV-test error than they appear on train.
 
-    Construct a target driven by an RBF bump. In-sample RFF (fit on full X then encode the same X) gives the linear
-    head an optimistic train R^2 that does not hold out; OOF RFF closes that train/test optimism gap. Floor: optimism gap
-    (in-sample) clearly exceeds the OOF gap.
+    Construct a target driven by an RBF bump. In-sample RFF (fit on full X then encode the same X) gives the linear head an optimistic train R^2 that does not hold
+    out; OOF RFF closes that train/test optimism gap. Floor: optimism gap (in-sample) clearly exceeds the OOF gap.
     """
     from sklearn.linear_model import Ridge
     from sklearn.model_selection import train_test_split

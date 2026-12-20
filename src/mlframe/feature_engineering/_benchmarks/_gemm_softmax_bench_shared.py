@@ -1,7 +1,6 @@
 """Shared distance/softmax/timing helpers for the anchor-attention GEMM benchmark family
 (bench_anchor_attention_softmax_gemm.py, bench_class_conditional_anchor_softmax_gemm.py):
-independently duplicated across those scripts, consolidated here so a fix can't silently drift
-out of sync across copies.
+independently duplicated across those scripts, consolidated here so a fix can't silently drift out of sync across copies.
 """
 from __future__ import annotations
 

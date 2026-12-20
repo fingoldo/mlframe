@@ -1,15 +1,10 @@
-"""Wave 105 (2026-05-21): split training/core/_phase_helpers.py
-(1812 lines) into _phase_helpers.py (now 872 lines) + new
-_phase_helpers_fit_split.py (976 lines).
+"""Wave 105 (2026-05-21): split training/core/_phase_helpers.py (1812 lines) into _phase_helpers.py (now 872 lines) + new _phase_helpers_fit_split.py (976 lines).
 
-Moved to the sibling file: three big phase functions
-(_phase_auto_detect_feature_types, _phase_fit_pipeline,
-_phase_train_val_test_split). Parent keeps the other phase
-functions (_phase_global_outlier_detection,
+Moved to the sibling file: three big phase functions (_phase_auto_detect_feature_types, _phase_fit_pipeline, _phase_train_val_test_split). Parent keeps the
+other phase functions (_phase_global_outlier_detection,
 _phase_pandas_conversion_and_cat_prep, _phase_load_and_preprocess,
 _log_cardinality_and_drift_snapshot, _build_suite_common_params_dict,
-_maybe_dispatch_to_ltr_ranker_suite) and the three NamedTuple
-result types.
+_maybe_dispatch_to_ltr_ranker_suite) and the three NamedTuple result types.
 """
 
 from __future__ import annotations

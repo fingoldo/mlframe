@@ -1,10 +1,9 @@
 """CatBoost GPU fits: a time budget / runaway stop that keeps the model trained so far.
 
-CatBoost rejects callbacks on GPU and an interrupted fit is left unfitted. The guard runs the fit with snapshots on; on a
-limit the monitor interrupts it and the fit resumes from the snapshot with ``iterations`` capped at the iterations done.
-These run a REAL CatBoost fit on CPU with the guard's GPU check patched to True (this box has no GPU CatBoost): the
-snapshot / interrupt / resume mechanics are CatBoost's own and identical on CPU. depth=8 matters: there CatBoost derives
-max_ctr_complexity from the planned iteration count, so a capped resume fails unless the snapshot's value is pinned.
+CatBoost rejects callbacks on GPU and an interrupted fit is left unfitted. The guard runs the fit with snapshots on; on a limit the monitor interrupts it and
+the fit resumes from the snapshot with ``iterations`` capped at the iterations done. These run a REAL CatBoost fit on CPU with the guard's GPU check patched to
+True (this box has no GPU CatBoost): the snapshot / interrupt / resume mechanics are CatBoost's own and identical on CPU. depth=8 matters: there CatBoost
+derives max_ctr_complexity from the planned iteration count, so a capped resume fails unless the snapshot's value is pinned.
 """
 
 from __future__ import annotations

@@ -8,9 +8,8 @@ calls three kernels that each rebuild the IDENTICAL counts/pred_sum/true_sum his
     compute_ece_debiased(...)                        # pass 2 (same binning)
     compute_brier_decomposition_debiased(...)        # pass 3 (same binning)
 
-``compute_ece_brier_full_and_debiased`` bins ONCE and emits every reduction. Bit-identical by
-construction. This bench measures the wall-time of OLD (three kernels) vs NEW (one fused kernel),
-warmed, best-of-N, across realistic ``n`` and ``nbins``.
+``compute_ece_brier_full_and_debiased`` bins ONCE and emits every reduction. Bit-identical by construction. This bench measures the wall-time of OLD (three
+kernels) vs NEW (one fused kernel), warmed, best-of-N, across realistic ``n`` and ``nbins``.
 
 Run::
 

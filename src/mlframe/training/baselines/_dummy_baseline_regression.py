@@ -1,10 +1,7 @@
 """Regression-side dummy baseline computation.
 
-Split out from `_dummy_baseline_compute.py` to keep
-that file below the 1k-line threshold. Behaviour preserved bit-for-bit;
-the function is re-exported from `_dummy_baseline_compute` so existing
-`from ._dummy_baseline_compute import _compute_regression_baselines`
-imports continue to work.
+Split out from `_dummy_baseline_compute.py` to keep that file below the 1k-line threshold. Behaviour preserved bit-for-bit; the function is re-exported from
+`_dummy_baseline_compute` so existing `from ._dummy_baseline_compute import _compute_regression_baselines` imports continue to work.
 """
 from __future__ import annotations
 
@@ -32,8 +29,7 @@ def _unlabelled_train_share() -> float:
 
 
 def _ts_baselines_skip_reason() -> "str | None":
-    """Why the TS rule baselines must not run, or None: "the last P values" of a train series with many unlabelled rows
-    removed are not the last P time steps."""
+    """Why the TS rule baselines must not run, or None: "the last P values" of a train series with many unlabelled rows removed are not the last P time steps."""
     gap_share = _unlabelled_train_share()
     if gap_share > MAX_UNLABELLED_SHARE_FOR_TS_BASELINES:
         return f"{gap_share:.0%} of train rows have no label for this target"
@@ -55,9 +51,8 @@ def _extract_col_1d(df: Any, col: str) -> np.ndarray:
 def _warn_ts_baselines_skipped_interleaved(target_name: str) -> None:
     """Warn, once per process, that an interleaved split skips every time-series baseline.
 
-    Throttled because the cause is ONE suite-level split decision, and repeating it per target turned a structural gap
-    ("no regression target in this run was ever compared against a time-series-naive baseline") into thirteen
-    incidental-looking skips.
+    Throttled because the cause is ONE suite-level split decision, and repeating it per target turned a structural gap ("no regression target in this run was ever
+    compared against a time-series-naive baseline") into thirteen incidental-looking skips.
     """
     log_throttle(
         logger, "dummy_baselines_ts_skip_interleaved", logging.WARNING,
@@ -75,20 +70,12 @@ def _add_lag_predict(
     val_preds: dict[str, np.ndarray], test_preds: dict[str, np.ndarray], extras: dict[str, Any],
 ) -> None:
     """Add the ``lag_predict`` baseline when a ``{target}_prev`` / ``_lag_1`` / ``_lag1`` / ``_lag`` column exists."""
-    # Lag-predict baseline. For strongly auto-regressive
-    # targets (lag1_corr ~ 0.999 within groups),
-    # the dumbest possible prediction -- ``y_hat = lag_target_value``
-    # in the same row -- can dramatically outperform mean / median
-    # baselines AND sometimes the user's trained models. Observed
-    # in prod: BaselineDiagnostics measured init_score(lag1)
-    # RMSE=8.06 vs Ridge raw RMSE=11.63 -- a 31% improvement available
-    # for free, but the framework never reported it as a baseline.
+    # Lag-predict baseline. For strongly auto-regressive targets (lag1_corr ~ 0.999 within groups), the dumbest possible prediction -- ``y_hat = lag_target_value`` in
+    # the same row -- can dramatically outperform mean / median baselines AND sometimes the user's trained models. Observed in prod: BaselineDiagnostics measured
+    # init_score(lag1) RMSE=8.06 vs Ridge raw RMSE=11.63 -- a 31% improvement available for free, but the framework never reported it as a baseline.
     #
-    # Detect via column-name heuristic so the user doesn't have to
-    # wire BaselineDiagnostics output into dummy-baselines: look for
-    # ``{target_name}_prev``, ``{target_name}_lag_1``, ``{target_name}_lag1``.
-    # If found, emit a ``lag_predict`` baseline that returns the column
-    # value per row.
+    # Detect via column-name heuristic so the user doesn't have to wire BaselineDiagnostics output into dummy-baselines: look for ``{target_name}_prev``,
+    # ``{target_name}_lag_1``, ``{target_name}_lag1``. If found, emit a ``lag_predict`` baseline that returns the column value per row.
     for _lag_suffix in ("_prev", "_lag_1", "_lag1", "_lag"):
         _lag_col = f"{target_name}{_lag_suffix}"
         _col_in_train = (hasattr(train_X, "columns") and _lag_col in train_X.columns) or (hasattr(train_X, "schema") and _lag_col in train_X.schema)
@@ -214,9 +201,8 @@ def _add_ts_baselines(
             for P in periods:
                 if P < 2 or len(train_y) < P:
                     continue
-                # seasonal_naive: predict y_train[-P + (k mod P)] for val row k. Vectorized: the last P
-                # train values, indexed by (k mod P) -- bit-identical to the per-row Python loop since
-                # train_y[-P:][i] == train_y[-P + i] for i in [0, P).
+                # seasonal_naive: predict y_train[-P + (k mod P)] for val row k. Vectorized: the last P train values, indexed by (k mod P) -- bit-identical to the per-row Python
+                # loop since train_y[-P:][i] == train_y[-P + i] for i in [0, P).
                 last_p = train_y[-P:]
                 val_sn = last_p[np.arange(n_val) % P]
                 test_sn = last_p[np.arange(n_test) % P]
@@ -226,10 +212,8 @@ def _add_ts_baselines(
                 val_preds[label] = val_sn
                 test_preds[label] = test_sn
 
-            # rolling_mean: include only when ACF detected a peak >= W
-            # ts_diag's real key is "acf_periods" (matches _dummy_timeseries.py's own internal name); the
-            # stale "acf_peaks" read here always missed, so rolling_mean_w{7,30} (ts) never fired and
-            # seasonal_naive_pP never got its ", ACF-detected" suffix.
+            # rolling_mean: include only when ACF detected a peak >= W ts_diag's real key is "acf_periods" (matches _dummy_timeseries.py's own internal name); the stale
+            # "acf_peaks" read here always missed, so rolling_mean_w{7,30} (ts) never fired and seasonal_naive_pP never got its ", ACF-detected" suffix.
             acf_peaks = ts_diag.get("acf_periods") or []
             for W in (7, 30):
                 if W < len(train_y) and any(p >= W for p in acf_peaks):
@@ -286,9 +270,8 @@ def _compute_regression_baselines(
     # --- Constant baselines (mean / median / quantile) ---
     n_val = 0 if val_y is None else len(val_y)
     n_test = 0 if test_y is None else len(test_y)
-    # nan* variants: a single NaN in train_y (a realistic partially-labeled-data occurrence) previously
-    # made plain np.mean/np.median/np.quantile return NaN, wiping out every constant-prediction baseline
-    # and collapsing the whole verdict to strongest=None even when val/test are fully finite.
+    # nan* variants: a single NaN in train_y (a realistic partially-labeled-data occurrence) previously made plain np.mean/np.median/np.quantile return NaN, wiping
+    # out every constant-prediction baseline and collapsing the whole verdict to strongest=None even when val/test are fully finite.
     train_mean = float(np.nanmean(train_y))
     train_median = float(np.nanmedian(train_y))
 

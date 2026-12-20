@@ -1,8 +1,7 @@
 """Tests for copula dependence and the beds whose signal lives in the joint tail.
 
-The property that matters is the one a Cholesky factor cannot express: two datasets can share a rank
-correlation and differ entirely in whether extremes co-occur. If the families here do not separate on that,
-the beds built from them are testing correlation under a new name.
+The property that matters is the one a Cholesky factor cannot express: two datasets can share a rank correlation and differ entirely in whether extremes
+co-occur. If the families here do not separate on that, the beds built from them are testing correlation under a new name.
 """
 
 from __future__ import annotations
@@ -85,8 +84,7 @@ class TestTailGateTerm:
     def test_the_gate_leaves_no_linear_marginal_signal(self) -> None:
         """The whole reason for the symmetric form: an upper-only gate left each column at +0.51 correlation.
 
-        Being high must be no more predictive than being low, or a univariate filter recovers the pair from
-        the marginal alone and the bed stops testing anything joint.
+        Being high must be no more predictive than being low, or a univariate filter recovers the pair from the marginal alone and the bed stops testing anything joint.
         """
         rng = np.random.default_rng(0)
         columns = [rng.normal(size=40_000), rng.normal(size=40_000)]

@@ -1,9 +1,8 @@
 """Library-version-independent canonical encoding of frame columns for the discovery-cache key.
 
-``data_signature`` is a cache KEY written by one run and looked up by the next, possibly under a different pandas / polars /
-numpy. Anything the key reads from a library's representation (``str(dtype)``, ``hash_pandas_object``, polars ``hash_rows``,
-the inferred datetime resolution, the platform default int width) moves the key without the data moving, and every cached
-entry goes permanently cold. This module turns columns into bytes that depend only on the logical data.
+``data_signature`` is a cache KEY written by one run and looked up by the next, possibly under a different pandas / polars / numpy. Anything the key reads from
+a library's representation (``str(dtype)``, ``hash_pandas_object``, polars ``hash_rows``, the inferred datetime resolution, the platform default int width)
+moves the key without the data moving, and every cached entry goes permanently cold. This module turns columns into bytes that depend only on the logical data.
 
 Canonicalisation rules (the contract; changing any of them moves every key):
 
@@ -12,8 +11,7 @@ Canonicalisation rules (the contract; changing any of them moves every key):
   holding str, ``string[python]``, ``string[pyarrow]``, pandas default ``str``, polars String), ``category`` (pandas
   Categorical, polars Categorical / Enum), ``datetime[<tz>|naive]``, ``timedelta``, ``date``, ``time``, ``decimal``,
   ``object`` (pandas object column holding non-str values), ``other`` (nested / exotic types).
-* Nullable vs numpy dtypes of the same logical type share a token; a pandas nullable column without nulls keys exactly like
-  its numpy twin.
+* Nullable vs numpy dtypes of the same logical type share a token; a pandas nullable column without nulls keys exactly like its numpy twin.
 * Nulls: float NaN, pandas NA / NaT / None and polars null are all "null". They are recorded in a validity bitmap and the
   value slot is zeroed, so NaN-vs-NA storage never reaches the key. ``-0.0`` folds to ``0.0``.
 * Numerics: fixed-width little-endian (ints as 64-bit, floats at their own width).
@@ -251,10 +249,9 @@ def encode_polars_frame(small: Any, tokens: dict) -> dict:
     """``{column: encode_polars_slice(column, token)}`` for every column of a SMALL polars frame, byte-identical to the
     per-column calls, with the numeric columns encoded a dtype group at a time.
 
-    Each per-column encode ran three or four tiny polars expressions (null mask, NaN mask, fill, export), each a separate
-    engine collect: at 500 columns the signature's sample and row-order windows spent about 2 s there. One ``select`` per
-    (token, dtype) group builds every mask and every filled column of the group together, and the per-column byte layout is
-    the same ``_encode_numeric`` call as before.
+    Each per-column encode ran three or four tiny polars expressions (null mask, NaN mask, fill, export), each a separate engine collect: at 500 columns the
+    signature's sample and row-order windows spent about 2 s there. One ``select`` per (token, dtype) group builds every mask and every filled column of the group
+    together, and the per-column byte layout is the same ``_encode_numeric`` call as before.
     """
     out: dict = {}
     schema = small.schema

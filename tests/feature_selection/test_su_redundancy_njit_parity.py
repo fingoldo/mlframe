@@ -37,8 +37,7 @@ def test_su_pairs_njit_matches_python_reference(n, p, card):
     nj = ga._su_pairs_njit(codes, ncats, h)
     nj = nj + nj.T
     py = ga._su_pairs_python(codes, ncats, h)
-    # Sub-ULP FP reduction-order delta only (different summation order); nowhere near the 1e-3 that could move a
-    # threshold-based cluster decision.
+    # Sub-ULP FP reduction-order delta only (different summation order); nowhere near the 1e-3 that could move a threshold-based cluster decision.
     assert np.allclose(nj, py, rtol=0, atol=1e-9), f"njit vs python SU diverged: {np.abs(nj - py).max()}"
 
 

@@ -1,11 +1,8 @@
-"""Regression test for the single-merge_vars collapse in
-``_refine_kway_coordinate_ascent``.
+"""Regression test for the single-merge_vars collapse in ``_refine_kway_coordinate_ascent``.
 
-The pre-fix code called ``merge_vars`` twice per swap candidate (once
-discarding freqs, once discarding classes) plus a dead ``if False else None``
-line. The fix calls it once and reuses both outputs. This test pins that the
-refinement output (selected tuples + their joint-MI) is unchanged, i.e. the
-collapse is numerically equivalent.
+The pre-fix code called ``merge_vars`` twice per swap candidate (once discarding freqs, once discarding classes) plus a dead ``if False else None`` line. The
+fix calls it once and reuses both outputs. This test pins that the refinement output (selected tuples + their joint-MI) is unchanged, i.e. the collapse is
+numerically equivalent.
 """
 
 from __future__ import annotations
@@ -66,9 +63,8 @@ def test_kway_coord_ascent_matches_expected_reference():
         verbose=0,
     )
 
-    # Recompute the reference MI for each refined tuple from scratch -- if the
-    # double-merge collapse had introduced any divergence, the refinement would
-    # have accepted/rejected swaps differently and these would not match.
+    # Recompute the reference MI for each refined tuple from scratch -- if the double-merge collapse had introduced any divergence, the refinement would have
+    # accepted/rejected swaps differently and these would not match.
     for tup, cls, nuniq, mi in refined:
         ref_cls, ref_fq, ref_nuniq = merge_vars(
             factors_data=data,
@@ -88,7 +84,6 @@ def test_kway_coord_ascent_matches_expected_reference():
         assert nuniq == ref_nuniq
         assert np.array_equal(cls, ref_cls)
 
-    # Coordinate ascent must have found the planted (0,1,2) structure given the
-    # seed (3,4,5) and a candidate pool that contains 0,1,2.
+    # Coordinate ascent must have found the planted (0,1,2) structure given the seed (3,4,5) and a candidate pool that contains 0,1,2.
     best_tuple = max(refined, key=lambda r: r[3])[0]
     assert set(best_tuple) >= {0, 1, 2}, best_tuple

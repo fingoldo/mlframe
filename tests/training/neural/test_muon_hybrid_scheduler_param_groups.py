@@ -1,5 +1,4 @@
-"""TRAINING_NEURAL-3: a torch LR scheduler's in-place param_groups mutation must reach the real
-Muon/AdamW sub-optimizers, not a disconnected placeholder group."""
+"""TRAINING_NEURAL-3: a torch LR scheduler's in-place param_groups mutation must reach the real Muon/AdamW sub-optimizers, not a disconnected placeholder group."""
 
 from __future__ import annotations
 
@@ -15,8 +14,7 @@ from mlframe.training.neural._muon_optimizer import MuonAdamWHybrid
 
 
 def test_lr_scheduler_step_updates_wrapped_muon_and_adamw_lrs():
-    """StepLR halving the outer lr must actually change self._muon/self._adamw's real
-    param_groups[0]['lr'], not just an unread placeholder group."""
+    """StepLR halving the outer lr must actually change self._muon/self._adamw's real param_groups[0]['lr'], not just an unread placeholder group."""
     torch.manual_seed(0)
     net = nn.Sequential(nn.Linear(8, 16), nn.BatchNorm1d(16), nn.Linear(16, 4))
     opt = MuonAdamWHybrid(net.parameters(), lr=1e-2, muon_lr=0.1)

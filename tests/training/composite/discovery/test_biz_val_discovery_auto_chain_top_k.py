@@ -4,8 +4,7 @@
 on tiny-CV y-scale RMSE. On a heavy-tailed residual target (where a tail-compression unary genuinely helps the residual
 stage), at least one chain qualifies; ``top_k`` is the cap on how many are returned.
 
-A regression that ignores ``auto_chain_top_k`` (returns all candidates, or hardcodes a different count) breaks the
-bound assertion.
+A regression that ignores ``auto_chain_top_k`` (returns all candidates, or hardcodes a different count) breaks the bound assertion.
 """
 
 from __future__ import annotations

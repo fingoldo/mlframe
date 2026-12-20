@@ -1,8 +1,7 @@
 """Capability-gate tests for `xgb_dmatrix_reuse_capable`.
 
-Mirror of the lgb counterpart: probes whether `xgb.QuantileDMatrix` has
-both `set_label` and `set_weight` mutators required by the DMatrix reuse
-shim. XGBoost >= 1.7 satisfies this.
+Mirror of the lgb counterpart: probes whether `xgb.QuantileDMatrix` has both `set_label` and `set_weight` mutators required by the DMatrix reuse shim. XGBoost
+>= 1.7 satisfies this.
 """
 
 from __future__ import annotations

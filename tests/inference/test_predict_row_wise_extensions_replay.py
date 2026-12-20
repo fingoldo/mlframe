@@ -1,20 +1,15 @@
 """Regression test: replay row-wise extension columns (row_summary_*/row_extreme_*) at predict time.
 
-Root cause: ``row_wise_summary_stats`` / ``row_wise_top_k_extreme_columns`` are wired into
-``PreprocessingExtensionsConfig`` DEFAULT ON (``_phase_helpers_fit_pipeline.py`` auto-constructs a
-default config whenever the caller passes none at all -- see
-``tests/training/test_biz_val_row_wise_extensions_default_on.py``), so every model's fit-time
-feature set includes them unless explicitly disabled. Unlike the sklearn-bridge
-``extensions_pipeline`` (scaler/PCA/etc, already replayed at predict -- see
-``test_predict_extensions_pipeline_replay.py``), these two steps are STATELESS per-row functions
-with no fitted object, so nothing replayed them at predict time at all: every deployed model with
-the default config raised "feature names ... unseen at fit time" on its very first real
-``predict_from_models``/``predict_mlframe_models_suite`` call on raw data.
+Root cause: ``row_wise_summary_stats`` / ``row_wise_top_k_extreme_columns`` are wired into ``PreprocessingExtensionsConfig`` DEFAULT ON
+(``_phase_helpers_fit_pipeline.py`` auto-constructs a default config whenever the caller passes none at all -- see
+``tests/training/test_biz_val_row_wise_extensions_default_on.py``), so every model's fit-time feature set includes them unless explicitly disabled. Unlike the
+sklearn-bridge ``extensions_pipeline`` (scaler/PCA/etc, already replayed at predict -- see ``test_predict_extensions_pipeline_replay.py``), these two steps are
+STATELESS per-row functions with no fitted object, so nothing replayed them at predict time at all: every deployed model with the default config raised "feature
+names ... unseen at fit time" on its very first real ``predict_from_models``/``predict_mlframe_models_suite`` call on raw data.
 
-Fixed by stamping the enabled/params knobs onto ``metadata["row_wise_extensions_config"]`` at fit
-time (``_phase_helpers_fit_pipeline.py``) and recomputing the columns directly from the predict-time
-frame's own numeric columns via ``_apply_row_wise_extensions`` (``_predict_pre_pipeline.py``), wired
-into both ``predict_mlframe_models_suite`` and ``predict_from_models``.
+Fixed by stamping the enabled/params knobs onto ``metadata["row_wise_extensions_config"]`` at fit time (``_phase_helpers_fit_pipeline.py``) and recomputing the
+columns directly from the predict-time frame's own numeric columns via ``_apply_row_wise_extensions`` (``_predict_pre_pipeline.py``), wired into both
+``predict_mlframe_models_suite`` and ``predict_from_models``.
 """
 
 from __future__ import annotations
@@ -76,9 +71,8 @@ def test_row_wise_extensions_config_persisted_by_default():
 def test_predict_from_models_survives_default_row_wise_extensions():
     """End-to-end: predict_from_models on RAW data must not crash with "feature names unseen at fit time".
 
-    Pre-fix this raised inside sklearn's ``_check_feature_names`` the moment the fitted linear
-    model's pre_pipeline/estimator (whose fit-time X included row_summary_*/row_extreme_* columns)
-    saw the raw 2-column predict frame.
+    Pre-fix this raised inside sklearn's ``_check_feature_names`` the moment the fitted linear model's pre_pipeline/estimator (whose fit-time X included
+    row_summary_*/row_extreme_* columns) saw the raw 2-column predict frame.
     """
     df = _build_frame()
     models, metadata = _run_default(df)

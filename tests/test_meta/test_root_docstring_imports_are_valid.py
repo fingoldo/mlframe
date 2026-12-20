@@ -1,9 +1,7 @@
-"""X_ARCHITECTURE_API_CONSISTENCY-1 (2026-08-05 audit): 3 of the 8 example imports in
-``mlframe/__init__.py``'s "public API convention" docstring were broken ImportErrors against the
-current tree (MRMR, expected_calibration_error, predict_from_models) -- a fresh reader following the
-package's own documented convention would hit an error on the first try. Meta-test: extract every
-``from ... import ...`` line from the module docstring and actually execute it, so any future drift
-between the documented example and the real API surface fails CI instead of silently rotting.
+"""X_ARCHITECTURE_API_CONSISTENCY-1 (2026-08-05 audit): 3 of the 8 example imports in ``mlframe/__init__.py``'s "public API convention" docstring were broken
+ImportErrors against the current tree (MRMR, expected_calibration_error, predict_from_models) -- a fresh reader following the package's own documented
+convention would hit an error on the first try. Meta-test: extract every ``from ... import ...`` line from the module docstring and actually execute it, so any
+future drift between the documented example and the real API surface fails CI instead of silently rotting.
 """
 
 from __future__ import annotations

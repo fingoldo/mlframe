@@ -1,6 +1,7 @@
 """Preprocessing edge cases from audit 2026-11-20 cluster 26 (findings 26-F1..F5)."""
 
 import numpy as np
+import pytest
 import pandas as pd
 
 from mlframe.preprocessing.cleaning import apply_features_cleaning
@@ -50,10 +51,13 @@ def test_temporal_augment_with_missing_history_stays_finite():
     Weak check: the function exposes only the augmented rows, not the expanding mean itself.
     """
     df = pd.DataFrame({"e": ["A"] * 4, "t": [1, 2, 3, 4], "x": [10.0, 20.0, np.nan, 30.0]})
-    out = augment_temporal_drift(df, entity_col="e", time_col="t", feature_cols=["x"], min_history=2)
+    out = augment_temporal_drift(df, entity_col="e", time_col="t", feature_cols=["x"], min_history=2, n_drop_options=(1, 2))
     augmented = out[out["_temporal_drift_augmented"]]
-    assert len(augmented) >= 1
-    assert np.isfinite(augmented["x"].to_numpy()).all()
+    # the rows truncated at t=2 and t=3; the t=3 vintage's own value is missing, and a missing raw value stays missing (36-F2)
+    assert sorted(augmented["t"]) == [2, 3]
+    observed = augmented[augmented["t"] == 2]["x"].to_numpy()
+    assert np.isfinite(observed).all() and observed[0] == pytest.approx((20.0 - 15.0) / np.std([10.0, 20.0], ddof=1))
+    assert np.isnan(augmented[augmented["t"] == 3]["x"].to_numpy()).all()
 
 
 def test_impute_auto_discovered_string_column_uses_mode_not_median():

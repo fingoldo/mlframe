@@ -1,19 +1,15 @@
 """Nested config dataclasses for :class:`MRMR`'s constructor.
 
-``MRMR.__init__`` has ~250 flat parameters, grown organically by feature area. This module packages
-the six cohesive knob-clusters into ``pydantic.BaseModel`` config objects,
-mirroring the ``CatFEConfig`` precedent (``cat_fe_state.py``) and ``mlframe.training.feature_handling``'s
-pydantic-config pattern - construction-time validation (a typo'd enum value raises immediately, not
-minutes into a fit()) instead of MRMR's ad hoc ``_validate_string_params`` late-validation pass.
+``MRMR.__init__`` has ~250 flat parameters, grown organically by feature area. This module packages the six cohesive knob-clusters into ``pydantic.BaseModel``
+config objects, mirroring the ``CatFEConfig`` precedent (``cat_fe_state.py``) and ``mlframe.training.feature_handling``'s pydantic-config pattern -
+construction-time validation (a typo'd enum value raises immediately, not minutes into a fit()) instead of MRMR's ad hoc ``_validate_string_params``
+late-validation pass.
 
-**Purely additive, not a breaking migration** (per the proposal's own sequencing note: the flat-kwarg
-path stays indefinitely given the enormous blast radius of ~50+ existing call sites). Each config is an
-OPTIONAL new constructor kwarg (``MRMR(dcd_config=DCDConfig(enable=False))``); when omitted (the
-default, matching every existing caller), ``self.<flat_attr>`` keeps its value exactly as resolved by
-the individual flat kwargs, unchanged. When a config IS passed, its fields are copied onto ``self``
-AFTER the flat kwargs are stored, so the config wins over the individual flat defaults for that
-cluster - passing both a config AND overriding one of its own flat kwargs is a caller error this
-module does not attempt to reconcile (last-applied-wins: config after flats).
+**Purely additive, not a breaking migration** (per the proposal's own sequencing note: the flat-kwarg path stays indefinitely given the enormous blast radius of
+~50+ existing call sites). Each config is an OPTIONAL new constructor kwarg (``MRMR(dcd_config=DCDConfig(enable=False))``); when omitted (the default, matching
+every existing caller), ``self.<flat_attr>`` keeps its value exactly as resolved by the individual flat kwargs, unchanged. When a config IS passed, its fields
+are copied onto ``self`` AFTER the flat kwargs are stored, so the config wins over the individual flat defaults for that cluster - passing both a config AND
+overriding one of its own flat kwargs is a caller error this module does not attempt to reconcile (last-applied-wins: config after flats).
 """
 from __future__ import annotations
 
@@ -32,8 +28,7 @@ class _MRMRSubConfig(BaseModel):
 class FastSearchConfig(_MRMRSubConfig):
     """The ``fe_fast_search``-gated sub-knob overrides (``MRMR._FAST_SEARCH_OVERRIDES``).
 
-    Mirrors the class-level override table ``_apply_fast_search_profile`` reads verbatim - keep this
-    dataclass's fields in sync with that table if it grows.
+    Mirrors the class-level override table ``_apply_fast_search_profile`` reads verbatim - keep this dataclass's fields in sync with that table if it grows.
     """
 
     fe_fast_search: bool = False
@@ -132,9 +127,8 @@ class HybridOrthScorersConfig(_MRMRSubConfig):
 
 
 class HybridOrthConfig(_MRMRSubConfig):
-    """The ``fe_hybrid_orth_*`` FE family (single largest cluster, ~70 knobs). Per-scorer knobs are
-    nested under ``scorers`` (see ``HybridOrthScorersConfig``); everything else (basis/degree/arity
-    generation, adaptive routing, gating) stays flat here."""
+    """The ``fe_hybrid_orth_*`` FE family (single largest cluster, ~70 knobs). Per-scorer knobs are nested under ``scorers`` (see ``HybridOrthScorersConfig``);
+    everything else (basis/degree/arity generation, adaptive routing, gating) stays flat here."""
 
     enable: bool = True
     degrees: tuple = (2, 3)
@@ -200,10 +194,9 @@ class HybridOrthConfig(_MRMRSubConfig):
     scorers: HybridOrthScorersConfig = Field(default_factory=HybridOrthScorersConfig)
 
 
-# Maps each config's field name -> the flat ``MRMR.__init__`` attribute name it overrides. Built
-# once here (not re-derived per instance) so ``_apply_mrmr_config_objects`` stays a straight lookup.
-# ``HybridOrthConfig``'s top-level fields prefix with ``fe_hybrid_orth_``; its nested ``scorers``
-# fields ALSO prefix with ``fe_hybrid_orth_`` (flattened at apply time, see ``_apply_mrmr_config_objects``).
+# Maps each config's field name -> the flat ``MRMR.__init__`` attribute name it overrides. Built once here (not re-derived per instance) so
+# ``_apply_mrmr_config_objects`` stays a straight lookup. ``HybridOrthConfig``'s top-level fields prefix with ``fe_hybrid_orth_``; its nested ``scorers`` fields
+# ALSO prefix with ``fe_hybrid_orth_`` (flattened at apply time, see ``_apply_mrmr_config_objects``).
 _FAST_SEARCH_FIELD_MAP = {f: f for f in FastSearchConfig.model_fields}
 _STABILITY_FIELD_MAP = {f: f for f in StabilitySelectionConfig.model_fields}
 _SYNERGY_FIELD_MAP = {f: f for f in SynergyRedundancyConfig.model_fields}
@@ -225,10 +218,9 @@ def apply_mrmr_config_objects(
 ) -> None:
     """Copy each PASSED (non-``None``) nested config's fields onto ``self``'s matching flat attrs.
 
-    Called at the END of ``MRMR.__init__``, after ``store_params_in_object`` has already set every
-    flat attr from its own kwarg - so a config, when given, is the authoritative source for its
-    cluster's flat attrs (overriding whatever the individual flat kwargs resolved to), matching
-    ``CatFEConfig``'s existing precedent of "the nested config IS the state, once provided".
+    Called at the END of ``MRMR.__init__``, after ``store_params_in_object`` has already set every flat attr from its own kwarg - so a config, when given, is the
+    authoritative source for its cluster's flat attrs (overriding whatever the individual flat kwargs resolved to), matching ``CatFEConfig``'s existing precedent of
+    "the nested config IS the state, once provided".
     """
     for config, field_map in (
         (fast_search_config, _FAST_SEARCH_FIELD_MAP),
@@ -263,16 +255,13 @@ def invalidate_stale_mrmr_configs(self) -> None:
     """Drop any nested config object (``self.fast_search_config`` etc.) whose recorded field values no
     longer agree with the CURRENT flat attrs it once set, called after every ``set_params()``.
 
-    Without this, ``set_params(fe_fast_search=False)`` on an ``MRMR(fast_search_config=FastSearchConfig(
-    fe_fast_search=True))`` instance leaves the flat attr and the stale config object disagreeing;
-    ``get_params()`` then reports BOTH (self-inconsistent) to a caller, and ``clone()`` reconstructs via
-    ``MRMR(**get_params())`` - ``apply_mrmr_config_objects`` re-applies the stale config AFTER the flat
-    kwargs are stored, silently reverting ``fe_fast_search`` back to ``True`` and making sklearn's
-    ``clone()`` post-construction sanity check raise ``RuntimeError`` (the constructor "modifies" a
-    parameter). Nulling the disagreeing config out keeps ``get_params()`` self-consistent: the flat attrs
-    (already correct) become the sole source of truth for that cluster from this point on, exactly as if
-    the config had never been passed. The raw config objects are read ONLY by ``apply_mrmr_config_objects``
-    at ``__init__`` time - nothing else in this codebase consumes them - so this is safe.
+    Without this, ``set_params(fe_fast_search=False)`` on an ``MRMR(fast_search_config=FastSearchConfig( fe_fast_search=True))`` instance leaves the flat attr and
+    the stale config object disagreeing; ``get_params()`` then reports BOTH (self-inconsistent) to a caller, and ``clone()`` reconstructs via
+    ``MRMR(**get_params())`` - ``apply_mrmr_config_objects`` re-applies the stale config AFTER the flat kwargs are stored, silently reverting ``fe_fast_search``
+    back to ``True`` and making sklearn's ``clone()`` post-construction sanity check raise ``RuntimeError`` (the constructor "modifies" a parameter). Nulling the
+    disagreeing config out keeps ``get_params()`` self-consistent: the flat attrs (already correct) become the sole source of truth for that cluster from this point
+    on, exactly as if the config had never been passed. The raw config objects are read ONLY by ``apply_mrmr_config_objects`` at ``__init__`` time - nothing else in
+    this codebase consumes them - so this is safe.
     """
     for config_attr, field_map in _CONFIG_ATTR_FIELD_MAPS:
         config = getattr(self, config_attr, None)
@@ -292,21 +281,18 @@ def invalidate_stale_mrmr_configs(self) -> None:
 
 
 def mrmr_set_params(self, **params: Any) -> Any:
-    """``MRMR.set_params`` override: bound directly onto the class in ``mrmr/__init__.py``
-    (not defined on a mixin) because ``BaseEstimator`` - which already defines ``set_params`` - sits
-    BEFORE the config mixins in ``MRMR``'s MRO, so a mixin-level override would never be reached. Calling
-    ``BaseEstimator.set_params`` directly (not via ``super()``, since this is a free function, not a class
-    body method) then invalidating any now-stale nested config object keeps ``get_params()`` self-consistent
-    for every subsequent ``clone()`` - see ``invalidate_stale_mrmr_configs``.
+    """``MRMR.set_params`` override: bound directly onto the class in ``mrmr/__init__.py`` (not defined on a mixin) because ``BaseEstimator`` - which already defines
+    ``set_params`` - sits BEFORE the config mixins in ``MRMR``'s MRO, so a mixin-level override would never be reached. Calling ``BaseEstimator.set_params``
+    directly (not via ``super()``, since this is a free function, not a class body method) then invalidating any now-stale nested config object keeps
+    ``get_params()`` self-consistent for every subsequent ``clone()`` - see ``invalidate_stale_mrmr_configs``.
     """
     from sklearn.base import BaseEstimator
 
     BaseEstimator.set_params(self, **params)
-    # A nested config passed THROUGH set_params must take effect on the flat attrs, exactly as at __init__
-    # (else GridSearchCV over a config param silently no-ops every candidate). Precedence matches __init__
-    # exactly: the expansion runs AFTER the flat kwargs are stored, so when one call passes BOTH a config and
-    # a conflicting flat kwarg the CONFIG wins ("the nested config IS the state, once provided"). Invalidation
-    # then runs last and is a no-op here, since the flats now agree with the config.
+    # A nested config passed THROUGH set_params must take effect on the flat attrs, exactly as at __init__ (else GridSearchCV over a config param silently no-ops
+    # every candidate). Precedence matches __init__ exactly: the expansion runs AFTER the flat kwargs are stored, so when one call passes BOTH a config and a
+    # conflicting flat kwarg the CONFIG wins ("the nested config IS the state, once provided"). Invalidation then runs last and is a no-op here, since the flats now
+    # agree with the config.
     apply_mrmr_config_objects(
         self,
         fast_search_config=params.get("fast_search_config"),

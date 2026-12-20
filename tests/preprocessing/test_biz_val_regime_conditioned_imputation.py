@@ -1,10 +1,8 @@
 """biz_value test for ``preprocessing.regime_conditioned_median_fill``.
 
-The win: when a feature's distribution genuinely shifts across a regime column (a Jane-Street-market-
-prediction writeup's single most valuable trick), filling NaNs with the GLOBAL median imputes badly-wrong
-values for whichever regime is far from the population center, while filling with the REGIME-conditioned
-median recovers values much closer to the true (masked) ones -- measurably improving downstream prediction
-RMSE built on the imputed feature.
+The win: when a feature's distribution genuinely shifts across a regime column (a Jane-Street-market-prediction writeup's single most valuable trick), filling
+NaNs with the GLOBAL median imputes badly-wrong values for whichever regime is far from the population center, while filling with the REGIME-conditioned median
+recovers values much closer to the true (masked) ones -- measurably improving downstream prediction RMSE built on the imputed feature.
 """
 
 from __future__ import annotations
@@ -69,9 +67,8 @@ def test_regime_conditioned_fill_missing_regime_value_falls_back_to_global_media
 
 
 def test_biz_val_regime_conditioned_fill_hierarchical_composite_beats_single_column():
-    # x depends on an A/B INTERACTION (XOR-like 2x3 mean grid): neither A alone nor B alone separates the
-    # groups (each marginal averages to ~0), only the joint (A, B) key does -- a genuine composite-regime
-    # win that single-column conditioning on A (or B) alone structurally cannot capture.
+    # x depends on an A/B INTERACTION (XOR-like 2x3 mean grid): neither A alone nor B alone separates the groups (each marginal averages to ~0), only the joint (A, B)
+    # key does -- a genuine composite-regime win that single-column conditioning on A (or B) alone structurally cannot capture.
     """Regime conditioned fill hierarchical composite beats single column."""
     rng = np.random.default_rng(0)
     n = 6000

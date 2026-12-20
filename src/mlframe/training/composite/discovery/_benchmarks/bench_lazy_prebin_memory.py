@@ -1,27 +1,22 @@
 """Bench: lazy vs eager prebinning of a polars feature frame -- peak RAM + wall.
 
-Discovery's bin-estimator MI path needs only the int16/int32 CODE matrix; the
-float32 (n, F) plane that ``_build_feature_matrix`` materialises feeds nothing
-but the prebinning itself (when dedup is off). ``_prebin_feature_columns_lazy``
-pulls + bins ONE polars column at a time so the float plane is never built --
-peak extra RAM drops from ``(n, F)`` float32 to one column.
+Discovery's bin-estimator MI path needs only the int16/int32 CODE matrix; the float32 (n, F) plane that ``_build_feature_matrix`` materialises feeds nothing but
+the prebinning itself (when dedup is off). ``_prebin_feature_columns_lazy`` pulls + bins ONE polars column at a time so the float plane is never built -- peak
+extra RAM drops from ``(n, F)`` float32 to one column.
 
 This bench measures, on a polars frame (n=200k, F=100):
 
-* tracemalloc PEAK allocated bytes for the EAGER path
-  (``_build_feature_matrix`` -> ``_prebin_feature_columns``) vs the LAZY path
+* tracemalloc PEAK allocated bytes for the EAGER path (``_build_feature_matrix`` -> ``_prebin_feature_columns``) vs the LAZY path
   (``_prebin_feature_columns_lazy``), and
-* the wall-time of each (lazy adds per-column polars extraction overhead; we
-  report it honestly -- a memory win can cost a little wall).
+* the wall-time of each (lazy adds per-column polars extraction overhead; we report it honestly -- a memory win can cost a little wall).
 
 Run::
 
     CUDA_VISIBLE_DEVICES="" python -m \
         mlframe.training.composite.discovery._benchmarks.bench_lazy_prebin_memory
 
-Honest-verdict policy (CLAUDE.md "REJECTED != DELETED"): if lazy is net-worse on
-wall with no real memory win at the tested size, the path stays size-gated where
-it helps and this bench documents the crossover. The lazy code is NOT deleted.
+Honest-verdict policy (CLAUDE.md "REJECTED != DELETED"): if lazy is net-worse on wall with no real memory win at the tested size, the path stays size-gated
+where it helps and this bench documents the crossover. The lazy code is NOT deleted.
 """
 from __future__ import annotations
 from typing import Any, cast

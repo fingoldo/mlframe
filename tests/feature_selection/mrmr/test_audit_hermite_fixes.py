@@ -1,8 +1,7 @@
 """Regression tests for the hermite-wavelet findings of the mrmr audit fix wave.
 
-Pins that importing the _hermite_fe_mi sibling FIRST (before its parent hermite_fe finishes) no longer
-raises ImportError from the partially-initialised parent, and that a real MI dispatch call succeeds on that
-sibling-first interpreter (the @njit kernels find the parent-resident _quantile_bin_njit global bound).
+Pins that importing the _hermite_fe_mi sibling FIRST (before its parent hermite_fe finishes) no longer raises ImportError from the partially-initialised parent,
+and that a real MI dispatch call succeeds on that sibling-first interpreter (the @njit kernels find the parent-resident _quantile_bin_njit global bound).
 """
 
 from __future__ import annotations

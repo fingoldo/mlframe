@@ -100,9 +100,8 @@ def test_guards():
 
 # ---------------------------------------------------------------- biz_value
 def _matched_graph_of_class(cls, n, m, rng):
-    """Same node count n and edge budget m for both classes so (n_nodes, n_edges) are UN-informative; only structure
-    differs. Class 0: m edges placed uniformly at random. Class 1: the same m edges placed ~90% within two communities
-    (a bottleneck between them). Identical size, different spectral structure."""
+    """Same node count n and edge budget m for both classes so (n_nodes, n_edges) are UN-informative; only structure differs. Class 0: m edges placed uniformly at
+    random. Class 1: the same m edges placed ~90% within two communities (a bottleneck between them). Identical size, different spectral structure."""
     half = n // 2
     all_pairs = [(i, j) for i in range(n) for j in range(i + 1, n)]
     if cls == 0:
@@ -122,10 +121,9 @@ def _matched_graph_of_class(cls, n, m, rng):
 
 
 def test_biz_val_spectral_descriptor_classifies_graph_structure():
-    """The spectral fingerprint separates graph FAMILIES that raw size features cannot: class 0 = uniform random graphs,
-    class 1 = two-community graphs, generated with the SAME node count and the SAME edge budget so (n_nodes, n_edges,
-    mean_degree) are uninformative. The spectral descriptor (algebraic connectivity / Fiedler value, normalized-Laplacian
-    fingerprint) captures the community bottleneck and lifts CV accuracy far above the size-only baseline."""
+    """The spectral fingerprint separates graph FAMILIES that raw size features cannot: class 0 = uniform random graphs, class 1 = two-community graphs, generated with
+    the SAME node count and the SAME edge budget so (n_nodes, n_edges, mean_degree) are uninformative. The spectral descriptor (algebraic connectivity / Fiedler
+    value, normalized-Laplacian fingerprint) captures the community bottleneck and lifts CV accuracy far above the size-only baseline."""
     from sklearn.ensemble import RandomForestClassifier
     from sklearn.model_selection import cross_val_score
 

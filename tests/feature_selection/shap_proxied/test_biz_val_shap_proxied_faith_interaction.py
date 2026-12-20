@@ -1,8 +1,7 @@
 """biz_val + unit tests for gt_01's ``proxy_mode="faith_interaction"`` (order-2 Faith-Shap surrogate).
 
-See ``research/gt_01_shapley_interaction_indices.md``. The scientific core -- the closed-form
-weighted-ridge estimator recovers the ANALYTIC Faith-Shap coefficients of a hand-constructed game --
-is verified against an exact weighted-least-squares solve over all 2^3 coalitions.
+See ``research/gt_01_shapley_interaction_indices.md``. The scientific core -- the closed-form weighted-ridge estimator recovers the ANALYTIC Faith-Shap
+coefficients of a hand-constructed game -- is verified against an exact weighted-least-squares solve over all 2^3 coalitions.
 """
 
 from __future__ import annotations
@@ -167,13 +166,11 @@ def test_biz_val_faith_interaction_additive_bed_no_regression():
     """Pure additive bed: faith_interaction's selected_features_ Jaccard >= 0.9 vs additive mode's,
     and faith_interaction introduces NO ADDITIONAL noise columns beyond what additive itself admits.
 
-    The plan's original "zero noise columns" bar doesn't hold as an ABSOLUTE claim: verified that on
-    this exact bed/seed, ``proxy_mode="additive"`` itself already selects 2 noise columns (a property
-    of the shared prescreen/refine/noise-floor-rescue pipeline, unrelated to faith_interaction --
-    confirmed by inspecting ``report["su_seeded_interactions"]``/``report["faith_interaction"]``:
-    the screen kept 0 pairs and faith_interaction's block correctly no-op'd on this run, so it could
-    not have introduced those columns). The real, meaningful claim -- that faith_interaction doesn't
-    make additive noise INCLUSION worse -- is what's asserted here.
+    The plan's original "zero noise columns" bar doesn't hold as an ABSOLUTE claim: verified that on this exact bed/seed, ``proxy_mode="additive"`` itself already
+    selects 2 noise columns (a property of the shared prescreen/refine/noise-floor-rescue pipeline, unrelated to faith_interaction -- confirmed by inspecting
+    ``report["su_seeded_interactions"]``/``report["faith_interaction"]``:
+    the screen kept 0 pairs and faith_interaction's block correctly no-op'd on this run, so it could not have introduced those columns). The real, meaningful claim
+    -- that faith_interaction doesn't make additive noise INCLUSION worse -- is what's asserted here.
     """
     X, y = _additive_bed()
     n_features = X.shape[1]

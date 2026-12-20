@@ -1,20 +1,12 @@
 """Regression sensor for S67 (Wave 9c).
 
-W7D shipped a WARN when the bare ``pl.Categorical`` fallback fires; W9c
-completes the persistence story:
+W7D shipped a WARN when the bare ``pl.Categorical`` fallback fires; W9c completes the persistence story:
 
-1. ``apply_polars_categorical_fixes`` returns the train+val Enum domains
-   it built so the suite can stash them into model metadata.
-2. The metadata-resident ``enum_domains`` dict survives any reasonable
-   round-trip (dict copy / dill / etc.) and matches the domains used at
-   train.
-3. At predict time, ``_coerce_cat_dtype_for_lgb_xgb`` reads
-   ``metadata["enum_domains"]`` and casts polars XGB inputs to pl.Enum
-   against the persisted domain -- out-of-domain test-only categories
-   land as null (matches training's ``strict=False`` semantics), not a
-   crash.
-4. Legacy bundles without ``enum_domains`` fall back to bare
-   ``pl.Categorical`` cast with a WARN (backwards-compat preserved).
+1. ``apply_polars_categorical_fixes`` returns the train+val Enum domains it built so the suite can stash them into model metadata.
+2. The metadata-resident ``enum_domains`` dict survives any reasonable round-trip (dict copy / dill / etc.) and matches the domains used at train.
+3. At predict time, ``_coerce_cat_dtype_for_lgb_xgb`` reads ``metadata["enum_domains"]`` and casts polars XGB inputs to pl.Enum against the persisted domain --
+   out-of-domain test-only categories land as null (matches training's ``strict=False`` semantics), not a crash.
+4. Legacy bundles without ``enum_domains`` fall back to bare ``pl.Categorical`` cast with a WARN (backwards-compat preserved).
 """
 
 from __future__ import annotations

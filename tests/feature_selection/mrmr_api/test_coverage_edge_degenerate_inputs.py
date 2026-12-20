@@ -1,19 +1,13 @@
 """Edge-case / degenerate / adversarial coverage for ``MRMR.fit``.
 
-These exercise the nasty inputs a real user eventually feeds the selector and pin
-the GRACEFUL contract MRMR already provides: either a clear ``ValueError`` at the
-validation boundary, or a sensible, deterministic ``support_`` with no NaN / garbage
-feature code leaking into the selection. Each test asserts the OBSERVED defensible
-behaviour (verified against the current code), so a future regression that turns a
-clean raise into a deep crash -- or that starts emitting garbage on a pathological
-column -- trips here.
+These exercise the nasty inputs a real user eventually feeds the selector and pin the GRACEFUL contract MRMR already provides: either a clear ``ValueError`` at
+the validation boundary, or a sensible, deterministic ``support_`` with no NaN / garbage feature code leaking into the selection. Each test asserts the OBSERVED
+defensible behaviour (verified against the current code), so a future regression that turns a clean raise into a deep crash -- or that starts emitting garbage
+on a pathological column -- trips here.
 
-Scope is deliberately the column-/target-side degeneracies that the existing
-``test_biz_value_mrmr_hard_cases.py`` (signal under collinearity, XOR synergy, rare
-1% class) does NOT cover: all-NaN / all-inf / mixed columns, constant / zero-variance
-columns, single-class & constant targets, tiny n, float-id high cardinality, exact
-duplicates & perfect collinearity, informative missingness, very wide p>n, mixed
-dtypes, and the all-noise empty-after-filtering fallback.
+Scope is deliberately the column-/target-side degeneracies that the existing ``test_biz_value_mrmr_hard_cases.py`` (signal under collinearity, XOR synergy, rare
+1% class) does NOT cover: all-NaN / all-inf / mixed columns, constant / zero-variance columns, single-class & constant targets, tiny n, float-id high
+cardinality, exact duplicates & perfect collinearity, informative missingness, very wide p>n, mixed dtypes, and the all-noise empty-after-filtering fallback.
 """
 
 from __future__ import annotations
@@ -49,8 +43,7 @@ def _no_garbage_names(names) -> bool:
 class TestNonFiniteColumns:
     """Groups tests covering TestNonFiniteColumns."""
     def test_all_nan_column_is_dropped_and_diagnosed(self):
-        """An all-NaN column must not crash, must NOT be selected, and must be
-        recorded in ``degenerate_columns_`` as ``all_nan``."""
+        """An all-NaN column must not crash, must NOT be selected, and must be recorded in ``degenerate_columns_`` as ``all_nan``."""
         rng = np.random.default_rng(0)
         n = 300
         a = rng.normal(size=n)
@@ -65,8 +58,7 @@ class TestNonFiniteColumns:
         assert sel.degenerate_columns_.get("allnan") == "all_nan"
 
     def test_all_inf_column_raises_clear_valueerror(self):
-        """An all-+inf column must raise the explicit inf-guard ValueError, not
-        crash deep in discretization."""
+        """An all-+inf column must raise the explicit inf-guard ValueError, not crash deep in discretization."""
         rng = np.random.default_rng(0)
         n = 300
         a = rng.normal(size=n)
@@ -76,8 +68,7 @@ class TestNonFiniteColumns:
             MRMR(verbose=0, fe_max_steps=0).fit(X, y)
 
     def test_mixed_nan_inf_raises_on_the_inf(self):
-        """A column carrying both NaN and inf must be rejected for the inf
-        (NaN alone is allowed, inf never is)."""
+        """A column carrying both NaN and inf must be rejected for the inf (NaN alone is allowed, inf never is)."""
         rng = np.random.default_rng(0)
         n = 300
         a = rng.normal(size=n)
@@ -89,8 +80,7 @@ class TestNonFiniteColumns:
             MRMR(verbose=0, fe_max_steps=0).fit(X, y)
 
     def test_partial_nan_column_is_tolerated(self):
-        """A column with SOME (not all) NaN is allowed -- routed through
-        nan_strategy. No crash, deterministic support, no garbage."""
+        """A column with SOME (not all) NaN is allowed -- routed through nan_strategy. No crash, deterministic support, no garbage."""
         rng = np.random.default_rng(3)
         n = 500
         a = rng.normal(size=n)
@@ -183,8 +173,7 @@ class TestTinyN:
 class TestCardinality:
     """Groups tests covering TestCardinality."""
     def test_float_id_column_does_not_crash(self):
-        """A near-unique float 'id' column (n_unique ~ n) must not crash binning;
-        it should NOT outrank the genuine signal."""
+        """A near-unique float 'id' column (n_unique ~ n) must not crash binning; it should NOT outrank the genuine signal."""
         rng = np.random.default_rng(0)
         n = 400
         a = rng.normal(size=n)
@@ -237,8 +226,7 @@ class TestDuplicatesCollinearity:
 class TestMiscDegenerate:
     """Groups tests covering TestMiscDegenerate."""
     def test_informative_missingness_recovers_signal(self):
-        """When the MISSINGNESS pattern (not the values) drives y, MRMR must still
-        select the column whose NaN pattern carries the signal."""
+        """When the MISSINGNESS pattern (not the values) drives y, MRMR must still select the column whose NaN pattern carries the signal."""
         rng = np.random.default_rng(5)
         n = 700
         a = rng.normal(size=n)
@@ -254,22 +242,19 @@ class TestMiscDegenerate:
         assert "a" in names or "is_missing__a" in names, f"informative-missingness signal lost: {names}"
 
     def test_all_noise_falls_back_not_garbage(self):
-        """y independent of every column -> screening returns 0 -> the documented
-        min_features_fallback keeps ONE real raw feature, never garbage / empty."""
-        # data_seed=1 (re-probed 2026-08-10): seed=7's noise draw let one column's spurious relevance
-        # clear the screen by chance regardless of MRMR's own random_seed, so the fallback path never
-        # fired here -- confirmed across a 6x5 seed sweep that seed=1 reliably drives the pool to 0
-        # screened features (the scenario this test's docstring actually wants to exercise).
+        """y independent of every column -> screening returns 0 -> the documented min_features_fallback keeps ONE real raw feature, never garbage / empty."""
+        # data_seed=1 (re-probed 2026-08-10): seed=7's noise draw let one column's spurious relevance clear the screen by chance regardless of MRMR's own random_seed, so
+        # the fallback path never fired here -- confirmed across a 6x5 seed sweep that seed=1 reliably drives the pool to 0 screened features (the scenario this test's
+        # docstring actually wants to exercise).
         rng = np.random.default_rng(1)
         n = 500
         X = pd.DataFrame({f"n{i}": rng.normal(size=n) for i in range(6)})
         y = pd.Series(rng.integers(0, 2, n))
         with _q():
             warnings.simplefilter("ignore")
-            # random_seed pinned (MRMR's own internal RNG defaults to None/unseeded): without it, whether a
-            # noise column's spurious relevance clears the screen by chance -- and therefore whether the
-            # fallback path fires at all -- is itself non-deterministic across runs, making fallback_used_
-            # flake independent of the actual no-garbage-output contract (which held either way).
+            # random_seed pinned (MRMR's own internal RNG defaults to None/unseeded): without it, whether a noise column's spurious relevance clears the screen by chance --
+            # and therefore whether the fallback path fires at all -- is itself non-deterministic across runs, making fallback_used_ flake independent of the actual
+            # no-garbage-output contract (which held either way).
             sel = MRMR(verbose=0, fe_max_steps=0, random_state=7).fit(X, y)
         names = list(sel.get_feature_names_out())
         assert _no_garbage_names(names)
@@ -292,8 +277,7 @@ class TestMiscDegenerate:
         assert len(names) >= 1
 
     def test_mixed_dtypes_does_not_crash(self):
-        """int / float / bool / string / categorical columns together must fit
-        without dtype crashes and select the float signal."""
+        """int / float / bool / string / categorical columns together must fit without dtype crashes and select the float signal."""
         rng = np.random.default_rng(0)
         n = 400
         f = rng.normal(size=n)
@@ -321,8 +305,7 @@ class TestMiscDegenerate:
 class TestDeterminism:
     """Groups tests covering TestDeterminism."""
     def test_same_seed_same_support_on_degenerate_frame(self):
-        """Two fits with the same seed on a frame full of degeneracies (NaN col,
-        constant col, duplicate col) must produce IDENTICAL support."""
+        """Two fits with the same seed on a frame full of degeneracies (NaN col, constant col, duplicate col) must produce IDENTICAL support."""
         rng = np.random.default_rng(11)
         n = 400
         a = rng.normal(size=n)

@@ -1,8 +1,7 @@
 """Regression: CatBoost Pool label coercion must not silently lose float32 precision.
 
-Large-magnitude regression targets (int counts/IDs > 2**24, high-precision floats)
-collapse adjacent values under an unconditional ``astype(np.float32)``, biasing the
-fit. The guard keeps float64 when float32 would be lossy (CatBoost accepts float64).
+Large-magnitude regression targets (int counts/IDs > 2**24, high-precision floats) collapse adjacent values under an unconditional ``astype(np.float32)``,
+biasing the fit. The guard keeps float64 when float32 would be lossy (CatBoost accepts float64).
 """
 
 import numpy as np
@@ -11,8 +10,7 @@ from mlframe.training.cb._cb_pool import _coerce_label_for_cb_pool
 
 
 def test_large_int_target_not_truncated_to_float32():
-    # 2**24 + 1 = 16_777_217 is the first int not exactly representable in float32
-    # (rounds to 16_777_216). Two adjacent labels must stay distinct.
+    # 2**24 + 1 = 16_777_217 is the first int not exactly representable in float32 (rounds to 16_777_216). Two adjacent labels must stay distinct.
     """Large int target not truncated to float32."""
     target = np.array([16_777_216, 16_777_217, 16_777_219], dtype=np.int64)
     out = _coerce_label_for_cb_pool(target)

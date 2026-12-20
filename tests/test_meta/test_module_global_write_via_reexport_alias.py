@@ -1,19 +1,15 @@
-"""Blocking meta-test: a private ALL_CAPS module global must be written through the module that
-actually DEFINES it, not one that merely re-exports the name.
+"""Blocking meta-test: a private ALL_CAPS module global must be written through the module that actually DEFINES it, not one that merely re-exports the name.
 
-Ports ``.semgrep.yml``'s ``module-global-write-via-reexport-alias`` rule so it is enforced on every
-shard instead of only in the manual, advisory ``semgrep-warn`` pre-commit hook. Real bug this catches
-(2026-07-18, ``_gpu_resident_radix_ktc.py``): ``from . import _gpu_resident_select as _sel; _sel.X =
-value`` silently rebinds the FACADE's own copy of ``X`` when the facade only re-exports ``X`` from a
-sibling module (``from .sibling import X``) -- the sibling's actual global, which other code reads,
-is never touched. A write through the OWNING module (``from . import sibling as _s; _s.X = value``)
-is the only form that reaches the real global.
+Ports ``.semgrep.yml``'s ``module-global-write-via-reexport-alias`` rule so it is enforced on every shard instead of only in the manual, advisory
+``semgrep-warn`` pre-commit hook. Real bug this catches (2026-07-18, ``_gpu_resident_radix_ktc.py``): ``from . import _gpu_resident_select as _sel; _sel.X =
+value`` silently rebinds the FACADE's own copy of ``X`` when the facade only re-exports ``X`` from a sibling module (``from .sibling import X``) -- the
+sibling's actual global, which other code reads, is never touched. A write through the OWNING module (``from . import sibling as _s; _s.X = value``) is the only
+form that reaches the real global.
 
-Scope matches the semgrep rule exactly: ``$ALIAS.$CONST = $VALUE`` where ``$CONST`` is a private
-ALL_CAPS name (``_[A-Z][A-Z0-9_]*``) and ``$ALIAS`` is a private lowercase name (``_[a-z]...``),
-resolved only for the ``from . import <module> as <alias>`` package-relative import shape this
-codebase actually uses for this pattern -- a symbol-level alias (``from .x import Y as alias``)
-targets a NAME, not a module, and is out of scope for a "which module defines this global" question.
+Scope matches the semgrep rule exactly: ``$ALIAS.$CONST = $VALUE`` where ``$CONST`` is a private ALL_CAPS name (``_[A-Z][A-Z0-9_]*``) and ``$ALIAS`` is a
+private lowercase name (``_[a-z]...``), resolved only for the ``from . import <module> as <alias>`` package-relative import shape this codebase actually uses
+for this pattern -- a symbol-level alias (``from .x import Y as alias``) targets a NAME, not a module, and is out of scope for a "which module defines this
+global" question.
 
 Suppressible with a trailing ``# nosemgrep: module-global-write-via-reexport-alias`` comment, mirroring
 the two suppressed lines in ``_gpu_resident_radix_ktc.py`` that are legitimate (already writing through
@@ -45,9 +41,8 @@ def _resolve_relative_module_import(tree: ast.Module, alias: str, current_file: 
     """Find ``from . import <module> as <alias>`` (or without ``as``, name == alias) at top level,
     and return the imported module's own file path, or None if no such import exists.
 
-    Only single-dot ``from . import X`` is resolved -- the one shape this rule's real fix used.
-    A deeper relative import (``from .. import X``) or an absolute import would need a different
-    base-directory resolution and has not been observed for this pattern.
+    Only single-dot ``from . import X`` is resolved -- the one shape this rule's real fix used. A deeper relative import (``from .. import X``) or an absolute
+    import would need a different base-directory resolution and has not been observed for this pattern.
     """
     for node in ast.iter_child_nodes(tree):
         if isinstance(node, ast.ImportFrom) and node.level == 1 and node.module is None:

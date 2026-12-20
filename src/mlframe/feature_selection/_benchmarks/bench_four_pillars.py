@@ -1,11 +1,9 @@
 """Four-pillar bench for default MRMR: F2 across distributions, pure noise, 3-way XOR among noise, conjunction with proxies.
 
 One representative fit per pillar case, timed, with the pillar's own pass/fail contract (mirrors the biz-value tests:
-``tests/feature_selection/mrmr/core/test_f2_single_compound_across_distributions.py``,
-``tests/feature_selection/biz_val/test_pure_noise_selects_nothing.py``,
-``tests/feature_selection/mrmr/biz_val/test_biz_value_mrmr_xor3_noise.py``,
-``tests/feature_selection/mrmr/biz_val/test_biz_value_mrmr_conjunction_decoys.py``). The pytest files remain the contract;
-this bench is the fast loop for profiling and optimisation.
+``tests/feature_selection/mrmr/core/test_f2_single_compound_across_distributions.py``, ``tests/feature_selection/biz_val/test_pure_noise_selects_nothing.py``,
+``tests/feature_selection/mrmr/biz_val/test_biz_value_mrmr_xor3_noise.py``, ``tests/feature_selection/mrmr/biz_val/test_biz_value_mrmr_conjunction_decoys.py``).
+The pytest files remain the contract; this bench is the fast loop for profiling and optimisation.
 
 Usage::
 

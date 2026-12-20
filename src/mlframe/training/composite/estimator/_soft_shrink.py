@@ -1,11 +1,9 @@
 """Soft base-shrink inverse guard for the base-additive composite transforms.
 
-A base-additive inverse (``y = T_hat + alpha*base + beta`` and its ``diff`` /
-``additive_residual`` / multi / grouped siblings) EXTRAPOLATES linearly in ``base``.
-When a predict-time ``base`` lands OUTSIDE the range seen at fit -- the classic
-unseen-group / out-of-distribution tail -- that extrapolation makes the point
-estimate collapse. Today's only guard routes NaN/inf inverses to ``fallback_predict``;
-it does nothing for the common case where the inverse is FINITE but wildly off.
+A base-additive inverse (``y = T_hat + alpha*base + beta`` and its ``diff`` / ``additive_residual`` / multi / grouped siblings) EXTRAPOLATES linearly in
+``base``. When a predict-time ``base`` lands OUTSIDE the range seen at fit -- the classic unseen-group / out-of-distribution tail -- that extrapolation makes
+the point estimate collapse. Today's only guard routes NaN/inf inverses to ``fallback_predict``; it does nothing for the common case where the inverse is FINITE
+but wildly off.
 
 This module adds two smooth, measured guards, gated default-ON via
 ``getattr(self, "soft_base_shrink", True)``:
@@ -17,19 +15,14 @@ This module adds two smooth, measured guards, gated default-ON via
        u = distance beyond the boundary (b - hi, or lo - b)
        base_eff = boundary + iqr * u / (iqr + u)     (equivalently boundary + u/(1+d), d = u/iqr)
 
-   ``s(d) = 1/(1+d)`` decays with the out-of-range distance ``d`` in IQR units, so the
-   contribution beyond the boundary saturates at one IQR (bounded inverse) and further-out
-   values shrink MORE. The map is C1-continuous at the boundary (slope 1 on both sides, no
-   jump) and monotone increasing in ``b`` everywhere -- a hard clamp would bias in-range rows
-   and introduce a kink; a soft-clip does neither. In-range values (``lo <= b <= hi``) are
-   returned bit-for-bit unchanged, so ``soft_base_shrink=True`` is byte-identical to the raw
-   additive inverse everywhere inside the fit range.
+   ``s(d) = 1/(1+d)`` decays with the out-of-range distance ``d`` in IQR units, so the contribution beyond the boundary saturates at one IQR (bounded inverse) and
+   further-out values shrink MORE. The map is C1-continuous at the boundary (slope 1 on both sides, no jump) and monotone increasing in ``b`` everywhere -- a hard
+   clamp would bias in-range rows and introduce a kink; a soft-clip does neither. In-range values (``lo <= b <= hi``) are returned bit-for-bit unchanged, so
+   ``soft_base_shrink=True`` is byte-identical to the raw additive inverse everywhere inside the fit range.
 
-2. Smart fallback. Rows shrunk beyond ``soft_base_shrink_severity_iqr`` IQRs (deeply OOD) are
-   routed to a BETTER estimate than the shrunk inverse / global median: the causal-lag value
-   when a lag column is present (the AR failsafe ``y_hat = lag``; for a persistent target an
-   unseen-tail ``base`` predicts ``y`` far better than the central median), else the wrapper's
-   existing ``fallback_predict``. A per-row flag is exposed on ``self.soft_shrink_info_``.
+2. Smart fallback. Rows shrunk beyond ``soft_base_shrink_severity_iqr`` IQRs (deeply OOD) are routed to a BETTER estimate than the shrunk inverse / global
+   median: the causal-lag value when a lag column is present (the AR failsafe ``y_hat = lag``; for a persistent target an unseen-tail ``base`` predicts ``y`` far
+   better than the central median), else the wrapper's existing ``fallback_predict``. A per-row flag is exposed on ``self.soft_shrink_info_``.
 """
 from __future__ import annotations
 
@@ -52,12 +45,10 @@ except ImportError:  # pragma: no cover - numba optional
 
 logger = logging.getLogger(__name__)
 
-# The inverse is linear-in-base (``y = T + <linear combo of base> + const``) exactly for the transforms declaring
-# ``Transform.linear_in_base``, so an out-of-range base directly scales the extrapolation. Other transforms either
-# have no base, already edge-clip the base (median_residual / monotonic_residual lookups), or use a
-# non-additive inverse (ratio / logratio) -- soft-shrink is scoped out of those so they stay
-# byte-identical. The set is read off the registry flag: a hand-kept name list had missed
-# linear_residual_multi_robust and causal_anchor_residual (``T + alpha * base``).
+# The inverse is linear-in-base (``y = T + <linear combo of base> + const``) exactly for the transforms declaring ``Transform.linear_in_base``, so an out-of-range
+# base directly scales the extrapolation. Other transforms either have no base, already edge-clip the base (median_residual / monotonic_residual lookups), or use
+# a non-additive inverse (ratio / logratio) -- soft-shrink is scoped out of those so they stay byte-identical. The set is read off the registry flag: a hand-kept
+# name list had missed linear_residual_multi_robust and causal_anchor_residual (``T + alpha * base``).
 def _linear_in_base(transform) -> bool:
     """True for a transform whose inverse is linear in its base."""
     return bool(getattr(transform, "linear_in_base", False))
@@ -70,9 +61,8 @@ def __getattr__(name: str):
         return frozenset(n for n, t in TRANSFORMS_REGISTRY.items() if t.linear_in_base)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-# Rows shrunk more than this many IQRs beyond the calibration boundary are DEEPLY out-of-distribution
-# and route to the smart fallback rather than trusting even the bounded shrunk inverse. Overridable per
-# instance via ``soft_base_shrink_severity_iqr`` (the parent registers it alongside ``soft_base_shrink``).
+# Rows shrunk more than this many IQRs beyond the calibration boundary are DEEPLY out-of-distribution and route to the smart fallback rather than trusting even
+# the bounded shrunk inverse. Overridable per instance via ``soft_base_shrink_severity_iqr`` (the parent registers it alongside ``soft_base_shrink``).
 DEFAULT_SEVERITY_IQR = 3.0
 
 # Key under which the per-column fit-range (lo / hi / iqr arrays) is stashed inside ``fitted_params_``.
@@ -82,9 +72,8 @@ BASE_FIT_RANGE_KEY = "base_fit_range"
 def _iqr_floor(col_finite: np.ndarray, lo: float, hi: float) -> float:
     """Positive robust spread for one base column: IQR, or the range / a tiny scale when IQR is 0.
 
-    A heavily-tied or constant base gives IQR == 0, which would make the out-of-range distance ``u/iqr``
-    blow up. Fall back to the full [min,max] range, then to a scale-relative floor, so the shrink always
-    has a well-defined, positive length unit.
+    A heavily-tied or constant base gives IQR == 0, which would make the out-of-range distance ``u/iqr`` blow up. Fall back to the full [min,max] range, then to a
+    scale-relative floor, so the shrink always has a well-defined, positive length unit.
     """
     q25, q75 = (float(v) for v in np.quantile(col_finite, (0.25, 0.75)))
     spread = q75 - q25
@@ -201,11 +190,9 @@ def shrink_base(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Soft-clip out-of-range base values toward the calibration boundary; return ``(base_eff, d_row)``.
 
-    ``base_arr`` is ``(n,)`` or ``(n, K)``; ``lo`` / ``hi`` / ``iqr`` are ``(K,)``. ``d_row`` is the per-row
-    worst-column out-of-range distance in IQR units (0 for in-range / non-finite rows). In-range and
-    non-finite entries pass through unchanged (the in-range path is byte-identical). A fused njit kernel
-    (one parallel pass, no temporaries) does the work; falls back to the vectorised numpy oracle when numba
-    is unavailable -- both are bit-identical.
+    ``base_arr`` is ``(n,)`` or ``(n, K)``; ``lo`` / ``hi`` / ``iqr`` are ``(K,)``. ``d_row`` is the per-row worst-column out-of-range distance in IQR units (0 for
+    in-range / non-finite rows). In-range and non-finite entries pass through unchanged (the in-range path is byte-identical). A fused njit kernel (one parallel
+    pass, no temporaries) does the work; falls back to the vectorised numpy oracle when numba is unavailable -- both are bit-identical.
     """
     b2 = base_arr if base_arr.ndim == 2 else base_arr.reshape(-1, 1)
     n, _K = b2.shape
@@ -229,9 +216,8 @@ def shrink_base(
 def compute(self, transform: Any, base_arr: np.ndarray, params: dict[str, Any]) -> tuple[np.ndarray, Any, Any]:
     """Return ``(base_eff, shrunk_mask, deep_ood_mask)`` for the predict path.
 
-    When soft-shrink is disabled/inapplicable returns ``(base_arr, None, None)`` (the caller then runs the
-    raw inverse, byte-identical). When enabled, ``shrunk_mask`` marks rows shrunk at all and
-    ``deep_ood_mask`` marks rows shrunk beyond the severity threshold (candidates for the smart fallback).
+    When soft-shrink is disabled/inapplicable returns ``(base_arr, None, None)`` (the caller then runs the raw inverse, byte-identical). When enabled,
+    ``shrunk_mask`` marks rows shrunk at all and ``deep_ood_mask`` marks rows shrunk beyond the severity threshold (candidates for the smart fallback).
     """
     if not is_enabled(self, transform, params):
         return base_arr, None, None
@@ -253,9 +239,8 @@ def compute(self, transform: Any, base_arr: np.ndarray, params: dict[str, Any]) 
 def _resolve_lag_column(self, X) -> str | None:
     """Name of the causal-lag column for the smart fallback, or None.
 
-    Prefers a stamped target name (via ``detect_causal_lag_column``); falls back to the wrapper's own
-    ``base_column`` when it carries a causal-lag suffix (the common AR composite case where base == y_prev),
-    so no target name is needed. Import is lazy to avoid an estimator<->discovery import cycle.
+    Prefers a stamped target name (via ``detect_causal_lag_column``); falls back to the wrapper's own ``base_column`` when it carries a causal-lag suffix (the
+    common AR composite case where base == y_prev), so no target name is needed. Import is lazy to avoid an estimator<->discovery import cycle.
     """
     from mlframe.training.composite.discovery.shared import detect_causal_lag_column, CAUSAL_LAG_SUFFIXES
     for attr in ("target_name_", "_target_name", "target_column", "target_name"):
@@ -307,9 +292,8 @@ def apply_smart_fallback(
 ) -> None:
     """Overwrite deeply-OOD rows in ``y_hat`` (in place) with the smart fallback.
 
-    Deep-OOD rows use the causal-lag value where finite; otherwise (no lag column, or a non-finite lag)
-    they use the wrapper's ``fallback_predict`` (median constant, or NaN under ``fallback_predict='nan'``).
-    Only rows that are ALSO domain-valid are touched -- domain violations are already handled upstream.
+    Deep-OOD rows use the causal-lag value where finite; otherwise (no lag column, or a non-finite lag) they use the wrapper's ``fallback_predict`` (median
+    constant, or NaN under ``fallback_predict='nan'``). Only rows that are ALSO domain-valid are touched -- domain violations are already handled upstream.
     """
     if deep_ood is None:
         return

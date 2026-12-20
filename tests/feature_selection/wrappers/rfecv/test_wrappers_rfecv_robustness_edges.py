@@ -132,8 +132,7 @@ class TestStabilitySelectionFloor:
 class TestNaTInDatetimeIndex:
     """Groups tests covering TestNaTInDatetimeIndex."""
     def test_nat_disables_temporal_autodetect(self, caplog):
-        # Direct call into _resolve_cv_and_val_cv: NaT in DatetimeIndex must
-        # warn and disable the temporal auto-detect.
+        # Direct call into _resolve_cv_and_val_cv: NaT in DatetimeIndex must warn and disable the temporal auto-detect.
         """Nat disables temporal autodetect."""
         from mlframe.feature_selection.wrappers.rfecv._cv_setup import _resolve_cv_and_val_cv
 
@@ -169,9 +168,7 @@ class TestNaTInDatetimeIndex:
 
 
 class TestOMPNumThreadsNotSet:
-    """E14 reverted post-bench: _pin_threads_to_one must NOT clobber the global
-    OMP_NUM_THREADS env var (leak across tests breaks LightGBM split-finder).
-    """
+    """E14 reverted post-bench: _pin_threads_to_one must NOT clobber the global OMP_NUM_THREADS env var (leak across tests breaks LightGBM split-finder)."""
 
     def test_pin_threads_does_not_set_omp(self, monkeypatch):
         """Pin threads does not set omp."""
@@ -244,8 +241,7 @@ class TestStabilitySelectionNoEstimator:
     RFECV's own clear ValueError, not a confusing AttributeError from sklearn.base.clone(None)."""
 
     def test_stability_selection_no_estimator_raises_clear_valueerror(self):
-        """No estimator= or estimators= configured -> RFECV's own ValueError, dispatched BEFORE the
-        stability_selection branch is ever reached."""
+        """No estimator= or estimators= configured -> RFECV's own ValueError, dispatched BEFORE the stability_selection branch is ever reached."""
         X, y = make_regression(n_samples=200, n_features=10, n_informative=4, random_state=0)
         rfecv = RFECV(stability_selection=True)
         with pytest.raises(ValueError, match="requires either estimator"):

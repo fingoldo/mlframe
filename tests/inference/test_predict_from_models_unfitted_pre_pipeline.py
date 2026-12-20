@@ -7,15 +7,11 @@ on a Polars frame with the polars-ds main pipeline crashed with::
     instance is not fitted yet. Call 'fit' with appropriate arguments
     before using this estimator.
 
-Tree-model strategies attach an empty sklearn Pipeline as
-``model_obj.pre_pipeline`` for sklearn-compat introspection, but never
-call ``.fit()`` on it - the main polars-ds pipeline handles all
-preprocessing. predict_from_models naively called
-``pre_pipeline.transform(df)`` which raised NotFittedError.
+Tree-model strategies attach an empty sklearn Pipeline as ``model_obj.pre_pipeline`` for sklearn-compat introspection, but never call ``.fit()`` on it - the
+main polars-ds pipeline handles all preprocessing. predict_from_models naively called ``pre_pipeline.transform(df)`` which raised NotFittedError.
 
-The fix probes ``check_is_fitted(pre_pipeline)`` before calling
-.transform. When the pipeline is unfitted (the tree-model placeholder
-case), the call is skipped and we trust the main pipeline's output.
+The fix probes ``check_is_fitted(pre_pipeline)`` before calling .transform. When the pipeline is unfitted (the tree-model placeholder case), the call is skipped
+and we trust the main pipeline's output.
 """
 
 from __future__ import annotations
@@ -37,8 +33,7 @@ from mlframe.training.extractors import SimpleFeaturesAndTargetsExtractor
 
 
 def test_predict_from_models_lgb_hgb_polars_unfitted_pre_pipeline():
-    """LGB+HGB suite on Polars input must predict without
-    NotFittedError on the placeholder pre_pipeline."""
+    """LGB+HGB suite on Polars input must predict without NotFittedError on the placeholder pre_pipeline."""
     pytest.importorskip("lightgbm")
     pytest.importorskip("polars_ds")
     rng = np.random.default_rng(0)

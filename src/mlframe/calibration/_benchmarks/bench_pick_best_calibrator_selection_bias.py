@@ -1,16 +1,12 @@
 """Quantify the in-sample selection bias of ``pick_best_calibrator``.
 
-pick_best_calibrator (selection="same_oof", legacy) fits each candidate calibrator on the OOF
-probabilities AND scores its ECE on the SAME OOF rows, then picks the lowest-ECE candidate. A flexible
-calibrator (Isotonic) can drive its same-OOF ECE to ~0 by construction (isotonic regression
-interpolates the training calibration), so the ``lowest_ece_ci_separated`` rule systematically prefers
-it and reports an OPTIMISTIC ECE that does not hold on fresh data.
+pick_best_calibrator (selection="same_oof", legacy) fits each candidate calibrator on the OOF probabilities AND scores its ECE on the SAME OOF rows, then picks
+the lowest-ECE candidate. A flexible calibrator (Isotonic) can drive its same-OOF ECE to ~0 by construction (isotonic regression interpolates the training
+calibration), so the ``lowest_ece_ci_separated`` rule systematically prefers it and reports an OPTIMISTIC ECE that does not hold on fresh data.
 
-The shipped default ``selection="inner_cv"`` ranks each candidate by HELD-OUT ECE (fit on inner-train
-folds, score on the held-out fold, averaged), then refits the chosen calibrator on the full OOF - so
-the reported ECE is honest (no longer ~0) and the chosen calibrator generalises. This bench reports the
-fresh-holdout ECE of the OLD (same_oof) vs NEW (inner_cv) selections per scenario + seed, plus the
-optimism gap, as the default-flip evidence. Run: ``python -m
+The shipped default ``selection="inner_cv"`` ranks each candidate by HELD-OUT ECE (fit on inner-train folds, score on the held-out fold, averaged), then refits
+the chosen calibrator on the full OOF - so the reported ECE is honest (no longer ~0) and the chosen calibrator generalises. This bench reports the fresh-holdout
+ECE of the OLD (same_oof) vs NEW (inner_cv) selections per scenario + seed, plus the optimism gap, as the default-flip evidence. Run: ``python -m
 mlframe.calibration._benchmarks.bench_pick_best_calibrator_selection_bias``.
 """
 from __future__ import annotations
@@ -39,10 +35,9 @@ def _holdout_ece(selection: str, oof_p: np.ndarray, oof_y: np.ndarray, ho_p: np.
 
 
 def run(seeds: "range" = range(8)) -> dict:
-    # ``small`` (n=300) is where flexible Isotonic over-fits the OOF: same_oof picks it on a ~0 in-sample
-    # ECE that does not survive fresh data, while inner_cv's held-out ranking sees the gap and prefers a
-    # smoother calibrator - the generalisation win. Larger-n scenarios have enough rows that Isotonic
-    # generalises fine, so the two selections agree there (no regression).
+    # ``small`` (n=300) is where flexible Isotonic over-fits the OOF: same_oof picks it on a ~0 in-sample ECE that does not survive fresh data, while inner_cv's
+    # held-out ranking sees the gap and prefers a smoother calibrator - the generalisation win. Larger-n scenarios have enough rows that Isotonic generalises fine, so
+    # the two selections agree there (no regression).
     scenarios = {
         "small_overfit": (300, 1.6, 0.25),
         "overconfident": (4000, 1.6, 0.15),

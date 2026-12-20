@@ -41,8 +41,7 @@ def _run(n_groups: int, rows_per_group: int, check_trend: bool = False) -> None:
 
 
 def _run_variable_sizes(group_sizes: list, check_trend: bool = True) -> None:
-    # variable-size groups are the realistic shape for the trend diagnostic (constant-size groups give no
-    # size axis to correlate against).
+    # variable-size groups are the realistic shape for the trend diagnostic (constant-size groups give no size axis to correlate against).
     rng = np.random.default_rng(0)
     group_ids = np.repeat(np.arange(len(group_sizes)), group_sizes)
     n = int(sum(group_sizes))

@@ -1,16 +1,12 @@
 """Regression sensors for ``pipeline._warn_on_schema_drift``.
 
 History (2026-05-08): the function compared dtypes via native ``!=``,
-which on certain polars dtype values dispatched to pandas
-``Index.__eq__`` -> ``Series.equals`` machinery, costing ~270ms per
-single comparison. On c0034 (3-model multiclass + inject_inf_nan,
-60k rows): 6 schema-drift checks burned 1.6s of suite time on
-no-actual-drift comparisons.
+which on certain polars dtype values dispatched to pandas ``Index.__eq__`` -> ``Series.equals`` machinery, costing ~270ms per single comparison. On c0034
+(3-model multiclass + inject_inf_nan, 60k rows): 6 schema-drift checks burned 1.6s of suite time on no-actual-drift comparisons.
 
 Fix: compare via ``str()`` representation. These tests guard the fix:
 1. Performance ceiling -- 100 dtype comparisons must stay under 100ms.
-2. Equivalence -- warn fires correctly on real dtype drift / missing
-   columns and stays silent on identical schemas.
+2. Equivalence -- warn fires correctly on real dtype drift / missing columns and stays silent on identical schemas.
 """
 
 from __future__ import annotations
@@ -24,10 +20,8 @@ from mlframe.training.pipeline import _warn_on_schema_drift
 
 
 def test_schema_drift_compares_dtypes_by_string_not_natively(caplog):
-    """100 _warn_on_schema_drift calls on a 4-col schema must stay
-    under 100ms (i.e. ~1ms each). Pre-fix: ~270ms per call ->
-    27000ms for 100 calls. The ceiling at 100ms catches reintroduction
-    of the slow pandas ``__eq__`` dispatch.
+    """100 _warn_on_schema_drift calls on a 4-col schema must stay under 100ms (i.e. ~1ms each). Pre-fix: ~270ms per call -> 27000ms for 100 calls. The ceiling at
+    100ms catches reintroduction of the slow pandas ``__eq__`` dispatch.
     """
     train = pl.DataFrame(
         {
@@ -47,12 +41,10 @@ def test_schema_drift_compares_dtypes_by_string_not_natively(caplog):
     )
     train_schema = dict(train.schema)
 
-    # The fix compares dtypes by ``str()`` rather than natively, because a native ``!=`` on some dtype
-    # values dispatched into pandas' ``Index.__eq__`` / ``Series.equals`` machinery (~270ms per call). That
-    # is a question about which comparison runs, so ask it directly: a tripwire dtype whose ``__eq__`` /
-    # ``__ne__`` record being called, but whose ``str()`` matches the real dtype so no drift is reported.
-    # A 100ms budget for 100 calls is 1ms each, which the nightly coverage job's line tracing inflates on
-    # correct code, and which the slow path could still slip under on a frame with fewer columns.
+    # The fix compares dtypes by ``str()`` rather than natively, because a native ``!=`` on some dtype values dispatched into pandas' ``Index.__eq__`` /
+    # ``Series.equals`` machinery (~270ms per call). That is a question about which comparison runs, so ask it directly: a tripwire dtype whose ``__eq__`` /
+    # ``__ne__`` record being called, but whose ``str()`` matches the real dtype so no drift is reported. A 100ms budget for 100 calls is 1ms each, which the nightly
+    # coverage job's line tracing inflates on correct code, and which the slow path could still slip under on a frame with fewer columns.
     comparisons = []
 
     class _DtypeTripwire:

@@ -1,19 +1,14 @@
 """biz_value: per-target feature-side cache hoist must NOT regress wall-time.
 
-Runs a small multi-target XGBoost suite with the hoist active vs forcibly cleared between
-targets (pre-fix emulation). Asserts non-regression: post-fix wall-time may not exceed
-pre-fix by more than the noise floor.
+Runs a small multi-target XGBoost suite with the hoist active vs forcibly cleared between targets (pre-fix emulation). Asserts non-regression: post-fix
+wall-time may not exceed pre-fix by more than the noise floor.
 
-The "must improve by X%" floor is intentionally absent: the suite's wall-time on a 2k-row
-fast-CI case is dominated by the actual xgb.train fit (~2.5s per target on a single CPU
-core); DMatrix build is sub-100ms on this scale. The hoist's measured wall-time speedup
-becomes material only at n_rows >= 50k. For CI we assert the hoist does not regress and
-the caches do populate (proven separately in
-test_per_target_feature_side_cache_reuse.py). The actual scaling speedup is captured in
-``bench_per_target_hoist.json`` (5-15% on the 20k case, larger on multi-strategy suites).
+The "must improve by X%" floor is intentionally absent: the suite's wall-time on a 2k-row fast-CI case is dominated by the actual xgb.train fit (~2.5s per
+target on a single CPU core); DMatrix build is sub-100ms on this scale. The hoist's measured wall-time speedup becomes material only at n_rows >= 50k. For CI we
+assert the hoist does not regress and the caches do populate (proven separately in test_per_target_feature_side_cache_reuse.py). The actual scaling speedup is
+captured in ``bench_per_target_hoist.json`` (5-15% on the 20k case, larger on multi-strategy suites).
 
-NOISE_PCT_FLOOR is set generously to keep this test stable on a shared CI host where 5-10%
-run-to-run variance is normal.
+NOISE_PCT_FLOOR is set generously to keep this test stable on a shared CI host where 5-10% run-to-run variance is normal.
 """
 
 from __future__ import annotations
@@ -121,8 +116,7 @@ def test_per_target_hoist_does_not_regress_wall_time():
     df = _make_panel(2_000, 8, 5)
     n_targets = 5
 
-    # Warm-up: prime the joblib / sklearn cache pools so neither path absorbs first-run
-    # cost.
+    # Warm-up: prime the joblib / sklearn cache pools so neither path absorbs first-run cost.
     _ = _time_suite(df, n_targets, force_clear=True)
 
     t_pre = min(_time_suite(df, n_targets, force_clear=True) for _ in range(2))

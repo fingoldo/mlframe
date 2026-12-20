@@ -1,19 +1,16 @@
 """``MultiStageMetaFeatureStacker``: auxiliary-target OOF meta-features feeding a primary-target model.
 
 Source: Mechanisms of Action (MoA) prediction 1st place -- a 3-stage NN where stage 1 predicts auxiliary
-("non-scored") targets, whose predictions become meta-features for stage 2 (predicting the real "scored"
-targets), whose predictions in turn become meta-features for stage 3. Generalizes to any setting with a
-richer/adjacent label space than the one being scored (multi-label bio/drug assay data, business telemetry
-with more internal labels than the one that's actually evaluated).
+("non-scored") targets, whose predictions become meta-features for stage 2 (predicting the real "scored" targets), whose predictions in turn become
+meta-features for stage 3. Generalizes to any setting with a richer/adjacent label space than the one being scored (multi-label bio/drug assay data, business
+telemetry with more internal labels than the one that's actually evaluated).
 
-Reuses :func:`mlframe.training.composite.ensemble.feature_stacking.composite_oof_predictions` as the leakage
--safe OOF engine (generic over any ``wrapper_factory``, already handles polars/pandas, groups, sample_weight)
-rather than reimplementing K-fold OOF plumbing -- this class only adds the multi-auxiliary-target
-orchestration and the QuantileTransform-then-concat step that primitive doesn't do on its own.
+Reuses :func:`mlframe.training.composite.ensemble.feature_stacking.composite_oof_predictions` as the leakage -safe OOF engine (generic over any
+``wrapper_factory``, already handles polars/pandas, groups, sample_weight) rather than reimplementing K-fold OOF plumbing -- this class only adds the
+multi-auxiliary-target orchestration and the QuantileTransform-then-concat step that primitive doesn't do on its own.
 
-Repeating the stage-1-into-stage-2 pattern for a 3rd stage (as MoA's writeup does) is achieved by CHAINING
-two instances -- fit a first stacker, then feed its stage-2 OOF predictions back in as one more auxiliary
-target for a second stacker -- rather than baking recursion into this class, keeping each stage's leakage
+Repeating the stage-1-into-stage-2 pattern for a 3rd stage (as MoA's writeup does) is achieved by CHAINING two instances -- fit a first stacker, then feed its
+stage-2 OOF predictions back in as one more auxiliary target for a second stacker -- rather than baking recursion into this class, keeping each stage's leakage
 discipline independently auditable.
 """
 from __future__ import annotations
@@ -50,10 +47,9 @@ logger = logging.getLogger(__name__)
 class _ProbaAsPredictWrapper:
     """Adapts a classifier so ``predict()`` returns the positive-class probability instead of the hard label.
 
-    Lets ``composite_oof_predictions`` (and this class's own full-refit / ``predict`` paths, which all call
-    ``.predict()`` uniformly) consume ``predict_proba`` output as a continuous meta-feature without
-    duplicating any of that OOF/refit plumbing -- the wrapper is transparent to every caller that only
-    knows about ``fit``/``predict``.
+    Lets ``composite_oof_predictions`` (and this class's own full-refit / ``predict`` paths, which all call ``.predict()`` uniformly) consume ``predict_proba``
+    output as a continuous meta-feature without duplicating any of that OOF/refit plumbing -- the wrapper is transparent to every caller that only knows about
+    ``fit``/``predict``.
     """
 
     def __init__(self, estimator: Any) -> None:
@@ -89,26 +85,22 @@ class MultiStageMetaFeatureStacker(BaseEstimator):
     n_splits, random_state
         Passed through to each auxiliary target's :func:`composite_oof_predictions` call.
     quantile_transform
-        If True (default, matching the MoA source technique), each stage-1 OOF prediction column is
-        rank-mapped to a standard-normal distribution (``sklearn.preprocessing.QuantileTransformer``) before
-        being handed to stage 2 -- smooths out miscalibrated/skewed stage-1 output scales so stage 2 sees a
+        If True (default, matching the MoA source technique), each stage-1 OOF prediction column is rank-mapped to a standard-normal distribution
+        (``sklearn.preprocessing.QuantileTransformer``) before being handed to stage 2 -- smooths out miscalibrated/skewed stage-1 output scales so stage 2 sees a
         comparable distribution across auxiliary targets regardless of how each was trained.
     meta_feature_prefix
         Column-name prefix for the injected meta-features (``{prefix}_{aux_target_name}``).
     use_predict_proba
-        Opt-in ``{aux_target_name: bool}`` (default ``None`` == every target off, matching prior behavior
-        bit-for-bit). When ``True`` for a binary-classification auxiliary target, that target's stage-1
-        meta-feature is the OOF (and later, refit) positive-class ``predict_proba`` probability instead of
-        the hard ``predict()`` label -- a continuous confidence score carries strictly more information than
-        its 0/1 threshold, which matters whenever the primary target depends on the auxiliary signal's
-        magnitude rather than just its sign. Names absent from the mapping default to ``False``.
+        Opt-in ``{aux_target_name: bool}`` (default ``None`` == every target off, matching prior behavior bit-for-bit). When ``True`` for a binary-classification
+        auxiliary target, that target's stage-1 meta-feature is the OOF (and later, refit) positive-class ``predict_proba`` probability instead of the hard
+        ``predict()`` label -- a continuous confidence score carries strictly more information than its 0/1 threshold, which matters whenever the primary target depends
+        on the auxiliary signal's magnitude rather than just its sign. Names absent from the mapping default to ``False``.
 
     Attributes
     ----------
     stage1_models_
-        ``{aux_target_name: fitted estimator}`` -- refit on the FULL training set (not OOF) once stage 1's
-        OOF predictions have been consumed for stage-2 training, so :meth:`predict` on new rows has a
-        real fitted model to call (an OOF-only model has no single "fitted on everything" version).
+        ``{aux_target_name: fitted estimator}`` -- refit on the FULL training set (not OOF) once stage 1's OOF predictions have been consumed for stage-2 training, so
+        :meth:`predict` on new rows has a real fitted model to call (an OOF-only model has no single "fitted on everything" version).
     stage2_model_
         The fitted stage-2 estimator.
     quantile_transformers_
@@ -139,8 +131,7 @@ class MultiStageMetaFeatureStacker(BaseEstimator):
 
     @staticmethod
     def _ensure_frame(X: Any) -> Any:
-        """Wrap a plain ndarray into a pandas DataFrame (generic ``f{j}`` column names); pandas/polars
-        frames pass through unchanged."""
+        """Wrap a plain ndarray into a pandas DataFrame (generic ``f{j}`` column names); pandas/polars frames pass through unchanged."""
         if isinstance(X, pd.DataFrame):
             return X
         try:
@@ -168,8 +159,7 @@ class MultiStageMetaFeatureStacker(BaseEstimator):
         if missing:
             raise ValueError(f"y_auxiliary is missing targets required by stage1_estimator_factories: {sorted(missing)}")
 
-        # composite_oof_predictions requires a pandas/polars frame (row-index-based fold slicing); a plain
-        # ndarray is wrapped once here so callers can pass either.
+        # composite_oof_predictions requires a pandas/polars frame (row-index-based fold slicing); a plain ndarray is wrapped once here so callers can pass either.
         X = self._ensure_frame(X)
 
         self.stage1_models_: dict[str, Any] = {}
@@ -180,9 +170,8 @@ class MultiStageMetaFeatureStacker(BaseEstimator):
 
         for aux_name, factory in self.stage1_estimator_factories.items():
             wants_proba = bool(use_proba.get(aux_name, False))
-            # Wrapping the factory (rather than branching every call site) keeps the OOF loop, the
-            # full-training-set refit, and predict() all uniformly predict()-based -- the wrapper is what
-            # decides whether that predict() call returns a hard label or a positive-class probability.
+            # Wrapping the factory (rather than branching every call site) keeps the OOF loop, the full-training-set refit, and predict() all uniformly predict()-based -- the
+            # wrapper is what decides whether that predict() call returns a hard label or a positive-class probability.
             effective_factory = (lambda f=factory: _ProbaAsPredictWrapper(f())) if wants_proba else factory
             y_aux = np.asarray(y_auxiliary[aux_name])
             stage1_fit_kwargs: dict[str, Any] = {}
@@ -225,10 +214,9 @@ class MultiStageMetaFeatureStacker(BaseEstimator):
     def _build_meta_features_at_predict(self, X: Any) -> dict[str, np.ndarray]:
         """Build stage-1 meta-feature columns at predict time from the refit stage-1 models.
 
-        Known train/serve skew (audit 36-F8, documented choice): stage 2 is trained on out-of-fold meta-features, but predict uses the
-        full-refit stage-1 model. Full-refit outputs can be more confident than OOF ones, so the quantile transformer fitted on OOF values
-        can map them into tails stage 2 saw rarely. Averaging the k fold models at predict time would match the training distribution;
-        it is not done because it changes serve output for every caller.
+        Known train/serve skew (audit 36-F8, documented choice): stage 2 is trained on out-of-fold meta-features, but predict uses the full-refit stage-1 model.
+        Full-refit outputs can be more confident than OOF ones, so the quantile transformer fitted on OOF values can map them into tails stage 2 saw rarely. Averaging
+        the k fold models at predict time would match the training distribution; it is not done because it changes serve output for every caller.
         """
         meta_cols: dict[str, np.ndarray] = {}
         for aux_name, model in self.stage1_models_.items():
@@ -249,8 +237,7 @@ class MultiStageMetaFeatureStacker(BaseEstimator):
         except ImportError:
             pass
         if isinstance(X, pd.DataFrame):
-            # Shallow copy: the loop below only ever appends new meta-feature columns, never
-            # mutates an existing column of X -- called on every predict(), so a deep copy here
+            # Shallow copy: the loop below only ever appends new meta-feature columns, never mutates an existing column of X -- called on every predict(), so a deep copy here
             # (frames here can be 100+GB) would be paid on every inference call for zero benefit.
             out = X.copy(deep=False)
             for name, vals in meta_cols.items():

@@ -1,8 +1,7 @@
 """A fallback taken after a failed probe or fit is logged at WARNING, not DEBUG.
 
-Each test forces the failure on the path that the fail-open gate flags, and asserts the substitution is visible at
-WARNING (the level the gate requires). At DEBUG the same record is dropped by the default logging configuration, so
-the substitution is silent; these tests fail on that version.
+Each test forces the failure on the path that the fail-open gate flags, and asserts the substitution is visible at WARNING (the level the gate requires). At
+DEBUG the same record is dropped by the default logging configuration, so the substitution is silent; these tests fail on that version.
 """
 
 from __future__ import annotations
@@ -158,6 +157,9 @@ def test_row_chunked_pair_mi_warns_when_cupy_memory_probe_fails(monkeypatch, cap
     from mlframe.feature_selection.filters import _batch_pair_mi_cuda_kernels as mod
 
     monkeypatch.setitem(sys.modules, "cupy", None)  # makes `import cupy` raise ImportError
+    # the probe under test runs on the host; stand in for the CUDA kernel so a host without numba.cuda (macOS) reaches it too
+    monkeypatch.setattr(mod, "_CUDA_AVAIL", True)
+    monkeypatch.setattr(mod, "_CUDA_HIST_KERNEL", object())
 
     def _stop(*_a, **_k):
         """stop stub or test: see module docstring."""

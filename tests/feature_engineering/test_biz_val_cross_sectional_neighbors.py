@@ -1,15 +1,12 @@
 """biz_value test for ``feature_engineering.compute_cross_sectional_neighbor_features``.
 
-The win: snapshots (e.g. time_id-like cross-sections) belong to latent clusters, and the true row-level
-target depends on the snapshot's cluster, not any individual row's own (noisy) feature values. Averaging a
-snapshot's own rows already denoises somewhat, but the cross-SNAPSHOT nearest-neighbor mean (over other
-snapshots from the same latent cluster) denoises further and should recover the cluster-driven target signal
-materially better than raw per-row features alone -- mirroring the Optiver 3rd place's time_id-neighbor
-feature block.
+The win: snapshots (e.g. time_id-like cross-sections) belong to latent clusters, and the true row-level target depends on the snapshot's cluster, not any
+individual row's own (noisy) feature values. Averaging a snapshot's own rows already denoises somewhat, but the cross-SNAPSHOT nearest-neighbor mean (over other
+snapshots from the same latent cluster) denoises further and should recover the cluster-driven target signal materially better than raw per-row features alone
+-- mirroring the Optiver 3rd place's time_id-neighbor feature block.
 
-Also covers the opt-in ``k_values`` multi-k mode: one call at several k values should be materially faster
-than calling the function once per k (it shares a single neighbor search extended to the largest k), while
-being numerically identical to the per-k single calls.
+Also covers the opt-in ``k_values`` multi-k mode: one call at several k values should be materially faster than calling the function once per k (it shares a
+single neighbor search extended to the largest k), while being numerically identical to the per-k single calls.
 """
 
 from __future__ import annotations
@@ -91,8 +88,7 @@ def test_cross_sectional_neighbor_features_rows_within_same_snapshot_match():
 
 
 def test_cross_sectional_neighbor_features_default_unchanged_when_k_values_omitted():
-    """Regression pin: leaving the new opt-in ``k_values`` param unset must reproduce the exact prior
-    single-k output bit-for-bit (same column names, same values)."""
+    """Regression pin: leaving the new opt-in ``k_values`` param unset must reproduce the exact prior single-k output bit-for-bit (same column names, same values)."""
     df = _make_snapshot_cluster_dataset(n_snapshots=40, rows_per_snap=5, n_clusters=3, seed=5)
     result = compute_cross_sectional_neighbor_features(df, "snap", ["f0", "f1", "f2"], k=7, agg_stats=("mean", "std"))
     assert set(result.columns) == {
@@ -138,9 +134,8 @@ def test_cross_sectional_neighbor_features_multi_k_matches_per_k_single_calls():
 
 
 def test_biz_val_cross_sectional_neighbor_features_multi_k_faster_than_per_k_calls():
-    """The whole point of ``k_values``: one shared-search call for several k's must be materially faster
-    than the naive alternative of calling the function once per k (each of which repeats the neighbor
-    search from scratch). Run best-of-3 each side to de-noise; require a real margin, not a coin flip."""
+    """The whole point of ``k_values``: one shared-search call for several k's must be materially faster than the naive alternative of calling the function once per k
+    (each of which repeats the neighbor search from scratch). Run best-of-3 each side to de-noise; require a real margin, not a coin flip."""
     df = _make_snapshot_cluster_dataset(n_snapshots=1500, rows_per_snap=6, n_clusters=6, seed=7)
     k_values = [5, 10, 20, 40, 80]
     feature_cols = ["f0", "f1", "f2"]

@@ -1,9 +1,8 @@
 """Wide-frame COST bench for the pairwise/n-way modular cheap scan -- gates the budget guard default.
 
-Measures wall-time of ``cheap_modular_scan`` as a function of the number of integer-eligible columns p,
-pairs-only (``max_triples=0``) vs pairs+triples, at n=2000. The cheap scan is O(p) self + O(C(p,2)) pairs
-(x3 ops) + O(C(p,3)) triples, so the triple term is the wide-frame blow-up; this bench quantifies where
-it stops being free relative to a typical MRMR fit so we can pick ``fe_pairwise_modular_max_int_cols``.
+Measures wall-time of ``cheap_modular_scan`` as a function of the number of integer-eligible columns p, pairs-only (``max_triples=0``) vs pairs+triples, at
+n=2000. The cheap scan is O(p) self + O(C(p,2)) pairs (x3 ops) + O(C(p,3)) triples, so the triple term is the wide-frame blow-up; this bench quantifies where it
+stops being free relative to a typical MRMR fit so we can pick ``fe_pairwise_modular_max_int_cols``.
 
 Run: ``CUDA_VISIBLE_DEVICES="" NUMBA_DISABLE_CUDA=1 PYTHONPATH=src python -m
 mlframe.feature_selection._benchmarks.bench_pairwise_modular_cost``

@@ -1,9 +1,7 @@
 """Bench for greedy_cmi_fe per-step y/z hoist (CPX10).
 
-The greedy loop scored every remaining candidate with _cmi_from_binned, which
-re-renumbers yz and re-bins z each call though y_bin and z_joint are fixed
-within a step. Hoisting precompute_cmi_yz_terms once per step and scoring via
-cmi_from_binned_fixed_yz reuses the y/z block. Bit-identical CMI.
+The greedy loop scored every remaining candidate with _cmi_from_binned, which re-renumbers yz and re-bins z each call though y_bin and z_joint are fixed within
+a step. Hoisting precompute_cmi_yz_terms once per step and scoring via cmi_from_binned_fixed_yz reuses the y/z block. Bit-identical CMI.
 Run: python this.py
 """
 from __future__ import annotations

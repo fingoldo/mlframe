@@ -40,23 +40,19 @@ def prepare_df_for_catboost(
     skipped_columns: Optional[list] = None,
 ) -> Any:
     """
-    Catboost needs NAs in cat features replaced by a string value.
-    Possibly extends cat_features list.
-    ensure_categorical:bool=True makes further processing also suitable for xgboost.
-    Works with both pandas and polars DataFrames. Always use the return value.
+    Catboost needs NAs in cat features replaced by a string value. Possibly extends cat_features list. ensure_categorical:bool=True makes further processing also
+    suitable for xgboost. Works with both pandas and polars DataFrames. Always use the return value.
 
     Mutation contract: a pandas ``df`` is modified IN PLACE (frames can be 100+ GB, so it is never copied) unless ``columns_to_drop`` forces a new frame, and
     ``cat_features`` is an out-parameter that gains every categorical column detected here. A polars null-bearing integer or boolean column is widened to float only
     to clear its nulls, so the dtype of such a column can differ between a frame with nulls and one without; CatBoost converts all numeric columns to float32
     internally, so that does not change what it sees.
 
-    A cast/conversion failure on an individual column (caught and logged internally) leaves that column untouched
-    rather than aborting the whole call. Pass a list via ``skipped_columns`` to have every such column name appended
-    to it, so callers can detect "N columns silently left unprocessed" beyond grepping the log.
+    A cast/conversion failure on an individual column (caught and logged internally) leaves that column untouched rather than aborting the whole call. Pass a list
+    via ``skipped_columns`` to have every such column name appended to it, so callers can detect "N columns silently left unprocessed" beyond grepping the log.
     """
-    # Avoid the classic mutable-default-argument bug: a list literal in the
-    # signature is shared across calls, so every .append() leaked across
-    # invocations. Accept None and normalize here.
+    # Avoid the classic mutable-default-argument bug: a list literal in the signature is shared across calls, so every .append() leaked across invocations. Accept
+    # None and normalize here.
     if columns_to_drop is None:
         columns_to_drop = []
     if cat_features is None:
@@ -76,12 +72,8 @@ def prepare_df_for_catboost(
         if is_polars:
             df = df.drop([c for c in columns_to_drop if c in df.columns])
         else:
-            # Don't mutate the caller's DataFrame in place: the docstring
-            # already promises ``Always use the return value``, and an
-            # ``inplace=True`` drop on a slice/view raises
-            # ``SettingWithCopyWarning``. Drop+rebind is identical from
-            # the caller's perspective (they consume the return) and
-            # avoids the noise.
+            # Don't mutate the caller's DataFrame in place: the docstring already promises ``Always use the return value``, and an ``inplace=True`` drop on a slice/view
+            # raises ``SettingWithCopyWarning``. Drop+rebind is identical from the caller's perspective (they consume the return) and avoids the noise.
             df = df.drop(columns=[c for c in columns_to_drop if c in df.columns])
 
     cols_ordered, cols = list(df.columns), set(df.columns)  # iterate the ordered list: a set's order is per-process
@@ -149,11 +141,8 @@ def _prepare_polars_for_catboost(is_polars, text_features, cols, df, pl, na_fill
         if text_exprs:
             df = df.with_columns(text_exprs)
 
-        # Cast nullable integer/boolean columns to Float* so that to_pandas() produces
-        # numpy floats with np.nan instead of nullable Int*/boolean with pd.NA, which
-        # CatBoost cannot handle. Preserve precision — Int8/16/32 and Boolean fit
-        # exactly into Float32, only Int64/UInt64 need Float64 to avoid silent loss
-        # beyond ~2**24.
+        # Cast nullable integer/boolean columns to Float* so that to_pandas() produces numpy floats with np.nan instead of nullable Int*/boolean with pd.NA, which
+        # CatBoost cannot handle. Preserve precision — Int8/16/32 and Boolean fit exactly into Float32, only Int64/UInt64 need Float64 to avoid silent loss beyond ~2**24.
         _INT_BOOL_TO_F32 = (pl.Int8, pl.Int16, pl.Int32, pl.UInt8, pl.UInt16, pl.UInt32, pl.Boolean)
         _INT_TO_F64 = (pl.Int64, pl.UInt64)
         numeric_exprs: list[Any] = []
@@ -161,10 +150,9 @@ def _prepare_polars_for_catboost(is_polars, text_features, cols, df, pl, na_fill
         if numeric_exprs:
             df = df.with_columns(numeric_exprs)
 
-        # Categorical features. Two bare ``pl.Categorical`` casts below remain because this helper
-        # has no Enum-domain context (caller path: CB inference / standalone use); warn-once so the
-        # operator notices the global-string-cache widening and threads enum domains via the suite
-        # train path instead (see _phase_polars_fixes.apply_polars_categorical_fixes).
+        # Categorical features. Two bare ``pl.Categorical`` casts below remain because this helper has no Enum-domain context (caller path: CB inference / standalone
+        # use); warn-once so the operator notices the global-string-cache widening and threads enum domains via the suite train path instead (see
+        # _phase_polars_fixes.apply_polars_categorical_fixes).
         cat_exprs = _polars_categorical_exprs(df, cols_ordered, cat_features, na_filler, verbose, ensure_categorical, skipped_columns, pl)
         if cat_exprs:
             df = df.with_columns(cat_exprs)
@@ -174,14 +162,10 @@ def _prepare_polars_for_catboost(is_polars, text_features, cols, df, pl, na_fill
                 if df[var].isna().any():
                     df[var] = df[var].fillna(na_filler)
 
-        # Columns declared as text_features must bypass the cat-preparation
-        # path entirely. Without this skip, a text column that happens to
-        # carry a pd.Categorical dtype (e.g. auto-promoted from cat to text,
-        # then converted from Polars Categorical to pandas) triggers the
-        # O(n_rows) astype(str).astype("category") rebuild below — which on
-        # a high-cardinality text blob (81k unique values over 810k rows)
-        # takes minutes per column and was the root of a hang observed
-        # in the CB pandas fallback path.
+        # Columns declared as text_features must bypass the cat-preparation path entirely. Without this skip, a text column that happens to carry a pd.Categorical dtype
+        # (e.g. auto-promoted from cat to text, then converted from Polars Categorical to pandas) triggers the O(n_rows) astype(str).astype("category") rebuild below —
+        # which on a high-cardinality text blob (81k unique values over 810k rows) takes minutes per column and was the root of a hang observed in the CB pandas fallback
+        # path.
         text_feature_set = set(text_features or [])
         _prepare_pandas_categoricals_for_catboost(cols_ordered, text_feature_set, df, na_filler, cat_features, verbose, ensure_categorical, skipped_columns)
     return df
@@ -192,9 +176,8 @@ def _scan_column_dtypes_for_catboost(cols_ordered, cat_features, text_features, 
     for var in cols_ordered:
         if var not in cat_features and var not in text_features:
             dtype = df[var].dtype
-            # Gate on the (free) dtype-membership lookup BEFORE the full-column is_null().any() scan: a Float32/Float64 column (the
-            # common 10M ML-feature case) is never cast here regardless of null status, so scanning its nulls first only to discard
-            # the result is pure waste. Only the castable nullable-int/bool columns need the scan.
+            # Gate on the (free) dtype-membership lookup BEFORE the full-column is_null().any() scan: a Float32/Float64 column (the common 10M ML-feature case) is never cast
+            # here regardless of null status, so scanning its nulls first only to discard the result is pure waste. Only the castable nullable-int/bool columns need the scan.
             if dtype in _INT_BOOL_TO_F32:
                 if df[var].is_null().any():
                     numeric_exprs.append(pl.col(var).cast(pl.Float32))
@@ -232,18 +215,11 @@ def _prepare_pandas_categoricals_for_catboost(cols_ordered, text_feature_set, df
 
 def _fill_categorical_nans(df: pd.DataFrame, var: str, na_filler: Any) -> None:
     """Fill NaN in a categorical column by extending its categories, without materialising them as strings."""
-    # CRITICAL: never do ``astype(str)`` on a Categorical to
-    # fill NaN. pandas materializes ``categories._values`` as
-    # a fixed-width Unicode array sized by
-    # ``len(categories) × max_str_len × 4``. On columns where
-    # Polars passed through an untrimmed global string-pool
-    # dictionary (3.3M unique categories, 6133-char longest
-    # string seen in prod), that's a 75+ GiB
-    # allocation → MemoryError.
+    # CRITICAL: never do ``astype(str)`` on a Categorical to fill NaN. pandas materializes ``categories._values`` as a fixed-width Unicode array sized by
+    # ``len(categories) × max_str_len × 4``. On columns where Polars passed through an untrimmed global string-pool dictionary (3.3M unique categories, 6133-char
+    # longest string seen in prod), that's a 75+ GiB allocation → MemoryError.
     #
-    # Instead, operate on the integer codes: add ``na_filler``
-    # to the category list (O(1) dict growth) and fillna
-    # (O(n_rows) code update, no string materialization).
+    # Instead, operate on the integer codes: add ``na_filler`` to the category list (O(1) dict growth) and fillna (O(n_rows) code update, no string materialization).
     cats = df[var].cat.categories
     if na_filler not in cats:
         df[var] = df[var].cat.add_categories([na_filler])
@@ -252,11 +228,9 @@ def _fill_categorical_nans(df: pd.DataFrame, var: str, na_filler: Any) -> None:
 
 def _clear_extension_na(df: pd.DataFrame, var: str, skipped_columns: Optional[list]) -> None:
     """Convert a nullable extension column to numpy floats so pd.NA becomes np.nan, which CatBoost accepts."""
-    # Nullable extension dtypes (Int64, Float64, boolean, etc.) use pd.NA,
-    # which CatBoost cannot handle — convert to numpy floats so pd.NA → np.nan.
-    # Preserve precision: Float32Dtype must stay float32 (callers explicitly
-    # chose narrow precision for memory/GPU); Int8/16/32 and Boolean fit
-    # exactly into float32, only Int64/UInt64/Float64 need float64.
+    # Nullable extension dtypes (Int64, Float64, boolean, etc.) use pd.NA, which CatBoost cannot handle — convert to numpy floats so pd.NA → np.nan.
+    # Preserve precision: Float32Dtype must stay float32 (callers explicitly chose narrow precision for memory/GPU); Int8/16/32 and Boolean fit exactly into float32,
+    # only Int64/UInt64/Float64 need float64.
     try:
         src = df[var].dtype
         target: type
@@ -271,11 +245,8 @@ def _clear_extension_na(df: pd.DataFrame, var: str, skipped_columns: Optional[li
             target = np.float64
         df[var] = df[var].astype(target)
     except Exception as _e_cast:
-        # Sibling branch at L179 logs WARN; this pd.NA-clearing
-        # branch was added later WITHOUT a log. Silent failure
-        # here leaves the nullable extension dtype intact, then
-        # CatBoost crashes downstream on pd.NA -- the exact
-        # corruption this code targets to PREVENT.
+        # Sibling branch at L179 logs WARN; this pd.NA-clearing branch was added later WITHOUT a log. Silent failure here leaves the nullable extension dtype intact, then
+        # CatBoost crashes downstream on pd.NA -- the exact corruption this code targets to PREVENT.
         log_throttle(
             logger, "catboost_prep_extension_dtype_convert_failed", logging.WARNING,
             "Could not convert extension-dtype column %s "
@@ -299,38 +270,30 @@ def prepare_df_for_xgboost(
     """Ensure categorical columns are pd.CategoricalDtype for XGBoost.
 
     Contract:
-      - Input must be a pandas DataFrame. Polars is NOT accepted; caller
-        must convert first (use ``get_pandas_view_of_polars_df``).
-      - Non-mutating by default (``inplace=False``), mirroring
-        ``prepare_df_for_catboost`` ("Always use the return value"): the
-        caller's ``df`` and ``cat_features`` are left untouched and the
-        augmented values are handed back via the return value. The dtype
-        casts are applied through ``df.assign`` (a new frame that shares the
+      - Input must be a pandas DataFrame. Polars is NOT accepted; caller must convert first (use ``get_pandas_view_of_polars_df``).
+      - Non-mutating by default (``inplace=False``), mirroring ``prepare_df_for_catboost`` ("Always use the return value"): the caller's ``df`` and ``cat_features``
+        are left untouched and the augmented values are handed back via the return value. The dtype casts are applied through ``df.assign`` (a new frame that shares the
         unchanged columns -- no full-data copy, safe on large frames).
-      - ``inplace=True`` restores the legacy behaviour: ``df`` dtype casts
-        and ``cat_features`` appends happen in place on the caller's objects.
+      - ``inplace=True`` restores the legacy behaviour: ``df`` dtype casts and ``cat_features`` appends happen in place on the caller's objects.
       - ``cat_features=None`` is accepted (coerced to empty list).
 
     Args:
         df: pandas DataFrame (polars is rejected with a clear TypeError).
         cat_features: List of known categorical column names. Auto-detected
-            pd.CategoricalDtype columns are appended (to a local copy when
-            ``inplace=False``, to the caller's list when ``inplace=True``).
+            pd.CategoricalDtype columns are appended (to a local copy when ``inplace=False``, to the caller's list when ``inplace=True``).
         ensure_categorical: If True, cast any column in cat_features that
             isn't yet pd.CategoricalDtype to ``category`` dtype.
         inplace: When True, mutate the caller's ``df`` / ``cat_features`` in
             place (legacy). Default False = leave the caller's objects alone.
         category_domains: ``{column: [categories, ...]}`` fixed at fit time. XGBoost splits on the category CODES,
-            and a bare ``astype("category")`` derives them from each frame's own value set: ``['a','b','c']`` codes
-            ``c`` as 2 while ``['a','c']`` codes it as 1, so a model fitted on the first frame read the second one's
-            ``c`` as its ``b``. Pass the training frame's domains here for every later frame; a value outside the
-            domain becomes missing rather than silently taking another category's code.
+            and a bare ``astype("category")`` derives them from each frame's own value set: ``['a','b','c']`` codes ``c`` as 2 while ``['a','c']`` codes it as 1, so a model
+            fitted on the first frame read the second one's ``c`` as its ``b``. Pass the training frame's domains here for every later frame; a value outside the domain
+            becomes missing rather than silently taking another category's code.
         out_category_domains: When given (a dict), receives the domain actually used for each categorical column,
             so the training call can hand exactly these to every later call.
 
     Returns:
-        The (possibly new) DataFrame with categorical dtypes ensured. Use the
-        return value; with ``inplace=False`` the input ``df`` is unchanged.
+        The (possibly new) DataFrame with categorical dtypes ensured. Use the return value; with ``inplace=False`` the input ``df`` is unchanged.
 
     Raises:
         TypeError: if ``df`` is a Polars DataFrame or Series.
@@ -359,10 +322,9 @@ def prepare_df_for_xgboost(
             continue
         new_col = None
         if domain is not None:
-            # Re-code against the fit-time domain, even when the column already is categorical: its own categories
-            # may be ordered or populated differently, which is exactly what moves the codes. ``set_categories`` for an
-            # existing categorical: pandas treats two UNORDERED dtypes with the same category set as equal, so an
-            # ``astype`` to the domain's dtype is a silent no-op that keeps the old codes.
+            # Re-code against the fit-time domain, even when the column already is categorical: its own categories may be ordered or populated differently, which is exactly
+            # what moves the codes. ``set_categories`` for an existing categorical: pandas treats two UNORDERED dtypes with the same category set as equal, so an ``astype``
+            # to the domain's dtype is a silent no-op that keeps the old codes.
             if is_categorical:
                 new_col = df[var].cat.set_categories(list(domain))
             else:

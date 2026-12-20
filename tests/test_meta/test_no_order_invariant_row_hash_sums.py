@@ -1,7 +1,6 @@
 """No digest may sum per-row hashes: the sum is order-invariant, so row-permuted frames share a cache key (audit 2026-11-20, finding 40-F20).
 
-Found while fixing the pipeline frame hash. The fix hashes the ordered per-row hash bytes; this gate stops the sum from
-returning in any cache key.
+Found while fixing the pipeline frame hash. The fix hashes the ordered per-row hash bytes; this gate stops the sum from returning in any cache key.
 """
 
 import re

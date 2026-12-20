@@ -1,35 +1,23 @@
 """Per-group anchor-based linear extrapolation features.
 
-Use case: in panel / time-series / clustered data you have a sparse
-ground-truth label that's known on SOME rows ("anchors") but missing
-on others. Standard rolling features can't access the latent label
-trend because it's mostly NaN. This module computes per-row features
-that anchor on the LAST KNOWN ground-truth in the same group and
-project forward linearly.
+Use case: in panel / time-series / clustered data you have a sparse ground-truth label that's known on SOME rows ("anchors") but missing on others. Standard
+rolling features can't access the latent label trend because it's mostly NaN. This module computes per-row features that anchor on the LAST KNOWN ground-truth
+in the same group and project forward linearly.
 
 Examples of "anchor" rows:
 
 * sparse manually-labelled rows in a high-frequency stream
-* periodic ground-truth measurements between which the target is
-  unobserved (medical vitals, geomagnetic survey)
-* pre-PS rows in wellbore geosteering (the case this was first
-  developed for)
+* periodic ground-truth measurements between which the target is unobserved (medical vitals, geomagnetic survey)
+* pre-PS rows in wellbore geosteering (the case this was first developed for)
 
 Features emitted:
 
-* ``rows_since_last_anchor`` -- integer rows since the last
-  anchor in the same group (0 on anchor rows themselves).
-* ``last_anchor_value`` -- the label value of the last anchor
-  (a "stale ground truth" feature).
-* ``last_anchor_local_slope`` -- slope of the linear regression
-  through the last ``K`` anchors at that position (estimate of
-  the local label trend).
-* ``linear_extrap_pred`` -- naive linear projection of the label
-  from the last anchor: ``last_anchor_value + slope *
-  rows_since_last_anchor``.
+* ``rows_since_last_anchor`` -- integer rows since the last anchor in the same group (0 on anchor rows themselves).
+* ``last_anchor_value`` -- the label value of the last anchor (a "stale ground truth" feature).
+* ``last_anchor_local_slope`` -- slope of the linear regression through the last ``K`` anchors at that position (estimate of the local label trend).
+* ``linear_extrap_pred`` -- naive linear projection of the label from the last anchor: ``last_anchor_value + slope * rows_since_last_anchor``.
 
-All features are per-row, leak-safe (only past anchors visible to
-each row), and computed via a single per-group pass.
+All features are per-row, leak-safe (only past anchors visible to each row), and computed via a single per-group pass.
 """
 
 from __future__ import annotations
@@ -58,10 +46,8 @@ except ImportError:
 
 
 if _NUMBA_AVAILABLE:
-    # numba cores for the per-segment anchor recursions. The Python
-    # versions use growing/shrinking lists (append/pop); these mirror the
-    # exact semantics with preallocated buffers + window indices so a
-    # @njit can compile them. Each writes into pre-sliced output arrays.
+    # numba cores for the per-segment anchor recursions. The Python versions use growing/shrinking lists (append/pop); these mirror the exact semantics with
+    # preallocated buffers + window indices so a @njit can compile them. Each writes into pre-sliced output arrays.
     _ANCHOR_FASTMATH = {"reassoc", "contract", "arcp", "afn"}
 
     @_numba.njit(cache=True, fastmath=_ANCHOR_FASTMATH)
@@ -111,14 +97,15 @@ if _NUMBA_AVAILABLE:
                 rmse_out[i] = math.sqrt(ss / cnt)
 
     @_numba.njit(cache=True, fastmath=_ANCHOR_FASTMATH)
-    def _anchor_quadratic_core(label, is_anchor, K_window, accel_out, quad_out):
+    def _anchor_quadratic_core(label, is_anchor, K_window, accel_out, quad_out, strictly_past=True):
         """Numba core for ``anchor_quadratic_extrapolation_features``: fits a quadratic ``y = a + b*dx + c*dx^2`` (dx centred on the most recent anchor) via the 3x3 normal equations over the last ``K_window`` anchors, solved by closed-form Cramer's rule, and writes the acceleration coefficient ``c`` and the extrapolated prediction at each row. No-ops (leaves NaN) while fewer than 3 anchors are available or the normal-equations matrix is singular."""
         m = label.size
         pos = np.empty(m, dtype=np.float64)
         val = np.empty(m, dtype=np.float64)
         n_anch = 0
         for i in range(m):
-            if is_anchor[i] and np.isfinite(label[i]):
+            # strictly_past: the row's own anchor joins the window only AFTER the row is scored.
+            if (not strictly_past) and is_anchor[i] and np.isfinite(label[i]):
                 pos[n_anch] = i
                 val[n_anch] = label[i]
                 n_anch += 1
@@ -154,29 +141,28 @@ if _NUMBA_AVAILABLE:
                     dx_now = i - last_r
                     accel_out[i] = c
                     quad_out[i] = a + b * dx_now + c * dx_now * dx_now
+            if strictly_past and is_anchor[i] and np.isfinite(label[i]):
+                pos[n_anch] = i
+                val[n_anch] = label[i]
+                n_anch += 1
 
     @_numba.njit(cache=True, fastmath=_ANCHOR_FASTMATH)
     def _anchor_ewm_core(label, is_anchor, half_life, ewm_val_out, ewm_slope_out):
         """Numba core for ``anchor_ewm_features``: O(1)-per-row exponentially-weighted anchor mean + weighted-OLS slope, using the recurrence documented below (decay-then-shift of five running accumulators S0/Sy/Su/Suy/Suu) instead of an O(A) resum over all anchors at every row."""
-        # O(1)-per-step EWMA recurrence. Instead of recomputing decayed sums over
-        # ALL anchors at every row (O(A) per row => O(A^2) per segment), keep
-        # running accumulators in coordinates centred on the CURRENT row i, so the
-        # x-magnitudes stay bounded and the per-step update is O(1).
+        # O(1)-per-step EWMA recurrence. Instead of recomputing decayed sums over ALL anchors at every row (O(A) per row => O(A^2) per segment), keep running accumulators
+        # in coordinates centred on the CURRENT row i, so the x-magnitudes stay bounded and the per-step update is O(1).
         #
-        # Let r = 0.5^(1/H) be the per-row decay and u_j = pos_j - i (<= 0). At
-        # row i the weight of anchor j is w_j = r^(i - pos_j) = r^(-u_j). We track:
+        # Let r = 0.5^(1/H) be the per-row decay and u_j = pos_j - i (<= 0). At row i the weight of anchor j is w_j = r^(i - pos_j) = r^(-u_j). We track:
         #   S0  = sum_j w_j
         #   Sy  = sum_j w_j * y_j
         #   Su  = sum_j w_j * u_j
         #   Suy = sum_j w_j * u_j * y_j
         #   Suu = sum_j w_j * u_j^2
-        # Stepping i -> i+1: every weight gains a factor r (decay), and every u_j
-        # shifts by -1. Decay scales all accumulators by r; the u-shift transforms
+        # Stepping i -> i+1: every weight gains a factor r (decay), and every u_j shifts by -1. Decay scales all accumulators by r; the u-shift transforms
         #   Su  -> Su  - S0
         #   Suu -> Suu - 2*Su + S0
         #   Suy -> Suy - Sy
-        # (order: shift uses the pre-shift Su/Sy). A new anchor at u=0 adds
-        # (1, y, 0, 0, 0). Then, since the slope is translation-invariant in x,
+        # (order: shift uses the pre-shift Su/Sy). A new anchor at u=0 adds (1, y, 0, 0, 0). Then, since the slope is translation-invariant in x,
         #   w_mean = Sy/S0, xm_u = Su/S0,
         #   num = Suy - Su*Sy/S0,  den = Suu - Su^2/S0.
         m = label.size
@@ -203,24 +189,21 @@ if _NUMBA_AVAILABLE:
             if n_anch >= 2:
                 num = Suy - Su * Sy / S0
                 den = Suu - Su * Su / S0
-                # RELATIVE guard, not a fixed `+ 1e-12` pad. Suu, Su and S0 are all multiplied by
-                # ``r = 0.5 ** (1 / half_life)`` on every row, so with a short half-life relative to the anchor
-                # spacing the whole triple shrinks geometrically -- at half_life=2 with anchors 100 rows apart the
-                # first anchor's weight is 0.5**50, about 9e-16. A fixed pad on that scale dominates `den` and the
-                # reported slope collapses toward 0: "the process is flat", the opposite of a strong recent move,
-                # finite and unflagged. Below the scale of Suu there is no slope to report, and the output array
-                # is NaN-initialised, so leaving the slot alone says exactly that.
-                if den > 1e-12 * (Suu if Suu > 0.0 else 1.0):
+                # RELATIVE guard, not a fixed `+ 1e-12` pad. Suu, Su and S0 are all multiplied by ``r = 0.5 ** (1 / half_life)`` on every row, so with a short half-life relative
+                # to the anchor spacing the whole triple shrinks geometrically -- at half_life=2 with anchors 100 rows apart the first anchor's weight is 0.5**50, about 9e-16. A
+                # fixed pad on that scale dominates `den` and the reported slope collapses toward 0: "the process is flat", the opposite of a strong recent move, finite and
+                # unflagged. Below the scale of Suu there is no slope to report, and the output array is NaN-initialised, so leaving the slot alone says exactly that.
+                # ``Suu - Su**2/S0`` cancels: its rounding error is a few ulps of Suu, so at den = 1e-12 * Suu the slope was only good to ~1e-3
+                # and how far off depended on the FMA contraction of the build (0.9984 for a true slope of 1 on arm64). 1e-9 keeps it within ~1e-6.
+                if den > 1e-9 * (Suu if Suu > 0.0 else 1.0):
                     ewm_slope_out[i] = num / den
 
     @_numba.njit(cache=True, fastmath=_ANCHOR_FASTMATH)
     def _anchor_extrap_core(label, is_anchor, K_slope, rows_since_out, last_val_out, slope_out, extrap_out):
-        """Numba core for ``add_anchor_extrapolation_features`` (the module's flagship function): walks one
-        segment once, maintaining a growing (K_slope-capped) anchor history and the OLS slope over its
-        trailing window, writing ``rows_since``/``last_anchor_value``/``local_slope``/``linear_extrap_pred``
-        in place. Mirrors ``_anchor_features_for_segment``'s Python-list semantics exactly (preallocated
-        arrays + explicit window bounds instead of ``list.append``/``list.pop(0)``, so it compiles under
-        ``@njit`` -- same preallocated-buffer pattern as the other four anchor-feature cores above)."""
+        """Numba core for ``add_anchor_extrapolation_features`` (the module's flagship function): walks one segment once, maintaining a growing (K_slope-capped) anchor
+        history and the OLS slope over its trailing window, writing ``rows_since``/``last_anchor_value``/``local_slope``/``linear_extrap_pred`` in place. Mirrors
+        ``_anchor_features_for_segment``'s Python-list semantics exactly (preallocated arrays + explicit window bounds instead of ``list.append``/``list.pop(0)``, so it
+        compiles under ``@njit`` -- same preallocated-buffer pattern as the other four anchor-feature cores above)."""
         m = label.size
         pos = np.empty(m, dtype=np.float64)
         val = np.empty(m, dtype=np.float64)
@@ -314,8 +297,7 @@ def _anchor_features_for_segment(
 ) -> dict:
     """Compute the four anchor features for ONE group segment.
 
-    ``label[i]`` is meaningful only when ``is_anchor[i]`` is True; the
-    function ignores label values at non-anchor rows.
+    ``label[i]`` is meaningful only when ``is_anchor[i]`` is True; the function ignores label values at non-anchor rows.
 
     Returns dict of 4 arrays each of length ``len(label)``.
     """
@@ -345,10 +327,8 @@ def _anchor_features_for_segment(
             rows_since[i] = 0.0
             last_val[i] = last_anchor_val
             extrap[i] = last_anchor_val  # on the anchor itself
-            # The rolling anchor window only changes HERE (a new anchor arrived), so the OLS
-            # slope over it is only recomputed here too -- O(K) once per anchor, not O(K) on
-            # EVERY row of the segment (the previous form recomputed the full fit from scratch
-            # even on non-anchor rows where the window was unchanged.
+            # The rolling anchor window only changes HERE (a new anchor arrived), so the OLS slope over it is only recomputed here too -- O(K) once per anchor, not O(K) on
+            # EVERY row of the segment (the previous form recomputed the full fit from scratch even on non-anchor rows where the window was unchanged.
             if len(anchor_positions) >= 2:
                 xs = np.asarray(anchor_positions, dtype=np.float64)
                 ys = np.asarray(anchor_values, dtype=np.float64)
@@ -380,9 +360,8 @@ def _anchor_features_for_segment(
 
 
 def _anchor_features_for_segment_dispatch(label: np.ndarray, is_anchor: np.ndarray, K_slope: int) -> dict:
-    """Compute the four anchor features for ONE group segment, via the njit core (``_anchor_extrap_core``)
-    when numba is available -- mirroring the other four anchor-feature functions, which all dispatch to a
-    preallocated-buffer njit core instead of the growing/shrinking-list Python path. Falls back to
+    """Compute the four anchor features for ONE group segment, via the njit core (``_anchor_extrap_core``) when numba is available -- mirroring the other four
+    anchor-feature functions, which all dispatch to a preallocated-buffer njit core instead of the growing/shrinking-list Python path. Falls back to
     ``_anchor_features_for_segment`` (bit-identical, just slower) when numba is unavailable."""
     if _NUMBA_AVAILABLE:
         n = label.size
@@ -419,45 +398,36 @@ def add_anchor_extrapolation_features(
     group_ids: Optional[np.ndarray] = None,
     *,
     K_slope: int = 10,
-    strictly_past: bool = False,
+    strictly_past: bool = True,
 ) -> dict:
     """Compute four leak-safe anchor-based features per row.
 
     Parameters
     ----------
     label
-        1-D float array. Values are MEANINGFUL only at rows where
-        ``is_anchor`` is True; values on non-anchor rows are ignored.
-        Use NaN at non-anchor rows as a sentinel if convenient.
+        1-D float array. Values are MEANINGFUL only at rows where ``is_anchor`` is True; values on non-anchor rows are ignored. Use NaN at non-anchor rows as a sentinel
+        if convenient.
     is_anchor
-        1-D bool array. ``True`` = this row has a known label value
-        in ``label``; ``False`` = label is missing / unobserved.
+        1-D bool array. ``True`` = this row has a known label value in ``label``; ``False`` = label is missing / unobserved.
     group_ids
-        Optional per-row group identifier. When supplied, anchors do
-        NOT cross group boundaries: row ``i`` only sees anchors from
-        the same group. When ``None``, the whole array is one group.
+        Optional per-row group identifier. When supplied, anchors do NOT cross group boundaries: row ``i`` only sees anchors from the same group. When ``None``, the
+        whole array is one group.
     K_slope
-        Rolling-window length (in anchors, NOT rows) for the local
-        slope estimate. Default 10. Smaller = more responsive to
-        recent anchors; larger = smoother / more biased estimate.
+        Rolling-window length (in anchors, NOT rows) for the local slope estimate. Default 10. Smaller = more responsive to recent anchors; larger = smoother / more
+        biased estimate.
     strictly_past
-        Default ``False``: an anchor row sees ITS OWN label (``last_anchor_value == label`` and
-        ``linear_extrap_pred == label`` on anchor rows), so these features must not be fitted on rows whose
-        ``label`` is the training target. ``True`` hides the current row's own anchor (row ``i`` sees only
-        anchors at rows ``< i``); use it for any row whose label is the target.
+        Default ``True``: row ``i`` sees only anchors at rows ``< i``, so its own label never enters its features.
+        ``False`` lets an anchor row see ITS OWN label (``last_anchor_value == label`` and ``linear_extrap_pred ==
+        label`` on anchor rows); such features must not be fitted on rows whose ``label`` is the training target.
 
     Returns
     -------
     dict
         ``{
-            "rows_since_last_anchor": np.ndarray,
-            "last_anchor_value": np.ndarray,
-            "last_anchor_local_slope_K{K}": np.ndarray,
-            "linear_extrap_pred_K{K}": np.ndarray,
+            "rows_since_last_anchor": np.ndarray, "last_anchor_value": np.ndarray, "last_anchor_local_slope_K{K}": np.ndarray, "linear_extrap_pred_K{K}": np.ndarray,
         }``
 
-    All four arrays have shape ``(len(label),)`` with NaN on rows
-    that have no prior anchor in the same group.
+    All four arrays have shape ``(len(label),)`` with NaN on rows that have no prior anchor in the same group.
     """
     label = np.ascontiguousarray(label, dtype=np.float64)
     is_anchor = np.ascontiguousarray(is_anchor, dtype=bool)
@@ -497,6 +467,28 @@ def add_anchor_extrapolation_features(
     return out
 
 
+def _delay_anchors(label: np.ndarray, is_anchor: np.ndarray, group_ids: Optional[np.ndarray]) -> tuple:
+    """Delay every anchor by one row inside its group: row ``i`` then carries the anchor of the previous row of the same group (NaN / False for a group's first row)."""
+    label = np.ascontiguousarray(label, dtype=np.float64)
+    is_anchor = np.ascontiguousarray(is_anchor, dtype=bool)
+    d_label = np.full(label.size, np.nan, dtype=np.float64)
+    d_anchor = np.zeros(label.size, dtype=bool)
+    if label.size < 2:
+        return d_label, d_anchor
+    if group_ids is None:
+        d_label[1:] = label[:-1]
+        d_anchor[1:] = is_anchor[:-1]
+        return d_label, d_anchor
+    sort_idx, starts, _ends = iter_group_segments(group_ids)
+    not_first = np.ones(label.size, dtype=bool)
+    not_first[np.asarray(starts, dtype=np.intp)] = False
+    dst = sort_idx[1:][not_first[1:]]
+    src = sort_idx[:-1][not_first[1:]]
+    d_label[dst] = label[src]
+    d_anchor[dst] = is_anchor[src]
+    return d_label, d_anchor
+
+
 def _per_group_anchor_loop(
     label: np.ndarray,
     is_anchor: np.ndarray,
@@ -524,11 +516,9 @@ def _per_group_anchor_loop(
 
 
 def _run_anchor_numba_2out(label, is_anchor, group_ids, runner, key1, key2) -> dict:
-    """Per-group dispatch for a 2-output numba anchor core. ``runner`` is a
-    closure ``(seg_label, seg_anchor, out1_slice, out2_slice) -> None`` that
-    invokes the njit core with its captured K / half-life / window params.
-    Groups are independent, so this loops per sorted segment (the heavy work
-    is inside the njit core; the per-segment call overhead is negligible)."""
+    """Per-group dispatch for a 2-output numba anchor core. ``runner`` is a closure ``(seg_label, seg_anchor, out1_slice, out2_slice) -> None`` that invokes the njit
+    core with its captured K / half-life / window params. Groups are independent, so this loops per sorted segment (the heavy work is inside the njit core; the
+    per-segment call overhead is negligible)."""
     label = np.ascontiguousarray(label, dtype=np.float64)
     is_anchor = np.ascontiguousarray(is_anchor, dtype=np.bool_)
     n = label.size
@@ -556,23 +546,26 @@ def anchor_residual_rmse_features(
     *,
     K_slope: int = 10,
     K_rmse: int = 10,
+    strictly_past: bool = True,
 ) -> dict:
     """Leave-one-out residual + rolling RMSE of linear-extrap predictions.
 
-    For each anchor ``a_j`` (using only anchors with row < j), compute
-    the linear-extrap residual ``e_j = y_j - (last_val + slope * dr)``.
-    For each row ``i``, emit:
-    * ``anchor_loo_residual`` — residual at the last anchor with
-      ``row <= i`` (carries forward for non-anchor rows)
-    * ``anchor_rmse_K{N}`` — RMSE of last K anchor residuals available
-      at row i (= predictive uncertainty of ``linear_extrap_pred``)
+    ``strictly_past=True`` (default) hides the current row's own anchor: row ``i`` reports the residual / RMSE of anchors at rows ``< i`` only.
+    ``False`` lets an anchor row carry the residual of its own label, so do not fit it on rows whose ``label`` is the training target.
 
-    Use case: HONEST uncertainty estimate for ``linear_extrap_pred``;
-    downstream GBMs can learn "extrapolation is unreliable here" and
-    gate predictions accordingly. Leak-safe by construction.
+    For each anchor ``a_j`` (using only anchors with row < j), compute the linear-extrap residual ``e_j = y_j - (last_val + slope * dr)``.
+    For each row ``i``, emit:
+    * ``anchor_loo_residual`` — residual at the last anchor with ``row <= i`` (carries forward for non-anchor rows)
+    * ``anchor_rmse_K{N}`` — RMSE of last K anchor residuals available at row i (= predictive uncertainty of ``linear_extrap_pred``)
+
+    Use case: HONEST uncertainty estimate for ``linear_extrap_pred``; downstream GBMs can learn "extrapolation is unreliable here" and gate predictions accordingly.
+    Leak-safe by construction.
     """
     if K_slope < 2 or K_rmse < 1:
         raise ValueError(f"K_slope >= 2 and K_rmse >= 1; got {K_slope}, {K_rmse}")
+    if strictly_past:
+        # A residual is translation-invariant in the row index, so delaying every anchor one row yields exactly the strictly-past values.
+        label, is_anchor = _delay_anchors(label, is_anchor, group_ids)
 
     def _seg(seg_label: np.ndarray, seg_anchor: np.ndarray, _idx: np.ndarray) -> dict:
         """Pure-Python fallback (used when numba is unavailable) mirroring ``_anchor_rmse_core`` for a single segment."""
@@ -631,18 +624,19 @@ def anchor_quadratic_extrapolation_features(
     group_ids: Optional[np.ndarray] = None,
     *,
     K_window: int = 10,
+    strictly_past: bool = True,
 ) -> dict:
     """Quadratic extrapolation from last K anchors.
 
-    Fits ``y = a + b*dx + c*dx^2`` over the last K anchors (using only
-    anchors with row <= current). Emits per row:
+    ``strictly_past=True`` (default) scores row ``i`` from anchors at rows ``< i`` only (its own label never enters its features); ``False``
+    includes the current anchor, so do not fit it on rows whose ``label`` is the training target.
+
+    Fits ``y = a + b*dx + c*dx^2`` over the last K anchors (using only anchors with row <= current). Emits per row:
     * ``anchor_acceleration_K{N}`` — 2nd-order coefficient ``c``
     * ``quadratic_extrap_pred_K{N}`` — predicted ``y`` at current row
 
-    Falls back to linear (c=0) when fewer than 3 anchors are available.
-    Use case: signals with curvature where linear extrap systematically
-    lags inflections (vitals deceleration, geosteering layers with
-    curvature, deceleration of a process). Leak-safe.
+    Rows with fewer than 3 usable anchors stay NaN (there is no linear fallback). Use case: signals with curvature where linear extrap systematically lags
+    inflections (vitals deceleration, geosteering layers with curvature, deceleration of a process). Leak-safe.
     """
     if K_window < 3:
         raise ValueError(f"K_window must be >= 3, got {K_window}")
@@ -656,11 +650,12 @@ def anchor_quadratic_extrapolation_features(
         quad_out = np.full(m, np.nan, dtype=np.float64)
         for i in range(m):
             if seg_anchor[i] and np.isfinite(seg_label[i]):
-                anchor_positions.append(i)
-                anchor_values.append(float(seg_label[i]))
-                if len(anchor_positions) > K_window:
-                    anchor_positions.pop(0)
-                    anchor_values.pop(0)
+                if not strictly_past:
+                    anchor_positions.append(i)
+                    anchor_values.append(float(seg_label[i]))
+                    if len(anchor_positions) > K_window:
+                        anchor_positions.pop(0)
+                        anchor_values.pop(0)
             if len(anchor_positions) >= 3:
                 xs = np.asarray(anchor_positions, dtype=np.float64)
                 ys = np.asarray(anchor_values, dtype=np.float64)
@@ -677,6 +672,12 @@ def anchor_quadratic_extrapolation_features(
                     quad_out[i] = pred
                 except np.linalg.LinAlgError:
                     pass
+            if strictly_past and seg_anchor[i] and np.isfinite(seg_label[i]):
+                anchor_positions.append(i)
+                anchor_values.append(float(seg_label[i]))
+                if len(anchor_positions) > K_window:
+                    anchor_positions.pop(0)
+                    anchor_values.pop(0)
         return {
             f"anchor_acceleration_K{K_window}": accel_out,
             f"quadratic_extrap_pred_K{K_window}": quad_out,
@@ -685,7 +686,7 @@ def anchor_quadratic_extrapolation_features(
     if _NUMBA_AVAILABLE:
         return _run_anchor_numba_2out(
             label, is_anchor, group_ids,
-            lambda lab, anc, o1, o2: _anchor_quadratic_core(lab, anc, K_window, o1, o2),
+            lambda lab, anc, o1, o2: _anchor_quadratic_core(lab, anc, K_window, o1, o2, strictly_past),
             f"anchor_acceleration_K{K_window}", f"quadratic_extrap_pred_K{K_window}",
         )
     return _per_group_anchor_loop(label, is_anchor, group_ids, _seg)
@@ -697,20 +698,25 @@ def anchor_ewm_features(
     group_ids: Optional[np.ndarray] = None,
     *,
     half_life_rows: float = 30.0,
+    strictly_past: bool = True,
 ) -> dict:
     """Exponentially-weighted anchor mean + slope (adaptive memory).
 
-    Replaces the fixed-K hyperparameter with a half-life H (in row
-    units): older anchors get weight ``0.5^((i - r_j) / H)``. Emits:
+    ``strictly_past=True`` (default) scores row ``i`` from anchors at rows ``< i`` only; ``False`` includes the current anchor, so do not fit
+    it on rows whose ``label`` is the training target.
+
+    Replaces the fixed-K hyperparameter with a half-life H (in row units): older anchors get weight ``0.5^((i - r_j) / H)``. Emits:
     * ``ewm_anchor_value_H{H}`` — weighted mean of past anchor values
     * ``ewm_anchor_slope_H{H}`` — weighted-OLS slope through past anchors
 
-    Use case: panels with mixed regime speeds where K_slope=10 is
-    either too myopic or too laggy. Smooth alternative to the hard
-    window. Leak-safe.
+    Use case: panels with mixed regime speeds where K_slope=10 is either too myopic or too laggy. Smooth alternative to the hard window. Leak-safe.
     """
     if half_life_rows <= 0:
         raise ValueError(f"half_life_rows must be > 0, got {half_life_rows}")
+    if strictly_past:
+        # The weighted mean and slope are invariant to a common rescaling of the weights and to translating the rows, so delaying every anchor one row
+        # gives exactly the strictly-past values.
+        label, is_anchor = _delay_anchors(label, is_anchor, group_ids)
 
     def _seg(seg_label: np.ndarray, seg_anchor: np.ndarray, _idx: np.ndarray) -> dict:
         """Pure-Python fallback (used when numba is unavailable) mirroring ``_anchor_ewm_core`` for a single segment, recomputing the weighted mean/slope from scratch each row instead of the O(1) recurrence."""
@@ -741,16 +747,16 @@ def anchor_ewm_features(
                 if den > 1e-12 * (den_scale if den_scale > 0.0 else 1.0):
                     ewm_slope_out[i] = float(num / den)
         return {
-            f"ewm_anchor_value_H{int(half_life_rows)}": ewm_val_out,
-            f"ewm_anchor_slope_H{int(half_life_rows)}": ewm_slope_out,
+            f"ewm_anchor_value_H{half_life_rows:g}": ewm_val_out,
+            f"ewm_anchor_slope_H{half_life_rows:g}": ewm_slope_out,
         }
 
     if _NUMBA_AVAILABLE:
         return _run_anchor_numba_2out(
             label, is_anchor, group_ids,
             lambda lab, anc, o1, o2: _anchor_ewm_core(lab, anc, float(half_life_rows), o1, o2),
-            f"ewm_anchor_value_H{int(half_life_rows)}",
-            f"ewm_anchor_slope_H{int(half_life_rows)}",
+            f"ewm_anchor_value_H{half_life_rows:g}",
+            f"ewm_anchor_slope_H{half_life_rows:g}",
         )
     return _per_group_anchor_loop(label, is_anchor, group_ids, _seg)
 
@@ -765,13 +771,10 @@ def anchor_density_features(
 
     Emits per row:
     * ``anchor_count_in_W{W}`` — count of anchors in the trailing W rows
-    * ``anchor_mean_gap_in_W{W}`` — mean gap (in rows) between
-      consecutive anchors inside the window
+    * ``anchor_mean_gap_in_W{W}`` — mean gap (in rows) between consecutive anchors inside the window
 
-    Distinguishes "5 anchors clustered 10 rows ago, none since" from
-    "5 anchors evenly spaced over last W rows": same `rows_since_last
-    _anchor` but very different extrapolation reliability. Also a
-    direct proxy for labeling-effort regime.
+    Distinguishes "5 anchors clustered 10 rows ago, none since" from "5 anchors evenly spaced over last W rows": same `rows_since_last _anchor` but very different
+    extrapolation reliability. Also a direct proxy for labeling-effort regime.
     """
     if window_rows < 2:
         raise ValueError(f"window_rows must be >= 2, got {window_rows}")
@@ -797,8 +800,7 @@ def anchor_density_features(
         return count_out, gap_out
 
     if _NUMBA_AVAILABLE:
-        # label slot is unused by the density core (count/gap depend only on
-        # anchor POSITIONS); pass is_anchor as the placeholder.
+        # label slot is unused by the density core (count/gap depend only on anchor POSITIONS); pass is_anchor as the placeholder.
         return _run_anchor_numba_2out(
             is_anchor, is_anchor, group_ids,
             lambda lab, anc, o1, o2: _anchor_density_core(anc, window_rows, o1, o2),
@@ -832,18 +834,14 @@ def rows_until_next_anchor(
 ) -> np.ndarray:
     """FORWARD-LOOKING distance to the NEXT anchor in same group.
 
-    USE ONLY when anchor POSITIONS are knowable at inference time
-    (scheduled checkups, planned PS depths, etc.) -- the anchor VALUE
-    is never emitted, only the row distance to its position.
+    USE ONLY when anchor POSITIONS are knowable at inference time (scheduled checkups, planned PS depths, etc.) -- the anchor VALUE is never emitted, only the row
+    distance to its position.
 
-    Default ``emit_forward_features=False`` returns an all-NaN array
-    so callers cannot accidentally use this without opting in. The
-    suffix ``_FORWARD`` in the OUTPUT column name is REQUIRED in any
-    downstream wrapper that emits this as a DataFrame column.
+    Default ``emit_forward_features=False`` returns an all-NaN array so callers cannot accidentally use this without opting in. The suffix ``_FORWARD`` in the
+    OUTPUT column name is REQUIRED in any downstream wrapper that emits this as a DataFrame column.
 
-    Use case: medical (next scheduled visit), geosteering (next
-    planned PS), maintenance (next scheduled inspection). NEVER use
-    when anchor positions themselves come from labels.
+    Use case: medical (next scheduled visit), geosteering (next planned PS), maintenance (next scheduled inspection). NEVER use when anchor positions themselves
+    come from labels.
     """
     is_anchor = np.ascontiguousarray(is_anchor, dtype=bool)
     n = is_anchor.size

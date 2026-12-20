@@ -9,14 +9,16 @@ from mlframe.feature_selection.filters import _fe_batched_mi_guards as g
 
 
 def test_second_check_of_the_same_array_reduces_again(monkeypatch):
-    """Every check reads the array: a second call launches the min and max again, so a buffer rewritten in place is never judged by an old range."""
+    """Every check reads the array: a second call launches the range kernel again, so a buffer rewritten in place is never judged by an old range."""
+    from mlframe.feature_selection.filters import _code_range_gpu as R
+
     a = cp.asarray(np.array([0, 1, 2, 3, 1], dtype=np.int64))
     g._assert_codes_in_range(a, 4, "t")
     calls = []
-    real = cp.stack
-    monkeypatch.setattr(cp, "stack", lambda *x, **k: (calls.append(1), real(*x, **k))[1])
+    real = R.code_range
+    monkeypatch.setattr(R, "code_range", lambda *x: (calls.append(1), real(*x))[1])
     g._assert_codes_in_range(a, 10, "t")
-    assert calls
+    assert calls == [1]
 
 
 def test_rewritten_buffer_at_the_same_pointer_is_checked_again():

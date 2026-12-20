@@ -6,9 +6,8 @@ from collections.abc import Sequence
 
 import numpy as np
 
-# Unary op-code table for the ``medium`` preset (registry order is irrelevant - the caller maps each
-# preset name to its code and falls back to Python if any name is absent). Every entry below is
-# bit-exact (float32) to ``create_unary_transformations(preset='medium')[name]``; see ``_apply_unary``.
+# Unary op-code table for the ``medium`` preset (registry order is irrelevant - the caller maps each preset name to its code and falls back to Python if any name
+# is absent). Every entry below is bit-exact (float32) to ``create_unary_transformations(preset='medium')[name]``; see ``_apply_unary``.
 _NJIT_UNARY_OP_CODES: dict = {
     "identity": 0,
     "neg": 1,
@@ -29,9 +28,8 @@ _NJIT_UNARY_OP_CODES: dict = {
     "exp": 16,
 }
 
-# Binary op-code table for the ``minimal`` preset (the pool's default binary set). Bit-exact to
-# ``create_binary_transformations(preset='minimal')`` - see ``_apply_binary``; ``div`` mirrors
-# ``_safe_div`` (exact x/y for y!=0, 1e-9 floor only on an exact-zero denominator).
+# Binary op-code table for the ``minimal`` preset (the pool's default binary set). Bit-exact to ``create_binary_transformations(preset='minimal')`` - see
+# ``_apply_binary``; ``div`` mirrors ``_safe_div`` (exact x/y for y!=0, 1e-9 floor only on an exact-zero denominator).
 _NJIT_USABILITY_BINARY_OP_CODES: dict = {
     "mul": 0,
     "add": 1,

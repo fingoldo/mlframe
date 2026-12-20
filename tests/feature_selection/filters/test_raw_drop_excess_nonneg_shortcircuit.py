@@ -1,14 +1,11 @@
 """Pin for the 2026-07-03 raw-drop near-unique-conditioning short-circuit.
 
-``drop_redundant_raw_operands`` takes the MIN debiased ``excess`` across a raw operand's conditionings
-(base clean-subexpr, full-composite fallback, sibling-augmented) and refines it ONLY on a strict
-``_excess_f < excess`` update. The optimisation skips the expensive full-composite / sibling perm-nulls -- which
-land on a near-unique HIGH-cardinality support (kz~n, the degenerate df<=0 case, ~0.8s of the fit) -- as soon as
-a cheaper conditioning has driven ``excess`` to 0. That skip is BIT-IDENTICAL to the full computation ONLY
-because ``_excess_and_floor`` clamps ``excess = max(0, cmi - null_mean) >= 0``: with excess already 0 and every
-candidate ``_excess_f >= 0``, the strict ``_excess_f < excess`` update can never fire. This pin guards that
-load-bearing invariant -- if the clamp is ever removed (excess could go negative), the short-circuit would
-silently start changing verdicts, so this test must fail first.
+``drop_redundant_raw_operands`` takes the MIN debiased ``excess`` across a raw operand's conditionings (base clean-subexpr, full-composite fallback,
+sibling-augmented) and refines it ONLY on a strict ``_excess_f < excess`` update. The optimisation skips the expensive full-composite / sibling perm-nulls --
+which land on a near-unique HIGH-cardinality support (kz~n, the degenerate df<=0 case, ~0.8s of the fit) -- as soon as a cheaper conditioning has driven
+``excess`` to 0. That skip is BIT-IDENTICAL to the full computation ONLY because ``_excess_and_floor`` clamps ``excess = max(0, cmi - null_mean) >= 0``: with
+excess already 0 and every candidate ``_excess_f >= 0``, the strict ``_excess_f < excess`` update can never fire. This pin guards that load-bearing invariant --
+if the clamp is ever removed (excess could go negative), the short-circuit would silently start changing verdicts, so this test must fail first.
 """
 
 from __future__ import annotations

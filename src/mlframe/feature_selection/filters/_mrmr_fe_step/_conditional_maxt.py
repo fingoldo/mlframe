@@ -17,6 +17,7 @@ import numpy as np
 from numba import njit, prange
 
 from mlframe._numba_parallel_guard import parallel_kernel_entry
+from mlframe.utils.log_throttle import log_throttle
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +82,8 @@ def _candidate_code_matrix(gathered: np.ndarray) -> "tuple[np.ndarray, np.ndarra
     """``(shifted codes (candidates, rows), widths)`` of the ``(rows, candidates)`` gathered codes: each candidate's smallest code becomes 0, the matrix is int16 when every width fits (the kernels
     read it once per permutation, narrow codes cut that traffic 4x; the counts are the same integers) and int64 otherwise.
 
-    The transpose is the parallel tiled copy of the family gate (numpy's strided ``.T`` copy was 2.4 s of the 2.8 s this took at 250000 rows x 600 candidates)."""
+    The transpose is the parallel tiled copy of the family gate (numpy's strided ``.T`` copy was 2.4 s of the 2.8 s this took at 250000 rows x 600 candidates).
+    """
     from .._family_maxt_gate import _transpose_into
 
     n_rows, n_cand = int(gathered.shape[0]), int(gathered.shape[1])
@@ -196,6 +198,40 @@ class ConditionalPartnerGate:
             return True
         observed, floor = result
         return bool(observed[k] > floor)
+
+    def prefetch(self, strong_indices) -> None:
+        """Compute the null of every strong operand in ``strong_indices`` not yet cached, launching all of them on the device before one copy back of the reduced results (observed row and
+        per-permutation maximum); :meth:`clears` then reads the cache. Each operand used to wait for its own launch and copy its whole ``(permutations + 1, candidates)`` table back. Operands the
+        device cannot take are left for :meth:`clears` (the host path), and any device failure leaves them all there."""
+        todo = sorted({int(s) for s in strong_indices} - set(self._cache))
+        if len(todo) < 2:
+            return
+        prepared = self._prepared()
+        if prepared is None or not _device_allowed(prepared[2]):
+            return
+        rows, y, codes, widths, ky = prepared
+        try:
+            import cupy as cp
+
+            from ._conditional_maxt_gpu import conditional_mi_null_device
+
+            launched = []
+            for s in todo:
+                z = np.asarray(self._data[rows, s]).astype(np.int64)
+                z = z - z.min()
+                out_d = conditional_mi_null_device(codes, widths, y, z, ky, int(z.max()) + 1, N_PERMUTATIONS, self._seed + 7919 * s, self._dev_cache, keep_device=True)
+                if out_d is not None:
+                    launched.append((s, out_d))
+            if not launched:
+                return
+            observed = cp.asnumpy(cp.stack([o[0] for _s, o in launched]))
+            maxima = cp.asnumpy(cp.stack([o[1:].max(axis=1) for _s, o in launched]))
+        except Exception as exc:  # the per-operand path in clears answers
+            log_throttle(logger, "conditional_maxt.prefetch_failed", logging.WARNING, "conditional gate prefetch failed, operands resolve one by one: %s", exc)
+            return
+        for i, (s, _o) in enumerate(launched):
+            # Intentional float64: plug-in MI statistic vector (exact permutation ties), the values _compute keeps
+            self._cache[s] = (np.asarray(observed[i], dtype=np.float64), float(np.quantile(maxima[i], QUANTILE)))
 
     def _prepared(self) -> "Optional[tuple]":
         """``(row slice, shifted target, (candidates, rows) int64 code matrix, widths, target width)`` shared by every strong operand, built once (each call used to gather, transpose and widen the same

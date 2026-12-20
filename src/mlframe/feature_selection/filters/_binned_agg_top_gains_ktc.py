@@ -1,19 +1,26 @@
 """Kernel-tuning entry of the permutation loop of ``linear_usability_keeps`` (per draw, the max over the candidates of the mean fold gain under the draw's argsort of uniform cell keys):
-numpy host loop against the device twin ``top_gains_dev``, swept in every placement. The key is the number of draws; the pair state of the sweep is fixed (seeded) and cached."""
+numpy host loop against the device twin ``top_gains_dev``, swept in every placement. The key is the number of draws of the sweep's fixed (seeded, cached) pair; a call is keyed by the draw count
+that carries its work (:func:`equivalent_sweep_draws`: draws x candidates x cells against the sweep's candidates and cells).
+"""
 
 from __future__ import annotations
 
 
+import logging
 from typing import Any
 import numpy as np
 import pandas as pd
 from numba import njit, prange
+
+from mlframe._numba_parallel_guard import parallel_kernel_entry
+from mlframe.utils.log_throttle import log_throttle
 
 from ._binned_agg_linear_usability import _mean_gains_by_cell, _pair_state
 from ._binned_agg_linear_usability_host_work_twin_gpu import top_gains_dev as _dev_fn
 from ._ktc_entry import column_entry
 import threading
 
+logger = logging.getLogger(__name__)
 _SWEEP_ROWS = [500, 4_000, 32_000]
 _SWEEP_CELLS = 24
 _SWEEP_CANDS = 6
@@ -164,9 +171,31 @@ def _sweep_inputs(dims: dict) -> tuple:
 _SPEC, _auto = column_entry(__name__, "binned_agg_top_gains_backend", _host, _dev, _sweep_inputs, _SWEEP_ROWS, rtol=1e-9, atol=1e-9, salt=3)
 
 
+def equivalent_sweep_draws(n_draws: int, n_cands: int, n_cells: int) -> int:
+    """The draw count of the sweep's pair (``_SWEEP_CANDS`` candidates over ``_SWEEP_CELLS`` cells) that carries the work of ``n_draws`` draws of ``n_cands`` candidates over ``n_cells`` cells.
+
+    Both sides do a fold-gain evaluation per (draw, candidate) whose cost grows with the cells, so the work is ``draws x candidates x cells``. The cache is keyed by the sweep's draw count alone, and the
+    caller asks in batches of 500 draws: keyed by the batch, every call landed in the host region (500 draws of the sweep's 6 candidates), and a pair with a few hundred candidates ran the host loop for
+    seconds with the device idle.
+    """
+    work = int(n_draws) * max(1, int(n_cands)) * max(1, int(n_cells))
+    return max(1, -(-work // (_SWEEP_CANDS * _SWEEP_CELLS)))
+
+
 def top_gains_auto(uniforms: np.ndarray, prep: dict, sums: dict, means: Any) -> np.ndarray:
-    """Per-draw candidate maxima of the mean fold gain on the side the cache picks for the draw count."""
-    return np.asarray(_auto(uniforms, prep, sums, np.asarray(means)))
+    """Per-draw candidate maxima of the mean fold gain on the side the cache picks for the work of the call (:func:`equivalent_sweep_draws`); the host answers when the device declines or fails."""
+    u = np.asarray(uniforms)
+    m = np.asarray(means)
+    if _SPEC is not None and u.ndim == 2:
+        try:
+            if str(_SPEC.choose(n_samples=equivalent_sweep_draws(u.shape[0], m.shape[0] if m.ndim >= 1 else 1, u.shape[1]))) == "device":
+                dev = _dev(u, prep, sums, m)
+                if dev is not None:
+                    return np.asarray(dev.get() if hasattr(dev, "get") else dev)
+        except Exception as exc:  # the cache is optional; the host answer stands, visible once at warning level
+            log_throttle(logger, "binned_agg_top_gains.device_failed", logging.WARNING, "binned_agg_top_gains: the device route failed or the tuning-cache choice raised (%s: %s); the host kernel answers", type(exc).__name__, exc)
+    with parallel_kernel_entry():
+        return np.asarray(_host(u, prep, sums, m))
 
 
-__all__ = ["_SPEC", "_SWEEP_ROWS", "top_gains_auto"]
+__all__ = ["_SPEC", "_SWEEP_ROWS", "equivalent_sweep_draws", "top_gains_auto"]

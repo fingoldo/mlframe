@@ -1,11 +1,9 @@
 """Heterogeneous GPU device profiling for the FE batcher's multi-GPU packer.
 
-Enumerates the usable CUDA devices and captures, per device, the attributes the packer needs to schedule
-candidate-column blocks across HETEROGENEOUS GPUs (different VRAM, SM count, shared-mem, clock -> different
-throughput): free/total VRAM, SM count, clock, shared-mem-per-block, compute capability. From these it
-derives a VRAM CAPACITY (hard constraint, reusing the FE VRAM governor) and a SPEED weight (for the
-makespan objective). Everything here is transient (never stored on a pickled estimator). Collapses to a
-single profile on a 1-GPU host, so the multi-GPU path runs unchanged with one device.
+Enumerates the usable CUDA devices and captures, per device, the attributes the packer needs to schedule candidate-column blocks across HETEROGENEOUS GPUs
+(different VRAM, SM count, shared-mem, clock -> different throughput): free/total VRAM, SM count, clock, shared-mem-per-block, compute capability. From these it
+derives a VRAM CAPACITY (hard constraint, reusing the FE VRAM governor) and a SPEED weight (for the makespan objective). Everything here is transient (never
+stored on a pickled estimator). Collapses to a single profile on a 1-GPU host, so the multi-GPU path runs unchanged with one device.
 """
 from __future__ import annotations
 
@@ -43,9 +41,8 @@ def _cores_per_sm(cc_major: int, cc_minor: int) -> int:
 
 
 def fe_gpu_f32_enabled() -> bool:
-    """Whether the GPU FE-batch path scores in float32 (``MLFRAME_FE_VRAM_F32`` truthy). Default OFF -> f64,
-    which keeps the GPU MI bit-~ (1e-9) to the CPU njit. f32 is ~2.2x faster (half H2D + f32 radix-select)
-    and SELECTION-EQUIVALENT (Spearman rank 1.0, identical top-K; values drift ~5e-6 only), but NOT 1e-9
+    """Whether the GPU FE-batch path scores in float32 (``MLFRAME_FE_VRAM_F32`` truthy). Default OFF -> f64, which keeps the GPU MI bit-~ (1e-9) to the CPU njit. f32
+    is ~2.2x faster (half H2D + f32 radix-select) and SELECTION-EQUIVALENT (Spearman rank 1.0, identical top-K; values drift ~5e-6 only), but NOT 1e-9
     bit-identical - so it is opt-in, validated by the f32 selection-equivalence test."""
     return os.environ.get("MLFRAME_FE_VRAM_F32", "").strip().lower() in ("1", "true", "on", "yes")
 
@@ -54,15 +51,12 @@ _read_crit_relaxed = env_reader("MLFRAME_CRIT_DTYPE_RELAXED")  # read on thousan
 
 
 def crit_dtype_relaxed() -> bool:
-    """Whether PRECISION-CRITICAL double-precision compute may relax to float32. Controlled by
-    ``MLFRAME_CRIT_DTYPE_RELAXED`` (DEFAULT ON).
+    """Whether PRECISION-CRITICAL double-precision compute may relax to float32. Controlled by ``MLFRAME_CRIT_DTYPE_RELAXED`` (DEFAULT ON).
 
-    The numerically-heavier FE stages that still upload / compute in double precision (the ALS prewarp seed's
-    standardised columns, the fourier detrend/periodogram column splits, the quantile discretiser input matrix)
-    are relaxed to float32 when this is on - half the H2D and faster device math. It is a SEPARATE knob from
-    ``MLFRAME_FE_VRAM_F32`` (which governs the FE-batch MI scoring dtype): this one governs the residual f64
-    hotspots. It is applied ONLY where the FE candidate selection is unchanged by the f32 rounding (the f32
-    drift is far below every FE decision margin - validated per-stage on F2 across all distributions + the
+    The numerically-heavier FE stages that still upload / compute in double precision (the ALS prewarp seed's standardised columns, the fourier detrend/periodogram
+    column splits, the quantile discretiser input matrix) are relaxed to float32 when this is on - half the H2D and faster device math. It is a SEPARATE knob from
+    ``MLFRAME_FE_VRAM_F32`` (which governs the FE-batch MI scoring dtype): this one governs the residual f64 hotspots. It is applied ONLY where the FE candidate
+    selection is unchanged by the f32 rounding (the f32 drift is far below every FE decision margin - validated per-stage on F2 across all distributions + the
     stage's biz suites). Set ``MLFRAME_CRIT_DTYPE_RELAXED=0`` to force the strict double-precision path everywhere."""
     raw = _read_crit_relaxed()
     return raw is None or raw.strip().lower() not in ("0", "false", "off", "no")
@@ -70,10 +64,13 @@ def crit_dtype_relaxed() -> bool:
 
 def crit_float_dtype() -> Any:
     """``cupy.float32`` when the precision-critical relaxation is on (default), else the double-precision dtype. The single
-    dtype source the relaxed f64 hotspots pick their upload/compute dtype from (see :func:`crit_dtype_relaxed`)."""
-    import cupy as cp
+    dtype source the relaxed f64 hotspots pick their upload/compute dtype from (see :func:`crit_dtype_relaxed`).
+
+    cupy's float types ARE numpy's, so the policy reads numpy: the host kernels that cast their result to this dtype run on installs without cupy too."""
+    import numpy as np
+
     # Intentional float64: this is the strict-branch definition of the policy itself, returned only when the relaxation is off.
-    return cp.float32 if crit_dtype_relaxed() else cp.float64
+    return np.float32 if crit_dtype_relaxed() else np.float64
 
 
 @dataclass(frozen=True)
@@ -105,11 +102,9 @@ class DeviceProfile:
 
 
 def _visible_device_ids() -> list[int]:
-    """CUDA device indices the FE batcher may use: getDeviceCount() filtered by the global GPU off-switches
-    and an optional ``MLFRAME_FE_VRAM_DEVICES=0,1`` subset. cupy already remaps CUDA_VISIBLE_DEVICES to a
-    dense 0..n-1 range, so indices here are cupy-local."""
-    # Delegate the MLFRAME_DISABLE_GPU/CUDA_VISIBLE_DEVICES=""
-    # opt-out check to the shared _gpu_policy module instead of a THIRD inline reimplementation of it.
+    """CUDA device indices the FE batcher may use: getDeviceCount() filtered by the global GPU off-switches and an optional ``MLFRAME_FE_VRAM_DEVICES=0,1`` subset.
+    cupy already remaps CUDA_VISIBLE_DEVICES to a dense 0..n-1 range, so indices here are cupy-local."""
+    # Delegate the MLFRAME_DISABLE_GPU/CUDA_VISIBLE_DEVICES="" opt-out check to the shared _gpu_policy module instead of a THIRD inline reimplementation of it.
     from .._gpu_policy import gpu_globally_disabled
 
     if gpu_globally_disabled():
@@ -152,10 +147,9 @@ def _profile_device(device: int) -> "DeviceProfile":
         device=int(device),
         free_vram=int(free),
         total_vram=int(total),
-        # _p() already resolves missing/None keys to the given default; an outer ``or default``
-        # here would additionally clobber a legitimately-returned 0 (e.g. compute capability
-        # minor version 0, as in sm_80/sm_90) with that same default, so it is intentionally
-        # NOT repeated -- see the default_via_or code-audit finding this comment documents.
+        # _p() already resolves missing/None keys to the given default; an outer ``or default`` here would additionally clobber a legitimately-returned 0 (e.g. compute
+        # capability minor version 0, as in sm_80/sm_90) with that same default, so it is intentionally NOT repeated -- see the default_via_or code-audit finding this
+        # comment documents.
         sm_count=int(_p("multiProcessorCount", 1)),
         clock_khz=int(_p("clockRate", 1)),
         shared_per_block=int(_p("sharedMemPerBlock", 48 * 1024)),

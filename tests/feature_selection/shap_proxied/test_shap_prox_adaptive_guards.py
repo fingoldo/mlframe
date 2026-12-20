@@ -1,16 +1,13 @@
 """Unit + biz_value tests for the two ShapProxiedFS adaptivity guards.
 
 1. ADAPTIVE TRUST-GUARD ANCHOR BUDGET (``n_anchors="auto"``):
-   ``_resolve_adaptive_n_anchors`` = clip(round(6*sqrt(p)), 10, 100). Unit: monotone in p, clamps,
-   ~30 at the small-frame calibration point, 100 ceiling on wide. biz_value: on a WIDE frame the
-   auto budget lifts the trust-guard fidelity over the legacy fixed-30 (the guard is tighter where
-   the fixed budget was sparse).
+   ``_resolve_adaptive_n_anchors`` = clip(round(6*sqrt(p)), 10, 100). Unit: monotone in p, clamps, ~30 at the small-frame calibration point, 100 ceiling on wide.
+   biz_value: on a WIDE frame the auto budget lifts the trust-guard fidelity over the legacy fixed-30 (the guard is tighter where the fixed budget was sparse).
 
 2. SELF-TUNING (KNEE) PRESCREEN LADDER (``prescreen_ladder_mode="knee"``):
-   ``_resolve_knee_prescreen_cap`` keeps the full cap on a dense importance curve and narrows toward
-   the knee on a sparse one. Unit: dense keeps, sparse narrows, floor honoured. The default is
-   ``"hardcoded"`` (knee bench-rejected as default -- loses held-out AUC on wide-dense); these tests
-   pin the OPT-IN behaviour so the recoverable path cannot silently break.
+   ``_resolve_knee_prescreen_cap`` keeps the full cap on a dense importance curve and narrows toward the knee on a sparse one. Unit: dense keeps, sparse narrows,
+   floor honoured. The default is ``"hardcoded"`` (knee bench-rejected as default -- loses held-out AUC on wide-dense); these tests pin the OPT-IN behaviour so the
+   recoverable path cannot silently break.
 """
 
 from __future__ import annotations
@@ -103,12 +100,10 @@ def test_knee_handles_degenerate_short_input():
 
 
 # --------------------------------------------------------------------------------------------------
-# Lever 2 bug fix: noise-floor rescue -- the knee only reads the shape of the top-`default_cap`
-# window, so a few dominant (strong) columns make ANY frame look front-loaded even when the tail past
-# the knee carries real, weaker-but-genuine signal (not noise). Without the rescue this silently drops
-# real features whenever the pipeline opts into the knee ladder. Confirmed empirically in-session: on
-# a synthetic 8-strong/8-weak/2984-noise importance vector, the pre-fix cap narrowed to 16 (dropping
-# all 8 weak features at ranks 8-15); the noise-floor rescue widens back to 28 (covers all 8).
+# Lever 2 bug fix: noise-floor rescue -- the knee only reads the shape of the top-`default_cap` window, so a few dominant (strong) columns make ANY frame look
+# front-loaded even when the tail past the knee carries real, weaker-but-genuine signal (not noise). Without the rescue this silently drops real features whenever
+# the pipeline opts into the knee ladder. Confirmed empirically in-session: on a synthetic 8-strong/8-weak/2984-noise importance vector, the pre-fix cap narrowed
+# to 16 (dropping all 8 weak features at ranks 8-15); the noise-floor rescue widens back to 28 (covers all 8).
 # --------------------------------------------------------------------------------------------------
 def test_knee_rescue_recovers_weak_signal_past_the_knee():
     """Knee rescue recovers weak signal past the knee."""
@@ -129,8 +124,7 @@ def test_knee_rescue_recovers_weak_signal_past_the_knee():
 
 
 def test_knee_rescue_is_a_pure_widening_never_narrows_below_unrescued_cap():
-    # A frame with NO weak tail (just strong + noise, no rescue candidates): rescue must not
-    # perturb the plain knee-narrowed cap.
+    # A frame with NO weak tail (just strong + noise, no rescue candidates): rescue must not perturb the plain knee-narrowed cap.
     """Knee rescue is a pure widening never narrows below unrescued cap."""
     imp = np.array([10.0, 9.0, 8.0, 1.0] + [0.001] * 36)
     cap, info = _resolve_knee_prescreen_cap(imp, default_cap=28)
@@ -139,9 +133,8 @@ def test_knee_rescue_is_a_pure_widening_never_narrows_below_unrescued_cap():
 
 
 def test_knee_rescue_noise_floor_uses_full_tail_not_just_head():
-    # Regression pin: noise_floor must be derived from the FULL importance vector's tail, not just
-    # the top-default_cap head -- otherwise a wide frame with many noise columns beyond the head
-    # would compute an inflated (head-only) floor and under-rescue.
+    # Regression pin: noise_floor must be derived from the FULL importance vector's tail, not just the top-default_cap head -- otherwise a wide frame with many noise
+    # columns beyond the head would compute an inflated (head-only) floor and under-rescue.
     """Knee rescue noise floor uses full tail not just head."""
     rng = np.random.default_rng(1)
     strong = rng.uniform(2.0, 3.0, 4)
@@ -161,9 +154,8 @@ def test_knee_rescue_noise_floor_uses_full_tail_not_just_head():
 # Shared noise-floor rescue primitive (finding 5: flat default-path prescreen, _shap_proxied_fit.py)
 # --------------------------------------------------------------------------------------------------
 def test_noise_floor_rescue_keep_set_recovers_weak_signal_past_the_cap():
-    # Properly stressing fixture: 8 weak features deliberately ranked at positions 33-40, past a
-    # cap of 28, among 25 spuriously-elevated noise columns that outrank them by chance. Confirmed
-    # empirically in-session: naive top-28 cut covers only 5/8 weak features; the rescue covers 8/8.
+    # Properly stressing fixture: 8 weak features deliberately ranked at positions 33-40, past a cap of 28, among 25 spuriously-elevated noise columns that outrank
+    # them by chance. Confirmed empirically in-session: naive top-28 cut covers only 5/8 weak features; the rescue covers 8/8.
     """Noise floor rescue keep set recovers weak signal past the cap."""
     rng = np.random.default_rng(0)
     strong = rng.uniform(2.0, 3.0, 8)
@@ -265,10 +257,9 @@ def _fit_fidelity(X, y, n_anchors, seed):
 @pytest.mark.slow
 @pytest.mark.timeout(perf_time_budget(900))
 def test_biz_val_adaptive_anchors_tighten_guard_on_wide():
-    """On a WIDE frame (p=2000) ``n_anchors='auto'`` resolves to the 100 ceiling and the trust-guard
-    fidelity is >= the legacy fixed-30 by a measured margin. Bench measured auto>=fixed on 5/6
-    seeds x widths; this pins one wide seed where auto strictly wins (fid 0.957 vs 0.828 at seed=2)
-    with generous headroom for seed noise."""
+    """On a WIDE frame (p=2000) ``n_anchors='auto'`` resolves to the 100 ceiling and the trust-guard fidelity is >= the legacy fixed-30 by a measured margin. Bench
+    measured auto>=fixed on 5/6 seeds x widths; this pins one wide seed where auto strictly wins (fid 0.957 vs 0.828 at seed=2) with generous headroom for seed
+    noise."""
     X, y = _make_wide(seed=2)
     fid_auto, n_auto = _fit_fidelity(X, y, "auto", seed=2)
     fid_fix, _ = _fit_fidelity(X, y, 30, seed=2)
@@ -280,9 +271,8 @@ def test_biz_val_adaptive_anchors_tighten_guard_on_wide():
 @pytest.mark.slow
 @pytest.mark.timeout(perf_time_budget(900))
 def test_biz_val_knee_ge_off_on_sparse_holdout():
-    """The knee ladder (opt-in) must not HURT a sparse-signal frame: held-out AUC of a refit on the
-    knee-selected features >= the no-narrowing selection (it ties on sparse, the regime knee targets).
-    Pins the recoverable path so a future change can't quietly regress it."""
+    """The knee ladder (opt-in) must not HURT a sparse-signal frame: held-out AUC of a refit on the knee-selected features >= the no-narrowing selection (it ties on
+    sparse, the regime knee targets). Pins the recoverable path so a future change can't quietly regress it."""
     from sklearn.metrics import roc_auc_score
     from sklearn.model_selection import train_test_split
     import xgboost as xgb

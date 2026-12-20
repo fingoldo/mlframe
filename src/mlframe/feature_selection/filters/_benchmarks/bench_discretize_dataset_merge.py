@@ -1,10 +1,9 @@
 """Bench: numeric+categorical block merge in categorize_dataset.
 
-The mixed-frame path merges the numeric code block (n, n_num) with the categorical code block (n, n_cat)
-once per fit. This bench measures np.append vs np.concatenate vs a preallocated-empty + two-slice write, to
-confirm the naive preallocation is a wash (same one alloc + two block copies) - the documented conclusion
-behind the bench-attempt-rejected note at the merge site. The only genuine win (an out=-slice discretiser
-writing the numeric block straight into the combined buffer) is deferred; it touches the cached discretiser.
+The mixed-frame path merges the numeric code block (n, n_num) with the categorical code block (n, n_cat) once per fit. This bench measures np.append vs
+np.concatenate vs a preallocated-empty + two-slice write, to confirm the naive preallocation is a wash (same one alloc + two block copies) - the documented
+conclusion behind the bench-attempt-rejected note at the merge site. The only genuine win (an out=-slice discretiser writing the numeric block straight into the
+combined buffer) is deferred; it touches the cached discretiser.
 
 Run: python -m mlframe.feature_selection.filters._benchmarks.bench_discretize_dataset_merge
 """

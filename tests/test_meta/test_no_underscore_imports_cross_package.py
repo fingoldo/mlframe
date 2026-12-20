@@ -1,17 +1,14 @@
 """No production code imports another package's underscore-prefixed module.
 
-Underscore-prefixed modules under any ``src/mlframe/<pkg>/`` directory are internal; the public surface is
-whatever the package exposes under public names. Sibling files inside the same package may import each
-other freely; production code elsewhere must not reach into ``other_pkg._private``, which couples two
+Underscore-prefixed modules under any ``src/mlframe/<pkg>/`` directory are internal; the public surface is whatever the package exposes under public names.
+Sibling files inside the same package may import each other freely; production code elsewhere must not reach into ``other_pkg._private``, which couples two
 subsystems to an implementation detail that breaks silently when either side moves a helper.
 
-A helper other packages need is exposed by the owning package's ``shared.py`` (its cross-package API) under a
-public name; the implementation stays in its home module and consumers import it from ``shared``, aliased back
-to their local name where they used the private one.
+A helper other packages need is exposed by the owning package's ``shared.py`` (its cross-package API) under a public name; the implementation stays in its home
+module and consumers import it from ``shared``, aliased back to their local name where they used the private one.
 
-`py_ci_shared.private_imports` does the scan: the owning package is the dotted path up to the first
-underscore segment, an importer inside it or below it is a sibling, and ``_benchmarks/``, ``_profile_*`` and
-``_bench_*`` files are test-adjacent and exempt. The narrower ``training.core``-only version of this check is
+`py_ci_shared.private_imports` does the scan: the owning package is the dotted path up to the first underscore segment, an importer inside it or below it is a
+sibling, and ``_benchmarks/``, ``_profile_*`` and ``_bench_*`` files are test-adjacent and exempt. The narrower ``training.core``-only version of this check is
 a special case of it and no longer exists separately.
 
 An allowlist entry that stops occurring fails too, so the list only shrinks.

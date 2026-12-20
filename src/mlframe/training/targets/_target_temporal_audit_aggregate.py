@@ -1,9 +1,7 @@
 """Granularity picker + group-by-time aggregation kernels for temporal target audit.
 
-Carved out of ``target_temporal_audit`` so the parent facade stays under budget.
-This module depends on the timestamp coercion helper (sibling
-``_target_temporal_audit_coerce``) and produces pandas frames consumed by the
-audit runners in the parent.
+Carved out of ``target_temporal_audit`` so the parent facade stays under budget. This module depends on the timestamp coercion helper (sibling
+``_target_temporal_audit_coerce``) and produces pandas frames consumed by the audit runners in the parent.
 """
 from __future__ import annotations
 
@@ -45,18 +43,13 @@ def _pick_granularity(
     """Choose a bin width that yields ~30-50 non-empty bins.
 
     Strategy: pick the smallest granularity whose total span / bin
-    size sits inside ``target_bins_range``. If no granularity fits
-    perfectly, return the one with the count closest to the geometric
-    mean of the range (sqrt(30 * 50) ~= 38).
+    size sits inside ``target_bins_range``. If no granularity fits perfectly, return the one with the count closest to the geometric mean of the range (sqrt(30
+    * 50) ~= 38).
 
-    Accepts ``(min_ts, max_ts)`` as a 2-tuple shortcut: callers with
-    direct polars / numpy / pandas span knowledge can skip the
-    ``pd.to_datetime(pd.Series(...))`` materialisation of the full
-    1M+ timestamp array (which costs ~1s on 1M rows for a probe that
-    only needs the two extremes).
+    Accepts ``(min_ts, max_ts)`` as a 2-tuple shortcut: callers with direct polars / numpy / pandas span knowledge can skip the ``pd.to_datetime(pd.Series(...))``
+    materialisation of the full 1M+ timestamp array (which costs ~1s on 1M rows for a probe that only needs the two extremes).
     """
-    # Fast path: caller pre-computed (min, max). Avoids the O(N)
-    # round-trip through pd.Series for 1M+ row inputs.
+    # Fast path: caller pre-computed (min, max). Avoids the O(N) round-trip through pd.Series for 1M+ row inputs.
     if isinstance(timestamps, tuple) and len(timestamps) == 2:
         _t_min, _t_max = timestamps
         if _t_min is None or _t_max is None:
@@ -104,12 +97,10 @@ _POLARS_BIN_TRUNCATE: dict[Granularity, str] = {
 def _polars_rate_expr(target_col: str, target_type: str, alias: str):
     """Build a polars aggregation expr for one target's per-bin rate."""
     if target_type == "binary_classification":
-        # P(y=1) over non-null rows only. A prior `fill_null(0) > 0` then `.mean()`
-        # counted null rows as negatives in the denominator, deflating the reported
-        # rate by roughly the null fraction -- mirrors the fix already applied to the
-        # pandas twin (_aggregate_by_time_pandas). sum/count of an all-null
-        # bin is 0.0/0.0 = NaN, matching the pandas twin's explicit NaN-for-empty-bin.
-        # NaN is missing here: polars evaluates NaN > 0 as True, so a NaN label counted as a positive (audit 41-F3).
+        # P(y=1) over non-null rows only. A prior `fill_null(0) > 0` then `.mean()` counted null rows as negatives in the denominator, deflating the reported rate by
+        # roughly the null fraction -- mirrors the fix already applied to the pandas twin (_aggregate_by_time_pandas). sum/count of an all-null bin is 0.0/0.0 = NaN,
+        # matching the pandas twin's explicit NaN-for-empty-bin. NaN is missing here: polars evaluates NaN > 0 as True, so a NaN label counted as a positive (audit
+        # 41-F3).
         col = pl.col(target_col).cast(pl.Float64).fill_nan(None)
         return ((col.fill_null(0) > 0).cast(pl.Float64).sum() / col.is_not_null().sum().cast(pl.Float64)).alias(alias)
     # NaN is a missing value (polars keeps it distinct from null): one NaN would otherwise make the whole bin mean NaN (52-F1).
@@ -124,17 +115,15 @@ def _aggregate_by_time_polars(
     *,
     target_type: str,
 ) -> pd.DataFrame:
-    """Polars-native group-by-time aggregation, single target. Returns
-    pandas DF for downstream sklearn / matplotlib compatibility."""
+    """Polars-native group-by-time aggregation, single target. Returns pandas DF for downstream sklearn / matplotlib compatibility."""
     if not _HAS_POLARS:
         raise ImportError("polars not installed; pass a pandas df instead.")
     bin_expr = pl.col(timestamp_col).dt.truncate(_POLARS_BIN_TRUNCATE[granularity])
     rate_expr = _polars_rate_expr(target_col, target_type, "target_rate")
 
     from ..utils import get_pandas_view_of_polars_df as _get_pandas_view
-    # Arrow-backed split-blocks bridge: ~32x faster than default .to_pandas() on
-    # the per-bin aggregate -- bin counts grow O(n_obs / bin_width) so the saving
-    # scales with input frame size.
+    # Arrow-backed split-blocks bridge: ~32x faster than default .to_pandas() on the per-bin aggregate -- bin counts grow O(n_obs / bin_width) so the saving scales
+    # with input frame size.
     agg = _get_pandas_view(
         df.select([timestamp_col, target_col]).with_columns(bin_expr.alias("__bin")).group_by("__bin").agg(pl.col(target_col).cast(pl.Float64).fill_nan(None).is_not_null().sum().alias("n_obs"), rate_expr).sort("__bin")
     )
@@ -149,19 +138,15 @@ def _aggregate_by_time_polars_multi(
     target_specs: list[tuple[str, str, str]],
     granularity: Granularity,
 ) -> pd.DataFrame:
-    """Polars multi-target group-by-time aggregation: one pass over the
-    data computes per-bin n_obs and per-target rate columns side-by-side.
+    """Polars multi-target group-by-time aggregation: one pass over the data computes per-bin n_obs and per-target rate columns side-by-side.
 
     Parameters
     ----------
     df : pl.DataFrame
     timestamp_col : str
     target_specs : list of (target_col, target_type, alias)
-        ``target_col`` is the source column name in df. ``alias`` is
-        the column name to use for that target's rate in the output
-        (typically ``f"rate__{target_col}"`` or any caller-chosen
-        identifier so multiple targets sharing one source col don't
-        collide).
+        ``target_col`` is the source column name in df. ``alias`` is the column name to use for that target's rate in the output (typically ``f"rate__{target_col}"`` or
+        any caller-chosen identifier so multiple targets sharing one source col don't collide).
     granularity : Granularity
 
     Returns
@@ -188,9 +173,8 @@ def _aggregate_by_time_polars_multi(
     df = df.with_columns([pl.col(c).fill_nan(None) for c in select_cols[1:] if df.schema[c].is_float()])
 
     from ..utils import get_pandas_view_of_polars_df as _get_pandas_view
-    # Arrow-backed split-blocks bridge -- same rationale as the single-target variant
-    # above; multi-target aggregates have wider output columns so the saving
-    # (avoided per-column consolidation copy) compounds.
+    # Arrow-backed split-blocks bridge -- same rationale as the single-target variant above; multi-target aggregates have wider output columns so the saving (avoided
+    # per-column consolidation copy) compounds.
     agg = _get_pandas_view(
         df.select(select_cols).with_columns(bin_expr.alias("__bin")).group_by("__bin").agg(pl.len().alias("n_obs"), *count_exprs, *rate_exprs).sort("__bin")
     )
@@ -210,9 +194,8 @@ def _aggregate_by_time_pandas(
     """Pandas-side aggregation for non-polars callers / unit tests."""
     s = df[[timestamp_col, target_col]].copy()
     s[timestamp_col] = pd.to_datetime(s[timestamp_col])
-    # Period-frequency strings (pandas accepts a different set than offset
-    # aliases -- "QS" works as an offset but not as a Period frequency).
-    # Use Period for clean bin labels, then materialise.
+    # Period-frequency strings (pandas accepts a different set than offset aliases -- "QS" works as an offset but not as a Period frequency). Use Period for clean bin
+    # labels, then materialise.
     period_freq = {
         "minute": "min",
         "hour": "h",
@@ -225,10 +208,8 @@ def _aggregate_by_time_pandas(
     s["__bin"] = s[timestamp_col].dt.to_period(period_freq).dt.to_timestamp()
 
     if target_type == "binary_classification":
-        # The prior `fillna(0) > 0` counted NaN rows as negatives, deflating
-        # the reported positive rate per bin. Drop NaN explicitly so the rate
-        # is the honest empirical positive fraction over non-missing rows;
-        # NaN fraction is surfaced separately via n_obs.
+        # The prior `fillna(0) > 0` counted NaN rows as negatives, deflating the reported positive rate per bin. Drop NaN explicitly so the rate is the honest empirical
+        # positive fraction over non-missing rows; NaN fraction is surfaced separately via n_obs.
         rate = s.groupby("__bin")[target_col].apply(lambda c: (c.dropna() > 0).mean() if c.notna().any() else float("nan"))
     else:
         rate = s.groupby("__bin")[target_col].mean()

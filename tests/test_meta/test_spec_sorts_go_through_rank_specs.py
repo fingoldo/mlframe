@@ -1,5 +1,4 @@
-"""Every keyed sort in composite discovery and the composite phases goes through ``rank_specs`` or is listed with why it
-does not order specs.
+"""Every keyed sort in composite discovery and the composite phases goes through ``rank_specs`` or is listed with why it does not order specs.
 
 ``rank_specs`` refuses to order scores of different units, splits or estimators, or a score measured for another transform:
 the defect class behind the cross-target budget sorting RMSE fractions against MI nats and the rerank mixing honest and CV

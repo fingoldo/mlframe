@@ -1,31 +1,24 @@
 """Ranking metrics for Learning-to-Rank target type.
 
-Per-query NDCG@k, MAP@k, MRR -- aggregated across queries via mean (queries
-with zero positive items are dropped from the mean, NaN-bound by the metric
-formula). Mirrors the upfront-filter pattern from
-``metrics.py::fast_aucs_per_group_optimized`` so degenerate single-item /
-single-class groups don't waste the inner loop.
+Per-query NDCG@k, MAP@k, MRR -- aggregated across queries via mean (queries with zero positive items are dropped from the mean, NaN-bound by the metric
+formula). Mirrors the upfront-filter pattern from ``metrics.py::fast_aucs_per_group_optimized`` so degenerate single-item / single-class groups don't waste the
+inner loop.
 
 Public API:
     - ``ndcg_at_k(y_true, y_score, group_ids, k=10)`` -- mean NDCG@k
     - ``map_at_k(y_true, y_score, group_ids, k=10)`` -- mean MAP@k
     - ``mrr(y_true, y_score, group_ids)`` -- mean reciprocal rank
-    - ``compute_ranking_summary(y_true, y_score, group_ids, eval_at)`` --
-      dict with NDCG/MAP/MRR for each k in ``eval_at``.
+    - ``compute_ranking_summary(y_true, y_score, group_ids, eval_at)`` -- dict with NDCG/MAP/MRR for each k in ``eval_at``.
 
 All metrics expect:
     - ``y_true`` : (N,) graded relevance (int >= 0) or binary (0/1)
     - ``y_score`` : (N,) per-row predicted score (higher = more relevant)
     - ``group_ids`` : (N,) per-row query identifier (any hashable, not necessarily contiguous)
 
-Gain formula choice (NDCG): this module uses the **exponential** gain
-``(2^rel - 1) / log2(pos + 2)`` (Burges 2005, used internally by
-LightGBM / CatBoost / XGBoost ``eval_metric='ndcg'``). sklearn's
-``ndcg_score`` uses **linear** gain ``rel / log2(pos + 2)`` instead.
-For binary ``y in {0, 1}`` the two formulas coincide (since
-``2^1 - 1 == 1``), so binary-relevance tests against sklearn match
-exactly. For graded relevance, results differ -- ours match what the
-GBDT ranker internals optimise for, which is the point of mlframe.
+Gain formula choice (NDCG): this module uses the **exponential** gain ``(2^rel - 1) / log2(pos + 2)`` (Burges 2005, used internally by LightGBM / CatBoost /
+XGBoost ``eval_metric='ndcg'``). sklearn's ``ndcg_score`` uses **linear** gain ``rel / log2(pos + 2)`` instead. For binary ``y in {0, 1}`` the two formulas
+coincide (since ``2^1 - 1 == 1``), so binary-relevance tests against sklearn match exactly. For graded relevance, results differ -- ours match what the GBDT
+ranker internals optimise for, which is the point of mlframe.
 
 Numba kernels follow ``mlframe.metrics.core::NUMBA_NJIT_PARAMS`` for cache
 consistency: ``fastmath=False, cache=True, nogil=True``.
@@ -56,11 +49,8 @@ NUMBA_NJIT_PARAMS = dict(fastmath=False, cache=True, nogil=True)
 def _dcg_at_k(rels_sorted_by_score: np.ndarray, k: int) -> float:
     """Discounted cumulative gain at k.
 
-    ``rels_sorted_by_score`` -- per-item relevance, ordered by predicted
-    score descending (so position 0 is the most-confident prediction).
-    Uses the standard ``(2^rel - 1) / log2(pos + 2)`` gain formula
-    (Burges et al. 2005), which subsumes binary relevance as the
-    ``2^1 - 1 = 1`` case.
+    ``rels_sorted_by_score`` -- per-item relevance, ordered by predicted score descending (so position 0 is the most-confident prediction). Uses the standard
+    ``(2^rel - 1) / log2(pos + 2)`` gain formula (Burges et al. 2005), which subsumes binary relevance as the ``2^1 - 1 = 1`` case.
 
     Stops at ``min(k, len)`` items.
     """
@@ -82,8 +72,7 @@ def _dcg_at_k(rels_sorted_by_score: np.ndarray, k: int) -> float:
 def _ndcg_one_query(y_true_q: np.ndarray, y_score_q: np.ndarray, k: int) -> float:
     """NDCG@k for a single query.
 
-    Returns NaN when the query has zero positive relevance (IDCG=0 is
-    undefined; downstream caller drops NaN before mean-aggregation).
+    Returns NaN when the query has zero positive relevance (IDCG=0 is undefined; downstream caller drops NaN before mean-aggregation).
     """
     n = y_true_q.shape[0]
     if n == 0:
@@ -91,11 +80,9 @@ def _ndcg_one_query(y_true_q: np.ndarray, y_score_q: np.ndarray, k: int) -> floa
     # Order by score descending. argsort -> ascending; flip for desc.
     order = np.argsort(-y_score_q, kind="mergesort")  # stable for tie-determinism
     rels_pred_order = y_true_q[order]
-    # Ideal: best possible ordering is true rels sorted descending.
-    # numba's @njit np.sort doesn't accept ``kind=`` (only np.argsort does)
+    # Ideal: best possible ordering is true rels sorted descending. numba's @njit np.sort doesn't accept ``kind=`` (only np.argsort does)
     # - the ``stable`` kwarg here broke compilation. Stable is irrelevant
-    # on np.sort's VALUES (all tied positions hold the same value); the
-    # determinism comes from argsort above, not from this np.sort.
+    # on np.sort's VALUES (all tied positions hold the same value); the determinism comes from argsort above, not from this np.sort.
     rels_ideal = -np.sort(-y_true_q)
     idcg = _dcg_at_k(rels_ideal, k)
     if idcg <= 0.0:
@@ -108,9 +95,8 @@ def _ndcg_one_query(y_true_q: np.ndarray, y_score_q: np.ndarray, k: int) -> floa
 def _map_one_query(y_true_q: np.ndarray, y_score_q: np.ndarray, k: int) -> float:
     """Mean Average Precision @ k for a single query.
 
-    Binary-relevance MAP: any ``y_true > 0`` is counted as relevant
-    (matches sklearn's ``average_precision_score`` interpretation when
-    relevance is graded). Returns NaN when no relevant items exist.
+    Binary-relevance MAP: any ``y_true > 0`` is counted as relevant (matches sklearn's ``average_precision_score`` interpretation when relevance is graded). Returns
+    NaN when no relevant items exist.
     """
     n = y_true_q.shape[0]
     if n == 0:
@@ -132,9 +118,8 @@ def _map_one_query(y_true_q: np.ndarray, y_score_q: np.ndarray, k: int) -> float
         if rels_pred_order[i] > 0:
             n_hits += 1
             sum_precisions += n_hits / (i + 1.0)
-    # Normalise by min(k, n_relevant_total) -- standard MAP@k convention
-    # (Manning & Raghavan IR textbook). When n_relevant_total < k the
-    # max attainable AP@k is 1.0; using min as denominator preserves that.
+    # Normalise by min(k, n_relevant_total) -- standard MAP@k convention (Manning & Raghavan IR textbook). When n_relevant_total < k the max attainable AP@k is 1.0;
+    # using min as denominator preserves that.
     denom = min(k, n_relevant_total)
     return sum_precisions / denom
 
@@ -143,8 +128,7 @@ def _map_one_query(y_true_q: np.ndarray, y_score_q: np.ndarray, k: int) -> float
 def _mrr_one_query(y_true_q: np.ndarray, y_score_q: np.ndarray) -> float:
     """Mean Reciprocal Rank for a single query.
 
-    Reciprocal of the rank (1-indexed) of the first relevant item in the
-    score-descending ordering. NaN when no relevant items.
+    Reciprocal of the rank (1-indexed) of the first relevant item in the score-descending ordering. NaN when no relevant items.
     """
     n = y_true_q.shape[0]
     if n == 0:
@@ -168,18 +152,13 @@ def _iter_group_slices(
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Sort by group_ids once, return (sorted_y_true, sorted_y_score, group_starts).
 
-    ``group_starts`` is an array of length ``n_unique_groups + 1`` such
-    that ``slice(group_starts[i], group_starts[i+1])`` indexes the i-th
-    group's rows. The last entry equals ``len(y_true)``.
+    ``group_starts`` is an array of length ``n_unique_groups + 1`` such that ``slice(group_starts[i], group_starts[i+1])`` indexes the i-th group's rows. The last
+    entry equals ``len(y_true)``.
 
-    A single sort + boundary-detection is O(N log N + N) -- much cheaper
-    than per-group ``y_true[group_ids == g]`` (which is O(N) per group,
-    O(N * n_groups) total).
+    A single sort + boundary-detection is O(N log N + N) -- much cheaper than per-group ``y_true[group_ids == g]`` (which is O(N) per group, O(N * n_groups) total).
     """
-    # ``group_ids=None`` means a single group spanning all rows. This mirrors the
-    # ``_ranking_extras`` family (dcg_at_k / expected_reciprocal_rank / ...), which
-    # also treats None as one group, so the two ranking-metric families share one
-    # contract instead of one accepting None and the other crashing on len(None).
+    # ``group_ids=None`` means a single group spanning all rows. This mirrors the ``_ranking_extras`` family (dcg_at_k / expected_reciprocal_rank / ...), which also
+    # treats None as one group, so the two ranking-metric families share one contract instead of one accepting None and the other crashing on len(None).
     if group_ids is None:
         yt = np.asarray(y_true, dtype=np.float64)
         ys = np.asarray(y_score, dtype=np.float64)
@@ -218,8 +197,7 @@ def ndcg_at_k(
 ) -> float:
     """Mean NDCG@k across queries.
 
-    Returns NaN if every query is degenerate (zero positives or empty).
-    Otherwise returns the mean NDCG@k over queries with IDCG > 0.
+    Returns NaN if every query is degenerate (zero positives or empty). Otherwise returns the mean NDCG@k over queries with IDCG > 0.
 
     Tied scores are ranked by input row order (stable sort), so with ties the value depends on how rows are ordered inside a query;
     shuffle rows within queries first when the input order can correlate with relevance.
@@ -230,8 +208,7 @@ def ndcg_at_k(
     n_groups = len(group_starts) - 1
     if n_groups == 0:
         return float("nan")
-    # One batched prange kernel dispatch instead of n_groups Python->numba
-    # transitions (matches the _ranking_extras / compute_ranking_summary form).
+    # One batched prange kernel dispatch instead of n_groups Python->numba transitions (matches the _ranking_extras / compute_ranking_summary form).
     vals = _per_query_ndcg_kernel(sorted_y_true, sorted_y_score, group_starts, k)
     return _nan_mean(vals)
 
@@ -260,8 +237,7 @@ def mrr(
 ) -> float:
     """Mean Reciprocal Rank across queries.
 
-    Computed client-side because XGBoost has no native MRR -- exposing
-    it here means the CB / XGB / LGB suite can report MRR uniformly.
+    Computed client-side because XGBoost has no native MRR -- exposing it here means the CB / XGB / LGB suite can report MRR uniformly.
     """
     sorted_y_true, sorted_y_score, group_starts = _iter_group_slices(y_true, y_score, group_ids)
     n_groups = len(group_starts) - 1
@@ -341,12 +317,10 @@ def _summary_batched_kernel(
     group_starts: np.ndarray,
     eval_ks: np.ndarray,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, int]:
-    """One-shot per-group pass: NDCG@k, MAP@k for every k in ``eval_ks``,
-    plus k-free MRR, accumulated across all groups in a single numba
-    kernel.
+    """One-shot per-group pass: NDCG@k, MAP@k for every k in ``eval_ks``, plus k-free MRR, accumulated across all groups in a single numba kernel.
 
     Args:
-        sorted_y_true: relevance labels, rows grouped by query and sorted by descending score within each group.
+        sorted_y_true: relevance labels, rows grouped contiguously by query id only (the within-group score order is established inside the kernel).
         sorted_y_score: scores aligned with ``sorted_y_true``.
         group_starts: start offset of each group in the sorted arrays, followed by the total length.
         eval_ks: cutoffs k at which NDCG@k and MAP@k are computed.
@@ -362,11 +336,8 @@ def _summary_batched_kernel(
     Caller divides sums by counts to get means.
 
     Rationale: the previous compute_ranking_summary called the per-query
-    numba kernels 7 * n_groups times (NDCG@1/5/10 + MAP@1/5/10 + MRR).
-    On 1M-row LTR with 333k groups that's 2.33M Python->numba dispatch
-    transitions per call -- ~6 s wall time on c0001's profile. This
-    single-kernel form does the same work in one entry-and-exit.
-    Inner per-query logic is bit-exact equivalent to
+    numba kernels 7 * n_groups times (NDCG@1/5/10 + MAP@1/5/10 + MRR). On 1M-row LTR with 333k groups that's 2.33M Python->numba dispatch transitions per call -- ~6
+    s wall time on c0001's profile. This single-kernel form does the same work in one entry-and-exit. Inner per-query logic is bit-exact equivalent to
     ``_ndcg_one_query`` / ``_map_one_query`` / ``_mrr_one_query``.
     """
     n_groups = len(group_starts) - 1
@@ -500,10 +471,8 @@ def _per_query_map_kernel(
 ) -> np.ndarray:
     """Per-group MAP@k over the sorted-groups layout from ``_iter_group_slices``.
 
-    Returns an (n_groups,) float64 array; NaN marks degenerate groups (empty or
-    no relevant item). One batched dispatch replaces n_groups Python->numba
-    transitions; each prange iteration writes only its own slot so the parallel
-    pass is race-free. Inner per-query logic is bit-exact to ``_map_one_query``.
+    Returns an (n_groups,) float64 array; NaN marks degenerate groups (empty or no relevant item). One batched dispatch replaces n_groups Python->numba transitions;
+    each prange iteration writes only its own slot so the parallel pass is race-free. Inner per-query logic is bit-exact to ``_map_one_query``.
     """
     n_groups = len(group_starts) - 1
     out = np.full(n_groups, np.nan, dtype=np.float64)
@@ -517,14 +486,11 @@ def _per_query_map_kernel(
 
 @numba.njit(**NUMBA_NJIT_PARAMS)
 def _nan_mean_seq(vals: np.ndarray) -> float:
-    """NaN-aware mean BIT-IDENTICAL to the prior per-group Python reduction
-    ``accum=0.0; for v in vals: if not isnan(v): accum+=v; n_valid+=1``.
+    """NaN-aware mean BIT-IDENTICAL to the prior per-group Python reduction ``accum=0.0; for v in vals: if not isnan(v): accum+=v; n_valid+=1``.
 
-    Uses the SAME sequential ascending-index ``+=`` accumulation as the old
-    loop (NOT ``np.sum``'s pairwise reduction), so the float64 summation order
-    matches exactly -- the public metric stays byte-for-byte unchanged while
-    the per-group dispatch collapses into one batched kernel. Returns NaN when
-    every entry is NaN."""
+    Uses the SAME sequential ascending-index ``+=`` accumulation as the old loop (NOT ``np.sum``'s pairwise reduction), so the float64 summation order matches
+    exactly -- the public metric stays byte-for-byte unchanged while the per-group dispatch collapses into one batched kernel. Returns NaN when every entry is
+    NaN."""
     accum = 0.0
     n_valid = 0
     for i in range(vals.shape[0]):
@@ -550,12 +516,9 @@ def compute_ranking_summary(
 ) -> Dict[str, float]:
     """Convenience: NDCG@k / MAP@k for each k in ``eval_at`` plus MRR.
 
-    Returned dict keys: ``ndcg@1``, ``ndcg@5``, ``ndcg@10``, ``map@1``,
-    ``map@5``, ``map@10``, ``mrr``. Single sort by group_ids reused for
-    all metrics; one batched numba kernel handles all per-group work in
-    a single dispatch (vs the prior form's 7 * n_groups Python->numba
-    transitions, which dominated wall-time on n_groups >= 10k LTR
-    inputs -- c0001's profile attributed 6 s to this on 333k groups).
+    Returned dict keys: ``ndcg@1``, ``ndcg@5``, ``ndcg@10``, ``map@1``, ``map@5``, ``map@10``, ``mrr``. Single sort by group_ids reused for all metrics; one batched
+    numba kernel handles all per-group work in a single dispatch (vs the prior form's 7 * n_groups Python->numba transitions, which dominated wall-time on n_groups
+    >= 10k LTR inputs -- c0001's profile attributed 6 s to this on 333k groups).
     """
     bad_ks = [int(k) for k in eval_at if k <= 0]
     if bad_ks:

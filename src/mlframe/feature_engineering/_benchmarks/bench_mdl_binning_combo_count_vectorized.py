@@ -1,12 +1,10 @@
 """Bench: MDL-binning pairwise combo-count — vectorised np.unique+searchsorted vs Counter.get() loop.
 
-The OLD path built a ``collections.Counter`` over the train bin-combo codes and then ran a
-per-query-row Python list comprehension ``[counts.get(int(c), 0) for c in query_combo]`` plus a
-``len(set(query_combo))`` pass. Both scale linearly in the number of query rows in pure Python.
+The OLD path built a ``collections.Counter`` over the train bin-combo codes and then ran a per-query-row Python list comprehension ``[counts.get(int(c), 0) for
+c in query_combo]`` plus a ``len(set(query_combo))`` pass. Both scale linearly in the number of query rows in pure Python.
 
-The NEW path uses ``np.unique(train_combo, return_counts=True)`` + ``np.searchsorted`` to look up
-every query row's count in one vectorised C call. Counts are integers, so the result is
-bit-identical to the dict path (verified here and in the regression test).
+The NEW path uses ``np.unique(train_combo, return_counts=True)`` + ``np.searchsorted`` to look up every query row's count in one vectorised C call. Counts are
+integers, so the result is bit-identical to the dict path (verified here and in the regression test).
 
 Run:
     CUDA_VISIBLE_DEVICES="" python bench_mdl_binning_combo_count_vectorized.py

@@ -1,13 +1,10 @@
-"""Integer-lattice & pairwise-modular FE replay must NOT emit INT64_MIN garbage for non-finite operands
-(target-leakage / replay audit, 2026-06-13).
+"""Integer-lattice & pairwise-modular FE replay must NOT emit INT64_MIN garbage for non-finite operands (target-leakage / replay audit, 2026-06-13).
 
-Both generators ship default-ON and claim "pure integer arithmetic on X, train/test bit-identical". The
-eligibility scan guarantees finite integer-valued operands at FIT, but the apply path cast operands to
-int64 with no re-check: a drifted/test frame carrying NaN or inf in a source column that was
-integer-valued on train casts to INT64_MIN (np.asarray(nan).astype(int64) == -9223372036854775808), which
-gcd/lcm/bitwise_and/mod turn into a WRONG, NON-NaN value -- silent garbage indistinguishable downstream
-from a genuine feature value. The fix NaN-outs rows where any operand is non-finite (the feature is
-undefined there) while leaving clean rows byte-identical.
+Both generators ship default-ON and claim "pure integer arithmetic on X, train/test bit-identical". The eligibility scan guarantees finite integer-valued
+operands at FIT, but the apply path cast operands to int64 with no re-check: a drifted/test frame carrying NaN or inf in a source column that was integer-valued
+on train casts to INT64_MIN (np.asarray(nan).astype(int64) == -9223372036854775808), which gcd/lcm/bitwise_and/mod turn into a WRONG, NON-NaN value -- silent
+garbage indistinguishable downstream from a genuine feature value. The fix NaN-outs rows where any operand is non-finite (the feature is undefined there) while
+leaving clean rows byte-identical.
 
 These tests pin: (1) a non-finite operand -> NaN output, never the INT64_MIN-derived garbage, and (2)
 clean rows are byte-identical whether or not other rows are non-finite (the mask does not perturb them).

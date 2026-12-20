@@ -1,11 +1,9 @@
 """``max_total_composite_targets`` caps composite targets ACROSS the whole run, not per base target.
 
-Pre-fix, discovery wrote every accepted spec straight into ``target_by_type`` inside the per-target
-loop with no overall ceiling -- a production run with 5 heavy-tailed base targets accepted ~10 specs
-from EACH, landing 47 composite targets in one suite (each trained cb+xgb+lgb with the full post-fit
-diagnostics suite). The cap is applied globally, AFTER every base target's own discovery has run, by
-sorting all accepted specs by their honest-holdout OOS RMSE gain (relative to the raw-y baseline) and
-keeping the best-scoring ones -- so a strong target isn't starved by an equal per-target share.
+Pre-fix, discovery wrote every accepted spec straight into ``target_by_type`` inside the per-target loop with no overall ceiling -- a production run with 5
+heavy-tailed base targets accepted ~10 specs from EACH, landing 47 composite targets in one suite (each trained cb+xgb+lgb with the full post-fit diagnostics
+suite). The cap is applied globally, AFTER every base target's own discovery has run, by sorting all accepted specs by their honest-holdout OOS RMSE gain
+(relative to the raw-y baseline) and keeping the best-scoring ones -- so a strong target isn't starved by an equal per-target share.
 """
 
 from __future__ import annotations
@@ -105,11 +103,10 @@ class TestGlobalCompositeCap:
         """A cap smaller than the total discovered across BOTH targets must still leave target_by_type
         with exactly the capped count -- not the capped count PER target (which would be 2x too many)."""
         feats_df, targets = _synthetic_two_targets()
-        # This test isolates the global CAP. The fixture's discovered gains are noise-level (relative honest gains
-        # of +0.6%..+1.4%, each about a quarter of its own paired standard error on this small synthetic), so the
-        # noise-aware ship floor -- tested in test_discovery_gates_audit_2026_09_20.py -- would drop every one of them
-        # before the cap could act. min_honest_gain_z=0 keeps that orthogonal gate out of the way; the constant
-        # min_honest_gain_to_train floor still applies, and the production default stays 2.
+        # This test isolates the global CAP. The fixture's discovered gains are noise-level (relative honest gains of +0.6%..+1.4%, each about a quarter of its own paired
+        # standard error on this small synthetic), so the noise-aware ship floor -- tested in test_discovery_gates_audit_2026_09_20.py -- would drop every one of them
+        # before the cap could act. min_honest_gain_z=0 keeps that orthogonal gate out of the way; the constant min_honest_gain_to_train floor still applies, and the
+        # production default stays 2.
         cfg_uncapped = CompositeTargetDiscoveryConfig(enabled=True, max_total_composite_targets=None, min_honest_gain_z=0.0)
         _, metadata_uncapped = _run(cfg_uncapped, targets, feats_df)
         n_discovered = sum(len(v) for tt_specs in metadata_uncapped["composite_target_specs"].values() for v in tt_specs.values())
@@ -125,9 +122,8 @@ class TestGlobalCompositeCap:
         assert "global cap" in text
 
     def test_cap_keeps_the_best_scoring_spec_not_an_arbitrary_one(self):
-        """With cap=1 and two targets of very different noise (hence very different honest RMSE gain),
-        the kept spec must come from the CLEANER (higher-gain) target, not whichever discovery visited
-        first -- proving the selection is by score, not by processing order."""
+        """With cap=1 and two targets of very different noise (hence very different honest RMSE gain), the kept spec must come from the CLEANER (higher-gain) target, not
+        whichever discovery visited first -- proving the selection is by score, not by processing order."""
         rng = np.random.default_rng(1)
         n = 1500
         base_clean = rng.normal(loc=10.0, scale=3.0, size=n)

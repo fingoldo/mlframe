@@ -1,11 +1,9 @@
 """sklearn-contract regression for ``_QuantileForestAdapter``.
 
-The adapter previously delegated ``get_params``/``set_params`` to ``self.model``,
-so it exposed the inner forest's params (``n_estimators`` ...) instead of its own
-``model`` arg. ``sklearn.clone`` then reconstructed it as
-``_QuantileForestAdapter(n_estimators=..., bootstrap=...)`` and raised ``TypeError``
-because ``__init__`` only accepts ``model`` -- breaking any Pipeline / cross_val /
-GridSearch that cloned a fitted ``CompositeQRFEstimator`` with a quantile-forest backend.
+The adapter previously delegated ``get_params``/``set_params`` to ``self.model``, so it exposed the inner forest's params (``n_estimators`` ...) instead of its
+own ``model`` arg. ``sklearn.clone`` then reconstructed it as ``_QuantileForestAdapter(n_estimators=..., bootstrap=...)`` and raised ``TypeError`` because
+``__init__`` only accepts ``model`` -- breaking any Pipeline / cross_val / GridSearch that cloned a fitted ``CompositeQRFEstimator`` with a quantile-forest
+backend.
 """
 
 from sklearn import clone

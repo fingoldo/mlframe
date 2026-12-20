@@ -32,11 +32,9 @@ def _make_boruta(**kw):
 
 
 def _orchestrate_with_stub(self, X, y, accepted_for, base_seed=0):
-    """Run the real ``_fit_with_subsample_stability`` but with each sub-fit replaced by a stub that
-    sets ``accepted`` from ``accepted_for(k, sub)``. ``k`` is derived from the sub's random_state
-    (the orchestrator sets it to base_seed+1+k), so the mapping is order-independent and correct even
-    if the orchestrator runs the sub-fits concurrently (joblib threading backend). Returns the
-    populated ``self`` plus the list of per-sub-fit observations.
+    """Run the real ``_fit_with_subsample_stability`` but with each sub-fit replaced by a stub that sets ``accepted`` from ``accepted_for(k, sub)``. ``k`` is derived
+    from the sub's random_state (the orchestrator sets it to base_seed+1+k), so the mapping is order-independent and correct even if the orchestrator runs the
+    sub-fits concurrently (joblib threading backend). Returns the populated ``self`` plus the list of per-sub-fit observations.
     """
     from mlframe.feature_selection.boruta_shap import _fit_explain as mod
     from mlframe.feature_selection.boruta_shap import BorutaShap
