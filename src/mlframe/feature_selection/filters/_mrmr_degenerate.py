@@ -345,10 +345,11 @@ def _gram_and_good_host(X: Any, names: list, n_rows: int) -> "tuple[np.ndarray, 
     """``(correlation matrix, well-defined flags)`` of the columns ``names`` from the row-major host matrix."""
     dt = np.dtype(_crit_np_dtype())
     cols = [np.asarray(_column_values(X, name)) for name in names]
-    if cols and all(c.dtype == dt and c.ndim == 1 for c in cols):
+    if cols and all(c.ndim == 1 and c.dtype.kind in "fiub" for c in cols):
         from ._fast_host_ops import rows_of_columns
 
-        M = rows_of_columns(cols)  # views of one row-major frame matrix: tiled transpose (100000 x 1000 float32: 1.5 s per-column copy)
+        # views of one row-major frame matrix: tiled transpose, cast to the float dtype as copied (100000 x 1000 float32: 1.5 s per-column copy)
+        M = rows_of_columns(cols, dtype=dt)
     else:
         M = np.empty((len(names), n_rows), dtype=dt)
         for k, c in enumerate(cols):

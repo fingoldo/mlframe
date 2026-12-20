@@ -182,11 +182,12 @@ def _adjacent_rows(arrs: "list[np.ndarray]", target: np.dtype) -> "np.ndarray | 
 def _host_group(cols: list, group: list, target: np.dtype) -> np.ndarray:
     """The host ``(len(group), n)`` staging block of the columns ``group`` in ``target``: adjacent rows of one matrix as they are, columns of a row-major matrix by the tiled transpose, else a stack."""
     host = _adjacent_rows([cols[j] for j in group], target)
-    if host is None and all(cols[j].dtype == target for j in group):
-        # columns of one row-major frame matrix go by the tiled transpose: np.stack of the strided views read a cache line per element (295 ms a group of a 100000 x 1000 fit)
+    if host is None and (target.kind == "f" or all(cols[j].dtype == target for j in group)):
+        # columns of one row-major frame matrix go by the tiled transpose, cast to a float target as they are copied: np.stack of the strided views read a cache line per
+        # element (295 ms a group of a 100000 x 1000 fit), and a float64 frame cast to float32 column by column first took 0.41 s more there
         from ._fast_host_ops import rows_of_columns
 
-        host = rows_of_columns([cols[j] for j in group])
+        host = rows_of_columns([cols[j] for j in group], dtype=target)
     if host is None:
         host = np.stack([cols[j].astype(target, copy=False) for j in group])
     return host

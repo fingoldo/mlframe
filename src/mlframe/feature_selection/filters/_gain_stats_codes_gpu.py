@@ -23,6 +23,7 @@ import numpy as np
 from mlframe._finite import all_finite
 from mlframe.utils.array_shape import length_of
 
+from ._fast_host_ops import rows_of_columns
 from ._fe_gain_stats import plugin_mi_of_codes, quantile_codes
 from ._kernel_types import render
 from ._ktc_fallback import host_device_sweep, rows_fallback
@@ -153,7 +154,7 @@ def quantile_codes_columns_device(cols: Sequence[np.ndarray], bins: Any) -> Opti
             return None
         dtypes = {np.asarray(c).dtype for c in cols}
         work = np.float32 if dtypes == {np.dtype(np.float32)} else np.float64  # Intentional float64: any other mix is binned in double, as numpy would compare it
-        x = np.ascontiguousarray(np.stack([np.asarray(c, dtype=work) for c in cols]))
+        x = rows_of_columns([np.asarray(c) for c in cols], dtype=work)  # strided frame columns cast in the tiled transpose, not one cache line an element
         finite_cols = np.isfinite(x).all(axis=1)
         outs = [np.empty((k, n), dtype=np.int64) for _ in bin_list]
         for j in np.flatnonzero(~finite_cols):
@@ -211,7 +212,7 @@ def main_effect_z_device(cols: Sequence[np.ndarray], bins: int, t: np.ndarray, e
             return None
         dtypes = {np.asarray(c).dtype for c in cols}
         work = np.float32 if dtypes == {np.dtype(np.float32)} else np.float64  # Intentional float64: any other mix is binned in double, as numpy would compare it
-        x = np.ascontiguousarray(np.stack([np.asarray(c, dtype=work) for c in cols]))
+        x = rows_of_columns([np.asarray(c) for c in cols], dtype=work)  # strided frame columns cast in the tiled transpose, not one cache line an element
         if not all_finite(x):
             return None
         t_dev = cp.asarray(np.asarray(t, dtype=np.float64))  # Intentional float64: target labels kept exact
@@ -267,7 +268,7 @@ def plugin_mi_columns_device(cols: Sequence[np.ndarray], bins: int, y_codes: np.
             return None
         dtypes = {np.asarray(c).dtype for c in cols}
         work = np.float32 if dtypes == {np.dtype(np.float32)} else np.float64  # Intentional float64: any other mix is binned in double, as numpy would compare it
-        x = np.ascontiguousarray(np.stack([np.asarray(c, dtype=work) for c in cols]))
+        x = rows_of_columns([np.asarray(c) for c in cols], dtype=work)  # strided frame columns cast in the tiled transpose, not one cache line an element
         if not all_finite(x):
             return None
         y_dev = cp.asarray(np.asarray(y_codes, dtype=np.int64))

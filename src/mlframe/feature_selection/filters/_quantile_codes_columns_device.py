@@ -105,7 +105,8 @@ def _uploaded_rows(cp: Any, X: Any, names: list, n: int) -> Any:
 
     if not fe_gpu_has_vram_cushion(len(names) * int(n) * (4 + 8 + 1), sizing=True):  # the rows, the int64 codes and their byte copy
         return None
-    host = rows_of_columns([np.asarray(fe_column_values(X, c), dtype=np.float32) for c in names])
+    # cast in the tiled transpose: no strided float32 copy of each column
+    host = rows_of_columns([np.asarray(fe_column_values(X, c)) for c in names], dtype=np.float32)
     return cp.asarray(host)
 
 

@@ -292,24 +292,29 @@ def more_distinct_than(a: np.ndarray, cap: int) -> "bool | None":
     return bool(_more_distinct_than_njit(a.view(np.uint8) if a.dtype.kind == "b" else a, int(cap)))
 
 
-def rows_of_columns(columns: "list[np.ndarray]", out: "np.ndarray | None" = None) -> np.ndarray:
+def rows_of_columns(columns: "list[np.ndarray]", out: "np.ndarray | None" = None, dtype: Any = None) -> np.ndarray:
     """The equal-length 1-D ``columns`` as the rows of one C-contiguous ``(k, n)`` array (``np.stack(columns)``). Columns that are views of one C-contiguous ``(n, K)`` frame matrix (a frame built from
     a 2-D array, ``K * itemsize`` bytes apart) are copied by the tiled transpose, a cache line shared by 16 neighbouring columns instead of one used per element (500000 x 1000: 9 s for ``np.stack``
     of the strided columns, 0.6 s tiled); the other columns are copied one by one. Same values and dtype as ``np.stack``.
 
     ``out``: a C-contiguous ``(k, n)`` array of the result dtype to fill and return instead of a new one. A caller that walks a wide frame in chunks reuses one: a fresh chunk is first-touch memory,
-    and on Windows those page faults cost as much as the transpose (4000 columns of 100000 float32 rows in 64-column chunks: 0.63 s fresh, 0.29 s into one buffer)."""
+    and on Windows those page faults cost as much as the transpose (4000 columns of 100000 float32 rows in 64-column chunks: 0.63 s fresh, 0.29 s into one buffer).
+
+    ``dtype``: the result dtype instead of ``np.result_type`` of the columns, each column cast as ``np.asarray(c, dtype)`` casts it. A float result takes the strided views of a
+    numeric frame matrix through the tiled transpose, cast as they are copied: casting each strided column first read a cache line per element (1000 double columns of a
+    100000-row frame to float32: 0.41 s of ``astype`` and ``np.stack`` in the degenerate-column audit)."""
     columns = [np.asarray(c) for c in columns]
     k = len(columns)
     if k == 0:
         return np.stack(columns)  # numpy's own error for an empty list
-    dt = np.result_type(*columns)
+    dt = np.result_type(*columns) if dtype is None else np.dtype(dtype)
+    cast_ok = dt.kind == "f"  # the kernels cast a numeric element on assignment exactly as numpy does into a float
     n = int(columns[0].shape[0])
     if out is None or out.shape != (k, n) or out.dtype != dt or not out.flags.c_contiguous:
         out = np.empty((k, n), dtype=dt)
     groups: dict = {}
     for j, c in enumerate(columns):
-        w = _column_in_matrix(c) if c.dtype == dt and c.ndim == 1 else None
+        w = _column_in_matrix(c) if c.ndim == 1 and (c.dtype == dt or (cast_ok and c.dtype.kind in "fiu")) else None
         if w is None:
             out[j] = c
         else:

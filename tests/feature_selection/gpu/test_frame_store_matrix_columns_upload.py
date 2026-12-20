@@ -25,10 +25,10 @@ def _spy(monkeypatch) -> list:
     seen: list = []
     real = _fast_host_ops.rows_of_columns
 
-    def spy(columns):
+    def spy(columns, out=None, dtype=None):
         """Record, then gather as production does."""
         seen.append(len(columns))
-        return real(columns)
+        return real(columns, out=out, dtype=dtype)
 
     monkeypatch.setattr(_fast_host_ops, "rows_of_columns", spy)
     return seen
@@ -47,13 +47,13 @@ def test_matrix_columns_go_through_the_tiled_transpose(monkeypatch, dtype):
         assert np.array_equal(cp.asnumpy(g), c)
 
 
-def test_columns_cast_on_upload_keep_the_stack(monkeypatch):
-    """A requested dtype other than the columns' own is cast by the stack path, as before."""
+def test_columns_cast_on_upload_go_through_the_tiled_transpose(monkeypatch):
+    """A float dtype other than the columns' own is cast inside the tiled transpose (``rows_of_columns(..., dtype=)``), not by a strided cast of each column and a stack."""
     seen = _spy(monkeypatch)
     m = np.random.default_rng(1).standard_normal((3_000, 12))
     cols = [m[:, j] for j in range(0, 12, 2)]
     got = store.frame_columns(cols, np.float32)
     assert got is not None and len(got) == len(cols)
-    assert not seen
+    assert seen and sum(seen) == len(cols)
     for c, g in zip(cols, got):
         assert np.array_equal(cp.asnumpy(g), c.astype(np.float32))

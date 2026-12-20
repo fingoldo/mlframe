@@ -92,7 +92,8 @@ def _su_codes_of_finite_columns(columns: list, n_bins: int) -> list:
     block = max(1, (128 << 20) // (np.dtype(_crit_np_dtype()).itemsize * max(n, 1)))
     for j0 in range(0, len(columns), block):
         part = columns[j0 : j0 + block]
-        v = rows_of_columns([np.asarray(c, dtype=_crit_np_dtype()) for c in part])  # strided frame columns by the tiled transpose, not one cache line an element
+        # strided frame columns cast in the tiled transpose, not one cache line an element
+        v = rows_of_columns([np.asarray(c) for c in part], dtype=_crit_np_dtype())
         ok = np.isfinite(v).all(axis=1)
         if not ok.any():
             continue
@@ -116,7 +117,8 @@ def _su_codes_into(columns: list, n_bins: int, factors_data: np.ndarray, nbins: 
     from .discretization import quantile_bin_block_fast as quantile_bin_block
 
     n = int(columns[0].shape[0])
-    v = rows_of_columns([np.asarray(c, dtype=_crit_np_dtype()) for c in columns])  # strided frame columns by the tiled transpose (10.6 s of np.stack at 500000 x 1000)
+    # strided frame columns cast in the tiled transpose (10.6 s of np.stack at 500000 x 1000)
+    v = rows_of_columns([np.asarray(c) for c in columns], dtype=_crit_np_dtype())
     ok = np.flatnonzero(np.isfinite(v).all(axis=1))
     if ok.size:
         codes = np.empty((ok.size, n), dtype=np.int16)
