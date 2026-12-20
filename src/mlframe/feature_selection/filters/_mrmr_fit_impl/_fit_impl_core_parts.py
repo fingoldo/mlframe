@@ -570,6 +570,11 @@ def _fit_impl_part2(
     y: pd.DataFrame | pd.Series | np.ndarray, self: Any, X: pd.DataFrame | np.ndarray, groups: pd.Series | np.ndarray, fe: Any, recipes: Any,
 ) -> tuple[Any, ...]:
     """Extracted block of ``_fit_impl`` (part 2); returns the names the caller still uses."""
+    from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_stages._inputs import _with_object_column_index
+
+    # the column labels in an object index from the start of the fit: an arrow string index (pandas 3's default) yields each label through pyarrow, and the signature, fingerprint,
+    # validation and finite passes that run before ``_prepare_input_frame`` walked it 18 times (0.43 s at 10000 columns)
+    X = _with_object_column_index(X)
     # include_numeric NaN guard: snapshot raw NaN/inf-bearing NUMERIC columns at the VERY START of fit, before _validate_inputs / categorize / any GPU-discretisation
     # path can impute X. include_numeric must skip a column the user supplied with NaN - its quantile-edge transform replay has no NaN bin, so a NaN test value would
     # silently clip to the top bin (train/serve skew). Captured here so a downstream in-place impute (e.g. the GPU categorize path that is active when the harness

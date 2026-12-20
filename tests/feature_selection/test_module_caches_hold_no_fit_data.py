@@ -31,6 +31,7 @@ CACHES = [
     ("mlframe.feature_selection.filters._fe_batched_mi_mm_values", "_COL_MINMAX_KERNELS"),
     ("mlframe.feature_selection.filters._fe_batched_mi_mm_values", "_MM_NEK_TILE_KERNELS"),
     ("mlframe.feature_selection.filters._fe_batched_qbin", "_QBIN_CODERS"),
+    ("mlframe.feature_selection.filters._fe_frame_device_store", "_MIRRORS"),
     ("mlframe.feature_selection.filters._fe_frame_ops", "_FRAME_TOKENS"),
     ("mlframe.feature_selection.filters._fe_resident_operands", "_CODE_OPERAND_MEMO"),
     ("mlframe.feature_selection.filters._fe_resident_operands", "_COLUMN_MI"),

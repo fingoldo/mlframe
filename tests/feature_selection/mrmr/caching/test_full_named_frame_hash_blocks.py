@@ -35,15 +35,39 @@ def test_digest_changes_with_a_value():
 
 
 def _reference_digest(views: list) -> str:
-    """The column-by-column digest the chunked hash must reproduce: each column's contiguous bytes, then its name, dtype and shape (and categories)."""
+    """The column-by-column digest the chunked hash must reproduce: each column's digest of its contiguous bytes, then its name, dtype code and shape (and categories)."""
     h = fp.new_content_hasher()
     for name, vals, categories in views:
         vals = np.ascontiguousarray(vals)
-        h.update(vals.data)
-        h.update(f"|{name}|{vals.dtype}|{vals.shape}".encode())
+        col = fp.new_content_hasher()
+        col.update(vals.data)
+        h.update(col.digest())
+        h.update(f"|{name}|{vals.dtype.str}|{vals.shape}".encode())
         if categories is not None:
             h.update(repr(categories).encode("utf-8"))
     return h.hexdigest()
+
+
+def test_separate_columns_are_digested_on_the_hash_threads(monkeypatch):
+    """A frame of separate contiguous columns (no transpose) has its column digests made on the hash pool's threads, and the digest is the column-by-column one."""
+    import threading
+
+    rng = np.random.default_rng(4)
+    views = [(f"s{j}", rng.standard_normal(2000).astype(np.float32), None) for j in range(150)]
+    views.append(("cat", np.arange(2000, dtype=np.int8), ["a", "b"]))
+    threads = set()
+    real = fp._column_digests
+
+    def spy(arrs):
+        """Record the thread that digests a slice."""
+        threads.add(threading.current_thread().name)
+        return real(arrs)
+
+    monkeypatch.setattr(fp, "_column_digests", spy)
+    h = fp.new_content_hasher()
+    fp._hash_column_views(h, views)
+    assert h.hexdigest() == _reference_digest(views)
+    assert threads and all(t.startswith("mlframe-hash") for t in threads)
 
 
 def test_the_pipelined_chunks_give_the_column_by_column_digest(monkeypatch):

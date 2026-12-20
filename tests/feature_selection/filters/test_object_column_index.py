@@ -54,3 +54,24 @@ def test_the_selection_and_names_match_the_arrow_indexed_fit(monkeypatch: pytest
     assert list(a.get_feature_names_out()) == list(b.get_feature_names_out())
     assert list(a.feature_names_in_) == list(X.columns)
     np.testing.assert_array_equal(a.transform(X).to_numpy(), b.transform(X).to_numpy())
+
+
+def test_the_signature_stage_already_reads_an_object_index(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fit signature (hashes and fingerprints, before ``_prepare_input_frame``) is computed on the object-index working frame, not on the caller's arrow-indexed one."""
+    from mlframe.feature_selection.filters._mrmr_fit_impl._fit_impl_stages import _fit_cache
+    from mlframe.feature_selection.filters.mrmr import MRMR
+
+    X, y = _frame(n=600, k=6)
+    seen = []
+    orig = _fit_cache._fit_signature
+
+    def _spy(self, y_, X_, groups):
+        """Record the label dtype the signature reads."""
+        seen.append(X_.columns.dtype)
+        return orig(self, y_, X_, groups)
+
+    monkeypatch.setattr(_fit_cache, "_fit_signature", _spy)
+    MRMR._FIT_CACHE.clear()
+    MRMR(verbose=0, random_seed=0, n_jobs=1, fe_max_steps=0).fit(X, y)
+    assert seen and seen[0] == np.dtype(object)
+    assert X.columns.dtype != object  # the caller's frame keeps its index

@@ -70,7 +70,7 @@ def _discretize_input_dtype():
 from collections import OrderedDict as _OrderedDict
 from mlframe._array_buffer import array_buffer
 from mlframe.feature_selection.filters._fe_family_timing import fe_family_timer, fe_timed
-from mlframe.feature_selection.filters._fe_frame_device_store import register_matrix
+from mlframe.feature_selection.filters._fe_frame_device_store import forget_rows_mirror, register_matrix
 
 _NUMERIC_CODE_CACHE: "_OrderedDict[bytes, np.ndarray]" = _OrderedDict()
 # Total bytes of cached column-code arrays to retain (column codes are n_rows*dtype; gate so a 100GB-frame
@@ -699,6 +699,16 @@ def _numeric_block(df: Any, cols: list, is_polars: bool, dt: Any, stacked: "np.n
     return np.asarray(df[cols].to_numpy(dtype=dt, na_value=np.nan))
 
 
+def _block_has_nan(arr: np.ndarray, nan_of: dict) -> bool:
+    """Whether the numeric block ``arr`` holds a NaN: the flag the stacking worker recorded in ``nan_of`` for this very block, else a scan. A block with a NaN loses its device copy (the
+    missing-value fill changes the host block, so the copy is no longer the block)."""
+    known = nan_of.pop(id(arr), None)
+    any_nan = known[1] if known is not None and known[0]() is arr else _array_has_nan(arr)
+    if any_nan:
+        forget_rows_mirror(arr)
+    return bool(any_nan)
+
+
 def categorize_dataset(
     df: pd.DataFrame | pl.DataFrame | pl.LazyFrame,
     method: str = "quantile",
@@ -740,14 +750,32 @@ def categorize_dataset(
     _dt = _discretize_input_dtype()
     with fe_family_timer("stage:categorize_exact_integer_scan"):
         df, _dt = _exact_integer_columns(df, numerical_cols, _dt, _is_polars)
+    from ._rows_ahead import rows_ahead_chosen, rows_ahead_plan
+
+    _ahead, _alloc = rows_ahead_plan(binning, cache_dir, _dt, y_for_strategy)  # the block's edges may run on the device: send it there from the stacking worker
+    _nan_of: dict = {}  # id(stacked block) -> (weak reference to it, whether it holds a NaN): the scan made on the stacking worker
+
     def _stack_of(cols: list) -> "np.ndarray | None":
-        """The float copy ``_codes_of`` makes of a pandas block of more than 8 columns (``None`` for other frames and narrow blocks, which ``_codes_of`` reads itself)."""
+        """The float copy ``_codes_of`` makes of a pandas block of more than 8 columns (``None`` for other frames and narrow blocks, which ``_codes_of`` reads itself), with its NaN scan and,
+        when the device edge search takes the block, its device copy (``_rows_ahead``)."""
         if _is_polars or len(cols) <= 8:
             return None
+        import weakref
+
         from .._fast_host_ops import rows_of_columns
 
         with fe_family_timer("stage:categorize_stack_columns"):
-            return rows_of_columns([_column_as(df, c, _dt) for c in cols]).T
+            columns = [_column_as(df, c, _dt) for c in cols]
+            rows = None
+            if _ahead and rows_ahead_chosen(binning, _row_count(df), len(cols)):
+                from ._rows_ahead import stacked_rows_on_device
+
+                rows = stacked_rows_on_device(columns, _alloc)
+            if rows is None:
+                rows = rows_of_columns(columns)
+            stacked = rows.T
+            _nan_of[id(stacked)] = (weakref.ref(stacked), _array_has_nan(rows))  # off the binning thread, which waits for the card meanwhile
+            return stacked
 
     def _codes_of(cols: list, stacked: "np.ndarray | None" = None) -> np.ndarray:
         """The codes of the numeric columns ``cols``: their float copy lives only inside this call, so a wide frame goes through in column blocks (each column is discretised on its own).
@@ -761,7 +789,7 @@ def categorize_dataset(
         # whole categorisation) nor the fill: ``_handle_missing`` returns ``arr`` untouched then, whatever the strategy. The check runs in row tiles, so no full-size
         # temporary is made to answer it.
         with fe_family_timer("stage:categorize_nan_scan"):
-            _any_nan = _array_has_nan(arr)
+            _any_nan = _block_has_nan(arr, _nan_of)
         _nan_mask = np.isnan(arr) if (_any_nan and missing_strategy in ("separate_bin", "propagate") and arr.size > 0) else None
 
         # Unified NaN handling for both pandas and polars. Pass the already-computed ``_nan_mask`` (when
@@ -793,6 +821,7 @@ def categorize_dataset(
 
         if _nan_mask is not None and _nan_mask.any():
             _assign_nan_bin_codes(data, _nan_mask, per_col_bins if per_column_edges else None, n_bins, arr)
+        forget_rows_mirror(arr)  # the block's edges and codes are made: its device copy goes now, not with the block
         return data
 
     all_numerical_cols = numerical_cols

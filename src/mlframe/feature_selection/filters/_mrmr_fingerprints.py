@@ -736,7 +736,7 @@ def _full_named_frame_hash(X, sh, fresh: bool = False, signature: Any = None) ->
             return ""
         views.append((name, vals, _column_categories(X, name)))
     h = new_content_hasher()
-    # the columns are hashed in the frame's order, one column's bytes after another, so the digest does not depend on the layout (a frame over one row-major matrix and its copy with separate
+    # the columns are hashed in the frame's order, each column's digest after another, so the digest does not depend on the layout (a frame over one row-major matrix and its copy with separate
     # columns get the same key); a run of float columns of one dtype and length is copied by the tiled transpose into a block a chunk at a time (a strided column of a frame matrix costs a cache line
     # an element, 7 ms for 500000 rows, and the copy of every column held together was 2 GB)
     _hash_column_views(h, views)
@@ -750,8 +750,9 @@ def _full_named_frame_hash(X, sh, fresh: bool = False, signature: Any = None) ->
 def _hash_column_views(h, views: list) -> None:
     """Fold the ``(name, values, categories)`` columns into ``h`` one by one, a chunk of 64 at a time (a run of strided float columns copied by the tiled transpose).
 
-    Two chunk buffers take turns: a worker thread transposes the next chunk while this thread hashes the current one (xxh3 releases the GIL), and reusing the buffers spares the first-touch page
-    faults a fresh chunk paid. The bytes reach ``h`` in the same order as before, so the digest is unchanged.
+    Each column goes in as the 128-bit digest of its bytes (:func:`_column_digests`), the digests of a chunk made on :data:`_HASH_WORKERS` threads (xxh3 releases the GIL; one thread read
+    8.8 GB/s, four 15 GB/s: 0.75 s of a 100000 x 10000 fit), then its name, dtype code and shape, in the frame's order. Two chunk buffers take turns: a worker thread transposes the next chunk
+    while the current one is hashed, and reusing the buffers spares the first-touch page faults a fresh chunk paid.
 
     Rejected: the two hash lanes of the degenerate audit's fused block scan per column, read in place on the edge pool (0.65 s against 0.29 s here for a 100000 x 3000 block,
     0.20 s against 0.08 s for 1000 separate columns): the scalar 64-bit multiply rounds are slower than the transpose plus xxh3."""
@@ -772,19 +773,24 @@ def _hash_column_views(h, views: list) -> None:
             b = bufs[i % 2] = np.empty((step, first.shape[0]), dtype=first.dtype)
         return rows_of_columns([v for _n, v, _c in chunks[i]], out=b[: len(chunks[i])])
 
-    if sum(plan) < 2:
-        for i, part in enumerate(chunks):
-            _hash_chunk(h, part, _block(i))
-        return
     from concurrent.futures import ThreadPoolExecutor
 
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlframe-hash-transpose") as ex:
-        nxt = ex.submit(_block, 0)
-        for i, part in enumerate(chunks):
-            block = nxt.result()
-            if i + 1 < len(chunks):
-                nxt = ex.submit(_block, i + 1)  # fills the other buffer: ``block`` is not overwritten before it is hashed
-            _hash_chunk(h, part, block)
+    with ThreadPoolExecutor(max_workers=_HASH_WORKERS, thread_name_prefix="mlframe-hash") as pool:
+        if sum(plan) < 2:
+            for i, part in enumerate(chunks):
+                _hash_chunk(h, part, _block(i), pool)
+            return
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="mlframe-hash-transpose") as ex:
+            nxt = ex.submit(_block, 0)
+            for i, part in enumerate(chunks):
+                block = nxt.result()
+                if i + 1 < len(chunks):
+                    nxt = ex.submit(_block, i + 1)  # fills the other buffer: ``block`` is not overwritten before it is hashed
+                _hash_chunk(h, part, block, pool)
+
+
+#: Threads that hash the columns of a chunk (the hash is memory-bound: 2 threads 0.071, 4 0.065, 8 0.061 s for 1 GB of columns against 0.113 s on one).
+_HASH_WORKERS = 4
 
 
 def _strided_float_run(part: list) -> bool:
@@ -794,12 +800,28 @@ def _strided_float_run(part: list) -> bool:
     return same and not all(v.flags.c_contiguous for _n, v, _c in part)
 
 
-def _hash_chunk(h, part: list, block: "np.ndarray | None") -> None:
-    """Fold the columns of ``part`` into ``h``, column ``i`` read from ``block[i]`` when the chunk was transposed."""
-    for i, (name, vals, categories) in enumerate(part):
-        vals = block[i] if block is not None else np.ascontiguousarray(vals)
-        h.update(vals.data)
-        h.update(f"|{name}|{vals.dtype}|{vals.shape}".encode())
+def _column_digests(arrs: list) -> "list[bytes]":
+    """The 128-bit content digest of each array's contiguous bytes."""
+    out = []
+    for a in arrs:
+        hh = new_content_hasher()
+        hh.update(np.ascontiguousarray(a).data)
+        out.append(hh.digest())
+    return out
+
+
+def _hash_chunk(h, part: list, block: "np.ndarray | None", pool: Any = None) -> None:
+    """Fold the columns of ``part`` into ``h`` (column ``i`` read from ``block[i]`` when the chunk was transposed): each column's digest, its name, dtype code and shape, and its categories.
+    ``pool``: the executor the digests are split over (a slice of the chunk a thread)."""
+    arrs = [block[i] if block is not None else vals for i, (_n, vals, _c) in enumerate(part)]
+    if pool is None or len(arrs) < 2 * _HASH_WORKERS:
+        digests = _column_digests(arrs)
+    else:
+        size = -(-len(arrs) // _HASH_WORKERS)
+        digests = [d for got in pool.map(_column_digests, [arrs[s : s + size] for s in range(0, len(arrs), size)]) for d in got]
+    for (name, _vals, categories), a, d in zip(part, arrs, digests):
+        h.update(d)
+        h.update(f"|{name}|{a.dtype.str}|{a.shape}".encode())  # dtype.str ('<f4'): str(dtype) cost 14 us a column
         if categories is not None:
             h.update(repr(categories).encode("utf-8"))
 

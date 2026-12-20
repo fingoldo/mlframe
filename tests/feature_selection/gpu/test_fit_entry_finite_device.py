@@ -102,7 +102,7 @@ def test_the_device_finite_flags_match_host_and_feed_the_honest_pass(monkeypatch
             """A rescan of the frame matrix."""
             raise AssertionError("the frame matrix was scanned again")
 
-        monkeypatch.setattr(_fast_host_finite, "_finite_columns_rowmajor_at", _boom)
+        monkeypatch.setattr(_fast_host_finite, "_finite_columns_rowmajor_at_branchfree", _boom)
         monkeypatch.setattr(_fast_host_finite, "_finite_columns_colmajor_at", _boom)
         arrays = [_pandas_column_array(Y, c) for c in Y.columns]
         flags = _fast_host_ops.columns_all_finite(arrays)

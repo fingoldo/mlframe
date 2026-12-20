@@ -45,7 +45,7 @@ def _forbid_rescans(monkeypatch) -> None:
         """A rescan of the frame matrix."""
         raise AssertionError("the frame matrix was scanned again")
 
-    monkeypatch.setattr(_fast_host_finite, "_finite_columns_rowmajor_at", _boom)
+    monkeypatch.setattr(_fast_host_finite, "_finite_columns_rowmajor_at_branchfree", _boom)
     monkeypatch.setattr(_fast_host_finite, "_finite_columns_colmajor_at", _boom)
 
 
@@ -110,7 +110,7 @@ def test_recorded_columns_serve_a_subset_and_an_unrecorded_column_is_scanned(mon
         got = columns_all_finite(_arrays(X, pick))
     assert got.tolist() == [bool(np.isfinite(a).all()) for a in _arrays(X, pick)]
     calls = []
-    for nm in ("_finite_columns_rowmajor_at", "_finite_columns_colmajor_at"):
+    for nm in ("_finite_columns_rowmajor_at_branchfree", "_finite_columns_colmajor_at"):
         orig = getattr(_fast_host_finite, nm)
 
         def _spy(*a, _o=orig, **k):
@@ -123,3 +123,25 @@ def test_recorded_columns_serve_a_subset_and_an_unrecorded_column_is_scanned(mon
     got = columns_all_finite(_arrays(X, more))
     assert calls, "an unrecorded column must be read from the matrix"
     assert got.tolist() == [bool(np.isfinite(a).all()) for a in _arrays(X, more)]
+
+
+@pytest.mark.parametrize("k", [1, 63, 64, 65, 200])
+def test_branch_free_row_major_scans_give_the_reference_flags(k):
+    """The branch-free row-major scans (whole matrix and picked columns) give the flags of the branching reference kernels, NaN, both infinities and finite columns included."""
+    rng = np.random.default_rng(k)
+    A = rng.standard_normal((700, k)).astype(np.float32)
+    A[rng.integers(0, 700, k // 3 + 1), rng.integers(0, k, k // 3 + 1)] = np.nan
+    if k > 2:
+        A[5, 1] = np.inf
+        A[9, k - 1] = -np.inf
+    for X in (A, A.astype(np.float64)):  # Intentional float64: the double input of the scans
+        ref, got = np.empty(k, dtype=np.bool_), np.empty(k, dtype=np.bool_)
+        _fast_host_finite._finite_columns_rowmajor(X, ref)
+        _fast_host_finite._finite_columns_rowmajor_branchfree(X, got)
+        np.testing.assert_array_equal(got, ref)
+        np.testing.assert_array_equal(got, np.isfinite(X).all(axis=0))
+        idx = rng.permutation(k)[: max(1, k // 2)].astype(np.int64)
+        ref_at, got_at = np.empty(idx.size, dtype=np.bool_), np.empty(idx.size, dtype=np.bool_)
+        _fast_host_finite._finite_columns_rowmajor_at(X, idx, ref_at)
+        _fast_host_finite._finite_columns_rowmajor_at_branchfree(X, idx, got_at)
+        np.testing.assert_array_equal(got_at, ref_at)

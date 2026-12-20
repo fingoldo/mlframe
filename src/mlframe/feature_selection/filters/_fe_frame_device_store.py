@@ -402,7 +402,14 @@ def device_block_rows(block: np.ndarray) -> Any:
 
 
 def _device_block(block: np.ndarray, rows: bool) -> Any:
-    """:func:`device_block` (``rows`` False) or :func:`device_block_rows` (``rows`` True)."""
+    """:func:`device_block` (``rows`` False) or :func:`device_block_rows` (``rows`` True): a block sent ahead (:func:`register_rows_mirror`) first, then the stored frame columns."""
+    mirrored = _mirror_rows(block)
+    if mirrored is not None:
+        if rows:
+            return mirrored
+        from ._gpu_resident_select_kernels import _transpose_cm_to_rm
+
+        return _transpose_cm_to_rm(mirrored)
     if not _enabled():
         return None
     got = columns_of(block)
@@ -479,15 +486,77 @@ def _register_pressure_release() -> None:
 _register_pressure_release()
 
 
+_MIRRORS: "dict[int, tuple]" = {}  # id(host rows block) -> (weak reference to it, data address, shape, dtype, device copy)
+
+
+def _mirror_forgetter(key: int) -> "Callable[[Any], None]":
+    """The weakref callback that drops the device copy of the host block ``key`` when the block dies."""
+    return lambda ref: _forget_mirror_entry(key, ref)
+
+
+def _forget_mirror_entry(key: int, ref: Any) -> None:
+    """Drop the mirror ``key`` if it still belongs to the dead block ``ref`` (the id may have been reused by a later block)."""
+    with _LOCK:
+        got = _MIRRORS.get(key)
+        if got is not None and got[0] is ref:
+            del _MIRRORS[key]
+
+
+def register_rows_mirror(rows: np.ndarray, dev: Any) -> None:
+    """Hold ``dev``, the device copy of the C-contiguous host ``(columns, rows)`` block ``rows``, so :func:`device_block_rows` / :func:`device_block` of its transpose's column slices read it
+    instead of uploading. The caller drops it with :func:`forget_rows_mirror` once the block is done (or changed in place); it also goes when ``rows`` dies."""
+    if rows.ndim != 2 or not rows.flags.c_contiguous:
+        return
+    root = _root(rows)  # views of views keep the owner of the memory as their base: the key every slice of the block reaches
+    key = id(root)
+    ref = weakref.ref(root, _mirror_forgetter(key))
+    with _LOCK:
+        _MIRRORS[key] = (ref, int(rows.__array_interface__["data"][0]), tuple(rows.shape), rows.dtype, dev)
+
+
+def forget_rows_mirror(block: "np.ndarray | None") -> None:
+    """Drop the mirror of ``block`` (the host rows block or its transpose view); no-op when it has none."""
+    if block is None:
+        return
+    root = _root(block)
+    with _LOCK:
+        got = _MIRRORS.get(id(root))
+        if got is not None and got[0]() is root:
+            del _MIRRORS[id(root)]
+
+
+def _mirror_rows(block: np.ndarray) -> Any:
+    """The device rows of the column slice ``block`` (``(n, w)``, a view of the transpose of a mirrored ``(k, n)`` block), or ``None``."""
+    if not _MIRRORS or block.ndim != 2:
+        return None
+    root = _root(block)
+    with _LOCK:
+        got = _MIRRORS.get(id(root))
+    if got is None or got[0]() is not root:
+        return None
+    _ref, addr, (k, n), dtype, dev = got
+    item = dtype.itemsize
+    if block.dtype != dtype or block.shape[0] != n or (block.shape[1] > 1 and block.strides != (item, n * item)) or (block.shape[1] == 1 and block.strides[0] != item):
+        return None
+    off = int(block.__array_interface__["data"][0]) - addr
+    if off < 0 or off % (n * item):
+        return None
+    j0 = off // (n * item)
+    if j0 + block.shape[1] > k:
+        return None
+    return dev[j0 : j0 + block.shape[1]]
+
+
 def clear_frame_store() -> None:
     """Drop every stored column and return the pool's memory (call at the end of an FE step, with the operand cache)."""
     with _LOCK:
         _STORE.clear()
         _MATRICES.clear()
+        _MIRRORS.clear()
         _BYTES[0] = 0
         pool = _POOL.get("pool")
     if pool is not None:
         pool.free_all_blocks()
 
 
-__all__ = ["ROWS_ATTR", "clear_frame_store", "columns_of", "device_block", "frame_columns", "frame_fits", "frame_matrix", "frame_tags", "matches_frame", "mi_block", "register_matrix", "select_columns", "upload_block"]
+__all__ = ["ROWS_ATTR", "clear_frame_store", "columns_of", "device_block", "forget_rows_mirror", "frame_columns", "frame_fits", "frame_matrix", "frame_tags", "matches_frame", "mi_block", "register_matrix", "register_rows_mirror", "select_columns", "upload_block"]
