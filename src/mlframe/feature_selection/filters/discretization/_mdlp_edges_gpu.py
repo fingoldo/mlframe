@@ -33,7 +33,7 @@ from .._fe_frame_device_store import device_block_rows
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 from .._numba_utils_gamma import _analytic_p_value
 from .._oom_retry import oom_resilient, reraise_oom
-from ._partition_codes_gpu import edge_codes_block_device
+from ._partition_codes_gpu import edge_codes_rows_device
 from ._partition_edges_gpu import _lerp_edges
 
 logger = logging.getLogger(__name__)
@@ -366,10 +366,10 @@ def mdlp_root_screen_device(arr: np.ndarray, y: np.ndarray, kwargs: dict, fused:
                 plain = np.flatnonzero(rejected[j0:j1] & distinct)
                 if plain.size:
                     rows_d = rows if plain.size == b else rows[cp.asarray(plain)]
-                    codes_d = edge_codes_block_device(cp, rows_d, np.ascontiguousarray(full[plain, 1:-1]), np.int8)
-                    put_columns(fused["codes"], j0 + plain, cp.ascontiguousarray(codes_d.T).get())  # numpy's fancy column assignment was 0.33 s a block
+                    codes_t = edge_codes_rows_device(cp, rows_d, np.ascontiguousarray(full[plain, 1:-1]), np.int8)  # (rows, columns), as the host matrix takes them
+                    put_columns(fused["codes"], j0 + plain, codes_t.get())  # numpy's fancy column assignment was 0.33 s a block
                     fused["done"][j0 + plain] = True
-                    del rows_d, codes_d
+                    del rows_d, codes_t
             del rows, stats_d, left_d, q_d
         return rejected, edges
     except Exception as exc:  # no device / out of memory: the host search answers

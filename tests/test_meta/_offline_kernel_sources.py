@@ -343,8 +343,10 @@ _RECIPES: dict = {
     "_occupied_joint_k_gpu.py::_SRC": lambda s: [("default", s.replace("MAXC", "12288"), ())],
     "_pair_usability_fused.py::_SRC": _pair_usability_variants,
     "discretization/_partition_codes_gpu.py::_CODES_SRC": lambda s: [(t, s.replace("CODE_T", t), ()) for t in ("signed char", "short", "int", "long long")],
+    "discretization/_partition_codes_gpu.py::_CODES_RM_SRC": lambda s: [(t, s.replace("CODE_T", t), ()) for t in ("signed char", "short", "int", "long long")],
     # the second quantile select kernel, built once per shared-histogram size (``_kernel_v2``: 4096 ints up to the narrow rank count, else 8192)
     "discretization/_quantile_select_gpu.py::_SRC_V2": lambda s: [(f"SHN={shn}", s.replace("SHN", str(shn)), ("--std=c++14",)) for shn in (4096, 8192)],
+    "discretization/_quantile_select_gpu.py::_SRC_V3": lambda s: [(f"SHN={shn}", s.replace("SHN", str(shn)), ("--std=c++14",)) for shn in (4096, 8192)],
     "_quantile_codes_gpu.py::_SRC": lambda s: [(r, _fill(s, **{"{REAL}": r, "{TAG}": "f32" if r == "float" else "f64"}), ()) for r in _REAL_TYPES],
     "_gpu_resident_basis_kernel_src.py::_ROBUST_SCALE_COMBINE_SRC": lambda s: [(f"{r} STAT={t}", _fill(s, **{"{REAL}": r, "{ACC}": "double", "{STAT}": t}), ()) for r in _REAL_TYPES for t in _REAL_TYPES],
     "_gpu_resident_basis_kernel_src.py::_HEAVY_TAIL_STATS_TILED_SRC": lambda s: [(f"{r} STAT={t}", _fill(s, **{"{REAL}": r, "{ACC}": "double", "{STAT}": t}), ()) for r in _REAL_TYPES for t in _REAL_TYPES],

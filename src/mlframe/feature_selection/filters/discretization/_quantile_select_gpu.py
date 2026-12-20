@@ -328,6 +328,29 @@ _KERNEL_V2: dict = {}
 #: wanted ranks up to which the 16 KB build (more blocks a multiprocessor) beats the 32 KB one (one pass a level either way)
 V2_NARROW_MAX_RANKS = 32
 
+
+def _v3_source(src: str) -> str:
+    """:data:`_SRC_V2` that also flags a column holding a NaN or an infinity: its distinct count reads -1. Under the order-preserving key map a value is non-finite exactly
+    when its key is at least ``fkey(+inf) = 0xFF800000`` or at most ``fkey(-inf) = 0x007FFFFF``, so the first pass answers it with two compares a key, and the caller drops
+    the separate ``isfinite(...).all()`` pass over the block and its wait (1.7 ms of a 167-column block of 100000 rows on a GTX 1050 Ti)."""
+    edits = [
+        ("quantile_select_v2(", "quantile_select_v3("),
+        ("    const bool want = low_cap >= 0;", "    int bad = 0;\n    const bool want = low_cap >= 0;"),
+        ("FOR_KEYS(atomicAdd(&hist1[k >> 21], 1); atomicOr(&bm[k >> 21], 1u << ((k >> 16) & 31u));)",
+         "FOR_KEYS(atomicAdd(&hist1[k >> 21], 1); atomicOr(&bm[k >> 21], 1u << ((k >> 16) & 31u)); bad |= (k >= 0xFF800000u) | (k <= 0x007FFFFFu);)"),
+        ("FOR_KEYS(atomicAdd(&hist1[k >> 21], 1);)", "FOR_KEYS(atomicAdd(&hist1[k >> 21], 1); bad |= (k >= 0xFF800000u) | (k <= 0x007FFFFFu);)"),
+        ("    if (tid == 0) distinct_lb[col] = c;", "    const int nonfinite = block_sum(bad, red);\n    if (tid == 0) distinct_lb[col] = nonfinite ? -1 : c;"),
+    ]
+    for old, new in edits:
+        if src.count(old) != 1:
+            raise RuntimeError(f"the v3 edit no longer matches the v2 kernel source: {old!r}")
+        src = src.replace(old, new)
+    return src
+
+
+_SRC_V3 = _v3_source(_SRC_V2)
+_KERNEL_V3: dict = {}
+
 _KERNEL: dict = {}
 _LOCK = threading.Lock()
 
@@ -361,6 +384,16 @@ def _kernel_v2(cp: Any, n_ranks: int) -> Any:
     return kern
 
 
+def _kernel_v3(cp: Any, n_ranks: int) -> Any:
+    """The compiled :data:`_SRC_V3` select kernel (non-finite columns flagged) for ``n_ranks`` wanted ranks, each build once per process."""
+    shn = 4096 if int(n_ranks) <= V2_NARROW_MAX_RANKS else 8192
+    with _LOCK:
+        kern = _KERNEL_V3.get(shn)
+        if kern is None:
+            kern = _KERNEL_V3[shn] = cp.RawModule(code=_SRC_V3.replace("SHN", str(shn)), options=("--std=c++14",)).get_function("quantile_select_v3")
+    return kern
+
+
 def order_stat_keys_device(cp: Any, xd: Any, ranks: np.ndarray) -> Any:
     """The ``(b, R)`` device uint32 order-preserving keys (``-0.0`` read as ``0.0``) of the values at the ascending distinct ``ranks`` of every sorted row of the ``(b, n)`` device float32 rows
     ``xd`` (no NaN), left on the device for a kernel that compares keys, or ``None`` when one launch cannot answer. No distinct count is made (a negative cap)."""
@@ -370,13 +403,14 @@ def order_stat_keys_device(cp: Any, xd: Any, ranks: np.ndarray) -> Any:
         return None
     keys = cp.empty((b, int(ranks.shape[0])), dtype=cp.uint32)
     distinct = cp.empty(b, dtype=cp.int32)
-    _kernel_v2(cp, int(ranks.shape[0]))((b,), (512,), (cp.ascontiguousarray(xd), np.int64(n), cp.asarray(ranks.astype(np.int32)), np.int32(ranks.shape[0]), keys, distinct, np.int32(-1)))
+    _kernel_v2(cp, int(ranks.shape[0]))((b,), (512,), (cp.ascontiguousarray(xd), np.int64(n), cp.asarray(ranks.astype(np.int32)), np.int32(ranks.shape[0]), keys, distinct, np.int32(-1)))  # launch-ok: the kernel's shared histograms and block reductions are sized for NT = 512 (a compile-time define and its __launch_bounds__)
     return keys
 
 
 def order_stats_select(cp: Any, xd: Any, ranks: np.ndarray, low_card_cap: int) -> "Optional[tuple[np.ndarray, np.ndarray]]":
-    """``(values (b, R) float32 at the ascending distinct ``ranks`` of every sorted row, distinct counts (b,))`` of the ``(b, n)`` device float32 rows ``xd`` (finite), or ``None`` when one launch
-    cannot answer (see :func:`select_applies`). ``distinct`` is exact up to ``low_card_cap`` and a lower bound above it."""
+    """``(values (b, R) float32 at the ascending distinct ``ranks`` of every sorted row, distinct counts (b,))`` of the ``(b, n)`` device float32 rows ``xd``, or ``None`` when one launch
+    cannot answer (see :func:`select_applies`). ``distinct`` is exact up to ``low_card_cap`` and a lower bound above it, and -1 for a row holding a NaN or an infinity (its values
+    are then meaningless)."""
     b, n = int(xd.shape[0]), int(xd.shape[1])
     ranks = np.asarray(ranks, dtype=np.int64)
     if b == 0 or not select_applies(n, int(ranks.shape[0]), low_card_cap):
@@ -384,7 +418,7 @@ def order_stats_select(cp: Any, xd: Any, ranks: np.ndarray, low_card_cap: int) -
     keys = cp.empty((b, int(ranks.shape[0])), dtype=cp.uint32)
     distinct = cp.empty(b, dtype=cp.int32)
     args = (cp.ascontiguousarray(xd), np.int64(n), cp.asarray(ranks.astype(np.int32)), np.int32(ranks.shape[0]), keys, distinct, np.int32(low_card_cap))
-    _kernel_v2(cp, int(ranks.shape[0]))((b,), (512,), args)
+    _kernel_v3(cp, int(ranks.shape[0]))((b,), (512,), args)  # launch-ok: the kernel's shared histograms and block reductions are sized for NT = 512 (a compile-time define and its __launch_bounds__)
     kh = keys.get()
     bits = kh ^ np.where((kh >> 31) != 0, np.uint32(0x80000000), np.uint32(0xFFFFFFFF))  # the inverse of the order-preserving key map
     return bits.view(np.float32), distinct.get().astype(np.int64)

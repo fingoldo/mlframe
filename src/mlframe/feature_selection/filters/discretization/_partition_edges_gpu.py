@@ -21,7 +21,7 @@ from .._device_sort_safe import releases_cached_blocks
 from .._fast_host_ops import put_columns, take_columns
 from .._fe_frame_device_store import device_block_rows
 
-from ._partition_codes_gpu import edge_codes_block_device
+from ._partition_codes_gpu import edge_codes_rows_device
 from .._ktc_fallback import host_device_sweep, ktc_device_chooser, rows_fallback
 from .._oom_retry import oom_resilient, reraise_oom
 
@@ -129,10 +129,13 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[d
             j1 = min(k, j0 + col_block)
             b = j1 - j0
             xd = _block_rows(cp, arr, rows_in, j0, j1)  # (b, n), one contiguous row per column
-            if not bool(cp.isfinite(xd).all()):
-                return None
+            # the select flags a non-finite column itself (distinct -1); the sort path checks the block first
             got = order_stats_select(cp, xd, ranks, int(low_card_cap)) if use_select else None
+            if got is None and not bool(cp.isfinite(xd).all()):
+                return None
             if got is not None:
+                if bool((got[1] < 0).any()):
+                    return None
                 vals, distinct[j0:j1] = got
                 lower = vals[:, lo_at].astype(np.float64)  # Intentional float64: numpy's interpolation is double
                 upper = vals[:, hi_at].astype(np.float64)  # Intentional float64: numpy's interpolation is double
@@ -145,13 +148,12 @@ def quantile_order_stats_device(arr: np.ndarray, n_bins: int, fused: "Optional[d
                 if plain_b.any():
                     sel = np.flatnonzero(plain_b)
                     rows_d = xd if sel.size == b else xd[cp.asarray(sel)]
-                    codes_d = edge_codes_block_device(cp, rows_d, np.ascontiguousarray(part[sel, 1:-1]), np.int8)
-                    codes_t = cp.ascontiguousarray(codes_d.T)
+                    codes_t = edge_codes_rows_device(cp, rows_d, np.ascontiguousarray(part[sel, 1:-1]), np.int8)  # (rows, columns), as the host matrix takes them
                     # through one page-locked buffer: a fresh pageable array a block was a staged copy plus its page faults (0.68 s for the 60 blocks of 100000 x 10000, 0.36 s pinned)
                     host = codes_t.get(out=staging[: codes_t.size].reshape(codes_t.shape)) if staging is not None else codes_t.get()
                     put_columns(fused["codes"], j0 + sel, host)  # numpy's fancy column assignment was 0.33 s a block
                     fused["done"][j0 + sel] = True
-                    del rows_d, codes_d
+                    del rows_d, codes_t
         return full, distinct
     except Exception as exc:  # no device / out of memory: the host builder answers
         reraise_oom(exc)

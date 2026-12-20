@@ -23,7 +23,7 @@ from .._fast_host_ops import take_columns
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["edge_codes_block_device", "partition_codes_device", "partition_codes_device_chosen"]
+__all__ = ["edge_codes_block_device", "edge_codes_rows_device", "partition_codes_device", "partition_codes_device_chosen"]
 
 #: cells (rows x columns) from which the device takes the frame before a sweep has run.
 DEVICE_FALLBACK_ROWS = 4_000_000
@@ -74,6 +74,83 @@ def edge_codes_block_device(cp: Any, xd: Any, edges_padded: np.ndarray, dt: Any)
     ed = cp.asarray(np.ascontiguousarray(edges_padded, dtype=np.float64))  # Intentional float64: the edges are compared in double, as the host kernel does
     codes = cp.empty((b, n), dtype=dt)
     _codes_kernel(cp, dt.itemsize)((grid_x, b), (threads,), (xd, ed, np.int32(n_edges), np.int64(n), codes), shared_mem=8 * n_edges)  # launch-ok: a grid-stride loop over the rows with no per-block layout; any multiple of the warp size works
+    return codes
+
+
+# Row-major twin of ``edge_codes`` for the fused quantile path: the block's codes were written column-major and then transposed by a cupy copy for the read-back (3.2 + 1.95 ms
+# a 167-column block of 100000 rows), comparing in double, which a consumer card runs at 1/32 of its float rate. Here a tile of 32 rows x 64 columns is coded through
+# shared memory and written row-major, and each double edge is rounded up to the nearest float32 on the host: for a float32 value v, ``e <= v`` exactly when
+# ``ceil32(e) <= v``, so the codes are the double comparison's. 2.58 ms for the same block (GTX 1050 Ti); a 32-column tile 3.15 ms, a linear edge count 2.84 ms.
+_CODES_RM_SRC = r"""
+#define TR 32
+#define TC 64
+extern "C" __global__ void __launch_bounds__(256) edge_codes_rm(const float* __restrict__ x, const float* __restrict__ edges, const int n_edges, const long long n, const int b, CODE_T* __restrict__ out) {
+    __shared__ CODE_T tile[TC][TR + 4];
+    extern __shared__ float edge_s[];  // TC columns x n_edges
+    const int c0 = blockIdx.y * TC;
+    const long long r0 = (long long)blockIdx.x * TR;
+    const int tx = threadIdx.x, ty = threadIdx.y;  // 32 x 8
+    for (int e = ty * 32 + tx; e < TC * n_edges; e += 256) {
+        const int c = c0 + e / n_edges;
+        edge_s[e] = c < b ? edges[(long long)c * n_edges + e % n_edges] : 0.0f;
+    }
+    __syncthreads();
+    for (int cc = ty; cc < TC; cc += 8) {
+        const int c = c0 + cc;
+        const long long i = r0 + tx;
+        int lo = 0;
+        if (c < b && i < n) {
+            const float v = x[(long long)c * n + i];
+            const float* ec = edge_s + cc * n_edges;
+            int hi = n_edges;
+            while (lo < hi) { const int mid = (lo + hi) >> 1; if (ec[mid] <= v) lo = mid + 1; else hi = mid; }
+        }
+        tile[cc][tx] = (CODE_T)lo;
+    }
+    __syncthreads();
+    for (int rr = ty; rr < TR; rr += 8) {
+        const long long i = r0 + rr;
+        for (int cx = tx; cx < TC; cx += 32) {
+            const int c = c0 + cx;
+            if (i < n && c < b) out[i * b + c] = tile[cx][rr];
+        }
+    }
+}
+"""
+_CODES_RM_COLS = 64  # TC of the kernel
+
+
+def _ceil_float32(edges: np.ndarray) -> np.ndarray:
+    """Each double of ``edges`` rounded up to the nearest float32 (``inf`` above the float32 range): ``e <= v`` exactly when ``_ceil_float32(e) <= v`` for every float32 ``v``."""
+    # Intentional float64: the edges are double; the rounding is decided against them
+    e = np.ascontiguousarray(edges, dtype=np.float64)
+    with np.errstate(over="ignore"):
+        f = e.astype(np.float32)
+    below = f.astype(np.float64) < e  # Intentional float64: compares the rounded edge with the double one
+    f[below] = np.nextafter(f[below], np.float32(np.inf))
+    return f
+
+
+def _codes_rm_kernel(cp: Any, itemsize: int) -> Any:
+    """The compiled ``edge_codes_rm`` kernel writing codes of ``itemsize`` bytes."""
+    key = ("rm", itemsize)
+    with _CODE_MODULES_LOCK:
+        if key not in _CODE_MODULES:
+            _CODE_MODULES[key] = cp.RawModule(code=_CODES_RM_SRC.replace("CODE_T", _C_TYPES[itemsize]))
+        module = _CODE_MODULES[key]
+    return module.get_function("edge_codes_rm")
+
+
+def edge_codes_rows_device(cp: Any, xd: Any, edges: np.ndarray, dt: Any) -> Any:
+    """``(n, b)`` C-contiguous device codes (row-major, as the host matrix takes them) of the ``(b, n)`` device float32 rows ``xd`` against the host ``(b, n_edges)`` double edges ``edges``
+    (ascending), in the integer type ``dt``: :func:`edge_codes_block_device` transposed, from one kernel."""
+    dt = np.dtype(dt)
+    b, n = int(xd.shape[0]), int(xd.shape[1])
+    n_edges = int(edges.shape[1])
+    ed = cp.asarray(_ceil_float32(edges))
+    codes = cp.empty((n, b), dtype=dt)
+    grid = ((n + 31) // 32, (b + _CODES_RM_COLS - 1) // _CODES_RM_COLS)
+    _codes_rm_kernel(cp, dt.itemsize)(grid, (32, 8), (xd, ed, np.int32(n_edges), np.int64(n), np.int32(b), codes), shared_mem=4 * _CODES_RM_COLS * max(1, n_edges))  # launch-ok: the 32 x 8 block is the geometry of the 64 x 32 shared tile (TR, TC defines; each thread moves its rows in steps of 8)
     return codes
 
 
