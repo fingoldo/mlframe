@@ -105,14 +105,53 @@ class PairRejectionSink:
             if gap is None:
                 continue
             idx = idx[_nearest(gap[idx], idx, self.rows)]
-            g_gap, g_seq, g_rec = gap[idx], seq[idx], [recs[i] for i in idx.tolist()]
-            held = self.groups.get(key)
-            if held is not None:
-                g_gap, g_seq, g_rec = np.concatenate((held[0], g_gap)), np.concatenate((held[1], g_seq)), held[2] + g_rec
-                keep = _nearest(g_gap, g_seq, self.rows)
-                g_gap, g_seq, g_rec = g_gap[keep], g_seq[keep], [g_rec[i] for i in keep.tolist()]
-            self.groups[key] = (g_gap, g_seq, g_rec)
+            self._merge(key, gap[idx], seq[idx], [recs[i] for i in idx.tolist()])
         recs.clear()
+
+    def _merge(self, key: tuple, g_gap: np.ndarray, g_seq: np.ndarray, g_rec: list) -> None:
+        """Merge the candidate rows ``g_rec`` (with their gaps and screen positions) of group ``key`` into its kept rows, keeping the ``rows`` nearest."""
+        held = self.groups.get(key)
+        if held is not None:
+            g_gap, g_seq, g_rec = np.concatenate((held[0], g_gap)), np.concatenate((held[1], g_seq)), held[2] + g_rec
+            keep = _nearest(g_gap, g_seq, self.rows)
+            g_gap, g_seq, g_rec = g_gap[keep], g_seq[keep], [g_rec[i] for i in keep.tolist()]
+        self.groups[key] = (g_gap, g_seq, g_rec)
+
+    def extend_columns(
+        self, pairs: Any, gate: np.ndarray, reason: np.ndarray, names: "tuple[tuple, tuple]", observed: np.ndarray, threshold: np.ndarray, step: int, cols: Any
+    ) -> None:
+        """Take ``len(gate)`` rejections in screen order given as columns: ``pairs[i]`` (any sequence), ``names[0][gate[i]]`` and ``names[1][reason[i]]`` the gate and reason,
+        ``observed`` / ``threshold`` double arrays. The same counts and kept rows as :meth:`add` of their ``PairRejection`` records one by one, but a record is built only for a kept row
+        (at most ``rows`` a group), so a screen of 500000 rejections builds about a thousand tuples instead of 500000."""
+        self.flush()  # the held records come first in screen order
+        n = len(gate)
+        if not n:
+            return
+        seq = np.arange(self.seq, self.seq + n, dtype=np.int64)
+        self.seq += n
+        gates, reasons = names
+        code = np.asarray(gate, dtype=np.int64) * len(reasons) + np.asarray(reason, dtype=np.int64)
+        present, inverse, sizes = np.unique(code, return_inverse=True, return_counts=True)
+        gap = None
+        if self.rows:
+            obs = np.asarray(observed, dtype=np.float64)  # Intentional float64: the gap ranks values the ledger reports as Python floats
+            thr = np.asarray(threshold, dtype=np.float64)  # Intentional float64: the gap ranks values the ledger reports as Python floats
+            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+                gap = np.abs(obs - thr) / np.maximum(np.abs(thr), np.finfo(thr.dtype).tiny)
+            gap[~np.isfinite(gap)] = np.inf  # a NaN observed or threshold ranks after every finite miss
+        order = np.argsort(inverse, kind="stable")  # the rows of each group, in screen order
+        starts = np.concatenate(([0], np.cumsum(sizes)))
+        for g, c in enumerate(present.tolist()):
+            key = (gates[c // len(reasons)], reasons[c % len(reasons)], step)
+            self.counts[key] = self.counts.get(key, 0) + int(sizes[g])
+            if gap is None:
+                continue
+            idx = order[starts[g] : starts[g + 1]]
+            idx = idx[_nearest(gap[idx], idx, self.rows)]
+            new = tuple.__new__  # the recorder's own construction: no per-field namedtuple call
+            o_l, t_l = observed[idx].tolist(), threshold[idx].tolist()
+            recs = [new(PairRejection, (pairs[i], key[0], o, t, key[1], step, cols)) for i, o, t in zip(idx.tolist(), o_l, t_l)]
+            self._merge(key, gap[idx], seq[idx], recs)
 
     def listed(self) -> list:
         """The kept rows of every group in screen order."""

@@ -277,6 +277,7 @@ def _prepass_gate_and_usability_candidates(
     _relax = batched_asymmetric_relax_verdicts(gate_kwargs["self"], _eligible, gate_kwargs.get("_synergy_added_idx"), data, gate_kwargs["classes_y"])
     from ._pair_gate_batch import resolve_pair_gates_batch
 
+    _gate_arrays: dict = {}
     _gates = resolve_pair_gates_batch(
         _eligible,
         _e_pmi,
@@ -286,12 +287,13 @@ def _prepass_gate_and_usability_candidates(
         col_codes_cache=_col_codes_cache,
         conditional_gate=_conditional_gate,
         relax_verdicts=_relax,
+        arrays_out=_gate_arrays,
         **gate_kwargs,
     )
     _gate_cache.update(zip(_eligible, _gates))
     if prepass_out is not None:
         # the scan's own walk: the eligible pairs with their values and gate states, and the zero-marginal pairs, each with its scan position (see _score_pairs_from_prepass)
-        prepass_out.update(eligible=_eligible, pmi=_e_pmi, ies=_e_ies, gates=_gates, pos=_e_pos, zero=_zero)
+        prepass_out.update(eligible=_eligible, pmi=_e_pmi, ies=_e_ies, gates=_gates, pos=_e_pos, zero=_zero, gate_arrays=_gate_arrays.get("gate_arrays"))
     if usability_enabled and yc_shape_ok:
         # Only "has a value of the right length" is asked here, never the value: it is decided once per OPERAND, not once per pair. Asking ``cached_operand`` per pair made every pair of a
         # 1000-column pool re-resolve its two operands (a pool of 1500 operands has 1.1 million pairs); an engineered operand whose column the bounded memo had evicted was rebuilt each

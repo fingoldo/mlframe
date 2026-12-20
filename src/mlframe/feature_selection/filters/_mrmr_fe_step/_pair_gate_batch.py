@@ -72,12 +72,16 @@ def resolve_pair_gates_batch(
     pairs: "list[tuple]", pair_mis: "list", ind_sums: "list", singles: "tuple[list, list]", *, scalar_resolve: Any, self: Any, data: Any, classes_y: Any, _pair_resident: Any, _pair_mm_bias: dict,
     _pair_maxt_floor: float, _synergy_added_idx: Any, fe_min_pair_mi_prevalence: float, _synergy_prev_resolved: float, _prevalence_debias_auto: bool, col_codes_cache: dict, conditional_gate: Any,
     relax_verdicts: Any,
+    arrays_out: "dict | None" = None,
 ) -> "list[tuple]":
     """``[(passes_prevalence, passes_maxt, is_synergy_pair, prev_thresh, floor_cmp)]`` for ``pairs``, the tuple ``_resolve_pair_prevalence_gate`` returns for each.
 
     ``pair_mis`` / ``ind_sums`` / ``singles`` are the pairs' joint MI, the sum of their operands' MI (as the caller formed it) and the operands' own MI. ``scalar_resolve`` is
     ``_resolve_pair_prevalence_gate``; it handles the pairs this pass does not: a pair with exactly one bootstrap operand and no pre-computed relaxation verdict, and every pair when the MI values are not double
-    (the array arithmetic would then round differently from the scalar code)."""
+    (the array arithmetic would then round differently from the scalar code).
+
+    ``arrays_out``: a dict that receives ``"gate_arrays"``, the five columns of the result as arrays (the scalar pairs' values included), when the array pass ran.
+    """
     n = len(pairs)
     if n == 0:
         return []
@@ -121,4 +125,8 @@ def resolve_pair_gates_batch(
     out = list(zip(passes_prev.tolist(), passes_maxt.tolist(), is_syn.tolist(), prev.tolist(), floor_cmp.tolist()))
     for si in scalar_idx:
         out[si] = _scalar(si)
+        if arrays_out is not None:
+            passes_prev[si], passes_maxt[si], is_syn[si], prev[si], floor_cmp[si] = out[si]
+    if arrays_out is not None:
+        arrays_out["gate_arrays"] = (passes_prev, passes_maxt, is_syn, prev, floor_cmp)
     return out

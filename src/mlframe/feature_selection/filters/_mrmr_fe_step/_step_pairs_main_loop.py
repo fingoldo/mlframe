@@ -155,12 +155,34 @@ def _score_pairs_from_prepass(
     # bench-attempt-rejected (100000 x 1000 fit, 347000 eligible + 160000 zero-marginal pairs): a mask form took 2.48 s in the fit against this
     #   loop's 2.01 s, and tied with it (1.5 s each) on a synthetic walk of the same size. It decided the branches over the gate arrays resolve_pair_gates_batch
     #   computes before zipping them to tuples, walked only the admitted pairs, and built the rejection rows in one pass merged by scan position. The floor is
-    #   the ~500000 PairRejection records the ledger keeps (cap 500000): one Python tuple each, in either form.
+    #   the ~500000 PairRejection records the ledger keeps (cap 500000): one Python tuple each, in either form. With the bounded sink (the default) the records are
+    #   gone, and the array form (_step_pairs_prepass_arrays) runs instead of this loop; the loop serves the every-pair ledger and the permutation admission.
     from .._fe_rejection_ledger import FE_REJECTION_LEDGER_CAP
 
+    from .._fe_pair_rejection_sink import active_pair_rejection_sink
+
+    perm_on = bool(getattr(self, "fe_pair_perm_null_admission_enable", False))
+    sink = active_pair_rejection_sink(self)
+    if sink is not None and not perm_on:
+        # the bounded sink keeps about a thousand rows of the half million rejections: the decisions as masks and the rejections as columns (_step_pairs_prepass_arrays)
+        from ._step_pairs_prepass_arrays import score_pairs_from_prepass_arrays
+
+        score_pairs_from_prepass_arrays(
+            self,
+            sink,
+            prepass,
+            pair_mm_bias,
+            pair_maxt_floor,
+            usability_verdict,
+            vars_usage_counter,
+            prospective_pairs,
+            cols,
+            num_fs_steps,
+            prevalence_failed_synergy,
+        )
+        return
     step = int(num_fs_steps)
     usability_on = bool(getattr(self, "fe_pair_usability_admission_enable", True))
-    perm_on = bool(getattr(self, "fe_pair_perm_null_admission_enable", False))
     rescue_on = bool(getattr(self, "fe_synergy_prevalence_rescue_enable", True))
     rescue_all = bool(getattr(self, "fe_prevalence_rescue_all_pairs", False))
     records = getattr(self, "_fe_rejection_records_", None)
