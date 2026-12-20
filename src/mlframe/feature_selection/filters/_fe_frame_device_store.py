@@ -487,7 +487,13 @@ def _register_pressure_release() -> None:
 _register_pressure_release()
 
 
-_MIRRORS: "dict[int, tuple]" = {}  # id(host rows block) -> (weak reference to it, data address, shape, dtype, device copy)
+_MIRRORS: "dict[int, tuple]" = {}  # id(host rows block) -> (weak reference to it, data address, shape, dtype, device copy, copy-done event or None)
+
+
+def _settle(entry: "tuple | None") -> None:
+    """Wait for the copy of a dropped mirror ``entry`` to finish: its device buffer goes back to the pool, and an unfinished copy would still write into it (and read its host block)."""
+    if entry is not None and entry[5] is not None:
+        entry[5].synchronize()
 
 
 def _mirror_forgetter(key: int) -> "Callable[[Any], None]":
@@ -501,18 +507,25 @@ def _forget_mirror_entry(key: int, ref: Any) -> None:
         got = _MIRRORS.get(key)
         if got is not None and got[0] is ref:
             del _MIRRORS[key]
+        else:
+            got = None
+    _settle(got)
 
 
-def register_rows_mirror(rows: np.ndarray, dev: Any) -> None:
+def register_rows_mirror(rows: np.ndarray, dev: Any, ready: Any = None) -> None:
     """Hold ``dev``, the device copy of the C-contiguous host ``(columns, rows)`` block ``rows``, so :func:`device_block_rows` / :func:`device_block` of its transpose's column slices read it
-    instead of uploading. The caller drops it with :func:`forget_rows_mirror` once the block is done (or changed in place); it also goes when ``rows`` dies."""
+    instead of uploading. The caller drops it with :func:`forget_rows_mirror` once the block is done (or changed in place); it also goes when ``rows`` dies.
+
+    ``ready``: the event recorded after the copy into ``dev`` when it is still running: a reader's stream waits for it, and dropping the mirror waits for it on the host."""
     if rows.ndim != 2 or not rows.flags.c_contiguous:
         return
     root = _root(rows)  # views of views keep the owner of the memory as their base: the key every slice of the block reaches
     key = id(root)
     ref = weakref.ref(root, _mirror_forgetter(key))
     with _LOCK:
-        _MIRRORS[key] = (ref, int(rows.__array_interface__["data"][0]), tuple(rows.shape), rows.dtype, dev)
+        old = _MIRRORS.get(key)
+        _MIRRORS[key] = (ref, int(rows.__array_interface__["data"][0]), tuple(rows.shape), rows.dtype, dev, ready)
+    _settle(old)
 
 
 def forget_rows_mirror(block: "np.ndarray | None") -> None:
@@ -524,6 +537,9 @@ def forget_rows_mirror(block: "np.ndarray | None") -> None:
         got = _MIRRORS.get(id(root))
         if got is not None and got[0]() is root:
             del _MIRRORS[id(root)]
+        else:
+            got = None
+    _settle(got)
 
 
 def _mirror_rows(block: np.ndarray) -> Any:
@@ -535,7 +551,7 @@ def _mirror_rows(block: np.ndarray) -> Any:
         got = _MIRRORS.get(id(root))
     if got is None or got[0]() is not root:
         return None
-    _ref, addr, (k, n), dtype, dev = got
+    _ref, addr, (k, n), dtype, dev, ready = got
     item = dtype.itemsize
     if block.dtype != dtype or block.shape[0] != n or (block.shape[1] > 1 and block.strides != (item, n * item)) or (block.shape[1] == 1 and block.strides[0] != item):
         return None
@@ -545,6 +561,10 @@ def _mirror_rows(block: np.ndarray) -> Any:
     j0 = off // (n * item)
     if j0 + block.shape[1] > k:
         return None
+    if ready is not None:
+        import cupy as cp
+
+        cp.cuda.get_current_stream().wait_event(ready)  # the reader's kernels start once the copy is in; the host does not wait
     return dev[j0 : j0 + block.shape[1]]
 
 
@@ -553,9 +573,12 @@ def clear_frame_store() -> None:
     with _LOCK:
         _STORE.clear()
         _MATRICES.clear()
+        mirrors = list(_MIRRORS.values())
         _MIRRORS.clear()
         _BYTES[0] = 0
         pool = _POOL.get("pool")
+    for entry in mirrors:
+        _settle(entry)
     if pool is not None:
         pool.free_all_blocks()
 

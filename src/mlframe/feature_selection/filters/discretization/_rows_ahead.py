@@ -81,11 +81,12 @@ def stacked_rows_on_device(columns: "list[np.ndarray]", allocator: Any = None) -
         else:
             dev = cp.empty((k, n), dtype=dt)
         dev.set(rows, stream=stream)  # page-locked source: an asynchronous copy on this stream, beside the binning thread's kernels
-        stream.synchronize()
+        # not waited for here: the worker stacks the next block while the copy runs (5 to 10 ms of 67 MB a block at 100000 x 10000), and the reader's stream waits for the event
+        ready = stream.record()
     except Exception as exc:  # no device room: the edge search uploads the block itself
         log_throttle(logger, "rows_ahead_device_copy_failed", logging.WARNING, "rows ahead: device copy failed (%s: %s); the edge search uploads the block itself", type(exc).__name__, exc)
         return rows
-    register_rows_mirror(rows, dev)
+    register_rows_mirror(rows, dev, ready)
     return rows
 
 

@@ -91,3 +91,54 @@ def _quantile_spec():
     from mlframe.feature_selection.filters._binning_spec import make_binning_spec
 
     return make_binning_spec("quantile", warn=False)
+
+
+class _Ready:
+    """A stand-in copy-done event that records the host waits on it."""
+
+    def __init__(self):
+        self.waits = 0
+
+    def synchronize(self):
+        """Count a host wait."""
+        self.waits += 1
+
+
+@pytest.mark.parametrize("drop", ["forget", "dead", "clear", "replace"])
+def test_dropping_a_mirror_waits_for_its_copy(drop):
+    """Every way a mirror goes (forgotten, its block dead, the store cleared, a new copy of the same block registered) waits for the copy into it first: the buffer goes back to the pool."""
+    import gc
+
+    host = np.ascontiguousarray(np.random.default_rng(3).standard_normal((4, 64)).astype(np.float32))
+    ready = _Ready()
+    store.register_rows_mirror(host, cp.asarray(host), ready)
+    assert ready.waits == 0
+    if drop == "forget":
+        store.forget_rows_mirror(host)
+    elif drop == "dead":
+        del host
+        gc.collect()
+    elif drop == "clear":
+        store.clear_frame_store()
+    else:
+        store.register_rows_mirror(host, cp.asarray(host))
+        store.forget_rows_mirror(host)
+    assert ready.waits == 1
+    assert not store._MIRRORS
+
+
+def test_a_reader_of_a_copy_in_flight_gets_the_block():
+    """The stacking worker no longer waits for its copy: a reader's stream waits for the copy's event, so the rows it reads are the block's."""
+    from mlframe.feature_selection.filters.discretization._rows_ahead import stacked_rows_on_device
+
+    rng = np.random.default_rng(4)
+    columns = [rng.standard_normal(200_000).astype(np.float32) for _ in range(24)]
+    rows = stacked_rows_on_device(columns, None)
+    try:
+        entry = store._MIRRORS[id(store._root(rows))]
+        assert entry[5] is not None  # registered with the copy's event
+        got = store.device_block_rows(rows.T[:, 5:17])
+        np.testing.assert_array_equal(cp.asnumpy(got), np.stack(columns[5:17]))
+    finally:
+        store.forget_rows_mirror(rows)
+    assert not store._MIRRORS
