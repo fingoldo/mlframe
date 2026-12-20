@@ -36,6 +36,13 @@ of thousands of rejected pair candidates on very-wide-p fits) the raw record lis
 ``MRMR(fe_rejection_ledger_cap=...)`` when set on the instance); once the cap is hit further records are dropped and a single ``_capped`` marker row is recorded
 so the truncation is never silent (per the no-silent-truncation rule). The default cap is 500k records (~100-200 MB worst case) so realistic fits, including
 very-wide-p ones, keep the full ledger; raise it further via the constructor param if needed.
+
+PAIR-SCREEN ROWS
+----------------
+The raw-pair screen rejects nearly every pair of a wide pool (499500 at p=1000, enough to fill the cap on its own). Its rejections are counted per (gate, reason, step) in
+``fe_pair_rejection_counts_`` and only the ``MRMR(fe_rejection_ledger_pair_rows=1000)`` pairs of each group nearest to their threshold are listed, plus one
+``pair_rejections_unlisted`` row per group that has more (see ``_fe_pair_rejection_sink``). ``fe_rejection_ledger_pair_rows=None`` lists every pair. A pair that is not listed has no
+last gate in ``fe_provenance_``.
 """
 from __future__ import annotations
 
@@ -82,6 +89,7 @@ FE_GATE_LABELS = (
     "sir_additive_baseline",  # SIR direction whose MI does not beat the additive fit of its own source columns
     "family_failed",  # a whole FE family raised and the fit went on without its columns (the exception type and message are in ``reason``)
     "ledger_capped",  # synthetic marker: records dropped past the memory cap
+    "pair_rejections_unlisted",  # synthetic marker: pairs of one pair-screen gate and reason counted but not listed (``fe_rejection_ledger_pair_rows``)
 )
 
 
@@ -297,6 +305,19 @@ class PairRejection(tuple):
     def __getnewargs__(self) -> tuple:
         return tuple(self)
 
+    def __deepcopy__(self, memo: dict) -> "PairRejection":
+        """The record itself when it holds only immutable values; a record over one copy of its column-name list (the memo copies the list the records share once) when only that is
+        mutable; else a record of deep copies. The generic path rebuilt each record from ``__reduce_ex__`` (18 s for the 500000 records of a cache hit at 100000 x 1000), and over a
+        tuple of names it walked the tuple once per record (237 s): ``copy.deepcopy`` memoises no tuple it returns unchanged."""
+        import copy
+
+        if _scalar_pair_record(self):
+            cols = self[6]
+            if type(cols) is tuple:
+                return self
+            return tuple.__new__(PairRejection, (*self[:6], copy.deepcopy(cols, memo)))
+        return tuple.__new__(PairRejection, tuple(copy.deepcopy(v, memo) for v in self))
+
     pair = property(lambda self: self[0])
     gate = property(lambda self: self[1])
     observed = property(lambda self: self[2])
@@ -315,9 +336,41 @@ class PairRejection(tuple):
         }
 
 
+def _scalar_pair_record(r: Any) -> bool:
+    """True when every field of the :class:`PairRejection` ``r`` but its column names is immutable: its pair is a tuple and its observed and threshold are no arrays."""
+    return type(r[0]) is tuple and not isinstance(r[2], np.ndarray) and not isinstance(r[3], np.ndarray)
+
+
+def copy_ledger_records(records: list, memo: "dict | None" = None) -> list:
+    """A copy of the raw ledger list that shares no mutable state with ``records``, every record deep-copied with ``memo`` (one for the list when not given): a
+    :class:`PairRejection` is shared or rebuilt over one copy of the column-name list the records share (its ``__deepcopy__``), with no call into ``copy.deepcopy`` for the
+    records of one list. ``copy.deepcopy`` of the whole list rebuilt every record: 18 s for the 500000 records of a cache-hit replay at 100000 x 1000."""
+    import copy
+
+    memo = {} if memo is None else memo
+    out = []
+    append, new_record, last_cols, cols_copy = out.append, tuple.__new__, None, None
+    for r in records:
+        if type(r) is PairRejection and _scalar_pair_record(r):
+            cols = r[6]
+            if type(cols) is tuple:
+                append(r)
+                continue
+            if cols is not last_cols:
+                last_cols, cols_copy = cols, copy.deepcopy(cols, memo)
+            append(new_record(PairRejection, (r[0], r[1], r[2], r[3], r[4], r[5], cols_copy)))
+        else:
+            append(copy.deepcopy(r, memo))
+    return out
+
+
 def record_pair_rejection(mrmr_self: Any, pair: Any, gate: str, observed: Any, threshold: Any, reason: str, step: int, cols: Any) -> None:
     """:func:`record_fe_rejection` for a raw pair of the pair screen, without the string work: the row is a :class:`PairRejection`, expanded by :func:`ledger_rows` when the ledger is read.
-    Capped exactly like ``record_fe_rejection`` (the cap marker and the later drops are its)."""
+    Capped exactly like ``record_fe_rejection`` (the cap marker and the later drops are its). While the pair screen has a sink open (``_fe_pair_rejection_sink``) the record goes there."""
+    sink = getattr(mrmr_self, "_fe_pair_rejection_sink_", None)
+    if sink is not None:
+        sink.add(tuple.__new__(PairRejection, (pair, gate, observed, threshold, reason, step, cols)))
+        return
     records = getattr(mrmr_self, "_fe_rejection_records_", None)
     if records is not None:
         _cap_cfg = getattr(mrmr_self, "fe_rejection_ledger_cap", None)

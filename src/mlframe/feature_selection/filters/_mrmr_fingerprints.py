@@ -937,7 +937,10 @@ def _replay_fitted_state(target: MRMR, source: MRMR) -> int:
     # target's ``fit()`` wrapper (which already acquired the target's own, different, lock) to release a lock it never acquired - "release unlocked lock" RuntimeError
     # on every cache-hit replay.
     _TRANSIENT_INSTANCE_KEYS = frozenset({"_fit_reentrancy_lock_", "_pre_fit_ctor_params_snapshot_"})
+    # the raw rejection records, and the same list kept for the ledger frame's first read (``PENDING_LEDGER_KEY``)
+    _LEDGER_RECORD_KEYS = frozenset({"_fe_rejection_records_", "_fe_rejection_ledger_src_"})
     n_replayed = 0
+    ledger_copies: dict = {}  # id of a ledger record list -> its copy (the source keeps alive every list it names)
     for k, v in source.__dict__.items():
         if k in _MRMR_INIT_PARAM_NAMES or k in _TRANSIENT_INSTANCE_KEYS:
             continue
@@ -961,7 +964,15 @@ def _replay_fitted_state(target: MRMR, source: MRMR) -> int:
             # Everything else (dict / list / set, pandas DataFrame/Series, dataclasses like CatFEState, friend_graph_, dict-of-arrays replay state,
             # any other object carrying mutable state) is deep-copied so a mutation on the replayed instance never reaches back to the cached source.
             try:
-                replayed = _deepcopy_mod.deepcopy(v)
+                # the immutable pair records shared, the rest deep-copied; one list under both keys stays one list
+                if k in _LEDGER_RECORD_KEYS and type(v) is list:
+                    from ._fe_rejection_ledger import copy_ledger_records
+
+                    replayed = ledger_copies.get(id(v))
+                    if replayed is None:
+                        replayed = ledger_copies[id(v)] = copy_ledger_records(v)
+                else:
+                    replayed = _deepcopy_mod.deepcopy(v)
             except Exception as e:
                 # A non-deepcopyable fitted artefact (e.g. a live framework handle) falls back to the legacy shared assignment rather than failing
                 # the whole replay; such objects are rare and treated as read-only by callers.

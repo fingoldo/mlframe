@@ -115,6 +115,7 @@ class MRMRParams(BaseModel):
     fe_reselect_after_engineering: bool = True
     fe_raw_retention_max_n: int = 20000
     fe_rejection_ledger_cap: int | None = None
+    fe_rejection_ledger_pair_rows: int | None = 1000
     fe_drop_redundant_raw_operands: bool = True
     fe_keep_linearly_usable_raw_operands: bool | None = None
     redundancy_policy: str = "drop"

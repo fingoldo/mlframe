@@ -542,6 +542,11 @@ class MRMR(
         # what margin). Capped to bound memory on pathological wide-p fits; raise on very-wide-p (hundreds of thousands of columns) fits if full-ledger post-hoc diagnosis
         # matters more than the extra ~200-400 bytes/record. None -> module default (currently 500_000; see ``_fe_rejection_ledger.FE_REJECTION_LEDGER_CAP``).
         fe_rejection_ledger_cap: Optional[int] = None,
+        # Pair-screen rows of the rejection ledger. The pair screen rejects nearly every pair of a wide pool (499500 at p=1000): it counts them per
+        # (gate, reason, step) in ``fe_pair_rejection_counts_`` and lists, per such group, this many pairs nearest to their threshold (smallest
+        # |observed - threshold| / |threshold|); a ``pair_rejections_unlisted`` row in ``fe_rejection_ledger_`` says how many a group did not list.
+        # 0 keeps only the counts; None lists every rejected pair (the cap above applies).
+        fe_rejection_ledger_pair_rows: Optional[int] = 1000,
         # RAW-VS-ENGINEERED CONDITIONAL-REDUNDANCY DROP. After all retention / augmentation passes, prune any selected RAW operand that is conditionally redundant given a
         # surviving engineered feature built from it (e.g. raw ``a, b`` beside ``div(neg(a),sqrt(b))`` for ``y=(a**2)/b``, which the ratio fully determines). Uses the
         # debiased excess-CMI test (the S5 idea applied to raw-vs-engineered) so the verdict is n-INVARIANT and never drops a raw that carries genuine independent signal.

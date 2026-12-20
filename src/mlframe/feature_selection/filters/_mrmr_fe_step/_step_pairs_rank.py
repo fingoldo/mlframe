@@ -454,29 +454,37 @@ def score_prospective_pairs(
     # redundancy). A false rescue only PROPOSES; the gates decide. Measured on F2: rescues the genuine (a,b) term (esc_poly candidate MI 0.032 ~ the simple a**2/b,
     # downstream R^2 0.947 -> 0.997) while cross-mix/noise pairs propose nothing or are gated out.
     _prevalence_failed_synergy: dict = {}
-    _score_prospective_pairs_part2(
-        data,
-        numeric_vars_to_consider,
-        sort_dict_by_value,
-        cached_MIs,
-        self,
-        num_fs_steps,
-        verbose,
-        fe_min_pair_mi_prevalence,
-        _cached_operand,
-        classes_y,
-        _pair_mm_bias,
-        _pair_maxt_floor,
-        _synergy_added_idx,
-        _synergy_prev_resolved,
-        _prevalence_debias_auto,
-        checked_pairs,
-        _cached_single_corr,
-        vars_usage_counter,
-        prospective_pairs,
-        cols,
-        _prevalence_failed_synergy,
-    )
+    from .._fe_pair_rejection_sink import close_pair_rejection_sink, open_pair_rejection_sink
+
+    # the rejected pairs are counted per gate and reason and only the nearest misses kept as rows (``fe_rejection_ledger_pair_rows``):
+    # a wide pool rejects nearly every pair it screens
+    open_pair_rejection_sink(self)
+    try:
+        _score_prospective_pairs_part2(
+            data,
+            numeric_vars_to_consider,
+            sort_dict_by_value,
+            cached_MIs,
+            self,
+            num_fs_steps,
+            verbose,
+            fe_min_pair_mi_prevalence,
+            _cached_operand,
+            classes_y,
+            _pair_mm_bias,
+            _pair_maxt_floor,
+            _synergy_added_idx,
+            _synergy_prev_resolved,
+            _prevalence_debias_auto,
+            checked_pairs,
+            _cached_single_corr,
+            vars_usage_counter,
+            prospective_pairs,
+            cols,
+            _prevalence_failed_synergy,
+        )
+    finally:
+        close_pair_rejection_sink(self)
 
     return prospective_pairs, _prevalence_failed_synergy
 

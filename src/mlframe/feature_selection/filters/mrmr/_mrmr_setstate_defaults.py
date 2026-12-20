@@ -249,6 +249,7 @@ _SETSTATE_LEGACY_DEFAULTS = {
     # a DataFrame (one row per rejected FE candidate-per-gate) + its raw record list. Legacy pickles default to None / [] and the next fit() repopulates.
     "fe_rejection_ledger_": None,
     "_fe_rejection_records_": [],
+    "_fe_pair_rejection_counts_": {},
     "_gate_dropped_recipes_": {},
     "fe_admission_ledger_": None,
     "_fe_admission_records_": [],

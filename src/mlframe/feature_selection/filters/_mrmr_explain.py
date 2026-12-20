@@ -38,6 +38,7 @@ _GATE_TO_HINT_KNOB: dict[str, str] = {
     "cmi_redundancy": "raise the CMI redundancy tolerance to keep partly-redundant engineered features",
     "stability_vote": "lower the cross-fold stability quorum to admit features that pass on fewer folds",
     "ledger_capped": "(diagnostic) raise FE_REJECTION_LEDGER_CAP -- the ledger truncated, this is not a real gate",
+    "pair_rejections_unlisted": "(diagnostic) pass MRMR(fe_rejection_ledger_pair_rows=None) to list every rejected pair (a count marker, not a real gate)",
 }
 
 # Per-gate one-band relaxation delta, used by the WHAT-IF-FLIP preview. A "one band" is the additive step by which a user would loosen the gate's threshold; the

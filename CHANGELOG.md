@@ -7,6 +7,7 @@ Engineering detail (performance work, kernels, refactors, tests, CI) lives in th
 
 ### Behaviour change
 
+- `MRMR.fe_rejection_ledger_` lists, for each pair-screen gate, reason and step, only the 1000 rejected pairs nearest to their threshold, plus a `pair_rejections_unlisted` row with how many it left out; every pair is counted in the new `fe_pair_rejection_counts_`. Other rejections are listed in full as before. `fe_rejection_ledger_pair_rows=None` lists every pair.
 - MRMR `fe_sufficient_summary_ridge_alpha` defaults to `1e-6`, so the feature-engineering early stop fires once the selection already explains the target.
 - **Breaking:** `MRMR(nbins_strategy=...)`, `nbins_strategy_kwargs` and `MLFRAME_QS_MAX_BINS` are removed with no alias; old names raise `ValueError`. What to do: use `binning_scheme`, `nbins_rule` and `nbins_cap`.
 - **Breaking:** `BorutaShap` results and history exist only under trailing-underscore names (`accepted_`, `rejected_`, `tentative_`, `history_x_`, ...). What to do: rename attribute access; old pickles still load.

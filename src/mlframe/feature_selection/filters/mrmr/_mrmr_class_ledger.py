@@ -36,3 +36,13 @@ class _MRMRRejectionLedgerMixin:
 
         self.__dict__.pop("fe_rejection_ledger_", None)
         self.__dict__.pop(PENDING_LEDGER_KEY, None)
+
+    @property
+    def fe_pair_rejection_counts_(self) -> "pd.DataFrame":
+        """One row per ``(gate, reason, step)`` of the pair screen: ``rejected`` pairs and how many of them ``fe_rejection_ledger_`` ``listed`` (the nearest misses, at most
+        ``fe_rejection_ledger_pair_rows``). Empty when the screen rejected nothing or listed every pair (``fe_rejection_ledger_pair_rows=None``)."""
+        from .._fe_pair_rejection_sink import COUNTS_ATTR, pair_rejection_counts_frame
+
+        if COUNTS_ATTR not in self.__dict__:
+            raise AttributeError("fe_pair_rejection_counts_")
+        return pair_rejection_counts_frame(self.__dict__[COUNTS_ATTR])

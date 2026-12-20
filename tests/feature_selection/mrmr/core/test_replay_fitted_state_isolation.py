@@ -118,3 +118,64 @@ def test_replay_count_unchanged_after_fix():
     # Constructor params can legitimately differ between instances; the important thing is that fitted state is on both.
     fitted_only = {k for k in missing_from_b if k.endswith("_") and not k.startswith("_")}
     assert not fitted_only, f"Fitted attrs missing from B after replay: {fitted_only}"
+
+
+def test_ledger_copy_shares_only_immutable_pair_records():
+    """``copy_ledger_records``: a pair record of tuples and scalars is the same object, one holding a list of column names, an array or a dict row is a copy with no shared
+    mutable part (records sharing one list share its one copy)."""
+    from mlframe.feature_selection.filters._fe_rejection_ledger import PairRejection, copy_ledger_records
+
+    names = ["a", "b", "c"]
+    frozen = PairRejection((0, 1), "g", 0.1, 0.2, "r", 1, tuple(names))
+    listed = PairRejection((0, 2), "g", 0.1, 0.2, "r", 1, names)
+    listed2 = PairRejection((1, 2), "g", 0.3, 0.2, "r", 1, names)
+    arr = PairRejection((1, 2), "g", np.array(0.5), 0.2, "r", 1, tuple(names))
+    row = {"candidate": "x", "gate": "g"}
+    got = copy_ledger_records([frozen, listed, listed2, arr, row])
+    assert got[0] is frozen
+    assert got[1] == listed and got[1] is not listed and got[1].cols is not names and got[1].cols is got[2].cols
+    assert got[3] is not arr and got[3].observed is not arr.observed
+    assert got[4] == row and got[4] is not row
+
+
+def test_cache_hit_shares_the_pair_records_and_copies_the_rest():
+    """A fit whose pair screen rejects pairs: the replayed ledger list is its own, its pair records equal the source's over one copy of the column-name list they share, its dict
+    rows are copies."""
+    from mlframe.feature_selection.filters._fe_rejection_ledger import PairRejection
+    from mlframe.feature_selection.filters.mrmr import MRMR
+
+    rng = np.random.default_rng(1)
+    n = 1200
+    X = pd.DataFrame(rng.standard_normal((n, 6)), columns=[f"x{j}" for j in range(6)])
+    y = pd.Series(((X["x0"] * X["x1"] + 0.3 * X["x2"]) > 0).astype(np.int64))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        MRMR._FIT_CACHE.clear()
+        A = MRMR(verbose=0, random_seed=0, fe_max_steps=1).fit(X, y)
+        B = MRMR(verbose=0, random_seed=0, fe_max_steps=1).fit(X, y)
+    ra, rb = A._fe_rejection_records_, B._fe_rejection_records_
+    assert rb is not ra and len(rb) == len(ra)
+    pairs = [i for i, r in enumerate(ra) if type(r) is PairRejection]
+    assert pairs, "the fit should reject some pairs"
+    assert all(rb[i] == ra[i] and rb[i].cols is not ra[i].cols for i in pairs)
+    assert len({id(rb[i].cols) for i in pairs}) == len({id(ra[i].cols) for i in pairs})  # one copy per shared list
+    assert all(rb[i] is not ra[i] and rb[i] == ra[i] for i, r in enumerate(ra) if isinstance(r, dict))
+    if A.__dict__.get("_fe_rejection_ledger_src_") is ra:  # the pending ledger build reads the same list: the replay keeps them one list
+        assert B.__dict__["_fe_rejection_ledger_src_"] is rb
+
+
+def test_deepcopy_shares_an_immutable_pair_record_and_copies_one_holding_a_list():
+    """``copy.deepcopy`` of pair records over one shared tuple of 1000 names: each record is returned as it is (the generic path walked the tuple once per record, 237 s for the
+    500000 records of a cache hit at 100000 x 1000); records over one list of names are copies over one copy of it."""
+    import copy
+
+    from mlframe.feature_selection.filters._fe_rejection_ledger import PairRejection
+
+    names = tuple(f"c{i}" for i in range(1000))
+    recs = [PairRejection((i, i + 1), "g", 0.1, 0.2, "r", 0, names) for i in range(2000)]
+    got = copy.deepcopy(recs)
+    assert got is not recs and all(a is b for a, b in zip(got, recs))
+    shared = list(names)
+    listed = [PairRejection((i, i + 1), "g", 0.1, 0.2, "r", 0, shared) for i in range(3)]
+    c = copy.deepcopy(listed)
+    assert all(type(r) is PairRejection for r in c) and c == listed and c[0].cols is not shared and c[0].cols is c[1].cols is c[2].cols

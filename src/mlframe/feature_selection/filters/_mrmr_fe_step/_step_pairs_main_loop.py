@@ -26,7 +26,12 @@ def _rejection_recorder(self: Any, records: Any, cap: int, step: int, cols: list
     """``reject(pair, gate, observed, threshold, reason)``: ``record_pair_rejection`` with the list below its cap appended to directly (the cap marker and the list's creation stay with it)."""
     from .._fe_rejection_ledger import PairRejection
 
+    from .._fe_pair_rejection_sink import active_pair_rejection_sink
+
     new_record = tuple.__new__
+    sink = active_pair_rejection_sink(self)
+    if sink is not None:  # the screen keeps counts and the nearest misses, not every pair
+        return sink.recorder(step, cols)
 
     def reject(pair: Any, gate: str, observed: Any, threshold: Any, reason: str) -> None:
         """Record one rejection of ``pair``."""
@@ -371,8 +376,14 @@ def _classify_pairs_arrays(
 
 def _write_pair_rejections(self: Any, rejects: list, step: int, cols: list) -> None:
     """Append the rejections to the ledger in order: up to the cap as records, the rest through the ledger call (which places the cap marker and counts the drops)."""
+    from .._fe_pair_rejection_sink import active_pair_rejection_sink
     from .._fe_rejection_ledger import FE_REJECTION_LEDGER_CAP, PairRejection
 
+    sink = active_pair_rejection_sink(self)
+    if sink is not None:  # the screen keeps counts and the nearest misses, not every pair
+        new_record = tuple.__new__
+        sink.extend([new_record(PairRejection, (p, g, o, t, r, step, cols)) for p, g, o, t, r in rejects])
+        return
     records = getattr(self, "_fe_rejection_records_", None)
     cap_cfg = getattr(self, "fe_rejection_ledger_cap", None)
     cap = int(FE_REJECTION_LEDGER_CAP if cap_cfg is None else cap_cfg)
